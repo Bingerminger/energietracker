@@ -8,7 +8,7 @@ where each release stands. You can suggest your own ideas any time under
 *Auf Deutsch:* [roadmap.md](roadmap.md). For contributors: the [planning page](roadmap-planung.md) with
 every open item and the rules, earlier concepts in the [archive](roadmap-archiv.md) (both in German).
 
-**As of:** 20 Nov 2026 · **Current version:** v3.13.0
+**As of:** 28 Nov 2026 · **Current version:** v3.13.0
 
 ---
 
@@ -19,7 +19,7 @@ done and tested, usually after one to three weeks.
 
 | Version | Theme | What it is about |
 |---|---|---|
-| **v3.14.0** | **Long histories and moving in** | Many years of data stay fast, and anyone coming from another app brings their history along: an import with free column mapping and a dry run, plus the history from Home Assistant. Monthly values distribute the consumption between two readings by the weather, similar to the degree-day method suppliers use; billing and balance stay pro rata by day. The app tells you when a meter reading from Home Assistant stays the same for days (#69), and the weather sync waits when Open-Meteo is overloaded. Plus fixes to the balance of meters with consumption per period, to advance payments after moving in and to the notice period of the basic supply (always two weeks). **To be open about it: the forecast of heat pump and PV by the weather stays off.** In a preliminary study on the test household, no building block met its threshold set in advance, not even with a curved heating curve (#38). The notes in the app remain; a new attempt has no release yet. |
+| **v3.14.0** | **Long histories, moving in and a new start** | **New: a start that begins at zero.** Start empty, look at a sample household and leave it again, start over with a backup first, meters only for the utilities your home has, and a "First steps" list from simple to detailed (#94). For this, 3.14 comes later. Many years of data stay fast, and anyone coming from another app brings their history along: an import with free column mapping and a dry run, plus the history from Home Assistant. Monthly values distribute the consumption between two readings by the weather, similar to the degree-day method suppliers use; billing and balance stay pro rata by day. The app tells you when a meter reading from Home Assistant stays the same for days (#69), and the weather sync waits when Open-Meteo is overloaded. Plus fixes to the balance of meters with consumption per period, to advance payments after moving in and to the notice period of the basic supply (always two weeks). **To be open about it: the forecast of heat pump and PV by the weather stays off.** In a preliminary study on the test household, no building block met its threshold set in advance, not even with a curved heating curve (#38). The notes in the app remain; a new attempt has no release yet. |
 | **v3.15.0** | **Understandable for everyone** | Guides in French, Italian, Spanish, Portuguese and Dutch, country profiles for Austria and Switzerland. Price changes in the middle of a billing year are split the way suppliers do it (gas by degree days), in time for the first bills across 1 January 2027. |
 
 ---

@@ -9,7 +9,7 @@ einreichen.
 *In English:* [roadmap.en.md](roadmap.en.md). Für Mitwirkende: die [Planung](roadmap-planung.md) mit
 allen offenen Punkten und Regeln, frühere Konzepte im [Archiv](roadmap-archiv.md).
 
-**Stand:** 20.11.2026 · **Aktuelle Version:** v3.13.0
+**Stand:** 28.11.2026 · **Aktuelle Version:** v3.13.0
 
 ---
 
@@ -20,7 +20,7 @@ erscheint, wenn es fertig und geprüft ist, in der Regel nach ein bis drei Woche
 
 | Version | Thema | Worum es geht |
 |---|---|---|
-| **v3.14.0** | **Lange Verläufe und Umzug** | Viele Jahre Daten bleiben schnell, und wer aus einer anderen App kommt, bringt seine Historie mit: ein Import mit freier Spaltenzuordnung und Trockenlauf, dazu der Verlauf aus Home Assistant. Die Monatswerte verteilen den Verbrauch zwischen zwei Ablesungen nach dem Wetter, ähnlich dem Gradtagzahlverfahren der Versorger; Abrechnung und Saldo bleiben tagesanteilig. Die App meldet, wenn ein Zählerstand aus Home Assistant tagelang gleich bleibt (#69), und der Wetterabruf wartet, wenn Open-Meteo überlastet ist. Dazu Korrekturen beim Saldo von Zählern mit Verbrauch je Zeitraum, bei Abschlägen nach einem Einzug und bei der Kündigung in der Grundversorgung (immer zwei Wochen). **Offen gesagt: Die Prognose der Wärmepumpe und der PV nach dem Wetter bleibt aus.** In einer Vorstudie am Prüfhaushalt hat kein Baustein seine vorab festgelegte Schwelle erreicht, auch nicht mit gekrümmter Heizkurve (#38). Die Hinweise in der App bleiben, ein neuer Anlauf hat noch kein Release. |
+| **v3.14.0** | **Lange Verläufe, Umzug und ein neuer Einstieg** | **Neu dazu: ein Einstieg, der bei null anfängt.** Leer anfangen, einen Beispielhaushalt ansehen und wieder verlassen, neu anfangen mit einer Sicherung davor, Zähler nur für die Arten, die das Haus hat, und eine Liste „Erste Schritte“ vom Einfachen zum Ausführlichen (#94). Dafür erscheint 3.14 später. Viele Jahre Daten bleiben schnell, und wer aus einer anderen App kommt, bringt seine Historie mit: ein Import mit freier Spaltenzuordnung und Trockenlauf, dazu der Verlauf aus Home Assistant. Die Monatswerte verteilen den Verbrauch zwischen zwei Ablesungen nach dem Wetter, ähnlich dem Gradtagzahlverfahren der Versorger; Abrechnung und Saldo bleiben tagesanteilig. Die App meldet, wenn ein Zählerstand aus Home Assistant tagelang gleich bleibt (#69), und der Wetterabruf wartet, wenn Open-Meteo überlastet ist. Dazu Korrekturen beim Saldo von Zählern mit Verbrauch je Zeitraum, bei Abschlägen nach einem Einzug und bei der Kündigung in der Grundversorgung (immer zwei Wochen). **Offen gesagt: Die Prognose der Wärmepumpe und der PV nach dem Wetter bleibt aus.** In einer Vorstudie am Prüfhaushalt hat kein Baustein seine vorab festgelegte Schwelle erreicht, auch nicht mit gekrümmter Heizkurve (#38). Die Hinweise in der App bleiben, ein neuer Anlauf hat noch kein Release. |
 | **v3.15.0** | **Für alle verständlich** | Anleitungen auf Französisch, Italienisch, Spanisch, Portugiesisch und Niederländisch, Länderprofile für Österreich und die Schweiz. Dazu werden Preisänderungen mitten im Abrechnungsjahr aufgeteilt wie beim Versorger (Gas nach Gradtagzahlen), rechtzeitig vor den ersten Rechnungen über den 1.1.2027. |
 
 ---
