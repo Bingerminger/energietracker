@@ -561,7 +561,7 @@ services:
     tmpfs:
       - /run
       - /tmp
-      - /var/lib/nginx/tmp
+      - /var/lib/nginx/tmp:mode=0755
 ```
 
 Operation needs the six capabilities: `CHOWN` sets `/data` to `www-data`,

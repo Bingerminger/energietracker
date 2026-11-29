@@ -574,7 +574,7 @@ services:
     tmpfs:
       - /run
       - /tmp
-      - /var/lib/nginx/tmp
+      - /var/lib/nginx/tmp:mode=0755
 ```
 
 Die sechs Capabilities braucht der Betrieb: `CHOWN` stellt `/data` auf
