@@ -13,7 +13,7 @@
 # `base` (Pakete, PHP-Konfiguration, App-Code):
 #   docker build .                    → Standard (letzte Stufe, wie bisher)
 #   docker build --target rootless .  → ohne root: UID 10001, Gruppe 0, Port 8080
-FROM php:8.5-fpm-alpine AS base
+FROM php:8.6-fpm-alpine AS base
 
 # v3.0.0 — Lizenz und Quelle auch bei lokal gebauten Images (das GHCR-Image
 # bekommt dieselben Angaben zusätzlich aus docker/metadata-action).
