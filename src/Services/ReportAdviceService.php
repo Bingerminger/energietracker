@@ -239,6 +239,8 @@ final class ReportAdviceService
         foreach ((array)($f['contracts'] ?? []) as $c) {
             // v3.13.0 — ohne Arbeitspreis kein Urteil über die Abschläge (ReportModelService::contractFacts, `price_missing`)
             if (!empty($c['is_current']) && !empty($c['has_advance']) && !empty($c['price_missing'])) { $pmC ??= $c; continue; }
+            // v3.14.0 (Paket D4b, W2-31) — ebenso mit Tagen ohne Arbeitspreis im Saldo: kein Urteil, der Grund mit den Tagen
+            if (!empty($c['is_current']) && !empty($c['has_advance']) && (int)($c['price_missing_days'] ?? 0) > 0) { $pmC ??= $c; continue; }
             // v3.13.0 — ebenso ohne gemessenen Verbrauch (`projection_missing`): kein „Keine Abschläge“
             if (!empty($c['is_current']) && !empty($c['has_advance']) && !empty($c['projection_missing'])) { $tfC ??= $c; continue; }
             if (empty($c['is_current']) || empty($c['has_advance']) || ($c['projected_end_balance'] ?? null) === null) continue;
@@ -263,7 +265,10 @@ final class ReportAdviceService
         $pmDetail = null;
         if (($lv === 'ok' || $worstC === null) && $pmC !== null) {
             $lv = 'none'; $word = 'report.light.billing.priceMissing'; $worstC = null;
-            $pmDetail = $this->i18n->t('report.light.billingPriceMissing', ['label' => (string)$pmC['label']]);
+            $pmDays = !empty($pmC['price_missing']) ? 0 : (int)($pmC['price_missing_days'] ?? 0);   // v3.14.0 (Paket D4b)
+            $pmDetail = $pmDays > 0
+                ? $this->i18n->tp('report.light.billingPriceMissingDays', $pmDays, ['label' => (string)$pmC['label'], 'count' => $pmDays])
+                : $this->i18n->t('report.light.billingPriceMissing', ['label' => (string)$pmC['label']]);
         } elseif (($lv === 'ok' || $worstC === null) && $tfC !== null) {
             $lv = 'none'; $word = 'report.light.billing.tooFewReadings'; $worstC = null;
             $pmDetail = $this->i18n->t('report.light.billingTooFewReadings', ['label' => (string)$tfC['label']]);
@@ -341,8 +346,11 @@ final class ReportAdviceService
                 $steps = [];
                 // v3.9.0 (Skeptiker H1) — mit Rhythmus gelten die Beträge je Rate („alle 2 Monate“), nicht „im Monat“
                 $every = max(1, (int)($c['advance_every_months'] ?? 1));
+                // v3.14.0 — genannte Termine ohne Rhythmus (etwa vier im Jahr): „je Termin“ statt „im Monat“
+                $perDate = $every === 1 && (int)($c['advance_dates_per_year'] ?? 0) > 0;
                 $ev = $every > 1 ? 'Every' : '';
                 $evp = $every > 1 ? ['every' => $this->i18n->tp('advance.rhythm.every', $every, ['count' => $every])] : [];
+                if ($perDate) [$ev, $evp] = ['Every', ['every' => $this->i18n->t('advance.rhythm.perDate')]];
                 if ($due && $sugg !== null && (float)$sugg > $adv) {
                     $steps[] = $this->i18n->t("report.advice.advance.stepRaise$ev", ['new' => $this->eur((float)$sugg), 'old' => $this->eur($adv)] + $evp);
                 } elseif (!$due && $sugg !== null && (float)$sugg > 0 && (float)$sugg < $adv) {
@@ -361,6 +369,12 @@ final class ReportAdviceService
                 $out[] = $this->success('advanceOk', $c['utility'] ?? null, 'report.advice.advanceOk.title', ['label' => $label],
                     'report.advice.advanceOk.reason', ['date' => $date, 'amount' => $this->approx(abs($bal))], null, true);
             }
+        }
+        // v3.14.0 (Paket D4b, W2-50) — Tage ohne Arbeitspreis im Saldo (contractFacts `price_missing_days`): kein Urteil und kein
+        // Rat zum Abschlag, weder Aufgabe („Abschlag anpassen“ mit Betrag) noch Hinweis (Spanne, „die Abrechnung gleicht aus“)
+        // noch Erfolg („passen“). Die Ampel „Abrechnung“ und der Satz im Kapitel Geld nennen die Tage.
+        if (!empty($c['is_current']) && (int)($c['price_missing_days'] ?? 0) > 0) {
+            $out = array_values(array_filter($out, fn(array $r): bool => !in_array($r['rule'] ?? null, ['advance', 'advanceUncertain', 'advanceFinal', 'advanceOk'], true)));
         }
         // Kündigen oder wechseln — nicht, wo es nichts zu wechseln gibt (Wasser)
         $cancel = $c['cancel_by'] ?? null;

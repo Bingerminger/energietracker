@@ -17,8 +17,8 @@ namespace Energietracker\Services;
  *   • Seiten unter docs/ (`*.md`) — ohne die Weiterleitungen alter Pfade
  *     (`<!-- umgezogen: … -->` bzw. `<!-- moved: … -->` in Zeile 1);
  *   • Bilder: PNG unter docs/ui/screenshots/ und, seit v3.12.0, die erzeugten
- *     SVG unter docs/ui/wegweiser/ (docs/assets/promo/ und alles andere bleibt
- *     außen vor);
+ *     SVG unter docs/ui/wegweiser/ und, seit v3.14.0, docs/ui/einstieg/ (Prozesskarte;
+ *     docs/assets/promo/ und alles andere bleibt außen vor);
  *   • eine feste Liste von Dateien im Wurzelverzeichnis (ROOT_FILES), die die
  *     Doku verlinkt, als `root/<name>`.
  * Eine Anfrage ist ein reiner Nachschlag in dieser Map: Der Pfad aus der
@@ -49,11 +49,13 @@ final class DocsService
 
     /**
      * Bilder: Verzeichnisse unter docs/ mit ihren Typen (Endung → Content-Type). SVG nur
-     * aus dem Wegweiser: Die Dateien erzeugt tools/build-setup-guide.mjs, die CI prüft sie.
+     * aus Wegweiser und Prozesskarte: Die Dateien erzeugen tools/build-setup-guide.mjs und
+     * tools/build-onboarding-map.mjs (v3.14.0), die CI prüft sie.
      */
     private const ASSET_DIRS = [
         'ui/screenshots/' => ['png' => 'image/png'],
         'ui/wegweiser/'   => ['svg' => 'image/svg+xml'],
+        'ui/einstieg/'    => ['svg' => 'image/svg+xml'],
     ];
 
     /** @var array{pages: array<string,string>, assets: array<string,string>, stubs: array<string,string>}|null */

@@ -19,9 +19,16 @@
  * Mit `--baseline` (JSON eines früheren Laufs, etwa der Grundlinie) prüft es die Schwellen aus
  * schwellen.json, die gegen „alt“ gestellt sind.
  *
+ * v3.14.0 (Paket A1) — Block `verteilung`: die Monatswerte (nicht die Prognose) nach dem Wetter verteilt gegen
+ * gleichmäßig, derselbe Code mit ConsumptionService::setWeatherDistribution(). Je Lauf von Haushalt A die
+ * PV-Erzeugung und die Einspeisung Z1 mit allen Ablesungen bis zum Ende der Wahrheit; dazu einmal das Gas der
+ * Haushalte mit eigener Physik (`--gas messy,edge`, Standard beide; `none` ohne). Maß: mittlerer absoluter Fehler
+ * je voller Kalendermonat gegen die Wahrheit (MAE), dazu über die verteilten Monate. `--thin N` behält je Zähler
+ * nur jede N-te Ablesung (und die letzte): die ausgedünnte V1 zum Abstimmen, nichts wird geschrieben.
+ *
  *   php tools/rueckrechnung.php [--root <app>] [--household A|B] [--variant V1|V2|V3] [--runs A/V1,B/V1]
- *       [--block heat_pump,pv,feed_in,battery,wallbox,htnt,saldo] [--mode vorab|nachgerechnet|both]
- *       [--cut 2024-04] [--json <datei>] [--md <datei>] [--baseline <datei>] [--quiet]
+ *       [--block heat_pump,pv,feed_in,battery,wallbox,htnt,saldo,verteilung] [--mode vorab|nachgerechnet|both]
+ *       [--cut 2024-04] [--json <datei>] [--md <datei>] [--baseline <datei>] [--thin 3] [--gas messy,edge] [--quiet]
  *
  * Standard: beide Haushalte, alle Varianten, alle Bausteine, beide Modi; Markdown auf stdout.
  * `--root` ist die Arbeitskopie, deren Code rechnet (Standard: das Repo dieses Werkzeugs). Die
@@ -29,11 +36,12 @@
  */
 declare(strict_types=1);
 
-const BLOCKS = ['heat_pump', 'pv', 'feed_in', 'battery', 'wallbox', 'htnt', 'saldo'];
+const BLOCKS = ['heat_pump', 'pv', 'feed_in', 'battery', 'wallbox', 'htnt', 'saldo', 'verteilung'];
 
 // ── Aufruf ───────────────────────────────────────────────────────────────
 $args = ['root' => dirname(__DIR__), 'fixture' => null, 'household' => null, 'variant' => null, 'runs' => null, 'block' => null,
-         'mode' => 'both', 'cut' => null, 'json' => null, 'md' => null, 'baseline' => null, 'quiet' => false];
+         'mode' => 'both', 'cut' => null, 'json' => null, 'md' => null, 'baseline' => null, 'quiet' => false,
+         'thin' => null, 'gas' => 'messy,edge'];
 for ($i = 1; $i < count($argv); $i++) {
     $a = $argv[$i];
     if ($a === '--quiet') { $args['quiet'] = true; continue; }
@@ -229,6 +237,10 @@ mkdir($tmpBase, 0755, true);
 $tmpBase = realpath($tmpBase) ?: $tmpBase;
 register_shutdown_function(fn() => rrmdir($tmpBase));
 set_error_handler(function (int $sev, string $msg, string $file, int $line): bool {
+    // v3.14.0 (Zeitreise der CI, 08.12.2026) — mit @ unterdrückte Warnungen bleiben still, wie im ErrorHandler der App:
+    // ResultCache::load liest einen fehlenden Eintrag mit @ (ein Fehlschuss, kein Fehler); unter verstellter Uhr ist der
+    // Zwischenspeicher an, und das Werkzeug brach beim ersten Fehlschuss ab
+    if (!(error_reporting() & $sev)) return false;
     if (in_array($sev, [E_DEPRECATED, E_USER_DEPRECATED, E_NOTICE, E_USER_NOTICE], true)) return true;
     throw new ErrorException($msg, 0, $sev, $file, $line);
 });
@@ -396,6 +408,78 @@ function cutSets(array $layout): array
     return $sets;
 }
 
+// ── Verteilung (v3.14.0, Paket A1) ───────────────────────────────────────
+/** Je Zähler nur jede `$n`-te Ablesung und die letzte (ausgedünnte Variante zum Abstimmen). */
+function thinBackup(array $backup, int $n): array
+{
+    if ($n <= 1) return $backup;
+    foreach ($backup['utilities'] as $u => $pots) {
+        $by = [];
+        foreach ($pots['readings'] ?? [] as $r) $by[(string)$r['meter_id']][] = $r;
+        $keep = [];
+        foreach ($by as $list) {
+            usort($list, fn($a, $b) => strcmp((string)$a['date'], (string)$b['date']));
+            foreach ($list as $i => $r) if ($i % $n === 0 || $i === count($list) - 1) $keep[] = $r;
+        }
+        $backup['utilities'][$u]['readings'] = $keep;
+    }
+    return $backup;
+}
+
+/**
+ * Monatswerte eines Zählers gegen die Wahrheit je Monat, gleichmäßig und nach dem Wetter verteilt. Verglichen werden
+ * die vollen Kalendermonate (alle Tage zwischen erster und letzter Ablesung); `$field` kwh oder m3.
+ *
+ * @param array<string,float> $truth Monat → Wahrheit
+ */
+function distributionCompare(\Energietracker\App $app, string $u, string $id, array $truth, string $field, string $today): array
+{
+    $meter = $app->meters->target($u, $id);
+    if ($meter === null) return ['valid' => false, 'reason' => 'no_target'];
+    $res = ['valid' => true, 'utility' => $u, 'meter' => $id, 'field' => $field];
+    $rows = [];
+    foreach (['gleichmaessig' => false, 'wetter' => true] as $label => $on) {
+        $app->consumption->setWeatherDistribution($on, $on, $on);
+        $rows[$label] = array_column($app->consumption->atDate($today, fn() => $app->consumption->forMeter($u, $meter)), null, 'ym');
+    }
+    $app->consumption->setWeatherDistribution(null, null, null);
+    $months = [];
+    foreach ($rows['gleichmaessig'] as $ym => $r) {
+        $dim = (int)date('t', strtotime("$ym-01"));
+        if ((int)($r['days'] ?? 0) !== $dim || !isset($truth[$ym]) || !isset($rows['wetter'][$ym])) continue;
+        $months[$ym] = ['truth' => round((float)$truth[$ym], 2), 'gleichmaessig' => (float)($r[$field] ?? 0), 'wetter' => (float)($rows['wetter'][$ym][$field] ?? 0),
+                        'interpolated' => !empty($r['interpolated']), 'distributed_by' => $rows['wetter'][$ym]['distributed_by'] ?? null];
+    }
+    $stat = function (array $list, string $k): ?array {
+        if ($list === []) return null;
+        $abs = array_map(fn($m) => abs($m[$k] - $m['truth']), $list);
+        $mean = array_sum(array_column($list, 'truth')) / count($list);
+        return ['mae' => round(array_sum($abs) / count($abs), 2), 'max' => round(max($abs), 2), 'mae_pct' => $mean > 0 ? round(array_sum($abs) / count($abs) / $mean * 100, 2) : null];
+    };
+    $interp = array_filter($months, fn($m) => $m['interpolated']);
+    foreach (['gleichmaessig', 'wetter'] as $k) {
+        $res[$k] = $stat($months, $k);
+        $res[$k . '_interpolated'] = $stat($interp, $k);
+    }
+    $res['months'] = count($months);
+    $res['months_interpolated'] = count($interp);
+    $res['months_changed'] = count(array_filter($months, fn($m) => abs($m['wetter'] - $m['gleichmaessig']) > 1e-9));
+    $res['better'] = $res['wetter'] !== null && $res['gleichmaessig'] !== null ? $res['wetter']['mae'] < $res['gleichmaessig']['mae'] : null;
+    $res['by_month'] = $months;
+    return $res;
+}
+
+/** Gas eines Haushalts mit eigener Physik (tests/fixtures/<name>/household.json) in ein neues Datenverzeichnis. */
+function distributionGasHousehold(string $dir, array $h): void
+{
+    $store = new \Energietracker\Storage\JsonStore($dir);
+    (new \Energietracker\Storage\Migrator($store))->initFresh();
+    $store->write('settings.json', $h['settings']);
+    $store->write('temperatures.json', $h['temperatures']);
+    foreach (['gas', 'strom', 'wasser'] as $u) foreach (['meters', 'readings', 'contracts'] as $pot) $store->write("$u/$pot.json", []);
+    foreach ($h['utilities'] as $u => $pots) foreach ($pots as $pot => $rows) $store->write("$u/$pot.json", $rows);
+}
+
 // ── Lauf ─────────────────────────────────────────────────────────────────
 $t0 = microtime(true);
 $result = ['meta' => [
@@ -419,7 +503,7 @@ foreach ($households as $hh) {
     $sets = cutSets($layout);
     foreach ($pairs[$hh] ?? $variants as $variant) {
         $tv = microtime(true);
-        $backup = $readJson("$fixture/" . strtolower($hh) . '-' . strtolower($variant) . '.json');
+        $backup = thinBackup($readJson("$fixture/" . strtolower($hh) . '-' . strtolower($variant) . '.json'), (int)($args['thin'] ?? 1));
         $run = ['household' => $hh, 'variant' => $variant, 'name' => $truth['name'], 'cut_sets' => $sets, 'cuts' => [], 'saldo' => [], 'htnt' => []];
         $cuts = rollingCuts($hh);
         if ($args['cut'] !== null) $cuts = array_values(array_filter($cuts, fn($c) => substr($c, 0, 7) === substr((string)$args['cut'], 0, 7)));
@@ -558,12 +642,50 @@ foreach ($households as $hh) {
             }
             $log(sprintf('%s/%s Saldo  %.0f s', $hh, $variant, microtime(true) - $tv));
         }
+
+        // ── Verteilung der Monatswerte (v3.14.0, Paket A1): alle Ablesungen bis zum Ende der Wahrheit ──
+        if (in_array('verteilung', $blocks, true) && $hh === 'A') {
+            $lastReading = '';
+            foreach ($backup['utilities'] as $pots) foreach ($pots['readings'] ?? [] as $r) $lastReading = max($lastReading, (string)$r['date']);
+            $cutAll = dayAdd($lastReading, 1);
+            $dir = "$tmpBase/" . strtolower($hh . $variant) . '-verteilung';
+            mkdir($dir, 0755, true);
+            writeDataDir($dir, $backup, $cutAll, $normal);
+            $app = appOn($dir);
+            $run['verteilung'] = [
+                'pv' => distributionCompare($app, 'pv_erzeugung', $layout['pv_erzeugung']['gen'], $tm['pv_kwh'] ?? [], 'kwh', $cutAll),
+                'feed_in' => distributionCompare($app, 'pv_einspeisung', $layout['pv_einspeisung']['feed_z1'], $tm['z1_exp'] ?? [], 'kwh', $cutAll),
+            ];
+            unset($app);
+            rrmdir($dir);
+            $log(sprintf('%s/%s Verteilung  %.0f s', $hh, $variant, microtime(true) - $tv));
+        }
         $run['seconds'] = round(microtime(true) - $tv, 1);
         $run['summary'] = summarize($run, $modes);
         // Urteilsfenster je `judge_from` der Schwellen (Entscheidung 2026-11-12): dieselben Kennzahlen nur ab dort
         $run['summary_from'] = [];
         foreach (array_unique(array_filter(array_column($schwellen['rows'], 'judge_from'))) as $jf) $run['summary_from'][$jf] = summarize($run, $modes, "$jf-01");
         $result['runs'][] = $run;
+    }
+}
+
+// ── Verteilung: Gas der Haushalte mit eigener Physik (v3.14.0, Paket A1) ──
+if (in_array('verteilung', $blocks, true) && $args['gas'] !== 'none') {
+    $result['verteilung_gas'] = [];
+    foreach (array_filter(explode(',', (string)$args['gas'])) as $g) {
+        // unordentlicher Haushalt: Wahrheit in kWh; Rand-Haushalt (Gas A): in m³
+        $spec = match ($g) { 'messy' => ['messy-household', 'gas_kwh', 'kwh'], 'edge' => ['edge-household', 'gas_a_m3', 'm3'], default => null };
+        if ($spec === null) { fwrite(STDERR, "--gas messy,edge oder none\n"); exit(2); }
+        $h = $readJson(dirname($fixture) . "/{$spec[0]}/household.json");
+        $dir = "$tmpBase/verteilung-$g";
+        mkdir($dir, 0755, true);
+        distributionGasHousehold($dir, $h);
+        $app = appOn($dir);
+        $last = max(array_column($h['utilities']['gas']['readings'], 'date'));
+        $result['verteilung_gas'][$g] = distributionCompare($app, 'gas', (string)$h['utilities']['gas']['meters'][0]['id'], $h['truth'][$spec[1]], $spec[2], dayAdd($last, 1));
+        unset($app);
+        rrmdir($dir);
+        $log("Verteilung Gas $g");
     }
 }
 
@@ -839,6 +961,28 @@ foreach ($result['runs'] as $run) {
             . ($s['saldo']['feed_in_mean_abs_err_eur'] !== null ? '; Einspeisung mittlerer Fehler ' . num($s['saldo']['feed_in_mean_abs_err_eur'], 2) . ' €' : '');
         $md[] = '';
     }
+}
+// v3.14.0 (Paket A1) — Verteilung der Monatswerte: verteilt gegen gleichmäßig (MAE je voller Monat)
+$distRows = [];
+foreach ($result['runs'] as $run) foreach ($run['verteilung'] ?? [] as $b => $x) $distRows[] = ["{$run['household']}/{$run['variant']}" . ($args['thin'] !== null ? " (jede {$args['thin']}.)" : ''), $b, $x];
+foreach ($result['verteilung_gas'] ?? [] as $g => $x) $distRows[] = [$g, 'gas', $x];
+if ($distRows !== []) {
+    $md[] = '## Verteilung der Monatswerte';
+    $md[] = '';
+    $md[] = 'Volle Kalendermonate zwischen erster und letzter Ablesung, mittlerer absoluter Fehler je Monat gegen die Wahrheit; '
+        . '„verteilt“ = nach dem Wetter, „gleichmäßig“ = wie bis v3.13. Besser heißt: MAE verteilt kleiner als gleichmäßig.';
+    $md[] = '';
+    $md[] = '| Haushalt | Art | Monate (verteilt, geändert) | MAE gleichmäßig | MAE verteilt | in den verteilten Monaten | größter Monatsfehler | besser |';
+    $md[] = '|---|---|---|---|---|---|---|---|';
+    foreach ($distRows as [$hhv, $b, $x]) {
+        if (!($x['valid'] ?? false) || $x['gleichmaessig'] === null) { $md[] = "| $hhv | $b | – | – | – | – | – | – |"; continue; }
+        $unit = $x['field'] === 'm3' ? ' m³' : ' kWh';
+        $md[] = sprintf('| %s | %s | %d (%d, %d) | %s%s (%s %%) | %s%s (%s %%) | %s → %s%s | %s → %s%s | %s |', $hhv, $b, $x['months'], $x['months_interpolated'], $x['months_changed'],
+            num($x['gleichmaessig']['mae']), $unit, num($x['gleichmaessig']['mae_pct']), num($x['wetter']['mae']), $unit, num($x['wetter']['mae_pct']),
+            num($x['gleichmaessig_interpolated']['mae'] ?? null), num($x['wetter_interpolated']['mae'] ?? null), $unit,
+            num($x['gleichmaessig']['max']), num($x['wetter']['max']), $unit, $x['better'] === null ? '–' : ($x['better'] ? 'ja' : 'nein'));
+    }
+    $md[] = '';
 }
 if ($result['thresholds'] !== []) {
     $md[] = '## Schwellen';

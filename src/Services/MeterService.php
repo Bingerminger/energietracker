@@ -274,6 +274,7 @@ final class MeterService
             $meter['capacity']      = self::tankNumber($input, 'capacity');
             $meter['capacity_unit'] = (string)($input['capacity_unit'] ?? $u['volume_unit'] ?? '');
             $meter['initial_stock'] = self::tankNumber($input, 'initial_stock');
+            $this->assertStockFits($utility, $meter);   // v3.14.0 — nicht mehr im Tank, als hineinpasst
             // v2.10.0 — Tankbuch: Peilstände und Preis des Anfangsbestands
             if (array_key_exists('tank_levels', $input)) {
                 $meter['tank_levels'] = $this->normalizeTankLevels($input['tank_levels'], $meter['capacity']);
@@ -392,6 +393,7 @@ final class MeterService
             }
             // v1.3.0 — Tank-Felder updatebar (nur bei Delivery-Utilities)
             if ($isDelivery) {
+                $tankBefore = [$m['capacity'] ?? null, $m['initial_stock'] ?? null];   // v3.14.0 — für assertStockFits
                 // v3.13.0 — beim Ändern dieselben Regeln wie beim Anlegen: Größe über 0, Bestand ab 0, beide eine Zahl
                 // bis FieldRules::TANK_MAX (bisher `(float)` ohne Prüfung: −1, „abc“ als 0 und 10³⁰⁰ gespeichert)
                 if (array_key_exists('capacity', $input)) {
@@ -405,6 +407,11 @@ final class MeterService
                 }
                 if (array_key_exists('initial_stock', $input)) {
                     $m['initial_stock'] = self::tankNumber($input, 'initial_stock');
+                }
+                // v3.14.0 — Größe oder Bestand geändert: das Paar danach (auch wenn nur die Größe sinkt); ein älterer Tank
+                // über seiner Größe ändert andere Felder weiter ohne Prüfung, auch wenn der Dialog beide unverändert mitschickt
+                if ((float)($m['capacity'] ?? 0) !== (float)($tankBefore[0] ?? 0) || (float)($m['initial_stock'] ?? 0) !== (float)($tankBefore[1] ?? 0)) {
+                    $this->assertStockFits($utility, $m);
                 }
                 // v2.10.0 — Tankbuch: Peilstände (immer die ganze Liste) und
                 // Preis des Anfangsbestands (leer entfernt ihn)
@@ -473,8 +480,162 @@ final class MeterService
                 throw new \InvalidArgumentException($this->i18n->t('errors.meter.isParent'));
             }
         }
-        $all = array_values(array_filter($this->stored($utility), fn($m) => ($m['id'] ?? null) !== $meterId));
-        $this->store->write("$utility/meters.json", $all);
+        // v3.14.0 — Verweise anderer Datensätze auf diesen Zähler gehen mit (references()), in einem Stapel mit dem Zähler
+        $this->store->batch(function () use ($utility, $meterId): void {
+            $this->dropReferences($utility, $meterId);
+            $all = array_values(array_filter($this->stored($utility), fn($m) => ($m['id'] ?? null) !== $meterId));
+            $this->store->write("$utility/meters.json", $all);
+        });
+    }
+
+    /**
+     * v3.14.0 — was außerhalb seiner eigenen Daten auf einen Zähler verweist, mit der Folge, wenn er geht. Eine Liste für
+     * die Abfrage vor dem Löschen (HouseholdService::dependents, der Dialog nennt jede Stelle) und für das Löschen selbst
+     * (dropReferences(), beide Wege: mit und ohne Daten). Bis dahin blieben diese Verweise stehen und zeigten ins Leere;
+     * die Rechnung überging sie still.
+     *
+     *   | kind        | wo                                                   | Folge                                              |
+     *   |-------------|------------------------------------------------------|----------------------------------------------------|
+     *   | `deduction` | Wasservertrag eines anderen Zählers, Abzugszähler    | Schmutzwasser ohne diesen Abzug; war er der letzte, nach der Trinkwassermenge (`last`) |
+     *   | `separate`  | Wasservertrag, eigener Abwasserzähler                | Schmutzwasser nach der Trinkwassermenge            |
+     *   | `group`     | Gruppe des Zählers                                   | die Gruppe zählt ohne ihn (`last`: keiner bleibt)  |
+     *   | `heat_pump` | Wärmemengenzähler, Stromzähler der Wärmepumpe        | Arbeitszahl ohne diesen Stromzähler                |
+     *   | `cascade`   | Einspeisung, Zähler hinter ihr (Kaskade)             | Einspeisung ohne Kaskade                           |
+     *   | `tenancy`   | Mietverhältnis, Zähler einer Rolle                   | das Mietverhältnis rechnet ohne ihn                |
+     *
+     * Unterzähler sperren das Löschen weiter (errors.meter.isParent), Termine am Zähler bleiben (wie bisher).
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function references(string $utility, string $meterId): array
+    {
+        $out = [];
+        $txt = [self::class, 'refText'];
+        $ids = [self::class, 'refIds'];
+        $nameOf = function (string $u, string $id) use ($txt): string {
+            foreach ($this->stored($u) as $m) if (is_array($m) && ($m['id'] ?? null) === $id) return $txt($m['name'] ?? null) ?: $id;
+            return $id;
+        };
+        foreach ((array)$this->store->read("$utility/contracts.json", []) as $c) {
+            if (!is_array($c) || !is_array($c['schmutzwasser'] ?? null)) continue;
+            $sw = $c['schmutzwasser'];
+            $ref = ['utility' => $utility, 'meter_id' => $txt($c['meter_id'] ?? null),
+                'meter' => $nameOf($utility, $txt($c['meter_id'] ?? null)), 'contract_id' => $txt($c['id'] ?? null),
+                'contract' => $txt($c['provider'] ?? null) ?: ($txt($c['tariff_name'] ?? null) ?: $txt($c['id'] ?? null))];
+            $deduct = $ids($sw['abzug_meter_ids'] ?? []);
+            if (($sw['basis'] ?? null) === 'trinkwasser_minus_abzug' && in_array($meterId, $deduct, true)) {
+                $out[] = ['kind' => 'deduction'] + $ref + ['last' => array_diff($deduct, [$meterId]) === []];
+            }
+            if (($sw['basis'] ?? null) === 'separater_zaehler' && $txt($sw['separater_zaehler_meter_id'] ?? null) === $meterId) {
+                $out[] = ['kind' => 'separate'] + $ref;
+            }
+        }
+        $own = null;
+        foreach ($this->stored($utility) as $m) if (is_array($m) && ($m['id'] ?? null) === $meterId) $own = $m;
+        $gid = is_array($own) ? $txt($own['meter_group_id'] ?? null) : '';
+        if ($gid !== '') {
+            $name = $gid;
+            foreach ($this->storedGroups($utility) as $g) if (is_array($g) && ($g['id'] ?? null) === $gid) $name = $txt($g['name'] ?? null) ?: $gid;
+            $others = array_filter($this->stored($utility), fn($m): bool => is_array($m) && ($m['meter_group_id'] ?? null) === $gid && ($m['id'] ?? null) !== $meterId);
+            $out[] = ['kind' => 'group', 'utility' => $utility, 'group_id' => $gid, 'group' => $name, 'last' => $others === []];
+        }
+        if ($utility === 'strom') {
+            foreach (['waerme' => 'heat_pump', 'pv_einspeisung' => 'cascade'] as $u => $kind) {
+                if (!Utilities::exists($u)) continue;
+                foreach ($this->stored($u) as $m) {
+                    if (!is_array($m)) continue;
+                    $hit = $kind === 'heat_pump' ? in_array($meterId, $ids($m['heat_pump_meter_ids'] ?? []), true)
+                        : $txt($m['cascade_meter_id'] ?? null) === $meterId;
+                    if ($hit) $out[] = ['kind' => $kind, 'utility' => $u, 'meter_id' => $txt($m['id'] ?? null), 'meter' => $txt($m['name'] ?? null) ?: $txt($m['id'] ?? null)];
+                }
+            }
+        }
+        foreach ((array)$this->store->read('tenancies.json', []) as $t) {
+            if (!is_array($t) || !is_array($t['meter_ids'] ?? null)) continue;
+            foreach ($t['meter_ids'] as $role => $list) {
+                if ((TenancyService::METER_ROLES[$role] ?? null) !== $utility || !in_array($meterId, $ids($list), true)) continue;
+                $out[] = ['kind' => 'tenancy', 'tenancy_id' => $txt($t['id'] ?? null), 'tenancy' => $txt($t['label'] ?? null) ?: $txt($t['id'] ?? null), 'role' => (string)$role];
+            }
+        }
+        return $out;
+    }
+
+    /** Text eines Felds für references(); ein Altwert, der kein Text ist (Liste, Objekt), gilt als leer. */
+    private static function refText(mixed $v): string
+    {
+        return is_string($v) || is_int($v) || is_float($v) ? (string)$v : '';
+    }
+
+    /** @return list<string> Kennungen einer Liste (oder eines einzelnen Werts), ohne Altwerte, die kein Text sind */
+    private static function refIds(mixed $v): array
+    {
+        return array_values(array_filter(array_map([self::class, 'refText'], is_array($v) ? $v : [$v]), fn(string $s): bool => $s !== ''));
+    }
+
+    /**
+     * v3.14.0 — die Verweise aus references() entfernen, bevor der Zähler geht (nichts bleibt verwaist): Abzugszähler
+     * aus dem Wasservertrag (war er der letzte, rechnet Schmutzwasser nach der Trinkwassermenge, `basis: trinkwasser`;
+     * ein Abzug ohne Zähler wäre beim nächsten Speichern ungültig), ein eigener Abwasserzähler ebenso, der Stromzähler
+     * aus der Wärmepumpe eines Wärmemengenzählers, die Kaskade einer Einspeisung, der Zähler aus dem Mietverhältnis. Die
+     * Gruppe hält ihre Mitglieder am Zähler selbst (`meter_group_id`), sie verliert ihn mit ihm.
+     */
+    private function dropReferences(string $utility, string $meterId): void
+    {
+        $contracts = (array)$this->store->read("$utility/contracts.json", []);
+        $changed = false;
+        foreach ($contracts as $i => $c) {
+            if (!is_array($c) || !is_array($c['schmutzwasser'] ?? null)) continue;
+            $sw = $c['schmutzwasser'];
+            $deduct = self::refIds($sw['abzug_meter_ids'] ?? []);
+            if (in_array($meterId, $deduct, true)) {
+                $sw['abzug_meter_ids'] = array_values(array_diff($deduct, [$meterId]));
+                if ($sw['abzug_meter_ids'] === [] && ($sw['basis'] ?? null) === 'trinkwasser_minus_abzug') $sw['basis'] = 'trinkwasser';
+            }
+            if (self::refText($sw['separater_zaehler_meter_id'] ?? null) === $meterId) {
+                $sw['separater_zaehler_meter_id'] = null;
+                if (($sw['basis'] ?? null) === 'separater_zaehler') $sw['basis'] = 'trinkwasser';
+            }
+            if ($sw !== $c['schmutzwasser']) {
+                $contracts[$i]['schmutzwasser'] = $sw;
+                $changed = true;
+            }
+        }
+        if ($changed) $this->store->write("$utility/contracts.json", array_values($contracts));
+        if ($utility === 'strom') {
+            foreach (['waerme', 'pv_einspeisung'] as $u) {
+                if (!Utilities::exists($u)) continue;
+                $meters = $this->stored($u);
+                $changed = false;
+                foreach ($meters as $i => $m) {
+                    if (!is_array($m)) continue;
+                    $ids = self::refIds($m['heat_pump_meter_ids'] ?? []);
+                    if (in_array($meterId, $ids, true)) {
+                        $rest = array_values(array_diff($ids, [$meterId]));
+                        if ($rest === []) unset($meters[$i]['heat_pump_meter_ids']); else $meters[$i]['heat_pump_meter_ids'] = $rest;
+                        $changed = true;
+                    }
+                    if (self::refText($m['cascade_meter_id'] ?? null) === $meterId) {
+                        unset($meters[$i]['cascade_meter_id']);
+                        $changed = true;
+                    }
+                }
+                if ($changed) $this->store->write("$u/meters.json", array_values($meters));
+            }
+        }
+        $tenancies = $this->store->read('tenancies.json', []);
+        if (is_array($tenancies) && $tenancies !== []) {
+            $changed = false;
+            foreach ($tenancies as $i => $t) {
+                if (!is_array($t) || !is_array($t['meter_ids'] ?? null)) continue;
+                foreach ($t['meter_ids'] as $role => $ids) {
+                    $list = self::refIds($ids);
+                    if ((TenancyService::METER_ROLES[$role] ?? null) !== $utility || !in_array($meterId, $list, true)) continue;
+                    $tenancies[$i]['meter_ids'][$role] = array_values(array_diff($list, [$meterId]));
+                    $changed = true;
+                }
+            }
+            if ($changed) $this->store->write('tenancies.json', array_values($tenancies));
+        }
     }
 
     /**
@@ -591,6 +752,9 @@ final class MeterService
      * Einbaudatum ist bestenfalls „spätestens seit"; eine ältere Ablesung
      * beweist, dass es früher schon da war. Spätere Geräte beginnen an einem
      * echten Tauschtag und bleiben unberührt.
+     *
+     * v3.14.0 (O1) — Den Erststart ohne Zähler gibt es seitdem; dieselbe Lage haben die Zähler der Einrichtung
+     * (`POST /api/household/setup`) und die von ensureDefault(): Ihr Gerät ist „heute“ eingebaut.
      *
      * @return array|null das angepasste erste Gerät, oder null, wenn nichts zu tun war
      */
@@ -1218,6 +1382,30 @@ final class MeterService
         $v = FieldRules::number($input[$field] ?? null, (float)$rule[1], (float)$rule[2]);
         if ($v === null) throw FieldRules::error('number', $field, $input[$field] ?? null, $rule);
         return $v;
+    }
+
+    /**
+     * v3.14.0 — So weit darf ein Bestand über der Größe des Tanks liegen: Ablesegenauigkeit, wie bei den Peilständen
+     * (normalizeTankLevels) und „bis voll“ (DeliveryService). Mehr ist ein Tippfehler (vertauschte Felder) und ergäbe einen
+     * Füllstand über 100 %.
+     */
+    public const TANK_TOLERANCE = 1.02;
+
+    /** v3.14.0 — Liegt ein Bestand über der Größe des Tanks (mit TANK_TOLERANCE)? Ohne Größe nie. */
+    public static function stockAboveCapacity(float $stock, float $capacity): bool
+    {
+        return $capacity > 0 && $stock > $capacity * self::TANK_TOLERANCE;
+    }
+
+    /** v3.14.0 — 400, wenn der Anfangsbestand über der Größe liegt (Anlegen und Ändern, nach dem Zusammenführen). */
+    private function assertStockFits(string $utility, array $meter): void
+    {
+        $stock = (float)($meter['initial_stock'] ?? 0);
+        $capacity = (float)($meter['capacity'] ?? 0);
+        if (!self::stockAboveCapacity($stock, $capacity)) return;
+        throw new \InvalidArgumentException($this->i18n->t('errors.meter.initialStockAboveCapacity', [
+            'label' => Utilities::get($utility)['label'], 'stock' => (string)$stock, 'capacity' => (string)$capacity,
+        ]));
     }
 
     /**

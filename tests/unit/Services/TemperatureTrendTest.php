@@ -99,10 +99,14 @@ final class TemperatureTrendTest extends ServiceTestCase
         self::assertTrue($climate->lacksOnlyRadiation(51.34, 12.37));
 
         $svc = new TemperatureService($this->store, $this->settings, $weather, $climate);
-        $r = $svc->syncOpenMeteo();
+        // v3.14.0 (Paket C4b) — in Jahresstücken über mehrere Abgleiche, aus den Summen je Jahr
+        $r = [];
+        for ($i = 0; $i < 5 && ($r['climate_normal']['status'] ?? null) !== 'fetched'; $i++) $r = $svc->syncOpenMeteo();
         self::assertSame('fetched', $r['climate_normal']['status']);
         self::assertTrue($r['climate_normal']['radiation_only']);
-        self::assertSame([[$period['from'], $period['to']]], $weather->meanCalls);
+        self::assertSame($period['from'], $weather->meanCalls[0][0]);
+        self::assertSame($period['to'], $weather->meanCalls[count($weather->meanCalls) - 1][1]);
+        self::assertCount(ClimateNormalService::YEARS, $weather->meanCalls, 'je Jahr ein Abruf');
         $n = $climate->get();
         self::assertSame(json_encode($old['hdd']), json_encode($n['hdd']), 'Heizgradtage byte-gleich');
         // 0,04 K je Jahr über dreißig Jahre: das Folgejahr liegt 15,5 Jahre über der Mitte
@@ -111,7 +115,7 @@ final class TemperatureTrendTest extends ServiceTestCase
         self::assertEqualsWithDelta(-0.58, $climate->tempTrend((int)substr($period['from'], 0, 4)), 0.01);
 
         $svc->syncOpenMeteo();
-        self::assertCount(1, $weather->meanCalls, 'einmal, nicht bei jedem Abgleich');
+        self::assertCount(ClimateNormalService::YEARS, $weather->meanCalls, 'einmal, nicht bei jedem Abgleich');
     }
 }
 
@@ -121,11 +125,16 @@ final class TrendFakeWeather implements WeatherSource
     /** @var list<array{0:string,1:string}> */
     public array $meanCalls = [];
 
-    /** @return array<string,float> */
+    /**
+     * v3.14.0 (Paket C4b) — die Werte hängen am Tag, nicht an der Anfrage (wie bei Open-Meteo): Die Erwärmung zählt ab
+     * dem ersten Jahr der Referenzperiode, auch wenn ein Jahresstück erst später beginnt.
+     *
+     * @return array<string,float>
+     */
     public function means(string $start, string $end): array
     {
         $out = [];
-        $y0 = (int)substr($start, 0, 4);
+        $y0 = (int)substr(ClimateNormalService::period()['from'], 0, 4);
         for ($t = strtotime($start . ' 12:00'); date('Y-m-d', $t) <= $end; $t += 86400) {
             $out[date('Y-m-d', $t)] = 10.0 - 8.0 * cos(2 * M_PI * ((int)date('z', $t) - 15) / 365) + 0.04 * ((int)date('Y', $t) - $y0);
         }

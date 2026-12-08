@@ -163,17 +163,31 @@ final class DecimalCommaEveryPathTest extends ServiceTestCase
         $dump['utilities']['strom']['contracts'][0]['working_prices'][0]['ct_per_kwh'] = $text;
         $dump['feed_in_payouts'][0]['amount'] = $text;
         $dump['settings']['wohnflaeche_m2'] = $text;
+        // v3.14.0 — „Was die App exportiert, spielt sie wieder ein“: Was auch der Bestand meldet (Zählerstand, Preis,
+        // Einstellung), übernimmt der Import wie gesichert und zählt es unter `outdated`; der Bestand lässt den Stand aus der
+        // Rechnung (nie still um den Faktor 1000 daneben). Abgewiesen bleibt nur, was der Bestand nicht prüft (Betrag einer
+        // Auszahlung); bis 3.13 wies er alle vier ab.
         try {
-            $backup->import($dump);
+            $report = $backup->import($dump);
             self::assertNotNull($expected, "„{$text}“ eingespielt");
-            self::assertNotNull($counter, "„{$text}“ als Zählerstand eingespielt");
         } catch (BackupInvalidException $e) {
-            self::assertTrue($expected === null || $counter === null, "„{$text}“ abgewiesen: " . json_encode($e->problems));
-            $pots = array_map(fn($p) => $p['pot'] . ':' . $p['problem'], $e->problems);
-            $want = [...($counter === null ? ['strom/readings:counter'] : []),
-                     ...($expected === null ? ['strom/contracts:amount:working_prices', 'feed_in_payouts:amount', 'settings:setting:wohnflaeche_m2'] : [])];
-            foreach ($want as $w) self::assertContains($w, $pots, 'jedes abgewiesene Feld gemeldet: ' . json_encode($pots));
-            self::assertCount(count($want), array_unique($pots), 'nur diese Felder: ' . json_encode($pots));
+            self::assertNull($expected, "„{$text}“ abgewiesen: " . json_encode($e->problems));
+            self::assertSame(['feed_in_payouts:amount'], array_values(array_unique(array_map(fn($p) => $p['pot'] . ':' . $p['problem'], $e->problems))),
+                'abgewiesen nur der Betrag der Auszahlung');
+            $dump['feed_in_payouts'][0]['amount'] = 50;
+            $report = $backup->import($dump);
+        }
+        $want = [...($expected === null ? ['settings' => 1, 'strom/contracts' => 1] : []), ...($counter === null ? ['strom/readings' => 1] : [])];
+        self::assertEquals($want, (array)$report['outdated'], "„{$text}“: Hinweis je Topf");
+        if ($counter === null) self::assertSame($text, $this->store->read('strom/readings.json', [])[0]['counter'], 'Stand wie gesichert');
+        if ($expected === null) {
+            self::assertSame($text, $this->store->read('strom/contracts.json', [])[0]['working_prices'][0]['ct_per_kwh'], 'Preis wie gesichert');
+            self::assertSame($text, $this->store->read('settings.json', [])['wohnflaeche_m2'] ?? null, 'Einstellung wie gesichert');
+            return;
+        }
+        if ($counter === null) {
+            self::assertSame($expected, (float)$this->store->read('strom/contracts.json', [])[0]['working_prices'][0]['ct_per_kwh']);
+            self::assertSame($expected, (float)$this->settings->get('wohnflaeche_m2'));
             return;
         }
         // als Zahl gespeichert (JSON schreibt 4812.0 als 4812), kein Text mehr

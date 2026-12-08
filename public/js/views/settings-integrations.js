@@ -108,6 +108,11 @@ export function renderHaTokenCard(authStatus, session = null, isAdmin = true) {
         ? t('settings.ha.lastUsed', { when: stampHtml(authStatus.last_used_at) })
         : t('settings.ha.neverUsed')}</p>`
     : '';
+  // v3.14.0 — liest Home Assistant (Integration, REST-Sensoren), auch ohne Token: wann zuletzt (`last_read_at`, höchstens
+  // stündlich gemerkt); „verbunden“ heißt Token oder in den letzten 7 Tagen gelesen (Zeile in Verbindungen, Liste)
+  const read = `<p class="settings-field__hint" id="ha-read-usage" data-role="ha-last-read">${authStatus?.last_read_at
+    ? t('settings.ha.lastRead', { when: stampHtml(authStatus.last_read_at) })
+    : escapeHtml(t('settings.ha.neverRead'))}</p>`;
   const loginWarning = !enabled && session && session.mode !== 'off'
     ? `<div class="infobox infobox--achtung" style="margin-top:.5rem">${t('settings.ha.loginNeedsToken')}</div>`
     : '';
@@ -136,7 +141,7 @@ export function renderHaTokenCard(authStatus, session = null, isAdmin = true) {
         <button class="btn" id="btn-ha-generate">${enabled ? t('settings.ha.generateNew') : t('settings.ha.generate')}</button>
         ${enabled ? `<button class="btn btn--ghost" id="btn-ha-revoke">${t('settings.ha.revoke')}</button>` : ''}
       </div>
-      ${usage}${loginWarning}
+      ${usage}${read}${loginWarning}
       <div id="ha-token-reveal"></div>
     </div>`;
 }

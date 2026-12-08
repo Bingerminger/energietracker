@@ -1,0 +1,35 @@
+{
+  "_comment": "v3.14.0 — Abschlagspläne mit genannten Terminen: kurzer Plan (every = Takt in Monaten, danach geht es im Takt weiter) oder Jahresplan bzw. ohne Takt (every = null, danach jährlich). Geprüft von ContractService::shortPlan() (AdvancePlanEndTest) und shortPlanEvery() in public/js/lib/advance-rhythm.js (tests/abschlaege.test.mjs). Erfunden.",
+  "cases": [
+    { "name": "fünf monatliche nach einem Einzug", "dates": ["2026-07-15", "2026-08-15", "2026-09-15", "2026-10-15", "2026-11-15"], "every": 1 },
+    { "name": "neun monatliche", "dates": ["2026-04-15", "2026-05-15", "2026-06-15", "2026-07-15", "2026-08-15", "2026-09-15", "2026-10-15", "2026-11-15", "2026-12-15"], "every": 1 },
+    { "name": "zehn monatliche, Februar bis November (Jahresplan)", "dates": ["2026-02-15", "2026-03-15", "2026-04-15", "2026-05-15", "2026-06-15", "2026-07-15", "2026-08-15", "2026-09-15", "2026-10-15", "2026-11-15"], "every": null },
+    { "name": "elf monatliche (Jahresplan, die Rechnung im zwölften Monat)", "dates": ["2026-02-15", "2026-03-15", "2026-04-15", "2026-05-15", "2026-06-15", "2026-07-15", "2026-08-15", "2026-09-15", "2026-10-15", "2026-11-15", "2026-12-15"], "every": null },
+    { "name": "zwölf monatliche", "dates": ["2026-01-01", "2026-02-01", "2026-03-01", "2026-04-01", "2026-05-01", "2026-06-01", "2026-07-01", "2026-08-01", "2026-09-01", "2026-10-01", "2026-11-01", "2026-12-01"], "every": null },
+    { "name": "vier zweimonatliche", "dates": ["2026-05-15", "2026-07-15", "2026-09-15", "2026-11-15"], "every": 2 },
+    { "name": "fünf zweimonatliche (Jahresplan, die sechste Rate ist die Rechnung)", "dates": ["2026-05-15", "2026-07-15", "2026-09-15", "2026-11-15", "2027-01-15"], "every": null },
+    { "name": "drei vierteljährliche nach einem Einzug", "dates": ["2026-05-15", "2026-08-15", "2026-11-15"], "every": 3 },
+    { "name": "vier vierteljährliche", "dates": ["2026-02-15", "2026-05-15", "2026-08-15", "2026-11-15"], "every": null },
+    { "name": "ein Termin am Wochenende verschoben", "dates": ["2026-07-15", "2026-08-17", "2026-09-15"], "every": 1 },
+    { "name": "Monatsende", "dates": ["2026-07-31", "2026-08-31", "2026-09-30", "2026-10-31", "2026-11-30"], "every": 1 },
+    { "name": "ungleiche Abstände", "dates": ["2026-07-15", "2026-08-15", "2026-10-15"], "every": null },
+    { "name": "vier Monate Abstand", "dates": ["2026-07-15", "2026-11-15"], "every": null },
+    { "name": "ein Termin", "dates": ["2026-07-15"], "every": null },
+    { "name": "unsortiert und doppelt", "dates": ["2026-09-15", "2026-07-15", "2026-08-15", "2026-08-15"], "every": 1 }
+  ],
+  "_comment_special_payments": "v3.14.0 — Sonderzahlung „mit Auswirkung“ (neuer Betrag ab advance_from) in einem Plan mit Terminen ab from: Die Zeile der Sonderzahlung erbt alle Termine (dates). every = Takt wie oben (ContractService::shortPlan der geerbten Zeile, shortPlanEvery in advance-rhythm.js); rates = Termine in [rates_from, rates_to) laut ContractService::installments. Geprüft von SpecialPaymentPlanDatesTest und tests/abschlaege.test.mjs. Erfunden.",
+  "special_payments": [
+    { "name": "elf Monatstermine, neuer Betrag ab Juli", "from": "2026-01-01", "dates": ["2026-02-15", "2026-03-15", "2026-04-15", "2026-05-15", "2026-06-15", "2026-07-15", "2026-08-15", "2026-09-15", "2026-10-15", "2026-11-15", "2026-12-15"], "advance_from": "2026-07-01", "every": null,
+      "rates_from": "2026-07-01", "rates_to": "2027-08-01", "rates": ["2026-07-15", "2026-08-15", "2026-09-15", "2026-10-15", "2026-11-15", "2026-12-15", "2027-02-15", "2027-03-15", "2027-04-15", "2027-05-15", "2027-06-15", "2027-07-15"] },
+    { "name": "vier Vierteljahrestermine, neuer Betrag ab dem dritten", "from": "2026-01-01", "dates": ["2026-02-15", "2026-05-15", "2026-08-15", "2026-11-15"], "advance_from": "2026-08-01", "every": null,
+      "rates_from": "2026-08-01", "rates_to": "2028-01-01", "rates": ["2026-08-15", "2026-11-15", "2027-02-15", "2027-05-15", "2027-08-15", "2027-11-15"] },
+    { "name": "fünf zweimonatliche, neuer Betrag ab dem vierten", "from": "2026-05-01", "dates": ["2026-05-15", "2026-07-15", "2026-09-15", "2026-11-15", "2027-01-15"], "advance_from": "2026-11-01", "every": null,
+      "rates_from": "2026-11-01", "rates_to": "2027-12-01", "rates": ["2026-11-15", "2027-01-15", "2027-05-15", "2027-07-15", "2027-09-15", "2027-11-15"] },
+    { "name": "Monatsende im Schaltjahr", "from": "2027-03-01", "dates": ["2027-03-31", "2027-04-30", "2027-05-31", "2027-06-30", "2027-07-31", "2027-08-31", "2027-09-30", "2027-10-31", "2027-11-30", "2027-12-31", "2028-01-31", "2028-02-29"], "advance_from": "2027-10-01", "every": null,
+      "rates_from": "2029-02-01", "rates_to": "2029-04-01", "rates": ["2029-02-28", "2029-03-31"] },
+    { "name": "nach dem letzten Termin", "from": "2026-01-01", "dates": ["2026-02-15", "2026-03-15", "2026-04-15", "2026-05-15", "2026-06-15", "2026-07-15", "2026-08-15", "2026-09-15", "2026-10-15", "2026-11-15", "2026-12-15"], "advance_from": "2027-02-01", "every": null,
+      "rates_from": "2027-01-01", "rates_to": "2028-03-01", "rates": ["2027-02-15", "2027-03-15", "2027-04-15", "2027-05-15", "2027-06-15", "2027-07-15", "2027-08-15", "2027-09-15", "2027-10-15", "2027-11-15", "2027-12-15", "2028-02-15"] },
+    { "name": "kurzer Plan bleibt kurz", "from": "2026-07-01", "dates": ["2026-07-15", "2026-08-15", "2026-09-15", "2026-10-15", "2026-11-15"], "advance_from": "2026-09-01", "every": 1,
+      "rates_from": "2026-09-01", "rates_to": "2027-01-01", "rates": ["2026-09-15", "2026-10-15", "2026-11-15", "2026-12-15"] }
+  ]
+}

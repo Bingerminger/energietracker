@@ -234,7 +234,7 @@ final class MeteringConceptService
         foreach ($actions as $a) {
             switch ($a['op']) {
                 case 'activate':
-                    $active = (array)$this->settings->get('active_utilities', ['gas', 'strom', 'wasser']);
+                    $active = $this->settings->activeUtilities();   // v3.14.0 (O1) — eine Regel (SettingsService)
                     $this->settings->set(['active_utilities' => array_values(array_unique(array_merge($active, $a['utilities'])))]);
                     break;
                 case 'create_meter':
@@ -298,7 +298,9 @@ final class MeteringConceptService
     {
         $actions = []; $problems = []; $notices = []; $running = []; $display = [];
         $need = array_values(array_unique(array_filter(array_map(fn($x) => $x['utility'], $s['slots']), fn($u) => $u !== 'strom')));
-        $active = (array)$this->settings->get('active_utilities', ['gas', 'strom', 'wasser']);
+        // v3.14.0 (O1) — eine Regel (SettingsService::activeUtilities): Eine leere Liste heißt „alle“, es fehlt nichts.
+        // Bis v3.13 las der Assistent sie als „keine“ und schaltete beim Anlegen von allen Arten auf die des Konzepts um.
+        $active = $this->settings->activeUtilities();
         $missing = array_values(array_diff(array_merge(['strom'], $need), $active));
         if ($missing !== []) $actions[] = ['op' => 'activate', 'utilities' => $missing];
         $today = date('Y-m-d');

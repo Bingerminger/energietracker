@@ -15,7 +15,7 @@ namespace Energietracker\Support;
  */
 final class LocalizedException extends \InvalidArgumentException
 {
-    /** @param array<string,scalar> $params */
+    /** @param array<string,scalar|CatalogText> $params v3.14.0 — auch ein Katalogtext (in der Sprache der Meldung übersetzt) */
     public function __construct(
         public readonly string $key,
         public readonly array $params,

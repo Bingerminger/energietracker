@@ -89,6 +89,21 @@ Example: the 2023 annual statement yields €142.50 credit; the advance drops fr
   effective date 2024-04-01. The balance books the credit, and from April the app
   continues to calculate with €95/month.
 
+*(v3.14.0)* **Advance payment with due dates:** if the plan lists due dates
+(about eleven a year, 15 Feb to 15 Dec), the new advance applies on the same
+dates.
+
+- **In the year of the special payment** on the dates from its effective date.
+- **In the year after on all dates of the plan**, yearly on the same days, until
+  a new advance row follows. If the effective date lies after the last date, this
+  applies straight from the effective date.
+- **A short plan** (for example the first one after moving in) continues after
+  the last date at the pace of the plan, as before.
+
+Up to 3.13 the instalments before the effective date were missing in the year
+after. With a new advance from July the app now also counts those from 15 Feb
+to 15 Jun.
+
 ## Typical pitfalls
 
 - **Double recording: refund + advance reduction separately.** If you already

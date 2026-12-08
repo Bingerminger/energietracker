@@ -126,6 +126,10 @@ final class PendingChanges
         if (!empty($p['undone'])) {
             throw new LocalizedException('errors.mcp.proposal.undone', ['id' => $id], 'proposal undone');
         }
+        // v3.14.0 (Onboarding O3) — verworfen, weil der Haushalt neu angefangen oder der Zähler samt Daten gelöscht wurde
+        if (($p['status'] ?? null) === 'discarded') {
+            throw new LocalizedException('errors.mcp.proposal.discarded', ['id' => $id], 'proposal discarded');
+        }
         if (self::normalize($summary) !== self::normalize((string)$p['summary'])) {
             throw new LocalizedException('errors.mcp.proposal.summaryMismatch', [], 'summary differs');
         }
@@ -259,6 +263,49 @@ final class PendingChanges
             $state[$id] = $p;
             return [$state, true];
         });
+    }
+
+    /**
+     * v3.14.0 (Onboarding O3, Nachtrag O1) — Offene Vorschläge verwerfen, die auf gelöschte Daten zeigen: nach „Neu
+     * anfangen › ganz leer“, beim Verlassen oder Laden eines Beispielhaushalts (alle) und nach „Zähler samt Daten
+     * löschen“ (die des Zählers, `$match` über die Nutzdaten). Sie bleiben ohne Nutzdaten als `discarded` stehen (bis
+     * einen Tag nach Ablauf), damit `apply_proposal` sagt, warum es sie nicht mehr gibt; übernehmen lässt sich keiner.
+     * Übernommene und abgelaufene bleiben, wie sie sind. Nur die eigene Sperre (wie reject()).
+     *
+     * @param (callable(array<string,mixed>): bool)|null $match Nutzdaten des Vorschlags → verwerfen? (null = alle)
+     * @return int Zahl der verworfenen
+     */
+    public function discardOpen(?callable $match = null): int
+    {
+        $now = ($this->clock)();
+        return $this->file->update(function (array $state) use ($match, $now): array {
+            $state = $this->prune($state, $now);
+            $n = 0;
+            foreach ($state as $id => $p) {
+                if (!is_array($p) || ($p['status'] ?? null) !== 'open' || (int)($p['expires'] ?? 0) <= $now) continue;
+                if ($match !== null && !$match((array)($p['payload'] ?? []))) continue;
+                $p['status'] = 'discarded';
+                $p['discarded'] = $now;
+                unset($p['payload']);
+                $state[$id] = $p;
+                $n++;
+            }
+            return [$state, $n];
+        });
+    }
+
+    /**
+     * Trifft ein Vorschlag (seine Nutzdaten) den Zähler? Ablesung: `utility` und `meter_id`; Dokument: die Zuordnung
+     * (`assignment.utility`, `assignment.meter_id`).
+     *
+     * @param array<string,mixed> $payload
+     */
+    public static function pointsToMeter(array $payload, string $utility, string $meterId): bool
+    {
+        foreach ([$payload, is_array($payload['assignment'] ?? null) ? $payload['assignment'] : []] as $x) {
+            if (($x['utility'] ?? null) === $utility && ($x['meter_id'] ?? null) === $meterId) return true;
+        }
+        return false;
     }
 
     /**

@@ -59,6 +59,11 @@
   --c-blue-soft: rgba(74, 144, 226, 0.12);
   --c-violet-soft: rgba(139, 92, 246, 0.14);
   --c-yellow-soft: rgba(245, 200, 66, 0.14);
+  /* v3.14.0 — Schrift der Zahlabzeichen (.sidebar__badge) auf ihrer Fläche (Akzent bzw. Rot zu 22 %), über --bg-0 bis
+     --bg-2 gemessen (tests/contrast.test.mjs): Blau 5,1 bis 6,8:1, Rot 5,7 bis 7,6:1. Mit der Farbe der Fläche selbst
+     lag die Zahl bei 3,4 bis 4,5:1 bzw. 3,9 bis 5,2:1. Form und Fläche bleiben. */
+  --accent-text: #80b5ee;
+  --danger-text: #fca5a5;
 
   /* ── Zustände ─────────────────────────────────────────────────────
      Gemessen (tests/contrast.test.mjs): --danger als Schrift auf der eigenen
@@ -204,6 +209,10 @@
   --c-blue-soft:   rgba( 37,  99, 235, 0.10);
   --c-violet-soft: rgba(124,  58, 237, 0.10);
   --c-yellow-soft: rgba(217, 119,   6, 0.10);
+  /* v3.14.0 — Zahlabzeichen: Blau 5,8 bis 6,4:1, Rot 5,1 bis 5,7:1 (vorher 3,4 bis 3,8:1 und 4,0 bis 4,4:1).
+     --c-blue-text reichte hier nicht (über --bg-2 4,4:1). */
+  --accent-text: #1e40af;
+  --danger-text: #991b1b;
 
   /* ── Zustände ─────────────────────────────────────────────────────
      Auf Weiß und auf der eigenen Tönung gemessen: Grün 6,4:1 (Tönung über

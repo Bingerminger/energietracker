@@ -3,15 +3,31 @@
 // v3.12.0 — aus views/settings.js ausgelagert, Verhalten unverändert.
 // =====================================================================
 import { api } from '../api.js';
-import { fmt, escapeHtml, todayIso, intlLocale } from '../lib/format.js';
+import { fmt, escapeHtml, todayIso, stampText } from '../lib/format.js';
 import { toastOk, toastErr, toastAfterReload } from '../components/toast.js';
 import { confirmModal, openModal } from '../components/modal.js';
 import { t, tp, getLocale, getLanguages } from '../lib/i18n.js';
-import { loadDemo } from '../lib/demo.js';
+// v3.14.0 (O5) — „Beispielhaushalt ansehen“: dieselbe Wahl wie Startbildschirm und Übersicht (bis O5 lud der Knopf ohne Wahl
+// das Schaufenster)
+import { openSetupWizard } from '../components/setup-wizard.js';
 import { icon } from '../lib/icons.js';
 import { unlistenAll } from './settings-shared.js';
 import { exportActive } from './settings-fields.js';
 import { backupProblemText } from '../lib/backup-problems.js';
+import { openHouseholdImport, householdImportOffered } from '../components/household-import.js';   // v3.14.0 (Paket B3)
+// v3.14.0 (Onboarding O3) — Neu anfangen, Beispielhaushalt verlassen (Dialoge zum Wiederverwenden)
+import { openHouseholdReset, householdResetOffered, wizardPlace } from '../components/household-reset.js';
+import { openDemoLeave, demoLeaveOffered, demoName } from '../components/demo-leave.js';
+import { rich } from '../lib/rich.js';
+import { sessionRole } from '../lib/levels.js';
+import { infoNote } from '../components/info.js';   // v3.14.0 (O6b) — Vorschau: warum Zugänge und Token neu
+
+/**
+ * v3.14.0 (O5) — Einspielen (Datei, Snapshot), Snapshots löschen und den Beispielhaushalt laden darf nur, wer verwaltet
+ * (App::adminOnly); Mitglieder sehen diese Knöpfe nicht, sondern einen Satz, wer es kann. Herunterladen und einen
+ * Snapshot anlegen dürfen alle. Bis O5 bekamen Mitglieder die Knöpfe und danach ein 403 (Szenario U10).
+ */
+export const backupAdmin = (role = sessionRole()) => role !== 'member';
 
 
 // ── Seite „Daten": Export, Sicherung, Demo-Daten ───────────────────────────
@@ -97,7 +113,7 @@ export function renderExportCard(settings, utilities) {
 }
 
 
-export function renderBackupCard(snapshots, attachments = null) {
+export function renderBackupCard(snapshots, attachments = null, admin = backupAdmin()) {
   return `
     <div class="card settings-card settings-card--wide" id="backup-card" data-field="backup">
       <h2 class="card__title">${icon('diskette')} ${t('settings.backup.title')}</h2>
@@ -106,14 +122,14 @@ export function renderBackupCard(snapshots, attachments = null) {
       </p>
       ${renderAttachmentUsage(attachments)}
       <div class="section-actions">
-        <button class="btn" id="btn-export">${t('settings.backup.download')}</button>
-        <button class="btn" id="btn-snapshot">${t('settings.backup.snapshot')}</button>
-        <button class="btn btn--ghost" id="btn-import">${t('settings.backup.import')}</button>
+        <button class="btn" id="btn-export">${icon('herunter', { size: 16 })}<span>${t('settings.backup.download')}</span></button>
+        <button class="btn" id="btn-snapshot">${icon('kamera', { size: 16 })}<span>${t('settings.backup.snapshot')}</span></button>
+        ${admin ? `<button class="btn btn--ghost" id="btn-import">${icon('diskette', { size: 16 })}<span>${t('settings.backup.import')}</span></button>
         <input type="file" id="import-file" accept=".json,application/json" style="display:none">
-        <button class="btn btn--ghost" id="btn-demo">${t('settings.backup.demo')}</button>
+        <button class="btn btn--ghost" id="btn-demo">${icon('suche', { size: 16 })}<span>${t('settings.backup.demo')}</span></button>` : ''}
       </div>
-      <p class="settings-card__hint" style="margin-top:.5rem">
-        ${t('settings.backup.demoHint')}
+      <p class="settings-card__hint" style="margin-top:.5rem"${admin ? '' : ' data-role="backup-admin-only"'}>
+        ${admin ? t('settings.backup.demoHint') : escapeHtml(t('settings.backup.adminOnly'))}
       </p>
 
       <hr class="settings-rule">
@@ -122,7 +138,40 @@ export function renderBackupCard(snapshots, attachments = null) {
       <p class="muted" style="font-size:var(--fs-xs);margin: 0 0 var(--sp-2)">
         ${t('settings.backup.snapshotsHint')}
       </p>
-      <div id="snap-list" class="snapshot-list">${renderSnapshots(snapshots)}</div>
+      <div id="snap-list" class="snapshot-list">${renderSnapshots(snapshots, admin)}</div>
+    </div>`;
+}
+
+
+// v3.14.0 (Paket B3, E10) — Umzug aus einer anderen App: nur Verwalter, nicht in der Demo, jede Stufe
+export function renderMoveCard(offered = householdImportOffered()) {
+  if (!offered) return '';
+  return `
+    <div class="card settings-card" id="move-card" data-field="move">
+      <h2 class="card__title">${icon('herunter')} ${escapeHtml(t('move.title'))}</h2>
+      <p class="settings-card__hint">${escapeHtml(t('move.entry.text'))}</p>
+      <button type="button" class="btn btn--ghost" id="btn-move">${escapeHtml(t('move.entry.button'))}</button>
+    </div>`;
+}
+
+
+/**
+ * v3.14.0 (Onboarding O3) — Gefahrenbereich am Ende der Seite: Neu anfangen (ganz leer oder Zähler und Verträge behalten)
+ * und, solange markiert, den Beispielhaushalt verlassen. Nur Verwalter, nicht in der öffentlichen Demo.
+ */
+export function renderResetCard(settings, offered = householdResetOffered()) {
+  if (!offered) return '';
+  const marker = settings?.demo_household || null;
+  return `
+    <div class="card settings-card settings-card--wide settings-card--danger" id="reset-card" data-field="reset">
+      <h2 class="card__title">${icon('achtung')} ${escapeHtml(t('household.reset.cardTitle'))}</h2>
+      ${marker && demoLeaveOffered(marker) ? `<div class="infobox infobox--achtung infobox--zeile" data-role="reset-demo">
+        <span class="infobox__text">${rich('household.reset.cardDemo', { name: demoName(marker.persona) })}</span>
+        <span class="infobox__aktion"><button type="button" class="btn btn--sm" data-act="leave-demo">${icon('tuer', { size: 16 })}<span>${escapeHtml(t('demoBanner.leave'))}</span></button></span>
+      </div>` : ''}
+      <p class="settings-card__hint">${rich('household.reset.cardText')}</p>
+      <p class="settings-card__hint" data-role="reset-wizard">${rich('household.reset.wizardHint', { place: wizardPlace() })}</p>
+      <button type="button" class="btn btn--danger" id="btn-reset">${icon('eimer', { size: 16 })}<span>${escapeHtml(t('household.reset.cardButton'))}</span></button>
     </div>`;
 }
 
@@ -140,7 +189,32 @@ function renderAttachmentUsage(a) {
 }
 
 
-export function wireDataPage(container, utilities, rerender) {
+export function wireDataPage(container, utilities, rerender, query = null) {
+  // v3.14.0 (Paket B3) — Umzug: aus der Karte oder aus dem Einrichtungsassistenten (#/settings/data?move=1)
+  const move = () => openHouseholdImport({ onDone: () => rerender?.() }).catch(e => toastErr(e.message));
+  container.querySelector('#btn-move')?.addEventListener('click', move);
+  if (query?.get?.('move') && container.querySelector('#btn-move')) {
+    try { history.replaceState(history.state, '', '#/settings/data'); } catch { /* egal */ }
+    // v3.14.0 (O5) — eingelöst: Nach dem Übernehmen zeichnet sich die Seite mit derselben Anfrage neu (rerender); mit dem
+    // alten ?move=1 ging der Dialog sofort wieder auf (Szenario U7)
+    query.delete?.('move');
+    move();
+  }
+  // v3.14.0 (Onboarding O3) — Neu anfangen und Beispielhaushalt verlassen, auch aus dem Assistenten und der Liste
+  // (#/settings/data?reset=1, ?leave=1). Ohne Markierung (auch ein Beispiel von vor diesem Stand) führt ?leave=1 zu
+  // „Neu anfangen“: verlassen lässt sich nur, was markiert ist
+  const reset = () => openHouseholdReset({ beforeReload: unlistenAll }).catch(e => toastErr(e.message));
+  const leave = () => openDemoLeave({ beforeReload: unlistenAll }).catch(e => toastErr(e.message));
+  container.querySelector('#btn-reset')?.addEventListener('click', reset);
+  container.querySelector('[data-act="leave-demo"]')?.addEventListener('click', leave);
+  if ((query?.get?.('reset') || query?.get?.('leave')) && container.querySelector('#btn-reset')) {
+    const wantLeave = !!query.get('leave') && !!container.querySelector('[data-act="leave-demo"]');
+    try { history.replaceState(history.state, '', '#/settings/data'); } catch { /* egal */ }
+    // v3.14.0 (O5) — eingelöst wie ?move=1: ein Neuzeichnen der Seite öffnet den Dialog nicht noch einmal
+    query.delete?.('reset'); query.delete?.('leave');
+    // nach dem Router: Er setzt den Fokus nach dem Zeichnen auf die Seite, der Dialog soll ihn behalten
+    setTimeout(() => (wantLeave ? leave : reset)(), 0);
+  }
   const fmtSel = container.querySelector('#csv-format');
   fmtSel?.addEventListener('change', () => {
     try { localStorage.setItem(CSV_FORMAT_KEY, fmtSel.value); } catch { /* nur für diese Ansicht */ }
@@ -206,9 +280,8 @@ export function wireDataPage(container, utilities, rerender) {
   });
 
   // F1007 — Demo-Daten-Komfort-Import (v2.13.0: gemeinsam mit der leeren Übersicht)
-  container.querySelector('#btn-demo')?.addEventListener('click', async () => {
-    try { await loadDemo({ beforeReload: unlistenAll }); }
-    catch (e) { toastErr(e.message); }
+  container.querySelector('#btn-demo')?.addEventListener('click', () => {
+    openSetupWizard({ start: 'demo' }).catch(e => toastErr(e.message));
   });
 
   container.querySelector('#btn-import')?.addEventListener('click',
@@ -242,7 +315,7 @@ export function wireDataPage(container, utilities, rerender) {
 
 // ── v2.6.0 — Snapshots und Import ────────────────────────────────────────
 
-function renderSnapshots(list) {
+function renderSnapshots(list, admin = backupAdmin()) {
   if (!Array.isArray(list) || !list.length) return `<p class="muted">${t('settings.backup.snapshotsNone')}</p>`;
   return `<div class="table-wrap"><table class="table table--compact">
     <thead><tr>
@@ -257,21 +330,16 @@ function renderSnapshots(list) {
       <td class="num snapshot-list__size">${bytesText(s.size)}</td>
       <td class="snapshot-list__actions">
         <a class="icon-btn" href="${api.snapshotUrl(s.name)}" download="${escapeHtml(s.name)}" title="${t('settings.backup.snapDownload')}" aria-label="${t('settings.backup.snapDownload')}">${icon('herunter')}</a>
-        <button type="button" class="icon-btn" data-snap-restore="${escapeHtml(s.name)}" data-snap-date="${escapeHtml(s.created_at)}" title="${t('settings.backup.snapRestore')}" aria-label="${t('settings.backup.snapRestore')}">${icon('zurueck')}</button>
-        <button type="button" class="icon-btn" data-snap-delete="${escapeHtml(s.name)}" data-snap-date="${escapeHtml(s.created_at)}" title="${t('settings.backup.snapDelete')}" aria-label="${t('settings.backup.snapDelete')}">${icon('eimer')}</button>
+        ${admin ? `<button type="button" class="icon-btn" data-snap-restore="${escapeHtml(s.name)}" data-snap-date="${escapeHtml(s.created_at)}" title="${t('settings.backup.snapRestore')}" aria-label="${t('settings.backup.snapRestore')}">${icon('zurueck')}</button>
+        <button type="button" class="icon-btn" data-snap-delete="${escapeHtml(s.name)}" data-snap-date="${escapeHtml(s.created_at)}" title="${t('settings.backup.snapDelete')}" aria-label="${t('settings.backup.snapDelete')}">${icon('eimer')}</button>` : ''}
       </td>
     </tr>`).join('')}</tbody>
   </table></div>`;
 }
 
 
-/** Zeitstempel (ISO mit Uhrzeit) im Format der Oberflächensprache. */
-function stampText(iso) {
-  const d = iso ? new Date(iso) : null;
-  if (!d || Number.isNaN(d.getTime())) return '–';
-  return d.toLocaleString(intlLocale(), { dateStyle: 'short', timeStyle: 'short' });
-}
-
+// Zeitstempel (ISO mit Uhrzeit) im Format der Oberflächensprache: lib/format.js stampText (v3.14.0, auch für die Meldungen,
+// die auf eine Sicherung zeigen)
 export const stampHtml = (iso) => escapeHtml(stampText(iso));
 
 
@@ -345,12 +413,31 @@ function confirmImport(report, utilities) {
     const [u, pot] = String(p).split('/');
     return pot ? `${label(u)} – ${t('settings.backup.pot.' + pot)}` : t('settings.backup.top.' + u);
   });
+  // v3.14.0 — Einträge ohne ihren Zähler, Elternzähler oder ihre Gruppe (etwa aus einer älteren Version): Der Server spielt
+  // sie wie gesichert ein und zählt sie je Verbrauchsart und Topf (`unlinked`); hier ein Hinweis, kein Fehler. Ein Server
+  // vor 3.14 schickt den Schlüssel nicht (dann kein Hinweis).
+  const unlinked = Object.entries(report.unlinked || {}).flatMap(([u, pots]) => Object.entries(pots || {})
+    .filter(([, n]) => Number(n) > 0)
+    .map(([pot, n]) => `${escapeHtml(label(u))} – ${escapeHtml(t('settings.backup.pot.' + pot))}: ${fmt.int(n)}`));
+  // v3.14.0 — Werte, die den heutigen Regeln nicht entsprechen (etwa aus einer älteren Version): ebenso wie gesichert
+  // übernommen, je Topf gezählt (`outdated`: „strom/readings“ oder „settings“ → Anzahl)
+  const outdated = Object.entries(report.outdated || {}).filter(([, n]) => Number(n) > 0).map(([p, n]) => {
+    const [u, pot] = String(p).split('/');
+    return `${escapeHtml(pot ? `${label(u)} – ${t('settings.backup.pot.' + pot)}` : t('settings.backup.top.' + u))}: ${fmt.int(n)}`;
+  });
   return new Promise(resolve => {
     openModal({
       title: t('settings.backup.previewTitle'),
       body: `<p>${t('settings.backup.previewIntro')}</p>
         <ul class="import-preview">${items.map(i => `<li>${i}</li>`).join('')}</ul>
         ${untouched.length ? `<p class="muted">${escapeHtml(t('settings.backup.previewUntouched', { list: untouched.join(', ') }))}</p>` : ''}
+        ${unlinked.length ? `<div class="infobox infobox--info" role="note" data-role="import-unlinked">
+          <p>${rich('settings.backup.unlinkedIntro', { page: t('settings.page.system.title'), diag: t('settings.diag.title') })}</p>
+          <ul>${unlinked.map(i => `<li>${i}</li>`).join('')}</ul></div>` : ''}
+        ${outdated.length ? `<div class="infobox infobox--info" role="note" data-role="import-outdated">
+          <p>${rich('settings.backup.outdatedIntro', { page: t('settings.page.system.title'), diag: t('settings.diag.title') })}</p>
+          <ul>${outdated.map(i => `<li>${i}</li>`).join('')}</ul></div>` : ''}
+        <p data-role="restore-notice">${rich('settings.backup.restoreNotice')} ${infoNote(t('settings.backup.restoreNoticeTerm'), t('settings.backup.restoreNoticeInfo'))}</p>
         <div class="infobox infobox--achtung">${escapeHtml(t('settings.backup.importConfirmMsg'))}</div>`,
       footer: `
         <button type="button" class="btn btn--ghost" data-act="cancel">${t('common.cancel')}</button>

@@ -156,3 +156,13 @@
     print-color-adjust: exact; -webkit-print-color-adjust: exact;
   }
 }
+
+/* ── v3.14.0 — aufklappbare Abschnitte (lib/blocks.js): auf Papier alles offen, ohne Suchleiste und Pfeil ──
+   Der Kopf eines Abschnitts ist ein Knopf und bleibt als Überschrift stehen (oben fallen Knöpfe sonst weg). */
+@media print {
+  .page-search, .page-search__hits, .fold__arrow { display: none !important; }
+  .fold { border: 0; background: none; }
+  .fold__btn { display: flex !important; min-height: 0; padding: 0; }
+  .fold > .fold__body { display: block !important; content-visibility: visible !important; padding: 0; }
+  .search-mark { background: none; outline: 0; }
+}

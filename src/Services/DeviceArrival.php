@@ -11,6 +11,9 @@ namespace Energietracker\Services;
  * Speicher zu hoch, der Zähler vor der Wallbox zu niedrig, bis genug neue Monate da sind (beim Median aus drei
  * Jahren bis zu zwei Jahre lang). Gerechnet wird auf einer Kopie der Monatszeilen nur für die Prognose
  * (ConsumptionService::deviceArrival); Monatszeilen, Auswertung, Jahresbericht und `historical` bleiben gemessen.
+ * v3.14.0 (Paket A3): Dieselbe Bereinigung der Einspeisung gilt für die Ablesungsabstände, aus denen das PV-Modell nach
+ * dem Wetter den Saldo der Einspeisung rechnet (batterySpanAmount, ConsumptionService::batteryFeedSpans); bis v3.13 lagen
+ * Saldo und Prognose im Jahr nach dem Einbau im Niveau auseinander.
  *
  *   Speicher (§4.3 B)  Monate vor dem Einbau: Bezug − Entladung, Einspeisung − Ladung desselben Kalendermonats
  *                      (gemessen am Speicherzähler, Mittel je Tag über die Jahre). Für Kalendermonate, die der
@@ -162,6 +165,26 @@ final class DeviceArrival
         if ($share <= 0.0) return 0.0;
         $rate = self::monthRate($rates, (int)$row['month']) ?? self::flatRate($rates);
         return $rate !== null ? $rate * (int)($row['days'] ?? 0) * $share : 0.0;
+    }
+
+    /** v3.14.0 (Paket A3) — Ladung oder Entladung eines Tags: Tagesrate seines Kalendermonats, sonst aller gemessenen Monate. */
+    public static function dayRate(array $rates, int $month): float
+    {
+        return self::monthRate($rates, $month) ?? self::flatRate($rates) ?? 0.0;
+    }
+
+    /**
+     * v3.14.0 (Paket A3) — dieselbe Bereinigung für einen Ablesungsabstand [$from, $to) statt einer Monatszeile: je Tag
+     * vor dem Einbau $since die Tagesrate seines Kalendermonats (dayRate). Für einen ganzen Monat vor dem Einbau ist das
+     * batteryAmount(); ein Abstand über den Einbau zählt nur seine Tage davor. So lernt das PV-Modell nach dem Wetter
+     * (Saldo der Einspeisung) aus denselben Mengen wie die Prognose aus den Monatszeilen.
+     */
+    public static function batterySpanAmount(array $rates, string $from, string $to, string $since): float
+    {
+        $end = min($to, $since);
+        $sum = 0.0;
+        for ($t = strtotime("$from 12:00:00"); $t !== false && date('Y-m-d', $t) < $end; $t += 86400) $sum += self::dayRate($rates, (int)date('n', $t));
+        return $sum;
     }
 
     /** Faktor der Annahme (§4.4 B) für einen Monat mit $hdd Gradtagen unter EV_TEMP_REF und $days Tagen. */

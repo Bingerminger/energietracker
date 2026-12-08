@@ -11,7 +11,7 @@ Schlüssel bleiben stabil: Entfernt wird erst mit einer neuen Hauptversion und
 nach Ankündigung — die veralteten stehen am Ende.
 
 Seit v3.2.0 kann ein Haushalt mehrere Personen mit Rollen haben
-([Benutzer im Haushalt](../anleitungen/benutzer.md)). Neununddreißig Schlüssel ändern
+([Benutzer im Haushalt](../anleitungen/benutzer.md)). Vierundvierzig Schlüssel ändern
 dann nur Verwalter, weil die App mit ihnen andere Adressen anspricht, sich
 einbetten lässt, Namen sperrt, den Verlauf kürzt oder Daten nach außen gibt: `frame_ancestors`, `ocr_endpoint`, `evcc_endpoint`, (seit v3.4.0)
 `allowed_hosts` und `activity_keep_months` sowie (seit v3.7.0) `inbox_provider`,
@@ -21,7 +21,7 @@ v3.9.0) `ha_notify_enabled`, `ha_notify_target`, `ha_notify_url` und
 `ha_notify_service`, ob und wohin Benachrichtigungen an Home Assistant gehen,
 (seit v3.10.0) `home_ca_pem` und `home_tls_insecure`, wem Verbindungen ins
 Heimnetz vertrauen, (seit v3.12.0) `mcp_enabled`, `mcp_share_identifiers`,
-`mcp_share_documents` und `mcp_apply_in_app`, ob und was eine KI lesen darf und wer eine Änderung bestätigt, `language`, `country`, `currency` und `timezone`, die Vorgabe für alle, und `update_check`, `location_name`, `latitude`, `longitude` und `weather_auto_fill`, ob die App nach neuen Versionen fragt und welchen Standort sie dem Wetterdienst nennt, sowie (seit v3.13.0) `letters_admin_only`; ist er an, kommen die Angaben für Briefe dazu (`letter_sender_name`, `letter_sender_address`, `letter_supply_address`). Seit v3.13.0 außerdem die übrigen Einstellungen der Texterkennung und des Auslesens, `ocr_api`, `ocr_model`, `ocr_timeout_s`, `inbox_model`, `inbox_timeout_s` und `inbox_cloud_timeout_s`, und der Benachrichtigung an Home Assistant, `ha_notify_events` und `ha_notify_hour`, und der Speicher für Belege, `attachments_max_mb` (sie wirken für alle). Ein
+`mcp_share_documents` und `mcp_apply_in_app`, ob und was eine KI lesen darf und wer eine Änderung bestätigt, `language`, `country`, `currency` und `timezone`, die Vorgabe für alle, und `update_check`, `location_name`, `latitude`, `longitude` und `weather_auto_fill`, ob die App nach neuen Versionen fragt und welchen Standort sie dem Wetterdienst nennt, sowie (seit v3.13.0) `letters_admin_only`; ist er an, kommen die Angaben für Briefe dazu (`letter_sender_name`, `letter_sender_address`, `letter_supply_address`). Seit v3.13.0 außerdem die übrigen Einstellungen der Texterkennung und des Auslesens, `ocr_api`, `ocr_model`, `ocr_timeout_s`, `inbox_model`, `inbox_timeout_s` und `inbox_cloud_timeout_s`, und der Benachrichtigung an Home Assistant, `ha_notify_events` und `ha_notify_hour`, und der Speicher für Belege, `attachments_max_mb` (sie wirken für alle). Seit v3.14.0 auch die Antworten der Einrichtung, `setup_pending`, `setup_persona`, `setup_way`, `setup_source` und `setup_equipment`: Das Haus richtet die Verwaltung ein; die Verbrauchsarten (`active_utilities`) ändern Mitglieder weiter. Ein
 Mitglied, das einen davon **geändert** mitschickt, bekommt `403` `errors.auth.adminOnly`; ein unveränderter Wert, den
 eine Seite mitschickt, geht durch. Alle anderen Schlüssel dürfen auch Mitglieder ändern; ein Test ordnet jeden
 Schlüssel einer der beiden Rollen zu. Ohne Anmeldung gilt die Einschränkung nicht.
@@ -53,9 +53,12 @@ hebt. Mehr dazu: [Einrichtung](../einstieg/einrichtung.md).
 
 | Schlüssel | Standard | In der App | Wirkung |
 |---|---|---|---|
-| `ui_level` | `expert` | Umschalter oben neben Tag/Nacht; Karte „Nutzungsstufe und Einrichtung“ | `beginner` (Einsteiger), `advanced` (Erfahren) oder `expert` (Experte). Einsteiger: sehen, was man verbraucht, was es kostet und ob der Abschlag reicht; Stände erfassen, Versorgerpost auslesen lassen, Termine erledigen. Erfahren: dazu vergleichen und prüfen (Tarife, Rechnungen, Analysen, Zähler-Aufbau, Mietverhältnis, Home Assistant). Experte: alles sehen und anbinden (Viertelstunden, Rechenparameter, Zugriff, System). Jede Funktion: [Was kann ich auf welcher Stufe?](stufen.md). Der Standard Experte heißt: Eine bestehende Installation sieht nach dem Update alles wie bisher; eine Neuinstallation wählt die Stufe im Einrichtungsassistenten. Mit Anmeldung hat jede Person ihre eigene Stufe (`PATCH /api/session/me`); dieser Schlüssel gilt dann für Personen ohne eigene Wahl. |
-| `setup_pending` | `false` | — | `true` heißt: Beim nächsten Öffnen erscheint der Einrichtungsassistent. Gesetzt wird es nur beim allerersten Start einer Neuinstallation, nie nach einem Update; der Assistent setzt es zurück, wenn er fertig ist oder übersprungen wird, ebenso das Laden eines Beispielhaushalts. Erneut starten lässt sich der Assistent jederzeit über „Einrichtungsassistent starten“ auf der Karte „Nutzungsstufe und Einrichtung“ — dafür braucht es diesen Schlüssel nicht. |
-| `setup_persona` | leer (`null`) | Einrichtungsassistent, erste Frage | Die zuletzt gewählte Persona: `mieterin`, `etw-fernwaerme`, `eigenheim-klassisch`, `eigenheim-modern` oder `showcase` („Erst einmal alles ansehen“); leer oder `none` = keine. Der Assistent schlägt damit die Antwort vor; das Laden eines Beispielhaushalts setzt die geladene Persona. Rechnet nichts. |
+| `ui_level` | `expert` | Umschalter oben neben Tag/Nacht; Karte „Nutzungsstufe und Einrichtung“ | `beginner` (Einsteiger), `advanced` (Erfahren) oder `expert` (Experte). Einsteiger: sehen, was man verbraucht, was es kostet und ob der Abschlag reicht; Stände erfassen, Versorgerpost auslesen lassen, Termine erledigen. Erfahren: dazu vergleichen und prüfen (Tarife, Rechnungen, Analysen, Zähler-Aufbau, Mietverhältnis, Home Assistant). Experte: alles sehen und anbinden (Viertelstunden, Rechenparameter, Zugriff, System). Jede Funktion: [Was kann ich auf welcher Stufe?](stufen.md). Der Standard Experte heißt: Eine bestehende Installation sieht nach dem Update alles wie bisher; eine Neuinstallation wählt die Stufe im Einrichtungsassistenten. Solange die Einrichtung offen ist (`setup_pending`: erster Start, „Ganz leer“), das Haus noch keine Werte hat (ein Zähler allein zählt nicht) und keine Stufe gespeichert ist, gilt Einsteiger (v3.14.0). Mit Anmeldung hat jede Person ihre eigene Stufe (`PATCH /api/session/me`); dieser Schlüssel gilt dann für Personen ohne eigene Wahl. |
+| `setup_pending` | `false` | — | `true` heißt: Beim nächsten Öffnen erscheint der Einrichtungsassistent. Gesetzt wird es nur beim allerersten Start einer Neuinstallation, nie nach einem Update; der Assistent setzt es zurück, wenn er fertig ist oder übersprungen wird, ebenso das Laden eines Beispielhaushalts. Erneut starten lässt sich der Assistent jederzeit über „Neu einrichten“ auf der Karte „Nutzungsstufe und Einrichtung“ (ändert Einstellungen, löscht nichts; Daten löschen heißt „Neu anfangen“ unter Daten und Sicherung) — dafür braucht es diesen Schlüssel nicht. |
+| `setup_persona` | leer (`null`) | „Mein Haus einrichten“ (aus „Haushalt“ und „Womit?“), Beispielhaushalt (Schritt „Beispielhaushalt“) | Die zuletzt gewählte Persona: `mieterin`, `etw-fernwaerme`, `eigenheim-klassisch`, `eigenheim-modern` oder `showcase` („Schaufenster“); leer oder `none` = keine. Der Assistent schlägt damit die Antwort vor; das Laden eines Beispielhaushalts setzt die geladene Persona. Rechnet nichts. |
+| `setup_way` | leer (`null`) | Einrichtungsassistent, Station „Daten“ | *(v3.14.0)* Wie neue Werte laufend dazukommen: `hand` (von Hand), `homeassistant` (Home Assistant), `docs` (Rechnungen in den Posteingang) oder `later` (später entscheiden); leer = nicht gewählt (leer angefangen, Bestand). Die Liste „Erste Schritte“ hebt damit die Punkte des Wegs hervor. Rechnet nichts. Ein früher hier gespeichertes `move` gilt als `setup_source`. |
+| `setup_source` | leer (`null`) | Einrichtungsassistent, Station „Daten“ | *(v3.14.0)* Woher die Werte einmalig kommen: `none` (noch keine Daten), `move` (Umzug aus einer anderen App oder Tabelle) oder `docs` (Rechnungen in den Posteingang); leer = nicht gewählt. Die Sicherung dieser App spielt man ein, statt sie hier zu wählen. Rechnet nichts. |
+| `setup_equipment` | leer (`[]`) | Einrichtungsassistent, Schritt „Womit?“ | *(v3.14.0)* Was der Haushalt außerdem hat: `heat_pump` (Wärmepumpe als Heizung), `battery` (Speicher), `ev` (E-Auto), `pv` (PV); leer = nichts gewählt (leer angefangen, Bestand). Der Assistent und die Liste „Erste Schritte“ empfehlen damit das Messkonzept nach derselben Regel, auch zur Miete und in der Wohnung; der Assistent „Messkonzept“ belegt damit seinen ersten Schritt vor, solange das Messkonzept nicht eingerichtet ist. Rechnet nichts. |
 
 ## Einstellungen → Region und Sprache
 
@@ -81,12 +84,13 @@ Adresse `#/settings/display`.
 | `dashboard_months` | 12 | Monate auf Dashboard | Wie viele Monate der Verlauf auf der Übersicht zeigt (3–36). |
 | `forecast_months` | 12 | Prognose-Horizont | Wie viele Monate die Prognose vorausrechnet (1–24). Vorbelegung der Prognose-Ansicht. |
 | `alert_days_since_reading` | 45 | Warnung nach | Liegt die letzte Ablesung länger zurück, steht der Zähler unter „Zu tun“ und die Verbrauchsansicht erinnert daran. |
+| `alert_days_unchanged_ingest` *(v3.14.0)* | 3 | Home Assistant: Hinweis nach … Tagen ohne Änderung | **Stand aus Home Assistant steht:** Kommt der letzte Stand eines Zählers aus Home Assistant (`source: ingest`) und ist er seit so vielen Tagen unverändert, steht ein Hinweis unter „Zu tun“ und damit auch im Sensor „Zu tun“ und in den Benachrichtigungen. Gezählt wird ab der letzten Änderung, auch wenn kein Push mehr kommt. **0 schaltet den Hinweis aus.** Von Hand, per CSV, aus dem Posteingang oder von der KI eingetragene Stände prüft die App nicht. Abhakbar je Lücke ([Home Assistant](../anleitungen/home-assistant.md#stand-steht-v3140)). Dieselbe Schwelle gilt für den Hinweis nach der Lücke und den Knopf „Stehende Stände entfernen“; 0 schaltet auch sie aus ([Stehende Stände entfernen](../anleitungen/home-assistant.md#stehende-stände-entfernen-v3140)). Ganze Tage von 0 bis 3650. |
 
 ### Neue Versionen *(v3.6.0)*
 
 | Schlüssel | Standard | In der App | Wirkung |
 |---|---|---|---|
-| `update_check` | aus | Auf neue Versionen hinweisen | Einmal am Tag fragt der Server bei GitHub die neueste veröffentlichte Version ab (`GET /api/update-check`); ist sie neuer, erscheint ein Hinweis mit Link zu den Release-Notes, bis du ihn für diese Version schließt. GitHub sieht nur die Adresse des Servers. Ausgeschaltet geht keine Anfrage hinaus. Die Einrichtung schlägt den Hinweis vor; bestehende Installationen bleiben aus, bis jemand ihn einschaltet. **Ändern nur Verwalter** *(v3.12.0)*. |
+| `update_check` | aus | Auf neue Versionen hinweisen | Einmal am Tag fragt der Server bei GitHub die neueste veröffentlichte Version ab (`GET /api/update-check`); ist sie neuer, erscheint ein Hinweis mit Link zu den Release-Notes, bis du ihn für diese Version schließt. GitHub sieht nur die Adresse des Servers. Ausgeschaltet geht keine Anfrage hinaus. Die Einrichtung schlägt den Hinweis vor; bestehende Installationen bleiben aus, bis jemand ihn einschaltet. **Ändern nur Verwalter** *(v3.12.0)*. *(v3.14.0)* **In der App für Home Assistant** steht statt der Einstellung der Hinweis, auf der Info-Seite der App „Automatische Updates“ einzuschalten, mit Link dorthin; die Einrichtung fragt dort nicht danach, und die App fragt GitHub nicht. |
 
 Unabhängig davon zeigt jedes Gerät nach einem Update einmal „Aktualisiert auf …“ mit Link zu den Release-Notes — ohne Anfrage nach außen.
 
@@ -120,7 +124,7 @@ Adresse `#/settings/data`.
 
 | Schlüssel | Standard | In der App | Wirkung |
 |---|---|---|---|
-| `attachments_max_mb` | 500 | Speicher für Belege, höchstens | Obergrenze für alle Belege zusammen (Fotos, PDFs) in MB, 10–100000. Ist sie erreicht, lehnt die App neue Belege ab. Ab 80 % warnt die Backup-Karte unter Einstellungen → Daten und Sicherung. Ein einzelnes Foto darf höchstens 3 MB haben, ein PDF 10 MB. |
+| `attachments_max_mb` | 500 | Speicher für Belege, höchstens | Obergrenze für alle Belege zusammen (Fotos, PDFs) in MB, 10–100000. Ist sie erreicht, lehnt die App neue Belege ab. Ab 80 % warnt die Sicherungskarte unter Einstellungen → Daten und Sicherung. Ein einzelnes Foto darf höchstens 3 MB haben, ein PDF 10 MB. |
 
 ## Einstellungen → Zugang und Sicherheit
 
@@ -202,7 +206,7 @@ Adresse `#/household/building`.
 | Schlüssel | Standard | In der App | Wirkung |
 |---|---|---|---|
 | `wohnflaeche_m2` | 100 | Wohnfläche | Beheizte Fläche. Danach rechnet die Effizienzkennzahl. Seit v3.1.0 auch Fläche für die CO₂-Stufe ([CO₂-Preis](../verstehen/16-co2-preis.md)); zur Miete geht die Wohnfläche aus dem Mietverhältnis vor. Seit v3.6.0 ordnet die Karte „Einordnung“ die Heizung erst ein, wenn die Fläche eingetragen ist (s. u.). |
-| `gebaeudetyp` | `efh` | Gebäudetyp | Mehrfamilienhaus heißt: ab drei Wohnungen. Werte: `efh` Ein-/Zweifamilienhaus, `rh` Reihenhaus, `mfh` Mehrfamilienhaus, `whg` Wohnung. Bestimmt die Bezugsfläche der energieausweis-nahen Kennzahl. |
+| `gebaeudetyp` | `efh` | Gebäudetyp | Mehrfamilienhaus heißt: ab drei Wohnungen. Werte: `efh` Ein-/Zweifamilienhaus, `rh` Reihenhaus, `mfh` Mehrfamilienhaus, `whg` Wohnung. Bestimmt die Bezugsfläche der energieausweis-nahen Kennzahl; die Vergleichswerte nennen ihn als Merkmal des Stromspiegels (`building`). Ist keiner gespeichert, setzt ihn der Einrichtungsassistent aus „Wie wohnst du?“ (Eigentumswohnung → `whg`, eigenes Haus → `efh`, v3.14.0). |
 | `beheizter_keller` | aus | Beheizter Keller | Wohngebäude mit bis zu zwei Wohnungen (Ein-/Zweifamilienhaus, auch Reihenhaus) mit beheiztem Keller: Gebäudenutzfläche = 1,35 × Wohnfläche (sonst 1,2; § 82 Abs. 2 GModG, bis Juli 2026 GEG) — für die Kennzahl nach Energieausweis. Wirkt nur bei `gebaeudetyp` `efh` oder `rh`. |
 | `warmwasser_dezentral` | aus | Warmwasser dezentral | Warmwasser über Durchlauferhitzer oder Boiler, nicht über die Heizung: Die Kennzahl nach Energieausweis erhält einen Zuschlag von 20 kWh/m²·a, ab 2027 von 16 kWh/m²·a (§ 82 GModG). |
 
@@ -231,7 +235,7 @@ Schritt: [Als Mieter](../anleitungen/mieter.md); die Rechnung:
 | Schlüssel | Standard | In der App | Wirkung |
 |---|---|---|---|
 | `wohnverhaeltnis` | `eigentum` | Ich wohne | „im Eigentum“ (`eigentum`) oder „zur Miete“ (`miete`). Zur Miete: Unter Kosten & Verträge erscheint die Seite „Mietverhältnis“ (Vorauszahlung, Hilfsrechnung, Nebenkostenabrechnungen), und Agenda und Kalender kennen die beiden Fristen der Nebenkostenabrechnung. In Deutschland teilt die App außerdem die CO₂-Kosten zwischen Mieter und Vermieter auf ([CO₂-Kosten teilen](../anleitungen/co2-aufteilung.md)). Im Eigentum ändert sich nichts. |
-| `waerme_energietraeger` | leer | Heizwärme kommt aus | Für den CO₂-Wert der Verbrauchsart Heizwärme. Eine Näherung, denn gezählt wird die Wärme, nicht der Brennstoff. Werte: `gas`, `heizoel`, `pellets`, `fernwaerme`, `strom` (Wärmepumpe, Durchlauferhitzer) oder leer („keine Angabe“) — dann ist der CO₂-Wert 0. Gerechnet wird mit dem CO₂-Faktor dieses Energieträgers (Strom je Jahr). |
+| `waerme_energietraeger` | leer | Heizwärme kommt aus | Für den CO₂-Wert der Verbrauchsart Heizwärme. Eine Näherung, denn gezählt wird die Wärme, nicht der Brennstoff. Werte: `gas`, `heizoel`, `pellets`, `fernwaerme`, `strom` (Wärmepumpe, Durchlauferhitzer) oder leer („keine Angabe“) — dann ist der CO₂-Wert 0. Gerechnet wird mit dem CO₂-Faktor dieses Energieträgers (Strom je Jahr). *(v3.14.0)* Nicht am Wärmemengenzähler einer Wärmepumpe (Rolle „Wärmemenge der Wärmepumpe“): Sein CO₂ steckt im Strom der Wärmepumpe, er zeigt 0. Der Einrichtungsassistent trägt die Antwort auf die Heizung ein (Wärmepumpe als `strom`), wenn hier nichts steht; „keine eigene“ lässt es leer. Bei Heizwärme mit Wärmezähler fragt er freiwillig „Womit wird die Wärme erzeugt?“ (nur solange hier nichts steht) und trägt die Antwort ein; „Weiß ich nicht“ (vorgewählt) lässt es leer. |
 | `warmwasser_energietraeger` | leer | Warmwasser wird erwärmt mit | Womit das Warmwasser erwärmt wird: dieselben Werte und zusätzlich `waerme` („Heizwärme (zentral)“). Nur zur Information; die Rechnung ändert sich dadurch nicht. |
 | `warmwasser_temp_c` | 60 | Warmwassertemperatur | Für die Wärme der Warmwasserzähler nach HeizkostenV § 9 Abs. 2: 2,5 kWh je m³ und Grad über 10 °C (30–90 °C). Unbekannt: 60 °C — dann ist 1 m³ Warmwasser 125 kWh. Wirkt nur auf Wasserzähler mit der Rolle „Warmwasser“. |
 
@@ -269,7 +273,7 @@ Platzhalter und dem Satz „Noch nicht eingetragen …“; die Karte „Einordnu
 lädt dann zum Feld ein, statt mit dem Standard einzuordnen. Eingetragen ist
 die Angabe, sobald sie gespeichert ist — auch wenn sie dem Standard gleicht
 (trag 100 ein, wenn deine Wohnung 100 m² hat). Ein leer gespeichertes Feld
-nimmt die Angabe zurück. Werte aus einem Backup oder einem Beispielhaushalt
+nimmt die Angabe zurück. Werte aus einer Sicherung oder einem Beispielhaushalt
 gelten als eingetragen; wer die Seite schon einmal mit dem Wert gespeichert
 hat, behält ihn. Effizienzklasse, CO₂-Stufe, Wasser-Spar-Index und
 Jahresbericht rechnen bis zum Eintrag weiter mit dem Standard. Wo eine
@@ -297,7 +301,7 @@ Adresse `#/household/utilities`.
 
 | Schlüssel | Standard | In der App | Wirkung |
 |---|---|---|---|
-| `active_utilities` | `gas, strom, wasser` | Aktive Verbrauchsarten | Welche Verbrauchsarten Menü und Auswertungen zeigen. Abgewählte behalten ihre Daten. Seit v3.1.0 gibt es neun; die neue Heizwärme (`waerme`) ist nicht standardmäßig aktiv — wer sie braucht, wählt sie hier. |
+| `active_utilities` | `gas, strom, wasser` | Aktive Verbrauchsarten | Welche Verbrauchsarten Menü und Auswertungen zeigen. Abgewählte behalten ihre Daten. Seit v3.1.0 gibt es neun; die neue Heizwärme (`waerme`) ist nicht standardmäßig aktiv — wer sie braucht, wählt sie hier. *(v3.14.0)* Eine Regel für Server und Oberfläche: nie gespeichert gilt die Vorgabe (Gas, Strom, Wasser), die `GET /api/settings` mitliefert; *(O6)* **eine leere Liste heißt „keine Art gewählt“** („Leer anfangen“), Arten mit Zählern bleiben dabei eingeschaltet (bis dahin hieß sie „alle Arten“). Bis v3.13 las der Assistent „Messkonzept“ eine leere Liste als „keine“ und schaltete beim Anlegen auf die Arten des Konzepts um. |
 
 ### Abrechnungszyklus
 
@@ -420,7 +424,7 @@ Feld frei.
 
 Der **API-Schlüssel ist kein Einstellungsschlüssel**: Er steht in einer eigenen
 Datei auf dem Server (`inbox_cloud_key.json`, nur für den Webserver lesbar),
-nie in `settings.json`, nie in `GET /api/settings` und nie im Backup. Beim
+nie in `settings.json`, nie in `GET /api/settings` und nie in der Sicherung. Beim
 OpenAI-kompatiblen Weg gehört er zum Host der Adresse: Wer die Voreinstellung
 wechselt, schickt den bisherigen Schlüssel nicht an den neuen Dienst; beim
 Zurückstellen ist er noch da.
@@ -444,7 +448,7 @@ Adresse `#/connections/homeassistant/notifications`.
 
 Verbindungen → Benachrichtigungen.
 Webhook-ID und Token stehen nicht hier, sondern in einer eigenen Datei auf dem
-Server (nicht im Backup, nie im Browser). Wann was gesendet wird:
+Server (nicht in der Sicherung, nie im Browser). Wann was gesendet wird:
 [Home Assistant, Schritt 6](../anleitungen/home-assistant.md#schritt-6--benachrichtigungen-an-home-assistant-v390).
 
 | Schlüssel | Standard | In der App | Wirkung |
@@ -482,7 +486,29 @@ Adresse `#/connections/weather`.
 | `location_name` | `Leipzig Zentrum` | Ortsname | Name des Standorts, für die Anzeige. Unter Verbindungen → Wetterdaten per Ortssuche gesetzt. **Ändern nur Verwalter** *(v3.12.0)*. Höchstens 120 Zeichen *(v3.13.0)*. |
 | `latitude` | 51,3397 | Breitengrad | Breitengrad für Temperaturen und Klimanormal (an Open-Meteo gerundet auf zwei Nachkommastellen, rund 1 km). **Ändern nur Verwalter** *(v3.12.0)*. |
 | `longitude` | 12,3731 | Längengrad | Längengrad, wie Breitengrad. **Ändern nur Verwalter** *(v3.12.0)*. |
-| `weather_auto_fill` | an | Wetter automatisch füllen | Holt beim Öffnen der App höchstens einmal täglich Temperaturen von Open-Meteo (Standort auf rund 1 km gerundet). **Ändern nur Verwalter** *(v3.12.0)*. |
+| `weather_auto_fill` | an | Wetter automatisch füllen | Holt beim Öffnen der App höchstens einmal täglich Temperaturen von Open-Meteo (Standort auf rund 1 km gerundet). Nach einem Fehler fragt die App frühestens eine Stunde später wieder, nach zu vielen Anfragen erst zur angezeigten Uhrzeit. **Ändern nur Verwalter** *(v3.12.0)*. |
+
+**Zu viele Anfragen und Jahresstücke** *(v3.14.0)*: Open-Meteo begrenzt die Abrufe je Internetanschluss. Mehrere
+Installationen hinter einem Anschluss teilen sich die Grenze.
+- **Meldet Open-Meteo zu viele Anfragen** (HTTP 429), wartet der Abgleich bis zu der Zeit, die Open-Meteo nennt
+  (höchstens 24 Stunden), sonst bis zur nächsten vollen Stunde. Bis dahin fragt die App nicht, auch nicht auf
+  „Open-Meteo synchronisieren“. Der Knopf zeigt dann „Nächster Versuch um …“, die Uhrzeit in der Zeitzone der
+  Installation; dieselbe Angabe steht in der Liste Verbindungen unter „Wetter“.
+- **Nach einem anderen Fehler** (Netz, HTTP-Fehler) wartet nur der automatische Abgleich: eine Stunde, bei jedem
+  weiteren Fehler in Folge doppelt so lang, höchstens einen Tag. Der Knopf fragt sofort.
+- **Das Archiv kommt in Stücken je Kalenderjahr**, höchstens 20 Jahresstücke je Abgleich, nur für Tage ohne Messwert
+  oder ohne Einstrahlung. Nach einem Fehler macht der nächste Abgleich beim nächsten Stück weiter. Ein Tag, der später
+  per CSV dazukommt, bekommt seine Einstrahlung beim nächsten Abgleich mit einem Abruf nur für ihn.
+- **Fehlt einem gespeicherten Klimanormal nur die Einstrahlung**, kommt der Nachtrag ebenso in Jahresstücken über
+  mehrere Abgleiche. Bis dahin rechnet die App mit dem Normal ohne Einstrahlung. Ein neues Normal bleibt ein Abruf.
+
+**Wetterabruf fest abschalten** *(v3.14.0)*: Die Umgebungsvariable `ET_WEATHER=off`
+([Docker](../betrieb/docker.md#konfiguration-über-umgebungsvariablen)) sperrt jeden Abruf bei Open-Meteo, auch wenn
+„Wetter automatisch füllen“ an ist.
+- „Open-Meteo synchronisieren“ meldet dann, dass der Abruf abgeschaltet ist, ohne Fehler, und schreibt nichts.
+- Die Ortssuche zeigt grau den Hinweis
+  „Der Wetterabruf ist auf diesem Server abgeschaltet (ET_WEATHER=off), auch die Ortssuche. Breiten- und Längengrad trägst du von Hand ein.“
+- Temperaturen kommen nur aus einer CSV-Datei oder von Hand.
 
 ## Verbindungen → Sicherheit im Heimnetz
 
@@ -499,7 +525,7 @@ Anleitung: [Home Assistant, HTTPS mit eigenem Zertifikat](../anleitungen/home-as
 
 | Schlüssel | Standard | In der App | Wirkung |
 |---|---|---|---|
-| `home_ca_pem` | leer | Eigenes Stammzertifikat (PEM) | Das Stammzertifikat, mit dem du deine Zertifikate selbst ausstellst, als PEM-Text (`-----BEGIN CERTIFICATE-----` …), auch mehrere. Es gilt **zusätzlich** zu den Stammzertifikaten des Systems und zur Datei aus `ET_CA_FILE`; die Prüfung bleibt an. Gespeichert werden nur die Zertifikate selbst; ein privater Schlüssel oder ein unlesbarer Block wird abgelehnt (`errors.settings.caPrivateKey`, `errors.settings.caInvalid`). Ein Zertifikat ist kein Geheimnis, es steht im Backup. Nur Verwalter. |
+| `home_ca_pem` | leer | Eigenes Stammzertifikat (PEM) | Das Stammzertifikat, mit dem du deine Zertifikate selbst ausstellst, als PEM-Text (`-----BEGIN CERTIFICATE-----` …), auch mehrere. Es gilt **zusätzlich** zu den Stammzertifikaten des Systems und zur Datei aus `ET_CA_FILE`; die Prüfung bleibt an. Gespeichert werden nur die Zertifikate selbst; ein privater Schlüssel oder ein unlesbarer Block wird abgelehnt (`errors.settings.caPrivateKey`, `errors.settings.caInvalid`). Ein Zertifikat ist kein Geheimnis, es steht in der Sicherung. Nur Verwalter. |
 | `home_tls_insecure` | aus | Zertifikat im Heimnetz nicht prüfen | Notlösung: Verbindungen zu Adressen im Heimnetz prüfen das Zertifikat nicht (weder Aussteller noch Namen). Ohne Prüfung kann mitlesen, wer sich im Netz dazwischenhängt, auch den Token für Home Assistant. Entschieden wird an der Adresse, mit der die App verbindet (nach der Namensauflösung): Heimnetz sind 127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, `::1` und `fc00::/7`. Für jede andere Adresse wirkungslos. Nur Verwalter. |
 
 ## Verbindungen → KI-Assistenten

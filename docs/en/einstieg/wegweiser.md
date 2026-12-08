@@ -8,7 +8,7 @@
 
 This shows how the parts fit together. **The ways are building blocks, not levels:** take one, combine several or stay with the one that is enough for you. Home Assistant and AI are options, not requirements.
 
-The app has the same guide under **Help → Setup guide**, with the quick choice to tap. The setup assistant asks the same three questions. The steps are in the linked guides; this page only shows the way.
+The app has the same guide under **Help → Setup guide**, with the quick choice to tap; the “Set up my home” assistant links here at the station “Data” (question “How do new values come in?”). The steps are in the linked guides; this page only shows the way.
 
 ## Quick choice
 
@@ -55,13 +55,13 @@ You read your meters and enter the readings, in a browser or on your phone.
 - Software: The Energietracker, most easily as a Docker container, otherwise on a NAS or web server with PHP 8.4 or later. Plus an up-to-date browser.
 - Hardware: **A computer or NAS on your home network.** A phone is enough for entering readings.
 
-**Effort:** **Set it up once:** the “First steps” guide allows about 15 minutes. After that you only enter readings, as often as you like. Two readings give the first consumption figure.
+**Effort:** **Set it up once:** the “Getting started” guide allows about 15 minutes. After that you only enter readings, as often as you like. Two readings give the first consumption figure.
 
 **Steps**
 
 1. Start the Energietracker. [Docker](../betrieb/docker.md) · [Web server and PHP](../betrieb/installation.md)
-2. **Go through the setup:** language and country, who you are, which energy sources you use. [Setup, example households and levels](einrichtung.md)
-3. Enter the first reading. (in the app: **Meter readings**)
+2. **“Set up my home”:** six stations from the language to “Done”, one question each. Then the app creates exactly the meters your home needs. [Step by step](tutorial-haus-einrichten.md) · [Setup, example households and levels](einrichtung.md)
+3. Enter the first reading and later a second one: **two readings give the consumption.** (in the app: **Meter readings**)
 4. Add your contract so that costs and balance are right. (in the app: **Contracts & payments**)
 5. **Set your location:** the app needs the weather for heating degree days and the forecast. (in the app: **Weather data**)
 6. Add your phone if you want to enter readings at the meter. [Using it on your phone](handy.md)
@@ -70,7 +70,7 @@ You read your meters and enter the readings, in a browser or on your phone.
 
 **What it cannot do**
 
-- **Between two readings the app spreads consumption evenly over the days.** It does not measure, and it says which figure is spread.
+- **Between two readings the app spreads consumption over the days,** for gas, heat and PV by the weather, otherwise evenly. It does not measure, and it says which figure is spread.
 - **No quarter-hours:** assessing flexibility and storage takes values per quarter-hour.
 - **Nothing arrives by itself:** without a new entry the figures stay as they were.
 
@@ -225,7 +225,7 @@ Home Assistant delivers the readings, the Energietracker calculates and reports 
 
 **What you need**
 
-- Software: **Home Assistant.** The Energietracker as an app in Home Assistant OS (experimental) or as its own container. For the sensors, the integration, from Home Assistant 2026.3: in the Marketplace, up to 2026.10 in HACS.
+- Software: **Home Assistant.** The Energietracker as an app in Home Assistant OS or as its own container. For the sensors, the integration, from Home Assistant 2026.3: in the Marketplace, up to 2026.10 in HACS.
 - Hardware: **What Home Assistant needs anyway, plus your smart meters or readers.** As an app, the Energietracker needs no device of its own.
 
 **Effort:** **Create a token, give meters an alias, add a REST command and an automation.** That is YAML; anyone who knows Home Assistant will find their way quickly. The way back through the integration needs no YAML.
@@ -233,7 +233,7 @@ Home Assistant delivers the readings, the Energietracker calculates and reports 
 **Steps**
 
 1. **Start the Energietracker:** as an app in Home Assistant OS or as its own container. [App in Home Assistant](../anleitungen/home-assistant.md#as-an-app-in-home-assistant-os) · [Docker](../betrieb/docker.md)
-2. Under Connections → Home Assistant, create the token and give the meters an alias. (in the app: **Home Assistant**)
+2. Under Connections → Home Assistant, create the token and give the meters an alias. (in the app: **Home Assistant**) · [Step by step](tutorial-home-assistant.md)
 3. Add the REST command and the automation in Home Assistant. [Connect Home Assistant](../anleitungen/home-assistant.md#step-3--rest-command-in-home-assistant)
 4. For the sensors, search for “Energietracker” in the Marketplace and install the integration. [Integration in the Marketplace](../anleitungen/home-assistant.md#hacs-integration-v3120)
 5. **If you like:** switch on notifications. [Notifications](../anleitungen/home-assistant.md#step-6--notifications-to-home-assistant-v390)

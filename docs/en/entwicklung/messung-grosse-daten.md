@@ -9,7 +9,8 @@ or twenty years — via Home Assistant, say, or a CSV import of long histories?
 The measurement answers that with an invented household and sets the point
 from which N1006 (caching and storage rework, see the roadmap) becomes
 necessary. As of v3.7.0; print view and tank ledger: v3.13.0
-([below](#v3130-print-view-and-tank-ledger)).
+([below](#v3130-print-view-and-tank-ledger)); memory: v3.14.0
+([below](#v3140-memory-with-many-years-of-daily-values)).
 
 ---
 
@@ -18,7 +19,7 @@ necessary. As of v3.7.0; print view and tank ledger: v3.13.0
 | Tool | Purpose |
 |---|---|
 | `tools/large-household.mjs` | builds the invented household into an empty data directory |
-| `tools/measure-large-household.mjs` | builds households of different sizes, starts a server for each, measures the endpoints and, with `--render`, the views |
+| `tools/measure-large-household.mjs` | builds households of different sizes, starts a server for each, measures the endpoints, with `--render` the views and with `--memory` the memory per request *(v3.14.0)* |
 | `tests/large-data.test.mjs` | guards the limits in the CI (see below) |
 
 ```bash
@@ -28,6 +29,7 @@ NODE_PATH=<node_modules with jsdom> node tools/measure-large-household.mjs \
   --years 5,10,20 --runs 5 --demo --render                      # tables below
 node tools/large-household.mjs --out /tmp/et-tank --tank --tank-years 75   # plus a heating oil tank over 75 years
 node tools/measure-large-household.mjs --years 10 --tank        # also measures the heating oil views
+node tools/measure-large-household.mjs --demo --years 10,20 --memory --memory-limit 128M   # plus memory per request (v3.14.0)
 ```
 
 **The household** (all invented, fixed seed): gas, electricity, water, PV
@@ -197,19 +199,147 @@ but in all meters over 77 years: monthly rows (about 32 MB), temperatures
 (15 MB), the degree-day grid of the heating limit (15 MB) and the daily spans
 (14 MB). That belongs to N1006.
 
+## v3.14.0: memory with many years of daily values
+
+With the PHP default `memory_limit = 128M`, the annual report with appendix
+failed with error 500 for **twenty years** of daily values for five meters, in
+a second measurement the overview summary as well. Which request fails depends
+on the order: the built-in server computes the requests one after another in
+one process, and a request carries part of the memory of the previous one. It
+was not a bug in the code.
+
+**The tool** also measures memory since v3.14.0:
+
+- `--memory`: a fresh server without a limit for each endpoint. It measures the
+  peak per request, *used* (the allocated pieces of memory) and *reserved*
+  (blocks of 2 MB, against which PHP checks the limit).
+- `--memory-limit 128M`: the server's limit for the time measurement,
+  otherwise the one from php.ini.
+- `--root <directory>`: measures another state, such as the base of a package
+  against the working copy.
+- The output matches rows by view and request. Up to v3.13 it aborted when the
+  sets had different numbers of endpoints (sample data with a heating oil tank,
+  large household without). The status is the worst of all calls, not the last
+  one.
+
+**What v3.14.0 saves:** the day spans of the monthly calculation
+(`[from, to, amount]`, kept per meter and request) carry their days as text of
+exactly ten characters instead of straight from `DateTime::format()` (about
+250 bytes per text under PHP 8.5). A span costs about 320 instead of
+750 bytes, and with daily readings there is one span per day: for twenty years
+of five meters every large request needs about 14 MB less (table). The values
+stay the same, old against new byte-identical (monthly rows, contract status,
+billing year, overview, annual report with appendix, workshop, tank ledger) on
+the sample households, the messy test household and large households.
+`CoverageSpanSizeTest` holds the rest.
+
+Peak per request without a limit, used (reserved in brackets), in MB; five
+meters with daily values, PHP 8.5 with OPcache:
+
+| Request | 10 years v3.13 | 10 years v3.14 | 20 years v3.13 | 20 years v3.14 | Tank over 75 years v3.13 | Tank over 75 years v3.14 |
+|---|---:|---:|---:|---:|---:|---:|
+| Overview · summary | 54.1 (60) | 46.8 (52) | 105.2 (114) | 90.7 (98) | 95.9 (106) | 88.7 (100) |
+| Overview · dates (90 days) | 54.0 (58) | 46.8 (50) | 105.2 (112) | 90.7 (98) | 95.9 (102) | 88.6 (96) |
+| Annual report · model (print view) | 54.8 (74) | 47.6 (66) | 105.4 (128) | 90.9 (114) | 96.1 (116) | 88.8 (108) |
+| Annual report · model with appendix | 59.2 (80) | 51.9 (72) | 105.4 (134) | 90.9 (120) | 96.1 (124) | 88.8 (114) |
+
+The other requests need at most 46 MB used for twenty years. With 128 MB and
+five calls per endpoint: under v3.13 error 500 twice for twenty years, under
+v3.14 every answer 200 in three rounds, likewise for the tank over 75 years in
+two rounds, with little margin to the limit. A household with more meters or
+more years needs more than 128 MB.
+
+**How much used memory works, with the tool's whole sequence** (five calls per
+endpoint) under different limits; share = largest used peak without a limit ÷
+limit:
+
+| Household | State | Limit | Share | Result |
+|---|---|---:|---:|---|
+| 10 years | v3.14 | 80 MB | 65% | all 200 |
+| 10 years, tank over 75 years | v3.14 | 136 MB | 65% | all 200 |
+| 20 years | v3.14 | 136 MB | 67% | all 200 |
+| 10 years, tank over 75 years | v3.14 | 128 MB | 69% | all 200 (two rounds) |
+| 20 years | v3.14 | 128 MB | 71% | all 200 (three rounds) |
+| 10 years | v3.14 | 72 MB | 72% | all 200 |
+| 10 years | v3.14 | 64 MB | 81% | annual report (both) error 500 |
+| 20 years | v3.13 | 128 MB | 82% | summary and appendix error 500 |
+
+Up to 72% every sequence got through, from 81% not: without a limit PHP
+reserves 1.28 to 1.39 times the used memory for a request (blocks of 2 MB).
+
+**An estimate from the amount of data does not hold.** The plan was a notice in
+the diagnostics when `memory_limit` gets too tight for the stored data. But the
+need depends on the shape of the data: with daily values the readings count,
+with long histories of many meters the monthly rows and the degree-day grid per
+meter and month, with tanks the day spans of the tank ledger. A rule that fitted
+the large households clearly underestimated the showcase carried forward to
+2099; a second one with these parts also underestimated a household outside its
+derivation. So there is no notice; the docs give the measured values and the
+sign in the app's log ([Web server](../betrieb/webserver.md#upload-limits-and-php-memory-v310)).
+The **75 years** of the showcase remain a known limit.
+
+## v3.14.0: Results across requests (N1006)
+
+Since v3.14.0 **the app keeps the monthly values of every meter** between two
+requests in `data/cache/` ([Web server](../betrieb/webserver.md#results-across-requests-v3140)).
+Overview, deadlines, benchmark and PV no longer compute them each on their own.
+**The values stay the same:** old against new byte-identical at all endpoints of
+the table above and, per meter, at the views of the utility, at the sample
+households, the messy and the edge household, with cache, without cache and
+after a change between two requests.
+
+**Measured** with `--cache aus|kalt|warm` (off: `ET_CACHE=off`; cold: emptied
+before every request; warm: the warm-up run fills it), alternating old and new,
+two rounds at ten years (the mean), one at twenty. Beforehand the tool requests
+the summary once: the first time it creates the installation's ID, and after
+every write the app keeps nothing for two seconds. Other processes ran during
+the measurement (load 2 to 6 on 10 cores); the figures are only comparable with
+each other. The “10 years” column above and the bounds of the test stay
+unchanged.
+
+| Request | 10 years old | 10 years cold | 10 years warm | 20 years old | 20 years cold | 20 years warm |
+|---|---:|---:|---:|---:|---:|---:|
+| Overview · summary | 1.19 s | 1.20 s | 680 ms | 3.37 s | 3.43 s | 1.67 s |
+| Overview · dates (90 days) | 1.08 s | 1.08 s | 565 ms | 3.05 s | 3.15 s | 1.38 s |
+| Overview · benchmark | 425 ms | 434 ms | 8 ms | 1.59 s | 1.63 s | 14 ms |
+| Utility · gas: consumption per month | 170 ms | 172 ms | 37 ms | 594 ms | 603 ms | 77 ms |
+| Utility · gas: contract status/balance | 186 ms | 190 ms | 60 ms | 662 ms | 670 ms | 154 ms |
+| Utility · PV: self-consumption | 300 ms | 312 ms | 10 ms | 859 ms | 864 ms | 18 ms |
+| Billing periods · gas: periods per meter | 320 ms | 319 ms | 183 ms | 1.17 s | 1.23 s | 676 ms |
+| Annual report · model (print view) | 1.41 s | 1.39 s | 894 ms | 3.85 s | 3.90 s | 2.17 s |
+| Annual report · model with appendix | 1.92 s | 1.91 s | 1.37 s | 5.60 s | 5.78 s | 4.02 s |
+| Sum of all 17 requests | 8.14 s | | 4.29 s | 24.5 s | | 11.4 s |
+
+- **Warm** the summary answers 43 % faster at ten years and 51 % at twenty; the
+  sum of all requests drops by 47 and 54 %. Readings (list) and flexibility
+  compute no monthly values and stay the same.
+- **Cold** (the first request after a change) keeping costs up to 3 %.
+- **Cache off** is as fast as old (differences up to 2 %, measurement noise).
+- **Memory per request** (without a limit, used): warm at most 0.2 MB more than
+  old (summary at twenty years 90.9 instead of 90.7 MB), allocated the same,
+  except the appendix at ten years with one block more (74 instead of 72 MB);
+  where the monthly values carry the request, clearly less (benchmark at twenty
+  years 11.8 instead of 42.6 MB). Cold like old. The kept rows store their keys
+  only once per form; otherwise a hit lay about 1 MB above the computation.
+  With `memory_limit = 128M` all requests answered 200 at twenty years
+  (three rounds each, cold and warm).
+- **What the cache does not save:** balance, billing year and annual report
+  still read all readings and compute their basis per request (bill check,
+  advances); that is why the annual report with appendix stays the slowest
+  request.
+
 ## What remains — and the threshold for N1006
 
 Open, because there is no small and safe change:
 
 - **Every request reads the files again.** Ten years of daily readings are a
-  JSON file of 0.7 to 1 MB per meter; every request reads and decodes it, and
-  there is no cache across requests.
-- **The overview calculates the same meters several times** — summary, dates,
-  benchmark, PV and contract status are separate requests, and each calculates
-  the monthly values of all meters on its own. A result cache per meter (key:
-  modification time of the files) would share that; that is exactly N1006.
-- Home Assistant polls the summary every five minutes
-  (`Cache-Control: max-age=300`).
+  JSON file of 0.7 to 1 MB per meter; every request reads and decodes it. Since
+  v3.14.0 the requests share the monthly values of the meters
+  ([above](#v3140-results-across-requests-n1006)), but not the readings and the
+  basis of balance and billing year.
+- Home Assistant polls the summary every few minutes; the browser asks before
+  every view (since v3.14.0 `Cache-Control: private, no-cache` with `ETag`,
+  `304` without a change; until v3.13 `max-age=300`).
 
 **Threshold:** N1006 becomes necessary as soon as the **summary
 (`/api/summary`) takes longer than 300 ms on the development machine**. On a

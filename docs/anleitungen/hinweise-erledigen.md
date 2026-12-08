@@ -13,8 +13,8 @@ Rückgängig streicht einen Eintrag durch, statt ihn zu löschen.
 
 ## 1. Was sich von selbst erledigt
 
-Die Wahrheit kommt aus den Daten. Was hier steht, gilt auch nach einem
-Backup-Import, in der Demo und bei Ständen aus Home Assistant — ohne dass
+Die Wahrheit kommt aus den Daten. Was hier steht, gilt auch nach dem
+Einspielen einer Sicherung, in der Demo und bei Ständen aus Home Assistant — ohne dass
 jemand etwas abhakt.
 
 | Du erfasst … | … dann ist erledigt |
@@ -148,11 +148,11 @@ nächsten Eintrag heraus.
 wurden, oder ohne Datum alle. Gelöscht ist gelöscht; einen Rückweg bietet ein
 Snapshot unter Einstellungen → Daten und Sicherung.
 
-**Namen im Backup.** Der Verlauf gehört zum Backup (Topf `activity`). Die Namen
-stehen darin **als Momentaufnahme** — wer ein Backup weitergibt, gibt sie mit.
-Passwörter, Sitzungen und Schlüssel bleiben in `auth.json` und nicht im
-Backup; das Personenverzeichnis (Nummer, Name, Rolle, Löschvermerk) gehört seit
-v3.6.0 dazu (Topf `people`). Ein Backup ohne Verlauf (aus einer Version vor
+**Namen in der Sicherung.** Der Verlauf gehört zur Sicherung (Topf `activity`). Die Namen
+stehen darin **als Momentaufnahme** — wer eine Sicherung weitergibt, gibt sie mit.
+Passwörter, Sitzungen und Schlüssel bleiben in `auth.json` und nicht in der
+Sicherung; das Personenverzeichnis (Nummer, Name, Rolle, Löschvermerk) gehört seit
+v3.6.0 dazu (Topf `people`). Eine Sicherung ohne Verlauf (aus einer Version vor
 3.4) lässt den vorhandenen Verlauf unverändert.
 
 **Person löschen:** Unter Einstellungen → Zugang und Sicherheit → „Benutzer und Rechte“ fragt

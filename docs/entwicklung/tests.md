@@ -299,7 +299,20 @@ Freigabeliste von `/api/docs`. **`DocsNoEmojiTest`** hält die Doku
 frei von Emoji: Außerhalb von Codeblöcken steht kein Zeichen der Klasse
 `Extended_Pictographic`, ausgenommen eine kurze, begründete Liste reiner
 Textzeichen (↔ zwischen Begriffen, © ® ™). Knöpfe und Menüs heißen dort so wie
-in der App.
+in der App. **`OnboardingNamesDocsTest`** (v3.14.0) liest die Namen der Stationen und Fragen des Assistenten, der Liste „Erste
+Schritte“, von „Neu anfangen“ und vom Beispielhaushalt aus `public/locales/de.json` und `en.json` und findet sie in
+den Anleitungen Schritt für Schritt (`docs/einstieg/tutorial-*.md`), in „Erste
+Schritte“, in der Einrichtung, im README und auf der Projektseite; jede
+Anleitung hat Ziel, Schritte und Ergebnis, und alte Namen wie „Mit
+Beispieldaten ausprobieren“ schlagen an. Die **Prozesskarte** des Einstiegs
+(v3.14.0, `public/js/lib/onboarding-map.js`) ist eine Quelle für Assistent,
+Hilfe, Doku und Projektseite: `tests/onboarding-map.test.mjs` prüft sie
+(jede Station mit Frage, Auswirkung und ⓘ in sieben Sprachen, jedes Stück im
+Bild, „Du bist hier“ je Zustand des Hauses in der Hilfe), „Karte gleich Code“ in
+`tests/setup-wizard.test.mjs` vergleicht Fragen, Erklärungen und Auswirkungen
+des echten Assistenten mit ihr, und `tools/build-onboarding-map.mjs --check`
+hält die erzeugte Seite [So richtest du ein](../einstieg/so-richtest-du-ein.md),
+ihre Bilder und die der Projektseite an der Karte.
 Ausführen mit `vendor/bin/phpunit --no-coverage`. Sie ist das
 **Pflicht-Gate vor jedem Commit** (siehe
 [Release-Prozess](release-prozess.md)).
@@ -315,10 +328,12 @@ der Test muss rot werden. Mehrere Tests waren zunächst auch ohne ihre Regel gr�
 (zu glatte Testdaten) und wurden erst dadurch aussagekräftig.
 
 **Ein unordentlicher Haushalt (v3.7.0).** Die Fehler aus #37, #38 und #39 fand
-ein Nutzer mit echten Daten, nicht unsere Tests: Die Beispielhaushalte rechnen
-den Heizverbrauch nach dem Modell der App (Konstante × Heizgradtage zur
-Heizgrenze 15 °C) und werden regelmäßig abgelesen — ein Zirkelschluss, auf den
-das Modell immer passt. Unter `tests/fixtures/messy-household/` liegt deshalb
+ein Nutzer mit echten Daten, nicht unsere Tests: Die Beispielhaushalte rechneten
+den Heizverbrauch bis v3.13 nach dem Modell der App (Konstante × Heizgradtage
+zur Heizgrenze 15 °C) und werden regelmäßig abgelesen — ein Zirkelschluss, auf
+den das Modell immer passt (seit v3.14.0 gilt das nur noch für Mieterin,
+Eigentumswohnung, Schaufenster und die Nachtspeicherheizung der
+Einliegerwohnung im klassischen Haus, siehe unten). Unter `tests/fixtures/messy-household/` liegt deshalb
 ein Testhaushalt mit eigener Physik, erzeugt von `generate.mjs` (fester Seed,
 `node tests/fixtures/messy-household/generate.mjs` schreibt `household.json`,
 `--check` vergleicht nur): Heizen erst unter 12,5 °C, in der Übergangszeit nur
@@ -333,9 +348,48 @@ gekennzeichnet, keiner davon in der Abweichungstabelle, die Gütesperre greift,
 der PV-Hinweis erscheint, Prognose und Erwartung verschwinden nicht still — und
 Saldo und Kosten bleiben die Summe zwischen den Ablesungen.
 
+<!-- doc-claim: persona-physics -->
+**Zwei Beispielhaushalte mit eigener Physik (v3.14.0).** `eigenheim-klassisch`
+(Gas) und `eigenheim-modern` (Wärmepumpe) folgen nicht mehr dem Modell der App,
+sondern einer einfachen Physik in `tools/build-personas.mjs`: Wärmeverlust gegen
+innere Gewinne und die Sonne des Tags, mit Speichermasse. Die Heizgrenze ist
+nicht gesetzt, sie ergibt sich daraus: tiefer als die 15 °C der Einstellung, im
+Neubau mit Wärmepumpe noch tiefer. Die Therme verliert Nutzungsgrad mit dem
+Rücklauf ihrer Heizkurve, die Wärmepumpe rechnet ihre Leistungszahl aus Vorlauf
+und Außenluft, Warmwasser und Kochen sind getrennt. Der Hydraulische Abgleich
+ist eine Änderung dieser Physik (tiefere Heizkurve, keine überheizten Räume),
+kein Faktor auf das Ergebnis. Mieterin, Eigentumswohnung, Schaufenster und die
+Nachtspeicherheizung der Einliegerwohnung bleiben beim Modell der App. `PersonaPhysicsTest` prüft das nur aus den Ständen
+und Temperaturen der Dateien: Die Gerade durch den Ursprung zu den Heizgradtagen
+bei 15 °C erklärt die Abschnitte mit Heizung mit einem R² unter 0,97 (bis v3.13:
+0,987 beim Gas, 0,999 bei der Wärme der Wärmepumpe), und die am besten passende
+Heizgrenze liegt mindestens 1 K unter 15 °C. Dass die Viertelstunden 2025 auch
+mit der neuen Wärmepumpe zwischen zwei Ablesungen in den Ständen aufgehen, hält
+weiter `PersonaUseCasesTest`.
+<!-- /doc-claim -->
+
+<!-- doc-claim: baseline-strength -->
+**Die Zäsur mit verschiedener Stärke (v3.14.0).** Der Hydraulische Abgleich der
+Demo spart 14,2 % Heizgas. Damit nicht nur dieser gewählte Fall geprüft ist,
+erzeugt `tools/build-personas.mjs` dasselbe Gashaus mit derselben Physik und
+anderer Stärke des Abgleichs (rund 8 bis 16 %) nach
+`tests/fixtures/baseline-strength/`, keine Datei der Demo. Jeder Fall liegt
+zweimal vor: regelmäßig abgelesen wie das Beispiel und unordentlich wie der
+unordentliche Haushalt (Lücken, ungleiche Abstände, eine geschätzte Ablesung).
+`BaselineStrengthTest` hält fest, was die App daraus macht: Mit der Stärke der
+Demo ist die Wirkung belegt und steht mit Euro im Jahresbericht. Ein typischer
+Abgleich mit 10,5 % senkt den Verbrauch je Heizgradtag, gilt aber als „noch
+nicht belegt“, weil der Vergleich nur die Steigung sieht. Unordentlich abgelesen
+gibt es gar keinen Vergleich, weil vor der Zäsur zu wenige gemessene Heizmonate
+liegen; die Analyse nennt den Grund (Grenze `regression_before`,
+7 von 8, Handrechnung im Test, die Infobox prüft `tests/baseline-grenzen.test.mjs`).
+In keinem Fall sagt die App etwas, das nach „wirkt nicht“ klingt.
+<!-- /doc-claim -->
+
 **Prüfhaushalt Wärmepumpe (v3.13.0).** Ein Wettermodell für die Wärmepumpe
-lässt sich an den Beispielhaushalten nicht beurteilen, denn sie entstehen aus
-dem Modell der App. Unter `tests/fixtures/heatpump-household/` liegt deshalb ein
+lässt sich an den Beispielhaushalten nicht beurteilen: Sie entstanden bis v3.13
+aus dem Modell der App, und auch mit eigener Physik (seit v3.14.0) fehlen ihnen
+eine getrennte Wahrheit und verschiedene Ablese-Varianten. Unter `tests/fixtures/heatpump-household/` liegt deshalb ein
 Prüfhaushalt mit **eigener Physik**, erzeugt von `generate.mjs` (fester Seed,
 `--check` vergleicht nur). Der Generator nutzt **keinen Code und keine
 Konstanten der App**. Geteilt sind nur die Dateiformate und die Heizgradtage
@@ -369,7 +423,20 @@ Haushalt B gelten nur die festen Schwellen.
 ```
 php tools/rueckrechnung.php --runs A/V1 --block heat_pump
 php tools/rueckrechnung.php --root ../anderer-stand --json neu.json --baseline grundlinie.json
+php tools/rueckrechnung.php --block verteilung --runs A/V2 --gas messy,edge
+php tools/rueckrechnung.php --block verteilung --runs A/V1 --thin 3 --gas none
 ```
+
+**Block `verteilung` (seit v3.14.0)** misst die Monatswerte, nicht die Prognose:
+nach dem Wetter verteilt gegen gleichmäßig, mit demselben Code
+(`ConsumptionService::setWeatherDistribution`). Verglichen werden die vollen
+Kalendermonate zwischen erster und letzter Ablesung mit der Wahrheit, als
+mittlerer absoluter Fehler je Monat: PV-Erzeugung und Einspeisung Z1 von
+Haushalt A, dazu das Gas des unordentlichen Haushalts und des Haushalts mit
+Verträgen, die nicht glatt laufen (`--gas`). `--thin N` behält je Zähler nur jede
+N-te Ablesung (die ausgedünnte Variante zum Abstimmen; geschrieben wird nichts).
+`WeatherDistributionTest` verlangt, dass verteilt an allen vier Stellen deutlich
+besser ist als gleichmäßig.
 
 `HeatPumpHouseholdTest` prüft, dass der Prüfhaushalt aktuell und in sich
 stimmig ist, jede Variante sich einspielen lässt und die Rückrechnung für einen
@@ -394,6 +461,14 @@ abgeschlossen**, die Tests rechnen mit „heute“ 01.11.2026.
   Preisen je Zählwerk und verschiedenen Ablesetagen, Wallbox mit Arbeitspreis
   erst ab August und einem Preis an der Ablesung, Wasser mit Abschlag alle drei
   Monate, Gartenzähler später abgelesen, ein geschätzter Stand am Ende.
+- *(v3.14.0)* **Waschküche** in Haus B: ein Unterzähler Wasser mit Ständen
+  jeden Abend aus Home Assistant (`source: ingest`, eigener Zufall). Im
+  Sommerurlaub steht er wirklich; vom 27.09. bis 03.10. ist der Sensor
+  ausgefallen und Home Assistant schickt weiter den Stand vom 26.09. (eine Lücke
+  über ein Monatsende). `StaleIngestEdgeHouseholdTest` prüft daran den Hinweis
+  „Stand aus Home Assistant steht“ an festen Tagen, `StandingReadingsEdgeHouseholdTest`
+  das Entfernen der stehenden Stände: September und Oktober danach näher an der
+  Wahrheit des Generators, von Hand aus den Ständen der Datei gerechnet.
 - Zwei Verträge enden am **Monatsletzten** (ein und drei Monate Frist).
 
 `EdgeHouseholdTest` prüft jeden Fall **Ansicht gegen Ansicht** (Saldo-Karte,
@@ -479,7 +554,7 @@ falsch machen können; die Regeln dahinter stehen unter
   Periode ohne Rechnung bei Strom oder Gas (mit Stichtag relativ zu heute zu
   jedem Zeitpunkt), Folgeverträge; Viertelstunden, die je Viertelstunde
   aufgehen und zwischen zwei Ablesungen die Differenz der Stände ergeben;
-  Backup-Rundlauf und die Tabelle in `docs/einstieg/einrichtung.md`.
+  Rundlauf der Sicherung und die Tabelle in `docs/einstieg/einrichtung.md`.
   `DemoDataAlignerTest` prüft dazu das Fenster der Viertelstunden (bis
   gestern, nach dem Export, Zeitumstellung) und den Verlauf, der mit den
   Terminen wandert.
@@ -501,7 +576,7 @@ Umgebungsvariablen (`ET_AUTH` …) und räumt beides danach ab. Auf ihr bauen
   festgeschrieben und jeder Schlüssel immer vorhanden.
 - `AgendaAccessTest` — gegen einen echten PHP-Server mit eingeschalteter
   Anmeldung: `/api/summary` nur mit Schlüssel, mit `Cache-Control: private,
-  max-age=300`; der Kalender nur mit einem Schlüssel des Bereichs `calendar`
+  no-cache` (v3.14.0, ETag und 304: `SummaryFreshAfterChangeTest`); der Kalender nur mit einem Schlüssel des Bereichs `calendar`
   im Link; ein Lese-Schlüssel im Link wird abgelehnt, der Kalender-Schlüssel
   gilt auf keiner anderen Route.
 - `BulkIngestTest` — Stapel-Ingest: ein Jahr Tageswerte schreibt jede Datei
@@ -573,7 +648,7 @@ was das Image dafür können muss:
   Oktober vier mehr) und Ortszeit je Platz; Werte landen in ihrer
   Viertelstunde, auch über den Jahreswechsel; Zählerstände aus Home Assistant
   (nach Minuten verteilt, nichts bei doppeltem oder fallendem Stand und über
-  eine Pause von mehr als sechs Stunden); nur Reihen im Index zählen; Backup
+  eine Pause von mehr als sechs Stunden); nur Reihen im Index zählen; Sicherung
   hin und zurück, Reihen ohne Eintrag fallen weg, unbekannte Reihen lehnt die
   Prüfung ab; Portal-Import mit Viertelstunden, auch ohne Zeitzone am Tag der
   Umstellung auf Winterzeit (100 Viertelstunden, keine überschrieben); Ingest
@@ -603,7 +678,7 @@ was das Image dafür können muss:
 - `ContractPhaseTest`, `ContractPhaseEndpointTest`,
   `ContractStatusTimelineTest` — Phase eines Vertrags, Felder des Zeitstrahls.
 - `ActivityServiceTest`, `ActivityAccessTest` — Folgevertrag erledigt
-  Hinweise, Abhaken und Rückgängig, wer was erledigt hat, Backup-Rundreise,
+  Hinweise, Abhaken und Rückgängig, wer was erledigt hat, Rundreise der Sicherung,
   Aufbewahrung, Rollen.
 
 Genau diese Sequenz läuft automatisiert in der **CI-Pipeline**
@@ -623,8 +698,11 @@ in die Gruppe mit der kürzesten Laufzeit. Seit v3.13.0 prüft ein
 eigener Workflow **Zeitreise** (`.github/workflows/zeitreise.yml`) PHPUnit und
 die Node-Suiten mit Kalenderbezug unter verstellter Uhr am 15.01., in der
 Neujahrsnacht und am 01.03. (`tools/zeitreise.sh` mit libfaketime), **einmal pro
-Woche und auf Knopfdruck**, weil die Runde 40 bis 50 Minuten dauert; lokal läuft
-vor jedem Release dasselbe Werkzeug über elf Stichtage. **lint-php** und
+Woche und auf Knopfdruck**, weil die Runde lange dauert: bis v3.13.0 auf den
+Runnern der CI 40 bis 50 Minuten. Seit v3.14.0 läuft PHPUnit je Stichtag parallel;
+dieselbe Runde brauchte lokal **24 statt 39 Minuten** (gemessen am 24.11.2026 auf
+einem Rechner mit zehn Kernen). Lokal läuft vor jedem Release dasselbe Werkzeug
+über elf Stichtage. **lint-php** und
 **phpunit** laufen seit v3.13.0 je unter PHP 8.4 und 8.5: der Mindestversion
 (etwa in der Synology Web Station und in Debian 13) und 8.5 wie im Docker-Image. Der Job **docker** prüft seit v3.4.0
 zusätzlich, dass php-fpm nur im Container erreichbar ist, und startet das Image
@@ -694,8 +772,18 @@ composer test:parallel                                        # ganze Suite, ein
   listet**. Welche Datei in welchem Prozess lief, steht unter
   `.phpunit.cache/parallel/`. Am 18.11.2026 dauerte die Suite auf
   einem Rechner mit zehn Kernen 42 s statt 250 s nacheinander. Der Lauf
-  nacheinander (`vendor/bin/phpunit --no-coverage`) gilt weiter; ihn nutzen die
-  CI und die Zeitreise.
+  nacheinander (`vendor/bin/phpunit --no-coverage`) gilt weiter; ihn nutzt die
+  CI.
+- **Die Zeitreise** (`tools/zeitreise.sh`) fährt PHPUnit seit v3.14.0 je
+  Stichtag über `tools/phpunit-parallel.php`. Die verstellte Uhr erreicht jeden
+  Prozess, und je Stichtag laufen so viele Tests, wie PHPUnit unter dieser Uhr
+  auflistet.
+- **Kein Test fragt Open-Meteo:** Testserver laufen mit `ET_WEATHER=off`, ab
+  Werk in `HttpServerTestCase`, in jeder Node-Suite mit eigenem Server, in den
+  CI-Jobs `test` und `phpunit`, in der Zeitreise und in der Farm. Den Weg nach
+  außen prüfen Tests im eigenen Prozess mit einem Transport
+  (`new WeatherService($transport)`, etwa `WeatherSwitchTest`). Das hält
+  `WeatherOffInTestsTest` fest.
 - **Damit Tests parallel laufen können:** einen Port für einen Testserver nur
   über `TestPorts::free()` holen (`TestPortsTest` hält das fest; im parallelen
   Lauf hat jeder Prozess einen eigenen Portbereich, und jeder Lauf nimmt sich

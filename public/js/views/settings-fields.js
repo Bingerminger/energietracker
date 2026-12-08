@@ -11,6 +11,8 @@ import { disclosureHtml } from '../components/disclosure.js';
 import { info } from '../components/info.js';   // v3.13.0 (Paket wechsel) — `info` an einer Gruppe
 import { icon } from '../lib/icons.js';
 import { sessionRole } from '../lib/levels.js';
+import { ingressHost, haAppInfoUrl } from '../lib/ha-snippet.js';   // v3.14.0 — in der App für Home Assistant: „Automatische Updates“
+import { rich } from '../lib/rich.js';
 
 
 // Each group renders as a settings card. `hint` is an optional explanatory
@@ -26,9 +28,12 @@ export const GROUPS = [
     { key: 'dashboard_months',         step: '1' },
     { key: 'forecast_months',          unitKey: 'settings.unit.months', step: '1' },
     { key: 'alert_days_since_reading', unitKey: 'settings.unit.daysNoReading', step: '1' },
+    // v3.14.0 (#69) — Stand aus Home Assistant steht: Hinweis unter „Zu tun“ nach … Tagen ohne Änderung, 0 = aus
+    { key: 'alert_days_unchanged_ingest', unitKey: 'settings.unit.daysUnchanged', step: '1' },
   ]},
   // v3.6.0 — Hinweis auf neue Versionen (GitHub, einmal am Tag; nur auf Wunsch)
-  { gkey: 'updates', page: 'display', icon: 'neu', fields: [
+  // v3.14.0 — `haApp`: in der App für Home Assistant statt des Schalters der Hinweis auf „Automatische Updates“ (renderGroup)
+  { gkey: 'updates', page: 'display', icon: 'neu', haApp: 'autoUpdate', fields: [
     // v3.12.0 — Härtung: fragt GitHub, also nur Verwalter
     { key: 'update_check', type: 'bool', admin: true },
   ]},
@@ -214,7 +219,28 @@ export const GROUPS = [
 ];
 
 
+/**
+ * v3.14.0 — Läuft die App in Home Assistant (Ingress), aktualisiert Home Assistant sie: Statt „Auf neue Versionen
+ * hinweisen“ steht der Hinweis, auf der Info-Seite der App „Automatische Updates“ einzuschalten, mit Link dorthin im
+ * obersten Fenster (Slug aus dem Hostnamen des Containers, lib/ha-snippet.js); ohne erkennbaren Slug der Weg in Home
+ * Assistant. Kein Feld: Speichern berührt `update_check` hier nicht. Außerhalb der App bleibt die Gruppe, wie sie ist.
+ */
+function haAutoUpdateCard(g) {
+  const url = haAppInfoUrl();
+  const name = t('settings.haApp.autoUpdateName');
+  return `
+    <div class="card settings-card" data-role="ha-auto-update">
+      <h2 class="card__title">${g.icon ? `${icon(g.icon)} ` : ''}${t('settings.group.' + g.gkey + '.title')}</h2>
+      <p class="settings-card__hint">${rich('settings.haApp.autoUpdate', { name })}</p>
+      ${url
+        ? `<div class="section-actions"><a class="btn btn--sm" href="${escapeHtml(url)}" target="_top" data-role="ha-app-info">${icon('rechts', { size: 16 })}<span>${escapeHtml(t('settings.haApp.openInfo'))}</span></a></div>`
+        : `<p class="settings-field__hint" data-role="ha-app-path">${rich('settings.haApp.path', { path: t('settings.haApp.pathValue') })}</p>`}
+    </div>
+  `;
+}
+
 export function renderGroup(g, settings) {
+  if (g.haApp === 'autoUpdate' && ingressHost()) return haAutoUpdateCard(g);
   // v3.13.0 — eine Gruppe nur für Verwalter (`admin`): Mitglieder sehen Titel, Hinweis und wer es einrichtet
   if (g.admin && sessionRole() !== 'admin') {
     return `
@@ -748,10 +774,11 @@ export function collectSettings(container) {
 }
 
 
-// Ist eine Verbrauchsart für den Export aktiv? (active_utilities leer ⇒ alle)
+// Ist eine Verbrauchsart für den Export aktiv? v3.14.0 (O6, E3) — die Liste kommt aufgelöst vom Server (leer = keine
+// Art gewählt); ohne Liste alle
 export function exportActive(settings, key) {
   const a = settings && settings.active_utilities;
-  return Array.isArray(a) && a.length ? a.includes(key) : true;
+  return Array.isArray(a) ? a.includes(key) : true;
 }
 
 

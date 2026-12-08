@@ -23,10 +23,17 @@ import { chipHtml, personSelectHtml, personPayload } from '../lib/assignee.js';
 import { dossierHtml, wireDossiers } from '../components/dossier.js';
 // v3.9.0 (F1032) — Assistent „Messkonzept“ (nicht in der öffentlichen Demo: dort schreibt nichts)
 import { openConceptWizard, conceptOffered } from '../components/concept-wizard.js';
+import { deleteMeterFlow } from '../components/meter-delete.js';   // v3.14.0 (Onboarding O3) — Zähler samt Daten löschen
 import { icon, artIcon, meterGlyph } from '../lib/icons.js';
 import { meterTreeHtml } from '../lib/meter-tree.js';   // v3.12.0 (Sichtung S8)
 import { rich } from '../lib/rich.js';
 import { maxAttr } from '../lib/text-limits.js';   // v3.13.0 (Paket F) — Höchstlängen
+import { MIN_DAY, earlierInput, earlierTank, dayBefore } from '../lib/tank.js';   // v3.14.0 (Tor) — Bestand an einem früheren Tag
+
+/** v3.14.0 (Tor) — Fehler des früheren Bestands: Feld und Satz (dieselben Sätze wie im Assistenten) */
+const EARLIER_FIELD = { earlierStock: 'earlierStock', earlierDate: 'earlierDate', earlier_not_before: 'earlierDate', earlier_above: 'earlierStock' };
+const EARLIER_MESSAGE = { earlierStock: 'setup.tank.earlierStockMissing', earlierDate: 'setup.tank.earlierDateMissing',
+  earlier_not_before: 'setup.tank.earlierNotBefore', earlier_above: 'setup.tank.earlierAbove' };
 
 export async function render(container, params, ctx = {}) {
   const utilityKey = params[0];
@@ -233,14 +240,8 @@ async function refresh(container, u, preloaded = null) {
     b.addEventListener('click', async () => {
       const id = b.getAttribute('data-delete-meter');
       const m = meters.find(x => x.id === id);
-      const ok = await confirmModal({
-        title: t('meters.deleteMeter.title'),
-        message: t('meters.deleteMeter.message', { name: m.name }),
-        confirmLabel: t('meters.deleteMeter.confirm'), danger: true
-      });
-      if (!ok) return;
-      try { await api.deleteMeter(u.key, id); toastOk(t('meters.deleteMeter.done')); refresh(container, u); }
-      catch (e) { toastErr(e.message); }
+      // v3.14.0 (Onboarding O3, Bruchstelle 2) — erst fragen, was dranhängt; mit Daten: samt Daten löschen (Snapshot davor)
+      await deleteMeterFlow(u, m || { id }, { onDone: () => refresh(container, u) });
     });
   });
   wireDossiers(container);   // v3.7.0 (Paket betrieb) — Akte je Zähler
@@ -359,6 +360,8 @@ async function openMeterModal(u, existing, allMeters = [], groups = []) {
   const people = await api.people().catch(() => []);
   // v3.9.0 (#38) — Standard-Heizgrenze für den Platzhalter des eigenen Felds
   const defaultHddBase = u.hgt_relevant ? Number((await getSettings().catch(() => null))?.hdd_base_temp ?? 15) : null;
+  // v3.14.0 (Tor) — „heute“ für den Bestand an einem früheren Tag: der Tag des Servers wie im Assistenten (sonst des Geräts)
+  const today = isDelivery && !existing ? ((await getSettings().catch(() => null))?.household_state?.today || todayIso()) : todayIso();
   return new Promise(resolve => {
     // v3.4.0 (N1021) — ein Raster wie im Vertrag. Rolle und Erfassung
     // bestimmen den Zähler und stehen jetzt oben (bis v3.3 hinter Notizen
@@ -417,6 +420,20 @@ async function openMeterModal(u, existing, allMeters = [], groups = []) {
               <small class="settings-field__hint" id="mf-initial-price-hint">${t('meters.modal.initialStockPriceHint')}</small>
             </div>
           </div>
+          ${existing ? '' : `
+          <div class="fgrid" data-role="tank-earlier">
+            <div class="field field--s">
+              <label for="mf-earlier-stock">${t('setup.tank.earlierStock', { unit: volUnit })}</label>
+              <input class="input" id="mf-earlier-stock" name="earlier_stock" type="text" inputmode="decimal" autocomplete="off" aria-describedby="mf-earlier-stock-msg mf-earlier-hint">
+              <div class="field-error" id="mf-earlier-stock-msg" role="alert" hidden></div>
+            </div>
+            <div class="field field--s">
+              <label for="mf-earlier-date">${t('setup.tank.earlierDate')}</label>
+              <input class="input" id="mf-earlier-date" name="earlier_date" type="date" min="${MIN_DAY}" max="${escapeHtml(dayBefore(today))}" aria-describedby="mf-earlier-date-msg mf-earlier-hint">
+              <div class="field-error" id="mf-earlier-date-msg" role="alert" hidden></div>
+            </div>
+          </div>
+          <small class="settings-field__hint" id="mf-earlier-hint" data-role="tank-earlier-hint">${rich('setup.tank.earlierHint')}</small>`}
         </fieldset>` : ''}
         ${existing && isDelivery ? '' : `
         <fieldset class="fgroup" data-section="device">
@@ -603,6 +620,21 @@ async function openMeterModal(u, existing, allMeters = [], groups = []) {
       onMount({ modalEl, close }) {
         associateFieldLabels(modalEl);
         modalEl.querySelector('[data-act="cancel"]').addEventListener('click', () => { close(false); resolve(false); });
+        // v3.14.0 (Tor) — Bestand an einem früheren Tag: dann beginnt der Tank an diesem Tag; das Einbaudatum zeigt ihn und
+        // ist nicht mehr frei (sonst trüge das Formular zwei Anfänge). Leer: wieder frei, wie vorher.
+        const earlierDate = modalEl.querySelector('#mf-earlier-date');
+        const installedOn = modalEl.querySelector('#meter-form [name="installed_on"]');
+        if (earlierDate && installedOn) {
+          let own = installedOn.value;
+          const sync = () => {
+            const d = earlierDate.value.trim();
+            if (d && !installedOn.disabled) own = installedOn.value;
+            installedOn.disabled = !!d;
+            installedOn.value = d || own;
+          };
+          earlierDate.addEventListener('input', sync);
+          earlierDate.addEventListener('change', sync);
+        }
         // ── F1011: Zäsuren verwalten ────────────────────────────────────
         // Die Liste wird lokal gehalten und beim Speichern als Ganzes
         // mitgeschickt — Anlegen, Bearbeiten und Löschen laufen damit über
@@ -728,6 +760,18 @@ async function openMeterModal(u, existing, allMeters = [], groups = []) {
             toastErr(t('common.invalidNumber', { example: formatForInput(1234.5) }));
             return;
           }
+          // v3.14.0 (Tor) — Bestand an einem früheren Tag (neuer Tank, freiwillig): geprüft wie im Assistenten, Fehler am Feld
+          const early = isDelivery && !existing && f.earlier_stock
+            ? earlierInput({ stock: f.earlier_stock.value, date: f.earlier_date.value }, { capacity, today }) : { earlier: null, code: null };
+          for (const [k, el] of [['earlierStock', f.earlier_stock], ['earlierDate', f.earlier_date]]) {
+            if (!el) continue;
+            const mine = early.code && EARLIER_FIELD[early.code] === k ? t(EARLIER_MESSAGE[early.code]) : null;
+            showFieldError(el, modalEl.querySelector(`#${el.id}-msg`), mine);
+          }
+          if (early.code) {
+            toastErr(t(EARLIER_MESSAGE[early.code]));
+            return;
+          }
           // v2.10.0 — Preis des Anfangsbestands: leer bleibt leer (= Preis der ersten Lieferung)
           const initialPriceRaw = isDelivery ? String(f.initial_stock_price_ct?.value ?? '').trim() : '';
           const initialPrice = initialPriceRaw === '' ? null : parseDecimal(initialPriceRaw);
@@ -799,6 +843,9 @@ async function openMeterModal(u, existing, allMeters = [], groups = []) {
                 payload.capacity      = capacity;
                 payload.initial_stock = initialStock;
                 if (initialPrice != null) payload.initial_stock_price_ct = initialPrice;   // v2.10.0
+                // v3.14.0 (Tor) — mit früherem Bestand dieselben Felder wie aus dem Assistenten (HouseholdService::setup):
+                // Start am früheren Tag mit dem Bestand damals, der Bestand oben als Peilstand von heute
+                if (early.earlier) Object.assign(payload, earlierTank(early.earlier, initialStock, today));
               } else {
                 payload.initial_counter = initialCounter;
                 if (digitsRaw !== '') payload.digits = Number(digitsRaw);
@@ -1314,8 +1361,10 @@ async function openMergeModal(u, meters, groups) {
             ${meters.map(m => `
               <label class="check">
                 <input type="checkbox" name="meter_ids" value="${escapeHtml(m.id)}">
-                ${escapeHtml(m.name)}
-                ${m.meter_group_id ? `<span class="tag tag--util">${t('meters.mergeModal.alreadyInGroup')}</span>` : ''}
+                <!-- v3.14.0 (Sichtung) — Name und Abzeichen in einem Textfeld: Wird es eng, bricht das Abzeichen im
+                     eigenen Eintrag um. Bis dahin standen beide einzeln neben dem Kästchen, und „bereits in Gruppe“ ragte
+                     am iPad in den nächsten Eintrag. -->
+                <span class="check__text">${escapeHtml(m.name)}${m.meter_group_id ? ` <span class="tag tag--util">${t('meters.mergeModal.alreadyInGroup')}</span>` : ''}</span>
               </label>
             `).join('')}
           </div>

@@ -143,5 +143,31 @@ for (const l of languages) {
   t(`Katalog ${l}: kein Emoji, kein Symbolzeichen`, bad.length === 0, bad.slice(0, 8).join(', '));
 }
 
+// ── v3.14.0 (Onboarding O7, D7) — Einstieg: jeder Knopf mit Grafik ──
+// Jeder <button> in den Dateien des Einstiegs trägt im Quelltext eine Grafik (icon(), eine Zeichnung, das Innere der
+// Pfadleiste); die vier Knöpfe im Fuß des Assistenten beschriftet draw() mit setButton (Grafik und Text). In echten
+// Bildschirmen prüfen es tests/setup-wizard.test.mjs (jeder Schritt jedes Modus) und tests/onboarding.test.mjs (Liste, Dialoge).
+const EINSTIEG = ['public/js/components/setup-wizard.js', 'public/js/lib/onboarding.js', 'public/js/components/onboarding-card.js',
+  'public/js/components/household-reset.js', 'public/js/components/demo-leave.js', 'public/js/components/meter-delete.js',
+  'public/js/components/info-toggle.js', 'public/js/components/path-bar.js'];
+const GRAFIK = /icon\(|Art\(|\$\{art\}|\$\{inner\}/;
+const FUSS = ['skip', 'later', 'back', 'next'];
+const bare = [];
+let buttons = 0;
+for (const rel of EINSTIEG) {
+  for (const m of read(rel).matchAll(/<button\b[\s\S]*?<\/button>/g)) {
+    buttons++;
+    const act = m[0].match(/data-act="([^"]+)"/)?.[1];
+    const inner = m[0].slice(m[0].indexOf('>') + 1);
+    if (GRAFIK.test(inner)) continue;
+    if (rel.endsWith('setup-wizard.js') && FUSS.includes(act) && inner === '</button>') continue;
+    bare.push(`${rel.split('/').pop()}:${act || m[0].slice(0, 40)}`);
+  }
+}
+t('Einstieg: jeder Knopf im Quelltext mit Grafik', buttons >= 20 && bare.length === 0, `${buttons} Knöpfe; ohne: ${bare.join(', ')}`);
+const swSrc = read('public/js/components/setup-wizard.js');
+t('Einstieg: die Knöpfe im Fuß des Assistenten beschriftet setButton (Grafik und Text)', FUSS.every(a => new RegExp(`setButton\\(${a},`).test(swSrc))
+  && !/\b(next|back|skip|later)\.textContent = /.test(swSrc));
+
 console.log(`\n  icons: ${pass} bestanden, ${fail} fehlgeschlagen`);
 process.exit(fail ? 1 : 0);

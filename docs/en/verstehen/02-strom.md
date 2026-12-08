@@ -68,7 +68,7 @@ group; details under
 
 ## Controllable consumers *(v3.1.0)*
 
-Heat pumps, wall boxes, air conditioners and battery storage above 4.2 kW that
+Heat pumps, wallboxes, air conditioners and battery storage above 4.2 kW that
 go into operation from 1 Jan 2024 count as **controllable consumer devices**
 under § 14a EnWG: the grid operator may throttle their power temporarily during
 a bottleneck — to at least 4.2 kW, not to zero — and in return the grid fee
@@ -77,7 +77,7 @@ drops. Three modules:
 | Module | What it is | In the app |
 |---|---|---|
 | **1** | a fixed amount per year by which the grid fee drops | in the electricity contract the list **“Reduced grid fee (§ 14a EnWG, module 1)”**: from when and how much per year. The app deducts the amount day-exact from the fixed costs — €120 a year is €10 per month — and shows it per month |
-| **2** | a separate meter for the heat pump or wall box; its grid unit price drops to 40 % | an electricity meter of its own with the role “Heat pump (heating electricity)” or “Wallbox (EV charger)” and a contract of its own with the lower unit price. If it sits behind the household meter, as a sub-meter ([Meter topology](13-meter-topologie.md#module-2-a-separate-meter-with-its-own-contract-v310)) |
+| **2** | a separate meter for the heat pump or wallbox; its grid unit price drops to 40 % | an electricity meter of its own with the role “Heat pump (heating electricity)” or “Wallbox (EV charger)” and a contract of its own with the lower unit price. If it sits behind the household meter, as a sub-meter ([Meter topology](13-meter-topologie.md#module-2-a-separate-meter-with-its-own-contract-v310)) |
 | **3** | time-variable grid fees on top of module 1, per quarter hour | *(v3.3.0)* in the electricity contract (level “Expert”) the time windows from the grid operator’s price sheet: standard grid fee and windows with their own price per quarter. With quarter-hour values, [Valuing flexibility](../anleitungen/flexibilitaet.md#6--14a-module-3-time-variable-grid-fee) works out the saving against the standard grid fee; costs, balance and bill check still calculate without it |
 
 In the tariff comparison and the switch decision the reduction is left out: it
@@ -113,7 +113,7 @@ offer does not appear; a note does instead.
 the monthly average, as if your consumption were spread evenly across the day.
 In the evening, when many people cook and heat, electricity is usually dearer
 than average; whoever uses a lot then pays more with a dynamic tariff than the
-check shows. Whoever can shift consumption into cheap hours — wall box, heat
+check shows. Whoever can shift consumption into cheap hours — wallbox, heat
 pump, battery — pays less. The app deliberately uses no load profile (the BDEW
 standard load profile H25): it is published without a licence. *(v3.3.0)* If at
 least 90 % of a month’s quarter hours have your consumption and the exchange
@@ -129,7 +129,7 @@ line, from the bill or the customer portal. The preview names the months;
 then calculate with these prices. The tick “Dynamic tariff” exists only for
 offers, not for real contracts.
 
-## Wall box and company car *(v3.1.0)*
+## Wallbox and company car *(v3.1.0)*
 
 An electricity meter with the role **“Wallbox (EV charger)”** counts like any
 other — as a sub-meter behind the household meter, the app subtracts it there.
@@ -138,14 +138,14 @@ car)”**: the charged amount per month with price, as CSV and PDF for the
 employer. Step by step:
 [Record charging electricity for a company car](../anleitungen/ladestrom-nachweis.md).
 
-## A new wall box in the history *(v3.13.0)*
+## A new wallbox in the history *(v3.13.0)*
 
-**A new wall box does not know its first winters.** Up to v3.12, the forecast took
+**A new wallbox does not know its first winters.** Up to v3.12, the forecast took
 the average of all measured months for every calendar month without history, so after
 a summer too little for the winter.
 
 <!-- doc-claim: wallbox-arrival -->
-**Since v3.13.0 the forecast of the wall box calculates such months by an assumption:**
+**Since v3.13.0 the forecast of the wallbox calculates such months by an assumption:**
 an electric car needs about 1% more electricity per degree below 20 °C, and it is
 driven the same distance. The degrees come from the climate normal (otherwise from
 your own daily temperatures), the level from the measured months. Source: Lee, Song,
@@ -156,15 +156,14 @@ month comes from the sessions. It needs three measured months and temperatures f
 every calendar month (without them it stays with the average); the forecast names the
 months calculated this way.
 
-**The meter in front of the wall box still uses the months before it**, in which the
-car is missing. Giving those months the grid consumption of the wall box in the same
+**The meter in front of the wallbox still uses the months before it**, in which the
+car is missing. Giving those months the grid consumption of the wallbox in the same
 calendar month (without the solar share of the evcc sessions) is built but did not
 pass its check on the test household. A note says so and suggests a baseline date on
 the day of the installation ([glossary: baseline date](09-glossar.md)). In a cascade
 (heat pump in front, household behind), the note also applies to the household meter:
-the wall box hangs on the front meter there but sits in the household. The notes stay
-for two years after the installation, that is from the installation date on the wall
-box meter.
+the wallbox hangs on the front meter there but sits in the household. The notes stay
+for two years after the installation, that is from the installation date on the wallbox meter.
 
 ## Heat pump by the weather *(v3.13.0, not yet switched on)*
 

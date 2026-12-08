@@ -16,7 +16,11 @@ use Energietracker\Services\SettingsService;
  */
 final class SettingsController
 {
-    public function __construct(private SettingsService $settings) {}
+    /**
+     * @param (\Closure(): bool)|null $isAdmin v3.14.0 (O6) — Verwalter ohne Nur-Lese-Schlüssel (App::role); ohne Angabe Verwalter
+     */
+    public function __construct(private SettingsService $settings, private ?\Energietracker\Services\HouseholdService $household = null,
+        private ?\Closure $isAdmin = null) {}
 
     public function index(Request $req): never
     {
@@ -35,7 +39,31 @@ final class SettingsController
     private function withAssumed(array $all): array
     {
         // v3.7.0 — additiv `example_keys`: Beispielwerte der Flexibilität ohne eigenen Wert
-        return $all + ['assumed_keys' => $this->settings->assumedKeys(), 'example_keys' => $this->settings->exampleKeys()];
+        // v3.14.0 (Onboarding O1) — additiv `demo_household`: der geladene Beispielhaushalt {persona, loaded_at, snapshot}
+        // oder null (DemoService::MARKER); lesend, PATCH damit meldet ihn unter `ignored_keys`
+        $all['demo_household'] = \Energietracker\Services\DemoService::markerOf($all[\Energietracker\Services\DemoService::MARKER] ?? null);
+        // v3.14.0 (Onboarding O6, E3) — die eingeschalteten Arten aufgelöst (SettingsService::activeUtilities, eine Regel):
+        // eine gespeicherte leere Wahl heißt „keine“ (Arten mit Zählern bleiben); die Oberfläche liest die Liste wörtlich
+        $all['active_utilities'] = $this->settings->activeUtilities();
+        // v3.14.0 (Onboarding O6, D22) — additiv `household_state` {state, basics_done, basics_total, set_up, connections}
+        // (HouseholdService::state); lesend, PATCH damit meldet ihn unter `ignored_keys`
+        if ($this->household !== null) {
+            $hs = $this->household->state();
+            // die Gründe und Verbindungen (etwa: ein Token für Home Assistant ist eingerichtet) sehen nur Verwalter, wie
+            // GET /api/auth/token; Zustand und Grundlagen sehen alle
+            if ($this->isAdmin !== null && !($this->isAdmin)()) $hs = array_diff_key($hs, ['set_up' => true, 'connections' => true]);
+            $all['household_state'] = $hs;
+        }
+        // v3.14.0 (O6b) — additiv `restore_followup`: Merker „Wieder in Betrieb“ nach dem Einspielen {at, source, done} oder
+        // null (RestoreFollowup); lesend wie die Markierung, geändert über /api/backup/followup
+        $all['restore_followup'] = \Energietracker\Services\RestoreFollowup::of($all[\Energietracker\Services\RestoreFollowup::KEY] ?? null);
+        // v3.14.0 (Onboarding, Nacharbeit) — additiv `default_keys`: Auswahlen, die nur ihre Vorgabe tragen
+        // (SettingsService::CHOSEN_ONLY, heute `active_utilities`); lesend, PATCH damit meldet ihn unter `ignored_keys`
+        // v3.14.0 — additiv `suggested_keys`: Einstellungen, die der Assistent vorschlägt, solange niemand sie gespeichert hat
+        // (SettingsService::SUGGESTED_UNTIL_STORED, heute `update_check` und `gebaeudetyp`); lesend, PATCH damit meldet ihn
+        // unter `ignored_keys`
+        return $all + ['assumed_keys' => $this->settings->assumedKeys(), 'example_keys' => $this->settings->exampleKeys(),
+            'default_keys' => $this->settings->defaultKeys(), 'suggested_keys' => $this->settings->suggestedKeys()];
     }
 
     public function update(Request $req): never

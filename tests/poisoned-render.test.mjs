@@ -33,6 +33,35 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 /** Wird ein Wert irgendwo roh eingesetzt, entsteht ein Element mit data-xss. */
 const PAYLOAD = `Q"'><i data-xss></i><b data-xss "data-xss="1`;
+/**
+ * v3.14.0 (Tor) — Stammzertifikat für das mehrzeilige Feld (Heimnetz). Seit v3.13.0 (K2d) gilt ein gespeicherter
+ * Wert, den die Prüfung heute abweist, beim Lesen als Vorgabe (SettingsService::all, storedProblems): `</textarea>…`
+ * allein ist kein PEM und kam nie im Feld an, das Escaping des Felds blieb ungeprüft. Ein gültiges Zertifikat mit Text
+ * danach besteht die Prüfung (erst das Speichern schneidet den Text ab). Selbstsigniert, nur das Zertifikat (der
+ * Schlüssel wurde verworfen), CN poisoned-render.test, gültig bis 2126.
+ */
+const CA_PEM = `-----BEGIN CERTIFICATE-----
+MIIDdzCCAl+gAwIBAgIBATANBgkqhkiG9w0BAQsFADBkMR0wGwYDVQQDDBRwb2lz
+b25lZC1yZW5kZXIudGVzdDELMAkGA1UEBhMCQVUxEzARBgNVBAgMClNvbWUtU3Rh
+dGUxITAfBgNVBAoMGEludGVybmV0IFdpZGdpdHMgUHR5IEx0ZDAgFw0yNjExMjcw
+ODA2MjZaGA8yMTI2MTEwMzA4MDYyNlowZDEdMBsGA1UEAwwUcG9pc29uZWQtcmVu
+ZGVyLnRlc3QxCzAJBgNVBAYTAkFVMRMwEQYDVQQIDApTb21lLVN0YXRlMSEwHwYD
+VQQKDBhJbnRlcm5ldCBXaWRnaXRzIFB0eSBMdGQwggEiMA0GCSqGSIb3DQEBAQUA
+A4IBDwAwggEKAoIBAQC4M9QdNAIuOA4QUMywEMjH155qVO281i3vTaFSMBc9iujS
+LgTK1g0j51tr2wISyasVD5GPb50Up5LYe/znRjIemAu6cBs7Ffn1WPaN6flCkwxp
+I4gJqS08H050v7nhrgdb2C9pWZk3E17swUqUYg5Xp7139iTu8IO9ucXeb6A1DJME
+Fh1twBYLVQlFwAVHGGZgckg3CeipXOHY3uC/9d1DXPC7I7ku+yrQD3x+dxS+gI3t
+DmK2qoVhlY0yZwPypdT4i5BnPZU9EmhFM8nB5KP/AJYbMvtWpKgX6ogwP2k+x1Qy
+i9jiILUxCHSc7C3bdba2dayEKBl9LNIkYCozRqbTAgMBAAGjMjAwMB0GA1UdDgQW
+BBQIkk6JW1r0pajZVJu8AVUfxjmepzAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3
+DQEBCwUAA4IBAQB0nAgBjFsRxeAvnSYOBySbeOwcc9Til5lCM6uTu6u07Gcm629M
+LGKIJWtb5asQTAkLIEXWkJgV6QCKQvh3bHs5OHRxoamcbpoxM713QCLba1e7gvjr
+aLmZWQ0ByOb6H/QOMLntk8PW2x2vfPImRIVZjY1BwiZpqRNIyxfrSAdoE9jxXwMK
+1ctqqqkvpUZ7mvx6n5j4Z27dT250/EjOOwXSiUk0H3pabU6VzXyFORXUG9hW40Sx
+InJNfPmrBRP9+mtBXO6HS0uLCFy7IjLgS+SBQbG2R4k9VnRZreCvPA4CzflTBtCj
+JcmNbh4CrA7QfUtlTzvjHr89ghHRVams8VV3
+-----END CERTIFICATE-----
+`;
 /** Freitext-Felder in den Datendateien (Schlüssel, nicht Pfade). */
 const TEXT_KEYS = new Set(['name', 'notes', 'note', 'provider', 'tariff_name', 'label', 'supplier', 'title', 'description',
   'serial', 'reason', 'comment', 'location_name', 'reference_source', 'vehicle', 'loadpoint', 'tenant', 'landlord']);
@@ -71,7 +100,7 @@ const freePort = () => new Promise((res, rej) => {
   const dataDir = join(base, `daten-"'><i data-xss>`);   // ohne / (Pfadtrenner)
   mkdirSync(dataDir);
   for (const entry of readdirSync(join(ROOT, 'demo-data'))) {
-    if (['personas', 'sources', 'translations.json', 'energietracker-demo-backup.json', 'README.md'].includes(entry)) continue;
+    if (['personas', 'demohaus', 'sources', 'translations.json', 'energietracker-demo-backup.json', 'README.md'].includes(entry)) continue;
     cpSync(join(ROOT, 'demo-data', entry), join(dataDir, entry), { recursive: true });
   }
   poisonDir(dataDir);
@@ -80,11 +109,11 @@ const freePort = () => new Promise((res, rej) => {
   const settings = JSON.parse(readFileSync(settingsFile, 'utf8'));
   // v3.10.0 — mehrzeiliges Feld (Stammzertifikat): ein Wert, der das Textfeld schließen will
   writeFileSync(settingsFile, JSON.stringify({ ...settings, weather_auto_fill: false, setup_pending: false, ui_level: 'expert',
-    home_ca_pem: `</textarea>${PAYLOAD}` }));
+    home_ca_pem: `${CA_PEM}</textarea>${PAYLOAD}` }));
 
   const port = await freePort();
   const proc = spawn('php', ['-S', `127.0.0.1:${port}`, 'router.php'], {
-    cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null' }, stdio: 'ignore',
+    cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null', ET_WEATHER: 'off' }, stdio: 'ignore',   // v3.14.0 (E6): ohne Open-Meteo
   });
   const BASE = `http://127.0.0.1:${port}/`;
   try {
@@ -154,11 +183,13 @@ const freePort = () => new Promise((res, rej) => {
       '#/connections', '#/connections/reading', '#/connections/homeassistant', '#/connections/homeassistant/meters', '#/connections/homeassistant/notifications', '#/connections/homeassistant/templates', '#/connections/weather', '#/connections/evcc', '#/connections/calendar', '#/connections/ai', '#/connections/ai/connect', '#/connections/keys', '#/connections/homenet', '#/settings/access', '#/settings/expert', '#/settings/system'];
     const hits = [];
     let probe = null;
+    let caField = null;
     for (const r of routes) {
       w.location.hash = r;
       await settle();
       for (const h of injected()) hits.push(`${r}: ${h}`);
       w.document.querySelectorAll('[data-xss]').forEach(el => el.removeAttribute('data-xss'));
+      if (r === '#/connections/homenet') caField = w.document.querySelector('textarea[data-key="home_ca_pem"]')?.value ?? null;
       if (r === '#/settings/access') {
         for (let i = 0; i < 50 && w.document.querySelector('#security-data-probe')?.dataset.state === 'pending'; i++) await sleep(30);
         probe = w.document.querySelector('#security-data-probe')?.dataset.state ?? null;
@@ -169,6 +200,10 @@ const freePort = () => new Promise((res, rej) => {
     const diag = w.document.querySelector('.diag-grid')?.textContent || '';
     t('System → Diagnose zeigt den Pfad als Text', diag.includes('data-xss'), diag.includes('data-xss') ? 'escaped' : 'Pfad fehlt');
     t(`${routes.length} Seiten: kein Wert aus den Daten als HTML`, hits.length === 0, hits.slice(0, 6).join(' | '));
+    // v3.14.0 (Tor) — der präparierte Wert kommt im Feld an, sonst prüft die Seite das Escaping nicht (siehe CA_PEM)
+    t('Heimnetz: Stammzertifikat mit „</textarea>“ steht als Text im Feld',
+      !!caField && caField.includes('BEGIN CERTIFICATE') && caField.includes(`</textarea>${PAYLOAD}`),
+      caField === null ? 'Feld fehlt' : caField.slice(-50));
     // v3.12.0 (Designsprache) — rich() und das Zeichen eines Zählers mit denselben Werten
     const Rich = await import(pathToFileURL(join(ROOT, 'public/js/lib/rich.js')).href);
     const Icons = await import(pathToFileURL(join(ROOT, 'public/js/lib/icons.js')).href);

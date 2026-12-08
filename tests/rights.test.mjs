@@ -281,6 +281,14 @@ console.log('Nachprüfung');
     && !txt.includes('läuft bis') && !txt.includes('pflegen') && txt.includes('Kündigungsfrist laut Vertrag'), txt);
   txt = card({ label: 'Gas Grund', end: '2025-12-31', renewed: true, basis: 'basic_supply', cancel_by: null }, { switch_date: '2026-11-18', switch_date_source: 'contract' });
   t('Grundversorgung: „Wechsel prüfen“ nennt zwei Wochen Frist (§ 20 GasGVV)', txt.includes('zwei Wochen Frist kündbar (§ 20 GasGVV)') && !txt.includes('pflegen'), txt);
+  // v3.14.0 — auch vor dem Ende (ohne eingetragene Frist bisher „pflegen“) und ohne Ende, Strom mit § 20 StromGVV
+  txt = card({ label: 'Gas Grund', end: '2026-12-31', renewed: false, basis: 'basic_supply', cancel_by: null, notice_period_months: null, notice_period_days: null },
+    { switch_date: '2026-12-05', switch_date_source: 'contract' });
+  t('Grundversorgung vor dem Ende: „Wechsel prüfen“ mit zwei Wochen Frist, nicht „pflegen“', txt.includes('zwei Wochen Frist kündbar (§ 20 GasGVV)')
+    && !txt.includes('pflegen') && txt.includes('läuft bis 31.12.2026') && !txt.includes('Kündigen bis'), txt);
+  txt = card({ label: 'Strom Grund', end: null, renewed: false, basis: 'basic_supply', cancel_by: null, notice_period_months: 1 },
+    { utility: 'strom', switch_date: '2026-12-05', switch_date_source: 'contract' });
+  t('Grundversorgung ohne Ende: „Wechsel prüfen“ mit § 20 StromGVV', txt.includes('zwei Wochen Frist kündbar (§ 20 StromGVV)'), txt);
   txt = card({ label: 'Gas', end: '2026-12-31', renewed: false, basis: 'fixed_end', cancel_by: null, notice_period_months: null, notice_period_days: null });
   t('NP2: ohne eingetragene Frist bleibt „Kündigungsfrist am Vertrag pflegen“', txt.includes('pflegen') && txt.includes('läuft bis 31.12.2026'), txt);
   txt = card({ label: 'Gas', end: null, renewed: false, basis: 'unknown', cancel_by: null, notice_period_months: 3, notice_period_days: null });
@@ -308,6 +316,11 @@ console.log('Nachprüfung');
   t('NP4: Übersicht nennt den Folgevertrag statt „Kündigungsfrist laut Vertrag“', txt.includes('Folgevertrag Wärme Neu ab 01.04.2027') && !txt.includes('laut Vertrag'), txt.slice(0, 200));
   txt = strip(O.meterBlock(gas, meter, [{ ...base, meter_id: 'm1', end: '2025-12-31', renewed: true, notice_basis: 'basic_supply', cancel_by: null, switch_date: '2026-11-18' }], false));
   t('Grundversorgung: Übersicht mit zwei Wochen Frist', txt.includes('zwei Wochen Frist'), txt.slice(0, 200));
+  // v3.14.0 — vor dem Ende (bisher ohne Zeile bzw. „Kündigen bis …“ aus der Frist) und ohne Ende (bisher „nicht eingetragen“)
+  txt = strip(O.meterBlock(gas, meter, [{ ...base, meter_id: 'm1', end: '2026-12-31', notice_basis: 'basic_supply', cancel_by: null, switch_date: '2026-12-05', remind_basis: 'end' }], false));
+  t('Grundversorgung vor dem Ende: Übersicht mit zwei Wochen Frist, kein „Kündigen bis“', txt.includes('zwei Wochen Frist') && !txt.includes('Kündigen bis'), txt.slice(0, 200));
+  txt = strip(O.meterBlock(gas, meter, [{ ...base, meter_id: 'm1', end: null, is_open_ended: true, notice_basis: 'basic_supply', cancel_by: null, switch_date: '2026-12-05' }], false));
+  t('Grundversorgung ohne Ende: Übersicht mit zwei Wochen Frist, nicht „nicht eingetragen“', txt.includes('zwei Wochen Frist') && !/nicht eingetragen|Frühestens/.test(txt), txt.slice(0, 200));
 
   // klein — Vertragskarte mit der angekündigten Preisstufe
   const C = await import(`${JS}/views/contracts.js`);
@@ -316,6 +329,26 @@ console.log('Nachprüfung');
   t('Vertragskarte: „ab 01.12.2026: Arbeitspreis 34,50 ct/kWh · Grundpreis 13,50 €/Monat“', txt.includes('ab 01.12.2026') && txt.includes('34,50') && txt.includes('13,50'), txt);
   txt = strip(C.contractValuesHtml({ values_on: { date: '2026-11-03', working_price_ct: 30 }, working_prices: [{ from: '2026-01-01', ct_per_kwh: 30 }] }, strom));
   t('Vertragskarte ohne spätere Stufe: keine Zeile', !txt.includes('ab '), txt);
+  // v3.14.0 — Vertragsdialog: Hinweis unter der Kündigungsfrist nur bei Grundversorgung (Strom, Gas, Deutschland), nur Text
+  const hintBox = (u, kind, country) => { const d = document.createElement('div'); d.innerHTML = C.noticeBasicHintHtml(u, kind, country); return d.querySelector('[data-role="notice-basic"]'); };
+  const basicHint = hintBox(gas, 'basic', 'DE');
+  t('Dialog: Hinweis bei Grundversorgung sichtbar, mit zwei Wochen, ohne Feldnamen', !!basicHint && !basicHint.hidden
+    && basicHint.textContent === 'In der Grundversorgung gilt immer eine Frist von zwei Wochen zu jedem Tag. Die Frist hier zählt dann nicht.'
+    && !basicHint.querySelector('[name]') && !basicHint.hasAttribute('name'), basicHint?.outerHTML);
+  t('Dialog: Hinweis bei Sondervertrag und ohne Angabe verborgen', hintBox(strom, 'special', 'DE')?.hidden === true && hintBox(gas, null, 'DE')?.hidden === true);
+  t('Dialog: kein Hinweis bei Fernwärme, Wasser und in Österreich', C.noticeBasicHintHtml(heat, 'basic', 'DE') === ''
+    && C.noticeBasicHintHtml({ key: 'wasser' }, 'basic', 'DE') === '' && C.noticeBasicHintHtml(gas, 'basic', 'AT') === '');
+  {
+    const d = document.createElement('div');
+    d.innerHTML = `<select name="supply_kind"><option value=""></option><option value="basic">G</option><option value="special">S</option></select>${C.noticeBasicHintHtml(gas, '', 'DE')}`;
+    const sel = d.querySelector('select'), hint = d.querySelector('[data-role="notice-basic"]');
+    C.bindNoticeBasicHint(d);
+    const was = hint.hidden;
+    sel.value = 'basic'; sel.dispatchEvent(new window.Event('change'));
+    const on = !hint.hidden;
+    sel.value = 'special'; sel.dispatchEvent(new window.Event('change'));
+    t('Dialog: Hinweis folgt der Versorgungsart (aus, an, aus)', was && on && hint.hidden);
+  }
 
   // NP5 — Posteingang: Warnung zum geschätzten Endstand, Stand mit Tausenderpunkt
   const I = await import(`${JS}/views/inbox.js`);

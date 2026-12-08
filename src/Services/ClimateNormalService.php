@@ -125,6 +125,18 @@ final class ClimateNormalService
      */
     public static function temperatureTrend(array $dailyMeans): array
     {
+        [$sum, $cnt, $mon] = self::temperatureSums($dailyMeans);
+        return self::temperatureTrendFromSums($sum, $cnt, $mon);
+    }
+
+    /**
+     * v3.14.0 (Paket C4b) — erste Stufe von temperatureTrend(): Summe und Zahl der Tagesmittel je Jahr, Tage je Monat.
+     *
+     * @param array<string,float> $dailyMeans
+     * @return array{0:array<int,float>,1:array<int,int>,2:array<int,array<int,int>>}
+     */
+    public static function temperatureSums(array $dailyMeans): array
+    {
         $sum = []; $cnt = []; $mon = [];
         foreach ($dailyMeans as $date => $t) {
             if (!is_numeric($t) || !preg_match('/^(\d{4})-(\d{2})-\d{2}$/', (string)$date, $m)) continue;
@@ -133,6 +145,19 @@ final class ClimateNormalService
             $cnt[$y] = ($cnt[$y] ?? 0) + 1;
             $mon[$y][(int)$m[2]] = ($mon[$y][(int)$m[2]] ?? 0) + 1;
         }
+        return [$sum, $cnt, $mon];
+    }
+
+    /**
+     * v3.14.0 (Paket C4b) — zweite Stufe von temperatureTrend(): der Trend aus den Summen je Jahr (Jahre aufsteigend).
+     *
+     * @param array<int,float> $sum
+     * @param array<int,int> $cnt
+     * @param array<int,array<int,int>> $mon
+     * @return array{temp_trend:?float,temp_trend_years:int,temp_trend_method:?string,temp_trend_slope:?float,temp_trend_center:?float}
+     */
+    public static function temperatureTrendFromSums(array $sum, array $cnt, array $mon): array
+    {
         $years = [];
         foreach ($sum as $y => $s) {
             $ok = true;
@@ -240,6 +265,83 @@ final class ClimateNormalService
             $dailyMeans !== [] ? self::temperatureTrend($dailyMeans) : []);
     }
 
+    /** v3.14.0 (Paket C4b) — Summen eines Jahres ohne einen Tag (yearSums()). */
+    public const EMPTY_YEAR = ['t_sum' => 0.0, 't_n' => 0, 't_mon' => [], 'r_sum' => [], 'r_n' => []];
+
+    /**
+     * v3.14.0 (Paket C4b) — die Summen je Jahr, aus denen withRadiation() rechnet (erste Stufe von temperatureTrend()
+     * und radiationStats()): `t_sum`/`t_n` Summe und Zahl der Tagesmittel, `t_mon` Tage je Monat, `r_sum`/`r_n` Summe
+     * und Tage der Einstrahlung je Monat. So kommt der Nachtrag eines Normals in Jahresstücken über mehrere Abgleiche
+     * aus (`weather_sync.json`), ohne die Tageswerte zu speichern.
+     *
+     * @param array<string,float> $dailyMeans
+     * @param array<string,float> $dailyRad
+     * @return array<int,array{t_sum:float,t_n:int,t_mon:array<int,int>,r_sum:array<int,float>,r_n:array<int,int>}>
+     */
+    public static function yearSums(array $dailyMeans, array $dailyRad): array
+    {
+        [$tSum, $tCnt, $tMon] = self::temperatureSums($dailyMeans);
+        [$rSum, $rDays] = self::radiationSums($dailyRad);
+        $out = [];
+        foreach (array_unique(array_merge(array_keys($tCnt), array_keys($rDays))) as $y) {
+            $out[(int)$y] = ['t_sum' => $tSum[$y] ?? 0.0, 't_n' => $tCnt[$y] ?? 0, 't_mon' => $tMon[$y] ?? [],
+                             'r_sum' => $rSum[$y] ?? [], 'r_n' => $rDays[$y] ?? []];
+        }
+        ksort($out);
+        return $out;
+    }
+
+    /** v3.14.0 (Paket C4b) — tragen die Summen keinen einzigen Tag? */
+    public static function yearSumsEmpty(array $years): bool
+    {
+        foreach ($years as $s) if ((int)($s['t_n'] ?? 0) > 0 || array_sum(array_map('intval', (array)($s['r_n'] ?? []))) > 0) return false;
+        return true;
+    }
+
+    /**
+     * v3.14.0 (Paket C4b) — withRadiation() aus den Summen je Jahr (yearSums(), auch aus JSON gelesen). Dieselbe
+     * zweite Stufe wie radiationStats() und temperatureTrend(), Jahre und Monate aufsteigend: Je Jahr und Monat werden
+     * dieselben Tage in derselben Reihenfolge summiert wie im Abruf am Stück, das Ergebnis ist byte-gleich (bis auf die
+     * Zeit `rad_fetched_at`).
+     *
+     * @param array<string,mixed> $normal
+     * @param array<int|string,array<string,mixed>> $years
+     * @return array<string,mixed>
+     */
+    public static function withYearSums(array $normal, array $years): array
+    {
+        ksort($years);
+        $tSum = []; $tCnt = []; $tMon = []; $rSum = []; $rDays = [];
+        foreach ($years as $y => $s) {
+            $y = (int)$y;
+            // JSON schreibt 10.0 als 10 (Lektion 90): Summen als Kommazahl, Zahlen als Ganzzahl
+            if ((int)($s['t_n'] ?? 0) > 0) {
+                $tSum[$y] = (float)$s['t_sum'];
+                $tCnt[$y] = (int)$s['t_n'];
+                foreach (self::byMonth($s['t_mon'] ?? null) as $mo => $n) $tMon[$y][$mo] = (int)$n;
+            }
+            foreach (self::byMonth($s['r_n'] ?? null) as $mo => $n) {
+                if ((int)$n <= 0) continue;
+                $rSum[$y][$mo] = (float)(self::byMonth($s['r_sum'] ?? null)[$mo] ?? 0.0);
+                $rDays[$y][$mo] = (int)$n;
+            }
+        }
+        $keepRad = $rDays === [] && $tCnt !== [] && array_key_exists(self::RAD_MARKER, $normal);
+        return array_merge($normal, $keepRad ? [] : self::radiationStatsFromSums($rSum, $rDays) + ['rad_fetched_at' => date('c')],
+            $tCnt !== [] ? self::temperatureTrendFromSums($tSum, $tCnt, $tMon) : []);
+    }
+
+    /** Monate 1 bis 12 einer Zuordnung aus JSON, aufsteigend. @return array<int,mixed> */
+    private static function byMonth(mixed $map): array
+    {
+        $out = [];
+        foreach (is_array($map) ? $map : [] as $mo => $v) {
+            if (is_numeric($v) && (int)$mo >= 1 && (int)$mo <= 12) $out[(int)$mo] = $v;
+        }
+        ksort($out);
+        return $out;
+    }
+
     /**
      * v3.13.0 (Paket sonne) — Einstrahlung des Normals aus Tageswerten (`YYYY-MM-DD` → kWh/m²):
      *
@@ -256,6 +358,18 @@ final class ClimateNormalService
      */
     public static function radiationStats(array $dailyRad): array
     {
+        [$sums, $days] = self::radiationSums($dailyRad);
+        return self::radiationStatsFromSums($sums, $days);
+    }
+
+    /**
+     * v3.14.0 (Paket C4b) — erste Stufe von radiationStats(): Summe und Zahl der Tage je Jahr und Monat.
+     *
+     * @param array<string,float> $dailyRad
+     * @return array{0:array<int,array<int,float>>,1:array<int,array<int,int>>}
+     */
+    public static function radiationSums(array $dailyRad): array
+    {
         $sums = []; $days = [];
         foreach ($dailyRad as $date => $r) {
             if (!is_numeric($r) || !preg_match('/^(\d{4})-(\d{2})-\d{2}$/', (string)$date, $m)) continue;
@@ -263,6 +377,19 @@ final class ClimateNormalService
             $sums[$y][$mo] = ($sums[$y][$mo] ?? 0.0) + (float)$r;
             $days[$y][$mo] = ($days[$y][$mo] ?? 0) + 1;
         }
+        return [$sums, $days];
+    }
+
+    /**
+     * v3.14.0 (Paket C4b) — zweite Stufe von radiationStats(): die Kennzahlen aus den Summen je Jahr und Monat (Jahre und
+     * Monate aufsteigend, wie sie aus Tageswerten in der Reihenfolge der Tage entstehen).
+     *
+     * @param array<int,array<int,float>> $sums
+     * @param array<int,array<int,int>> $days
+     * @return array{rad_month:?list<?float>,rad_sd:?list<?float>,rad_year_sd:?float,rad_years:int}
+     */
+    public static function radiationStatsFromSums(array $sums, array $days): array
+    {
         $complete = [];
         foreach ($days as $y => $months) {
             foreach ($months as $mo => $n) {

@@ -43,9 +43,19 @@ final class PersonaReferenceTest extends ServiceTestCase
             'rot, gelb, grün: ' . json_encode([$r['strom']['delta_pct'], $r['heating'][0]['delta_pct'] ?? null, $r['water']['delta_pct']]));
         self::assertSame('gas', $r['heating'][0]['utility']);
         self::assertNull($r['source'], 'keine Quelle: der Text bliebe in jeder Sprache deutsch');
-        // auch das Jahr davor (Abstand zu den Grenzen, falls die Demo später erzeugt wird)
+        // v3.14.0 (Paket C5) — Abstand zu beiden Grenzen im gezeigten Jahr: Gelb soll gelb bleiben, wenn sich die
+        // Bereinigung um wenige Punkte verschiebt (etwa mit einem neuen Klimanormal). Bis v3.13 stand hier „2024 auch
+        // gelb“; mit dem echten Klimanormal macht kein Vergleichswert beide Jahre gelb.
+        $delta = (float)($r['heating'][0]['delta_pct'] ?? NAN);
+        self::assertTrue($r['heating'][0]['weather_adjusted'] ?? false, 'gezeigtes Jahr bereinigt');
+        self::assertGreaterThanOrEqual(2.0, $delta, 'mindestens 2 Punkte über dem Vergleichswert');
+        self::assertLessThanOrEqual(ReferenceService::NEAR_PCT - 2.0, $delta, 'mindestens 2 Punkte unter der Grenze zu Rot');
+        // Das Jahr davor: Strom rot und Wasser grün wie im gezeigten Jahr; die Heizung rot, gewollt: Bis zum
+        // Hydraulischen Abgleich (September 2024) wurde mehr geheizt, und vor der Zäsur ist nicht jeder Monat bereinigt.
         $prev = (new ReferenceService($this->consumption, $this->meters, $this->settings))->compare(2024);
-        self::assertSame(['high', 'near', 'good'], [$prev['strom']['rating'], $prev['heating'][0]['rating'] ?? null, $prev['water']['rating']]);
+        self::assertSame(['high', 'high', 'good'], [$prev['strom']['rating'], $prev['heating'][0]['rating'] ?? null, $prev['water']['rating']],
+            json_encode([$prev['strom']['delta_pct'], $prev['heating'][0]['delta_pct'] ?? null, $prev['water']['delta_pct']]));
+        self::assertFalse($prev['heating'][0]['weather_adjusted'] ?? true, '2024 unbereinigt (Zäsur)');
     }
 
     public function testTheOtherHouseholdsInviteToTheirOwnReferenceValues(): void

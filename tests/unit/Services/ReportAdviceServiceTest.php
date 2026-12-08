@@ -166,6 +166,18 @@ final class ReportAdviceServiceTest extends ServiceTestCase
         self::assertStringNotContainsString('im Monat', $t[0]['reason'] . $t[0]['steps'][0]);
     }
 
+    /** v3.14.0 — genannte Termine ohne Rhythmus (vier im Jahr, einer verschoben): je Termin, nicht „im Monat“. */
+    public function testAdvanceOnNamedDatesWithoutARhythmIsPerDate(): void
+    {
+        $t = $this->tasks(self::facts(['contracts' => [self::contract(['projected_end_balance' => 400.0, 'suggested_advance' => 250.0,
+            'current_advance' => 150.0, 'advance_every_months' => 1, 'advance_dates_per_year' => 4])]]), 'advance');
+        self::assertCount(1, $t);
+        $plain = fn(string $s): string => (string)preg_replace('/\h/u', ' ', $s);
+        self::assertStringContainsString('von 150 € je Termin.', $plain($t[0]['reason']));
+        self::assertStringContainsString('250 € statt 150 € je Termin', $plain($t[0]['steps'][0]));
+        self::assertStringNotContainsString('im Monat', $t[0]['reason'] . $t[0]['steps'][0]);
+    }
+
     /**
      * v3.9.0 (Skeptiker M15) — Vertrag endet in 48 Tagen, Folgevertrag eingetragen: keine Aufgabe
      * „Abschlag anpassen“ auf Platz 1, sondern ein Hinweis zur Abrechnung. Ebenso bei weniger als drei

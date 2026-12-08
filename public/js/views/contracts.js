@@ -10,6 +10,7 @@ import { api } from '../api.js';
 import { getUtility, getSettings } from '../state.js';
 import { gasEntryOn, gasFactorOf, cvUnit } from '../lib/gas-factor.js';
 import { fmt, escapeHtml, todayIso, parseDecimal, formatForInput, normalizeTime } from '../lib/format.js';
+import { emptyHelpHtml } from '../lib/empty.js';   // v3.14.0 (Onboarding O3) — Hilfelink der leeren Seite
 import { toastOk, toastErr } from '../components/toast.js';
 import { openModal, confirmModal, guardSubmit } from '../components/modal.js';
 import { t, tp } from '../lib/i18n.js';
@@ -23,7 +24,7 @@ import { BONUS_TYPES, bonusTypeLabel, bonusDetailLines } from '../lib/bonus.js';
 import { infoNote } from '../components/info.js';   // v3.7.0 (#35)
 import { attachmentNames, attachmentLinksHtml, attachmentIdsOf } from '../lib/attachments.js';   // v3.7.0 — Belege am Vertrag
 import { contractLetterButton, bindContractLetters, LETTER_UTILITIES } from '../lib/letter.js';   // v3.12.0 — „Brief schreiben“ an der Karte; m4b Angaben für Briefe
-import { ADVANCE_EVERY, advanceAmountText, zeroAdvanceSpan, zeroAdvanceText } from '../lib/advance-rhythm.js';   // v3.9.0 (F1034) — Abschlag mit Rhythmus; R2-8 Hinweis zur 0-€-Zeile
+import { ADVANCE_EVERY, advanceAmountText, isPerDate, shortPlanEvery, zeroAdvanceSpan, zeroAdvanceText } from '../lib/advance-rhythm.js';   // v3.9.0 (F1034) — Abschlag mit Rhythmus; R2-8 Hinweis zur 0-€-Zeile
 import { dossierHtml, wireDossiers } from '../components/dossier.js';   // v3.7.0 (Paket betrieb) — Akte je Vertrag
 import { subContractHint, deductingSubNames } from '../lib/rest-billing.js';   // v3.9.0 (F1032, #40)
 import { icon, artIcon } from '../lib/icons.js';
@@ -163,7 +164,7 @@ async function refresh(container, u) {
       ` : ''}
 
       <div id="contracts-list">
-        ${contracts.length === 0 ? `<p class="muted">${t('contracts.empty')}</p>${meters.length ? `<button type="button" class="btn btn--primary" data-action="new-contract">${t('contracts.emptyCta')}</button>` : ''}` : ''}
+        ${contracts.length === 0 ? `<p class="muted">${t('contracts.empty')}</p>${meters.length ? `<button type="button" class="btn btn--primary" data-action="new-contract">${t('contracts.emptyCta')}</button>` : ''}${emptyHelpHtml('start')}` : ''}
         ${grouped.map(g => renderContractGroup(g, meters, u, groups, docNames)).join('')}
       </div>
     </div>
@@ -380,14 +381,18 @@ export function contractValuesHtml(c, u) {   // v3.11.0 (Nachprüfung) — expor
       { value: ctValue(v.working_price_ct), unit }) : null,
     v.base_price_eur != null ? t('contracts.card.baseValue', { value: fmt.num(v.base_price_eur, 2) }) : null,
     // v3.9.0 (F1034) — mit Rhythmus („165,00 € alle 2 Monate“), monatlich wie bisher
-    v.advance_eur != null ? (Number(v.advance_every_months) > 1
-      ? t('contracts.card.advanceValueEvery', { value: advanceAmountText(v.advance_eur, v.advance_every_months) })
+    // v3.14.0 — genannte Termine ohne Rhythmus: „147,00 € je Termin“ statt „/Monat“
+    v.advance_eur != null ? (Number(v.advance_every_months) > 1 || isPerDate(v.advance_every_months, v.advance_dates_per_year)
+      ? t('contracts.card.advanceValueEvery', { value: advanceAmountText(v.advance_eur, v.advance_every_months, v.advance_dates_per_year) })
       : t('contracts.card.advanceValue', { value: fmt.eur(v.advance_eur) })) : null,
   ].filter(Boolean);
   if (!parts.length) return `<span class="muted">${escapeHtml(t('contracts.card.noValues'))}</span>`;
   const on = v.date && v.date !== todayIso() ? ` <span class="muted">(${escapeHtml(t('contracts.card.valuesOn', { date: fmt.date(v.date) }))})</span>` : '';
   const next = nextStageText(c, u, v.date, unit);
-  return `<strong>${parts.map(escapeHtml).join(' · ')}</strong>${on}${next ? `<br><span class="muted small" data-role="next-stage">${escapeHtml(next)}</span>` : ''}`;
+  // v3.14.0 — ein kurzer Abschlagsplan (etwa nach einem Einzug): wann er endet; danach rechnet die App im Takt weiter
+  const planEnd = v.advance_plan_end
+    ? `<br><span class="small ton-warn" data-role="advance-plan-end">${escapeHtml(t('contracts.card.advancePlanEnd', { date: fmt.date(v.advance_plan_end) }))}</span>` : '';
+  return `<strong>${parts.map(escapeHtml).join(' · ')}</strong>${on}${next ? `<br><span class="muted small" data-role="next-stage">${escapeHtml(next)}</span>` : ''}${planEnd}`;
 }
 
 /**
@@ -558,6 +563,8 @@ async function openContractModal(u, meters, existing, contracts = [], groups = [
     perM3Ctx = { factors: s?.gas_conversion_factors || [], cvUnit: s?.gas_cv_unit };
   }
   const people = await api.people().catch(() => []);   // v3.7.0 — Auswahl „Zuständig“
+  // v3.14.0 — Land für den Hinweis unter der Kündigungsfrist (Grundversorgung nur mit Rechtsregeln)
+  const country = SUPPLY_KIND_UTILITIES.includes(u?.key) ? ((await getSettings().catch(() => null))?.country || 'DE') : null;
   return new Promise(resolve => {
     const isEdit = !!existing;
     // v2.12.0 (Review UI-16) — die ersten Preiszeilen gelten ab Vertragsbeginn;
@@ -648,6 +655,7 @@ async function openContractModal(u, meters, existing, contracts = [], groups = [
                 </select>
               </div>
               <span class="settings-field__hint">${t('contracts.modal.noticePeriodHint')}</span>
+              ${noticeBasicHintHtml(u, initial.supply_kind, country)}
               <div class="field-error" data-role="notice-msg" role="alert" hidden></div>
             </div>
             <div class="field field--m" data-min-level="advanced">
@@ -795,6 +803,7 @@ async function openContractModal(u, meters, existing, contracts = [], groups = [
         };
         targetSel?.addEventListener('change', showSubHint);
         showSubHint();
+        bindNoticeBasicHint(modalEl);   // v3.14.0 — Hinweis folgt der Versorgungsart
         targetSel?.addEventListener('change', () => {
           const box = modalEl.querySelector('[data-role="member-prices"]');
           if (!box) return;
@@ -1088,6 +1097,27 @@ function supplyKindHtml(value) {
             </div>`;
 }
 
+/**
+ * v3.14.0 — Hinweis unter der Kündigungsfrist: In der Grundversorgung (Strom, Gas, Land mit Rechtsregeln, also DE wie
+ * Config\Rights) gilt immer eine Frist von zwei Wochen zu jedem Tag, die eingetragene Frist zählt nicht
+ * (ContractService::switchTiming). Nur ein Text: Er hat keinen Namen, nichts wird anders gespeichert, nichts vorbelegt
+ * (Lektion 68). Sichtbar, solange die Versorgungsart „Grundversorgung“ gewählt ist ({@see bindNoticeBasicHint}).
+ */
+export function noticeBasicHintHtml(u, kind, country) {
+  if (!SUPPLY_KIND_UTILITIES.includes(u?.key) || country !== 'DE') return '';
+  return `<span class="settings-field__hint" data-role="notice-basic"${kind === 'basic' ? '' : ' hidden'}>${escapeHtml(t('contracts.modal.noticeBasicHint'))}</span>`;
+}
+
+/** v3.14.0 — Der Hinweis folgt der Auswahl „Versorgungsart“ im Dialog. */
+export function bindNoticeBasicHint(root) {
+  const sel = root?.querySelector('[name="supply_kind"]');
+  const hint = root?.querySelector('[data-role="notice-basic"]');
+  if (!sel || !hint) return;
+  const sync = () => { hint.hidden = sel.value !== 'basic'; };
+  sel.addEventListener('change', sync);
+  sync();
+}
+
 /** v3.11.0 (Paket vertrag) — „Schreiben vom“ und Steuersatz unter einer Preiszeile (ab „Erfahren“). */
 function priceOriginHtml(e) {
   const vat = e.vat_pct != null && e.vat_pct !== '' ? formatForInput(e.vat_pct, 2) : '';
@@ -1143,7 +1173,12 @@ function advanceEveryHtml(every) {
 function advanceDueHtml(dates) {
   const list = (Array.isArray(dates) ? dates : []).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(String(d)));
   if (!list.length) return '';
-  return `<p class="muted small rowlist__sub" data-role="due-note"><input type="hidden" data-role="due" value="${escapeHtml(list.join(','))}">${escapeHtml(t('contracts.advance.dueDates', { dates: list.map(fmt.date).join(', ') }))}</p>`;
+  return `<p class="muted small rowlist__sub" data-role="due-note"><input type="hidden" data-role="due" value="${escapeHtml(list.join(','))}">${escapeHtml(dueDatesText(list))}</p>`;
+}
+
+/** v3.14.0 — „danach jährlich zu denselben Tagen“, bei einem kurzen Plan „danach im Takt des Plans (angenommen)“. */
+export function dueDatesText(list) {
+  return t(shortPlanEvery(list) !== null ? 'contracts.advance.dueDatesShort' : 'contracts.advance.dueDates', { dates: list.map(fmt.date).join(', ') });
 }
 
 /** Skeptiker R2-8 — eine Zeile mit 0 €: in diesem Zeitraum ist kein Abschlag eingetragen (sichtbar, nicht still). */
@@ -1883,7 +1918,7 @@ function waterGapNote(entries, e) {
 }
 function waterDueHidden(dates) {
   const list = (Array.isArray(dates) ? dates : []).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(String(d)));
-  return list.length ? `<input type="hidden" data-field="due_dates" value="${escapeHtml(list.join(','))}"><span class="muted small" data-role="due-note">${escapeHtml(t('contracts.advance.dueDates', { dates: list.map(fmt.date).join(', ') }))}</span>` : '';
+  return list.length ? `<input type="hidden" data-field="due_dates" value="${escapeHtml(list.join(','))}"><span class="muted small" data-role="due-note">${escapeHtml(dueDatesText(list))}</span>` : '';
 }
 
 // Zahlenfeld der Wasser-Tabellen — Text mit Dezimaltastatur wie im

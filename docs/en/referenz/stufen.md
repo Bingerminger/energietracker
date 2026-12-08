@@ -109,7 +109,7 @@ an anchor for it.
 | <a id="level-analysis"></a>**Analysis** — heating signature, years compared | – | ✓ | ✓ | consumption and temperature side by side |
 | <a id="level-el-baseline"></a>Analysis: baseline and “Effect of the measure” | – | – | ✓ | before and after a renovation |
 | <a id="level-temperatures"></a>**Weather data** — location, sync, CSV | – | ✓ | ✓ | the basis of the weather adjustment |
-| <a id="level-help"></a><a id="level-help-doc"></a><a id="level-help-setups"></a>**Help**, glossary, handbook and setup guide | ✓ | ✓ | ✓ | terms and guides |
+| <a id="level-help"></a><a id="level-help-doc"></a><a id="level-help-setups"></a><a id="level-help-map"></a><a id="level-help-functions"></a>**Help**, glossary, handbook, setup guide, “How to set up” and “What Energietracker can do” *(v3.14.0)* | ✓ | ✓ | ✓ | terms and guides |
 
 ### Check and compare
 
@@ -199,8 +199,9 @@ The reason is shown below it.
   again” or just move on. If a new reason appears (a wallbox, say), only that
   one shows.
 - **“Switch to “…””** moves up with one click. The suggestion blocks nothing.
-- The **setup assistant** suggests the level from the answer to “Who are
-  you?” ([Setup](../einstieg/einrichtung.md#the-steps)).
+- The **“Set up my home”** assistant suggests the level from the answer to
+  “How do you live?”, in the “Level” step
+  ([Setup](../einstieg/einrichtung.md#the-steps)).
 
 ---
 

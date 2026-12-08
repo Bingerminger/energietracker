@@ -2,12 +2,13 @@
 
 [English](en/README.md) · **Deutsch**
 
-> Dokumentation zu Energietracker **v3.13.0**, geordnet nach dem, was du
+> Dokumentation zu Energietracker **v3.14.0**, geordnet nach dem, was du
 > vorhast. Deutsch ist die maßgebliche Fassung, Englisch der vollständige
 > Spiegel; die übrigen Oberflächensprachen haben die Hilfe in der App.
 >
-> **Neu hier?** → [Erste Schritte](einstieg/erste-schritte.md): ein
-> durchgehendes Beispiel von der Installation bis zur ersten Prognose.
+> **Neu hier?** → [Erste Schritte](einstieg/erste-schritte.md): von der
+> Installation bis zur ersten Auswertung, mit einer Anleitung Schritt für
+> Schritt je Fall.
 
 **Was der Energietracker ist:**
 
@@ -30,8 +31,10 @@
 
 | Dokument | Inhalt |
 |---|---|
-| [Erste Schritte](einstieg/erste-schritte.md) | Installation → erster Zähler → erste Ablesung → erster Vertrag → erste Prognose |
-| [Einrichten und Nutzungsstufen](einstieg/einrichtung.md) | Einrichtungsassistent, die vier Beispielhaushalte und das Schaufenster, Einsteiger · Erfahren · Experte, Schaubilder, öffentliche Demo |
+| [Erste Schritte](einstieg/erste-schritte.md) | *Neu gefasst in v3.14.0:* Installieren, „Wie möchtest du anfangen?“, die Liste „Erste Schritte“ mit Grundlagen, Erfahren, Experte und Wegen, Auswerten, Sichern |
+| Schritt für Schritt: [ein leeres Haus](einstieg/tutorial-haus-einrichten.md) · [zur Miete](einstieg/tutorial-zur-miete.md) · [Wärmepumpe und PV](einstieg/tutorial-waermepumpe-pv.md) · [Home Assistant](einstieg/tutorial-home-assistant.md) · [neu anfangen](einstieg/tutorial-neu-anfangen.md) | *Neu in v3.14.0:* je Fall ein Ziel, die Schritte mit den Namen der App und das Ergebnis, vom leeren Haus bis zum ersten Verbrauch; neu anfangen und den Beispielhaushalt verlassen, mit Sicherung |
+| [Einrichten und Nutzungsstufen](einstieg/einrichtung.md) | Assistent „Mein Haus einrichten“ in sechs Stationen, die vier Beispielhaushalte und das Schaufenster (ansehen und verlassen), Einsteiger · Erfahren · Experte, Schaubilder, öffentliche Demo |
+| [So richtest du ein](einstieg/so-richtest-du-ein.md) | *Neu in v3.14.0:* die Prozesskarte des Einstiegs: sechs Stationen mit Frage und Auswirkung, Abzweige, Hauszustand, drei Stufen (erzeugt, dieselbe Karte wie in der Hilfe) |
 | [Wegweiser](einstieg/wegweiser.md) | Welcher Weg passt zu dir: von Hand, mit Versorgerpost, mit Home Assistant, mit KI, mit Schaubildern |
 | [Was der Energietracker kann](einstieg/funktionen.md) | Alle Funktionen, nach Fragen geordnet |
 | [Fragen und Antworten](einstieg/faq.md) | Die häufigsten Fragen, kurz beantwortet |
@@ -58,6 +61,7 @@
 | [Ladestrom für den Dienstwagen nachweisen](anleitungen/ladestrom-nachweis.md) | Wallbox als Zähler, Vertragspreis oder Strompreispauschale, Aufstellung als CSV und PDF — keine Steuerberatung |
 | [Ladevorgänge aus evcc](anleitungen/evcc.md) | CSV aus evcc hochladen oder im Heimnetz abrufen, Zählerstände der Wallbox, Sonnenanteil und Preis je Monat, mehrere Ladepunkte |
 | [Benutzer im Haushalt](anleitungen/benutzer.md) | Personen mit Name und Passwort oder über den Proxy, Verwaltung und Mitglied, eigene Stufe und Sprache, Passwort vergessen |
+| [Umzug aus einer anderen App](anleitungen/umzug.md) | *Neu in v3.14.0:* Zähler und Stände aus einer Datei übernehmen, aus dem Verlauf von Home Assistant (mit Langzeitstatistik) oder aus einer Tabelle; Vorschau mit Rückfragen, Sicherung davor |
 | [Zeitreihen aus Portalen übernehmen](anleitungen/daten-aus-portalen.md) | Dateien von Netzbetreiber, Wechselrichter oder Wärmepumpe mit Spaltenzuordnung einlesen, Zeitstempel und Zeitumstellung, Viertelstunden für die Flexibilität, Data Act |
 | [Flexibilität bewerten](anleitungen/flexibilitaet.md) | Wann Strom günstig ist und was Verschieben bringt: Ampel, „Dein Hebel“ je Gerät, Handlungssätze, Ergebniskarte als Bild, Seite im Jahresbericht (v3.6.0); dazu Profilfaktor und Vorteil je Stromzähler, Speicher, § 14a Modul 3 mit Zeitfenstern am Vertrag, Dynamik-Check mit eigenem Lastgang |
 | [Anwendungsfälle](anleitungen/anwendungsfaelle.md) | WG mit geteilten Zählern, Smart Home, PV-Haushalt mit Wärmepumpe, Vermieter, Wallbox und Dienstwagen, Fernwärme oder Heizwärme, Steuern mit evcc oder Home Assistant, *seit v3.9.0* Kaskade mit Wärmepumpe, HT/NT und PV |
@@ -87,6 +91,7 @@
 |---|---|
 | [Ansichten](referenz/ansichten.md) | Jede Ansicht erklärt, mit echten Screenshots |
 | [Was kann ich auf welcher Stufe?](referenz/stufen.md) | *Neu in v3.7.0:* jede Funktion mit Einsteiger · Erfahren · Experte, nach Aufgaben geordnet; welche Stufe zu deinem Haushalt passt (von einem Test gegen den Code geprüft) |
+| [Funktionsliste: Was Energietracker kann](referenz/funktionsliste.md) | *Neu in v3.14.0:* jede Funktion der App in einer Tabelle, mit dem, was davon ein KI-Assistent, Home Assistant und weitere Anbindungen nutzen können (aus einer Quelle erzeugt, von einem Test gegen den Code geprüft) |
 | [Einstellungen](referenz/einstellungen.md) | Jeder Schlüssel mit Standardwert, Ort in der Oberfläche und Wirkung |
 | [API-Referenz](referenz/api.md) | Alle Routen mit Statuscodes und Stabilitätszusage (von einem Test gegen den Code geprüft) |
 | [API-Beispiele](referenz/api-beispiele.md) | Ausführliche Anfragen und Antworten der meistgenutzten Endpunkte |
@@ -97,7 +102,7 @@
 
 | Dokument | Inhalt |
 |---|---|
-| [Installation](betrieb/installation.md) | Voraussetzungen, Einrichtung, Update, Backup |
+| [Installation](betrieb/installation.md) | Voraussetzungen, Einrichtung, Update, Sicherung |
 | [Docker](betrieb/docker.md) | Container-Quickstart, `docker compose`, Synology, Updates, Daten-Volume, Logs |
 | [Webserver](betrieb/webserver.md) | Apache und nginx mit den geprüften Regeln |
 | [Sicherheit & Netzbetrieb](betrieb/sicherheit.md) | Anmeldung, API-Schlüssel, Proxy, HTTPS, Checkliste vor der Freigabe |

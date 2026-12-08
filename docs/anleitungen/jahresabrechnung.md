@@ -183,7 +183,9 @@ Fälle:
 - **Der Vertrag läuft weiter** (derselbe Vertrag über den Jahreswechsel):
   Art **„Rückzahlung (mit Auswirkung auf Abschläge)“**, Betrag 145,00 €, dazu
   der **neue Abschlag** 140 € ab 01.03.2026. Der Saldo verrechnet das Guthaben,
-  und ab März rechnet die App mit 140 € weiter.
+  und ab März rechnet die App mit 140 € weiter. *(v3.14.0)* Hat der Plan Termine
+  (etwa elf im Jahr), gilt der neue Abschlag an denselben Terminen: ab März an
+  den restlichen, **im Jahr danach an allen Terminen des Plans**.
 - **Mit der Rechnung endet der Vertrag**, und ein neuer beginnt: im alten
   Vertrag **„Rückzahlung (ohne Auswirkung auf Abschläge)“** über 145,00 € — sein
   Saldo steht danach bei null —, und im neuen Vertrag den Abschlag 140 € ab
@@ -251,6 +253,14 @@ nicht als Schätzung, und ein Brennwertwechsel, den die Gas-Umrechnung so kennt,
 wie die Rechnung ihn aufteilt, ist kein Grund. Nachgerechnet heißt:
 Verbrauchskosten + feste Kosten − Bonus + weitere Posten; an dieser Rechnung
 ändert die Einstufung nichts.
+
+**Gezahlte Abschläge *(v3.14.0)*.** Die App zählt die Abschläge aus dem Plan des
+Vertrags **ab Beginn des Zeitraums**, wie den Grundpreis, auch vor deiner ersten
+Ablesung und nach der letzten. Bis v3.13 begann die Summe erst mit der ersten
+Ablesung, und die Nachzahlung erschien zu hoch. Nennt die Rechnung auch einen
+Abschlag **nach dem Ende ihres Zeitraums**, aber vor dem Rechnungsdatum, steht er
+nur in der Spalte „Laut Rechnung“. Das ist **kein Fehler** und kein Grund einer
+Abweichung: Die App zählt die Abschläge des Zeitraums.
 
 **Buchen.** **„Als Sonderzahlung buchen“** legt das Ergebnis als
 Sonderzahlung im Vertrag an — eine Nachzahlung bzw. Rückzahlung **„ohne
@@ -363,7 +373,11 @@ der ersten Fassung.
   Lieferantenwechsel oder den Tag, an dem mehrere Verträge beginnen. Die
   Wahl gilt auf diesem Gerät auch für Übersicht und Analyse; der Jahresbericht
   hat dafür den Anhang „Abrechnungsjahre“, der CSV-Export eine Tabelle je
-  Periode (Einstellungen → Daten und Sicherung).
+  Periode (Einstellungen → Daten und Sicherung). *(v3.14.0)* Beginnt die
+  Rechnung vor deiner ersten Ablesung, zählt das Abrechnungsjahr die
+  **Abschläge über dieselben Tage wie den Grundpreis**, die Monate ohne
+  Ablesung aus dem Plan des Vertrags, bis zur letzten Ablesung. „Rechnung
+  prüfen“ zählt den ganzen Zeitraum der Rechnung.
 - **Versorger gewechselt:** Beginnt mitten in einer Periode der Vertrag eines
   anderen Versorgers und ist noch keine Schlussrechnung erfasst, endet die
   Periode am letzten Tag beim alten Versorger („endet mit dem
@@ -381,6 +395,14 @@ der ersten Fassung.
   rechnet dann mit der Schlussrechnung ab, der Stichtag gilt in ihr nicht.
   Passt der Stichtag nicht zur letzten Rechnung oder zu den Verträgen, steht
   der Hinweis auch an der Saldo-Karte und unter „Kosten & Verträge“.
+- **Nach dem Vertragsende *(v3.14.0)*:** Ein beendeter Vertrag ohne gebuchte
+  Schlussrechnung zeigt seinen Saldo **im Abrechnungsjahr, in das sein Ende
+  fällt**, also vom Beginn dieses Jahres (oder vom Tag nach seiner letzten
+  gebuchten Rechnung) bis zum Vertragsende. So steht er unter **Kosten &
+  Verträge → Frühere Verträge** und für den KI-Assistenten. Er bleibt so stehen, auch
+  nach dem nächsten Stichtag. Die Jahre davor gelten als abgerechnet. Bis
+  v3.13 zählte er dann die ganze Laufzeit und sprang ohne neue Daten. Mit der
+  gebuchten Schlussrechnung steht er bei 0,00 €.
 - **Laufendes Jahr in beiden Ansichten:** Das Kalenderjahr zählt Grundpreis
   und Abschlag des Monats der letzten Ablesung ganz, das Abrechnungsjahr nur
   die Tage bis zur Ablesung; das ⓘ an „Abschläge bis …“ sagt es. Ganze Jahre

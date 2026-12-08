@@ -112,6 +112,15 @@ Summe der Verbrauchsart             500 kWh                               140 �
   300 kWh − 100 kWh“, `rest_of.registers`). Der Mischpreis der Gruppe für
   Prognose, Saldo-Schätzung und Tarifvergleich ist mit dem Rest je Zählwerk
   gewichtet, nicht mit der Messung.
+- <!-- doc-claim: submeter-forecast-rate --> **Subzähler ohne eigene Prognose**
+  *(v3.14.0)*: Hat der Subzähler noch keine sechs Monate mit Werten, zieht die
+  Prognose des Elternzählers ihn mit seinem mittleren Verbrauch je Tag ab. Sein
+  Geld zählt in den erwarteten Kosten des Jahresberichts zur selben Rate und in
+  denselben Monaten, gekennzeichnet als **geschätzt** („Darin geschätzt: … für
+  Werkstatt“). So ist die Summe wieder gleich ihren Teilen; bis v3.13 fehlte
+  dieses Geld. Die Prognose des Subzählers selbst bleibt leer („zu wenig Daten“),
+  auch in Home Assistant und für die KI: Ein Verbrauch je Tag kennt keine
+  Jahreszeiten. <!-- /doc-claim -->
 - **Nicht bei Wasser:** Dort zieht der Gartenzähler seit v3.1.0 über das
   Schmutzwasser ab (Basis „Trinkwasser minus Abzugszähler“).
 
@@ -226,6 +235,19 @@ Beispiel: HT 2.000 kWh × 30 ct + NT 1.000 kWh × 22 ct + 12 × 12 € Grundprei
   festen Kosten, die anderen mit ihrem Verbrauch. Die ganze Gruppe auf einmal
   rechnet `GET …/meter-groups/{id}/bill-check` nach
   ([API](../referenz/api.md#gruppenvertrag-v310)).
+
+<!-- doc-claim: group-incomplete --> **Fehlt ein Mitglied** *(v3.14.0)*. Ein
+Monat der Gruppe ist **unvollständig**, wenn ein Mitglied in ihm zählen sollte
+und keine Werte hat: etwa weil NT früher zuletzt abgelesen ist als HT oder ein
+Zählertausch ohne Endstand eingetragen ist. Ein Mitglied zählt ab seinem ersten
+eigenen Monat; außer Betrieb nur bis zu seinem letzten. Die Summe zählt weiter
+nur die Mitglieder mit Werten, keine Zahl ändert sich. Der Monat trägt dann
+„unvollständig, ohne NT“: in der Monatstabelle der Gruppe (auf der Seite der
+Verbrauchsart in der Zähler-Auswahl „Gruppe: …“ wählen), im Verlauf der Prognose
+und für die KI. Hat ein
+Mitglied noch keine sechs Monate mit Werten, sagt die Prognose der Gruppe es:
+Sie rechnet dann mit Monaten, in denen dieser Zähler fehlt, und kann zu niedrig
+liegen. <!-- /doc-claim -->
 
 **Regeln.**
 

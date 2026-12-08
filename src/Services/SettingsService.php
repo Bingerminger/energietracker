@@ -44,6 +44,23 @@ final class SettingsService
     /** v3.2.0 (F1018) — Personas des Einrichtungsassistenten (= Beispielhaushalte, showcase = alle Arten). */
     public const PERSONAS = ['mieterin', 'etw-fernwaerme', 'eigenheim-klassisch', 'eigenheim-modern', 'showcase'];
     /**
+     * v3.14.0 (Onboarding) — wie die Werte in die App kommen, gewählt im Einrichtungsassistenten. Rechnet nichts; die
+     * Liste „Erste Schritte“ hebt damit die Punkte des Wegs hervor (public/js/lib/onboarding-steps.js).
+     * v3.14.0 (O6, D4) — getrennt in **laufend** (`setup_way`, „Wie kommen neue Werte dazu?“: von Hand, Home Assistant,
+     * Rechnungen laufend in den Posteingang, später entscheiden) und **einmalig** (`setup_source`, „Hast du schon
+     * Daten?“: nein, Umzug aus einer anderen App oder Tabelle, Rechnungen). Bis dahin stand der Umzug als `move` unter
+     * `setup_way`; so gespeichert gilt er beim Lesen als `setup_source` (all(), die Datei bleibt).
+     */
+    public const SETUP_WAYS = ['hand', 'homeassistant', 'docs', 'later'];
+    /** v3.14.0 (O6, D4) — einmalig: „Hast du schon Daten?“ (die Sicherung dieser App führt zum Einspielen, ohne Wert). */
+    public const SETUP_SOURCES = ['none', 'move', 'docs'];
+    /**
+     * v3.14.0 (Onboarding O5) — Ausstattung aus dem Schritt „Womit?“ des Einrichtungsassistenten: Wärmepumpe,
+     * Speicher, E-Auto, PV. Rechnet nichts; der Assistent und die Liste „Erste Schritte“ empfehlen damit das
+     * Messkonzept nach derselben Regel (public/js/lib/onboarding-steps.js conceptRecommended), auch zur Miete.
+     */
+    public const SETUP_EQUIPMENT = ['heat_pump', 'battery', 'ev', 'pv'];
+    /**
      * v3.6.0 — Angaben, deren Default nur eine Annahme ist: Sie gelten als
      * eingetragen, sobald `settings.json` den Schlüssel trägt (gespeichert,
      * aus einem Backup oder einem Beispielhaushalt) — auch mit einem Wert
@@ -52,6 +69,25 @@ final class SettingsService
      * rechnen weiter mit dem Default. Leeren (null/"") nimmt die Angabe zurück.
      */
     public const ENTERED_ONLY = ['wohnflaeche_m2', 'wasser_personen_anzahl'];
+
+    /**
+     * v3.14.0 (Onboarding, Nacharbeit) — Auswahlen, deren Vorgabe niemand gewählt hat: Sie gelten als gewählt, sobald
+     * `settings.json` den Schlüssel trägt (Assistent, Seite Verbrauchsarten, Messkonzept, Sicherung, Beispielhaushalt).
+     * Gerechnet wird weiter mit der Vorgabe (activeUtilities(): Gas, Strom, Wasser); nur „Neu einrichten“ fragt danach
+     * und belegt „Womit?“ ohne gespeicherte Wahl allein mit den Arten vor, die Zähler haben (`default_keys` in
+     * GET /api/settings, etwa wenn Home Assistant vor der Einrichtung den ersten Zähler angelegt hat).
+     */
+    public const CHOSEN_ONLY = ['active_utilities'];
+
+    /**
+     * v3.14.0 — Einstellungen, die der Assistent beim Einrichten vorschlägt (Haken an, abwählbar), solange `settings.json`
+     * sie nicht trägt; sonst zeigt er den gespeicherten Wert (`suggested_keys` in GET /api/settings). Heute der Hinweis auf
+     * neue Versionen: „Ganz leer“ behält ihn (HouseholdService::KEEP_SETTINGS), der Assistent danach beginnt wie beim
+     * ersten Start und darf eine abgeschaltete Verbindung nach außen nicht wieder einschalten.
+     * v3.14.0 — dazu der Gebäudetyp: „Einrichten“ setzt ihn aus der Antwort auf „Wie wohnst du?“ (Wohnung, Haus), nur solange
+     * keiner gespeichert ist; die Vorgabe „Ein-/Zweifamilienhaus“ allein ist keine Angabe.
+     */
+    public const SUGGESTED_UNTIL_STORED = ['update_check', 'gebaeudetyp'];
 
     /**
      * v3.12.0 — Grenzen einzelner Zahlen-Einstellungen [min, max, ganzzahlig]: Wohnfläche bis
@@ -82,6 +118,7 @@ final class SettingsService
         'min_temp_days_forecast'   => [0, 366, true],
         'dashboard_months'         => [1, 240, true],
         'alert_days_since_reading' => [1, 3650, true],
+        'alert_days_unchanged_ingest' => [0, 3650, true],   // v3.14.0 (#69) — 0 schaltet den Hinweis aus
         'anomaly_threshold'        => [0.1, 10, false],
         'latitude'                 => [-90, 90, false],
         'longitude'                => [-180, 180, false],
@@ -173,6 +210,9 @@ final class SettingsService
         // ── Dashboard ──
         'dashboard_months'         => 12,
         'alert_days_since_reading' => 45,
+        // v3.14.0 (#69) — Stand aus Home Assistant (`source: ingest`) so viele Tage unverändert: Hinweis unter „Zu tun“
+        // (AgendaService, Art `reading_stale`); 0 = aus
+        'alert_days_unchanged_ingest' => 3,
 
         // ── Anomaly detection ──
         'anomaly_threshold'        => 2.0,     // standard deviations
@@ -310,6 +350,9 @@ final class SettingsService
         // true nur bei einer Neuinstallation, bis der Assistent fertig oder übersprungen ist
         'setup_pending'            => false,
         'setup_persona'            => null,      // s. PERSONAS
+        'setup_way'                => null,      // v3.14.0 — laufend, s. SETUP_WAYS; null = nicht gewählt (leer angefangen, Bestand)
+        'setup_source'             => null,      // v3.14.0 (O6) — einmalig, s. SETUP_SOURCES; null = nicht gewählt
+        'setup_equipment'          => [],        // v3.14.0 (O5) — s. SETUP_EQUIPMENT; leer = nichts gewählt (leer angefangen, Bestand)
         // ── v3.2.0 (F1022) — evcc im Heimnetz (leer = aus, nur lokale Adressen) ──
         'evcc_endpoint'            => '',
         // ── v3.9.0 (F1033, #36) — Benachrichtigungen an Home Assistant (opt-in) ──
@@ -562,10 +605,38 @@ final class SettingsService
         // Ein gespeicherter Wert, den die Prüfung heute abweist (`forecast_model: []`, eine Heizgrenze von 10³⁰⁰ aus
         // einer älteren Version), gilt mit der Vorgabe; die Datei bleibt, wie sie ist. Bisher legte er nach dem Update
         // fast alle Ansichten mit 500 lahm. Ein zu langer Ortsname bleibt lesbar (Paket F: Bestand über der Grenze).
+        // v3.14.0 (O6, D4) — der Umzug stand bis zur Trennung in laufend und einmalig unter `setup_way`: so gespeichert
+        // gilt er als einmaliger Weg (`setup_source`), laufend ist nichts gewählt. Vor der Prüfung, die `move` sonst
+        // als ungültig verwürfe; die Datei bleibt, wie sie ist (der nächste Schluss des Assistenten schreibt beide).
+        if (($user['setup_way'] ?? null) === 'move') {
+            $user['setup_source'] ??= 'move';
+            $user['setup_way'] = null;
+        }
         foreach ($this->storedProblems($user) as $k) unset($user[$k]);
+        // v3.14.0 (Paket N) — streng beim Speichern, tolerant beim Lesen (Lektion 36): Eine Zahlen-Einstellung, die eine
+        // ältere Version oder ein Backup-Import bis 3.13 als Text gespeichert hat („15,5“), gilt als die Zahl, die PATCH
+        // /api/settings speichern würde (numbersAsStored, dieselbe Regel wie der Import). Die Datei bleibt, wie sie ist. Bis
+        // dahin las jeder Leser selbst, `(float)"15,5"` rechnete mit 15. Ohne Übersetzung geprüft wie in storedProblems():
+        // Die Übersetzung liest selbst Einstellungen und käme sonst während all() wieder hier an.
+        $i18n = $this->i18n;
+        $this->i18n = null;
+        try {
+            $user = $this->numbersAsStored($user);
+        } finally {
+            $this->i18n = $i18n;
+        }
         $this->memoGen = $this->store->generation();
         $this->memoUser = $user;
-        return $this->memo = array_merge(self::DEFAULTS, $user);
+        $all = array_merge(self::DEFAULTS, $user);
+        // v3.14.0 — die Nutzungsstufe ohne gespeicherte Wahl: Solange die Einrichtung offen ist (`setup_pending`: erster
+        // Start, „Ganz leer“) und das Haus keine Werte hat, gilt „Einsteiger“, bis jemand eine Stufe wählt (Liste „Erste
+        // Schritte“, „Du bist hier“, Stufenwahl); ein Zähler von Hand ohne Stand ist noch kein Wert
+        // (DemoService::isEmptyApartFromMeters). Bestand ohne gespeicherte Stufe bleibt bei der Vorgabe „Experte“ (DEFAULTS,
+        // die bisherige Oberfläche): Update aus 3.13 ohne `setup_pending`, und mit Werten auch dann, wenn der Assistent
+        // unter 3.13 nur geschlossen wurde (× oder Escape ließen `setup_pending` wahr). Ohne angehängte Quelle die Vorgabe.
+        if (!isset($user['ui_level']) && $all['setup_pending'] === true
+            && $this->withoutValues !== null && ($this->withoutValues)() === true) $all['ui_level'] = 'beginner';
+        return $this->memo = $all;
     }
 
     /** @var array<string,mixed>|null */
@@ -624,10 +695,77 @@ final class SettingsService
         return array_values(array_filter(self::ENTERED_ONLY, fn(string $k) => $this->stored($k) === null));
     }
 
+    /**
+     * v3.14.0 (Onboarding, Nacharbeit) — Auswahlen aus CHOSEN_ONLY, die nur ihre Vorgabe tragen, weil niemand sie
+     * gespeichert hat (`default_keys` in GET /api/settings; eine gespeicherte leere Liste ist eine Wahl: seit O6 „keine
+     * Art“, activeUtilities()).
+     *
+     * @return list<string>
+     */
+    public function defaultKeys(): array
+    {
+        return array_values(array_filter(self::CHOSEN_ONLY, fn(string $k) => $this->stored($k) === null));
+    }
+
+    /**
+     * v3.14.0 — Einstellungen aus SUGGESTED_UNTIL_STORED, die niemand gespeichert hat (`suggested_keys` in GET /api/settings).
+     *
+     * @return list<string>
+     */
+    public function suggestedKeys(): array
+    {
+        return array_values(array_filter(self::SUGGESTED_UNTIL_STORED, fn(string $k) => $this->stored($k) === null));
+    }
+
     /** v2.6.0 — ändert sich mit jedem Schreibvorgang (für abgeleitete Memos). */
     public function version(): int
     {
         return $this->store->generation();
+    }
+
+    /**
+     * v3.14.0 (Onboarding O1, Bruchstelle 8) — die eingeschalteten Verbrauchsarten, **eine** Regel für jeden Leser:
+     * die gespeicherte Liste ohne doppelte Arten, in ihrer Reihenfolge; eine leere Liste heißt „alle“, wie in der
+     * Oberfläche (`state.js` activeUtilities, „leer = alle“). Nie gespeichert, oder gespeichert, wie PATCH es abweist
+     * (eine unbekannte Art, v3.13.0 K2d: all()), gilt die Vorgabe (`DEFAULTS`: Gas, Strom, Wasser). GET /api/settings liefert die Vorgabe mit, die
+     * Oberfläche liest also dasselbe wie der Server; Bestandsinstallationen ohne Einstellung sehen weiter genau diese
+     * drei Arten. Bis v3.13 las jeder Dienst selbst: die meisten „leer = alle“, das Messkonzept „leer = keine“ (es
+     * schaltete beim Anlegen von „alle“ auf die Arten des Konzepts um), der Jahresbericht für die Wärmepumpe ebenso.
+     *
+     * v3.14.0 (Onboarding O6, E3) — eine gespeicherte **leere** Liste heißt „keine Art gewählt“ („Ohne Fragen leer
+     * anfangen“): Im leeren Haus ist dann keine Art eingeschaltet, die Seitenleiste zeigt keine, und die Liste „Erste
+     * Schritte“ führt zuerst zur Wahl. Eine Art mit Zählern schaltet eine leere Wahl nie ab: Sie bleibt eingeschaltet
+     * (dieselbe Regel wie der Einrichtungsassistent ohne gespeicherte Wahl, chosenUtilities). Bis v3.13 hieß die leere
+     * Liste „alle“; ein Haus, das sie so gespeichert hat (alle Kästchen unter Verbrauchsarten abgewählt), sieht danach
+     * die Arten mit Zählern statt aller neun; die Arten ohne Zähler hatten keine Daten (ActiveUtilitiesEmptyChoiceTest).
+     * GET /api/settings liefert die so aufgelöste Liste (SettingsController), die Oberfläche liest sie wörtlich.
+     *
+     * @return list<string>
+     */
+    public function activeUtilities(): array
+    {
+        $a = $this->get('active_utilities');
+        $out = [];
+        foreach (is_array($a) ? $a : [] as $k) {
+            if (is_string($k) && Utilities::exists($k) && !in_array($k, $out, true)) $out[] = $k;
+        }
+        return $out === [] ? $this->utilitiesWithMeters() : $out;
+    }
+
+    /**
+     * v3.14.0 (O6) — Arten, die Zähler haben (auch abgeschaltete Zähler: an ihnen hängen Daten), in der Reihenfolge der
+     * Verbrauchsarten. Nur für die leere Wahl gelesen (activeUtilities), sonst nie.
+     *
+     * @return list<string>
+     */
+    private function utilitiesWithMeters(): array
+    {
+        $out = [];
+        foreach (Utilities::keys() as $u) {
+            $m = $this->store->read("$u/meters.json", []);
+            if (is_array($m) && array_filter($m, 'is_array') !== []) $out[] = $u;
+        }
+        return $out;
     }
 
     public function get(string $key, mixed $default = null): mixed
@@ -680,6 +818,32 @@ final class SettingsService
             }
         }
         return $bad;
+    }
+
+    /**
+     * v3.14.0 — Eine Einstellungsdatei (Backup-Import) mit Zahlen so, wie set() sie speichert: Ein Text, den
+     * Input::decimal als Zahl liest („182,5“, „12.5“), wird an einer Zahlen-Einstellung die Zahl, die PATCH
+     * /api/settings speichern würde. Alles andere bleibt, wie es ist: Zahlen, Text an Text-Einstellungen, unbekannte
+     * Schlüssel und Werte, die die Prüfung abweist (die meldet problems()). Nur Zahlen ändern ihre Form; die übrigen
+     * Bereinigungen von set() (Gas-Faktoren streng, Kürzen, Leeren) wirken hier bewusst nicht, eine ältere eigene
+     * Sicherung soll sich unverändert einspielen (Lektion 36).
+     *
+     * @param array<array-key,mixed> $settings
+     * @return array<array-key,mixed>
+     */
+    public function numbersAsStored(array $settings): array
+    {
+        foreach ($settings as $k => $v) {
+            if (!is_string($k) || !is_string($v) || !array_key_exists($k, self::DEFAULTS)
+                || \Energietracker\Support\Input::decimal($v) === null) continue;
+            try {
+                $stored = $this->apply([], [$k => $v]);
+            } catch (\InvalidArgumentException) {
+                continue;
+            }
+            if (is_int($stored[$k] ?? null) || is_float($stored[$k] ?? null)) $settings[$k] = $stored[$k];
+        }
+        return $settings;
     }
 
     /**
@@ -792,6 +956,14 @@ final class SettingsService
                 if (is_int($v) || (is_float($v) && is_finite($v))) $v = (string)$v;
                 else throw $this->invalid($k, $v);
             }
+            // v3.14.0 (O5) — Ausstattung: eine Liste bekannter Wörter, gespeichert in der Reihenfolge von SETUP_EQUIPMENT;
+            // leer (null, '') heißt nichts gewählt
+            if ($k === 'setup_equipment') {
+                if ($v === null || $v === '') $v = [];
+                if (!is_array($v) || !array_is_list($v)) throw $this->invalid($k, $v);
+                foreach ($v as $e) if (!is_string($e) || !in_array($e, self::SETUP_EQUIPMENT, true)) throw $this->invalid($k, $e);
+                $v = array_values(array_intersect(self::SETUP_EQUIPMENT, $v));
+            }
             if ($k === 'active_utilities') {
                 if (!is_array($v) || !array_is_list($v)) throw $this->invalid($k, $v);
                 foreach ($v as $u) if (!is_string($u) || !Utilities::exists($u)) throw $this->invalid($k, $u);
@@ -832,7 +1004,8 @@ final class SettingsService
             // Zeitzone würde date_default_timezone_set() beim nächsten Start
             // mit einer Warnung quittieren und still UTC rechnen.
             // v3.1.0 — „keine Angabe" aus der Oberfläche (none/leer) ist null
-            if (in_array($k, ['waerme_energietraeger', 'warmwasser_energietraeger', 'setup_persona'], true) && ($v === '' || $v === 'none')) $v = null;
+            if (in_array($k, ['waerme_energietraeger', 'warmwasser_energietraeger', 'setup_persona', 'setup_way'], true) && ($v === '' || $v === 'none')) $v = null;
+            if ($k === 'setup_source' && $v === '') $v = null;   // v3.14.0 (O6) — „none“ ist hier eine Antwort („keine Daten“)
             // v3.10.0 — umbenannte Zeitzonen: Systeme ohne die alten Verweise (Debian/Ubuntu: tzdata-legacy)
             // kennen etwa „Europe/Kiev“ nicht mehr, Browser melden ihn teils noch; dann der neue Name
             if ($k === 'timezone' && is_string($v) && isset(self::TIMEZONE_RENAMED[$v])
@@ -848,6 +1021,8 @@ final class SettingsService
                 'ocr_api'     => ['ollama', 'openai'],   // v3.1.0
                 'ui_level'      => self::UI_LEVELS,        // v3.2.0
                 'setup_persona' => [null, ...self::PERSONAS],
+                'setup_way'     => [null, ...self::SETUP_WAYS],   // v3.14.0
+                'setup_source'  => [null, ...self::SETUP_SOURCES],   // v3.14.0 (O6)
                 'wohnverhaeltnis' => ['eigentum', 'miete'],
                 'waerme_energietraeger'     => [null, 'gas', 'heizoel', 'pellets', 'fernwaerme', 'strom'],
                 'warmwasser_energietraeger' => [null, 'gas', 'heizoel', 'pellets', 'fernwaerme', 'strom', 'waerme'],
@@ -1116,6 +1291,19 @@ final class SettingsService
     public function attachI18n(I18nService $i18n): void
     {
         $this->i18n = $i18n;
+    }
+
+    /** @var (callable(): bool)|null v3.14.0 — „das Haus hat keine Werte“ (DemoService::isEmptyApartFromMeters), für all() */
+    private $withoutValues = null;
+
+    /**
+     * v3.14.0 — woher all() weiß, ob das Haus Werte hat (Stufe ohne gespeicherte Wahl). Nachträglich gesetzt wie
+     * attachI18n: DemoService braucht selbst die Einstellungen. Die Quelle darf keine Einstellungen lesen.
+     */
+    public function attachValuesCheck(callable $withoutValues): void
+    {
+        $this->withoutValues = $withoutValues;
+        $this->memo = null;
     }
 
     /** v3.12.0 — Sprachen der Registry (public/locales/languages.json), wenn kein I18nService angehängt ist. */

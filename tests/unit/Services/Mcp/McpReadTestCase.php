@@ -60,7 +60,8 @@ abstract class McpReadTestCase extends McpTestCase
     /** v3.13.0 — „heute“ des Testhaushalts mit Verträgen, die nicht glatt laufen (Daten bis 2026-10-31) */
     public const EDGE_TODAY = '2026-11-01';
     /** Zahlen ohne Herkunft, die eine Zählung oder ein Kalenderabstand sind */
-    public const EXEMPT = ['days_since_reading', 'months_left', 'gap_days', 'bills_recorded'];
+    public const EXEMPT = ['days_since_reading', 'months_left', 'gap_days', 'bills_recorded',
+        'days_since_change'];   // v3.14.0 (#69) — Tage seit der letzten Änderung des Stands
 
     /** @var array<class-string,object> */
     private array $wired = [];

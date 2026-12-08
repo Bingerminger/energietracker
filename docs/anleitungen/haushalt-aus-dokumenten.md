@@ -15,11 +15,12 @@ ist, und übernimmst mit einem Klick.
 
 ## 1. Der Ablauf
 
-1. **Einrichten** — der Einrichtungsassistent fragt am Ende „So geht es
-   weiter“ und bietet **„Aus Dokumenten“** (empfohlen), **„Von Hand anlegen“**
-   und (für Verwalter) **„Mit Beispieldaten ansehen“**
-   ([Einrichten](../einstieg/einrichtung.md)). Mit „Aus Dokumenten“ geht es in
-   den Posteingang. Ist noch kein Dienst zum Auslesen eingerichtet, öffnet
+1. **Einrichten** — der Einrichtungsassistent fragt an der Station „Daten“
+   „Hast du schon Daten?“ (darunter **„Aus Dokumenten“** und, für Verwalter, „Aus einer
+   anderen App umziehen“) und „Wie kommen neue Werte dazu?“ (**„Von Hand“**, „Home
+   Assistant“, „Rechnungen laufend“); zum Ansehen gibt es an der Station „Ansehen oder
+   einrichten“ **„Beispielhaushalt ansehen“** ([Einrichten](../einstieg/einrichtung.md)).
+   Mit „Aus Dokumenten“ geht es in den Posteingang. Ist noch kein Dienst zum Auslesen eingerichtet, öffnet
    **„Auslesen einrichten“** die Karte „Auslesen“ (Lokal | Cloud) gleich als
    Dialog — im Assistenten und über der Liste des Posteingangs, auch später
    noch; dieselbe Karte steht unter Verbindungen → Post und Fotos auslesen. Einrichten
@@ -74,9 +75,10 @@ Widerrufe und Werbung erkennt der Posteingang und legt sie nur ab.
 - **Zähler aus Zählernummer und Marktlokation.** Neue Nummern werden ein neuer
   Zähler. Nummern derselben Messstelle — gleiche Marktlokation, ein
   Zählerwechsel-Brief oder eine lückenlose Folgerechnung mit anderer Nummer —
-  sind ein **Zählertausch** am selben Zähler, kein zweiter Zähler. Der leere
-  Standardzähler des Erststarts (ohne Nummer, ohne Daten) bekommt Nummer und
-  Einbau, statt dass ein zweiter entsteht. Angelegt wird ein Zähler nur, wenn
+  sind ein **Zählertausch** am selben Zähler, kein zweiter Zähler. Ist der
+  einzige Zähler einer Art noch leer (ohne Nummer, ohne Daten, etwa aus „Mein
+  Haus einrichten“), bekommt er Nummer und Einbau, statt dass ein zweiter
+  entsteht. Angelegt wird ein Zähler nur, wenn
   etwas an ihm hängt (Ablesung, Vertrag, Rechnung) — eine verstrichene
   Aufforderung, den Zählerstand zu melden, hält allein keinen Zähler.
 - **Bestehender Haushalt, Zähler ohne Nummer** *(3.9.0)*. Führst du deine

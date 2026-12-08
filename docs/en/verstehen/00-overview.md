@@ -46,9 +46,10 @@ energetically balanced (see [Heating oil](05-heizoel.md)).
 ### Measured or interpolated *(since v3.7.0)*
 
 When two readings are far apart, a monthly value is not a measurement but the
-even spread of a longer period: with readings at the end of September and the
-end of December, October, November and December share the same daily rate.
-Every month therefore carries a marker:
+spread of a longer period: with readings at the end of September and the end of
+December, the app splits the consumption across October, November and December
+(since v3.14.0 by the weather for gas, heat and PV, otherwise evenly). Every
+month therefore carries a marker:
 
 ```text
 measured          = reading interval ≤ 45 days
@@ -80,20 +81,79 @@ anomalies (section 9), recommendations, the heating model and curve
 (section 5), the forecast's seasonal profile (section 6) and trends against the
 previous year. Their value says nothing about what was used in that very month;
 treated as a measurement, it produced convincing-looking warnings and a skewed
-heating model. **The monthly values themselves, costs, advance payments and the
-balance stay as they are** — the total between two readings is known and
-correct. Utility view, analysis and PV summary say when monthly values are
+heating model. **Costs, advance payments and the balance stay as they are** —
+the total between two readings is known and correct. The marker itself changes no
+monthly value. Utility view, analysis and PV summary say when monthly values are
 interpolated, with the number of readings in the range; tables show “≈”, charts
 hatched bars.
 
-**Limit (as of v3.9.0):** within an interval the app spreads evenly per day,
-not by the weather. An interval from September to December therefore gives
-October too much gas and December too little; for PV, in an interval from
-February to July, March gets as much sun as June. It spreads by the weather only
-across a reading marked “only for the
-bill” (below). Spreading consumption by the weather in general is planned for a
-later version. Until then shorter intervals help: every reading makes the
-months next to it more precise.
+**Up to v3.13** the app spread evenly per day within an interval. An interval
+from September to December therefore gave October too much gas and December too
+little; for PV, in an interval from February to July, March got as much sun as
+June. **Since v3.14.0 it spreads by the weather** (next section). Shorter
+intervals still help: every reading makes the months next to it more precise.
+
+### Spread by the weather *(since v3.14.0)*
+
+**When an interval reaches across a month boundary, the app spreads its amount by
+the weather.** The interval's total stays the measured one.
+
+| Type | Weight per day |
+|---|---|
+| Gas, district heating, heat | base load `c` equal per day, plus `a × degree days` of the day at the meter's heating limit |
+| PV generation | solar radiation of the day × factor of the season ([PV](12-pv.md#12-sun-by-the-weather-v3130)) |
+| Feed-in | solar radiation of the day |
+| Electricity (also a heat pump's), water, heating oil, pellets, consumption per period | evenly, as before |
+
+**This is similar to the degree-day method suppliers use, not identical.** The
+app uses its own heating model (`a`, `c` from the reading intervals, section 5)
+and the meter's heating limit, even when you try another one in the analysis.
+
+**Only the monthly values change:** monthly table, charts, analysis, PV summary,
+workshop (previous year, PV months) and the monthly CSV. **Billing year,
+balance, costs, the advance suggestion and the forecast still count by days**, as
+up to v3.13. The amount the contracts of a month bill stands next to it as
+`billed_kwh`; the monthly table shows it in the “Billed” column. The
+heating-limit suggestion also counts by days, because the spreading presumes the
+configured heating limit.
+
+**It stays even**
+
+- when the interval lies within one month (reading on the first, daily readings);
+- when the heating model has fewer than eight intervals or no heating signal;
+- when PV lacks solar radiation (more than a tenth of an interval's days).
+
+**Base load:** if `c` is below half of the measured summer (intervals with fewer
+than 0.5 degree days per day), the app takes the summer rate. Otherwise a summer
+break would pile its hot water onto the few cool days.
+
+**Worked example** (invented, `WeatherDistributionTest`): 7 kWh base load, 3.5
+kWh per degree day, heating limit 15 °C, November 4 °C, December 1 °C, January
+0 °C, read on the 15th of every month.
+
+<!-- doc-claim: weather-distribution (WeatherDistributionTest) -->
+```text
+15 Nov–15 Dec   16 × 45.5 + 14 × 56   = 1,512 kWh in 30 days
+15 Dec–15 Jan   17 × 56   + 14 × 59.5 = 1,785 kWh in 31 days
+December evenly           14 × 1,512 ÷ 30 + 17 × 1,785 ÷ 31 = 1,684.5 kWh   (billed_kwh)
+December by the weather   14 × 56 + 17 × 56                 = 1,736.0 kWh   (monthly value)
+```
+
+**Checked on households with their own physics**, not the app's model
+(`tools/rueckrechnung.php --block verteilung`, mean error per full month against
+the truth, evenly → by the weather):
+
+| Household | Type | Error per month |
+|---|---|---|
+| `tests/fixtures/edge-household` | Gas | 7.1 → 2.8 m³ |
+| `tests/fixtures/messy-household` | Gas | 129 → 59 kWh |
+| `tests/fixtures/heatpump-household`, V2 | PV generation | 262 → 62 kWh |
+| `tests/fixtures/heatpump-household`, V2 | Feed-in | 228 → 54 kWh |
+
+**The “interpolated” marker stays the one of the readings.** A month from a long
+interval is an estimate even by the weather; it still does not enter the heating
+model, anomalies or forecast as a measurement. The monthly row also carries
+`distributed_by` (`heat` or `sun`) when the spreading changes its value.
 
 ### Check a reading *(since v3.9.0)*
 
@@ -1181,6 +1241,14 @@ earlier lacked the days in between). A reading entered as estimated counts as
 measured in neither. **Reading all members on the same day** makes the estimate
 unnecessary.
 
+*(v3.14.0)* What the member read later has measured after the earliest reading is the
+**lower bound** of the estimate: if the estimate of the whole group for the days from
+the earliest reading up to today lies below it (for example because that member uses
+more since then), the app raises those days to the measured amount. “Costs to date”
+thus never lie below the measured costs, and balance, expectation and range contain
+what is measured. Up to v3.13 the estimate could lie below it, also with readings up
+to 62 days apart.
+
 Without a heating model (electricity, water) there is neither a quality gate nor a
 heating share carried forward over the year; a calendar month never measured takes
 the daily rate of its reading interval. If nothing is left to estimate (billed,
@@ -1418,7 +1486,11 @@ prices.
 Checked without a difference: price changes within the contract (working price,
 standing charge, advance) and a price change between two readings. How a supplier
 splits an uneven quantity across price sections (for example by degree days)
-cannot be checked without the bill; the app splits by its daily weight.
+cannot be checked without the bill. **The app splits costs, balance and billing
+year by days, also since v3.14.0**, where the monthly values are spread by the
+weather ([Spread by the weather](#spread-by-the-weather-since-v3140)): similar to
+the degree-day method suppliers use, not identical, and only for showing the
+months.
 
 ### Day-exact like the bill (since v2.9.0)
 
@@ -1469,6 +1541,46 @@ end of an extension. In basic supply (electricity, gas) the app names the two
 weeks’ notice from § 20 StromGVV or GasGVV after the end (`notice_basis:
 basic_supply`, [legal basis no. 26](../referenz/rechtsgrundlagen.md#price-changes-and-termination)).
 
+<!-- doc-claim: basic-supply-notice -->
+**Cancelling basic supply** *(v3.14.0)*: since v3.14.0 the rule applies
+**always**, also before the end and without an end, whatever is entered for
+notice period, mode and end. § 20(1) sentence 1 StromGVV and GasGVV read: „Der
+Grundversorgungsvertrag kann mit einer Frist von zwei Wochen gekündigt werden.“
+(The basic supply contract can be cancelled with two weeks’ notice.) § 20 names
+no month end. The period is counted under §§ 187(1), 188(2) BGB: the day the
+cancellation arrives does not count. The period ends on the same weekday two
+weeks later.
+
+```text
+Cancellation arrives   Fri 20.11.2026
+Period ends            Fri 04.12.2026   (earliest end)
+Switch                 Sat 05.12.2026   (switch_date = today + 15 days)
+```
+
+- **Where it shows:** contract card (timeline), the “Costs & contracts”
+  overview, “Check switch”, the AI access (`notice_source: assumed`) and Home
+  Assistant. There is **no cancellation deadline** (`cancel_by` empty): no
+  “Cancel by …” in “To do”, in the calendar or in the reminders, and no missed
+  deadline. If an end is entered, the app reminds you of the end, as for any
+  contract that can be cancelled at any time.
+- **The two weeks are the longest wait.** If the entered end lies before their
+  last day, the switch is the day after the end, even if the contract would
+  otherwise renew: end Mon 30.11.2026, switch Tue 01.12.2026. Earliest end and
+  switch never lie after the end that card and “To do” name.
+- **Up to v3.13** the entered notice period applied before the end (for example
+  to the end of the term 31.12.2026, switch 01.01.2027). Without one the app
+  named no date, and “Check switch” took the next first of the month.
+- **As before:** a contract that does not run today (starts later or is over),
+  and one that does not renew and ends before the two weeks are up. It then ends
+  at its end anyway. If the contract has already renewed and a follow-up
+  contract is entered, its start still applies.
+- The two weeks run from the day the cancellation reaches the supplier. The app
+  does not know that day; it counts from today. The cancellation letter
+  therefore leaves the date open.
+
+> **Note, not legal advice.** Whether you are in basic supply is shown on your
+> bill. In a special contract, what the contract says applies.
+
 ### Cancellation deadline and reminder (since v2.9.0)
 
 ```text
@@ -1492,7 +1604,7 @@ notice, two of the three reminders used to arrive after the deadline. If the
 deadline has been missed, the card says so (`cancel_missed`). A price increase
 entered for the future appears as a note; in Germany, since v3.11.0, with the
 rule by type of utility and supply (`price_increase.notes`): special right to
-cancel (*Sonderkündigungsrecht*) as of the day of the increase for electricity
+terminate (*Sonderkündigungsrecht*) as of the day of the increase for electricity
 and gas (special contract § 41(5) EnWG, basic supply § 5(3) StromGVV or
 GasGVV), none for a pure change of VAT (§ 41(6) EnWG) and none for district
 heating (§ 24(4) AVBFernwärmeV).
@@ -1510,7 +1622,7 @@ group contract       member cost = consumption × its own unit price;
 § 14a module 1       fixed costs per month = standing charge − reduction per year / 12   (day-exact)
 dynamic check        unit price per month = wholesale monthly average × (1 + VAT) + mark-up
 charging record      contract price: kWh × (energy cost / kWh of the paying meter)
-                                     + standing charge × kWh wall box / kWh parent meter
+                                     + standing charge × kWh wallbox / kWh parent meter
                      flat rate:      kWh × flat rate
 seasonal perf.       SPF = Σ heat / Σ electricity, only months with both values
 battery              efficiency = discharged / charged;  full cycles = charged / capacity

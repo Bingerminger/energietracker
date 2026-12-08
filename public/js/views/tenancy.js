@@ -13,6 +13,7 @@
 import { api } from '../api.js';
 import { activeUtilities } from '../state.js';
 import { fmt, escapeHtml as esc, parseDecimal, formatForInput, todayIso } from '../lib/format.js';
+import { emptyHelpHtml } from '../lib/empty.js';   // v3.14.0 (Onboarding O3) — Hilfelink der leeren Seite
 import { balanceView } from '../lib/semantics.js';   // v3.12.0 (Sichtung S1)
 import { t, tp, getCurrencyMinor } from '../lib/i18n.js';
 import { openModal, confirmModal, guardSubmit } from '../components/modal.js';
@@ -55,6 +56,7 @@ export async function render(container, params, ctx) {
         <div class="empty-icon" aria-hidden="true">${icon('schluessel', { size: 48 })}</div>
         <h2>${t('tenancy.empty.title')}</h2>
         <p class="muted">${t('tenancy.empty.text')}</p>
+        ${emptyHelpHtml('useCases')}
       </div>`;
     wire(container, null, utilities);
     return;

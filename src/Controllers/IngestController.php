@@ -57,7 +57,8 @@ final class IngestController
             Response::json($this->ingest->ingestMany($items));
         }
         $result = $this->ingest->ingest((array)$body);
-        // 201 bei neu angelegt, 200 bei Aktualisierung (upsert-by-date).
-        Response::json($result, $result['status'] === 'created' ? 201 : 200);
+        // 201 bei neu angelegt, 200 bei Aktualisierung (upsert-by-date). v3.14.0 — 202: angenommen und für das eigene Haus
+        // zurückgestellt, solange ein Beispielhaushalt geladen ist (IngestHold)
+        Response::json($result, match ($result['status']) { 'created' => 201, 'held' => 202, default => 200 });
     }
 }

@@ -51,6 +51,9 @@ abstract class ServiceTestCase extends TestCase
 
         $this->store    = new JsonStore($this->dataDir);
         (new Migrator($this->store))->initFresh();
+        // v3.14.0 (O1) — der Erststart legt keine Zähler mehr an; die Service-Tests rechnen weiter auf dem Haushalt, den
+        // er bis v3.13 anlegte (je Art ein Hauptzähler `m_<art>_default`), jetzt ausdrücklich (DefaultMeters)
+        DefaultMeters::seed($this->store);
 
         $this->settings    = new SettingsService($this->store);
         $this->i18n        = new I18nService(dirname(__DIR__, 3) . '/public/locales', $this->settings);

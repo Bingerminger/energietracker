@@ -137,9 +137,10 @@ final class I18nService
 
     /**
      * Übersetzt einen Punkt-Key. Platzhalter `{name}` werden aus `$params`
-     * ersetzt.
+     * ersetzt. v3.14.0 — ein Parameter vom Typ CatalogText ist selbst ein Katalogtext und
+     * wird in derselben Sprache übersetzt (Bezeichnung eines Felds in einer Meldung).
      *
-     * @param array<string,scalar> $params
+     * @param array<string,scalar|\Energietracker\Support\CatalogText> $params
      */
     public function t(string $key, array $params = [], ?string $locale = null): string
     {
@@ -155,6 +156,7 @@ final class I18nService
         if (str_contains($value, '{')) {
             // explizite Parameter haben Vorrang vor den Währungs-Platzhaltern
             foreach ($params + $this->currencyParams() as $k => $v) {
+                if ($v instanceof \Energietracker\Support\CatalogText) $v = $this->t($v->key, $v->params, $loc);
                 $value = str_replace('{' . $k . '}', (string)$v, $value);
             }
         }

@@ -41,4 +41,16 @@ abstract class ToolGroup
     {
         return $this->householdMask()->name($text);
     }
+
+    private ?IdentifierMask $personMask = null;
+
+    /**
+     * v3.14.0 — „Zuständig“ an einem Termin (freier Text oder der Name einer Person): die Kennnummern-Maske wie bei Namen
+     * und Titeln, also bekannte Nummern und danach, was wie eine Nummer aussieht (IdentifierMask::name). Die Angaben für
+     * Briefe nur als ganze Zeilen (IdentifierMask::personalLines): „Anna“ bleibt bei „Anna und Paul Muster“ lesbar.
+     */
+    protected function maskedPerson(string $text): string
+    {
+        return ($this->personMask ??= (new Tools\DocumentTools($this->services))->mask([], false))->name($text);
+    }
 }

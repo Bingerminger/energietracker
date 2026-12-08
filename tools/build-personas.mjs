@@ -17,14 +17,25 @@
                           Wallbox, dynamischer Schattenvertrag
 
    Erzeugt statt von Hand gepflegt: Die Werte folgen aus einem Tagesmodell —
-   Heizen nach Heizgradtagen der Demo-Temperaturen (gleicher Ort), Strom mit
-   Jahreszeitenverlauf, PV nach Monat und Wetter, Speicher als Tagesbilanz —
-   mit festem Seed. Jeder Lauf schreibt dieselben Dateien. Abrechnungen,
-   Rechnungen und Sonderzahlungen rechnet das Skript aus denselben Tageswerten
-   nach, damit sie zu den Ständen passen.
+   Heizen nach Heizgradtagen der Demo-Temperaturen (gleicher Ort; seit v3.14.0
+   in den zwei Eigenheimen nach eigener Physik, s. „eigene Physik der zwei
+   Eigenheime“), Strom mit Jahreszeitenverlauf, PV nach Monat und Wetter,
+   Speicher als Tagesbilanz — mit festem Seed. Jeder Lauf schreibt dieselben
+   Dateien. Abrechnungen, Rechnungen und Sonderzahlungen rechnet das Skript
+   aus denselben Tageswerten nach, damit sie zu den Ständen passen.
 
      node tools/build-personas.mjs           # schreibt demo-data/personas/<id>.json
      node tools/build-personas.mjs --check   # vergleicht nur, Exit 1 bei Abweichung
+
+   Demohaus (W2-106, D1) — dazu demo-data/demohaus/: der Haushalt des
+   Demohauses (Grundlage eigenheim-modern, dazu Wasser) in drei Fassungen für
+   Energietracker, Home Assistant und evcc samt Wahrheit (s. demohaus()); kein
+   Beispielhaushalt der App; dazu viertelstunden.json (Nachtrag B). Auf heute
+   richtet tools/demohaus.mjs aus.
+
+   v3.14.0 (Nachtrag A2) — dazu tests/fixtures/baseline-strength/cases.json:
+   das Gashaus mit verschiedener Stärke des Hydraulischen Abgleichs (Testfälle
+   zum Vorher-nachher-Vergleich, s. baselineCases), keine Datei der Demo.
 
    Format wie ein Export (BackupService): backup_version 3.0, alle Töpfe aller
    Verbrauchsarten, auch leere — ein Import ersetzt so den ganzen Haushalt,
@@ -225,6 +236,75 @@ function scaleTo(s, annual) {
 }
 const add = (...ss) => series(d => ss.reduce((t, s) => t + (s.get(d) ?? 0), 0));
 
+// ── v3.14.0 (Paket A2, E3) — eigene Physik der zwei Eigenheime ───────────
+//
+// Bis v3.13 folgte die Heizung jedes Haushalts dem Modell der App (Konstante × Heizgradtage bei 15 °C).
+// Auswertungen, die man daran prüft, bestätigen nur sich selbst. „Eigenheim klassisch“ (Gas) und „Eigenheim
+// modern“ (Wärmepumpe) rechnen deshalb mit einer eigenen, einfachen Physik, ohne Rechnung und Konstanten der App
+// (die übrigen Haushalte bleiben, wie sie sind; geteilt sind nur die Temperaturen und die Einstrahlung RAD):
+//
+//   Gebäude     Wärmeverlust UA × (Innentemperatur − wirksame Außentemperatur); die wirksame Temperatur folgt
+//               der Außentemperatur träge (Speichermasse). Davon ab gehen innere Gewinne und die Sonne durch die
+//               Fenster (Einstrahlung des Tags), genutzt nach dem Verhältnis Gewinn zu Verlust (Ausnutzungsgrad
+//               wie in DIN EN ISO 13790). Die Heizgrenze ist nicht gesetzt: Sie ergibt sich, wo die Gewinne den
+//               Verlust decken, und wandert mit der Sonne (im Frühjahr tiefer als im Winter).
+//   Gastherme   Nutzungsgrad auf den Brennwert nach der Rücklauftemperatur der Heizkurve: Je kälter es ist, desto
+//               wärmer der Rücklauf und desto weniger kondensiert das Abgas.
+//   Wärmepumpe  Leistungszahl als fester Anteil des Carnot-Werts zwischen Vorlauf (Heizkurve der
+//               Fußbodenheizung) und Außenluft, um den Gefrierpunkt etwas weniger (Abtauen); Warmwasser auf
+//               höherer Temperatur mit eigener Leistungszahl.
+//   Warmwasser  und Kochen getrennt, je Tag gleich viel (linear über die Tage), weniger bei Abwesenheit.
+//
+// Jede Reihe hat ihren eigenen Zufall (eigener Schlüssel für seeded); kein anderer Haushalt verrutscht.
+
+/** Wirksame Außentemperatur je Tag: geglättet mit dem Anteil `lag` des Vortags (Speichermasse des Hauses). */
+function effectiveTemps(lag) {
+  const out = new Map();
+  let te = null;
+  for (const d of days(SIM_START, END_EXCL)) { te = te === null ? temp(d) : (1 - lag) * temp(d) + lag * te; out.set(d, te); }
+  return out;
+}
+/** Ausnutzungsgrad der Gewinne bei Verhältnis Gewinn/Verlust `g` und Zeitkonstante `tauH` in Stunden (DIN EN ISO 13790). */
+function gainUse(g, tauH) {
+  const a = 1 + tauH / 15;
+  if (Math.abs(g - 1) < 1e-6) return a / (a + 1);
+  return (1 - g ** a) / (1 - g ** (a + 1));
+}
+/**
+ * Raumwärme je Tag (kWh) eines Hauses `H` = {room(d) Innentemperatur °C, uaWPerK, internalKwh je Tag, solarM2
+ * wirksame Fensterfläche, tauH, away}, wirksame Außentemperatur `te` (effectiveTemps), eigener Zufall `rand`
+ * (Wind, Lüften, Gewohnheiten).
+ */
+function spaceHeat(H, te, rand, noise) {
+  return series(d => {
+    const loss = H.uaWPerK * (H.room(d) - te.get(d)) * 24 / 1000;
+    const gains = H.internalKwh * (inRanges(d, H.away) ? 0.4 : 1) + H.solarM2 * RAD.get(d);
+    const g = loss > 0 ? gains / loss : Infinity;
+    const heat = g > 20 ? 0 : Math.max(0, loss - gainUse(g, H.tauH) * gains);
+    return heat * Math.max(0, 1 + noise * gauss(rand));
+  });
+}
+/**
+ * Heizkurve: Vor- und Rücklauf bei wirksamer Außentemperatur `t`, linear zwischen Innentemperatur `room` (kein
+ * Bedarf) und dem Auslegungsfall `design` = [Außentemperatur, Vorlauf, Spreizung]; `minFlow` = Fußpunkt.
+ */
+function heatingCurve(t, room, [tDesign, flowDesign, spreadDesign], minFlow = 0) {
+  const x = clamp((room - t) / (room - tDesign), 0, 1.2);
+  const flow = Math.max(minFlow, room + (flowDesign - room) * x);
+  return { flow, ret: flow - spreadDesign * x };
+}
+/** Nutzungsgrad einer Gas-Brennwerttherme auf den Brennwert: unter rund 25 °C Rücklauf am besten, darüber weniger Kondensation. */
+const boilerEta = (ret) => clamp(0.95 - 0.004 * Math.max(0, ret - 25), 0.82, 0.95);
+/**
+ * Leistungszahl einer Luft-Wasser-Wärmepumpe: `eff` × Carnot zwischen Kondensation (Vorlauf + 3 K) und
+ * Verdampfung (Außenluft − 6 K); zwischen −6 und +4 °C 7 % weniger (Abtauen bei feuchter Luft).
+ */
+function heatPumpCop(flow, tOut, eff = 0.45) {
+  const tc = flow + 3, tv = tOut - 6;
+  const cop = eff * (tc + 273.15) / Math.max(10, tc - tv) * (tOut > -6 && tOut < 4 ? 0.93 : 1);
+  return clamp(cop, 1.6, 6.5);
+}
+
 // ── Viertelstunden: Sonnenlauf, Lastgang, Verteilung eines Tages ──────────
 //
 // v3.5.0 (N1026) — für den Tagesfilm (F1027) muss jede Viertelstunde für sich
@@ -375,7 +455,8 @@ function dispatchDay(slots, G, H, D, C, X, ev, rand) {
   const dischargeShort = rest;
   const feed = surplus.map((s, i) => Math.max(0, s - charge[i]));
   const grid = hh.map((h, i) => Math.max(0, h + evs[i] - direct[i] - discharge[i]));
-  return { gen, feed, charge, discharge, grid, a, scale, directShort: Math.max(0, D - full * scale), chargeShort, dischargeShort };
+  // Demohaus D1 — dazu Haushalt und Eigenverbrauch je Platz (Sonnenanteil der Ladevorgänge)
+  return { gen, feed, charge, discharge, grid, hh, direct, a, scale, directShort: Math.max(0, D - full * scale), chargeShort, dischargeShort };
 }
 
 /** Ablesetage: rund um den Monatsersten, ein Tag für alle Zähler des Haushalts. */
@@ -1109,20 +1190,44 @@ function etwFernwaerme() {
 // Einfamilienhaus klassisch — 140 m², Gas-Brennwertkessel, Garten
 // ═════════════════════════════════════════════════════════════════════════
 
+/** Urlaub und Tag des Hydraulischen Abgleichs; geteilt mit den Testfällen zur Stärke des Abgleichs (baselineCases). */
+const KLASSISCH_AWAY = [['2023-08-05', '2023-08-19'], ['2024-08-10', '2024-08-24'], ['2025-08-02', '2025-08-16']];
+const KLASSISCH_BALANCED = '2024-09-15';
+
 function eigenheimKlassisch() {
   const P = 'eigenheim-klassisch';
   const r = (k) => seeded(`${P}|${k}`);
   // v3.5.0 (N1026) — nach dem Sommerurlaub 2025 erst im Oktober wieder abgelesen
   const gap = withoutReading(readingDates(r('dates')), '2025-09-01');
   const dates = gap.dates;
-  const away = [['2023-08-05', '2023-08-19'], ['2024-08-10', '2024-08-24'], ['2025-08-02', '2025-08-16']];
-  const BALANCED = '2024-09-15';   // hydraulischer Abgleich: Zäsur, danach gut 8 % weniger Heizwärme
+  const away = KLASSISCH_AWAY;
+  const BALANCED = KLASSISCH_BALANCED;   // hydraulischer Abgleich: Zäsur (seit v3.14.0 eine Änderung der Physik, s. unten)
 
   const factors = DEMO.settings.gas_conversion_factors;
   const factorOn = (d) => factors.filter(f => f.from === null || f.from <= d).at(-1).kwh_per_m3;
-  const rg = r('gas');
-  const gasKwh = series(d => 18000 / AVG_HDD_YEAR * hdd(d) * Math.max(0, 1 + 0.06 * gauss(rg)) * (d >= BALANCED ? 0.92 : 1)
-    + 8.4 * Math.max(0, 1 + 0.12 * gauss(rg)) * (inRanges(d, away) ? 0.15 : 1));
+  // v3.14.0 (Paket A2, E3) — Gas nach eigener Physik (s. „eigene Physik der zwei Eigenheime“), bis v3.13
+  // 18.000 kWh / AVG_HDD_YEAR × HGT15 × (0,92 nach dem Abgleich) + 8,4 kWh am Tag. Haus der 1990er Jahre,
+  // Heizkörper, schwere Bauweise; Innentemperatur 19,6 °C im Mittel über alle Räume (kühlere Nebenräume,
+  // Nachtabsenkung). Der Hydraulische Abgleich ändert die Physik, nicht das Ergebnis: Vorher lief die Heizkurve
+  // hoch bei kleiner Spreizung (70 °C Vorlauf und 8 K bei −12 °C, warmer Rücklauf: Die Therme kondensiert
+  // weniger), und Räume nahe der Pumpe wurden überheizt, umso mehr, je höher der Vorlauf (bei −12 °C im Mittel
+  // 2,4 K); danach ist es gleichmäßig warm, die Kurve tiefer (55 °C) und die Spreizung größer (15 K). Zusammen
+  // rund 14 % weniger Heizgas bei gleichem Wetter, im oberen Teil dessen, was ein Abgleich in einem schlecht
+  // eingestellten Haus bringt. Mit weniger (1,8 K, 65 °C und 10 K, rund 10 %) sinkt die Steigung je Heizgradtag
+  // nur um rund 6 %, und der Vorher-nachher-Vergleich der App (nur die Steigung, F1011) gilt nicht als belegt.
+  const ROOM = 19.6, DESIGN = -12;
+  const CURVE_BEFORE = [DESIGN, 70, 8], CURVE_AFTER = [DESIGN, 55, 15];
+  const te = effectiveTemps(0.5);
+  const load = (d) => clamp((ROOM - te.get(d)) / (ROOM - DESIGN), 0, 1.2);   // Anteil der Auslegungslast
+  const HOUSE = { room: (d) => (d >= BALANCED ? ROOM : ROOM + 2.4 * load(d)), uaWPerK: 248, internalKwh: 12.5, solarM2: 7.5, tauH: 90, away };
+  const heat = spaceHeat(HOUSE, te, r('raumwaerme'), 0.05);
+  const heatGas = series(d => heat.get(d) / boilerEta(heatingCurve(te.get(d), ROOM, d >= BALANCED ? CURVE_AFTER : CURVE_BEFORE).ret));
+  // Warmwasser: 4 Personen × 36 l bei 35 K, dazu Speicher und Zirkulation (1,3 kWh); geladen mit 65 °C Vorlauf,
+  // Rücklauf um 50 °C. Im Urlaub nur der Speicher. Kochen mit Gas, im Urlaub nicht.
+  const rww = r('warmwasser'), rk = r('kochen');
+  const dhwGas = series(d => (inRanges(d, away) ? 1.3 : 4 * 36 * 1.163e-3 * 35 * Math.max(0, 1 + 0.12 * gauss(rww)) + 1.3) / boilerEta(50));
+  const cookGas = series(d => (inRanges(d, away) ? 0 : 0.4 * Math.max(0, 1 + 0.25 * gauss(rk))));
+  const gasKwh = add(heatGas, dhwGas, cookGas);
   const gasM3 = series(d => gasKwh.get(d) / factorOn(d));
   const rs = r('strom');
   const strom = scaleTo(series(d => season(d, 0.15) * (1 + 0.09 * gauss(rs)) * (inRanges(d, away) ? 0.45 : 1)), 4100);
@@ -1279,6 +1384,83 @@ function eigenheimKlassisch() {
   };
 }
 
+// ── v3.14.0 (Nachtrag A2, W2-48) — Testfälle: Zäsur mit verschiedener Stärke ──
+//
+// Die Demo zeigt einen Abgleich, der 14,2 % Heizgas spart. Wie empfindlich ist der Vorher-nachher-Vergleich der App
+// (F1011, nur die Steigung je Heizgradtag)? Dafür dasselbe Gashaus mit derselben Physik und denselben Zufallsreihen,
+// nur die Stärke des Abgleichs anders, abgelesen wie das Beispiel-Gashaus und wie der unordentliche Haushalt (Lücken,
+// ungleiche Abstände, eine geschätzte Ablesung). Geschrieben nach tests/fixtures/baseline-strength/cases.json, keine
+// Datei der Demo. Die Werte des Hauses (Wärmeverlust, Gewinne, Kurven) stehen hier ein zweites Mal;
+// BaselineStrengthTest prüft, dass der Fall „demo“ genau die Stände des Beispiel-Gashauses ergibt.
+
+/** Stärke des Abgleichs: Räume bei −12 °C so viel wärmer als 19,6 °C (`over_k`), Heizkurve vorher [−12 °C, Vorlauf, Spreizung]. */
+const BASELINE_CASES = {
+  weak:   { over_k: 1.2, curve_before: [-12, 65, 10] },
+  mild:   { over_k: 1.8, curve_before: [-12, 65, 10] },   // W2-48: der Testfall „milder, typischer Abgleich“
+  medium: { over_k: 2.1, curve_before: [-12, 68, 9] },
+  demo:   { over_k: 2.4, curve_before: [-12, 70, 8] },    // wie eigenheimKlassisch
+  strong: { over_k: 3.0, curve_before: [-12, 70, 8] },
+};
+/** Ablesetage wie im unordentlichen Haushalt (tests/fixtures/messy-household), auf den Zeitraum des Gashauses gelegt. */
+const BASELINE_MESSY_DATES = [
+  '2023-06-01', '2023-07-03', '2023-08-29', '2023-10-01', '2023-11-04', '2023-11-28', '2023-12-30',
+  '2024-02-10', '2024-03-02', '2024-04-06', '2024-05-03', '2024-06-01', '2024-07-06', '2024-08-03',
+  '2024-09-07', /* über drei Monate nichts, mitten darin die Zäsur */ '2024-12-19', '2025-01-18', '2025-02-14',
+  '2025-03-15', '2025-04-12', '2025-05-10', '2025-06-03', /* Sommerpause */ '2025-09-02', '2025-10-04', '2025-11-01',
+  '2025-12-03', '2026-01-05', '2026-02-07', '2026-03-01', '2026-03-28', '2026-05-02', '2026-05-31',
+];
+const BASELINE_ESTIMATED = '2024-02-10';   // Karte nicht zur Hand: 15 % zu wenig geschätzt
+/** Wärmeverlust des Gashauses, dieselbe Zahl wie in eigenheimKlassisch (BaselineStrengthTest hält beide gleich). */
+const KLASSISCH_UA = 248;
+
+/** Heizgas und Gas je Tag des Gashauses nach eigenheimKlassisch, mit der Stärke `f` und Zäsur am Tag `balanced`. */
+function classicGas(f, balanced = KLASSISCH_BALANCED) {
+  const r = (k) => seeded(`eigenheim-klassisch|${k}`);
+  const away = KLASSISCH_AWAY;
+  const ROOM = 19.6, DESIGN = -12, AFTER = [DESIGN, 55, 15];
+  const te = effectiveTemps(0.5);
+  const load = (d) => clamp((ROOM - te.get(d)) / (ROOM - DESIGN), 0, 1.2);
+  const house = { room: (d) => (d >= balanced ? ROOM : ROOM + f.over_k * load(d)), uaWPerK: KLASSISCH_UA, internalKwh: 12.5, solarM2: 7.5, tauH: 90, away };
+  const heat = spaceHeat(house, te, r('raumwaerme'), 0.05);
+  const heatGas = series(d => heat.get(d) / boilerEta(heatingCurve(te.get(d), ROOM, d >= balanced ? AFTER : f.curve_before).ret));
+  const rww = r('warmwasser'), rk = r('kochen');
+  const dhwGas = series(d => (inRanges(d, away) ? 1.3 : 4 * 36 * 1.163e-3 * 35 * Math.max(0, 1 + 0.12 * gauss(rww)) + 1.3) / boilerEta(50));
+  const cookGas = series(d => (inRanges(d, away) ? 0 : 0.4 * Math.max(0, 1 + 0.25 * gauss(rk))));
+  return { heatGas, gas: add(heatGas, dhwGas, cookGas) };
+}
+
+/**
+ * Testfälle je Stärke: wahre Einsparung an Heizgas 2024–2025 (ganz vorher gegen ganz nachher, dieselben Tage und
+ * Zufallszahlen) und die Gasstände für beide Ablesemuster. `gas` = das Beispiel-Gashaus (Ablesetage, Kennzeichen
+ * „geschätzt“ und Zähler übernommen).
+ */
+function baselineCases(gas) {
+  const factors = DEMO.settings.gas_conversion_factors;
+  const factorOn = (d) => factors.filter(f => f.from === null || f.from <= d).at(-1).kwh_per_m3;
+  const rows = gas.readings.filter(x => x.meter_id === 'm_gas_haus');
+  const m = gas.meters.find(x => x.id === 'm_gas_haus');
+  const flags = new Map(rows.map(x => [x.date, { is_estimated: x.is_estimated, note: x.note }]));
+  const out = {};
+  for (const [id, f] of Object.entries(BASELINE_CASES)) {
+    const before = classicGas(f, '2099-01-01').heatGas, after = classicGas(f, '1999-01-01').heatGas;
+    const saving = 1 - sum(after, '2024-01-01', '2026-01-01') / sum(before, '2024-01-01', '2026-01-01');
+    const m3 = series((g => d => g.get(d) / factorOn(d))(classicGas(f).gas));
+    const slim = (x) => ({ date: x.date, counter: x.counter, is_estimated: x.is_estimated, note: x.note });
+    const regular = readings('gas_haus', m, rows.map(x => x.date), m3, rows[0].counter, 1).map(x => slim({ ...x, ...flags.get(x.date) }));
+    const messy = readings('gas_haus', m, BASELINE_MESSY_DATES, m3, rows[0].counter, 1).map((x, i, all) => slim(x.date !== BASELINE_ESTIMATED ? x
+      : { ...x, counter: round(all[i - 1].counter + 0.85 * (x.counter - all[i - 1].counter), 1), is_estimated: true, note: 'geschätzt' }));
+    out[id] = { ...f, saving_pct: round(saving * 100, 1), regular, messy };
+  }
+  return {
+    _comment: 'Erzeugt von tools/build-personas.mjs (baselineCases), nicht von Hand ändern. Das Gashaus „Eigenheim klassisch“ mit verschiedener Stärke des Hydraulischen Abgleichs, sonst wie die Demo; alles erfunden.',
+    meter_id: 'm_gas_haus', device_id: m.devices[0].id, balanced: KLASSISCH_BALANCED, estimated: BASELINE_ESTIMATED,
+    cases: out,
+  };
+}
+/** Die Testfälle als JSON, je Ablesung eine Zeile. */
+const baselineCasesJson = (fx) => JSON.stringify(fx, null, 2).replace(/\{\s+"date": ("[^"]+"),\s+"counter": ([^,]+),\s+"is_estimated": (\w+),\s+"note": ("[^"]*")\s+\}/g,
+  (_, d, c, e, n) => `{ "date": ${d}, "counter": ${c}, "is_estimated": ${e}, "note": ${n} }`) + '\n';
+
 // ═════════════════════════════════════════════════════════════════════════
 // Einfamilienhaus modern — 150 m², Wärmepumpe, PV 9,8 kWp, Speicher, Wallbox
 // ═════════════════════════════════════════════════════════════════════════
@@ -1308,20 +1490,28 @@ function evPlugTimes(sessions, rand) {
   });
 }
 
-function eigenheimModern() {
-  const P = 'eigenheim-modern';
+/**
+ * Demohaus D1 — Tagesmodell des modernen Eigenheims (Wärmepumpe, Haushalt, Wallbox, PV, Speicher) für den Haushalt `P`
+ * mit seinen Abwesenheiten `away`. Jede Reihe zieht aus ihrem eigenen Zufall `P|…`: „eigenheim-modern“ rechnet damit
+ * wie bisher (bis D1 stand der Block in eigenheimModern(), die Datei bleibt byte-gleich), „demohaus“ mit eigenen Reihen.
+ */
+function modernModel(P, away) {
   const r = (k) => seeded(`${P}|${k}`);
-  const dates = readingDates(r('dates'));
-  const away = [['2023-08-19', '2023-09-02'], ['2024-07-20', '2024-08-03'], ['2025-08-09', '2025-08-23']];
   const COMMISSIONED = '2023-04-18';
   const CAPACITY = 10, USABLE = 9.5, ROUND_TRIP = 0.92;
 
-  // Wärmepumpe: Raumwärme nach Heizgradtagen, Warmwasser; Arbeitszahl hängt an der Außentemperatur
-  const rh = r('heat');
-  const heatSh = series(d => 10200 / AVG_HDD_YEAR * hdd(d) * Math.max(0, 1 + 0.05 * gauss(rh)));
-  const heatWw = series(d => 7.6 * Math.max(0, 1 + 0.1 * gauss(rh)) * (inRanges(d, away) ? 0.25 : 1));
-  const copSh = (d) => clamp(3.5 + 0.08 * temp(d), 2.4, 4.9);
-  const copWw = (d) => clamp(2.6 + 0.03 * temp(d), 2.4, 3.4);
+  // Wärmepumpe: v3.14.0 (Paket A2, E3) — Raumwärme und Leistungszahl nach eigener Physik (s. „eigene Physik der
+  // zwei Eigenheime“). Bis v3.13: 10.200 kWh / AVG_HDD_YEAR × HGT15, Leistungszahl 3,5 + 0,08 × Außentemperatur
+  // (Warmwasser 2,6 + 0,03 ×). Neubau mit Fußbodenheizung (Estrich als Speicher), große Fenster nach Süden;
+  // Heizkurve 35 °C Vorlauf bei −12 °C, Fußpunkt 26 °C; Warmwasser mit 50 °C Vorlauf. Abwesenheiten wie bisher.
+  const HOUSE = { room: () => 21.0, uaWPerK: 150, internalKwh: 10.5, solarM2: 9.0, tauH: 70, away };
+  const te = effectiveTemps(0.45);
+  const rsh = r('raumwaerme');
+  const heatSh = spaceHeat(HOUSE, te, rsh, 0.05);
+  const rww = r('warmwasser');
+  const heatWw = series(d => 7.6 * Math.max(0, 1 + 0.1 * gauss(rww)) * (inRanges(d, away) ? 0.25 : 1));
+  const copSh = (d) => heatPumpCop(heatingCurve(te.get(d), HOUSE.room(d), [-12, 35, 5], 26).flow, temp(d));
+  const copWw = (d) => heatPumpCop(50, temp(d));
   const wpElec = series(d => heatSh.get(d) / copSh(d) + heatWw.get(d) / copWw(d) + 0.25);
   const wpHeat = add(heatSh, heatWw);
 
@@ -1366,6 +1556,16 @@ function eigenheimModern() {
     feedIn.set(d, surplus - c);
     importHh.set(d, h + e - direct - c * ROUND_TRIP);
   }
+  return { COMMISSIONED, CAPACITY, WALLBOX, HOUSE, te, heatSh, heatWw, copSh, copWw, wpElec, wpHeat, household, ev, evDay, gen,
+    charge, discharge, feedIn, importHh, directDay };
+}
+
+function eigenheimModern() {
+  const P = 'eigenheim-modern';
+  const r = (k) => seeded(`${P}|${k}`);
+  const dates = readingDates(r('dates'));
+  const away = [['2023-08-19', '2023-09-02'], ['2024-07-20', '2024-08-03'], ['2025-08-09', '2025-08-23']];
+  const { COMMISSIONED, CAPACITY, WALLBOX, wpElec, wpHeat, household, ev, evDay, gen, charge, discharge, feedIn, importHh, directDay } = modernModel(P, away);
   const fromCommissioning = (s) => sum(s, COMMISSIONED, START);
 
   const mHaus = meter('m_strom_haushalt', 'Haushalt (Bezug)', '⚡', 'Zweirichtungszähler im Zählerschrank',
@@ -1457,6 +1657,11 @@ function eigenheimModern() {
   // v3.5.0 (N1026) — Netzbezug des Haushalts, Erzeugung, Einspeisung und
   // Speicher je Viertelstunde aus einer Rechnung (dispatchDay), damit jede
   // Viertelstunde für sich aufgeht (Tagesfilm F1027).
+  // v3.14.0 (Paket A2, E3) — Die Wärmepumpe hat einen eigenen Zähler hinter
+  // keinem anderen: Ihr Tageswert (wpElec, jetzt nach eigener Physik) verteilt
+  // sich nach hpShape auf die Viertelstunden des Tags und ergibt zwischen zwei
+  // Ablesungen genau die Differenz der Stände (PersonaUseCasesTest). Haushalt,
+  // PV, Speicher und Wallbox hängen nicht daran und bleiben byte-gleich.
   const hpShape = (h) => (h < 6 ? 1.7 : h >= 17 && h < 20 ? 0.35 : 1);
   const evSlots = new Map();
   for (const s of evSessions) {
@@ -1616,6 +1821,524 @@ function eigenheimModern() {
 }
 
 // ═════════════════════════════════════════════════════════════════════════
+// Demohaus D1 — ein Haushalt für Energietracker, Home Assistant und evcc
+// ═════════════════════════════════════════════════════════════════════════
+//
+// Das Demohaus (W2-106) startet Home Assistant, die Integration, den Energietracker und evcc mit einem Haushalt; alle
+// zeigen dieselben Zahlen. Grundlage ist „eigenheim-modern“ (Physik aus modernModel, eigene Zufallsreihen), dazu
+// Wasser. Eine Wahrheit, vier Dateien unter demo-data/demohaus/ (nicht personas/: kein Beispielhaushalt der App):
+//
+//   truth.json            Tageswerte je Zähler in ganzen Wh bzw. Litern — die Quelle der drei Fassungen
+//   energietracker.json   Sicherung wie ein Export (backup_version 3.0), Stände täglich wie ein Push aus Home
+//                         Assistant (Herkunft `ingest`, Alias `external_id`): Stand am Tag D = Zähler um 0 Uhr von D
+//                         (so zählt die App, Ablesung D bis D − 1), Monatswerte der App = Summe der Tage des Monats
+//   homeassistant.json    Langzeitstatistik je Zähler (`demohaus:<schlüssel>`) stündlich, die Stunden eines Tags in
+//                         Ortszeit ergeben genau seinen Tageswert; Energie-Einstellungen im Format 2026.12
+//   evcc.json             Ladevorgänge für die Tabelle `sessions` von evcc 0.319, je Ladetag einer, Summe = Wallbox
+//   viertelstunden.json   Nachtrag B (F3): die Viertelstunden der Stromzähler ab dem 1.1. des Vorjahrs (ganze Wh, Stunde = Summe
+//                         der vier) und Börsenpreise 2025; daraus legt „ausrichten“ Vorjahr und letzte Monate im Energietracker an
+//
+// Je Tag rechnet dispatchDay die Viertelstunden (PV nach Sonnenstand, Haushalt, Speicher, Wallbox aus dem Ladevorgang),
+// Wärmepumpe und Wärmemenge folgen der Außentemperatur im Tagesgang, Wasser morgens und abends (Gießen an warmen
+// Abenden). Auf heute verschiebt tools/demohaus.mjs („ausrichten“), geprüft wird mit „pruefen“.
+
+const DEMOHAUS_DIR = join(ROOT, 'demo-data', 'demohaus');
+/** Zähler des Demohauses mit Anbindung an Home Assistant: Schlüssel (Alias, Statistik) → Art, Zähler, Einheit, Name. */
+const DEMOHAUS_METERS = {
+  strom_haushalt: { utility: 'strom', meter: 'm_strom_haushalt', unit: 'kWh', name: 'Demohaus Netzbezug' },
+  strom_waermepumpe: { utility: 'strom', meter: 'm_strom_waermepumpe', unit: 'kWh', name: 'Demohaus Wärmepumpe Strom' },
+  strom_wallbox: { utility: 'strom', meter: 'm_strom_wallbox', unit: 'kWh', name: 'Demohaus Wallbox' },
+  pv_erzeugung: { utility: 'pv_erzeugung', meter: 'm_pv_erzeugung_wr', unit: 'kWh', name: 'Demohaus PV-Erzeugung' },
+  speicher_laden: { utility: 'pv_erzeugung', meter: 'm_pv_speicher_laden', unit: 'kWh', name: 'Demohaus Speicher Ladung' },
+  speicher_entladen: { utility: 'pv_erzeugung', meter: 'm_pv_speicher_entladen', unit: 'kWh', name: 'Demohaus Speicher Entladung' },
+  pv_einspeisung: { utility: 'pv_einspeisung', meter: 'm_pv_einspeisung', unit: 'kWh', name: 'Demohaus Einspeisung' },
+  waerme_waermepumpe: { utility: 'waerme', meter: 'm_waerme_waermepumpe', unit: 'kWh', name: 'Demohaus Wärmemenge' },
+  wasser: { utility: 'wasser', meter: 'm_wasser_haupt', unit: 'm³', name: 'Demohaus Wasser' },
+};
+const DEMOHAUS_LOADPOINT = 'Garage', DEMOHAUS_VEHICLE = 'Dienstwagen';
+/**
+ * Nachtrag C — Regeln für „ausrichten“ (tools/demohaus.mjs), damit Verträge, Fristen und Rechnungen an jedem Tag aktuell
+ * sind; sie stehen in energietracker.json unter `demohaus_regeln` und werden nicht eingespielt.
+ *   rechnungen  je Vertrag: Abrechnungsjahr = Kalenderjahr (Stichtag 01-01 wie in der App), jede abgeschlossene Periode nach
+ *               der letzten Rechnung bekommt ihre Rechnung aus den Ständen, gerechnet wie settle()/waterSettle() hier,
+ *               `nach_tagen` nach dem Periodenende (höchstens heute), mit gebuchter Rück- oder Nachzahlung und neuem
+ *               Abschlag (auf `abschlag_auf` € aufgerundet); endet der Vertrag ohne Verlängerung, die Schlussrechnung.
+ *   laufzeit    `bald`: Laufzeitende = Monatsletzter des Tags heute + `tage` — die Kündigungsfrist liegt immer 1 bis 2
+ *               Monate voraus, „Zu tun“ erinnert an jedem Tag (R6 ab 90 Tagen); `jahr`: Verlängerung um ein Jahr,
+ *               sobald der Kündigungstag vorbei ist (immer eine Frist in der Zukunft).
+ * Wasser (öffentliche Versorgung) und die EEG-Vergütung (20 Jahre fest) haben keine Kündigungsfrist.
+ */
+const DEMOHAUS_REGELN = {
+  format: 'Regeln für tools/demohaus.mjs ausrichten, werden nicht eingespielt (s. DEMOHAUS_REGELN in tools/build-personas.mjs).',
+  rechnungen: [
+    { utility: 'strom', contract_id: 'c_strom_online', notiz: 'Jahresabrechnung Strom', nach_tagen: 23, abschlag_auf: 5 },
+    { utility: 'strom', contract_id: 'c_strom_waermepumpe', notiz: 'Jahresabrechnung Wärmepumpenstrom', schluss: 'Schlussrechnung Wärmepumpenstrom', nach_tagen: 41, abschlag_auf: 5 },
+    { utility: 'strom', contract_id: 'c_strom_waermepumpe_2026', notiz: 'Jahresabrechnung Wärmepumpenstrom', nach_tagen: 41, abschlag_auf: 5 },
+    { utility: 'wasser', contract_id: 'c_wasser_haus', notiz: 'Wasserabrechnung', nach_tagen: 48, abschlag_auf: 1, wasser: true },
+  ],
+  laufzeit: [
+    { utility: 'strom', contract_id: 'c_strom_online', art: 'bald', tage: 60 },
+    { utility: 'strom', contract_id: 'c_strom_waermepumpe_2026', art: 'jahr' },
+  ],
+};
+
+/** Nachtrag B (F3) — Zähler mit Viertelstunden im Energietracker (wie „eigenheim-modern“: Tagesfilm, Flexibilität). */
+const DEMOHAUS_QH = ['strom_haushalt', 'strom_waermepumpe', 'strom_wallbox', 'pv_erzeugung', 'speicher_laden', 'speicher_entladen', 'pv_einspeisung'];
+/** Wasser je Stunde (Ortszeit): morgens Bad und Küche, abends Kochen und Duschen. */
+const WATER_HOURLY = [0.15, 0.08, 0.06, 0.06, 0.1, 0.45, 1.9, 2.5, 1.7, 0.9, 0.7, 0.8, 1.0, 0.8, 0.6, 0.6, 0.8, 1.2, 1.8, 2.1, 1.7, 1.2, 0.7, 0.35];
+
+/**
+ * Viertelstunden eines Tags in Ortszeit (Europe/Berlin): 92, 96 oder 100 Plätze mit Beginn (UTC-Sekunden) und Minute
+ * des Tags. Mitternacht ist immer eine volle Stunde in UTC, je vier Plätze sind eine Stunde.
+ */
+function localDaySlots(d) {
+  const t0 = Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 1000;
+  const midnight = (t) => t - berlinAt(t - 7200).off;   // um 22 Uhr UTC des Vortags gilt der Versatz der Mitternacht
+  const a = midnight(t0), b = midnight(t0 + 86400);
+  const out = [];
+  for (let ts = a; ts < b; ts += 900) out.push({ ts, minute: berlinAt(ts).minute });
+  return out;
+}
+/** Je Stunde die Summe der vier Viertelstunden. */
+const hourlyOf = (vals) => Array.from({ length: vals.length / 4 }, (_, j) => vals[4 * j] + vals[4 * j + 1] + vals[4 * j + 2] + vals[4 * j + 3]);
+/**
+ * Nachtrag D — unabhängig von der Maschine: Math.sin, cos, log, exp und pow rechnet V8 auf x86_64 und arm64 in der
+ * letzten Stelle verschieden (die Bibliothek ist je Architektur anders übersetzt); +, −, ×, ÷ und sqrt sind überall
+ * gleich. Eine Kommazahl geht darum erst gerundet in eine Entscheidung (Rundung, größter Rest, Vergleich): `fest` rundet
+ * auf feste Stellen, Gewichte sind ganze Zahlen. Was in exakter Rechnung gleich ist, ist danach auch gleich, und den
+ * Gleichstand entscheidet der Index. (Bis D1 kippte auf x86_64 am 16.10.2025 ein Gleichstand: eine Wh zwischen zwei
+ * Viertelstunden des Netzbezugs.)
+ */
+const fest = (x, stellen = 6) => { const f = 10 ** stellen; return Math.round(x * f) / f; };
+/** Tausendstel (Wh bzw. l) aus kWh bzw. m³: auf sechs Stellen gerundet, dann auf ganze. */
+const milli = (x) => Math.round(fest(x * 1000));
+/** Gewicht eines Anteils in ganzen Millionsteln (bei kWh: mWh), nie negativ. */
+const gewicht = (x) => Math.max(0, Math.round(x * 1e6));
+/**
+ * Ganze Teile von `parts`, die genau `total` ergeben: nach ganzzahligen Gewichten (gewicht) abgerundet, der Rest an die
+ * größten Reste, bei gleichem Rest an den kleineren Index — alles in ganzen Zahlen (Produkte unter 2^53), exakt.
+ */
+function apportion(parts, total) {
+  const w = parts.map(gewicht);
+  const s = w.reduce((a, b) => a + b, 0);
+  if (total <= 0) return parts.map(() => 0);
+  if (s === 0) return parts.map((_, i) => (i === 0 ? total : 0));
+  const out = [], rest = [];
+  let verteilt = 0;
+  w.forEach((x, i) => {
+    const n = x * total;
+    if (!Number.isSafeInteger(n)) throw new Error(`apportion: ${x} × ${total} zu groß`);
+    let q = Math.floor(n / s), r = n - q * s;
+    if (r < 0) { q--; r += s; } else if (r >= s) { q++; r -= s; }
+    out.push(q); rest.push([r, i]); verteilt += q;
+  });
+  let offen = total - verteilt;
+  rest.sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+  for (let k = 0; offen > 0; k++, offen--) out[rest[k % rest.length][1]]++;
+  return out;
+}
+/** Gewichte auf Summe 1 (ohne Gewicht: gleich verteilt). */
+const norm = (w) => { const s = w.reduce((a, b) => a + b, 0); return s > 0 ? w.map(x => x / s) : w.map(() => 1 / w.length); };
+
+function demohaus() {
+  const P = 'demohaus';
+  const r = (k) => seeded(`${P}|${k}`);
+  const away = [['2023-08-05', '2023-08-19'], ['2024-07-27', '2024-08-10'], ['2025-08-02', '2025-08-16'], ['2025-12-27', '2026-01-02']];
+  const M = modernModel(P, away);
+  const { COMMISSIONED, CAPACITY, WALLBOX, HOUSE, te, heatSh, heatWw, copWw, wpElec, wpHeat, household, ev, evDay, gen, charge, discharge, directDay } = M;
+
+  // Wasser: vier Personen im Haus, im Sommer an warmen Tagen abends der Garten (ohne eigenen Zähler)
+  const rw = r('wasser'), rg = r('garten');
+  const wasserHaus = scaleTo(series(d => Math.max(0, 1 + 0.14 * gauss(rw)) * (inRanges(d, away) ? 0.04 : 1)), 150);
+  const garten = scaleTo(series(d => {
+    const m = +d.slice(5, 7);
+    return m >= 5 && m <= 9 && !inRanges(d, away) && temp(d) > 17 && rg() < 0.6 ? temp(d) - 17 : 0;
+  }), 18);
+
+  // Verträge wie im Eigenheim modern, dazu Wasser
+  const contracts = {
+    hh: contract('c_strom_direkt', 'm_strom_haushalt', 'Energie Nordring', 'Strom Direkt 12', '2023-01-01', '2023-12-31', {
+      wp: wp(['2023-01-01', 39.5]), bp: bp(['2023-01-01', 13.9]), ap: ap(['2023-01-01', 95]), notice: 1,
+    }),
+    hh2: contract('c_strom_direkt_2024', 'm_strom_haushalt', 'Energie Nordring', 'Strom Direkt 12 — Verlängerung', '2024-01-01', '2024-12-31', {
+      wp: wp(['2024-01-01', 32.9]), bp: bp(['2024-01-01', 13.9]), ap: ap(['2024-01-01', 82]), notice: 1,
+    }),
+    // Nachtrag C — verlängert sich ohne Kündigung; das Ende legt „ausrichten“ relativ zu heute (DEMOHAUS_REGELN)
+    hh3: contract('c_strom_online', 'm_strom_haushalt', 'Beispiel-Energie', 'Strom Online 24', '2025-01-01', '2026-12-31', {
+      wp: wp(['2025-01-01', 29.8]), bp: bp(['2025-01-01', 12.9]), ap: ap(['2025-01-01', 76]), notice: 1, guarantee: '2026-12-31', renews: true,
+      bonuses: [{ credit_date: '2025-03-15', amount_eur: 100, type: 'neukunde', label: 'Neukundenbonus' }],
+    }),
+    dyn: contract('c_strom_dynamisch', 'm_strom_haushalt', 'Beispiel-Energie', 'Strom Dynamisch', '2027-01-01', null, {
+      notes: 'Angebot mit Börsenstrompreis, zum Vergleich', shadow: 'Strom Dynamisch', notice: 1,
+      extra: { price_model: 'dynamic', dynamic: { markup_ct_per_kwh: 19.4, base_eur_month: 11.9, vat_pct: 19, weighting: 'flat' } },
+    }),
+    wpC: contract('c_strom_waermepumpe', 'm_strom_waermepumpe', 'Stadtwerke Musterstadt', 'Wärmepumpenstrom', '2022-11-01', '2026-09-30', {
+      notes: 'Steuerbare Verbrauchseinrichtung nach § 14a EnWG, Modul 1',
+      wp: wp(['2022-11-01', 31.9], ['2023-01-01', 36.4], ['2024-01-01', 27.9], ['2025-01-01', 25.6], ['2026-01-01', 24.9]),
+      bp: bp(['2022-11-01', 9.5], ['2024-01-01', 10.9]),
+      ap: ap(['2022-11-01', 105], ['2024-03-01', 95]), notice: 1, noticeMode: 'month_end', renews: false,
+      extra: { grid_reduction: [{ from: '2024-04-01', eur_per_year: 152.4, module: 1 }], grid_tou: GRID_TOU },
+    }),
+    // Nachtrag C — 24 Monate fest, Kündigung zum Laufzeitende, danach Verlängerung um je ein Jahr (DEMOHAUS_REGELN)
+    wpC2: contract('c_strom_waermepumpe_2026', 'm_strom_waermepumpe', 'Energie Nordring', 'Nordring Wärme 24', '2026-10-01', '2028-09-30', {
+      notes: 'Steuerbare Verbrauchseinrichtung nach § 14a EnWG, Modul 1',
+      wp: wp(['2026-10-01', 23.9]), bp: bp(['2026-10-01', 9.9]), ap: ap(['2026-10-01', 80]), notice: 1, renews: true,
+      minTerm: '2028-09-30', guarantee: '2027-09-30',
+      extra: { grid_reduction: [{ from: '2026-10-01', eur_per_year: 152.4, module: 1 }], grid_tou: GRID_TOU },
+    }),
+    eeg: contract('c_pv_eeg', 'm_pv_einspeisung', 'Netzbetrieb Mitte', 'EEG-Einspeisevergütung', COMMISSIONED, '2043-12-31', {
+      notes: 'Feste Einspeisevergütung über 20 Jahre nach EEG 2023, §48 (Anlagen ≤ 10 kWp). Nach Ablauf typischerweise Vermarktung über sonstige Direktvermarktung.',
+      wp: wp([COMMISSIONED, 8.2]),
+    }),
+  };
+  const { hh, hh2, hh3, dyn, wpC, wpC2, eeg } = contracts;
+  const water = {
+    id: 'c_wasser_haus', meter_id: 'm_wasser_haupt', provider: 'Wasserwerke Musterstadt', tariff_name: 'Trink-, Schmutz- und Niederschlagswasser',
+    start: '2023-01-01', end: null, notes: 'Standard-Haushaltstarif',
+    trinkwasser: { working_prices: prices('ct_per_m3', [['2023-01-01', 228], ['2024-01-01', 241], ['2025-01-01', 252], ['2026-01-01', 263]]),
+      base_prices: bp(['2023-01-01', 7.9], ['2024-01-01', 8.4], ['2025-01-01', 8.9]) },
+    schmutzwasser: { basis: 'trinkwasser', separater_zaehler_meter_id: null, abzug_meter_ids: [],
+      working_prices: prices('ct_per_m3', [['2023-01-01', 268], ['2024-01-01', 282], ['2025-01-01', 297], ['2026-01-01', 309]]) },
+    niederschlagswasser: { rates: [{ from: '2023-01-01', eur_per_m2_year: 1.35, versiegelte_flaeche_m2: 160 }, { from: '2025-01-01', eur_per_m2_year: 1.48, versiegelte_flaeche_m2: 160 }] },
+    advance_payments: ap(['2023-01-01', 85], ['2025-03-01', 92]), bonuses: [], special_payments: [],
+    is_shadow: false, shadow_label: null,
+    notice_period_months: null, notice_period_days: null, notice_mode: null, auto_renews: null,
+    min_term_end: null, price_guarantee_until: null, signup_bonus_eur: null,
+  };
+
+  // Ladevorgänge wie evcc sie führt: einer je Ladetag, mittags im Sommerhalbjahr (5,5 kW), sonst abends (11 kW);
+  // geladen wird gleich nach dem Anstecken, die Menge ist der Tageswert der Wallbox in ganzen Wh
+  const rt = r('evcc');
+  const hm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}:00`;
+  const sessions = [];
+  for (const d of days(START, END_EXCL)) {
+    const wh = milli(ev.get(d));
+    if (!(wh > 0)) continue;
+    const midday = evDay.get(d) >= 0.3;
+    const startMin = (midday ? 10 * 60 + 30 : 17 * 60 + 15) + Math.floor(between(rt, 0, 50));
+    const chargeMin = Math.ceil(wh / 1000 / (midday ? 5.5 : 11) * 60);
+    sessions.push({ day: d, wh, created: `${d}T${hm(startMin)}${berlinOffset(d)}`, finished: `${d}T${hm(startMin + chargeMin)}${berlinOffset(d)}`, chargeMin });
+  }
+  const evSlots = new Map();
+  for (const s of sessions) {
+    const a = Date.parse(s.created) / 1000, b = Date.parse(s.finished) / 1000;
+    for (let t = Math.floor(a / 900) * 900; t < b; t += 900) {
+      const overlap = Math.min(b, t + 900) - Math.max(a, t);
+      if (overlap > 0) evSlots.set(t, (evSlots.get(t) ?? 0) + s.wh / 1000 * overlap / (b - a));
+    }
+  }
+
+  // Jeder Tag in Viertelstunden (dispatchDay), daraus Stunden in ganzen Wh bzw. Litern; die Summe der Stunden ist der
+  // Tageswert (Wahrheit). Stunden sind volle Stunden in UTC, die eines Tags beginnen um 0 Uhr Ortszeit.
+  // Nachtrag B (F3) — die Stromzähler erst in ganzen Wh je Viertelstunde, die Stunde ist die Summe ihrer vier; die
+  // Viertelstunden ab dem 1. Januar des Vorjahrs vor dem letzten Tag gehen in viertelstunden.json (Quelle der
+  // Viertelstunden im Energietracker). So früh beginnt jeder Quelltag, den „ausrichten“ für das ganze Vorjahr von heute
+  // (Flexibilität) und die letzten Monate (Tagesfilm) braucht: Gestern liegt höchstens ein Jahr nach dem verschobenen Ende.
+  const rq = r('viertelstunden');
+  const keys = Object.keys(DEMOHAUS_METERS);
+  const truth = Object.fromEntries(keys.map(k => [k, []]));
+  const hourly = Object.fromEntries(keys.map(k => [k, []]));
+  const quarter = Object.fromEntries(DEMOHAUS_QH.map(k => [k, []]));
+  const qhFrom = `${+END.slice(0, 4) - 1}-01-01`;
+  const evSolarWh = new Map();
+  const qh = { days: 0, scaled: 0 };
+  for (const d of days(START, END_EXCL)) {
+    const slots = localDaySlots(d);
+    const res = dispatchDay(slots, gen.get(d), household.get(d), directDay.get(d), charge.get(d), discharge.get(d),
+      (ts) => evSlots.get(ts) ?? 0, rq);
+    qh.days++;
+    if (res.scale < 0.999) qh.scaled++;
+    const evs = slots.map(s => evSlots.get(s.ts) ?? 0);
+    evSolarWh.set(d, milli(evs.reduce((t, e, i) => t + Math.min(e, Math.max(0, res.direct[i] - res.hh[i])), 0)));
+    const hours = Array.from({ length: slots.length / 4 }, (_, j) => berlinAt(slots[4 * j].ts).hour);
+    // Wärmepumpe nach der Außentemperatur im Tagesgang (Minimum gegen 3 Uhr, Maximum gegen 15 Uhr), Warmwasser
+    // morgens und abends; Strom je Stunde nach der Leistungszahl dieser Stunde, Wärme nach dem Bedarf
+    const t = TEMPS[d];
+    const tAt = (h) => t.avg + (t.max - t.min) / 2 * Math.cos(2 * Math.PI * (h - 15) / 24);
+    const flow = heatingCurve(te.get(d), HOUSE.room(d), [-12, 35, 5], 26).flow;
+    const shW = norm(hours.map(h => Math.max(0, HOUSE.room(d) - tAt(h))));
+    const wwW = norm(hours.map(h => (h === 6 || h === 7 ? 3 : h >= 18 && h <= 20 ? 2 : 0.1)));
+    const heatH = hours.map((h, j) => heatSh.get(d) * shW[j] + heatWw.get(d) * wwW[j]);
+    const elecH = hours.map((h, j) => heatSh.get(d) * shW[j] / heatPumpCop(flow, tAt(h)) + heatWw.get(d) * wwW[j] / copWw(d) + 0.25 / hours.length);
+    const waterH = hours.map(h => wasserHaus.get(d) * WATER_HOURLY[h] + garten.get(d) * (h >= 19 && h <= 21 ? 1 : 0));
+    const day = {
+      strom_haushalt: hourlyOf(res.grid), strom_waermepumpe: elecH, strom_wallbox: hourlyOf(evs), pv_erzeugung: hourlyOf(res.gen),
+      speicher_laden: hourlyOf(res.charge), speicher_entladen: hourlyOf(res.discharge), pv_einspeisung: hourlyOf(res.feed),
+      waerme_waermepumpe: heatH, wasser: waterH,
+    };
+    const totals = {
+      strom_waermepumpe: wpElec.get(d), waerme_waermepumpe: wpHeat.get(d), wasser: wasserHaus.get(d) + garten.get(d),
+    };
+    const quarters = {
+      strom_haushalt: res.grid, strom_waermepumpe: elecH.flatMap(v => [v / 4, v / 4, v / 4, v / 4]), strom_wallbox: evs,
+      pv_erzeugung: res.gen, speicher_laden: res.charge, speicher_entladen: res.discharge, pv_einspeisung: res.feed,
+    };
+    for (const k of keys) {
+      const total = k === 'strom_wallbox' ? sessions.filter(s => s.day === d).reduce((x, s) => x + s.wh, 0)
+        : milli(totals[k] ?? day[k].reduce((a, b) => a + b, 0));
+      truth[k].push(total);
+      if (quarters[k]) {
+        const q = apportion(quarters[k], total);
+        hourly[k].push(...hourlyOf(q));
+        if (d >= qhFrom) quarter[k].push(...q);
+      } else {
+        hourly[k].push(...apportion(day[k], total));
+      }
+    }
+  }
+  const nDays = daysBetween(START, END_EXCL);
+  console.log(`  Demohaus: ${qh.days} Tage in Viertelstunden, gekürzter Eigenverbrauch an ${qh.scaled} Tagen, ${hourly.strom_haushalt.length} Stunden je Zähler, `
+    + `Viertelstunden ab ${qhFrom}: ${quarter.strom_haushalt.length}`);
+
+  // Zählerstände wie ein Push aus Home Assistant: täglich, Stand am Tag D = Zähler um 0 Uhr (letzter Stand am Tag nach
+  // dem letzten Tag mit Werten). Anfangsstände wie im Eigenheim modern, auf Wh bzw. Liter gerundet.
+  const base = {
+    strom_haushalt: sum(M.importHh, COMMISSIONED, START), strom_waermepumpe: 3412.6, strom_wallbox: sum(ev, COMMISSIONED, START),
+    pv_erzeugung: sum(gen, COMMISSIONED, START), speicher_laden: sum(charge, COMMISSIONED, START), speicher_entladen: sum(discharge, COMMISSIONED, START),
+    pv_einspeisung: sum(M.feedIn, COMMISSIONED, START), waerme_waermepumpe: 11874, wasser: 287.412,
+  };
+  const baseMilli = Object.fromEntries(keys.map(k => [k, milli(base[k])]));
+  const counterOn = (k) => { const out = [baseMilli[k]]; for (const v of truth[k]) out.push(out.at(-1) + v); return out; };
+  const counters = Object.fromEntries(keys.map(k => [k, counterOn(k)]));
+  const dayList = [...days(START, addDays(END_EXCL, 1))];   // START … END_EXCL: nDays + 1 Stände
+  const pushReadings = (k, m) => dayList.map((date, i) => ({
+    id: `${compact(date)}-${hex(`${P}|reading|${k}|${date}`, 8)}`, meter_id: m.id, device_id: m.devices[0].id, date,
+    counter: counters[k][i] / 1000, price_cents: null, note: 'Home Assistant', is_estimated: false, is_future: false, source: 'ingest',
+  }));
+
+  // Zähler: wie im Eigenheim modern, jeder mit seinem Alias (`external_id`) für den Push aus Home Assistant
+  const ext = (k) => ({ external_id: k });
+  const mHaus = meter('m_strom_haushalt', 'Haushalt (Bezug)', '⚡', 'Zweirichtungszähler im Zählerschrank',
+    device('d_strom_haushalt', 'S-2023-0418', COMMISSIONED), { malo_id: malo('5777888999'), ...ext('strom_haushalt') });
+  const mWp = meter('m_strom_waermepumpe', 'Wärmepumpe', '⚡', 'Eigener Zähler, steuerbare Verbrauchseinrichtung',
+    device('d_strom_waermepumpe', 'S-2022-1012', '2022-10-12'), { role: 'heat_pump', heat_source: true, malo_id: malo('5777888000'), ...ext('strom_waermepumpe') });
+  const mEv = { ...meter('m_strom_wallbox', 'Wallbox', '🔌', 'MID-Zähler in der Wallbox, Ladestrom des Dienstwagens',
+    device('d_strom_wallbox', 'EV-2023-0233', WALLBOX), { role: 'ev_charger', ...ext('strom_wallbox') }), parent_meter_id: mHaus.id };
+  const mGen = meter('m_pv_erzeugung_wr', 'Wechselrichter', '🔆', '9,8 kWp, Ost- und Westdach',
+    device('d_pv_erzeugung_wr', 'WR-2023-5501', COMMISSIONED), { investment_eur: 24800, commissioned_on: COMMISSIONED, ...ext('pv_erzeugung') });
+  const mCharge = meter('m_pv_speicher_laden', 'Speicher Ladung', '🔋', 'Batteriespeicher im Hauswirtschaftsraum',
+    device('d_pv_speicher_laden', 'BAT-2023-0310', COMMISSIONED), { role: 'battery_charge', battery_capacity_kwh: CAPACITY, ...ext('speicher_laden') });
+  const mDischarge = meter('m_pv_speicher_entladen', 'Speicher Entladung', '🔋', 'Batteriespeicher im Hauswirtschaftsraum',
+    device('d_pv_speicher_entladen', 'BAT-2023-0310', COMMISSIONED), { role: 'battery_discharge', ...ext('speicher_entladen') });
+  const mFeed = meter('m_pv_einspeisung', 'Einspeisezähler', '☀️', 'Zweirichtungszähler, Einspeiseregister',
+    device('d_pv_einspeisung', 'S-2023-0418', COMMISSIONED), ext('pv_einspeisung'));
+  const mHeat = meter('m_waerme_waermepumpe', 'Wärmemengenzähler Wärmepumpe', '♨️', 'Im Vorlauf, misst Heizung und Warmwasser',
+    device('d_waerme_waermepumpe', 'WMZ-2022-1012', '2022-10-12'), { role: 'heat_pump_output', heat_pump_meter_ids: [mWp.id], ...ext('waerme_waermepumpe') });
+  const mWater = meter('m_wasser_haupt', 'Hauptzähler', '💧', 'Hausanschlussraum, Funkmodul für Home Assistant',
+    device('d_wasser_haupt', 'W-2022-0815', '2022-08-15'), ext('wasser'));
+  const meterOf = { strom_haushalt: mHaus, strom_waermepumpe: mWp, strom_wallbox: mEv, pv_erzeugung: mGen, speicher_laden: mCharge,
+    speicher_entladen: mDischarge, pv_einspeisung: mFeed, waerme_waermepumpe: mHeat, wasser: mWater };
+  const rs = Object.fromEntries(keys.map(k => [k, pushReadings(k, meterOf[k])]));
+
+  // Abrechnungen wie die App aus den Ständen (täglich, also genau die Summe der Tage)
+  const kwhHh = linearKwh(rs.strom_haushalt), kwhWp = linearKwh(rs.strom_waermepumpe);
+  const sh2 = settle(hh2, kwhHh, '2024-01-01', '2025-01-01');
+  const spH2 = settlementPayment(`${P}|sp|strom-2024`, '2025-01-24', sh2, 'Schlussrechnung Strom Direkt 12');
+  hh2.special_payments.push(spH2);
+  const sh3 = settle(hh3, kwhHh, '2025-01-01', '2026-01-01');
+  const spH3 = settlementPayment(`${P}|sp|strom-2025`, '2026-01-23', sh3, 'Jahresabrechnung Strom');
+  hh3.special_payments.push(spH3);
+  const sw24 = settle(wpC, kwhWp, '2024-01-01', '2025-01-01');
+  const spW24 = settlementPayment(`${P}|sp|wp-2024`, '2025-02-11', sw24, 'Jahresabrechnung Wärmepumpenstrom', 85, '2025-03-01');
+  wpC.special_payments.push(spW24);
+  const sw25 = settle(wpC, kwhWp, '2025-01-01', '2026-01-01');
+  const spW25 = settlementPayment(`${P}|sp|wp-2025`, '2026-02-10', sw25, 'Jahresabrechnung Wärmepumpenstrom', ceilTo(sw25.cost / 12, 5), '2026-03-01');
+  wpC.special_payments.push(spW25);
+  const wa25 = waterSettle(water, linearKwh(rs.wasser), () => 0, '2025-01-01', '2026-01-01');
+  const spWa25 = settlementPayment(`${P}|sp|wasser-2025`, '2026-02-18', wa25, 'Wasserabrechnung', ceilTo(wa25.cost / 12, 1), '2026-03-01');
+  water.special_payments.push(spWa25);
+  const bills = {
+    strom: [
+      supplierBill(`${P}|bill|strom-2024`, mHaus.id, hh2, 'final', '2024-01-01', '2025-01-01', '2025-01-24', sh2, { sp: spH2 }),
+      supplierBill(`${P}|bill|wp-2024`, mWp.id, wpC, 'annual', '2024-01-01', '2025-01-01', '2025-02-11', sw24, { sp: spW24 }),
+      supplierBill(`${P}|bill|strom-2025`, mHaus.id, hh3, 'annual', '2025-01-01', '2026-01-01', '2026-01-23', sh3, { sp: spH3 }),
+      supplierBill(`${P}|bill|wp-2025`, mWp.id, wpC, 'annual', '2025-01-01', '2026-01-01', '2026-02-10', sw25, { sp: spW25 }),
+    ],
+    wasser: [supplierBill(`${P}|bill|wasser-2025`, mWater.id, water, 'annual', '2025-01-01', '2026-01-01', '2026-02-18', wa25, { sp: spWa25, water: true })],
+  };
+
+  // Ladevorgänge: Sonnenanteil aus den Viertelstunden, Preis wie evcc (Netzanteil zum Arbeitspreis, Sonne zur
+  // Einspeisevergütung), Abstecken wie im Eigenheim modern (evPlugTimes); Zählerstand der Wallbox aus ihren Ständen
+  const gridCt = (d) => valueOn([hh, hh2, hh3].find(c => c.start <= d && (!c.end || d <= c.end))?.working_prices ?? [], 'ct_per_kwh', d) ?? 0;
+  const feedCt = valueOn(eeg.working_prices, 'ct_per_kwh', COMMISSIONED);
+  const evIndex = new Map(dayList.map((d, i) => [d, i]));
+  const plugged = evPlugTimes(sessions.map(s => ({ created: s.created, finished: s.finished })), r('evcc-plug'));
+  const evcc = sessions.map((s, i) => {
+    const kwh = s.wh / 1000;
+    const solar = clamp(evSolarWh.get(s.day) / s.wh, 0, 1);
+    const price = kwh * ((1 - solar) * gridCt(s.day) + solar * feedCt) / 100;
+    const meterStart = counters.strom_wallbox[evIndex.get(s.day)] / 1000;
+    return {
+      created: plugged[i].created, finished: plugged[i].finished, charge_end: s.finished, date: plugged[i].date,
+      kwh, solar_pct: round(solar * 100, 1), price: round(price, 2), price_per_kwh: round(price / kwh, 4),
+      meter_start: round(meterStart, 3), meter_stop: round(meterStart + kwh, 3), charge_duration_ns: s.chargeMin * 60 * 1e9,
+    };
+  });
+
+  const MARA = 'Mara', TOM = 'Tom';
+  const remHp = reminder(`${P}|rem|wartung`, 'Wartung Wärmepumpe', 'heizung_wartung', '2026-10-08', 'yearly', null, '2025-10-08', 'Jährliche Wartung durch den Fachbetrieb', TOM);
+  const remPv = reminder(`${P}|rem|pv`, 'PV-Anlage prüfen', 'custom', '2027-04-20', 'yearly', null, '2026-04-20', 'Sichtprüfung der Module, Fehlerspeicher des Wechselrichters', MARA);
+  const remFilter = reminder(`${P}|rem|filter`, 'Filter der Lüftungsanlage wechseln', 'custom', '2026-09-10', 'custom-months', 4, '2026-05-10', 'Zu- und Abluftfilter, Ersatz liegt im Hauswirtschaftsraum', MARA);
+
+  return {
+    id: P,
+    truth, hourly, quarter, qhFrom, counters, baseMilli, nDays, evcc, meterOf,
+    ev_sessions: evcc.map(s => ({
+      id: 'evs_' + createHash('sha1').update(`${s.created}|${DEMOHAUS_LOADPOINT}`).digest('hex').slice(0, 12),
+      meter_id: mEv.id, created: s.created, finished: s.finished, date: s.date,
+      loadpoint: DEMOHAUS_LOADPOINT, vehicle: DEMOHAUS_VEHICLE, charged_kwh: s.kwh, solar_pct: s.solar_pct,
+      price_eur: s.price, price_per_kwh: s.price_per_kwh, meter_start: s.meter_start, meter_stop: s.meter_stop, source: 'evcc',
+    })),
+    market_prices: {
+      source: 'smard', area: 'DE-LU', unit: 'ct/kWh',
+      months: Object.fromEntries(Object.entries(SMARD_MONTHLY).filter(([ym]) => ym <= END.slice(0, 7)).map(([ym, v]) => [ym, { avg_ct: v }])),
+      imported_at: EXPORTED_AT,
+    },
+    settings: {
+      ...BASE_SETTINGS,
+      active_utilities: ['strom', 'wasser', 'pv_einspeisung', 'pv_erzeugung', 'waerme'],
+      wohnverhaeltnis: 'eigentum', wohnflaeche_m2: 150, gebaeudetyp: 'efh', wasser_personen_anzahl: 4,
+      warmwasser_energietraeger: 'strom',
+      timezone: 'Europe/Berlin', setup_pending: false,
+      // Nachtrag C — im Winter steht die Einspeisung wochenlang (Speicher, wenig Sonne): kein Hinweis „Stand aus Home
+      // Assistant steht“ bzw. „Nachholverbrauch“ (#69) je Lücke unter „Zu tun“; 0 schaltet ihn aus (Einstellung des Haushalts)
+      alert_days_unchanged_ingest: 0,
+    },
+    reminders: [
+      remHp, remPv,
+      reminder(`${P}|rem|eichung`, 'Eichung Stromzähler', 'stromzaehler_eichung', '2030-10-12', 'custom-months', 96, '2022-10-12', 'Eichfrist nach MessEV'),
+      reminder(`${P}|rem|wasser`, 'Eichung Wasserzähler', 'wasserzaehler_eichung', '2028-08-15', 'custom-months', 72, '2022-08-15', 'Eichfrist nach MessEV — Austausch durch den Versorger'),
+      remFilter,
+    ],
+    activity: (() => {
+      const log = activityLog(P);
+      log.successor('strom', hh, hh2, '2023-11-28', TOM);
+      log.cancelled('strom', hh2, '2024-11-26', MARA, { note: 'Wechsel nach Tarifvergleich' });
+      log.successor('strom', hh2, hh3, '2024-11-26', MARA);
+      log.bill('strom', hh2, bills.strom[0], true, MARA);
+      log.bill('strom', wpC, bills.strom[1], false, TOM);
+      log.bill('strom', hh3, bills.strom[2], false, MARA);
+      log.bill('strom', wpC, bills.strom[3], false, TOM);
+      log.bill('wasser', water, bills.wasser[0], false, TOM);
+      log.successor('strom', wpC, wpC2, '2026-05-19', TOM);
+      log.reminder(remFilter, '2025-09-10', MARA, { due: '2025-09-10', prev: '2025-05-10', next: '2026-01-10' });
+      log.reminder(remHp, '2025-10-08', TOM, { due: '2025-10-08', prev: '2024-10-08', next: '2026-10-08', note: 'Kältekreis dicht, Filter gereinigt' });
+      log.reminder(remFilter, '2026-01-10', TOM, { due: '2026-01-10', prev: '2025-09-10', next: '2026-05-10' });
+      log.reminder(remPv, '2026-04-20', MARA, { due: '2026-04-20', prev: '2025-04-20', next: '2027-04-20', note: 'Module sauber, Wechselrichter ohne Fehler' });
+      log.reminder(remFilter, '2026-05-10', MARA, { due: '2026-05-10', prev: '2026-01-10', next: '2026-09-10' });
+      return log.entries;
+    })(),
+    utilities: {
+      strom: {
+        meters: [mHaus, mWp, mEv],
+        readings: [...rs.strom_haushalt, ...rs.strom_waermepumpe, ...rs.strom_wallbox],
+        contracts: [hh, hh2, hh3, dyn, wpC, wpC2],
+        bills: bills.strom,
+      },
+      wasser: { meters: [mWater], readings: rs.wasser, contracts: [water], bills: bills.wasser },
+      pv_einspeisung: { meters: [mFeed], readings: rs.pv_einspeisung, contracts: [eeg] },
+      pv_erzeugung: { meters: [mGen, mCharge, mDischarge], readings: [...rs.pv_erzeugung, ...rs.speicher_laden, ...rs.speicher_entladen] },
+      waerme: { meters: [mHeat], readings: rs.waerme_waermepumpe },
+    },
+    tenancies: [],
+    tenancy_statements: [],
+  };
+}
+
+/**
+ * Energie-Einstellungen von Home Assistant 2026.12 (energy/save_prefs): je Netzanschluss ein Eintrag (der Haushalt mit
+ * Bezug und Einspeisung, die Wärmepumpe mit eigenem Zähler und Tarif), Sonne, Speicher, Wasser; Wärmepumpe und Wallbox
+ * als Geräte. Preise bleiben leer: Zu externer Statistik nimmt Home Assistant nur eine eigene Kosten-Statistik (D0).
+ */
+function demohausEnergyPrefs() {
+  const id = (k) => `demohaus:${k}`;
+  const grid = (from, to) => ({ type: 'grid', stat_energy_from: id(from), stat_energy_to: to ? id(to) : null, stat_cost: null,
+    entity_energy_price: null, number_energy_price: null, stat_compensation: null, entity_energy_price_export: null, number_energy_price_export: null });
+  return {
+    energy_sources: [
+      grid('strom_haushalt', 'pv_einspeisung'),
+      grid('strom_waermepumpe', null),
+      { type: 'solar', stat_energy_from: id('pv_erzeugung'), config_entry_solar_forecast: null },
+      { type: 'battery', stat_energy_from: id('speicher_entladen'), stat_energy_to: id('speicher_laden') },
+      { type: 'water', stat_energy_from: id('wasser'), stat_cost: null, entity_energy_price: null, number_energy_price: null },
+    ],
+    device_consumption: [
+      { stat_consumption: id('strom_waermepumpe'), name: 'Wärmepumpe' },
+      { stat_consumption: id('strom_wallbox'), name: 'Wallbox' },
+    ],
+    device_consumption_water: [],
+  };
+}
+
+/**
+ * Die vier Dateien des Demohauses als [Datei, Inhalt]. Lange Reihen stehen je in einer Zeile (Werte je Stunde oder Tag,
+ * je Stand, je Ladevorgang), der Rest eingerückt.
+ */
+function demohausFiles(p, payload) {
+  const startUtc = new Date(localDaySlots(START)[0].ts * 1000).toISOString().replace('.000Z', 'Z');
+  const evccTime = (iso) => iso.replace('T', ' ');   // evcc speichert „JJJJ-MM-TT hh:mm:ss+01:00“ (D0)
+  const truth = {
+    format: 'Tageswerte je Zähler in ganzen Tausendsteln der Einheit (Wh bzw. Liter): values[i] gehört zum Tag from + i. Quelle der drei Fassungen.',
+    from: START, to: END, timezone: 'Europe/Berlin', scale: 0.001,
+    meters: Object.fromEntries(Object.entries(DEMOHAUS_METERS).map(([k, m]) => [k, {
+      utility: m.utility, meter_id: m.meter, unit: m.unit, statistic_id: `demohaus:${k}`, counter_start: p.baseMilli[k] / 1000, values: p.truth[k],
+    }])),
+  };
+  const ha = {
+    format: 'Langzeitstatistik für recorder/import_statistics: values[i] (Tausendstel der Einheit) ist die Stunde ab start + i h (UTC); '
+      + 'die Zeilen {start, state, sum} entstehen mit tools/demohaus.mjs (haZeilen): sum beginnt bei 0 in der Stunde vor start, state ist der Zählerstand.',
+    timezone: 'Europe/Berlin',
+    statistics: Object.entries(DEMOHAUS_METERS).map(([k, m]) => ({
+      statistic_id: `demohaus:${k}`, source: 'demohaus', name: m.name, unit_of_measurement: m.unit, unit_class: m.unit === 'm³' ? 'volume' : 'energy',
+      has_sum: true, has_mean: false, mean_type: 0, start: startUtc, step: 3600, scale: 0.001, state_start: p.baseMilli[k] / 1000, values: p.hourly[k],
+    })),
+    energy: demohausEnergyPrefs(),
+  };
+  const evcc = {
+    format: 'Zeilen der Tabelle sessions von evcc 0.319 (Spalten wie dort, Zeiten in Ortszeit mit Versatz, charge_duration in ns): '
+      + 'created = angesteckt, finished = abgesteckt; geladen wird ab created, die Summe je Ladetag ist der Tageswert der Wallbox.',
+    loadpoint: DEMOHAUS_LOADPOINT, vehicle: DEMOHAUS_VEHICLE,
+    sessions: p.evcc.map(s => ({
+      created: evccTime(s.created), finished: evccTime(s.finished), loadpoint: DEMOHAUS_LOADPOINT, identifier: '', vehicle: DEMOHAUS_VEHICLE,
+      odometer: null, meter_start_kwh: s.meter_start, meter_end_kwh: s.meter_stop, charged_kwh: s.kwh, charge_duration: s.charge_duration_ns,
+      soc_start: null, soc_end: null, added_range: null, solar_percentage: s.solar_pct, price: s.price, price_per_kwh: s.price_per_kwh,
+      co2_per_kwh: null, reference_price_per_kwh: null, reference_co2_per_kwh: null,
+    })),
+  };
+  // Nachtrag B (F3) — Viertelstunden ab dem 1. Januar des Vorjahrs (Quelle der Viertelstunden im Energietracker) und die
+  // Börsenpreise je Viertelstunde 2025 (SMARD, CC BY 4.0) für die Flexibilität
+  const utc = (s) => new Date(s * 1000).toISOString().replace('.000Z', 'Z');
+  const quarters = {
+    format: 'Viertelstunden der Stromzähler in ganzen Wh (ab dem 1. Januar des Vorjahrs): values[i] ist die Viertelstunde ab start + i × 15 min (UTC), Tage from … to in Ortszeit; '
+      + 'je Tag ergeben sie den Tageswert aus truth.json, je Stunde den Wert in homeassistant.json. price: Day-Ahead DE-LU je Viertelstunde '
+      + `${SMARD_QH_2025.year} in ct/kWh, Quelle Bundesnetzagentur | SMARD.de, CC BY 4.0.`,
+    timezone: 'Europe/Berlin', from: p.qhFrom, to: END, start: utc(localDaySlots(p.qhFrom)[0].ts), step: 900, scale: 0.001,
+    series: DEMOHAUS_QH.map(k => ({ key: k, utility: DEMOHAUS_METERS[k].utility, meter_id: DEMOHAUS_METERS[k].meter, values: p.quarter[k] })),
+    price: { area: 'DE-LU', unit: 'ct/kWh', source: 'smard', year: SMARD_QH_2025.year, start: utc(yearSlots(SMARD_QH_2025.year).start), step: 900,
+      values: SMARD_QH_2025.values },
+  };
+  // eine Zeile je Reihe bzw. Eintrag: Platzhalter, nach dem Einrücken ersetzt
+  const inline = [];
+  const mark = (v) => { inline.push(JSON.stringify(v)); return `@@INLINE:${inline.length - 1}@@`; };
+  const out = (obj) => JSON.stringify(obj, null, 2).replace(/"@@INLINE:(\d+)@@"/g, (_, i) => inline[+i]) + '\n';
+  for (const m of Object.values(truth.meters)) m.values = mark(m.values);
+  for (const s of ha.statistics) s.values = mark(s.values);
+  for (const s of quarters.series) s.values = mark(s.values);
+  quarters.price.values = mark(quarters.price.values);
+  evcc.sessions = evcc.sessions.map(mark);
+  const backupCopy = structuredClone(payload);
+  for (const u of Object.values(backupCopy.utilities)) u.readings = u.readings.map(mark);
+  backupCopy.ev_sessions = backupCopy.ev_sessions.map(mark);
+  return [
+    [join(DEMOHAUS_DIR, 'truth.json'), out(truth)],
+    [join(DEMOHAUS_DIR, 'energietracker.json'), out(backupCopy)],
+    [join(DEMOHAUS_DIR, 'homeassistant.json'), out(ha)],
+    [join(DEMOHAUS_DIR, 'evcc.json'), out(evcc)],
+    [join(DEMOHAUS_DIR, 'viertelstunden.json'), out(quarters)],
+  ];
+}
+
+// ═════════════════════════════════════════════════════════════════════════
 // Schaufenster (Haupt-Demo) — v3.5.0 (N1026): dieselben neuen Anwendungsfälle
 // ═════════════════════════════════════════════════════════════════════════
 //
@@ -1711,6 +2434,7 @@ const PEOPLE = {
       takes: (e) => e.ref?.utility === 'gas' && e.done_on === '2024-03-20', count: 2 },
   ],
   'eigenheim-modern': [{ name: 'Julia', role: 'admin' }, { name: 'Ben', role: 'member' }],
+  demohaus: [{ name: 'Mara', role: 'admin' }, { name: 'Tom', role: 'member' }],   // Demohaus D1
   showcase: [{ name: 'Paul', role: 'admin' }, { name: 'Anna', role: 'member' }],
 };
 
@@ -2164,8 +2888,15 @@ function showcaseJson(d) {
  * des Haushalts — eingetragen, sonst lädt die Kachel nur ein. So zeigt
  * Eigenheim klassisch in Demo und Pages die volle Ampel: Haushaltsstrom rot
  * (der Heizstrom der Einliegerwohnung zählt mit), Heizung gelb, Wasser grün.
+ *
+ * v3.14.0 (Paket C5) — Heizung 119 statt 132 kWh/m²: Seit die Beispieldaten das
+ * echte Klimanormal mitbringen, sinkt die bereinigte Heizung im gezeigten Jahr
+ * 2025 auf rund 125 kWh/m². Mit 119 liegt sie rund 5 % darüber, also gelb und
+ * weit genug von beiden Grenzen (0 % und ReferenceService::NEAR_PCT). Das Jahr
+ * 2024 ist damit rot: Bis zum Hydraulischen Abgleich im September wurde mehr
+ * geheizt, und vor dieser Zäsur ist nicht jeder Monat bereinigt.
  */
-const REFERENCE_VALUES = { 'eigenheim-klassisch': { reference_strom_kwh: 6200, reference_heat_kwh_m2: 132 } };
+const REFERENCE_VALUES = { 'eigenheim-klassisch': { reference_strom_kwh: 6200, reference_heat_kwh_m2: 119 } };
 
 function withReferenceValues(p) {
   const ref = REFERENCE_VALUES[p.id];
@@ -2196,6 +2927,8 @@ const RESPONSIBLE = {
     links: [['Eichung Wärmemengenzähler', 'fernwaerme', 'm_fernwaerme_wohnung']] },
   'eigenheim-klassisch': { contract: ['gas', 'c_gas_fix', 'Sabine'], meter: ['gas', 'm_gas_haus', 'Jonas'],
     links: [['Eichung Gaszähler', 'gas', 'm_gas_haus'], ['Eichung Wasserzähler', 'wasser', 'm_wasser_haupt']] },
+  demohaus: { contract: ['strom', 'c_strom_online', 'Mara'], meter: ['strom', 'm_strom_haushalt', 'Tom'],   // Demohaus D1
+    links: [['Eichung Stromzähler', 'strom', 'm_strom_haushalt'], ['Eichung Wasserzähler', 'wasser', 'm_wasser_haupt']] },
   'eigenheim-modern': { contract: ['strom', 'c_strom_online', 'Julia'], meter: ['strom', 'm_strom_haushalt', 'Ben'],
     links: [['Eichung Stromzähler', 'strom', 'm_strom_haushalt']] },
   // Schaufenster: die erwartete Jahresabrechnung Strom (demo_align) liegt bei Anna, die Ablesung Gas bei Paul
@@ -2509,6 +3242,8 @@ function backup(p) {
     inbox: p.inbox ?? [],
     // v3.13.0 (Paket vertrag) — Auszahlungen der Einspeisung (die Beispielhaushalte bringen keine mit)
     feed_in_payouts: p.feed_in_payouts ?? [],
+    // v3.14.0 — Stände aus Home Assistant, die im Beispielhaushalt warten (IngestHold): ein Beispiel bringt keine mit
+    ingest_held: [],
     // v3.5.0 (N1026) — nur für DemoDataAligner (Stichtag relativ zu heute), wird nicht eingespielt
     ...(p.demoAlign ? { demo_align: p.demoAlign } : {}),
     utilities,
@@ -2571,6 +3306,19 @@ for (const build of [mieterin, etwFernwaerme, eigenheimKlassisch, eigenheimModer
   } else if (!same) {
     writeFileSync(file, json);
     changed++;
+  }
+  // v3.14.0 (Nachtrag A2, W2-48) — Testfälle zur Stärke des Abgleichs, aus den Gasständen des Beispiel-Gashauses
+  if (p.id === 'eigenheim-klassisch') {
+    const fx = join(ROOT, 'tests', 'fixtures', 'baseline-strength', 'cases.json');
+    const fj = baselineCasesJson(baselineCases(payload.utilities.gas));
+    const fsame = existsSync(fx) && readFileSync(fx, 'utf8') === fj;
+    if (CHECK) {
+      if (!fsame) { console.error('✗ tests/fixtures/baseline-strength/cases.json: weicht vom Generator ab'); changed++; }
+    } else if (!fsame) {
+      mkdirSync(dirname(fx), { recursive: true });
+      writeFileSync(fx, fj);
+      changed++;
+    }
   }
   for (const t of texts({ utilities: payload.utilities, reminders: payload.reminders, tenancies: payload.tenancies, tenancy_statements: payload.tenancy_statements })) {
     if (!translations[t]) missing.add(t);
@@ -2635,9 +3383,50 @@ for (const build of [mieterin, etwFernwaerme, eigenheimKlassisch, eigenheimModer
   for (const t of activityTexts(d.activity)) if (!translations[t]) missing.add(t);
   console.log(`showcase: ${d.activity.length} Einträge im Verlauf, Rechnungen ${Object.values(d.utilities).reduce((n, b) => n + (b.bills?.length ?? 0), 0)}`);
 }
+{
+  // Demohaus D1 — demo-data/demohaus/: Sicherung, Statistik für Home Assistant, Ladevorgänge für evcc, Wahrheit
+  const p = demohaus();
+  withPeople(p.id, p);
+  withResponsibilities(p.id, p);
+  const payload = backup(p);
+  payload.app_version = '3.14.0';   // Version, mit der das Demohaus kam
+  payload.exported_at = stamp(END_EXCL, '00:05');   // der letzte Stand ist der um 0 Uhr nach dem letzten Tag
+  payload.meta = { ...payload.meta, migrated_at: payload.exported_at, log: [{ step: 'persona-seed', persona: p.id, version: payload.app_version }] };
+  payload.temperatures = Object.fromEntries(Object.entries(TEMPS_RAD).filter(([day]) => day <= END));
+  payload.demohaus_regeln = DEMOHAUS_REGELN;   // Nachtrag C — nur für „ausrichten“, wird nicht eingespielt
+  for (const [file, json] of demohausFiles(p, payload)) {
+    const same = existsSync(file) && readFileSync(file, 'utf8') === json;
+    if (CHECK) {
+      if (!same) { console.error(`✗ ${file.slice(ROOT.length + 1)}: weicht vom Generator ab`); changed++; }
+    } else if (!same) {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, json);
+      changed++;
+    }
+  }
+  // übersetzt werden auch die Namen der Statistik, der Geräte im Energie-Dashboard und Ladepunkt und Fahrzeug in evcc
+  // Nachtrag C — dazu die Notizen der Abrechnungen, die „ausrichten“ nachlegt (jede Form)
+  // (Jahresabrechnungen immer mit neuem Abschlag, Schlussrechnungen ohne)
+  const notizen = DEMOHAUS_REGELN.rechnungen.flatMap(x => ['Guthaben', 'Nachzahlung'].flatMap(k =>
+    [`${x.notiz} — ${k}, Abschlag angepasst`, ...(x.schluss ? [`${x.schluss} — ${k}`] : [])]));
+  // Nachtrag E — und die erfundenen Versorger (übersetzt nur „ausrichten“; die App lässt Firmennamen stehen)
+  const versorger = Object.values(payload.utilities).flatMap(u => (u.contracts ?? []).map(c => c.provider)).filter(Boolean);
+  const extra = [...Object.values(DEMOHAUS_METERS).map(m => m.name), ...demohausEnergyPrefs().device_consumption.map(x => x.name), DEMOHAUS_LOADPOINT, DEMOHAUS_VEHICLE,
+    ...new Set(notizen), ...new Set(versorger)];
+  for (const t of [...texts({ utilities: payload.utilities, reminders: payload.reminders }), ...activityTexts(payload.activity), ...extra]) {
+    if (!translations[t]) missing.add(t);
+  }
+  const eck = Object.entries(p.truth).map(([k, v]) => {
+    const year = (y) => { let s = 0; v.forEach((x, i) => { if (addDays(START, i).startsWith(y)) s += x; }); return Math.round(s / 1000); };
+    return `${k} ${JSON.stringify({ 2024: year('2024'), 2025: year('2025') })}`;
+  }).join(' · ');
+  console.log(`demohaus: ${START} … ${END} — ${eck} · Ladevorgänge ${p.evcc.length}`);
+}
 if (missing.size) {
   console.warn(`\nOhne Übersetzung in demo-data/translations.json (${missing.size}):`);
   for (const t of missing) console.warn(`  ${t}`);
 }
 if (CHECK && changed) process.exit(1);
-console.log(CHECK ? 'Beispielhaushalte und Schaufenster aktuell.' : `${changed} Datei(en) geschrieben (demo-data/personas/ und Ergänzungen des Schaufensters).`);
+// (den Wortlaut bei --check lesen Werkzeuge mit, er bleibt; er gilt auch für die Testfälle zum Abgleich)
+console.log(CHECK ? 'Beispielhaushalte und Schaufenster aktuell.'
+  : `${changed} Datei(en) geschrieben (demo-data/personas/, demo-data/demohaus/, Ergänzungen des Schaufensters, tests/fixtures/baseline-strength/).`);

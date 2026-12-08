@@ -18,6 +18,8 @@ import { api } from '../api.js';
 import { renderMarkdown, ID_PREFIX } from '../lib/markdown.js';
 import { docLinks, docRoute, docsInOtherLanguage } from '../lib/docs.js';
 import { icon } from '../lib/icons.js';
+// v3.14.0 — jede `##` ein Abschnitt zum Aufklappen, Suche oben, „Alle auf-/zuklappen“ (die Markdown-Dateien bleiben, wie sie sind)
+import { foldByHeading, searchBarHtml, wireBlocks, revealIn } from '../lib/blocks.js';
 
 // Zuletzt gelesene Seiten: Ein Sprung von Seite zu Seite und zurück lädt nicht neu.
 const CACHE = new Map();
@@ -39,10 +41,14 @@ function indexKey(lang) {
 
 const appVersion = () => document.body?.getAttribute('data-app-version') || '';
 
-/** Zur Sprungmarke `h` (ohne Präfix) scrollen, falls es sie auf der Seite gibt. */
+/**
+ * Zur Sprungmarke `h` (ohne Präfix) scrollen, falls es sie auf der Seite gibt. v3.14.0 — Steht sie in einem zugeklappten
+ * Abschnitt (als seine Überschrift, als Marke davor oder tiefer darin), klappt er vorher auf.
+ */
 function scrollToAnchor(container, anchor) {
   const el = container.ownerDocument?.getElementById(ID_PREFIX + anchor);
   if (!el || !container.contains(el)) return false;
+  revealIn(el);
   el.scrollIntoView?.({ block: 'start' });
   return true;
 }
@@ -72,8 +78,9 @@ function barHtml(page, anchor) {
 function tocHtml(page, headings) {
   const items = headings.filter(h => h.level === 2 || h.level === 3);
   if (items.length < 3) return '';
-  const open = window.matchMedia?.('(min-width: 900px)')?.matches ? ' open' : '';
-  return `<details class="doc-toc"${open}>
+  // v3.14.0 — beim Öffnen der Seite zugeklappt wie jede Liste zum Aufklappen (bis dahin ab 900 px offen); die Suche oben
+  // und „Alle aufklappen“ lassen es aus (data-nosearch), sonst zählte jede Überschrift doppelt
+  return `<details class="doc-toc" data-nosearch>
     <summary>${escapeHtml(t('help.doc.toc'))}</summary>
     <ul class="doc-toc__list">
       ${items.map(h => `<li class="doc-toc__item doc-toc__item--${h.level}"><a href="${escapeHtml(docRoute(page.path, h.id.slice(ID_PREFIX.length)))}">${h.html}</a></li>`).join('')}
@@ -120,8 +127,21 @@ export async function render(container, params = [], ctx = {}) {
     <div class="help-doc">
       ${barHtml(page, anchor)}
       ${docsInOtherLanguage() && page.lang === 'en' ? `<p class="infobox infobox--info doc-hint" role="note">${escapeHtml(t('help.docs.englishOnly'))}</p>` : ''}
+      ${searchBarHtml({ label: t('help.doc.search') })}
       <article class="doc-body"${lang}>${head}${tocHtml(page, doc.headings)}${doc.html.slice(head.length)}</article>
     </div>`;
+
+  // v3.14.0 — Abschnitte zum Aufklappen, beim Öffnen der Seite zugeklappt; kurze Seiten bleiben offen (Regel in
+  // lib/blocks.js foldByHeading), dort gibt es auch kein „Alle auf-/zuklappen“
+  if (!foldByHeading(container.querySelector('.doc-body'))) container.querySelector('[data-role="fold-tools"]')?.remove();
+  const blocks = wireBlocks(container.querySelector('.help-doc'));
+  // Suchbegriff aus der Adresse (Fundstelle der Suche auf der Startseite der Hilfe): `?q=…`
+  const query = ctx.query?.get('q') || '';
+  const input = container.querySelector('[data-role="page-search"] input');
+  if (query && input) {
+    input.value = query;
+    blocks.search(query);
+  }
 
   // Sprünge innerhalb der Seite (Inhaltsverzeichnis, Verweise auf Abschnitte):
   // scrollen statt die Seite neu aufzubauen
@@ -140,10 +160,11 @@ export async function render(container, params = [], ctx = {}) {
   };
   container.addEventListener('click', onClick);
 
-  // Nach dem Router scrollen (er setzt die Ansicht an den Anfang)
-  const timer = anchor ? setTimeout(() => scrollToAnchor(container, anchor), 0) : null;
+  // Nach dem Router scrollen (er setzt die Ansicht an den Anfang): zur Sprungmarke, sonst zur ersten Fundstelle
+  const timer = anchor || query ? setTimeout(() => { if (!anchor || !scrollToAnchor(container, anchor)) blocks.next(); }, 0) : null;
   return () => {
     if (timer) clearTimeout(timer);
     container.removeEventListener('click', onClick);
+    blocks.destroy();
   };
 }

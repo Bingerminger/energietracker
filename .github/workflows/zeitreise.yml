@@ -5,8 +5,9 @@ name: Zeitreise
 # schon Neujahr) und 01.03. (nach dem Februar). PHPUnit auf einer PHP-Version und die Node-Suiten mit Kalenderbezug
 # (feste Beispieldaten, Demo, Listen); die Layout-Suiten mit Chromium bleiben beim echten Tag.
 #
-# Eigener Workflow statt eines Jobs in ci.yml (Entscheidung 2026-11-12): Die Runde dauert 40 bis 50 Minuten und
-# soll nicht jeden Push und das Tor vor einem Release aufhalten. Sie läuft einmal pro Woche und auf Knopfdruck
+# Eigener Workflow statt eines Jobs in ci.yml (Entscheidung 2026-11-12): Die Runde dauerte bis v3.13.0 auf den
+# Runnern 40 bis 50 Minuten; seit v3.14.0 läuft PHPUnit je Stichtag parallel, lokal brauchte dieselbe Runde 24 statt
+# 39 Minuten (24.11.2026, zehn Kerne). Sie soll nicht jeden Push und das Tor vor einem Release aufhalten. Sie läuft einmal pro Woche und auf Knopfdruck
 # (Actions › Zeitreise › Run workflow); die ganze Runde mit elf Stichtagen läuft weiter lokal vor jedem Release.
 # v3.12.0 lief Browser-Render (mit Sichten) unter libfaketime auf den Runnern unzuverlässig, welche der beiden
 # flackerte, ist nicht festgehalten: Wird der Lauf unruhig, zuerst `browser-render` aus ZR_NODE nehmen (es läuft
@@ -57,7 +58,9 @@ jobs:
       - name: Composer-Dependencies, jsdom und libfaketime installieren
         run: |
           composer install --no-progress --no-interaction --prefer-dist
-          npm install jsdom
+          # Ohne die Schalter legt npm package.json und package-lock.json im Wurzelverzeichnis an, und PHPUnit läuft hier
+          # im selben Job: WebrootRulesTest meldete package-lock.json als ungesperrt (rot am 22. und 29.11.2026)
+          npm install --no-save --no-package-lock --no-audit --no-fund jsdom
           sudo apt-get update -qq
           sudo apt-get install -y -qq faketime
 

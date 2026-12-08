@@ -844,12 +844,20 @@ final class ReadingCheckTest extends ServiceTestCase
      * verteilt wären es 4.594,5 ÷ 50 × 31 ≈ 1.803 wie bisher zwischen 01.01. und 20.02.).
      * Rechnung prüfen rechnet weiter mit dem Stand: 15.10.2024–01.01.2025 1.077 kWh;
      * die Verträge rechnen den Dezember mit 1.077 × 31 ÷ 78 = 428,0 (`billed_kwh`).
+     *
+     * v3.14.0 (Paket A1) — schon vor dem Merker verteilt der Monatswert den Abstand
+     * 15.10.2024–01.01.2025 nach dem Wetter: Der Haushalt verbraucht dort 17 × 28 + 30 × 45,5
+     * + 31 × 56 = 3.577 kWh, davon der Dezember 1.736; der falsche Stand lässt 1.077 übrig, der
+     * Dezember bekommt 1.077 × 1.736 ÷ 3.577 = 522,7 (gleichmäßig wären es 428,0). Die Verträge
+     * rechnen weiter nach Tagen (`billed_kwh` 428,0).
      */
     public function testBillingOnlyBridgesTheMonthsAndTheBillCheckKeepsTheReading(): void
     {
         $meter = $this->gasHousehold(self::storyDates(), self::BLOCK);
         $before = $this->monthOf($meter, '2024-12');
-        self::assertEqualsWithDelta(1077.0 * 31 / 78, $before['kwh'], 0.1);
+        self::assertEqualsWithDelta(1077.0 * 1736 / 3577, $before['kwh'], 0.1);
+        self::assertEqualsWithDelta(1077.0 * 31 / 78, $before['billed_kwh'], 0.1);
+        self::assertSame('heat', $before['distributed_by']);
         self::assertTrue($this->consumption->boundaryMeasured('gas', $meter, '2025-01-01'));
         foreach (array_keys(self::BLOCK) as $d) $this->readings->update('gas', 'r_' . $d, ['is_billing_only' => true]);
         $meter = $this->meters->list('gas')[0];
@@ -864,10 +872,11 @@ final class ReadingCheckTest extends ServiceTestCase
         self::assertTrue($dec['interpolated'], 'über 222 Tage verteilt, nicht gemessen');
         self::assertEqualsWithDelta(428.0, $dec['billed_kwh'], 0.1);
         self::assertArrayNotHasKey('bridged', $this->monthOf($meter, '2024-09'));
-        // Summe über den überbrückten Abstand unverändert
+        // Summe über den überbrückten Abstand unverändert (v3.14.0, A1: samt den Nachbarabständen 01.09.–15.10. und
+        // 25.05.–01.07., die jetzt ebenfalls nach dem Wetter auf ihre Monate verteilt sind)
         $sum = 0.0; $bill = 0.0;
         foreach ($this->consumption->forMeter('gas', $meter) as $m) {
-            if ($m['ym'] >= '2024-10' && $m['ym'] <= '2025-05') { $sum += $m['kwh']; $bill += $m['billed_kwh'] ?? $m['kwh']; }
+            if ($m['ym'] >= '2024-09' && $m['ym'] <= '2025-06') { $sum += $m['kwh']; $bill += $m['billed_kwh'] ?? $m['kwh']; }
         }
         self::assertEqualsWithDelta($bill, $sum, 1.0);
 

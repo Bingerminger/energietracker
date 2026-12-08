@@ -226,7 +226,9 @@ globalThis.fetch = async (url, init) => {
         !!g && /^inbox\.gist\./.test(g.key) && typeof g.params === 'object' && ['money_year', 'money_month', 'money', 'result', 'date', 'price_ct'].includes(g.figure?.kind)
           && ['good', 'warn', 'bad', 'neutral'].includes(g.figure.tone) && ['apply', 'link', 'remind', 'file'].includes(g.action?.kind) && Array.isArray(g.details)
           && e0.gist?.key === g.key, g ? `${g.key} · ${g.action?.kind}` : 'kein gist');
-      check('GET /api/inbox → folder{dir,present,pending}', box.folder?.dir === 'posteingang' && typeof box.folder.present === 'boolean' && Number.isInteger(box.folder.pending));
+      // v3.14.0 (Paket C6) — `writable`: views/inbox.js zeigt den Hinweis bei present && !writable
+      check('GET /api/inbox → folder{dir,present,pending,writable}', box.folder?.dir === 'posteingang' && typeof box.folder.present === 'boolean' && Number.isInteger(box.folder.pending)
+        && typeof box.folder.writable === 'boolean');
       const dos = await j(`/api/utility/gas/dossier?meter_id=${encodeURIComponent(pv.assignment.meter_id || 'm_gas_default')}`);
       check('GET /api/utility/{u}/dossier → items[{kind,type,date,title,attachment_id}]', Array.isArray(dos.items)
         && dos.items.every(i => ['inbox', 'bill', 'receipt', 'photo'].includes(i.kind) && typeof i.date === 'string' && 'attachment_id' in i && 'title' in i), `${dos.items?.length}`);
@@ -695,6 +697,10 @@ globalThis.fetch = async (url, init) => {
   check('settings: assumed_keys (v3.6.0) als Liste aus Wohnfläche/Personen',
     Array.isArray(settings.assumed_keys) && settings.assumed_keys.every(k => ['wohnflaeche_m2', 'wasser_personen_anzahl'].includes(k)),
     JSON.stringify(settings.assumed_keys));
+  // v3.14.0 (Onboarding, Nacharbeit) — Auswahlen, die nur ihre Vorgabe tragen („Neu einrichten“ belegt „Womit?“ danach vor)
+  check('settings: default_keys (v3.14.0) als Liste, höchstens active_utilities',
+    Array.isArray(settings.default_keys) && settings.default_keys.every(k => k === 'active_utilities'),
+    JSON.stringify(settings.default_keys));
   check('settings: Länderprofil-Schlüssel vorhanden (v2.7.0)',
     ['country', 'currency', 'timezone', 'gas_cv_unit'].every(k => typeof settings[k] === 'string'),
     `${settings.country}/${settings.currency}/${settings.timezone}/${settings.gas_cv_unit}`);
@@ -788,6 +794,12 @@ globalThis.fetch = async (url, init) => {
         && rck.checks.every(c => typeof c.uid === 'string' && Array.isArray(c.reading_ids) && ['low', 'high'].includes(c.direction) && c.before && c.after
           && Array.isArray(c.notes) && ['offset', 'mismatch'].includes(c.kind)),
       JSON.stringify(rck)?.slice(0, 200));
+    // v3.14.0 (#69, E11) — stehende Stände aus Home Assistant: Lücken eines Zählers (Beispieldaten ohne Ingest: keine)
+    const std = await j(`/api/utility/gas/meters/${gasMeters[0].id}/standing-readings`);
+    check('standing-readings(gas): {utility, meter_id, unit, threshold, gaps[]}',
+      std && std.utility === 'gas' && std.meter_id === gasMeters[0].id && std.unit === 'm³' && Number.isInteger(std.threshold) && Array.isArray(std.gaps)
+        && std.gaps.every(g => typeof g.changed_on === 'string' && typeof g.resumed_on === 'string' && typeof g.dismissed === 'boolean' && Array.isArray(g.readings)),
+      JSON.stringify(std)?.slice(0, 200));
     const ghl = await j(`/api/utility/gas/meters/${gasMeters[0].id}/consumption?heat_limit=1`);
     check('consumption(gas)?heat_limit=1: {current, best, suggest, grid[]} oder null',
       ghl.heat_limit === null || (typeof ghl.heat_limit.suggest === 'boolean' && typeof ghl.heat_limit.current === 'number' && Array.isArray(ghl.heat_limit.grid)),

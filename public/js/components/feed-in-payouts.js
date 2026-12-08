@@ -17,6 +17,53 @@ import { maxAttr } from '../lib/text-limits.js';   // v3.13.0 (Paket F) — Höc
 const esc = escapeHtml;
 const KEEP = ['meter_id', 'date', 'amount', 'period_from', 'period_until', 'note', 'source'];
 
+// v3.14.0 — Tastatur und Fokus. Speichern, Löschen und Rückgängig zeichnen die Ansicht neu (onChange); der Knopf mit dem
+// Fokus wird dabei ersetzt, und der Fokus fiele auf <body>. Gemerkt wird nur die Absicht, mit der Nummer des letzten
+// Aufbaus der Karte: Erst ein Aufbau, der danach beginnt, setzt den Fokus auf „Auszahlung erfassen“, und nur, wenn er
+// nirgends sonst steht (wer schon weiter ist, behält ihn). Ein Aufbau, der schon vorher lief, zählt nicht: Nach einem
+// schnellen Rückgängig füllte er sonst die Karte, die der nächste Aufbau gleich wieder ersetzt.
+let builds = 0;
+let refocusAfter = -1;
+function wantRefocus() { refocusAfter = builds; }
+
+function focusIsLost(doc) {
+  const a = doc.activeElement;
+  return !a || a === doc.body || !a.isConnected;
+}
+
+function addButton(doc) {
+  return doc.querySelector('[data-role="feed-in-payouts"] [data-role="fip-add"]');
+}
+
+/**
+ * v3.14.0 — Nach dem Löschen steht der Fokus auf „Rückgängig“ der eben erschienenen Meldung; solange er dort ist, läuft
+ * ihre Zeit nicht ab (toast.js). Escape schließt die Meldung. Geht sie ohne Rückgängig (×, Escape, Ablauf) und mit ihr
+ * der Fokus, geht er auf „Auszahlung erfassen“. Rückgängig selbst führt über die Absicht zurück (siehe Aufruf), dann
+ * schaut hier niemand mehr zu. Ohne Meldung mit Rückgängig: false.
+ */
+function focusUndo(doc) {
+  const stack = doc.getElementById('toast-stack');
+  const toastEl = stack?.lastElementChild;
+  const undo = toastEl?.querySelector('.toast__action');
+  if (!undo) return false;
+  undo.focus();
+  toastEl.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    toastEl.querySelector('.toast__close')?.click();
+  });
+  const Observer = doc.defaultView?.MutationObserver;
+  if (!Observer) return true;
+  const gone = new Observer(() => {
+    if (toastEl.isConnected) return;
+    gone.disconnect();
+    if (focusIsLost(doc)) addButton(doc)?.focus();
+  });
+  gone.observe(stack, { childList: true });
+  undo.addEventListener('click', () => gone.disconnect(), { once: true });
+  return true;
+}
+
 /** Zeitraum einer Auszahlung als Text, ohne Zeitraum leer. */
 export function payoutPeriodText(p) {
   return p?.period_from && p?.period_until ? t('feedInPayouts.periodText', { from: fmt.date(p.period_from), until: fmt.date(p.period_until) }) : '';
@@ -67,6 +114,7 @@ function formHtml() {
  */
 export async function fillFeedInPayouts(slot, { meterId, onChange = () => {} } = {}) {
   if (!slot || !meterId) return;
+  const build = ++builds;
   let list = [];
   try { list = await api.feedInPayouts(meterId); } catch { return; }   // ohne Antwort (ältere Server, Demo) bleibt der Platz leer
   slot.innerHTML = `
@@ -78,8 +126,22 @@ export async function fillFeedInPayouts(slot, { meterId, onChange = () => {} } =
     ${listHtml(Array.isArray(list) ? list : [])}`;
   const form = slot.querySelector('[data-role="fip-form"]');
   const $ = (sel) => slot.querySelector(sel);
-  $('[data-role="fip-add"]').addEventListener('click', () => { form.hidden = false; $('#fip-amount').focus(); });
-  $('[data-role="fip-cancel"]').addEventListener('click', () => { form.hidden = true; });
+  const doc = slot.ownerDocument;
+  const add = $('[data-role="fip-add"]');
+  // v3.14.0 — Abbrechen und Escape schließen das Formular, der Fokus geht zurück auf den Knopf, der es geöffnet hat
+  const closeForm = () => { form.hidden = true; add.focus(); };
+  add.addEventListener('click', () => { form.hidden = false; $('#fip-amount').focus(); });
+  $('[data-role="fip-cancel"]').addEventListener('click', closeForm);
+  form.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.isComposing || form.hidden) return;
+    e.preventDefault();
+    e.stopPropagation();
+    closeForm();
+  });
+  if (refocusAfter >= 0 && build > refocusAfter) {
+    refocusAfter = -1;
+    if (focusIsLost(doc)) add.focus();
+  }
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const amount = parseDecimal($('#fip-amount').value.trim());
@@ -91,6 +153,7 @@ export async function fillFeedInPayouts(slot, { meterId, onChange = () => {} } =
     try {
       await api.createFeedInPayout({ meter_id: meterId, date, amount, period_from: from, period_until: until, note: $('#fip-note').value.trim() });
       toastOk(t('feedInPayouts.saved'));
+      wantRefocus();
       onChange();
     } catch (err) { toastErr(err.message); }
   });
@@ -100,12 +163,18 @@ export async function fillFeedInPayouts(slot, { meterId, onChange = () => {} } =
     try {
       const res = await api.deleteFeedInPayout(b.dataset.fipDelete);
       const old = res?.payout;
+      wantRefocus();
       onChange();
       if (old) {
         toastUndo(t('feedInPayouts.deleted'), async () => {
-          try { await api.createFeedInPayout(Object.fromEntries(KEEP.map(k => [k, old[k] ?? null]))); onChange(); }
+          // v3.14.0 — die Meldung geht: der Fokus in die Karte, nach ihrem Neuaufbau über die Absicht. Baut sie gerade
+          // neu (der Platz ist leer), verlässt er nur die Meldung; der nächste Aufbau setzt ihn.
+          const back = addButton(doc);
+          if (back) back.focus(); else doc.activeElement?.blur();
+          try { await api.createFeedInPayout(Object.fromEntries(KEEP.map(k => [k, old[k] ?? null]))); wantRefocus(); onChange(); }
           catch (err) { toastErr(err.message); }
         });
+        focusUndo(doc);
       }
     } catch (err) { toastErr(err.message); }
   });

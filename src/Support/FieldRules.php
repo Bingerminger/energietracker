@@ -340,6 +340,17 @@ final class FieldRules
     private static array $views = [];
 
     /**
+     * v3.14.0 — Vergisst alle gemerkten Sichten ({@see view()}). Im Betrieb nie nötig: Jede Anfrage beginnt mit leerem
+     * Merker und kennt nur ihr eines Datenverzeichnis. Die Testrunde öffnet in einem Prozess tausende
+     * Datenverzeichnisse (je Test ein eigenes); ohne das Vergessen blieb jede Sicht bis zum Ende im Speicher
+     * (tests/unit/Support/TestIsolationExtension.php leert vor jedem Test).
+     */
+    public static function reset(): void
+    {
+        self::$views = [];
+    }
+
+    /**
      * Bestand: die Sicht der Rechnung auf eine Datei eines Topfs — [brauchbare Datensätze in der Reihenfolge der Datei,
      * Funde]. Je Fund `index`, `id`, `problems` (`art:feld`) und `excluded` (der ganze Datensatz fällt aus der Rechnung).
      * Gemerkt je Datei und Stand (Schreibzähler des Stores, Größe und Zeit der Datei): Eine Anfrage liest Ablesungen

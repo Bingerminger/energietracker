@@ -8,7 +8,7 @@ where each release stands. You can suggest your own ideas any time under
 *Auf Deutsch:* [roadmap.md](roadmap.md). For contributors: the [planning page](roadmap-planung.md) with
 every open item and the rules, earlier concepts in the [archive](roadmap-archiv.md) (both in German).
 
-**As of:** 28 Nov 2026 · **Current version:** v3.13.0
+**As of:** 8 Dec 2026 · **Current version:** v3.14.0
 
 ---
 
@@ -19,7 +19,6 @@ done and tested, usually after one to three weeks.
 
 | Version | Theme | What it is about |
 |---|---|---|
-| **v3.14.0** | **Long histories, moving in and a new start** | **New: a start that begins at zero.** Start empty, look at a sample household and leave it again, start over with a backup first, meters only for the utilities your home has, and a "First steps" list from simple to detailed (#94). For this, 3.14 comes later. Many years of data stay fast, and anyone coming from another app brings their history along: an import with free column mapping and a dry run, plus the history from Home Assistant. Monthly values distribute the consumption between two readings by the weather, similar to the degree-day method suppliers use; billing and balance stay pro rata by day. The app tells you when a meter reading from Home Assistant stays the same for days (#69), and the weather sync waits when Open-Meteo is overloaded. Plus fixes to the balance of meters with consumption per period, to advance payments after moving in and to the notice period of the basic supply (always two weeks). **To be open about it: the forecast of heat pump and PV by the weather stays off.** In a preliminary study on the test household, no building block met its threshold set in advance, not even with a curved heating curve (#38). The notes in the app remain; a new attempt has no release yet. |
 | **v3.15.0** | **Understandable for everyone** | Guides in French, Italian, Spanish, Portuguese and Dutch, country profiles for Austria and Switzerland. Price changes in the middle of a billing year are split the way suppliers do it (gas by degree days), in time for the first bills across 1 January 2027. |
 
 ---
@@ -30,6 +29,9 @@ done and tested, usually after one to three weeks.
   service charge and heating cost statements as a landlord, splitting the CO₂ price. We will ask in
   Discussions first what you need for it.
 - **Storage with grid and solar power (MiSpeL),** once the rules are settled, at the latest in 2027.
+- **Heat pump and PV forecast by the weather:** in a preliminary study on the test household, no building block met
+  its threshold set in advance, not even with a curved heating curve (#38). The notes in the app remain; a new attempt
+  has no release yet.
 - **Ideas without a date:** deadlines and advance payments as a calendar and “To do” as a to-do list in Home
   Assistant, prices for the energy dashboard, checking a switching offer against your own consumption, “Is a
   dynamic tariff worth it?” with your own quarter hours, recalculating § 14a module 1 or 2, more countries in
@@ -62,6 +64,7 @@ done and tested, usually after one to three weeks.
 
 | Version | Date | Theme |
 |---|---|---|
+| v3.14.0 | 8 Dec 2026 | A new start, moving from other apps, months by the weather: start empty, look at a sample household and leave it again, start over with a backup first, meters only for the chosen utilities and a "First steps" list (#94), meters and readings from the Home Assistant history or a spreadsheet, monthly values by degree days and sun, a note when a reading from Home Assistant stays the same (#69), long histories faster, a balance that stays put at the end of a contract, the basic supply with two weeks' notice |
 | v3.13.0 | 17 Nov 2026 | Battery, wall box and peak/off-peak in the forecast: feed-in by the sun, a new battery and a new wall box in the forecast, peak and off-peak as one contract (#40), the check at entry knows the season (#65), the integration from the Marketplace (formerly HACS) |
 | v3.12.0 | 10 Nov 2026 | Energietracker for your AI: MCP with the origin of every figure, proposals instead of writes, the HACS integration, a new interface, the balance of meter groups (#58) |
 | v3.11.0 | 4 Nov 2026 | Your rights as a customer: seven checks with a source, five letters, price changes in the inbox, contradicting contracts |

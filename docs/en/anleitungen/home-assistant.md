@@ -2,6 +2,8 @@
 
 **English** · [Deutsch](../../anleitungen/home-assistant.md)
 
+**Which function works together with Home Assistant** is in [Feature list: What Energietracker can do](../referenz/funktionsliste.md).
+
 > **Goal:** Home Assistant (HA) reads your smart meters automatically and sends
 > the meter readings to Energietracker. You no longer maintain values by hand —
 > Energietracker handles contracts, cost calculation and forecasts, while HA
@@ -65,8 +67,8 @@ continue with [step 1](#step-1--generate-an-api-token).
 runs as an app (formerly “add-on”) inside Home Assistant — no Docker host of
 your own, an entry in the sidebar and sign-in with your Home Assistant users.
 The app uses the same image as the Docker installation; its version is the
-Energietracker version. It is new and marked *experimental* for now —
-feedback from real installations is welcome
+Energietracker version. *(v3.14.0)* It is no longer marked experimental;
+feedback from real installations remains welcome
 ([issues](https://github.com/Bingerminger/energietracker/issues)).
 
 **Installing**
@@ -80,7 +82,12 @@ Assistant instance with the dialog and the address
    `https://github.com/Bingerminger/energietracker-ha`. Or with one click:
    [add the repository to Home Assistant](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FBingerminger%2Fenergietracker-ha).
 2. Install **Energietracker** and start it.
-3. **Energietracker** appears in the sidebar. The first person to open it
+3. On the app’s info page, switch on **“Show in sidebar”**: after installing,
+   the switch is off. **“Auto update”** is recommended there too: then every
+   new version arrives by itself. In the app, Settings → Display and reminders
+   therefore shows this note with a link to the app’s info page instead of
+   “Tell me about new versions” *(v3.14.0)*.
+4. **Energietracker** appears in the sidebar. The first person to open it
    manages the installation.
 
 **What the app sets** (excerpt from its `config.yaml`):
@@ -116,7 +123,7 @@ environment:
 | Data | the app’s storage (`/data`), included in Home Assistant backups | volume or folder |
 | Inbox folder *(v3.9.0)* | `/share/energietracker/posteingang` (share “share”) | `posteingang/` in the data directory |
 | Notifications *(v3.9.0)* | through the Supervisor, no further setup | webhook or address with token |
-| Updates | as an app update in Home Assistant | new image tag |
+| Updates | as an app update in Home Assistant, recommended with “Auto update” | new image tag; optionally “Tell me about new versions” |
 | Environment variables | set by the app | all `ET_*` |
 | Log | the app’s “Log” tab | `docker logs` |
 
@@ -138,7 +145,7 @@ sign-in is on, the push needs a **token** (step 1) and the sensors a **read
 key** (step 5).
 
 **Moving from a Docker installation.** In the old installation, download the
-JSON backup under Settings → Data and backup → Backup & restore and import it in the
+backup under Settings → Data and backup → Backup and restore and restore it in the
 app at the same place (up to 256 MB through Ingress; the app streams uploads).
 Persons, token and keys are not part of the backup: create the token and read
 key again in the app and change the address in the `rest_command` and the
@@ -161,7 +168,11 @@ Home Assistant’s share `/share`. The
 the “Samba share” app it appears on the network as
 `\\<Home Assistant address>\share\energietracker\posteingang`. A PDF you put
 there is in the inbox within five minutes at most (the app reads the folder
-after requests, and the health check asks every 30 seconds). Other ways:
+after requests, and the health check asks every 30 seconds). *(v3.14.0)* The
+app reads and moves files that come through “Samba share”. **Do not create a
+folder there over the network:** it then belongs to `root`, the app cannot
+write in it and reads nothing from the folder until it can; the inbox says so
+([write access in the folder](posteingang.md#write-access-in-the-folder-v3140)). Other ways:
 **email** through Home Assistant’s IMAP integration ([below](#supplier-mail-by-email))
 and the **shortcut** from the iPhone or iPad through an enabled direct port
 ([shortcut](posteingang.md#with-a-shortcut-from-the-iphone-or-ipad)).
@@ -310,6 +321,13 @@ mode: single
 > automation) creates **no** duplicate — Energietracker updates the existing daily
 > value (upsert per meter & date).
 
+> **Sample household loaded?** *(v3.14.0)* Then Energietracker accepts the
+> reading with `202` and `"status": "held"` and holds it back for your own home;
+> it does not appear in the sample household. **“Leave the sample household”**
+> → **“Back to before”** enters the held readings in your home; **“Start empty”**
+> lets them go (the backup made on the way keeps them). More in the
+> [API reference](../referenz/api.md#example-households-v320).
+
 ### Quarter hours: additionally every 15 minutes *(v3.3.0)*
 
 Since v3.3.0 the template from step 3 also sends `timestamp` — the moment of
@@ -341,7 +359,7 @@ mode: single
 
 - **Only electricity meters** (and the battery meters under PV generation)
   belong in it: only they are evaluated by the Flexibility page. Meters of their
-  own for the heat pump and the wall box tell the most.
+  own for the heat pump and the wallbox tell the most.
 - Each push still updates the day’s reading (`"status":"updated"`). The
   response additionally names `intervals`, the number of quarter hours the
   reading touched.
@@ -349,6 +367,12 @@ mode: single
   that is not newer than or lower than the previous one, and after a gap of more
   than six hours — the reading then counts as a new start. The daily push alone
   therefore gives no quarter hours.
+- **A lower reading on the same device is a suspect** *(v3.14.0 also on the
+  same day)* and does not count at all: the previous reading stays the
+  reference, the next correct reading spreads only its own consumption. A lower
+  reading is a new start after a meter replacement or a rollover, and when the
+  reference is from another day and more than six hours old
+  ([falling values](#falling-values-since-v260)).
 - Without `date`, the day of the timestamp in the installation’s time zone
   applies.
 - **Copied the template before v3.3.0?** Then the line `"timestamp"` is
@@ -381,11 +405,11 @@ rest:
       Authorization: !secret energietracker_read   # only needed if sign-in is enabled
     sensor:
       - name: "Electricity – Balance"
-        unique_id: energietracker_strom_m_strom_default_balance
-        value_template: "{{ value_json.data.meters | selectattr('key', 'eq', 'strom.m_strom_default') | map(attribute='contract.balance', default=none) | first }}"
+        unique_id: energietracker_strom_m_strom_1a2b3c4d_balance
+        value_template: "{{ value_json.data.meters | selectattr('key', 'eq', 'strom.m_strom_1a2b3c4d') | map(attribute='contract.balance', default=none) | first }}"
         device_class: monetary
         unit_of_measurement: "EUR"
-        json_attributes_path: "$.data.meters[?(@.key == 'strom.m_strom_default')].contract"
+        json_attributes_path: "$.data.meters[?(@.key == 'strom.m_strom_1a2b3c4d')].contract"
         json_attributes:
           - projected_end_balance
           - projected_end_balance_total
@@ -393,19 +417,21 @@ rest:
           - measured_balance
           - measured_until
       - name: "Electricity – Forecast 12 months"
-        unique_id: energietracker_strom_m_strom_default_forecast_12m
-        value_template: "{{ value_json.data.meters | selectattr('key', 'eq', 'strom.m_strom_default') | map(attribute='forecast_12m.value', default=none) | first }}"
+        unique_id: energietracker_strom_m_strom_1a2b3c4d_forecast_12m
+        value_template: "{{ value_json.data.meters | selectattr('key', 'eq', 'strom.m_strom_1a2b3c4d') | map(attribute='forecast_12m.value', default=none) | first }}"
         device_class: energy
         unit_of_measurement: "kWh"
       - name: "Electricity – Days since reading"
-        unique_id: energietracker_strom_m_strom_default_days_since_reading
-        value_template: "{{ value_json.data.meters | selectattr('key', 'eq', 'strom.m_strom_default') | map(attribute='days_since_reading', default=none) | first }}"
+        unique_id: energietracker_strom_m_strom_1a2b3c4d_days_since_reading
+        value_template: "{{ value_json.data.meters | selectattr('key', 'eq', 'strom.m_strom_1a2b3c4d') | map(attribute='days_since_reading', default=none) | first }}"
         device_class: duration
         unit_of_measurement: "d"
 ```
 
 - **`key`** is `<utility>.<internal meter ID>` (not the alias) — the template
-  from the settings fills it in correctly. The `unique_id` is derived from it
+  from the settings fills it in correctly. `m_strom_1a2b3c4d` is only an example
+  here: every meter gets its own ID when it is created, so take your keys from
+  the template. The `unique_id` is derived from it
   and stays stable as long as the meter does.
 - **`scan_interval: 3600`**: the values change at most with a new reading; once
   an hour is enough. The response may be cached for five minutes.
@@ -478,8 +504,8 @@ appended under `sensor:` in the block above:
 
 ```yaml
       - name: "Electricity – Days to deadline"
-        unique_id: energietracker_strom_m_strom_default_days_to_cancel
-        value_template: "{{ value_json.data.meters | selectattr('key', 'eq', 'strom.m_strom_default') | map(attribute='contract.days_to_cancel', default=none) | first }}"
+        unique_id: energietracker_strom_m_strom_1a2b3c4d_days_to_cancel
+        value_template: "{{ value_json.data.meters | selectattr('key', 'eq', 'strom.m_strom_1a2b3c4d') | map(attribute='contract.days_to_cancel', default=none) | first }}"
         unit_of_measurement: "d"
 ```
 
@@ -565,7 +591,7 @@ the sender decides the name of a document.
   on.
 - **Webhook ID and token are secrets.** They are only on the server, not in
   the settings and not in the backup; the card only shows “stored”. After
-  importing a backup on another server you enter them again.
+  restoring a backup on another server you enter them again.
 - **Address:** for example `http://192.168.178.10:8123`, without a path. In
   the home network `http://` works. An address outside (remote access to Home
   Assistant) only works with `https://`, otherwise Energietracker refuses.
@@ -573,7 +599,9 @@ the sender decides the name of a document.
   the address you entered, for example from `http://192.168.178.10:8123` to
   `http://192.168.178.10`, Energietracker does not follow: it only connects to
   the address you enter. “Send a test message” then names the new address.
-  Enter that one.
+  Enter that one. *(v3.14.0)* **“Use the new address”** below the result
+  enters it for you and runs the test again. Nothing goes to the new address
+  before you click.
 - Only admins can change this.
 
 > **What is tested, and what is not (v3.13.0).** All three destinations are
@@ -581,8 +609,14 @@ the sender decides the name of a document.
 > retry, upper limit, language). **Tested in a running Home Assistant** are the
 > way through the Supervisor (Home Assistant OS 18.4, the test message arrives
 > under notifications) and the webhook with the template below (Home Assistant
-> 2026.11, title and text arrive). **Not yet tested** are the permissions in the
-> `/share` folder of the Home Assistant app. If something does not arrive,
+> 2026.11, title and text arrive). *(v3.14.0)* **Also tested** is the `/share`
+> folder of the Home Assistant app with the “Samba share” app (Home Assistant
+> OS 18.4, Supervisor 2026.11): the app reads in and moves a PDF you put there
+> over the network. This also holds with the Supervisor switches
+> `app_drop_net_raw` and `app_reduced_capabilities` turned on. The app cannot
+> write in a folder you create over the network; until it can, it reads nothing
+> from it ([write access in the folder](posteingang.md#write-access-in-the-folder-v3140)).
+> If something does not arrive,
 > “Send a test message” names the reason; reports from real installations are
 > welcome.
 
@@ -840,6 +874,11 @@ The integration asks every 15 minutes. A new meter appears after reloading the i
 switched on or the key is revoked, Home Assistant asks for a new key; when Energietracker is older than 3.9.0, a
 notice appears under Settings → Repairs. More in the
 [README of the integration](https://github.com/Bingerminger/energietracker-integration#readme).
+
+**Ready-made dashboard** *(v3.14.0)*: the [dashboard template](https://github.com/Bingerminger/energietracker-integration/blob/main/examples/dashboard.yaml)
+of the integration shows “To do” and the next appointment on top, below that per utility the balance, consumption
+since the start of the year, forecast and days since the reading, with built-in cards only. How to replace the
+placeholders with your sensors is explained at the top of the file.
 
 The templates from step 5 and the “To do” sensor stay valid, for instance for values the integration does not
 create (days to the cancellation date, PV figures).
@@ -1155,6 +1194,83 @@ reading.
 Maintain the **register digits** on the meter (edit meter → "Register digits")
 if it can start again at 0 after 99,999 — then a rollover is not flagged and
 the evaluation calculates it correctly.
+
+**On the same day** *(v3.14.0)*: a second push on the same day with a lower
+reading is a suspect, too. Up to v3.13 Energietracker only compared with earlier
+days. With a timestamp, such a reading became the reference of the quarter
+hours, and the next correct reading spread too much: 1,000, 990 and 1,001 kWh
+turned into 11 kWh in one quarter hour instead of 1 kWh in half an hour.
+
+- With a timestamp, the **last accepted reading with a timestamp** also counts
+  as the previous reading, if it belongs to the same device and is from the same
+  day or at most six hours old. So a second, less deep drop stays a suspect too.
+- After a **meter replacement** Energietracker does not compare across devices,
+  and the quarter hours start anew, even if the new device starts higher.
+- **Correcting downwards:** if you correct a reading that was too high with a
+  second, lower push on the same day, you get a suspect at first. Without a
+  timestamp the reading counts as soon as it arrives once more (the comparison
+  is then with the previous day); with a timestamp it stays a suspect until the
+  end of the day. Then confirm or correct the reading in the view.
+- **A single reading that is too high** with a timestamp makes every following
+  one of the day a suspect, because it stays the reference. On the next day (at
+  the latest six hours later) the comparison with the readings applies again.
+  Then confirm the last reading of the day.
+
+### Reading stands still *(v3.14.0)*
+
+When a sensor fails, Home Assistant often keeps sending the last known reading
+every day. The reminder “take a meter reading” (`alert_days_since_reading`) then
+never fires, because readings keep arriving.
+
+- **Note under “To do”:** if the last reading of a meter comes from Home
+  Assistant and has not changed for **3 days**, it shows, for example, “Water:
+  reading from Home Assistant unchanged since 26/09/2026 (Laundry room)”.
+  Counted from the last change, also when no push arrives at all.
+- **In Home Assistant, too:** the note counts in the
+  [“To do” sensor](#to-do-sensor-v390) and arrives as a
+  [notification](#step-6--notifications-to-home-assistant-v390), once per gap.
+  Its kind is `reading_stale`.
+- **Ticking off:** if the meter really stands still (holidays, gas in summer, PV
+  under snow), mark the note as done. It then holds for this gap. If the meter
+  counts again and then stands still once more, the note comes back.
+- **Setting:** Settings → Display and reminders, “Home Assistant: note after …
+  days without a change” (level Experienced). **0 switches it off.**
+- **Only readings through the ingest** (`source: ingest`, also from Node-RED or
+  other systems). Readings entered by hand, by CSV, from the inbox or by the AI
+  are not checked: there an unchanged reading is almost always real.
+- **What the note does not change:** the standing readings remain readings.
+  When the meter counts again, the first new reading carries the consumption of
+  the whole gap. If the gap lies within a month, the month’s total is right;
+  across the end of a month the consumption lands in the later month. You fix
+  that with [Removing unchanged readings](#removing-unchanged-readings-v3140).
+
+### Removing unchanged readings *(v3.14.0)*
+
+When the meter counts again after such a gap, “To do” shows, for example,
+“Water: reading from Home Assistant unchanged from 26/09/2026 to 03/10/2026
+(Laundry room)”. Its kind is `reading_catchup`.
+
+- **Button “Remove unchanged readings”:** on the note and above the list of
+  readings of the meter. First the app shows the readings it would delete (day
+  and reading). **It deletes them only on your click.**
+- **What is deleted:** only the unchanged readings from Home Assistant
+  (`source: ingest`) after the day of the last change. That reading and the new
+  reading stay. Readings entered by hand, by CSV, from the inbox or by the AI are
+  never deleted.
+- **Afterwards** the app spreads the consumption over the whole gap: evenly, for
+  gas, heat and PV across a month end by the weather. In the example 5 of the 8
+  days land in September and 3 in October. Quarter hours from pushes with a
+  timestamp stay as they are.
+- **Undo:** in the message right afterwards or under To do › History. The app
+  creates the readings again. If another reading now sits on one of these days,
+  this is not possible.
+- **If the meter really stood still** (holidays, gas in summer), mark the note
+  as done; the readings stay. If you already marked “reading stands still” as
+  done for this gap, the note does not come at all.
+- **When it comes:** after every gap for which “reading stands still” was due,
+  so with the same setting (**0 switches both off**). Under “To do” it stays up
+  to 120 days after the day the meter counted again; above the list of readings
+  all gaps that are not done remain.
 
 ---
 

@@ -14,21 +14,23 @@
 
 import { api } from '../api.js';
 import { getUtilities, getSettings } from '../state.js';
-import { tankLevel } from '../lib/tank.js';
+import { tankLevel, tankStartDate } from '../lib/tank.js';
+import { rich } from '../lib/rich.js';   // v3.14.0 — Hinweis „vor dem Start des Tanks“ mit fetter Kernaussage
 import { fmt, escapeHtml, todayIso, parseDecimal, formatForInput, monthShortNames } from '../lib/format.js';
 import { makeChart, utilColor, tokenColor, chartColor, withAlpha, chartTableHtml, hatchFill } from '../components/chart.js';
 import { isPartial, daysInMonth, yoyTrend, seriesSummary, perMonthAverage } from '../lib/chart-data.js';
-import { isInterpolated, interpolationNote, markTitle, MARK } from '../lib/interpolation.js';   // v3.7.0 (#37, #39)
+import { isInterpolated, interpolationNote, interpolationLegend, distributedBy, markTitle, MARK } from '../lib/interpolation.js';   // v3.7.0 (#37, #39), v3.14.0 (A1)
 import { openModal, confirmModal, guardSubmit } from '../components/modal.js';
 import { showFieldError } from '../lib/form.js';
 import { toastOk, toastErr } from '../components/toast.js';
 import { t, tp, getCurrencyMinor, getCurrencySymbol, getLocale } from '../lib/i18n.js';
 import { info, infoNote } from '../components/info.js';
-import { isFeedIn as feedInKind, isGeneration as generationKind, isPv, usesGasFactors, balanceView, balanceHtml, verdictKey, tHtml, moreIsBetter, uncertainRangeText, uncertainRangeHtml, costWithoutContract, costPriceMissing, balanceRangeEnds, expectedBalance, bandText } from '../lib/semantics.js';
+import { isFeedIn as feedInKind, isGeneration as generationKind, isPv, usesGasFactors, balanceView, balanceHtml, verdictKey, tHtml, moreIsBetter, uncertainRangeText, uncertainRangeHtml, costWithoutContract, costPriceMissing, priceMissingDays, balanceRangeEnds, expectedBalance, bandText, balanceMissingDays } from '../lib/semantics.js';
 import { typicalPerDay, checkReading, confirmIssues, issueText, deviceChangedBetween, neighbours, weatherExpectations, readingPreview } from '../lib/plausibility.js';
 // v3.2.0 (F1020) — Schaubilder zu dieser Verbrauchsart
 import { moneyHtml, energyHtml, weatherHtml, timelineHtml, playExplainers } from '../components/explainer.js';
 import { docUrl } from '../lib/docs.js';
+import { emptyHelpHtml } from '../lib/empty.js';   // v3.14.0 (Onboarding O3)
 // v3.4.0 (N1021) — Vertragsreihenfolge, Blättern, Abrechnungsperiode
 import { groupContracts, phasePill } from '../lib/contract-order.js';
 import { paginate, pagerHtml, wirePager, pageSize, PAGER_THRESHOLD } from '../components/pager.js';
@@ -37,13 +39,15 @@ import { periodModeHtml, wirePeriodMode, calendarOnlyNote } from '../components/
 import { bonusOf, bonusItemsOf, bonusLineText } from '../lib/bonus.js';   // v3.7.0 (#33)
 import { fillHeatLimitSlot, poorFitIn } from '../lib/heat-limit.js';   // v3.9.0 (#38)
 import { fillFeedInPayouts } from '../components/feed-in-payouts.js';   // v3.13.0 (Paket vertrag)
-import { advanceAmountText } from '../lib/advance-rhythm.js';   // v3.9.0 (F1034) — Abschlag mit Rhythmus
+import { advanceAmountText, isPerDate } from '../lib/advance-rhythm.js';   // v3.9.0 (F1034) — Abschlag mit Rhythmus
 import { mergeRestOf, restNoteHtml, restNoteText, subContractHint } from '../lib/rest-billing.js';   // v3.9.0 (F1032, #40)
 import { readingCheckLines, readingCheckTitle, readingCheckIndex, markReadings } from '../lib/reading-check.js';   // v3.9.0 (ablesung-pruefen)
+import { fillStandingSlot } from '../lib/standing-readings.js';   // v3.14.0 (#69, E11) — stehende Stände entfernen
 import { atLeast } from '../lib/levels.js';   // v3.12.0 (M4)
 import { trendHtml } from '../components/trend.js';   // v3.12.0 (M4)
 import { icon, artIcon } from '../lib/icons.js';
 import { maxAttr } from '../lib/text-limits.js';   // v3.13.0 (Paket F) — Höchstlängen
+import { groupTargets } from '../lib/forecast-targets.js';   // v3.14.0 (Paket D3, W2-40) — Gruppen in der Zählerauswahl
 
 let _chart = null;
 let _stockChart = null;   // v2.10.0 — Bestandsverlauf (Tankbuch)
@@ -56,6 +60,8 @@ let rerenderSeq = 0;
 const state = {
   utility: null,
   meters: [],
+  // v3.14.0 (Paket D3, W2-40) — Auswahl: Zähler und Gruppen mit Mitgliedern (groupTargets); `selectedMeterId` kann eine Gruppe sein
+  targets: [],
   selectedMeterId: null,
   // v2.15.0 (Review FE-22, UI-28) — das Jahr je Verbrauchsart. Bis v2.14
   // galt eins für alle: Nach Fernwärme (Daten bis 2025) öffneten Heizöl und
@@ -99,7 +105,7 @@ function syncAddress(u, latestYear = null, period = null) {
   // v3.6.0 (F1030) — im Abrechnungsjahr die Periode (?period=Beginn)
   if (period) { if (period.from !== period.latest) q.set('period', period.from); }
   else if (year && year !== latestYear) q.set('year', String(year));
-  if (state.selectedMeterId && state.meters.length > 1) q.set('meter', state.selectedMeterId);
+  if (state.selectedMeterId && state.targets.length > 1) q.set('meter', state.selectedMeterId);
   if (state.sight !== 'overview') q.set('view', state.sight);
   const hash = `#/utility/${u.key}${q.toString() ? '?' + q : ''}`;
   if (window.location.hash !== hash) {
@@ -126,12 +132,13 @@ export async function render(container, params, ctx = {}) {
   container.innerHTML = `<div class="loading">${t('utility.loading')}</div>`;
 
   try {
-    const meters = await api.meters(utility.key);
+    const [meters, groups] = await Promise.all([api.meters(utility.key), api.meterGroups(utility.key).catch(() => [])]);
     state.meters = meters;
+    state.targets = groupTargets(meters, groups);   // v3.14.0 (Paket D3, W2-40)
     // v2.15.0 — Auswahl aus der Adresse (?meter=…&year=…) vor der gemerkten
     const wantMeter = ctx.query?.get('meter');
-    if (wantMeter && meters.some(m => m.id === wantMeter)) state.selectedMeterId = wantMeter;
-    if (!state.selectedMeterId || !meters.find(m => m.id === state.selectedMeterId)) {
+    if (wantMeter && state.targets.some(m => m.id === wantMeter)) state.selectedMeterId = wantMeter;
+    if (!state.selectedMeterId || !state.targets.find(m => m.id === state.selectedMeterId)) {
       state.selectedMeterId = meters[0]?.id || null;
     }
     const wantYear = Number(ctx.query?.get('year'));
@@ -185,6 +192,8 @@ async function rerender(container) {
         <h2>${t('utility.noMeters.title')}</h2>
         <p>${t('utility.noMeters.text', { label: escapeHtml(u.label) })}</p>
         <button class="btn btn--primary" id="goto-meters">${t('utility.noMeters.cta')}</button>
+        <!-- v3.14.0 (Onboarding O3) — jede leere Seite: Grund, ein Schritt, ein Hilfelink -->
+        ${emptyHelpHtml('start')}
       </div>`;
     container.querySelector('#goto-meters')?.addEventListener('click', () => {
       location.hash = `#/household/meters?art=${u.key}`;
@@ -192,6 +201,9 @@ async function rerender(container) {
     return;
   }
 
+  // v3.14.0 (Paket D3, W2-40) — eine Gruppe gewählt: ihre Monatstabelle (renderGroup)
+  const group = state.targets.find(x => x.is_group && x.id === state.selectedMeterId);
+  if (group) return renderGroup(container, u, group, my);
   const meter = state.meters.find(m => m.id === state.selectedMeterId);
 
   let consumptionData, contractStatusData;
@@ -408,8 +420,10 @@ async function rerender(container) {
   // Abrechnungsjahr trägt die Periode beides: `measured_kwh` (Verbrauch) und `kwh` (Verträge)
   const periodBilled = billing && consKey === 'kwh' && sel?.measured_kwh != null && Math.abs(Number(sel.measured_kwh) - Number(sel.kwh)) > 0.5;
   const totUnit = periodBilled ? Number(sel.measured_kwh) : sum(consKey);
+  // v3.14.0 (Paket A1) — nicht für Monate, die nur nach dem Wetter verteilt sind (`distributed_by`): Die Kachel sagt „Rest“
+  const onlyDistributed = monthlyYear.every(m => m.billed_kwh == null || (m.distributed_by && !m.rest_of));
   const billedYear = periodBilled ? Number(sel.kwh)
-    : monthlyYear.some(m => m.billed_kwh != null)
+    : monthlyYear.some(m => m.billed_kwh != null) && !onlyDistributed
       ? monthlyYear.reduce((s, m) => s + (Number(m.billed_kwh != null ? m.billed_kwh : m[consKey]) || 0), 0) : null;
   const totCost = billing ? sum('cost') : sumMeasured('cost_measured', 'cost');
   const totDays = sum('days');
@@ -430,6 +444,8 @@ async function rerender(container) {
   const noContractCost = costWithoutContract({ u, hasContract, cost: costShown, billing, delivery: isDelivery });
   // v3.13.0 — ein Vertrag ohne Arbeitspreis: kein Kostenbetrag und kein Saldo, sondern „Preis fehlt“ mit Weg zum Vertrag
   const priceMissing = costPriceMissing({ u, rows: monthlyYear, billing: billing ? sel : null });
+  // v3.14.0 (E22) — Teilmonate ohne Preis zählen mit (Kosten der Tage mit Preis): „Preis fehlt für n Tage“ unter dem Betrag
+  const missingDays = priceMissing ? 0 : priceMissingDays({ u, rows: monthlyYear });
   // v3.4.0 (N1021) — der laufende Vertrag nach der Phase des Servers: Bei
   // überlappenden Verträgen ist der abgelöste ältere zwar noch „im Zeitraum“
   // (`is_current`), gilt aber nicht mehr
@@ -448,7 +464,9 @@ async function rerender(container) {
   // 1. Januar (oder der ersten Ablesung danach), im Abrechnungsjahr der Periodenbeginn. Sie
   // endet wie „Aktueller Saldo“ der Saldo-Karte an der letzten Ablesung.
   const firstReading = sortedReadings.length ? sortedReadings[sortedReadings.length - 1].date : null;
-  const tileFrom = billing ? sel.from
+  // v3.14.0 (Korrektur vor dem Release) — Zähler mit Verbrauch je Zeitraum im laufenden Jahr: Beginn und Abschläge der Karte
+  const periodTile = periodAdvanceTile(currentContract, { isPeriod, billing, partialYear, until: measuredUntil });
+  const tileFrom = periodTile ? periodTile.from : billing ? sel.from
     : (firstReading && firstReading > `${yr}-01-01` ? firstReading : `${yr}-01-01`);
   // v3.10.0 (Skeptiker N2) — dasselbe Datum wie die Karte: der Tag der Ablesung (`as_of` ist der letzte gezählte Tag davor)
   const tileUntil = billing && measuredUntil ? addDaysIso(measuredUntil, 1) : measuredUntil;
@@ -508,7 +526,8 @@ async function rerender(container) {
           ? `<div class="kpi__value" data-role="kpi-cost">${escapeHtml(t('utility.kpi.noContract'))}</div>
         <div class="kpi__sub"><a href="#/utility/${encodeURIComponent(u.key)}/contracts">${escapeHtml(t('utility.kpi.noContractHint'))}</a></div>`
           : `<div class="kpi__value ${isFeedIn ? 'ton-ok' : ''}" data-role="kpi-cost">${fmt.eur(costShown)}</div>
-        ${perMonthCost != null ? `<div class="kpi__sub" data-role="kpi-per-month">${t('utility.kpi.perMonth', { value: fmt.eur(perMonthCost) })}</div>` : ''}`}
+        ${perMonthCost != null ? `<div class="kpi__sub" data-role="kpi-per-month">${t('utility.kpi.perMonth', { value: fmt.eur(perMonthCost) })}</div>` : ''}
+        ${missingDays > 0 ? `<div class="kpi__sub"><a href="#/utility/${encodeURIComponent(u.key)}/contracts" data-role="kpi-price-missing-days">${escapeHtml(tp('priceMissing.days', missingDays))}</a></div>` : ''}`}
         ${bonusText ? `<div class="kpi__sub kpi__bonus" data-role="kpi-bonus">${escapeHtml(bonusText)}</div>` : ''}
       </div>`}
       ${hasContract && !isFeedIn ? `
@@ -516,11 +535,14 @@ async function rerender(container) {
           <!-- v3.6.0 — im laufenden Jahr rechnen Kalender- und Abrechnungsjahr den
                angebrochenen Monat verschieden (ganz bzw. tagesgenau): ein Satz dazu -->
           <div class="kpi__label" data-role="kpi-advances-label">${partialYear ? escapeHtml(t('utility.kpi.advancesSpan', { from: fmt.date(tileFrom), date: fmt.date(tileUntil) })) : t('utility.kpi.advances', { year: yrLabel })}${billingOk && partialYear ? info('runningYear') : ''}</div>
-          <div class="kpi__value">${fmt.eur(totAdv)}</div>
+          <div class="kpi__value" data-role="kpi-advances">${fmt.eur(periodTile ? periodTile.advance : totAdv)}</div>
           <!-- v2.13.0 (Review UI-18) — Kundensicht: „Guthaben 75,29 €" statt „−75,29 €" -->
-          ${tileCrosses ? `<div class="kpi__sub muted" data-role="kpi-balance-card">${escapeHtml(t('utility.kpi.balanceOnCard', { date: fmt.date(cardFrom) }))}</div>`
+          ${tileCrosses || periodTile /* v3.14.0 — mit den Abschlägen der Karte steht der Saldo nur auf der Karte (die Kosten daneben zählen nur Monate mit Zeitraum) */
+            ? `<div class="kpi__sub muted" data-role="kpi-balance-card">${escapeHtml(t('utility.kpi.balanceOnCard', { date: fmt.date(cardFrom) }))}</div>`
           // v3.13.0 — ohne Arbeitspreis sind das nur Abschläge: kein Saldo
           : priceMissing ? `<div class="kpi__sub" data-role="kpi-balance" data-price-missing>${t(partialYear ? 'utility.kpi.balanceShort' : 'utility.kpi.yearBalance', { value: escapeHtml(t('priceMissing.short')) })}</div>`
+          // v3.14.0 (Paket D4b, W2-31) — Tage ohne Arbeitspreis: der Saldo vorläufig, ohne „Nachzahlung“ oder „Guthaben“
+          : missingDays > 0 ? `<div class="kpi__sub" data-role="kpi-balance" data-provisional>${t(partialYear ? 'utility.kpi.balanceShort' : 'utility.kpi.yearBalance', { value: escapeHtml(t('utility.balance.provisionalAmount', { value: fmt.eur(Math.abs(yearBalance)) })) })}</div>`
           : `<div class="kpi__sub ${yearBalanceView?.credit ? 'positive' : (yearBalanceView?.credit === false ? 'negative' : '')}" data-role="kpi-balance">
             ${t(partialYear ? 'utility.kpi.balanceShort' : 'utility.kpi.yearBalance', { value: yearBalanceView.credit === null ? yearBalanceView.word : `${yearBalanceView.word} ${fmt.eur(yearBalanceView.amount)}` })}${info('balance')}
           </div>`}
@@ -646,6 +668,7 @@ async function rerender(container) {
         </span>
       </div>
       ${billingOnlyNoteHtml(readings)}
+      <div data-role="standing-slot"></div>
       <div data-role="list-body"></div>
     </div></div>
     `}
@@ -686,6 +709,8 @@ async function rerender(container) {
   });
 
   fillSaldoShort(container);   // v3.12.0 (M4)
+  // v3.14.0 (#69, E11) — über der Liste der Ablesungen: Lücken mit stehenden Ständen aus Home Assistant, je mit Knopf
+  if (!isDelivery && !isPeriod) fillStandingSlot(container.querySelector('[data-role="standing-slot"]'), { utility: u.key, meterId: meter.id, onChange: () => rerender(container) });
   // v3.13.0 (Paket vertrag) — Auszahlungen der Einspeisung an der Saldo-Karte
   if (isFeedIn) fillFeedInPayouts(container.querySelector('[data-role="feed-in-payouts"]'), { meterId: meter.id, onChange: () => rerender(container) });
 
@@ -899,10 +924,66 @@ function fillBillCheckLink(container, u, meter, settings, my) {
   }).catch(() => { /* der Verweis nach dem Stichtag bleibt */ });
 }
 
+/**
+ * v3.14.0 (Paket D3, W2-40) — eine Gruppe auf der Seite der Verbrauchsart: gewählt wie ein Zähler (Auswahl im Kopf,
+ * `?meter=<Gruppe>` in der Adresse), gezeigt nur die Monatszeilen der Gruppe aus `…/meters/{Gruppe}/consumption` (Summe der
+ * Mitglieder, ConsumptionService::computeForGroup) als Monatstabelle mit „unvollständig, ohne …“ und der Legende. Keine
+ * eigene Rechnung. Ablesungen, Verträge, Saldo, Kacheln und Diagramm stehen bei den Zählern; Sichten und Abrechnungsjahr
+ * gibt es hier nicht (Kalenderjahr).
+ */
+async function renderGroup(container, u, group, my) {
+  for (const c of [_chart, _stockChart, _balanceChart, _pvChart]) { try { c?.destroy(); } catch { /* egal */ } }
+  _chart = _stockChart = _balanceChart = _pvChart = null;
+  sightDraws = {};
+  state.sight = 'overview';
+  let data;
+  try {
+    data = await api.meterConsumption(u.key, group.id);
+  } catch (e) {
+    if (my !== rerenderSeq) return;
+    container.innerHTML = `<div class="infobox infobox--fehler infobox--zeile">
+      <div class="infobox__text">${escapeHtml(e.message)}</div></div>`;
+    return;
+  }
+  if (my !== rerenderSeq) return;
+  const monthly = data.monthly || [];
+  const years = [...new Set(monthly.map(m => m.year).filter(Number.isInteger))].sort((a, b) => a - b);
+  const latestYear = years.length ? years[years.length - 1] : null;
+  if (!years.includes(state.yearByUtility[u.key])) state.yearByUtility[u.key] = latestYear;
+  const yr = state.yearByUtility[u.key];
+  const rows = monthly.filter(m => m.year === yr);
+  const names = new Map(state.meters.map(m => [m.id, m.name]));
+  const members = state.meters.filter(m => m.meter_group_id === group.id).map(m => m.name);
+  container.innerHTML = `
+    ${header(u, group)}
+    <div class="infobox infobox--info infobox--zeile" data-role="group-note">
+      <div class="infobox__text">${escapeHtml(t('utility.groupView.note', { name: group.name, names: members.join(', ') }))}</div>
+    </div>
+    ${monthly.length ? `${yearPills(years, yr, u.key)}
+    <div class="card" data-role="group-months">
+      <div class="card__title">${icon('klemmbrett')} ${t('utility.cards.monthlyTable', { year: String(yr) })}</div>
+      ${monthlyTable(rows, u, rows.some(m => m.contract_id), names)}
+    </div>` : `
+    <div class="card empty-card" data-role="group-empty">
+      <h2 class="card__title">${escapeHtml(t('utility.noData.title'))}</h2>
+      <p>${escapeHtml(t('utility.groupView.empty'))}</p>
+    </div>`}`;
+  container.querySelector('#meter-select')?.addEventListener('change', (e) => {
+    state.selectedMeterId = e.target.value;
+    rerender(container);
+  });
+  container.querySelectorAll('.year-pills .pill').forEach(p => p.addEventListener('click', () => {
+    state.yearByUtility[u.key] = Number(p.getAttribute('data-year'));
+    rerender(container);
+  }));
+  syncAddress(u, latestYear);
+}
+
 function header(u, meter = null) {
-  const meterSelectorHtml = state.meters.length > 1 ? `
+  // v3.14.0 (Paket D3, W2-40) — Gruppen stehen vor ihrem ersten Zähler („Gruppe: …“ wie in Prognose und Tarifvergleich)
+  const meterSelectorHtml = state.targets.length > 1 ? `
     <select class="select" id="meter-select" style="width:auto" aria-label="${t('utility.header.selectMeter')}">
-      ${state.meters.map(m => `<option value="${escapeHtml(m.id)}" ${m.id === state.selectedMeterId ? 'selected' : ''}>${escapeHtml(m.name)}</option>`).join('')}
+      ${state.targets.map(m => `<option value="${escapeHtml(m.id)}" ${m.id === state.selectedMeterId ? 'selected' : ''}>${escapeHtml(m.is_group ? t('tariff.groupOption', { name: m.name }) : m.name)}</option>`).join('')}
     </select>` : (meter ? `<span class="muted" style="font-size:var(--fs-xs);align-self:center">${escapeHtml(meter.name)}</span>` : '');
 
   return `
@@ -914,7 +995,7 @@ function header(u, meter = null) {
       <div class="view-header__actions">
         ${meterSelectorHtml}
         <a class="btn btn--ghost btn--sm" href="#/household/meters?art=${u.key}" title="${t('utility.header.metersTitle')}">${icon('zahnrad')} ${t('utility.header.meters')}</a>
-        ${u.reading_kind === 'delivery'
+        ${meter?.is_group ? '' : u.reading_kind === 'delivery'   // v3.14.0 (Paket D3) — eine Gruppe hat keine eigenen Stände
           // v2.5.3 — Heizöl/Pellets werden über Lieferungen erfasst. Der Knopf
           // „+ Ablesung" legte hier unsichtbare, wirkungslose Datensätze an.
           ? `<button class="btn btn--primary btn--sm" id="header-new-delivery">${t('utility.action.newDelivery')}</button>`
@@ -956,6 +1037,27 @@ function uncertainBalanceText(unc, date) {
   return Array.isArray(s) ? `${text} ${t('balanceUncertain.advance', { low: fmt.eur0(s[0]), high: fmt.eur0(s[1]) })}` : text;
 }
 
+
+/**
+ * v3.14.0 (Korrektur vor dem Release) — Kachel „Abschläge … bis …“ eines Zählers mit Verbrauch je Zeitraum: Monatszeilen gibt es
+ * nur für Monate mit Zeitraum, die Kachel zählte die Monate davor und Lücken zwischen Zeiträumen ohne Abschlag. Im laufenden
+ * Jahr nennt sie darum Beginn und Abschläge der Saldo-Karte (`balance_measured`: alle Abschläge vom Beginn des Saldos bis zum Tag
+ * nach dem letzten Zeitraum), wenn die Karte in diesem Jahr beginnt und am selben Tag endet; den Saldo nennt dann nur die Karte.
+ * Null sonst: Kachel wie bisher (Zähler mit Ständen, frühere Jahre, Abrechnungsjahr, Karte seit einem früheren Jahr).
+ * Exportiert für tests/abschlaege.test.mjs.
+ * @param {object|null|undefined} contract  laufender Vertrag (Zeile des Vertragsstatus)
+ * @param {{isPeriod: boolean, billing: boolean, partialYear: boolean, until: ?string}} o  `until` = Ende der Kachel
+ * @returns {{from: string, advance: number}|null}
+ */
+export function periodAdvanceTile(contract, { isPeriod, billing, partialYear, until }) {
+  const m = isPeriod && !billing && partialYear ? contract?.balance_measured : null;
+  if (!m || !m.from || !until || m.until !== until || !Number.isFinite(Number(m.advance))) return null;
+  // nur, wenn die Karte im Jahr der Kachel beginnt: Zähler je Zeitraum haben kein Abrechnungsjahr, ihre Karte kann über den
+  // Jahreswechsel reichen (Saldo ab Vertragsbeginn), dann zählte sie Abschläge des Vorjahrs mit
+  if (String(m.from).slice(0, 4) !== String(until).slice(0, 4)) return null;
+  return { from: String(m.from), advance: Number(m.advance) };
+}
+
 // ── Saldo-Karte aktueller Vertrag ───────────────────────────────────
 // v3.11.0 (Nachprüfung) — exportiert für tests/rights.test.mjs (Hinweise zu Verlängerung und Kündigungstag)
 export function balanceCard(c, u, country = 'DE') {
@@ -968,7 +1070,13 @@ export function balanceCard(c, u, country = 'DE') {
   // und Zeiträume ohne Ablesung: wie bisher bis heute mit Schätzung
   // v3.10.0 (Wirklichkeitsabgleich) — rechnet eine Abrechnung mehrere Verträge ab, erwartet die
   // Karte ihre Summe (`settle_balance`); Spanne und Band wandern mit (expectedBalance)
-  const exp = expectedBalance(c);
+  // v3.14.0 (Paket D4b, W2-31) — Tage ohne Arbeitspreis im Saldo (balanceMissingDays): Der Betrag bleibt als vorläufiger Saldo,
+  // ohne „Nachzahlung“ oder „Guthaben“, ohne Spanne und Band in Worten und ohne Rat zum Abschlag, daneben „Preis fehlt für n Tage“
+  const missingDays = balanceMissingDays(c, u);
+  const provisional = missingDays > 0;
+  const exp0 = expectedBalance(c);
+  const exp = provisional && exp0 ? { ...exp0, unc: null, band: null } : exp0;
+  const provRough = provisional && !!(exp0?.unc || exp0?.band);   // dann der erwartete Betrag auf den Euro
   // v3.10.0 (Skeptiker H3) — dann auch gemessen und bis heute über alle Verträge dieser Abrechnung
   // (`settle_measured`, `settle_today`); ohne gemessenen Tag heißt die Spalte „Saldo heute (geschätzt)“
   const settledSum = !isFeedIn && !!exp?.settled && 'settle_measured' in c;
@@ -1028,7 +1136,7 @@ export function balanceCard(c, u, country = 'DE') {
   // nur die gemessenen Monate
   const hasParts = c.energy_cost_to_date != null && c.base_to_date != null;
   // UI-36 — Abschlagsvorschlag, wenn er sich spürbar vom heutigen unterscheidet
-  const suggestHtml = !isFeedIn && c.suggested_advance != null && c.current_advance_amount != null
+  const suggestHtml = !isFeedIn && !provisional && c.suggested_advance != null && c.current_advance_amount != null
       && c.suggested_advance > 0 && Math.abs(proj) > 5
       && Math.abs(c.suggested_advance - c.current_advance_amount) >= 5
     // v3.9.0 (Skeptiker H1) — Beträge im Rhythmus des Plans (je Rate, „alle 2 Monate“)
@@ -1037,7 +1145,7 @@ export function balanceCard(c, u, country = 'DE') {
     // v3.9.0 (L12) — kurz vor der Abrechnung kein Nachholbetrag: den Rest gleicht
     // die Abrechnung aus, danach gilt der laufende Bedarf
     // v3.10.0 (#38) — beide Vorzeichen: bei einem Guthaben „nicht senken“ statt „nicht erhöhen“
-    : !isFeedIn && c.suggestion_withheld === 'short' && Math.abs(proj) > 5
+    : !isFeedIn && !provisional && c.suggestion_withheld === 'short' && Math.abs(proj) > 5
     ? `<p class="balance-suggest" data-role="balance-short">${escapeHtml((proj < 0
         ? tp('utility.balance.suggestShortCredit', c.months_left, { count: c.months_left, date: fmt.date(settle) })
         : tp('utility.balance.suggestShort', c.months_left, { count: c.months_left, date: fmt.date(settle) }))
@@ -1090,7 +1198,9 @@ export function balanceCard(c, u, country = 'DE') {
       // v3.10.0 (Skeptiker H3) — unsicher: die Spanne; überwiegend geschätzt: „≈“ auf den Euro
       const rough = p.uncertain || Number(p.estimated_share) > 0.5;
       // v3.12.0 (Sichtung S1) — auch im Satz in der Farbe des Vorzeichens
-      const balance = p.uncertain && Array.isArray(p.range) ? uncertainRangeHtml({ projected_range: p.range })
+      // v3.14.0 (Paket D4b) — vorläufig: der Betrag ohne Wort (auf den Euro, wenn unsicher oder überwiegend geschätzt)
+      const balance = provisional ? escapeHtml((rough ? fmt.eur0 : fmt.eur)(Math.abs(Number(p.balance) || 0)))
+        : p.uncertain && Array.isArray(p.range) ? uncertainRangeHtml({ projected_range: p.range })
         : !v ? '–' : v.credit !== null && rough ? `<span class="${v.cls}" data-saldo="${v.credit ? 'credit' : 'due'}">≈ ${escapeHtml(v.word)} ${escapeHtml(fmt.eur0(v.amount))}</span>` : balanceHtml(p.balance, u);
       notes.push({ html: tHtml('utility.balance.settleWith', { from: fmt.date(p.from), until: fmt.date(p.until) }, { balance }) });
     }
@@ -1153,20 +1263,42 @@ export function balanceCard(c, u, country = 'DE') {
     ? `<p class="muted small" data-role="balance-span">${escapeHtml(t('utility.balance.measuredSpan', { from: fmt.date(meas.from), until: untilTxt }))}</p>` : '';
   // v3.10.0 (Skeptiker M3) — die Zusatzzeile rechnet vom gemessenen Saldo zum Stand heute vor: geschätzter
   // Verbrauch und Grundpreis seit der Ablesung, dagegen die Abschläge (und Sonderzahlungen) seither
-  const dated = !!meas && meas.until < (c.balance_as_of || '');
+  // v3.14.0 (Paket Z, W2-12) — Lücken zwischen Zeiträumen, die der Saldo schätzt (`estimated_gaps`, nur dieser Vertrag): ein
+  // eigener Satz nennt sie, die Zeile „Seit …“ zählt sie nicht mit. Gemessener Saldo + Zeile „Seit …“ + Lücken = Saldo heute;
+  // mit einer Lücke steht die Zeile darum auch, wenn das Gemessene bis heute reicht.
+  // v3.14.0 (Paket D4b, W2-43) — zeigt die Karte die Summe einer Abrechnung über mehrere Verträge (`settle_today`), die Lücken
+  // aller ihrer Teile (`settle_gaps`); ältere Server ohne das Feld: die des Vertrags
+  const gapList = settledSum && c.settle_today ? (c.settle_gaps ?? c.estimated_gaps) : c.estimated_gaps;
+  const gaps = Array.isArray(gapList) ? gapList.filter(g => g && g.from && g.until) : [];
+  const gapCost = gaps.reduce((s, g) => s + (Number(g.energy_cost) || 0), 0);
+  const dated = !!meas && (meas.until < (c.balance_as_of || '') || gaps.length > 0);
   const todayView = dated ? balanceView(today.balance, u) : null;
   const num = (v) => Number(v) || 0;
   const since = dated ? {
-    energy: num(today.energy_estimated),
+    energy: Math.round((num(today.energy_estimated) - gapCost) * 100) / 100 + 0,   // + 0: nie „−0,00 €“
     base: num(today.base) - num(today.bonus) - (num(meas.base) - num(meas.bonus)),
     advance: num(today.advance) - num(meas.advance),
     special: num(today.special_net) - num(meas.special_net),
   } : null;
   const estimateHtml = todayView
     ? `<p class="balance-suggest muted" data-role="balance-estimate-today">${tHtml('utility.balance.estimateTodayParts', { date: untilTxt,
-        energy: fmt.eur(since.energy), base: fmt.eur(since.base), advance: fmt.eur(since.advance) }, { balance: balanceHtml(today.balance, u) })
+        energy: fmt.eur(since.energy), base: fmt.eur(since.base), advance: fmt.eur(since.advance) }, { balance: provisional
+          // v3.14.0 (Paket D4b) — vorläufig: der Betrag ohne Wort
+          ? escapeHtml(t('utility.balance.provisionalAmount', { value: fmt.eur(Math.abs(Number(today.balance) || 0)) })) : balanceHtml(today.balance, u) })
         + (Math.abs(since.special) >= 0.005 ? ' ' + escapeHtml(t(since.special > 0 ? 'utility.balance.estimateTodayRefund' : 'utility.balance.estimateTodayPaid',
           { value: fmt.eur(Math.abs(since.special)) })) : '')}</p>` : '';
+  // v3.14.0 (Paket Z, W2-12) — Sätze zum Stand heute direkt unter der Zeile „Seit …“, je Satz ein Absatz mit eigener Rolle.
+  // Hier entsteht der Satz zu den geschätzten Lücken; weitere Sätze kommen als weitere Einträge dazu.
+  const todayNotes = [];
+  if (gaps.length) {
+    const items = gaps.map(g => t('utility.balance.estimatedGap', { value: fmt.eur(Number(g.energy_cost) || 0), from: fmt.date(g.from), until: fmt.date(g.until) }));
+    let list = items.join(', ');
+    try { list = new Intl.ListFormat(getLocale(), { type: 'conjunction' }).format(items); } catch { /* ältere Umgebung */ }
+    todayNotes.push({ role: 'balance-gaps', text: tp('utility.balance.estimatedGaps', gaps.length, { list }) });
+  }
+  // v3.14.0 (Paket D4b, W2-31) — Tage ohne Arbeitspreis: warum der Saldo vorläufig ist und kein Urteil dasteht
+  if (provisional) todayNotes.push({ role: 'balance-price-missing-days', text: tp('utility.balance.priceMissingDays', missingDays, { count: missingDays }) });
+  const todayNotesHtml = todayNotes.map(n => `<p class="balance-suggest muted" data-role="${n.role}">${escapeHtml(n.text)}</p>`).join('');
   // v3.10.0 (M3) — „Saldo am ‹Ablesung›“, wenn sie zurückliegt; ohne gemessenen Tag „Saldo heute (geschätzt)“ (H3)
   const balanceLabel = isFeedIn ? t(po ? 'utility.balance.colOpenFeedIn' : 'utility.balance.colClaimFeedIn')
     : dated ? escapeHtml(t('utility.balance.colBalanceAt', { date: untilTxt }))
@@ -1187,35 +1319,46 @@ export function balanceCard(c, u, country = 'DE') {
         <div>
           <div class="balance-col__label">${isFeedIn ? t('utility.balance.colPaidFeedIn') : meas ? escapeHtml(t('utility.balance.colPaidUntil', { date: untilTxt })) : t('utility.balance.colPaid')}</div>
           <div class="balance-col__value"${po ? ' data-role="balance-payouts-received"' : ''}>${isFeedIn ? (po ? fmt.eur(po.received) : '–') : fmt.eur(meas ? meas.advance : settledSum && c.settle_today ? c.settle_today.advance : c.advance_paid)}</div>
-          <div class="balance-col__sub">${isFeedIn ? (po ? escapeHtml(tp('utility.balance.payoutsCount', Number(po.count), { count: Number(po.count) })) : t('utility.balance.paidViaGrid')) : (c.current_advance_amount != null ? (Number(c.current_advance_every_months) > 1
-            ? t('utility.balance.paidCurrentEvery', { value: advanceAmountText(c.current_advance_amount, c.current_advance_every_months) })
+          <div class="balance-col__sub">${isFeedIn ? (po ? escapeHtml(tp('utility.balance.payoutsCount', Number(po.count), { count: Number(po.count) })) : t('utility.balance.paidViaGrid')) : (c.current_advance_amount != null ? (Number(c.current_advance_every_months) > 1 || isPerDate(c.current_advance_every_months, c.current_advance_dates_per_year)
+            ? t('utility.balance.paidCurrentEvery', { value: advanceAmountText(c.current_advance_amount, c.current_advance_every_months, c.current_advance_dates_per_year) })
             : t('utility.balance.paidCurrent', { value: fmt.eur(c.current_advance_amount) })) : t('utility.balance.paidCurrentNone'))}</div>
-          ${!isFeedIn && Array.isArray(c.next_advance_dates) && c.next_advance_dates.length ? `<div class="balance-col__sub" data-role="next-due">${escapeHtml(t('utility.balance.nextDue', { date: fmt.date(c.next_advance_dates[0]) }))}</div>` : ''}
+          ${!isFeedIn && Array.isArray(c.next_advance_dates) && c.next_advance_dates.length ? `<div class="balance-col__sub" data-role="next-due">${escapeHtml(t(
+            // v3.14.0 — nach dem Ende eines kurzen Plans nimmt die App die Raten im Takt an
+            c.advance_assumed_from && c.next_advance_dates[0] >= c.advance_assumed_from ? 'utility.balance.nextDueAssumed' : 'utility.balance.nextDue',
+            { date: fmt.date(c.next_advance_dates[0]) }))}</div>` : ''}
+          ${!isFeedIn && c.advance_plan_end ? `<div class="balance-col__sub ton-warn" data-role="advance-plan-end">${escapeHtml(t('contracts.card.advancePlanEnd', { date: fmt.date(c.advance_plan_end) }))}</div>` : ''}
           ${!isFeedIn && specialHtml ? `<div class="balance-col__sub" style="margin-top:6px">${tp('utility.balance.specialCount', spCount)}</div>${specialHtml}` : ''}
         </div>
         <div>
           <div class="balance-col__label" data-role="balance-current-label">${balanceLabel}${info('balance')}</div>
           <!-- v2.13.0 (Review UI-18) — Kundensicht ohne Vorzeichen; die Farbe
                folgt der Bedeutung (bis v2.12 hieß die rote Klasse „positive") -->
-          <div class="balance-col__value ${tooFew && !meas ? '' : curView?.credit ? 'balance-col__value--credit' : curView?.credit === false ? 'balance-col__value--due' : ''}" data-role="balance-current"${!isFeedIn && c.price_missing ? ' data-price-missing' : ''}>${tooFew && !meas ? '–' : curView ? (curView.credit === null ? escapeHtml(curView.word) : fmt.eur(curView.amount)) : '–'}</div>
-          <div class="balance-col__sub">${tooFew && !meas ? '' : isFeedIn ? (cur > 0 ? t('utility.balance.subCredit') : cur < 0 ? t('utility.balance.subReclaim') : t('utility.balance.subBalanced'))
+          <div class="balance-col__value ${(tooFew && !meas) || provisional ? '' : curView?.credit ? 'balance-col__value--credit' : curView?.credit === false ? 'balance-col__value--due' : ''}" data-role="balance-current"${!isFeedIn && c.price_missing ? ' data-price-missing' : ''}>${tooFew && !meas ? '–' : curView ? (curView.credit === null ? escapeHtml(curView.word) : fmt.eur(curView.amount)) : '–'}</div>
+          <div class="balance-col__sub"${provisional ? ' data-role="balance-price-missing-days"' : ''}>${tooFew && !meas ? ''
+            // v3.14.0 (Paket D4b, W2-31) — vorläufig: statt des Worts der Hinweis daneben
+            : provisional ? escapeHtml(tp('priceMissing.days', missingDays))
+            : isFeedIn ? (cur > 0 ? t('utility.balance.subCredit') : cur < 0 ? t('utility.balance.subReclaim') : t('utility.balance.subBalanced'))
             // v3.10.0 (M3) — zum Tag der Ablesung nur das Wort („bisher zu viel gezahlt“ stimmt heute nicht mehr)
             : dated && curView ? curView.word
             : (cur > 0 ? t('utility.balance.subUnderpaid') : cur < 0 ? t('utility.balance.subOverpaid') : t('utility.balance.subBalanced'))}</div>
         </div>
-        <div class="balance-verdict ${unc || tooFew ? 'balanced' : verdictCls}"${tooFew ? ' data-role="verdict-too-few"' : ''}>
-          <div class="balance-verdict__label">${unc ? icon('sortieren', { size: 16 }) : tooFew ? '' : arrow} ${t('utility.balance.verdictLabel')}</div>
+        <!-- v3.14.0 (Paket D4b, W2-31) — vorläufig (Tage ohne Preis): der Betrag ohne Pfeil, Farbe und Urteil -->
+        <div class="balance-verdict ${unc || tooFew || provisional ? 'balanced' : verdictCls}"${tooFew ? ' data-role="verdict-too-few"' : provisional ? ' data-role="verdict-provisional"' : ''}>
+          <div class="balance-verdict__label">${unc ? icon('sortieren', { size: 16 }) : tooFew || provisional ? '' : arrow} ${t('utility.balance.verdictLabel')}</div>
           <!-- v3.7.0 (Nachlauf) — unsicher: nur die Spanne, kein Punktwert „≈ X €“ -->
           <!-- v3.9.0 (Skeptiker M6) — mit Band (Wetter, Modell): auf den Euro, „≈“ statt Cent -->
           <!-- v3.12.0 (Sichtung S1) — unsicher: jedes Ende in seiner Farbe; bei genau 0 nur das Wort, ohne Betrag -->
           <div class="balance-verdict__value"${unc ? ' data-role="verdict-range"' : ''}>${unc ? uncertainRangeHtml(unc)
             : tooFew || verdict === 'balanced' ? ''
+            : provRough && Math.abs(proj) >= 1 ? `≈ ${fmt.eur0(Math.abs(proj))}`
             : band && Math.abs(proj) >= 1 ? `≈ ${fmt.eur0(Math.abs(proj))}` : fmt.eur(Math.abs(proj || 0))}</div>
-          <div class="balance-verdict__verdict">${unc ? t('balanceUncertain.verdict') : tooFew ? escapeHtml(t('utility.balance.tooFewReadings')) : t('utility.verdict.' + verdict)}</div>
+          <div class="balance-verdict__verdict">${unc ? t('balanceUncertain.verdict') : tooFew ? escapeHtml(t('utility.balance.tooFewReadings'))
+            : provisional ? escapeHtml(t('utility.balance.provisional')) : t('utility.verdict.' + verdict)}</div>
           <div class="balance-verdict__date">${escapeHtml(dateLabel)}</div>
         </div>
       </div>
       ${estimateHtml}
+      ${todayNotesHtml}
       ${suggestHtml}
       ${uncertainHtml}
       <!-- v3.10.0 (R2-3) — ohne Wetterteil (Strom, Wasser) „Je nach Schätzung …“ -->
@@ -1228,6 +1371,7 @@ export function balanceCard(c, u, country = 'DE') {
       })() : ''}
       ${(() => { const h = !isFeedIn ? anchorHintText(c.billing_period) : null;   // v3.9.0 (Skeptiker M7) — der Stichtag-Hinweis auch hier
         return h ? `<p class="muted small" data-role="card-anchor-hint">${escapeHtml(h)}</p>` : ''; })()}
+      ${provisional && exp0?.unc && poorFitIn(exp0.unc.reasons) ? '<div data-role="heat-limit-slot"></div>' /* v3.14.0 (Paket D4b) — auch vorläufig */ : ''}
       ${unc && poorFitIn(unc.reasons) ? '<div data-role="heat-limit-slot"></div>' /* v3.9.0 (#38) — Heizgrenze-Vorschlag, nachgeladen */ : ''}
       ${notesHtml}
       ${isFeedIn && c.payouts ? '<div data-role="feed-in-payouts"></div>' /* v3.13.0 (Paket vertrag) — Auszahlungen, nachgeladen */ : ''}
@@ -1329,6 +1473,8 @@ function balancePathHtml(c, u, isFeedIn) {
   const path = balancePath(c, isFeedIn);
   if (!path) return '';
   const est = ` · ${t('utility.balance.pathEstimated')}`;
+  // v3.14.0 (Paket D4b) — vorläufig (Tage ohne Preis): der Saldo je Monat mit Vorzeichen in Kundensicht, ohne Wort
+  const prov = balanceMissingDays(c, u) > 0;
   return `
       <div class="balance-path">
         <div class="card__title">${escapeHtml(t('utility.balance.pathTitle'))}</div>
@@ -1338,7 +1484,8 @@ function balancePathHtml(c, u, isFeedIn) {
           caption: t('utility.balance.pathTitle'),
           columns: [t('utility.monthlyTable.colMonth'), t('utility.balance.pathCost'), t('utility.balance.pathPaid'), t('utility.balance.pathBalance')],
           rows: path.map(p => {
-            return [fmt.month(p.ym) + (p.estimated ? est : ''), fmt.eur(p.cost), fmt.eur(p.paid), { html: balanceHtml(p.balance, u) }];
+            return [fmt.month(p.ym) + (p.estimated ? est : ''), fmt.eur(p.cost), fmt.eur(p.paid),
+              { html: prov ? escapeHtml(balanceView(p.balance, u)?.signed ?? '') : balanceHtml(p.balance, u) }];
           }),
         })}
       </div>`;
@@ -1356,6 +1503,8 @@ function drawBalanceChart(canvasId, c, u) {
   const point = (color) => (ctx) => (path[ctx.dataIndex]?.future ? 'transparent' : color());
   const last = path[path.length - 1];
   const end = balanceView(last.balance, u);
+  const prov = balanceMissingDays(c, u) > 0;   // v3.14.0 (Paket D4b) — vorläufig: ohne Wort wie die Tabelle
+  const said = (v) => (prov ? v.signed : `${v.word} ${fmt.eur(v.amount)}`);
   _balanceChart = makeChart(canvas, {
     type: 'line',
     data: {
@@ -1376,14 +1525,14 @@ function drawBalanceChart(canvasId, c, u) {
           footer: (items) => {
             const p = path[items[0]?.dataIndex];
             const v = p ? balanceView(p.balance, u) : null;
-            return v ? `${v.word} ${fmt.eur(v.amount)}${p.estimated ? ` · ${t('utility.balance.pathEstimated')}` : ''}` : '';
+            return v ? `${said(v)}${p.estimated ? ` · ${t('utility.balance.pathEstimated')}` : ''}` : '';
           },
         } },
       },
       scales: { y: { beginAtZero: true, title: { display: true, text: getCurrencySymbol() } } },
     },
   }, { label: t('utility.balance.pathAlt', { from: labels[0], to: labels[labels.length - 1],
-    result: end ? `${end.word} ${fmt.eur(end.amount)}` : fmt.eur(last.balance) }) });
+    result: end ? said(end) : fmt.eur(last.balance) }) });
 }
 
 function renderWaterBreakdown(components, bonusTotal) {
@@ -1560,7 +1709,9 @@ function specialCell(c) {
 }
 
 // ── Monatstabelle ───────────────────────────────────────────────────
-function monthlyTable(monthly, u, hasContracts) {
+// v3.14.0 — exportiert für den Test der Zeile „Preis fehlt für n Tage“ (tests/browser-render.test.mjs)
+// v3.14.0 (Paket D3) — `memberNames` (Map Kennung → Name): Namen der Mitglieder einer Gruppe; ohne die Zähler der Ansicht
+export function monthlyTable(monthly, u, hasContracts, memberNames = null) {
   if (!monthly.length) return `<p class="muted" style="padding:16px">${t('utility.monthlyTable.noData')}</p>`;
   const isGas = usesGasFactors(u);
   // v2.13.0 (Review UI-19) — PV: kein Wetterbezug, Einspeisung als Erlös
@@ -1648,8 +1799,12 @@ function monthlyTable(monthly, u, hasContracts) {
         ? ` <span class="muted small" data-role="billed-qty">${escapeHtml(t('readingCheck.billedShort', { amount: fmt.int(billedQty) }))}</span>` : '';
       // v2.15.0 (Review FE-08) — Teilmonat mit erfassten Tagen, sichtbar statt im Tooltip
       const part = isPartial(m);
+      // v3.14.0 (Paket D3, E20) — Monat einer Gruppe ohne eines ihrer Mitglieder: „unvollständig, ohne …“ (die Summe zählt die übrigen)
+      const missing = m.members_missing?.length
+        ? `<br><span class="muted small" data-role="members-missing">${escapeHtml(t('utility.monthlyTable.membersMissing',
+          { names: m.members_missing.map(id => memberNames?.get(id) || (state.meters || []).find(x => x.id === id)?.name || id).join(', ') }))}</span>` : '';
       return `<tr${part ? ' class="is-partial"' : ''}>
-        <td><strong>${fmt.month(m.ym)}</strong>${est}</td>
+        <td><strong>${fmt.month(m.ym)}</strong>${est}${missing}</td>
         <td class="num">${part ? `${m.days} / ${daysInMonth(m.ym)}` : (m.days || 0)}</td>
         ${isGas ? `<td class="num">${fmt.int(m.m3)}</td>` : ''}
         <td class="num"><strong>${fmt.int(m[consKey])}</strong>${billedCol ? '' : billed}</td>
@@ -1659,7 +1814,9 @@ function monthlyTable(monthly, u, hasContracts) {
         ${pv ? '' : `<td class="num">${m.avg_temp != null ? fmt.num(m.avg_temp, 1) : '–'}</td>`}
         ${pv ? '' : `<td class="num">${m.hdd != null ? fmt.int(m.hdd) : '–'}</td>`}
         ${showCost ? `<td class="num">${m.working_price_ct != null ? fmt.num(m.working_price_ct, 4) : '–'}</td>` : ''}
-        ${showCost ? `<td class="num"><strong>${fmt.num(costOf(m), 2)}</strong></td>` : ''}
+        ${showCost ? `<td class="num"><strong>${fmt.num(costOf(m), 2)}</strong>${!feedIn && !m.price_missing && Number(m.price_missing_days) > 0
+          // v3.14.0 (E22) — Teilmonat ohne Preis: Kosten der Tage mit Preis, die Tage ohne stehen darunter
+          ? `<br><span class="muted small" data-role="price-missing-days">${escapeHtml(tp('priceMissing.days', Number(m.price_missing_days)))}</span>` : ''}</td>` : ''}
         ${showBalance ? `<td class="num col-yellow">${advOf(m) != null ? fmt.num(advOf(m), 2) : '–'}</td>` : ''}
         ${showBalance ? `<td class="num ${cumView ? cumView.cls : 'muted'}" style="font-weight:500">${cumView ? cumView.signed : '–'}</td>` : ''}
         <td class="num col-violet">${fmt.int(m.co2_kg)}</td>
@@ -1685,7 +1842,13 @@ function monthlyTable(monthly, u, hasContracts) {
   </table></div>
   ${showBalance ? `<p class="muted" style="font-size:var(--fs-xs);margin-top:8px">${t('saldo.tableLegend')}</p>` : ''}
   ${monthly.some(m => m.estimated_days > 0) ? `<p class="muted" style="font-size:var(--fs-xs);margin-top:8px">${t('utility.monthlyTable.estimatedLegend')}</p>` : ''}
-  ${monthly.some(m => isInterpolated(m) && !m.bridged) ? `<p class="muted" style="font-size:var(--fs-xs);margin-top:8px" data-role="interpolated-legend">${escapeHtml(t('interpolation.legend'))}</p>` : ''}
+  ${monthly.some(m => isInterpolated(m) && !m.bridged) ? `<p class="muted" style="font-size:var(--fs-xs);margin-top:8px" data-role="interpolated-legend">${escapeHtml(interpolationLegend(monthly))}</p>` : ''}
+  ${(() => {
+    // v3.14.0 (Paket A1) — Monatswerte nach dem Wetter, Kosten und Saldo nach Tagen (Spalte „Abgerechnet“)
+    const by = distributedBy(monthly);
+    if (!by || !billedCol) return '';
+    return `<p class="muted" style="font-size:var(--fs-xs);margin-top:8px" data-role="weather-legend">${escapeHtml(by === 'heat' ? t('utility.monthlyTable.weatherLegendHeat') : t('utility.monthlyTable.weatherLegendSun'))}</p>`;
+  })()}
   ${monthly.some(m => m.bridged) ? `<p class="muted" style="font-size:var(--fs-xs);margin-top:8px" data-role="bridged-legend">${escapeHtml(t(billedCol ? 'readingCheck.bridgedLegendCol' : 'readingCheck.bridgedLegend'))}</p>` : ''}
   ${(() => {
     // Skeptiker R2-9: Reicht die Überbrückung über den Jahreswechsel, verschieben die
@@ -1698,7 +1861,8 @@ function monthlyTable(monthly, u, hasContracts) {
       ? `<p class="muted" style="font-size:var(--fs-xs);margin-top:8px" data-role="bridged-total-note">${escapeHtml(t('readingCheck.bridgedTotalNote',
         { amount: `${fmt.int(Math.abs(diff))} ${u.consumption_unit}` }))}</p>` : '';
   })()}
-  ${monthly.some(isPartial) ? `<p class="muted" style="font-size:var(--fs-xs);margin-top:8px">${escapeHtml(t('utility.monthlyTable.partialLegend'))}</p>` : ''}`;
+  ${monthly.some(isPartial) ? `<p class="muted" style="font-size:var(--fs-xs);margin-top:8px">${escapeHtml(t('utility.monthlyTable.partialLegend'))}</p>` : ''}
+  ${monthly.some(m => m.members_missing?.length) ? `<p class="fussnote" data-role="members-missing-legend">${escapeHtml(t('utility.monthlyTable.membersMissingLegend'))}</p>` : ''}`;
 }
 
 // ── Readings-Tabelle ────────────────────────────────────────────────
@@ -2941,7 +3105,9 @@ function openDeliveryModal(container, u, meter, delivery) {
       <div class="fgrid">
         <div class="field field--s">
           <label for="df-date">${t('utility.deliveryModal.date')}</label>
-          <input class="input" id="df-date" type="date" name="date" value="${escapeHtml(delivery?.date || today)}" required>
+          <input class="input" id="df-date" type="date" name="date" value="${escapeHtml(delivery?.date || today)}" required aria-describedby="df-date-before">
+          <!-- v3.14.0 — vor dem Start des Tanks: steckt im Anfangsbestand, zählt nicht für den Verbrauch (gespeichert wird trotzdem) -->
+          <small class="settings-field__hint" id="df-date-before" data-role="delivery-before-start" hidden></small>
         </div>
         <div class="field field--s">
           <label for="df-quantity">${t('utility.deliveryModal.quantity', { unit })}</label>
@@ -3002,6 +3168,19 @@ function openDeliveryModal(container, u, meter, delivery) {
       qEl?.addEventListener('input', () => { if (numOf(uEl) != null) recalcTotal(); else recalcUnit(); });
       uEl?.addEventListener('input', recalcTotal);
       tEl?.addEventListener('input', recalcUnit);
+      // v3.14.0 — Tag vor dem Start des Tanks (DeliveryConsumptionService zählt dann nur den Anfangsbestand): Hinweis am Datum,
+      // keine Abweisung; gespeichert wird die Lieferung trotzdem (Entscheidung zu „Lieferung vor dem Start“)
+      const start = tankStartDate(meter);
+      const dEl = modalEl.querySelector('#df-date');
+      const beforeEl = modalEl.querySelector('#df-date-before');
+      const showBefore = () => {
+        const on = !!start && /^\d{4}-\d{2}-\d{2}$/.test(dEl.value) && dEl.value < start;
+        beforeEl.hidden = !on;
+        beforeEl.innerHTML = on ? rich('utility.deliveryModal.beforeStart', { date: fmt.date(start) }) : '';
+      };
+      dEl?.addEventListener('input', showBefore);
+      dEl?.addEventListener('change', showBefore);
+      showBefore();
 
       modalEl.querySelector('[data-act="cancel"]').addEventListener('click', () => close(null));
       const saveBtn = modalEl.querySelector('[data-act="save"]');

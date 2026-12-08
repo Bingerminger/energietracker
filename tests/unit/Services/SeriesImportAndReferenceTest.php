@@ -78,6 +78,38 @@ final class SeriesImportAndReferenceTest extends ServiceTestCase
         self::assertEquals(['2025-01-01' => 101.5, '2025-01-02' => 104.0], array_column($this->readings->list('strom', $id), 'counter', 'date'));
     }
 
+    /**
+     * v3.14.0 — Ein Stempel, den es im Kalender nicht gibt, ist eine unlesbare Zeile, mit und ohne Zeitzone. Bis 3.14 rollte
+     * PHP ihn still weiter (29.02.2027 → 01.03.2027, 31.06. → 01.07., 24:01 → Folgetag) und der Stand landete an einem
+     * anderen Tag. 24:00 bleibt das Ende des Tages (0:00 des Folgetags), 29.02.2028 gibt es.
+     */
+    public function testATimestampThatDoesNotExistIsAnUnreadableRow(): void
+    {
+        $id = (string)$this->meters->defaultId('strom');
+        $csv = "Zeitstempel;Stand\n"
+            . "2027-02-29T10:00:00Z;50\n"          // Zeile 2: kein Schaltjahr
+            . "2027-06-31T10:00:00+02:00;60\n"     // Zeile 3: der Juni hat 30 Tage
+            . "2027-07-02T08:00:00Z;70\n"          // gültig: 02.07.2027
+            . "2027-07-02T24:01:00Z;80\n"          // Zeile 5: 24:01
+            . "2027-07-03T24:00:00Z;90\n"          // gültig: Ende des 03.07. = 04.07. 0:00 UTC = 02:00 Ortszeit → 04.07.
+            . "04.07.2027 24:30;95\n"              // Zeile 7: ohne Zeitzone, 24:30
+            . "05.07.2027 23:59:59;96\n"           // gültig: 05.07.2027
+            . "05.07.2027 23:60;97\n"              // Zeile 9: Minute 60
+            . "05.07.2027 23:59:60;98\n"           // Zeile 10: Sekunde 60 (rollte auf den 06.07.)
+            . "2028-02-29T10:00:00Z;100\n";        // gültig: Schaltjahr
+        $map = ['skip_rows' => 1, 'date_col' => 0, 'value_col' => 1, 'value_kind' => 'counter'];
+        $dry = $this->series()->import('strom', $id, $csv, $map, true);
+        self::assertSame(6, $dry['skipped']);
+        self::assertSame(array_map(fn(int $line, string $raw) => $this->i18n->t('errors.import.seriesRow', ['line' => $line, 'value' => $raw]),
+            [2, 3, 5, 7, 9, 10], ['2027-02-29T10:00:00Z;50', '2027-06-31T10:00:00+02:00;60', '2027-07-02T24:01:00Z;80', '04.07.2027 24:30;95',
+                                  '05.07.2027 23:60;97', '05.07.2027 23:59:60;98']),
+            $dry['errors']);
+        self::assertSame(['2027-07-02', '2027-07-04', '2027-07-05', '2028-02-29'], array_column($dry['preview'], 'date'));
+        $this->series()->import('strom', $id, $csv, $map);
+        self::assertEquals(['2027-07-02' => 70.0, '2027-07-04' => 90.0, '2027-07-05' => 96.0, '2028-02-29' => 100.0],
+            array_column($this->readings->list('strom', $id), 'counter', 'date'), 'kein Stand an einem weitergerollten Tag');
+    }
+
     public function testConsumptionNeedsAnAnchorAndPeriodMetersGetDays(): void
     {
         $id = (string)$this->meters->defaultId('strom');

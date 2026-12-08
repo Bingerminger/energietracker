@@ -84,6 +84,9 @@ final class ContractChecks
             if (($r['contract_id'] ?? null) === ($c['id'] ?? null) && !empty($r['is_current'])) $row = $r;
         }
         $ongoing = $row['advance_ongoing'] ?? null;
+        // v3.14.0 (Paket D4b, W2-31) — wie ohne Arbeitspreis kein Urteil, solange im Saldo Tage ohne Preis liegen (auch in einem
+        // anderen Vertrag derselben Abrechnung): Die Prognose rechnet dann mit zu günstigen Kosten
+        if ($row !== null && (int)($row['settle_price_missing_days'] ?? $row['price_missing_days'] ?? 0) > 0) return null;
         if ($row === null || !is_numeric($ongoing) || ($row['projection_uncertain'] ?? null) !== null
             || (int)($row['months_left'] ?? 0) < ConsumptionService::SUGGEST_MIN_MONTHS
             || !self::tooHigh($rate['amount_eur'], (float)$ongoing)) return null;
@@ -171,7 +174,7 @@ final class ContractChecks
     /**
      * A2 — die nächste Rate nach heute: Zeile mit Rhythmus → ihr nächster Termin nach heute (ContractService::
      * installments), monatlich → der nächste Monatserste. Raten je Jahr: monatlich 12, alle N Monate
-     * 12 / N, genannte Termine ihre Zahl (elf statt zwölf Raten).
+     * 12 / N, genannte Termine ihre Zahl (elf statt zwölf Raten); v3.14.0 — ein kurzer Plan zwölf durch seinen Takt.
      *
      * @return array{due:string, amount_eur:float, per_year:int, from:string}|null
      */
@@ -187,6 +190,12 @@ final class ContractChecks
             $due = $next['date'];
             $dates = array_unique(array_map('strval', (array)($row['due_dates'] ?? [])));
             $perYear = $dates !== [] ? min(12, count($dates)) : intdiv(12, ContractService::everyMonths($row));
+            // v3.14.0 — kurzer Plan (ContractService::shortPlan, etwa fünf Monatstermine nach einem Einzug): Raten je Jahr aus
+            // dem Takt, zwölf durch den Takt, wie in den übrigen Ansichten. Bisher die Zahl der Termine: Die Bezugsgröße war
+            // Jahreskosten ÷ 5 statt ÷ 12, ein zu hoher Abschlag fiel nicht auf. Jahrespläne (Termine × Takt ≥ 10 Monate,
+            // etwa elf Monatstermine) bleiben bei der Zahl ihrer Termine. Gilt für die Zeile selbst, auch wenn eine neue folgt.
+            $short = ContractService::shortPlan($row);
+            if ($short !== null) $perYear = intdiv(12, $short['every']);
         } else {
             $due = ContractService::addMonthsClamped(substr($today, 0, 8) . '01', 1);
             $row = ContractService::planRowOn($plan, $due) ?? $row;

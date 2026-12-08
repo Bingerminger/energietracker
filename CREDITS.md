@@ -34,7 +34,13 @@ Daily temperatures, the climate normal and the place search come from
 the app names the source below the temperature chart and in the annual report.
 The place search draws on [GeoNames](https://www.geonames.org/) (CC BY 4.0).
 Open-Meteo is contacted only by the server, for the weather sync (which can be
-switched off) and when you search for a place.
+switched off) and when you search for a place. Since v3.14.0 the environment
+variable `ET_WEATHER=off` locks every request to Open-Meteo.
+
+Since v3.14.0 the sample data ship the climate normal for Leipzig
+(`demo-data/climate_normal.json`): 30 years of daily means and solar radiation
+from the Open-Meteo archive, 1996 to 2025, fetched once and computed with the
+app’s own code (CC BY 4.0, source as above). It is renewed every year.
 
 ### SMARD (Federal Network Agency)
 
@@ -43,7 +49,7 @@ for Germany/Luxembourg: source **Bundesnetzagentur | SMARD.de**, licensed under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The app names the
 source next to the prices. SMARD is contacted only when you tap “Load from
 SMARD”; you can import a SMARD download file instead. Since v3.2.0 the example
-household “Own house with heat pump and solar” (`demo-data/personas/`) ships
+household “House with heat pump and PV” (`demo-data/personas/`) ships
 these monthly averages for 2023 to 2026, from the same source. Since v3.3.0 the
 page “Flexibility” loads day-ahead prices per quarter hour of a year from SMARD
 (only on tap), and the same example household ships the quarter-hour prices of
@@ -110,7 +116,13 @@ Tagestemperaturen, Klimanormal und Ortssuche stammen von
 Quelle unter dem Temperaturdiagramm und im Jahresbericht. Die Ortssuche greift
 auf [GeoNames](https://www.geonames.org/) (CC BY 4.0) zurück. Open-Meteo wird
 nur vom Server angesprochen: beim abschaltbaren Wetterabgleich und bei der
-Ortssuche.
+Ortssuche. Seit v3.14.0 sperrt die Umgebungsvariable `ET_WEATHER=off` jeden
+Abruf bei Open-Meteo.
+
+Seit v3.14.0 bringen die Beispieldaten das Klimanormal für Leipzig mit
+(`demo-data/climate_normal.json`): dreißig Jahre Tagesmittel und Einstrahlung
+aus dem Archiv von Open-Meteo, 1996 bis 2025, einmal abgerufen und mit dem Code
+der App gerechnet (CC BY 4.0, Quelle wie oben). Es wird jährlich erneuert.
 
 Seit v3.1.0 nutzt der Dynamik-Check die Day-Ahead-Großhandelspreise für
 Deutschland/Luxemburg als Monatsmittel: Quelle **Bundesnetzagentur |

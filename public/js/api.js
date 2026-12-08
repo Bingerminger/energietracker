@@ -74,7 +74,12 @@ async function request(method, path, body = null, { raw = false, timeoutMs, blob
   const timeout = new AbortController();
   const timer = limit > 0 ? setTimeout(() => timeout.abort(), limit) : null;
   try {
-    return await send(method, path, body, raw, anySignal([nav, timeout.signal]), blob);
+    const out = await send(method, path, body, raw, anySignal([nav, timeout.signal]), blob);
+    // v3.14.0 — nach jedem erfolgreichen Schreiben: Wer einen Stand des Servers zeigt (Hauszustand oben, die gemerkten
+    // Einstellungen mit `household_state`), holt ihn neu (components/household-state.js, state.js). Bis dahin zählte der
+    // Hauszustand nach „Alle speichern“ erst beim nächsten Seitenwechsel mit.
+    if (method !== 'GET' && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('et:data-written', { detail: { method, path } }));
+    return out;
   } catch (e) {
     // Die Ansicht ist verlassen: nicht weiterlaufen, nichts melden
     if (nav?.aborted) return pending();
@@ -177,6 +182,9 @@ export const api = {
   createMeter:   (u, data)             => request('POST', `/api/utility/${u}/meters`, data),
   updateMeter:   (u, id, data)         => request('PATCH',`/api/utility/${u}/meters/${id}`, data),
   deleteMeter:   (u, id)               => request('DELETE',`/api/utility/${u}/meters/${id}`),
+  // v3.14.0 (Onboarding O3) — was am Zähler hängt (Anzahl je Art), dann samt Daten löschen (Snapshot davor)
+  meterDependents: (u, id)            => request('GET',  `/api/utility/${u}/meters/${id}/dependents`),
+  deleteMeterWithData: (u, id)        => request('DELETE',`/api/utility/${u}/meters/${id}?with_data=1`, null, { timeoutMs: TIMEOUT_LONG_MS }),
   replaceDevice: (u, id, data)         => request('POST', `/api/utility/${u}/meters/${id}/replace-device`, data),
 
   // ── v1.2.0 (F1006) — Zählergruppen / Meter-Topologie ──
@@ -200,8 +208,16 @@ export const api = {
     request('POST', `/api/utility/${u}/meters/${meterId}/readings/import-csv${dryRun ? '?dry_run=1' : ''}`, csvText, { raw: true }),
   // F1004 (v1.6.0): Aggregat für die zentrale Zählerstand-Erfassung
   readingsOverview: ()                  => request('GET', '/api/readings-overview'),
+  // v3.14.0 (Onboarding O2) — Haushalt einrichten: je gewählter Art ohne Zähler einer, Heizöl/Pellets mit Tank
+  // ({utilities, tanks: {<art>: {capacity, initial}}}; Fehler `errors.household.tankDetails` mit `detail.missing`)
+  householdSetup: (body)                => request('POST', '/api/household/setup', body),
   // v3.9.0 (ablesung-pruefen) — Zwischenablesung prüfen: Befund eines Zählers
   readingChecks: (u, meterId)          => request('GET', `/api/utility/${u}/meters/${meterId}/reading-checks`),
+  // v3.14.0 (#69, E11) — stehende Stände aus Home Assistant: Lücken eines Zählers, dann eine Lücke entfernen.
+  // Die Demo hat keine Stände aus Home Assistant, also keine Lücken
+  standingReadings: (u, meterId)       => (DEMO ? Promise.resolve({ gaps: [] })
+    : request('GET', `/api/utility/${u}/meters/${meterId}/standing-readings`)),
+  removeStandingReadings: (u, meterId, data) => request('POST', `/api/utility/${u}/meters/${meterId}/standing-readings/remove`, data),
   // v3.13.0 (#65) — Rückfrage beim Eintragen: erwartete Menge zwischen zwei Ständen nach dem Wetter.
   // Kurzes Zeitlimit (beim Speichern abgewartet); die Demo hat keine Antworten dafür (alte Regel)
   readingExpectation: (u, meterId, from, to, exclude = null) => (DEMO ? Promise.resolve(null)
@@ -278,6 +294,8 @@ export const api = {
     const params = new URLSearchParams(opts).toString();
     return request('POST', '/api/temperatures/sync-open-meteo' + (params ? '?' + params : ''), null, { timeoutMs: TIMEOUT_LONG_MS });
   },
+  // v3.14.0 (Paket C4a) — wartet der Abgleich nach „zu vielen Anfragen“ (429), und bis wann?
+  temperatureSyncStatus: ()            => request('GET',  '/api/temperatures/sync-status'),
 
   // F1005 (v1.7.0) — Strom-Saldo (Bezug − PV-Einspeisung) + PV-Summary (Eigenverbrauch + Autarkie)
   stromSaldo:    ()                    => request('GET',  '/api/strom-saldo'),
@@ -311,6 +329,9 @@ export const api = {
   restoreSnapshot: (name, { allowWithoutSnapshot = false } = {}) =>
     request('POST', `/api/backup/snapshots/${encodeURIComponent(name)}/restore${flags({ allow_without_snapshot: allowWithoutSnapshot })}`, null, { timeoutMs: TIMEOUT_LONG_MS }),
   deleteSnapshot:  (name)              => request('DELETE', `/api/backup/snapshots/${encodeURIComponent(name)}`),
+  // v3.14.0 (O6b) — Liste „Wieder in Betrieb“ nach dem Einspielen: Punkt von Hand erledigt, Merker weg (nur Verwalter)
+  restoreFollowupDone:  (item)         => request('POST',   '/api/backup/followup', { done: item }),
+  restoreFollowupClear: ()             => request('DELETE', '/api/backup/followup'),
 
   // v2.6.0 — Anmeldung (opt-in) und API-Schlüssel
   session:         ()                  => request('GET',    '/api/session'),
@@ -340,6 +361,9 @@ export const api = {
   // Demo-Daten-Import (F1007)
   demoStatus:    ()                    => request('GET',  '/api/demo/status'),
   importDemo:    (force = false, persona = null) => request('POST', '/api/demo/import', { force, ...(persona ? { persona } : {}) }, { timeoutMs: TIMEOUT_LONG_MS }),
+  // v3.14.0 (Onboarding O3) — Beispielhaushalt verlassen (to: before | empty), neu anfangen (mode: empty | keep_structure)
+  leaveDemo:     (to)                  => request('POST', '/api/demo/leave', { to }, { timeoutMs: TIMEOUT_LONG_MS }),
+  resetHousehold: (mode, confirm)      => request('POST', '/api/household/reset', { mode, confirm }, { timeoutMs: TIMEOUT_LONG_MS }),
 
   // ── v1.3.0 (F1009) — Home-Assistant-Anbindung: API-Token ──
   authStatus:    ()                    => request('GET',    '/api/auth/token'),
@@ -479,6 +503,9 @@ export const api = {
   comparison:  (year)                   => request('GET', `/api/benchmarks/comparison${year ? `?year=${encodeURIComponent(year)}` : ''}`),
   importSeries: (u, meterId, csv, mapping, { dryRun = false } = {}) =>
     request('POST', `/api/utility/${u}/meters/${encodeURIComponent(meterId)}/import-series${dryRun ? '?dry_run=1' : ''}`, { csv, mapping }),
+  // v3.14.0 (Paket B3) — Umzug aus einer anderen App: {csv, preset?, mapping?, series?}; lange Dateien, langes Zeitlimit
+  householdImport: (body, { dryRun = false } = {}) =>
+    request('POST', `/api/household/import-csv${dryRun ? '?dry_run=1' : ''}`, body, { timeoutMs: TIMEOUT_LONG_MS }),
   // ── v3.1.0 (H6, MKT-14) — Ladestrom-Nachweis ──
   evReport:    (meterId, year, method = 'contract', flat = '') =>
     request('GET', `/api/reports/ev-charging?${evQuery(meterId, year, method, flat)}`),

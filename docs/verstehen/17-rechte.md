@@ -179,7 +179,7 @@ kannst du zu dem Tag kündigen, an dem die Änderung wirkt:
 | Vertrag | Ankündigung | Kündigung |
 |---|---|---|
 | **Sondervertrag** | spätestens einen Monat vorher, einfach und verständlich, mit Anlass, Voraussetzungen und Umfang (§ 41 Abs. 5 Satz 1 bis 3 EnWG) | ohne Kündigungsfrist zum Wirksamwerden, ohne Entgelt (§ 41 Abs. 5 Satz 4 EnWG); der Lieferant bestätigt binnen einer Woche in Textform (§ 41b Abs. 1 Satz 2 EnWG) |
-| **Grundversorgung** | zum Monatsbeginn, öffentlich mindestens sechs Wochen vorher, dazu ein Brief (§ 5 Abs. 2 StromGVV, § 5 Abs. 2 GasGVV) | ohne Frist zum Wirksamwerden (§ 5 Abs. 3 StromGVV, § 5 Abs. 3 GasGVV); außerdem jederzeit mit zwei Wochen Frist (§ 20 StromGVV; für die GasGVV zu prüfen) |
+| **Grundversorgung** | zum Monatsbeginn, öffentlich mindestens sechs Wochen vorher, dazu ein Brief (§ 5 Abs. 2 StromGVV, § 5 Abs. 2 GasGVV) | ohne Frist zum Wirksamwerden (§ 5 Abs. 3 StromGVV, § 5 Abs. 3 GasGVV); außerdem jederzeit mit zwei Wochen Frist (§ 20 Abs. 1 Satz 1 StromGVV, § 20 Abs. 1 Satz 1 GasGVV; *v3.14.0* rechnet die App sie auch vor dem Ende, siehe [Überblick](00-overview.md)) |
 
 Die Kündigung muss beim Anbieter vorliegen, bevor die Änderung wirkt; eine eigene
 Frist darf der Anbieter dafür nicht setzen, und eine Mindestlaufzeit schließt das

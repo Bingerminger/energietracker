@@ -348,7 +348,9 @@ If the bill names the new advance payment with due dates (“165,00 € am
 15.05.2026, 15.07.2026, …”) or a rhythm (“zweimonatlich”, “vierteljährlich”),
 the app takes it over like that: the amount applies **per due date**, every two
 or three months or on the dates listed; after the last date listed it continues
-yearly on the same days. Without “from” the plan starts on the first due date.
+yearly on the same days. *(v3.14.0)* If the dates do not cover a whole year (for
+example after moving in), it continues at the pace of the plan, as “assumed”,
+until you enter the new plan. Without “from” the plan starts on the first due date.
 Due dates read with doubt do not count. The app takes the rhythm from the due
 dates when at least two are evenly spaced (one, two or three months; a date may
 be shifted by up to three days, for example because of a weekend); otherwise
@@ -387,7 +389,7 @@ and ends with “Note, not legal advice”, with the sources as links below.
   have, it only reports when the one month is missed too. Whether the increase
   is valid then, the app does not say; it suggests getting advice.
 - **Only the VAT.** If the net price is the same and only the VAT rate differs,
-  a special contract gives no special right to cancel, and the app proposes no
+  a special contract gives no special right to terminate, and the app proposes no
   date. The old rate comes from the price in the contract (from an earlier
   letter or entered by you); it is never guessed. Without it, the app treats the
   change as an increase.
@@ -404,7 +406,7 @@ and ends with “Note, not legal advice”, with the sources as links below.
   for advance payments: for basic supply the adjustment by the percentage of
   the price change, for a special contract the consumption of the last bill.
 - **District heating** gets a short note on the price adjustment clause, with
-  no special right to cancel and no date.
+  no special right to terminate and no date.
 
 The card shows the costs as a preview before you take anything over: extra cost
 per year with a range, and what one year at the new prices costs. Both use the
@@ -423,7 +425,7 @@ nothing is guessed that the app does not already know.
 
 | Document | Sentence and figure | Button |
 |---|---|---|
-| Price change | extra or lower cost **per year**: difference in unit price × expected consumption of the next twelve months (the same forecast as in the [tariff comparison](../referenz/ansichten.md)) + difference in standing charge × 12. The old price comes from the letter, otherwise from the contract on the day before. *(v3.11.0)* Also the range depending on weather and consumption (from the annual band of the forecast), what one year at the new prices costs and how much that is per month, and, visible in the card, your rights: deadline of the special right to cancel, announcement, tax change ([Price change: your rights](#price-change-your-rights-v3110)). Without a legal deadline (another country, district heating) the deadline of the special right to cancel, if the letter names it. | If a saved offer saves money according to the switching decision: **“Switching saves about …: compare tariffs”**; otherwise “Take over the new prices” |
+| Price change | extra or lower cost **per year**: difference in unit price × expected consumption of the next twelve months (the same forecast as in the [tariff comparison](../referenz/ansichten.md)) + difference in standing charge × 12. The old price comes from the letter, otherwise from the contract on the day before. *(v3.11.0)* Also the range depending on weather and consumption (from the annual band of the forecast), what one year at the new prices costs and how much that is per month, and, visible in the card, your rights: deadline of the special right to terminate, announcement, tax change ([Price change: your rights](#price-change-your-rights-v3110)). Without a legal deadline (another country, district heating) the deadline of the special right to terminate, if the letter names it. | If a saved offer saves money according to the switching decision: **“Switching saves about …: compare tariffs”**; otherwise “Take over the new prices” |
 | Bill | before taking over, the additional payment or credit according to the bill; **after taking over, “Check bill” runs by itself**: “matches your data”, “is … higher/lower than your own calculation” or *(v3.7.0)* “the contract lacks prices” with the sections without a price, plus the reasons (for example an estimated reading at the boundary) | “Take over and check”, afterwards “Check bill” when it differs, without prices “Add prices to the contract” |
 | Advance payment change | new advance payment against the advance payment that brings the current billing period to zero (advance payment as planned + expected final balance ÷ months until the bill): **fits**, **too high** or **too low** by about … a month. “Fits” means the rest at the end would stay below €50 or one advance payment — the same threshold as in the [annual report](jahresbericht-lesen.md). *(v3.9.0)* With a rhythm the instalments until the bill count instead of the months, and the verdict applies per due date. | “Take over the advance payment” |
 | Cancellation | end of supply; without a follow-up contract “there is no follow-up contract yet” and the reminder from the proposals | “Find a follow-up contract” (tariff comparison) |
@@ -561,6 +563,37 @@ recognised by content, not by extension.
 | Docker | `/data/posteingang/` in the container — with `-v "$PWD/data:/data"` that is `./data/posteingang/` on the host. With a named volume, mount a host folder on top, e.g. `-v "$PWD/posteingang:/data/posteingang"`; it must be writable for the container user ([Docker](../betrieb/docker.md#where-is-my-data-the-most-important-part)). |
 | App for Home Assistant *(v3.9.0)* | `/share/energietracker/posteingang` (the app sets `ET_INBOX_DIR` and creates the folder at start). With the “Samba share” app on the network at `\\<Home Assistant address>\share\energietracker\posteingang`. Up to v3.7 the folder was out of reach there. |
 | Docker without root (`rootless`) | as Docker; the image does not create a folder from `ET_INBOX_DIR` there, it must be writable for the container’s user (UID 10001 or your own, group 0). Otherwise the log shows a warning at start. |
+
+<a id="inbox-folder-rights"></a>
+
+#### Write access in the folder *(v3.14.0)*
+
+The app reads every file and then **moves** it to `übernommen/` or `fehler/`.
+For that it must be allowed to write in the folder and in these two
+subfolders. Read access is enough for the file itself.
+
+**Without write access** the app reads no file from the folder, on no path
+(the run after a request, opening the inbox, `POST /api/inbox/folder`). The
+files stay there; no documents, no duplicates and no notifications come of
+them. The inbox shows a note with the folder (`GET /api/inbox` reports
+`folder.writable: false`, a run reports `blocked: "not_writable"`). Once the
+app may write again, the next run reads the files in as usual.
+
+**How the app gets write access:**
+
+- **NAS with a web server:** the folder and its subfolders belong to the web
+  server user (on Synology `http`), or that user may write there.
+- **Docker:** the folder and its subfolders belong to the container’s user,
+  or that user may write there, as in the data folder
+  ([Docker](../betrieb/docker.md#where-is-my-data-the-most-important-part)).
+- **App for Home Assistant:** the app creates the folder at start, so it
+  belongs to the app. Files you put there with “Samba share” belong to `root`
+  and are readable for everyone; the app reads and moves them.
+  **But if you create a folder over the network,** it belongs to `root`, and
+  the app cannot write in it. That applies to `übernommen/` and `fehler/` and
+  to the `posteingang` folder itself. Delete such a subfolder over the network;
+  the app creates it itself on the next move. A restart of the app gives the
+  `posteingang` folder itself back to the app, but not its subfolders.
 
 <a id="inbox-email"></a>
 
@@ -888,6 +921,7 @@ More: [Security → Inbox](../betrieb/sicherheit.md#inbox-v370).
 | “The document has no text layer (a scan) …” | Enter it by hand; the PDF stays as a receipt. |
 | “The file is damaged or not a readable PDF …” *(v3.12.0)* | The file starts like a PDF but is cut off or broken; the entry is “Failed”. Download the original again and file it, otherwise enter it by hand. |
 | Many fields yellow | Look at the quotes: if the value is different there, change it; if it is right, “Correct”. |
+| “The app may not write in the folder …” *(v3.14.0)* | The app reads nothing from the watched folder; the files wait there. Grant write access as described under [Write access in the folder](#write-access-in-the-folder-v3140). |
 
 Technical: [API reference → Inbox](../referenz/api.md#inbox-v370),
 [Data model → Inbox](../referenz/datenmodell.md#inbox-v370).

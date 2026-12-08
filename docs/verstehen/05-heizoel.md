@@ -133,6 +133,16 @@ Beständen gerechnet ist.
 > gerechnet, nicht geschätzt — und eine spätere Lieferung ändert ihn nicht
 > mehr.
 
+**Bestand an einem früheren Tag** *(v3.14.0)*: Ein neuer Tank beginnt am
+Einbaudatum, im Assistenten heute. Lieferungen vor dem Start stecken im
+Anfangsbestand und zählen nicht. Wer den Bestand an einem früheren Tag kennt
+(etwa nach der letzten Lieferung), trägt ihn im Assistenten oder im Dialog
+„Neuer Zähler“ beim Feldpaar **„Bestand an einem früheren Tag“** ein. Dann
+beginnt der Tank an diesem Tag mit diesem Bestand, der Anfangsbestand gilt
+als **Peilstand von heute**, und Lieferungen dazwischen zählen. Beispiel mit
+erfundenen Zahlen: vor 60 Tagen 2000 L, vor 30 Tagen 500 L geliefert, heute
+1500 L: Verbrauch 2000 + 500 − 1500 = **1000 L**, gleich am ersten Tag.
+
 *(Bis v2.9 gab es hier zwei Modelle: die kalibrierte Bestandskurve seit
 v1.4.0 und daneben die Energiebilanz für Kosten und Effizienz. Die
 Kadenz-Regel der alten Kurve lebt als Kalibrierung ohne Stützstellen

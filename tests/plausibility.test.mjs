@@ -147,6 +147,12 @@ eq(deviceChangedBetween({}, '2026-01-01', '2026-12-31'), false, 'ohne Geräte');
   eq(nb(readingPreview({ value: 5600, date: '2025-02-28', prev: A, next: B, unit: 'm³', nextDeviceChanged: true })),
     '+1.400,00 m³ seit dem Stand vom 31.03.2024', 'Vorschau: Gerätetausch danach, keine Differenz zum neuen Gerät');
   eq(readingPreview({ value: 4300, date: '2024-03-31', prev: A, unit: 'm³' }), null, 'Vorschau: am Tag des vorigen Stands keine Differenz');
+  // v3.14.0 (Paket E) — ein gespeicherter Stand NACH dem Datum ist kein voriger (Regel „voriger Stand vor dem Datum“),
+  // auch wenn ihn ein Aufrufer als prev übergibt. Von Hand: bis zum Stand danach 7.300 − 5.600 = +1.700.
+  eq(readingPreview({ value: 5600, date: '2025-02-28', prev: B, unit: 'm³' }), null,
+    'Vorschau: ein späterer Stand als voriger ergibt keine Differenz „seit letztem Stand“');
+  eq(nb(readingPreview({ value: 5600, date: '2025-02-28', prev: B, next: B, unit: 'm³' })),
+    '+1.700,00 m³ bis zum Stand vom 31.01.2026', 'Vorschau: ein späterer Stand zählt nur als Stand danach');
   eq(readingPreview({ value: null, date: '2025-02-28', prev: A, next: B }), null, 'Vorschau: ohne Zahl keine');
 }
 

@@ -28,6 +28,7 @@ import { startTableStack } from './lib/table-stack.js';   // v3.12.0 (M4)
 import { scanFolder } from './lib/inbox-folder.js';   // v3.7.0 (Paket betrieb)
 import { mountIconSprite } from './lib/icons.js';
 import { startCharCounters } from './lib/text-limits.js';   // v3.13.0 (Paket F)
+import { mountOrientation } from './components/orientation.js';   // v3.14.0 (Onboarding O3) — Banner, Kopf-Hinweis
 
 // v3.12.0 — öffentliche Demo: Nach jedem Release beginnt sie bei null. Vor allem anderen,
 // denn alles darunter liest Haushalt, Stufe und Sprache aus dem Browser. Eine Installation wartet hier nicht.
@@ -194,6 +195,7 @@ const boot = (session = null) => Promise.all([getSettings(), getCountries()])
       console.error('Sidebar-Aufbau fehlgeschlagen', e);
     }
     startRouter(container);
+    mountOrientation().catch((e) => console.error('Orientierung', e));   // v3.14.0 (Onboarding O3)
     // v2.11.0 — Meldung von vor einem Neustart (Import, Demo-Daten)
     showPendingToast();
     // v3.2.0 (F1018) — Einrichtungsassistent: Neuinstallation oder Demo ohne Haushalt

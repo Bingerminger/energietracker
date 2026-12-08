@@ -300,8 +300,13 @@ final class SameSpanTrendTest extends ServiceTestCase
         $s = $p['prev_same_span'];
         self::assertSame(['2024-10-01', '2025-01-04', 96, 'calendar'], [$s['from'] ?? null, $s['until'] ?? null, $s['days'] ?? null, $s['basis'] ?? null]);
         // unabhängig gerechnet: Oktober bis Dezember 2024 aus der Monatsreihe, dazu 4 von 31 Januartagen
+        // (v3.14.0, Paket A1: die Abrechnungsjahre rechnen nach Tagen, also mit der Menge der Verträge `billed_kwh`;
+        // die Monatswerte selbst sind nach dem Wetter verteilt)
         $monthly = $this->consumption->forMeter('gas', $this->meters->list('gas')[0]);
-        $kwh = fn(string $ym) => (float)(array_values(array_filter($monthly, fn($m) => $m['ym'] === $ym))[0]['kwh'] ?? 0.0);
+        $kwh = function (string $ym) use ($monthly): float {
+            $m = array_values(array_filter($monthly, fn($m) => $m['ym'] === $ym))[0] ?? [];
+            return (float)($m['billed_kwh'] ?? $m['kwh'] ?? 0.0);
+        };
         $want = $kwh('2024-10') + $kwh('2024-11') + $kwh('2024-12') + $kwh('2025-01') * 4 / 31;
         self::assertGreaterThan(1000.0, $want, 'Vorbedingung: Herbst und Winteranfang mit Heizung');
         self::assertEqualsWithDelta($want, $s['kwh'], 0.02 * $want, 'im Januar nach Gradtagen verteilt, daher auf 2 %');

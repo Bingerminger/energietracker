@@ -12,7 +12,7 @@ import { activeUtilities, getSettings } from '../state.js';
 import { fmt, escapeHtml, monthShortNames } from '../lib/format.js';
 import { makeChart, utilColor, tokenColor, chartTableHtml } from '../components/chart.js';
 import { isPartial, daysInMonth } from '../lib/chart-data.js';
-import { isInterpolated, interpolationNote, markTitle, MARK } from '../lib/interpolation.js';   // v3.7.0 (#37)
+import { isInterpolated, interpolationNote, interpolationLegend, markTitle, MARK } from '../lib/interpolation.js';   // v3.7.0 (#37), v3.14.0 (A1)
 import { atLeast } from '../lib/levels.js';
 import { toastErr, toastOk } from '../components/toast.js';
 import { t, tp } from '../lib/i18n.js';
@@ -329,13 +329,14 @@ function qualityHtml(q, rows = 0, suggested = false) {
 //
 // Drei Bausteine, alle optional:
 //  1. Ist eine Zäsur wirksam, sagt ein Band, ab wann gerechnet wird.
-//  2. Reißt eine der drei Untergrenzen, steht im Klartext da, welche und
+//  2. Reißt eine der Untergrenzen, steht im Klartext da, welche und
 //     wie viel fehlt — statt dass eine Auswertung wortlos verschwindet.
+//     Seit v3.14.0 (W2-51) auch die gemessenen Heizmonate vor der Zäsur.
 //     Das gilt auch OHNE Zäsur: Wer erst sieben Monate Daten hat, bekommt
 //     dieselbe Erklärung.
 //  3. Liegen beide Epochen dick genug vor, steht die Wirkung der Maßnahme
 //     als Zahl da — Verbrauch je Gradtag vorher gegen nachher.
-function renderBaselineBlock(baseline, comparison, u) {
+export function renderBaselineBlock(baseline, comparison, u) {   // exportiert für die Render-Prüfung (v3.14.0, W2-51)
   if (!baseline) return '';
 
   const parts = [];
@@ -757,7 +758,8 @@ function renderYearComparison(series, u, root = document) {
       box.insertAdjacentHTML('beforeend', `<p class="fussnote">${escapeHtml(t('analysis.partialStar'))}</p>`);
     }
     if (years.some(y => (series.rows[y] || []).some(isInterpolated))) {
-      box.insertAdjacentHTML('beforeend', `<p class="fussnote">${escapeHtml(t('interpolation.legend'))}</p>`);
+      // v3.14.0 (Paket A1) — nach dem Wetter verteilt: Gradtage bzw. Einstrahlung statt „gleichmäßig“
+      box.insertAdjacentHTML('beforeend', `<p class="fussnote">${escapeHtml(interpolationLegend(years.flatMap(y => (series.rows[y] || []).filter(Boolean))))}</p>`);
     }
   }
 }
@@ -766,7 +768,10 @@ function renderYearComparison(series, u, root = document) {
 // Renders a banner per contract whose `should_remind` flag is set by the
 // backend (days_until_end within one of the configured thresholds).
 // remind_stage 1..3 maps to info / warning / danger styling.
-function renderContractReminders(contractStatus) {
+// v3.14.0 — `data-role="contract-reminder"`: Stufe 3 trägt den Fehlerton mit Absicht (Kündigung heute oder morgen).
+// Der Durchklick der Demo (tests/view-broken.mjs) zählt sie daran nicht als kaputte Ansicht; bis dahin war
+// tests/demo.test.mjs an den Tagen vor einem Kündigungsstichtag der Beispieldaten rot. Exportiert für die Prüfung.
+export function renderContractReminders(contractStatus) {
   const contracts = contractStatus?.contracts || [];
   const due = contracts.filter(c => c.should_remind);
   if (!due.length) return '';
@@ -787,7 +792,7 @@ function renderContractReminders(contractStatus) {
       ? tp('analysis.contractEnd.cancelBy', days, { provider: escapeHtml(provider), date: fmt.date(c.cancel_by), days, end: fmt.date(c.cancel_end || c.end) })
       : `${t('analysis.contractEnd.ends', { provider: escapeHtml(provider), when })} ${c.end ? `(${fmt.date(c.end)})` : ''}.`;
     return `
-      <div class="infobox ${stageClass[stage] || 'infobox--info'}" style="margin-bottom: var(--sp-3)">
+      <div class="infobox ${stageClass[stage] || 'infobox--info'}" data-role="contract-reminder" style="margin-bottom: var(--sp-3)">
         <strong>${t(`analysis.contractEnd.heading.stage${stage}`)}</strong>
         ${text}
         <span class="muted"> ${t('analysis.contractEnd.checkNote')}</span>
@@ -884,7 +889,7 @@ export function renderYoyWidget(series, u) {   // exportiert für die Render-Pr�
       </table></div>
       <p class="muted" style="font-size: var(--fs-xs); margin-top: var(--sp-2)">
         ${t(moreIsBetter(u) ? 'analysis.yoy.notePv' : 'analysis.yoy.note')}
-        ${anyInterp ? `<br>${escapeHtml(t('interpolation.legend'))}` : ''}
+        ${anyInterp ? `<br>${escapeHtml(interpolationLegend([...(series.rows[prevKey] || []), ...(series.rows[currKey] || [])].filter(Boolean)))}` : ''}
         ${anyPartial ? `<br><span data-role="yoy-partial-note">${escapeHtml(t('analysis.yoy.partialNote'))}</span>` : ''}
       </p>
     </div>

@@ -41,7 +41,7 @@ const dataDir = mkdtempSync(join(tmpdir(), 'et-sicht-'));
 cpSync(join(ROOT, 'demo-data'), dataDir, { recursive: true });
 const port = Number(process.env.ET_SICHT_PORT) || await freePort();
 const proc = spawn('php', ['-S', `127.0.0.1:${port}`, 'router.php'], {
-  cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null', ET_AUTH: 'off' }, stdio: 'ignore',
+  cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null', ET_AUTH: 'off', ET_WEATHER: 'off' }, stdio: 'ignore',   // v3.14.0 (E6): der Auto-Abgleich fragte bis hier Open-Meteo
 });
 const BASE = `http://127.0.0.1:${port}/`;
 for (let i = 0; i < 40; i++) {
@@ -237,6 +237,38 @@ try {
       return { n: list.length, alleFokussierbar: list.every(b => b.tabIndex === 0 && !b.disabled) };
     });
     ok(`S8 ${width} px: per Tastatur erreichbar`, fokus.n >= 6 && fokus.alleFokussierbar, JSON.stringify(fokus));
+    await ctx.close();
+  }
+
+  // ── S12 (v3.14.0, Sichtung am iPad): Zähler zu einer Gruppe zusammenfassen ─────────────────────────────────────────
+  // „bereits in Gruppe“ ragte aus dem Eintrag von „Wärmepumpe HT“ in den nächsten, das Kästchen von NT lag darauf.
+  // Gemessen: jedes Kind eines Eintrags bleibt in seinem Eintrag, kein Eintrag überlappt einen anderen.
+  for (const [width, language] of [[834, 'de'], [834, 'fr'], [1280, 'de']]) {
+    const { ctx, page } = await open({ width, language });
+    await go(page, '/household/meters?art=strom');
+    await page.click('[data-action="merge-meters"]');
+    await page.waitForSelector('.modal #merge-form', { timeout: 8000 });
+    await page.waitForTimeout(300);
+    const res = await page.evaluate(() => {
+      const r = (el) => el.getBoundingClientRect();
+      const labels = [...document.querySelectorAll('.modal .check-grid > .check')];
+      const raus = [];
+      for (const l of labels) {
+        const b = r(l);
+        for (const k of l.querySelectorAll('*')) {
+          const c = r(k);
+          if (c.width && (c.left < b.left - 1 || c.right > b.right + 1 || c.top < b.top - 1 || c.bottom > b.bottom + 1)) raus.push(`${l.textContent.trim().slice(0, 24)}: ${k.tagName.toLowerCase()}${k.className ? '.' + k.className : ''}`);
+        }
+      }
+      const ueber = [];
+      for (let i = 0; i < labels.length; i++) for (let j = i + 1; j < labels.length; j++) {
+        const a = r(labels[i]), b = r(labels[j]);
+        if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) ueber.push(`${i}/${j}`);
+      }
+      return { n: labels.length, tags: document.querySelectorAll('.modal .check-grid .tag').length, raus, ueber };
+    });
+    ok(`S12 ${width} px ${language}: Dialog „Gruppe zusammenfassen“ mit Zählern in einer Gruppe`, res.n >= 3 && res.tags >= 2, JSON.stringify(res));
+    ok(`S12 ${width} px ${language}: Abzeichen und Text bleiben im eigenen Eintrag, nichts überlappt`, res.raus.length === 0 && res.ueber.length === 0, JSON.stringify({ raus: res.raus, ueber: res.ueber }));
     await ctx.close();
   }
 

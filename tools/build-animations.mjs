@@ -27,6 +27,9 @@
 // Braucht: php, faketime (libfaketime), img2webp (libwebp); pngquant, wenn vorhanden; ffmpeg nur für den
 // Kontaktbogen von --frames. Fehlt eines, bricht das Skript mit einem Hinweis ab und installiert nichts.
 // Nur Entwicklung, gehört nicht ins Image.
+//
+// v3.14.0 — Szenen „umzug“ (Verlauf aus Home Assistant übernehmen, die Datei ist erfunden) und „monate-wetter“
+// (Monatswerte nach dem Wetter); die Server laufen mit ET_WEATHER=off (kein Abruf bei Open-Meteo).
 // =====================================================================
 import { createRequire } from 'node:module';
 import { spawn, execFileSync } from 'node:child_process';
@@ -40,8 +43,8 @@ const SITE = join(REPO, 'site');
 const require = createRequire(join(process.env.NODE_PATH || join(process.env.HOME || '', 'node_modules'), 'x'));
 const pw = require('playwright');
 
-/** Stichtag der Aufnahmen für v3.13.0; für ein neues Release mit --heute weiterziehen. */
-const HEUTE = '2026-11-16';
+/** Stichtag der Aufnahmen für v3.14.0; für ein neues Release mit --heute weiterziehen. */
+const HEUTE = '2026-12-03';
 const VIEW = { width: 1280, height: 800 };
 
 const arg = (name, dflt) => {
@@ -91,7 +94,8 @@ async function startServer(port) {
   const proc = spawn(TOOLS.faketime, ['-f', `${SHIFT >= 0 ? '+' : ''}${SHIFT}`, TOOLS.php, '-S', `127.0.0.1:${port}`, 'router.php'], {
     // eigene Prozessgruppe: Beim Beenden gehen auch die Worker von php -S (PHP_CLI_SERVER_WORKERS) mit
     cwd: REPO, stdio: ['ignore', 'ignore', 'ignore'], detached: true,
-    env: { ...process.env, ET_DATA_DIR: data, TZ: 'Europe/Berlin', NO_FAKE_STAT: '1', PHP_CLI_SERVER_WORKERS: '4' },
+    // v3.14.0 — ET_WEATHER=off: Die Aufnahme fragt nie bei Open-Meteo, das Wetter kommt aus den Beispieldaten
+    env: { ...process.env, ET_DATA_DIR: data, TZ: 'Europe/Berlin', NO_FAKE_STAT: '1', PHP_CLI_SERVER_WORKERS: '4', ET_WEATHER: 'off' },
   });
   const s = { port, data, proc, base: `http://127.0.0.1:${port}` };
   servers.push(s);
@@ -119,7 +123,7 @@ async function call(s, lang, method, path, body, headers = {}) {
   if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${JSON.stringify(j).slice(0, 200)}`);
   return j?.data;
 }
-/** Beispielhaushalt frisch laden, wie „Mit Beispieldaten ausprobieren“ (docs/entwicklung/screenshots.md) */
+/** Beispielhaushalt frisch laden (Schaufenster), wie „Beispielhaushalt ansehen“ unter Daten und Sicherung (docs/entwicklung/screenshots.md) */
 async function frisch(s, lang) {
   await call(s, lang, 'GET', '/settings');
   await call(s, lang, 'PATCH', '/settings', { language: lang });
@@ -139,10 +143,54 @@ async function mcp(s, key, name, args) {
   if (!r.ok || j?.result?.isError) throw new Error(`MCP ${name}: ${r.status} ${JSON.stringify(j).slice(0, 300)}`);
   return j.result.structuredContent;
 }
-const lastReading = async (s, lang, utility, meter) => {
+const readingsOf = async (s, lang, utility, meter) => {
   const rows = (await call(s, lang, 'GET', `/utility/${utility}/readings?meter_id=${meter}`)) || [];
-  return rows.filter(r => r.meter_id === meter && !r.is_future).sort((a, b) => a.date.localeCompare(b.date)).at(-1);
+  return rows.filter(r => r.meter_id === meter && !r.is_future).sort((a, b) => a.date.localeCompare(b.date));
 };
+const lastReading = async (s, lang, utility, meter) => (await readingsOf(s, lang, utility, meter)).at(-1);
+
+/**
+ * v3.14.0 — Erfundener Verlauf aus Home Assistant (Form des CSV-Downloads: entity_id,state,last_changed), gebaut von
+ * den letzten zwei gespeicherten Ständen eines Zählers aus. Die Tage bis zum letzten Stand führen auf ihn zu, der Tag
+ * selbst liegt knapp darüber (die Vorschau zeigt „ersetzt …“), danach der übliche Tagesverbrauch. `sprung`: ein Tag
+ * mit dem 4,5-fachen Verbrauch, die Rückfrage wie beim Eintippen. Je Tag vier Zeilen, dazu ein Zustand ohne Zahl.
+ * Keine echten Daten: Werte, Sensoren und Zeiten folgen nur den Beispieldaten.
+ */
+function haVerlauf(today, series, { tage = 20 } = {}) {
+  const day = (d, n) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const diff = (a, b) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 864e5);
+  const WOBBLE = [1.0, 0.92, 1.08, 0.95, 1.12, 0.88, 1.04, 0.97, 1.1, 0.9];
+  const lines = ['entity_id,state,last_changed'];
+  for (const [si, s] of series.entries()) {
+    const [p, l] = s.readings.filter(r => r.date < today).slice(-2);
+    if (!p || !l) throw new Error(`${s.key}: zu wenige Stände`);
+    const per = (Number(l.counter) - Number(p.counter)) / diff(p.date, l.date);
+    const start = diff(p.date, day(l.date, -tage)) > 0 ? day(l.date, -tage) : day(p.date, 1);
+    const days = [];
+    for (let d = start; d < today; d = day(d, 1)) days.push(d);
+    const pre = days.filter(d => d <= l.date), post = days.filter(d => d > l.date);
+    const jumpAt = s.sprung ? (post.length >= 4 ? post[Math.floor(post.length / 2)] : pre[Math.floor(pre.length / 2)]) : null;
+    const weight = (d, i) => (d === jumpAt ? 4.5 : WOBBLE[(i + si * 3) % WOBBLE.length]);
+    // bis zum letzten Stand: Gewichte so skaliert, dass sein Tag knapp über ihm endet
+    const startCounter = Number(p.counter) + per * diff(p.date, day(start, -1));
+    const w = pre.map(weight);
+    const scale = (Number(l.counter) + per * 0.06 - startCounter) / w.reduce((a, b) => a + b, 0);
+    const end = new Map();
+    let c = startCounter;
+    pre.forEach((d, i) => { c += w[i] * scale; end.set(d, c); });
+    post.forEach((d, i) => { c += weight(d, i + pre.length) * per; end.set(d, c); });
+    let prev = startCounter;
+    days.forEach((d, i) => {
+      const inc = end.get(d) - prev;
+      for (const [h, f] of [[5, 0.2], [11, 0.5], [17, 0.78], [22, 1]]) {
+        const at = `${d}T${String(h).padStart(2, '0')}:00:00.000Z`;   // 22 Uhr UTC: noch derselbe Tag in Europe/Berlin
+        lines.push(`${s.key},${i === 4 && h === 11 ? (si % 2 ? 'unknown' : 'unavailable') : (prev + inc * f).toFixed(3)},${at}`);
+      }
+      prev = end.get(d);
+    });
+  }
+  return lines.join('\n') + '\n';
+}
 
 // ── Film: Schlüsselbilder mit Haltezeiten ───────────────────────────
 const ZEIGER = `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2.5 18.5 12l-6.6 1.4L8.3 20z" fill="#111827" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
@@ -436,7 +484,9 @@ const SZENEN = {
       await oeffne(page, base, '#/help/setups/local-ai');
       await film.snap(1700);
       // „Was du bekommst“: zu jeder Zahl ihre Herkunft
-      await film.scrollTo(page.locator('#view li').filter({ hasText: lang === 'de' ? 'Zu jeder Zahl ihre Herkunft' : 'The source of every figure' }), { block: 0.55 });
+      // v3.14.0 — vier statt fünf Schritte: Das Schaubild ändert jedes Bild ganz, die Datei blieb sonst knapp über der
+      // größten von 3.13 (Auftrag: keine neue Datei größer)
+      await film.scrollTo(page.locator('#view li').filter({ hasText: lang === 'de' ? 'Zu jeder Zahl ihre Herkunft' : 'The source of every figure' }), { block: 0.55, steps: 4 });
       film.hold(2400);
       await film.poster();
       await film.click('#sidebar a[href="#/connections"], nav a[href="#/connections"]', { settle: 1200 });
@@ -480,6 +530,65 @@ const SZENEN = {
       film.hold(2600);
     },
     aendert: true,
+  },
+
+  // 7. v3.14.0 — Umzug aus einer anderen App: ein Verlauf aus Home Assistant für zwei Zähler (erfunden, von den
+  //    letzten Ständen der Beispieldaten aus gebaut), Ziel je Zähler, die Vorschau mit ihrer Rückfrage, Übernehmen
+  umzug: {
+    async vor({ s, lang }) {
+      const series = [
+        { key: lang === 'de' ? 'sensor.stromzaehler' : 'sensor.electricity_meter', target: 'm|strom|m_strom_main',
+          readings: await readingsOf(s, lang, 'strom', 'm_strom_main'), sprung: true },
+        { key: lang === 'de' ? 'sensor.wasserzaehler' : 'sensor.water_meter', target: 'm|wasser|m_wasser_haupt',
+          readings: await readingsOf(s, lang, 'wasser', 'm_wasser_haupt') },
+      ];
+      return { csv: haVerlauf(fakeNow().toISOString().slice(0, 10), series), targets: series.map(x => x.target) };
+    },
+    async spiel({ film, page, base, lang, v }) {
+      await oeffne(page, base, '#/settings/data');
+      await film.snap(1400);
+      await film.click('#btn-move', { settle: 900 });
+      await page.waitForSelector('.modal [data-role="move-file"]', { state: 'attached' });
+      film.hold(700);
+      // Datei wählen: Zeiger auf den Knopf, die Datei kommt ohne den Dialog des Systems
+      const chooser = page.waitForEvent('filechooser');
+      await film.click('.modal label:has([data-role="move-file"])', { settle: 200, nachher: false });
+      await (await chooser).setFiles({ name: 'history.csv', mimeType: 'text/csv', buffer: Buffer.from(v.csv) });
+      await page.waitForFunction(() => !!document.querySelector('.modal [data-role="move-name"]')?.textContent);
+      await page.waitForTimeout(300);
+      await film.snap(1300);
+      await film.click('.modal [data-act="check"]', { settle: 1200 });
+      await page.waitForSelector('.modal .move-series');
+      film.hold(700);
+      for (const [i, target] of v.targets.entries()) await film.select(`.modal .move-series[data-i="${i}"] [data-role="target"]`, target, { settle: 500 });
+      await film.click('.modal [data-act="preview"]', { settle: 1400 });
+      await muss(page, '.modal [data-role="move-preview"] .import-preview__row--warn', lang === 'de' ? /pro Tag, üblich sind etwa/ : /per day; usually it is about/, 'Rückfrage in der Vorschau');
+      await film.move('.modal [data-role="move-preview"] .import-preview__row--warn');
+      film.hold(2600);
+      await film.poster();
+      await film.click('.modal [data-act="import"]', { settle: 1800 });
+      await muss(page, '#toast-stack', /pre-import-/, 'Übernommen, mit Sicherung davor');
+      film.hold(2000);
+    },
+    aendert: true,
+  },
+
+  // 8. v3.14.0 — Monatswerte nach dem Wetter am Hauptzähler Gas (abgelesen um das Monatsende, nicht am Ersten): Die
+  //    Monate folgen den Gradtagen, Kosten und Saldo rechnen mit der Menge unter „Abgerechnet“ weiter nach Tagen
+  'monate-wetter': {
+    async spiel({ film, page, base, lang }) {
+      await oeffne(page, base, '#/utility/gas');
+      await film.snap(1400);
+      await film.click('[data-sicht-btn="months"]', { settle: 1400 });
+      await muss(page, '[data-role="weather-legend"]', lang === 'de' ? /ähnlich dem Gradtagzahlverfahren/ : /degree-day method/, 'Legende zur Spalte „Abgerechnet“');
+      if (!(await page.locator('th[data-role="col-billed"]').count())) throw new Error('Spalte „Abgerechnet“ fehlt');
+      await film.scrollTo('th[data-role="col-billed"]', { block: 0.1 });
+      await film.move('th[data-role="col-billed"]');
+      film.hold(2800);
+      await film.poster();
+      await film.scrollTo('[data-role="weather-legend"]', { block: 0.86 });
+      film.hold(3200);
+    },
   },
 };
 

@@ -167,7 +167,8 @@ final class AgendaServiceTest extends ServiceTestCase
         $meterKeys = ['key', 'utility', 'meter_id', 'external_id', 'name', 'unit', 'consumption_unit', 'role', 'is_sub_meter',
             'last_reading_date', 'last_counter', 'days_since_reading', 'reading_due', 'month_to_date', 'year_to_date',
             'contract', 'forecast_12m', 'tank', 'capture', 'utility_label', 'group_contract',   // v3.9.0 — utility_label, group_contract additiv
-            'group_forecast_12m'];   // v3.13.0 (Paket vertrag) — additiv
+            'group_forecast_12m',    // v3.13.0 (Paket vertrag) — additiv
+            'last_change_date', 'days_since_change'];   // v3.14.0 (#69) — additiv
         foreach (array_merge($empty['meters'], $full['meters']) as $m) self::assertSame($meterKeys, array_keys($m), $m['key']);
 
         $strom = array_values(array_filter($full['meters'], fn($m) => $m['meter_id'] === $meterId))[0];
@@ -187,5 +188,24 @@ final class AgendaServiceTest extends ServiceTestCase
         $one = $summary()->build(null, 'strom_haus', $this->today);
         self::assertCount(1, $one['meters']);
         self::assertSame('strom_haus', $one['meters'][0]['external_id']);
+    }
+
+    /**
+     * v3.14.0 (Tor) — „Ablesung fällig“ steht unter „Zu tun“ (`due_now`), sobald seit dem letzten Stand **mehr** Tage
+     * vergangen sind als „Warnung nach“ (`alert_days_since_reading`, Vorgabe 45): am Tag Stand + 46, nicht am Tag + 45.
+     * Diesen Tag nennt der Punkt „Zweiter Stand“, wenn er wartet (lib/onboarding-steps.js readingDueOn,
+     * tests/onboarding.test.mjs). Feste Tage, kein Bezug zu heute.
+     */
+    public function testAReadingIsDueTheDayAfterTheWarnDaysAsTheWaitingItemSays(): void
+    {
+        $meterId = $this->setMeterDevices('strom', [[
+            'id' => 'd1', 'serial' => null, 'installed_on' => '2026-12-03', 'initial_counter' => 0.0,
+            'removed_on' => null, 'final_counter' => null, 'reason' => null,
+        ]]);
+        $this->setReadings('strom', $meterId, [['date' => '2026-12-03', 'counter' => 1000.0, 'device_id' => 'd1']]);
+        $due = fn(string $today): ?bool => array_values(array_map(fn(array $e): bool => (bool)$e['due_now'],
+            array_filter($this->agenda->events(90, $today), fn(array $e): bool => $e['kind'] === 'reading_due' && ($e['ref']['meter_id'] ?? null) === $meterId)))[0] ?? null;
+        self::assertFalse($due('2027-01-17'), 'Tag + 45: noch nicht fällig (angekündigt)');
+        self::assertTrue($due('2027-01-18'), 'Tag + 46: fällig, steht unter „Zu tun“');
     }
 }

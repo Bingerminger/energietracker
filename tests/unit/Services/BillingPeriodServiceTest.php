@@ -229,15 +229,21 @@ final class BillingPeriodServiceTest extends ServiceTestCase
         }
     }
 
-    public function testBaselineStartsThePeriods(): void
+    /**
+     * v3.14.0 (Korrektur vor dem Release) — Eine Analyse-Zäsur trennt Auswertung und Heizmodell, nicht das Geld: Die Perioden
+     * beginnen an der ersten Ablesung, die Jahre vor der Zäsur bleiben (bis dahin begannen sie an der Zäsur 01.06.2025, 2024
+     * fehlte). Das Jahr 2025 rechnet ganz: 12 × 250 kWh × 0,30 € + 120 € = 1.020 €, Abschläge 1.080 € (vorher ab Juni 595 €).
+     */
+    public function testABaselineDoesNotStartThePeriods(): void
     {
         $this->seed();
         $all = $this->store->read('strom/meters.json', []);
         $all[0]['baseline_events'] = [['date' => '2025-06-01', 'label' => 'Wärmepumpe']];
         $this->store->write('strom/meters.json', $all);
         $r = $this->service()->forTarget('strom', $this->meters->get('strom', $this->meterId), false, '2026-03-15');
-        self::assertSame('2025-06-01', $r['data_from']);
-        self::assertSame(['2025-06-01..2025-12-31/anchor', '2026-01-01..2026-12-31/anchor'], self::spans($r['periods']));
+        self::assertSame('2024-01-01', $r['data_from']);
+        self::assertSame(['2024-01-01..2024-12-31/anchor', '2025-01-01..2025-12-31/anchor', '2026-01-01..2026-12-31/anchor'], self::spans($r['periods']));
+        self::assertSame([1020.0, 1080.0, -60.0], [(float)$r['periods'][1]['cost'], (float)$r['periods'][1]['advances'], (float)$r['periods'][1]['balance']]);
     }
 
     public function testSumsLikeTheBillCheckWithAdvancesPerDayAndPartialMonths(): void

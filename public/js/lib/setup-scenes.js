@@ -689,7 +689,8 @@ export const SETUPS = {
     get: 4, limits: 3,
     steps: [
       [{ doc: 'docker', label: 'setups.link.docker' }, { doc: 'install', label: 'setups.link.install' }],
-      [{ doc: 'setup', label: 'help.docs.setup' }],
+      // v3.14.0 (Onboarding O4) — dieselben Schritte wie die Anleitung Schritt für Schritt
+      [{ doc: 'tutorialHouse', label: 'setups.link.tutorial' }, { doc: 'setup', label: 'help.docs.setup' }],
       [{ app: '#/zaehlerstaende', label: 'nav.readings' }],
       [{ app: '#/contracts', label: 'nav.contracts' }],
       [{ app: '#/connections/weather', label: 'nav.weather' }],
@@ -740,7 +741,7 @@ export const SETUPS = {
     get: 5, limits: 3,
     steps: [
       [{ doc: 'homeAssistant', anchor: ['als-app-in-home-assistant-os', 'as-an-app-in-home-assistant-os'], label: 'setups.link.haApp' }, { doc: 'docker', label: 'setups.link.docker' }],
-      [{ app: '#/connections/homeassistant', label: 'connections.homeassistant.title' }],
+      [{ app: '#/connections/homeassistant', label: 'connections.homeassistant.title' }, { doc: 'tutorialHa', label: 'setups.link.tutorial' }],
       [{ doc: 'homeAssistant', anchor: ['schritt-3--rest-command-in-home-assistant', 'step-3--rest-command-in-home-assistant'], label: 'help.docs.homeAssistant' }],
       [{ doc: 'homeAssistant', anchor: ['hacs-integration-v3120', 'hacs-integration-v3120'], label: 'setups.link.hacs' }],
       [{ doc: 'homeAssistant', anchor: ['schritt-6--benachrichtigungen-an-home-assistant-v390', 'step-6--notifications-to-home-assistant-v390'], label: 'setups.link.notify' }],

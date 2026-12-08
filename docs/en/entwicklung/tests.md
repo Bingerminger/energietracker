@@ -287,6 +287,20 @@ reports, the project page and the source code of the version.
 outside code blocks there is no character of the class `Extended_Pictographic`,
 except a short, justified list of plain text characters (↔ between terms,
 © ® ™). Buttons and menus are named there as in the app.
+**`OnboardingNamesDocsTest`** (v3.14.0) reads the names of the assistant’s stations and
+questions, the “Getting started” list, “Start over” and the sample household from `public/locales/de.json` and `en.json` and finds them in the
+step-by-step guides (`docs/einstieg/tutorial-*.md`), in “Getting started”, in
+the setup page, the README and on the project page; every guide has goal,
+steps and result, and old names such as “Try with sample data” trip it. The
+**process map** of getting started (v3.14.0, `public/js/lib/onboarding-map.js`)
+is one source for the assistant, the help, the docs and the project page:
+`tests/onboarding-map.test.mjs` checks it (every station with question, effect
+and ⓘ in seven languages, every piece in the picture, “You are here” per home
+status in the help), “Karte gleich Code” in `tests/setup-wizard.test.mjs`
+compares the questions, explanations and effects of the real assistant with
+it, and `tools/build-onboarding-map.mjs --check` keeps the generated page
+[How to set up](../einstieg/so-richtest-du-ein.md), its pictures and those of
+the project page in line with the map.
 
 **Calculation cores with synthetic data (v2.8.0).** `WeatherModelTest` generates
 temperatures and consumption according to a known formula
@@ -299,10 +313,12 @@ and the test must turn red. Several tests were initially green even without thei
 rule (test data too smooth) and only became meaningful through this.
 
 **A messy household (v3.7.0).** The faults in #37, #38 and #39 were found by a
-user with real data, not by our tests: the sample households compute heating
-consumption with the app's own model (a constant × degree days at the 15 °C
-heating limit) and are read regularly — a circular argument the model always
-fits. `tests/fixtures/messy-household/` therefore holds a test household with
+user with real data, not by our tests: up to v3.13 the sample households
+computed heating consumption with the app's own model (a constant × degree days
+at the 15 °C heating limit) and are read regularly — a circular argument the
+model always fits (since v3.14.0 this only holds for the tenant, the flat, the
+showcase and the storage heaters of the granny flat in the classic house, see
+below). `tests/fixtures/messy-household/` therefore holds a test household with
 its own physics, produced by `generate.mjs` (fixed seed;
 `node tests/fixtures/messy-household/generate.mjs` writes `household.json`,
 `--check` only compares): heating only below 12.5 °C, only some rooms heated in
@@ -317,9 +333,48 @@ anomaly table, the quality gate firing, the PV hint appearing, forecast and
 expectation not vanishing silently — and balance and costs staying the total
 between the readings.
 
+<!-- doc-claim: persona-physics -->
+**Two sample households with their own physics (v3.14.0).** `eigenheim-klassisch`
+(gas) and `eigenheim-modern` (heat pump) no longer follow the app's model but a
+simple physics in `tools/build-personas.mjs`: heat loss against internal gains
+and the day's sun, with thermal mass. The heating limit is not set, it follows
+from this: lower than the 15 °C of the setting, lower still in the new house
+with the heat pump. The boiler loses efficiency with the return temperature of
+its heating curve, the heat pump computes its coefficient of performance from
+the flow temperature and the outside air, hot water and cooking are separate.
+The hydraulic balancing is a change of this physics (lower heating curve, no
+overheated rooms), not a factor on the result. The tenant, the flat, the
+showcase and the storage heaters of the granny flat stay with the app's model. `PersonaPhysicsTest` checks this from the
+readings and temperatures of the files only: the line through the origin
+against the degree days at 15 °C explains the heating spans with an R² below
+0.97 (up to v3.13: 0.987 for the gas, 0.999 for the heat pump's heat), and the
+best fitting heating limit lies at least 1 K below 15 °C. That the 2025 quarter
+hours, the new heat pump included, still add up to the readings between two
+readings is held by `PersonaUseCasesTest`.
+<!-- /doc-claim -->
+
+<!-- doc-claim: baseline-strength -->
+**The baseline date with different strengths (v3.14.0).** The hydraulic
+balancing of the demo saves 14.2 % of heating gas. So that not only this chosen
+case is tested, `tools/build-personas.mjs` produces the same gas house with the
+same physics and a different strength of the balancing (about 8 to 16 %) in
+`tests/fixtures/baseline-strength/`, no file of the demo. Each case comes twice:
+read regularly like the sample and messily like the messy household (gaps,
+uneven intervals, an estimated reading). `BaselineStrengthTest` records what
+the app makes of it: with the demo's strength the effect is supported and shows
+in the annual report with euros. A typical balancing with 10.5 % lowers the
+consumption per degree day but counts as “not yet supported”, because the
+comparison only sees the slope. Read messily there is no comparison at all,
+because too few measured heating months lie before the baseline date; the
+analysis names the reason (limit `regression_before`, 7 of 8, hand calculation
+in the test, the info box is checked by `tests/baseline-grenzen.test.mjs`). In no
+case does the app say anything that sounds like “has no effect”.
+<!-- /doc-claim -->
+
 **Heat pump test household (v3.13.0).** A weather model for the heat pump cannot
-be judged on the sample households, because they come from the app's own model.
-`tests/fixtures/heatpump-household/` therefore holds a test household with **its
+be judged on the sample households: up to v3.13 they came from the app's own
+model, and even with their own physics (since v3.14.0) they lack a separate
+truth and different reading variants. `tests/fixtures/heatpump-household/` therefore holds a test household with **its
 own physics**, produced by `generate.mjs` (fixed seed, `--check` only compares).
 The generator uses **no code and no constants of the app**. Only the file
 formats and the degree days for the climate normal are shared.
@@ -354,7 +409,19 @@ judged by the fixed thresholds only.
 ```
 php tools/rueckrechnung.php --runs A/V1 --block heat_pump
 php tools/rueckrechnung.php --root ../other-checkout --json new.json --baseline grundlinie.json
+php tools/rueckrechnung.php --block verteilung --runs A/V2 --gas messy,edge
+php tools/rueckrechnung.php --block verteilung --runs A/V1 --thin 3 --gas none
 ```
+
+**Block `verteilung` (since v3.14.0)** measures the monthly values, not the
+forecast: spread by the weather against evenly, with the same code
+(`ConsumptionService::setWeatherDistribution`). It compares the full calendar
+months between the first and the last reading with the truth, as the mean
+absolute error per month: PV generation and feed-in Z1 of household A, plus the
+gas of the messy household and of the household with contracts that do not run
+smoothly (`--gas`). `--thin N` keeps only every N-th reading per meter (the
+thinned variant for tuning; nothing is written). `WeatherDistributionTest`
+requires spreading by the weather to be clearly better than evenly at all four.
 
 `HeatPumpHouseholdTest` checks that the test household is current and
 consistent, that every variant can be imported and that the back-calculation
@@ -381,6 +448,15 @@ temperature, wallbox charging sessions, watering on hot days), produced by
   unit price only from August and a price at a reading, water with an advance
   payment every three months, a garden meter read later, an estimated reading at
   the end.
+- *(v3.14.0)* **Laundry room** in house B: a water sub-meter with readings
+  every evening from Home Assistant (`source: ingest`, its own random stream).
+  It really stands still during the summer holidays; from 27 September to
+  3 October the sensor has failed and Home Assistant keeps sending the reading
+  of 26 September (a gap across the end of a month).
+  `StaleIngestEdgeHouseholdTest` checks the note “reading from Home Assistant
+  stands still” on it on fixed days, `StandingReadingsEdgeHouseholdTest` the
+  removal of the unchanged readings: September and October afterwards closer to
+  the truth of the generator, calculated by hand from the readings in the file.
 - Two contracts end on the **last day of a month** (one and three months'
   notice).
 
@@ -400,7 +476,7 @@ pro-rata advances and the forecast. `TotalsAndSettingsRulesTest` pins down that 
 meter out of service counts in every total, and checks the billing dates.
 
 **Energy sources (v2.10.0).** `TankModelTest` builds a climate with winter and
-summer and checks the tank log: a delivery made today does not change the
+summer and checks the tank ledger: a delivery made today does not change the
 previous years, between the initial stock and a tank reading the consumption is
 known, curve and consumption are one series, the tank mixes prices, a summer
 interval carries base load, contradictory levels are reported, missing
@@ -484,7 +560,8 @@ variables (`ET_AUTH` …), and removes both afterwards. `AgendaAccessTest` and
   escaped and long lines folded without splitting a UTF-8 character; the key
   set of `/api/summary` is frozen and every key is always present.
 - `AgendaAccessTest` — against a real PHP server with sign-in switched on:
-  `/api/summary` only with a key, with `Cache-Control: private, max-age=300`;
+  `/api/summary` only with a key, with `Cache-Control: private, no-cache`
+  (v3.14.0, ETag and 304: `SummaryFreshAfterChangeTest`);
   the calendar only with a key of scope `calendar` in the link; a read key in
   the link is refused, and the calendar key works on no other route.
 - `BulkIngestTest` — batch ingest: a year of daily values writes each file once
@@ -604,8 +681,11 @@ the group with the shortest run time. Since
 v3.13.0 a separate **Zeitreise** workflow (`.github/workflows/zeitreise.yml`)
 checks PHPUnit and the Node suites that depend on the calendar under a shifted
 clock on 15 January, on New Year's night and on 1 March (`tools/zeitreise.sh`
-with libfaketime), **once a week and on demand**, because the round takes 40 to
-50 minutes; before each release the same tool runs locally over eleven dates.
+with libfaketime), **once a week and on demand**, because the round takes long:
+up to v3.13.0, 40 to 50 minutes on the CI runners. Since v3.14.0 PHPUnit runs in
+parallel for every date; the same round took **24 instead of 39 minutes**
+locally (measured on 24 Nov 2026 on a machine with ten cores). Before each
+release the same tool runs locally over eleven dates.
 Since v3.13.0 **lint-php** and **phpunit** each run under PHP 8.4 and 8.5: the
 minimum version (as in Synology Web Station and Debian 13, for example) and 8.5
 as in the Docker image. Since v3.4.0 the **docker** job
@@ -674,7 +754,17 @@ composer test:parallel                                        # whole suite, one
   which process is under `.phpunit.cache/parallel/`. On 18 Nov 2026
   the suite took 42 s on a machine with ten cores instead of 250 s one after the
   other. The sequential run (`vendor/bin/phpunit --no-coverage`) stays valid; the
-  CI and the time travel use it.
+  CI uses it.
+- **The time travel** (`tools/zeitreise.sh`) runs PHPUnit through
+  `tools/phpunit-parallel.php` for every date since v3.14.0. The shifted clock
+  reaches every process, and for every date as many tests run as PHPUnit lists
+  under that clock.
+- **No test asks Open-Meteo:** test servers run with `ET_WEATHER=off`, by
+  default in `HttpServerTestCase`, in every Node suite with a server of its own,
+  in the CI jobs `test` and `phpunit`, in the time travel and in the farm. Tests
+  check the way out in their own process with a transport
+  (`new WeatherService($transport)`, for example `WeatherSwitchTest`).
+  `WeatherOffInTestsTest` holds this.
 - **So that tests can run in parallel:** take a port for a test server only from
   `TestPorts::free()` (`TestPortsTest` holds this; in the parallel run every
   process has its own port range, and every run claims its own block, so

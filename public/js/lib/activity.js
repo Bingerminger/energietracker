@@ -17,6 +17,8 @@ export const AREAS = {
   bill_expected: 'contracts',   // v3.5.0 (F1029) — Abrechnung erwartet
   rights: 'contracts',          // v3.11.0 (F1035) — Rechte als Kunde (Rechnung, Vertrag)
   reading_due: 'readings',
+  reading_stale: 'readings',     // v3.14.0 (#69) — Stand aus Home Assistant steht, abgehakt
+  reading_catchup: 'readings',   // v3.14.0 (#69, E11) — Nachholverbrauch: abgehakt oder stehende Stände entfernt
   tank_reorder: 'tank',
   tenancy_statement_due: 'tenancy', objection_deadline: 'tenancy', co2_claim_deadline: 'tenancy',
   tenancy_statement: 'tenancy',  // v3.5.0 — Nebenkostenabrechnung geändert
@@ -24,6 +26,7 @@ export const AREAS = {
   inbox: 'contracts',            // v3.7.0 — aus einem Dokument im Posteingang übernommen
   reading: 'readings',           // v3.12.0 (F1037) — Ablesung von einer KI vorgeschlagen und übernommen
   feed_in_payout: 'contracts',   // v3.13.0 (Paket vertrag) — Auszahlung der Einspeisung erfasst
+  household_import: 'readings',  // v3.14.0 (Paket B3) — Umzug aus einer anderen App (Zähler und Stände)
 };
 export const AREA_KEYS = ['reminders', 'contracts', 'readings', 'tank', 'tenancy', 'recommendations'];
 

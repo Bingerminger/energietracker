@@ -181,7 +181,7 @@ same values:
 | Where | Setting | Docker image | What for |
 |---|---|---|---|
 | PHP | `post_max_size`, `upload_max_filesize` | `256M` | the largest backup import, a PDF receipt up to 10 MB |
-| PHP | `memory_limit` | `768M` | importing a large backup needs about twice its size in PHP memory |
+| PHP | `memory_limit` | `768M` | importing a large backup needs about twice its size in PHP memory; many years of daily values need more as well (below) *(v3.14.0)* |
 | PHP | `max_execution_time` | `120` | large imports |
 | nginx | `client_max_body_size` | `8m`, `256m` only for backup import, receipts and imports *(v3.4.0)* | otherwise `413 Request Entity Too Large` before PHP |
 | nginx | `fastcgi_read_timeout` | `310s`; `660s` only for recognising and reading in the inbox *(v3.7.0)* | large imports, text recognition: its time limit (`ocr_timeout_s`) goes up to 300 s; previously `120s`, when nginx cut off a slow recognition before PHP. The inbox waits for a cloud service up to 600 s (`inbox_cloud_timeout_s`), PHP raises its limit to 660 s for that — nginx waits just as long on these two routes (`/api/inbox/{id}/classify`, `/extract`) |
@@ -202,14 +202,64 @@ same values:
 - For photos (at most 3 MB) the PHP defaults (8 MB) are enough. For PDF
   receipts and backups with many photos raise the limits — otherwise the upload
   aborts ([Troubleshooting](fehlersuche.md)).
-- `memory_limit` is an upper bound; the memory is only needed while restoring
-  a large backup.
+- `memory_limit` is an upper bound per request. More than the PHP default of
+  128 MB is needed to restore a large backup and *(v3.14.0)* for **many years
+  of daily values**: the overview, dates, calendar and annual report compute
+  every meter over the whole period.
+  - Measured with five meters read every day
+    ([measurement](../entwicklung/messung-grosse-daten.md#v3140-memory-with-many-years-of-daily-values)):
+    for ten years about 52 MB used and up to 72 MB reserved (PHP checks the
+    limit against the reserved memory; with 64 MB the annual report failed,
+    with 72 MB it did not), for twenty years about 91 MB used and up to
+    120 MB reserved. With 128 MB the annual report with appendix failed for
+    twenty years under v3.13 (error 500); under v3.14.0 the measurement ran
+    three rounds without an error, with little margin to the limit.
+  - More meters, more years or a long tank history need more. The need depends
+    on the shape of the data, not just its amount; there is no fixed figure per
+    year.
+  - If the limit is too tight, the error message names an ID (`err_…`). The
+    app's log (by default PHP's error output, `docker logs` for the Docker
+    image) has the matching line “Fataler Serverfehler: Allowed memory size of
+    … bytes exhausted”. Then raise `memory_limit`; the Docker image has
+    768 MB. Seen with the built-in server `php -S`; where Apache or PHP-FPM
+    write the error output depends on their configuration.
+  - *(v3.14.0)* **The diagnostics name the highest peak** of a request in the
+    last seven days against the limit (Settings → System → System diagnostics,
+    row “Memory per request”, without a warning). It is measured at the end of
+    every request, also when the request runs out of memory, the way PHP checks
+    the limit (allocated memory). If the figure is close to the limit, raise
+    `memory_limit`. Measuring after an abort is shown with the built-in server
+    `php -S`.
 - An upload above `post_max_size` reaches PHP empty; the app recognises this
   and answers with `400` and `errors.attachment.size` including the limit
   (“The file is too large. … MB at most.”).
 - If a reverse proxy sits in front, it too needs a time limit above 300
   seconds when text recognition may take long — for reading in the inbox via a
   cloud service up to 660 seconds *(v3.7.0)*.
+
+## Results across requests *(v3.14.0)*
+
+Since v3.14.0 **the app keeps the monthly values of every meter** between two
+requests. Overview, deadlines, benchmark and Home Assistant then do not compute
+them again each time. With many years of daily values they answer clearly
+faster ([measurement](../entwicklung/messung-grosse-daten.md#v3140-results-across-requests-n1006)).
+
+- **Where:** in the `cache/` folder of the data directory, as JSON files. The
+  web server never serves it, like the whole data directory.
+- **May be deleted at any time.** The app then computes again and creates it
+  anew. It does not belong in the backup; a restore does not need it.
+- **Never stale:** an entry only holds as long as no file of the data
+  directory has changed (size, modification time, file ID), and likewise the
+  app's code, the language and the day. Quarter-hours, receipts and logs do not
+  count. Every change in the app, a restored backup and also a file you replace
+  by hand make all entries invalid.
+- **After a change the app keeps nothing for two seconds.** A file's
+  modification time only knows whole seconds; this way a second change within
+  the same second is noticed too.
+- **Size:** at most 256 MB; the app clears the oldest entries when writing.
+- If the folder is not writable, the app computes as before, without an error.
+- **Switching off:** `ET_CACHE=off` ([Docker](docker.md#configuration-via-environment-variables)).
+  If you cannot set an environment variable, delete the folder when needed.
 
 ## Short time limit in front of PHP *(3.9.0)*
 

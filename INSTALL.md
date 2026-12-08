@@ -33,7 +33,7 @@ cd energietracker
 energietracker/
 ├── api.php
 ├── index.php
-├── VERSION                ← 3.13.0
+├── VERSION                ← 3.14.0
 ├── public/                ← CSS + JS
 ├── src/                   ← PHP backend
 ├── data/                  ← must be writable
@@ -143,11 +143,13 @@ With `ET_LOG_DEST=stderr` the logs (JSON Lines) appear directly in
 Templates for Synology, Unraid, CasaOS/ZimaOS and Umbrel (the last three under
 `deploy/`, since v3.1.0): [Docker operation](docs/en/betrieb/docker.md).
 
-## Load sample data (optional)
+## Load a sample household (optional)
 
-Easiest in the app: on the empty overview **"Try with sample data"**, otherwise
-Settings → Data and backup → "Load demo data". The app saves a snapshot of the current
-state first. The repository also ships the same data as a backup file:
+Easiest in the app: in the assistant (station “Look or set up”) or on the empty overview **“View a sample
+household”** and pick one of the five sample households. **Your data stays
+untouched:** the app saves a snapshot of the current state first, and
+**“Leave”** takes you back ([Start over](docs/en/einstieg/tutorial-neu-anfangen.md)).
+The repository also ships the showcase as a backup file:
 [`demo-data/energietracker-demo-backup.json`](demo-data/energietracker-demo-backup.json).
 
 By file copy only into an **empty** data directory — this keeps `data/.htaccess`
@@ -165,7 +167,7 @@ the current state. More in [`demo-data/README.md`](demo-data/README.md).
 Since v3.4.0 the import of old v0.9.0 backups is gone (it was the last part of
 the pre-1.0 era and only got in the way of the role model). If you still have
 one: install **v3.3.0** (`git checkout v3.3.0` or the image
-`ghcr.io/bingerminger/energietracker:3.3.0`), import the backup there under Settings → Data → Backup & restore → Migration from v0.9.0 (the interface of 3.3.0), then update to the
+`ghcr.io/bingerminger/energietracker:3.3.0`), import the backup there under Settings → Data → Migration from v0.9.0 (the interface of 3.3.0), then update to the
 current version as usual. A data directory that is still in the v0.9.0 layout
 is still converted on the first start.
 

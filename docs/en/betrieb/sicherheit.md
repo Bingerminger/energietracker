@@ -292,7 +292,7 @@ anyway (the cookie does not belong to the foreign domain); the list is the
 second line of defence for open operation.
 
 **Embedding:** foreign pages may not show the app in a frame — otherwise clicks
-on "Load demo data" or "Generate token" could be slipped in. For a webpage card
+on "Start over" or "Generate token" could be slipped in. For a webpage card
 on a Home Assistant dashboard, enter its address: Settings → Access and security →
 "Embedding", or
 `ET_FRAME_ANCESTORS=http://homeassistant.local:8123`. Origins are allowed

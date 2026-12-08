@@ -26,7 +26,8 @@ final class BackupServiceRestoreGuardTest extends ServiceTestCase
         $payload['meta']['schema_version'] = '99.0.0';
 
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessageMatches('/Schema 99\.0\.0 ist neuer/');
+        // v3.14.0 — die Meldung sagt „Sicherung“ wie die Oberfläche („Das Schema 99.0.0 der Sicherung ist neuer …“)
+        $this->expectExceptionMessageMatches('/Schema 99\.0\.0 der Sicherung ist neuer/');
         $svc->import($payload);
     }
 

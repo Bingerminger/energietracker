@@ -89,6 +89,17 @@
 .reading-card > .field-error { margin-top: calc(-1 * var(--sp-2)); font-size: var(--fs-sm); }
 .input--counter[aria-invalid="true"] { border-color: var(--danger); }
 .reading-card__date .field--date { max-width: 240px; }
+/* v3.14.0 (Tor) — „Stand von der letzten Rechnung“ an einem Zähler ohne Stand: freiwillig, Stand und Datum nebeneinander,
+   schmal untereinander */
+.reading-card__bill {
+  margin: 0; padding: var(--sp-2) var(--sp-3) var(--sp-3);
+  border: 1px dashed var(--border-2); border-radius: var(--r-sm);
+  min-width: 0;
+}
+.reading-card__bill-title { padding: 0 var(--sp-1); font-size: var(--fs-sm); font-weight: 600; color: var(--text-1); }
+.reading-card__bill-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: var(--sp-2); }
+.reading-card__bill-fields > .field { margin-bottom: 0; }
+.reading-card__bill .settings-field__hint { margin: var(--sp-2) 0 0; }
 /* v2.12.0 — Direktsprung (#/zaehlerstaende?meter=…): die gemeinte Karte */
 .reading-card--focus {
   border-color: var(--accent);

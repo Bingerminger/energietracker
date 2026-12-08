@@ -78,4 +78,54 @@ final class SettingsRoleMapTest extends HttpServerTestCase
         $res = $this->request('PATCH', '/api/settings', $h($admin), json_encode($changes));
         self::assertSame(200, $res['status'], $res['body']);
     }
+
+    /**
+     * v3.14.0 — Die Antworten der Einrichtung (`setup_pending`, `setup_persona`, `setup_way`, `setup_source`,
+     * `setup_equipment`) gehören der Verwaltung: Sie beschreiben die Einrichtung, die der Verwalter macht, und mit
+     * `setup_pending: false` schaltete ein Mitglied bisher den Assistenten eines leeren Hauses ab. Die Verbrauchsarten
+     * (`active_utilities`) ändert ein Mitglied weiter wie die übrigen Angaben des Haushalts. Ohne Anmeldung gibt es keine
+     * Rollen.
+     */
+    public function testOnlyAdminsChangeTheSetupAnswersMembersStillChooseTheUtilities(): void
+    {
+        $this->startServer();
+        $h = fn(array $who) => array_merge(['Content-Type: application/json'], $who);
+        // ohne Anmeldung: wie bisher frei
+        foreach ([true, false] as $v) {
+            $res = $this->request('PATCH', '/api/settings', $h([]), json_encode(['setup_pending' => $v]));
+            self::assertSame(200, $res['status'], $res['body']);
+        }
+        self::assertFalse($this->json('GET', '/api/settings')['setup_pending']);
+
+        $r = $this->request('POST', '/api/session/password', ['Content-Type: application/json'], json_encode(['password' => 'Verwalter-Probe-7']));
+        preg_match('/et_session=([^;]+)/', $r['headers']['set-cookie'] ?? '', $m);
+        $admin = ['Cookie: et_session=' . ($m[1] ?? '')];
+        $this->json('POST', '/api/users', ['name' => 'Kim', 'password' => 'kims-passwort-4', 'role' => 'member'], $admin);
+        $member = $this->login('Kim', 'kims-passwort-4');
+        // wie nach dem Erststart oder „Ganz leer“: der Assistent steht aus
+        self::assertSame(200, $this->request('PATCH', '/api/settings', $h($admin), json_encode(['setup_pending' => true]))['status']);
+        $before = (array)$this->json('GET', '/api/settings', null, $admin);
+        self::assertTrue($before['setup_pending']);
+
+        $changes = ['setup_pending' => false, 'setup_persona' => 'mieterin', 'setup_way' => 'homeassistant', 'setup_source' => 'docs',
+                    'setup_equipment' => ['pv']];
+        foreach ($changes as $k => $v) {
+            $res = $this->request('PATCH', '/api/settings', $h($member), json_encode([$k => $v]));
+            self::assertSame(403, $res['status'], "$k: {$res['body']}");
+            self::assertSame('errors.auth.adminOnly', json_decode($res['body'], true)['code'] ?? null, $k);
+        }
+        $after = (array)$this->json('GET', '/api/settings', null, $admin);
+        foreach (array_keys($changes) as $k) self::assertSame($before[$k] ?? null, $after[$k] ?? null, "$k unverändert");
+        self::assertTrue($after['setup_pending'], 'der Assistent des leeren Hauses steht weiter aus');
+
+        // die Verbrauchsarten bleiben beim Mitglied (Rollentabelle: Einstellungen des Haushalts)
+        $res = $this->request('PATCH', '/api/settings', $h($member), json_encode(['active_utilities' => ['strom', 'wasser']]));
+        self::assertSame(200, $res['status'], $res['body']);
+        self::assertSame(['strom', 'wasser'], $this->json('GET', '/api/settings', null, $member)['active_utilities']);
+
+        // die Verwaltung darf
+        $res = $this->request('PATCH', '/api/settings', $h($admin), json_encode($changes));
+        self::assertSame(200, $res['status'], $res['body']);
+        self::assertFalse($this->json('GET', '/api/settings', null, $admin)['setup_pending']);
+    }
 }

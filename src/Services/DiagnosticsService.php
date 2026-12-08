@@ -91,6 +91,9 @@ final class DiagnosticsService
         $info['security'] = $this->security !== null ? ($this->security)() : null;
         // v3.10.0 (#36) — additiv: eigene Stammzertifikate (ET_CA_FILE, Einstellung) und „nicht prüfen“
         $info['home_tls'] = \Energietracker\Support\HomeTls::status();
+        // v3.14.0 (Paket B1, Bau-7) — additiv: höchste gemessene Speicherspitze einer Anfrage der letzten Tage (null: noch
+        // keine), eine Zeile ohne Warnung
+        $info['memory_peak'] = \Energietracker\Storage\MemoryPeak::highest($rootDir);
 
         return $info;
     }

@@ -1,0 +1,86 @@
+{
+    "_comment": "Antwort `baseline` (ConsumptionService::baselineInfo) des Gashauses „Eigenheim klassisch“ im Fall „mild“ aus cases.json am 2026-06-10. BaselineStrengthTest prüft, dass der Server genau das liefert; tests/baseline-grenzen.test.mjs rendert daraus die Infobox der Analyse.",
+    "today": "2026-06-10",
+    "cases": {
+        "regular": {
+            "active_from": "2024-09-15",
+            "active_label": "Hydraulischer Abgleich",
+            "first_month": "2024-10",
+            "events": [
+                {
+                    "date": "2024-09-15",
+                    "label": "Hydraulischer Abgleich"
+                }
+            ],
+            "months_total": 36,
+            "months_after": 20,
+            "points_after": 15,
+            "limits": [
+                {
+                    "key": "weather_adjustment",
+                    "need": 12,
+                    "have": 36,
+                    "ok": true
+                },
+                {
+                    "key": "regression",
+                    "need": 8,
+                    "have": 15,
+                    "ok": true
+                },
+                {
+                    "key": "regression_before",
+                    "need": 8,
+                    "have": 10,
+                    "ok": true
+                },
+                {
+                    "key": "anomalies",
+                    "need": 5,
+                    "have": 17,
+                    "ok": true
+                }
+            ]
+        },
+        "messy": {
+            "active_from": "2024-09-15",
+            "active_label": "Hydraulischer Abgleich",
+            "first_month": "2024-10",
+            "events": [
+                {
+                    "date": "2024-09-15",
+                    "label": "Hydraulischer Abgleich"
+                }
+            ],
+            "months_total": 36,
+            "months_after": 20,
+            "points_after": 14,
+            "limits": [
+                {
+                    "key": "weather_adjustment",
+                    "need": 12,
+                    "have": 36,
+                    "ok": true
+                },
+                {
+                    "key": "regression",
+                    "need": 8,
+                    "have": 14,
+                    "ok": true
+                },
+                {
+                    "key": "regression_before",
+                    "need": 8,
+                    "have": 7,
+                    "ok": false
+                },
+                {
+                    "key": "anomalies",
+                    "need": 5,
+                    "have": 14,
+                    "ok": true
+                }
+            ]
+        }
+    }
+}

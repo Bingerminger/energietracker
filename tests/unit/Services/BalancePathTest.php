@@ -116,6 +116,11 @@ final class BalancePathTest extends ServiceTestCase
         self::assertEqualsWithDelta($s['projected_end_balance'], $list[count($list) - 1]['balance'], 0.02);
     }
 
+    /**
+     * v3.14.0 (Tor, alte Gegenproben) — der frühere Vertrag hat Ablesungen in seiner Zeit. Ohne sie gilt er seit v3.13.0 als
+     * „ganz vor der ersten Ablesung“ (kein Saldo, `balance_path` null an anderer Stelle), und der Test hielt den Verlauf an
+     * jedem Vertrag nicht mehr auf. Der Saldo des früheren Vertrags belegt, dass er wirklich gerechnet wird.
+     */
     public function testOnlyTheCurrentContractCarriesAPath(): void
     {
         $pastStart = date('Y-m-01', strtotime($this->start . ' -12 months'));
@@ -127,8 +132,18 @@ final class BalancePathTest extends ServiceTestCase
             'advance_payments' => [['from' => $pastStart, 'amount_eur' => 45.0]],
         ]);
         $c = $this->contract();
-        $this->readingsUntilTwoMonthsAgo();
-        self::assertNull($this->state($past['id'])['balance_path'] ?? null);
+        // 100 kWh je Monat, Ablesung am Ersten, vom Beginn des früheren Vertrags bis vor zwei Monaten
+        $rows = [];
+        $counter = 0.0;
+        $until = date('Y-m-01', strtotime(date('Y-m-01') . ' -2 months'));
+        for ($t = strtotime($pastStart); date('Y-m-d', $t) <= $until; $t = strtotime('+1 month', $t)) {
+            $rows[] = ['date' => date('Y-m-d', $t), 'counter' => $counter, 'device_id' => 'd1'];
+            $counter += 100.0;
+        }
+        $this->setReadings('strom', $this->meterId, $rows);
+        $old = $this->state($past['id']);
+        self::assertNotNull($old['current_balance'] ?? null, 'der frühere Vertrag hat gemessene Tage und einen Saldo');
+        self::assertNull($old['balance_path'] ?? null);
         self::assertIsArray($this->state($c['id'])['balance_path']);
     }
 }

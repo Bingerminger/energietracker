@@ -14,7 +14,7 @@ Selbst gehostet, ohne Konto und ohne Datenbank. Und auf Wunsch mit deiner KI im 
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-3.13.0-blue.svg" alt="Version 3.13.0"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-3.14.0-blue.svg" alt="Version 3.14.0"></a>
   <a href="https://github.com/Bingerminger/energietracker/actions/workflows/ci.yml"><img src="https://github.com/Bingerminger/energietracker/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/Lizenz-AGPL--3.0--or--later-success.svg" alt="Lizenz: AGPL-3.0-or-later"></a>
   <a href="docs/betrieb/docker.md"><img src="https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ed.svg" alt="Docker: amd64 und arm64"></a>
@@ -34,7 +34,7 @@ Selbst gehostet, ohne Konto und ohne Datenbank. Und auf Wunsch mit deiner KI im 
 | <img src="docs/assets/promo/icons/geld.svg" width="32" alt=""> | **Bekomme ich Geld zurück?** Saldo je Vertrag: gemessen bis zur letzten Ablesung, geschätzt bis heute, erwartet bei der Abrechnung, mit ehrlicher Spanne. Wie auf der Rechnung: „Guthaben“ oder „Nachzahlung“. [Saldo](docs/verstehen/00-overview.md#saldo-aus-einem-guss-seit-v3100) |
 | <img src="docs/assets/promo/icons/kolben.svg" width="32" alt=""> | **Was kostet ein kalter Winter?** Die Prognose-Werkstatt rechnet Winter, Dämmung, Raumtemperatur und Tarif mit deinen Daten durch, mit Rangliste und Ergebnis als PDF. [Was wäre wenn](docs/anleitungen/was-waere-wenn.md) |
 | <img src="docs/assets/promo/icons/beleg.svg" width="32" alt=""> | **Sparen, wo es belegbar ist.** Abschlag passend einstellen, Wechsel mit Kündigungsfrist und Gewinnschwelle prüfen, die Jahresrechnung je Abschnitt nachrechnen. Keine erfundenen Sparbeträge: Du siehst deine eigenen Zahlen. [Jahresabrechnung](docs/anleitungen/jahresabrechnung.md) |
-| <img src="docs/assets/promo/icons/stecker.svg" width="32" alt=""> | **Home Assistant misst, der Energietracker rechnet ab.** Zählerstände kommen aus Home Assistant, Fristen und neue Post gehen als Benachrichtigung zurück. Als App für Home Assistant OS, Sensoren ohne YAML über die Integration aus dem Marketplace (ehemals HACS). [Home Assistant](docs/anleitungen/home-assistant.md) |
+| <img src="docs/assets/promo/icons/stecker.svg" width="32" alt=""> | **Home Assistant misst, der Energietracker rechnet ab.** Zählerstände kommen aus Home Assistant, beim Umzug aus einer anderen App auch der ganze Verlauf ([Umzug](docs/anleitungen/umzug.md)), Fristen und neue Post gehen als Benachrichtigung zurück. Als App für Home Assistant OS, Sensoren ohne YAML über die Integration aus dem Marketplace (ehemals HACS). [Home Assistant](docs/anleitungen/home-assistant.md) |
 | <img src="docs/assets/promo/icons/schloss.svg" width="32" alt=""> | **Deine Daten bleiben bei dir.** Keine Konten, keine Werbung, keine Telemetrie, keine Datenbank, nur Dateien auf deinem Server. Hinaus geht ab Werk nur der Wetterabgleich, abschaltbar; alles andere schaltest du selbst ein. [Deine Daten](#deine-daten) |
 
 **Neun Verbrauchsarten:** Gas, Strom, Wasser, Fernwärme, Heizöl, Pellets, PV-Einspeisung, PV-Erzeugung und
@@ -53,8 +53,29 @@ docker run -d --name energietracker --restart unless-stopped -p 8080:80 \
   ghcr.io/bingerminger/energietracker:3
 ```
 
-Dann <http://localhost:8080> öffnen. **„Mit Beispieldaten ausprobieren“** zeigt sofort, wie alles aussieht;
-eigene Daten gehen dabei nicht verloren.
+Dann <http://localhost:8080> öffnen. Der Assistent beginnt von selbst: **Sprache → Mein Zuhause → Ansehen oder
+einrichten → Daten → Stufe → Fertig**, je Station eine Frage. An der dritten fragt er, wie du anfangen möchtest:
+
+1. **„Mein Haus einrichten“:** weiter mit Daten und Stufe, danach legt die App genau die Zähler an, die dein Haus braucht.
+2. **„Beispielhaushalt ansehen“:** der Beispielhaushalt, der zu deinen Antworten passt. **Deine Daten bleiben
+   unberührt,** und „Verlassen“ führt zurück.
+3. **„Leer anfangen“** (klein darunter): ohne weitere Fragen und ohne Zähler.
+
+Danach führt dich die Liste **„Erste Schritte“** auf der Übersicht, je Fall gibt es eine Anleitung
+[Schritt für Schritt](docs/einstieg/erste-schritte.md).
+
+### Einstieg
+
+<p align="center"><img src="docs/ui/einstieg/main.de.svg" alt="Karte: Der Weg in sechs Stationen" width="760"></p>
+
+**„So richtest du ein“** zeigt den Weg als Karte: in der App unter Hilfe mit **„Du bist hier“**, im Handbuch mit jeder
+Frage und ihrer Auswirkung ([So richtest du ein](docs/einstieg/so-richtest-du-ein.md)). Drei Stufen führen zum eigenen
+Haus:
+
+1. **„Beispielhaushalt wählen“:** fünf erfundene Haushalte, auch in der [Demo](https://bingerminger.github.io/energietracker/demo/)
+   ohne Installation.
+2. **„Passend zu meinem Zuhause“:** zwei kurze Fragen, dann der Beispielhaushalt, der dazu passt (Demo und App).
+3. **„Mein Haus einrichten“:** dein eigenes Haus, in der App.
 
 - **Home Assistant OS:** als App installieren, mit Eintrag in der Seitenleiste und Anmeldung über Home
   Assistant ([Schritt für Schritt](docs/anleitungen/home-assistant.md#als-app-in-home-assistant-os)).
@@ -85,7 +106,7 @@ eigene Daten gehen dabei nicht verloren.
 - **Haushalte** in der Mietwohnung wie im Eigenheim, die ihre Jahresabrechnung verstehen und vorhersehen wollen.
 - **Home-Assistant-Nutzer:** Home Assistant misst, der Energietracker rechnet Verträge, Abschläge und Prognosen.
 - **KI-Nutzer:** eine KI im Heimnetz, die nachliest statt rät, und nichts ohne dich ändert.
-- **Tüftler:** offene REST-API, CSV und JSON-Backup, keine Datenbank.
+- **Tüftler:** offene REST-API, CSV und Sicherung als JSON, keine Datenbank.
 
 ## Deine Daten
 
@@ -138,10 +159,10 @@ er nicht um. [Länderprofile](docs/verstehen/14-laenderprofile.md)
 
 ## Stand
 
-**v3.13.0** ist die aktuelle Version, was sich geändert hat, steht im [CHANGELOG](CHANGELOG.md).
-**Schnittstellen, CSV-Formate und das Backup-Format ändern sich nur additiv;** entfernt wird erst mit einer
+**v3.14.0** ist die aktuelle Version, was sich geändert hat, steht im [CHANGELOG](CHANGELOG.md).
+**Schnittstellen, CSV-Formate und das Sicherungsformat ändern sich nur additiv;** entfernt wird erst mit einer
 neuen Hauptversion und nach Ankündigung. Was als Nächstes kommt, steht in der [Roadmap](roadmap.md). Wer von
-einer privaten v0.9.0 kommt: Seit 3.4.0 liest keine Version deren Backups mehr ein; 3.3.0 installieren, dort
+einer privaten v0.9.0 kommt: Seit 3.4.0 liest keine Version deren Sicherungen mehr ein; 3.3.0 installieren, dort
 migrieren, dann aktualisieren.
 
 ## Mitwirken
@@ -156,9 +177,12 @@ unter `format.*`, dazu wenige Zeilen Code für Pluralregel und Länderzuordnung
 
 Der Energietracker ist unabhängig: keine Firma dahinter, keine Werbung, kein Cloud-Konto, keine Datensammlung.
 Wenn er dir Geld oder Zeit spart und du etwas zurückgeben möchtest, kannst du mir
-[einen Kaffee spendieren](https://buymeacoffee.com/bingerminger), ganz freiwillig. **Ein Stern auf GitHub,
-Fehlermeldungen und Weitersagen helfen genauso.** Beides erreichst du auch in der App, unten in der
-Seitenleiste.
+[einen Kaffee spendieren](https://buymeacoffee.com/bingerminger), ganz freiwillig. **Ein
+[Stern auf GitHub](https://github.com/Bingerminger/energietracker), Fehlermeldungen und Weitersagen helfen
+genauso.** Mit Home Assistant hilft auch ein Stern für die
+[Integration](https://github.com/Bingerminger/energietracker-integration), denn der Marketplace (ehemals HACS)
+zeigt deren Sterne. In der App führt der Stern unten in der Seitenleiste neben „Hilfe“ zu diesem Repository, das
+Herz daneben zum Kaffee (am iPhone unter „Mehr“).
 
 ## Lizenz
 

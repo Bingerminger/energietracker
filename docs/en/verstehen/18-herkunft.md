@@ -26,7 +26,7 @@ From strong to weak. The field is called `basis`.
 |---|---|---|---|
 | `measured` | gemessen | from real readings | consumption of a month whose consumption and days come at least half from reading intervals of up to 45 days; quarter-hour values; a meter reading taken |
 | `entered` | eingetragen | typed in by a person or taken over from a document | unit price and standing charge, advance payment, amounts of a bill, gas factor with a date |
-| `distributed` | verteilt | spread evenly over the days between two real readings | a month between two readings more than 45 days apart |
+| `distributed` | verteilt | spread over the days between two real readings (since v3.14.0 by the weather for gas, heat and PV, otherwise evenly) | a month between two readings more than 45 days apart |
 | `assumed` | angenommen | carried forward without an entry | price after the end of the price guarantee, contract running on without a successor, gas factor without a date, climate normal |
 | `estimated` | geschätzt | projected beyond the last reading or from a model | consumption since the last reading, balance at settlement, forecast, scenario, a reading recorded as estimated |
 
@@ -131,7 +131,7 @@ not to extrapolate on its own. Good answers sound like this:
 
 - “Gas in October: 412 kWh, measured.”
 - “In March 380 kWh are distributed: there were more than six weeks between
-  the two readings, and the app spread the consumption evenly over the days.”
+  the two readings, and the app spread the consumption over the days by degree days.”
 - “Expected at settlement: about €120 back payment, estimated, range €60 to
   €180. Measured up to the last reading on 28 Oct: €40 credit.”
 - “From January the price is only assumed: the price guarantee ends and no new

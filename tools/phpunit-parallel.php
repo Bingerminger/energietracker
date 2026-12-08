@@ -20,6 +20,7 @@ declare(strict_types=1);
  *   tests/unit/Support/TestPorts.php). Jeder Lauf nimmt sich per Sperrdatei einen eigenen Block solcher Bereiche:
  *   Mehrere Läufe auf einem Rechner, auch aus verschiedenen Arbeitskopien, kommen sich nicht in die Quere.
  * - Immer ohne Coverage. Exit 0 nur, wenn jeder Prozess grün ist und die Zahl stimmt.
+ * - Abbruch (SIGTERM, Strg+C): Der Läufer beendet seine Prozesse, jeder Prozess seine Testserver.
  *
  * Der volle Lauf nacheinander (`vendor/bin/phpunit --no-coverage`) bleibt gültig; die CI nutzt ihn, solange
  * der parallele Lauf dort nicht messbar schneller ist (docs/entwicklung/tests.md, „Tempo“).
@@ -109,6 +110,26 @@ file_put_contents("$dir/verteilung.txt", $plan);
 // ── Konfiguration je Prozess aus phpunit.xml
 $base = is_file("$root/phpunit.xml") ? "$root/phpunit.xml" : "$root/phpunit.xml.dist";
 $procs = [];
+// ── Abbruch (SIGTERM, SIGINT, SIGHUP): die Prozesse mitnehmen. Sonst liefen sie ohne den Läufer zu Ende, mit ihren
+// Testservern und der geerbten Sperre des Blocks. Jeder Prozess beendet auf SIGTERM seine Testserver selbst
+// (tests/unit/Support/HttpServerTestCase.php). Ein Signal, das der Lauf ignoriert geerbt hat (nohup), bleibt ignoriert.
+if (function_exists('pcntl_async_signals') && function_exists('pcntl_signal') && function_exists('pcntl_signal_get_handler')) {
+    pcntl_async_signals(true);
+    foreach ([SIGINT, SIGTERM, SIGHUP] as $signal) {
+        if (pcntl_signal_get_handler($signal) !== SIG_DFL) continue;
+        pcntl_signal($signal, function (int $signal) use (&$procs): void {
+            $open = array_filter($procs, 'is_resource');
+            foreach ($open as $p) proc_terminate($p, SIGTERM);
+            for ($n = 0; $n < 100 && $open; $n++) {
+                $open = array_filter($open, fn($p) => proc_get_status($p)['running']);
+                if ($open) usleep(100_000);
+            }
+            foreach ($open as $p) proc_terminate($p, SIGKILL);
+            fwrite(STDERR, "\nAbgebrochen (Signal $signal), " . count($procs) . " Prozesse beendet\n");
+            exit(128 + $signal);
+        });
+    }
+}
 $t0 = microtime(true);
 printf("PHPUnit in %d Prozessen, %d Dateien, %d Tests …\n", $jobs, count($files), $expected);
 foreach ($groups as $i => $g) {

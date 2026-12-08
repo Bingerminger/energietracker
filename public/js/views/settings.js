@@ -24,7 +24,7 @@ import { icon, artIcon } from '../lib/icons.js';
 import { rich } from '../lib/rich.js';
 import { GROUPS, renderGroup, firstInvalidSetting, wireCo2Years, renderDefaultUpdates, wireGasFactors, collectSettings, wireShowIf } from './settings-fields.js';
 import { unlistenAll, listen } from './settings-shared.js';
-import { renderExportCard, renderBackupCard, wireDataPage } from './settings-data.js';
+import { renderExportCard, renderBackupCard, renderMoveCard, renderResetCard, wireDataPage } from './settings-data.js';
 import { wireAccessPage, renderLevelCard, wireLevelCard, renderMyAccountCard, loginOff, renderUsersCard, wireUsersCard, renderSecurityCard, renderKeysCard, renderSecurityCheck, wireSecurityCheck } from './settings-access.js';
 import { wireIntegrationsPage, renderHaTokenCard, renderHaAliasCard, renderHaTemplatesCard } from './settings-integrations.js';
 import { renderAbout, renderSupportCard, renderDiagnostics } from './settings-system.js';
@@ -137,9 +137,8 @@ export async function render(container, params = [], ctx = {}) {
         <p class="settings-card__hint">${t('settings.activeUtils.hint')}</p>
         <div class="settings-fields check-grid" id="active-utils">
           ${(utilities || []).map(u => {
-            const act = Array.isArray(settings.active_utilities) && settings.active_utilities.length
-              ? settings.active_utilities.includes(u.key)
-              : true;
+            // v3.14.0 (O6, E3) — aufgelöst vom Server; leer = keine Art gewählt
+            const act = Array.isArray(settings.active_utilities) ? settings.active_utilities.includes(u.key) : true;
             return `<label class="settings-field__check">
               <input type="checkbox" data-active-util="${u.key}" ${act ? 'checked' : ''}>
               ${artIcon(u, { size: 16 })} ${escapeHtml(u.label)}
@@ -155,9 +154,11 @@ export async function render(container, params = [], ctx = {}) {
       </div>`,
       pageGroups),
     data: grid(
+      renderMoveCard(),   // v3.14.0 (Paket B3) — Umzug aus einer anderen App, nur Verwalter
       renderExportCard(settings, utilities),
       renderBackupCard(snapshots, attachments),
-      pageGroups),
+      pageGroups,
+      renderResetCard(settings)),   // v3.14.0 (Onboarding O3) — Gefahrenbereich am Ende
     // v3.2.0 (F1023) — Mitglieder sehen nur, wer den Zugriff verwaltet
     // v3.4.0 — Anmeldung schmal, API-Schlüssel und Personen breit am Ende
     // v3.9.0 — ohne Anmeldung ist „Benutzer und Rechte“ ein schmaler Hinweis (die
@@ -323,10 +324,11 @@ export async function render(container, params = [], ctx = {}) {
 
   // Sprache wechseln: i18n neu laden, Sidebar + View neu rendern.
   // v3.5.0 (N1022) — derselbe Weg wie im Einrichtungsassistenten (lib/language.js)
+  // v3.14.0 — die Seite zeichnet der Router nach jedem Sprachwechsel neu (et:languagechange, mit den Reitern der
+  // Einstellungen); ein eigenes render() hier zeichnete sie ein zweites Mal
   const applyLanguage = async (lang) => {
     await switchLanguage(lang);
     toastOk(t('settings.lang.saved'));
-    render(container, params, ctx);
   };
   // v3.1.0 (I18N-29) — Sprache dieses Geräts (im Browser); leer = wie die Installation
   container.querySelector('#lang-select')?.addEventListener('change', async (e) => {
@@ -369,7 +371,7 @@ export async function render(container, params = [], ctx = {}) {
   container.querySelector('#currency-select')?.addEventListener('change', (e) => applyRegion(container, { currency: e.target.value }, countries, () => render(container, params, ctx)));
   container.querySelector('#tz-select')?.addEventListener('change', (e) => applyRegion(container, { timezone: e.target.value }, countries, () => render(container, params, ctx)));
 
-  if (page === 'data') wireDataPage(container, utilities, () => render(container, params, ctx));
+  if (page === 'data') wireDataPage(container, utilities, () => render(container, params, ctx), ctx?.query);
   if (page === 'access' || page === KEYS) wireAccessPage(container, () => render(container, params, ctx));
   if (page === 'access') wireUsersCard(container, session, () => render(container, params, ctx));
   if (page === 'household:people') wirePeopleCard(container, () => render(container, params, ctx));   // v3.9.0

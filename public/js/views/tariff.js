@@ -60,8 +60,8 @@ export async function render(container) {
     return;
   }
 
-  const active = Array.isArray(settings.active_utilities) && settings.active_utilities.length
-    ? settings.active_utilities : utilities.map(u => u.key);
+  // v3.14.0 (O6, E3) — aufgelöst vom Server (leer = keine Art gewählt)
+  const active = Array.isArray(settings.active_utilities) ? settings.active_utilities : utilities.map(u => u.key);
   // Nur vertragsbasierte Arten. Wasser nutzt ein Drei-Komponenten-Modell,
   // Heizöl/Pellets sind lieferbasiert (die Rechnung ist die Kostenbasis),
   // PV-Erzeugung führt gar keine Verträge.
@@ -362,6 +362,9 @@ export function timingCardHtml(d) {   // v3.11.0 (Nachprüfung) — exportiert f
     </p>`;
   } else if (c && c.renewed && c.basis === 'basic_supply') {
     // v3.11.0 (Nachprüfung) — Grundversorgung: zwei Wochen Frist (§ 20 StromGVV/GasGVV, Prüfbericht 26)
+    cancelLine = `<p class="muted small" data-role="switch-basic">${esc(t('tariff.switch.basicNotice', { gvv: d.utility === 'gas' ? 'GasGVV' : 'StromGVV' }))}</p>`;
+  } else if (c && !c.renewed && c.basis === 'basic_supply') {
+    // v3.14.0 — ebenso vor dem Ende und ohne Ende: immer zwei Wochen zu jedem Tag, keine eingetragene Frist „pflegen“
     cancelLine = `<p class="muted small" data-role="switch-basic">${esc(t('tariff.switch.basicNotice', { gvv: d.utility === 'gas' ? 'GasGVV' : 'StromGVV' }))}</p>`;
   } else if (c && c.renewed) {
     // v3.11.0 (Nachprüfung NP2) — verlängert: Die App rechnet hier keinen Termin (Prüfbericht 59), auch nicht mit

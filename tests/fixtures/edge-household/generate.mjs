@@ -31,6 +31,11 @@
      Wasser B     Abschlag mit Terminen (alle drei Monate am 15.), Gartenzähler
                   später abgelesen als der Hauptzähler, nach der letzten echten
                   Ablesung ein geschätzter Stand.
+     Waschküche B (v3.14.0) Unterzähler Wasser, Stände jeden Abend aus Home
+                  Assistant (`source: ingest`). Im Sommerurlaub steht er wirklich;
+                  vom 27.09. bis 03.10. ist der Sensor ausgefallen, Home Assistant
+                  schickt weiter den Stand vom 26.09., am 04.10. kommt der echte
+                  Stand mit dem Verbrauch der ganzen Lücke (über ein Monatsende).
 
    Der Verbrauch folgt einer eigenen, einfachen Physik, nicht dem Modell der
    App (a × HGT + c × Tage):
@@ -44,6 +49,8 @@
                   Anteil im Niedertarif je Verbraucher fest.
      Wallbox      Ladevorgänge an zufälligen Tagen, eine Woche Urlaub.
      Wasser       Personen × Liter je Tag; Gießen an heißen Tagen ohne Regen.
+     Waschküche   Waschmaschine an zufälligen Tagen, dazu das Ausgussbecken;
+                  eigener Zufall (die Reihen oben bleiben, wie sie sind).
 
    Abgelesen wird wie im echten Leben, an unregelmäßigen Tagen; Ablesung am
    Tag D zählt bis D − 1 (Stand zu Beginn von D). Alle Werte sind erfunden;
@@ -90,6 +97,9 @@ export const PARAMS = {
   WB_MIN_KWH: 6, WB_MAX_KWH: 21,
   W_PERSONS: 3, W_L_PER_PERSON: 117,
   G_HOT_C: 23.5, G_MIN_M3: 0.16, G_MAX_M3: 0.42,   // Gießen an heißen, trockenen Tagen
+  // v3.14.0 — Waschküche B: Stände aus Home Assistant, jeden Abend um 23:55 (Datum = dieser Tag, Stand = Ende des Tages)
+  WK_FROM: '2026-05-10', WK_START_M3: 18.204, WK_WASH_P: 0.45, WK_WASH_M3: 0.047, WK_SINK_M3: 0.011,
+  WK_STUCK_FROM: '2026-09-27', WK_STUCK_TO: '2026-10-03',   // Sensor ausgefallen, Home Assistant schickt den Stand vom 26.09.
 };
 const P = PARAMS;
 
@@ -172,6 +182,36 @@ for (const d of days(P.FROM, P.TO)) {
   series.wasser_b[d] = (away ? 0.15 : 1) * P.W_PERSONS * P.W_L_PER_PERSON / 1000 * (1 + 0.12 * gauss(useRand)) + garden;
 }
 const sumBetween = (s, from, toExcl) => { let x = 0; for (const d of days(from, addDays(toExcl, -1))) x += s[d] ?? 0; return x; };
+
+// v3.14.0 — Waschküche B: eigener Zufall (rng 49), damit jede Reihe oben dieselbe bleibt. Im Urlaub nichts.
+const wkRand = rng(49);
+series.waschkueche = {};
+for (const d of days(P.WK_FROM, P.TO)) {
+  const md = d.slice(5);
+  const away = md >= '08-05' && md <= '08-18';
+  const wash = !away && wkRand() < P.WK_WASH_P ? P.WK_WASH_M3 * (0.85 + 0.3 * wkRand()) : 0;
+  series.waschkueche[d] = away ? 0 : wash + P.WK_SINK_M3 * (0.6 + 0.8 * wkRand());
+}
+// Home Assistant schickt jeden Abend den Stand am Ende des Tages; während des Ausfalls den letzten bekannten
+function waschkuecheReadings() {
+  const out = [];
+  let truth = P.WK_START_M3;
+  let sent = truth;
+  let i = 0;
+  for (const d of days(P.WK_FROM, P.TO)) {
+    truth += series.waschkueche[d];
+    if (d < P.WK_STUCK_FROM || d > P.WK_STUCK_TO) sent = truth;
+    out.push({ id: `r_wk_b_${String(i++).padStart(3, '0')}`, meter_id: 'm_waschkueche_b', device_id: 'd_waschkueche_b', date: d,
+      counter: round(sent, 3), price_cents: null, note: 'Home Assistant', is_estimated: false, is_future: false, source: 'ingest' });
+  }
+  return out;
+}
+const waschkuecheMeter = {
+  id: 'm_waschkueche_b', name: 'Waschküche', icon: '', created_at: P.WK_FROM, active: true, notes: '',
+  parent_meter_id: 'm_wasser_b', meter_group_id: null, external_id: 'wasser_waschkueche', baseline_events: [],
+  devices: [{ id: 'd_waschkueche_b', serial: null, installed_on: P.WK_FROM, initial_counter: P.WK_START_M3,
+    removed_on: null, final_counter: null, reason: null }],
+};
 
 // ── Ablesungen ───────────────────────────────────────────────────────────
 export const DATES = {
@@ -331,8 +371,8 @@ const household = {
       contracts: contracts.strom,
     },
     wasser: {
-      meters: [meter('wasser_b', 'Haus B'), meter('garten', 'Garten', { parent_meter_id: 'm_wasser_b', role: 'garden' })],
-      readings: [...readings.wasser_b, ...readings.garten].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)),
+      meters: [meter('wasser_b', 'Haus B'), meter('garten', 'Garten', { parent_meter_id: 'm_wasser_b', role: 'garden' }), waschkuecheMeter],
+      readings: [...readings.wasser_b, ...readings.garten, ...waschkuecheReadings()].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)),
       contracts: contracts.wasser,
     },
   },
@@ -343,6 +383,7 @@ const household = {
     b_ht_kwh: byMonth(series.b_ht, DATES.b_ht[0], P.TO), b_nt_kwh: byMonth(series.b_nt, DATES.b_nt[0], P.TO),
     wallbox_kwh: byMonth(series.wallbox, DATES.wallbox[0], P.TO),
     wasser_b_m3: byMonth(series.wasser_b, DATES.wasser_b[0], P.TO, 3), garten_m3: byMonth(series.garten, DATES.garten[0], P.TO, 3),
+    waschkueche_m3: byMonth(series.waschkueche, P.WK_FROM, P.TO, 3),   // v3.14.0 — Verbrauch je Monat, wie er war (nicht wie gemeldet)
   },
 };
 

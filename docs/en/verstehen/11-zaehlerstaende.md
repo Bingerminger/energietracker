@@ -161,7 +161,10 @@ The dialog and the card ask the server for the **expected amount between the pre
 1. **Heating model** (base load plus a part per degree day) with the temperatures of the days since the
    previous reading, if it already knows weather that cold: at least two of its chunks with at most half a
    degree day per day less. A model from a summer and an unheated autumn does not know heating yet.
-2. **The same days in earlier years** (median).
+2. **The same days in earlier years** (median), since v3.14.0 only the years with similar heating weather: at
+   least as many degree days per day (at most half a degree day fewer) as the days since the previous reading.
+   Up to v3.13 every year counted, and after a mild previous year a week colder than anything so far asked
+   about a typo.
 3. **The degree days alone**, for a short history: the last up to ten intervals with at least as much heating
    weather per day (at most half a degree day less), median, at least two. If there are none, because the days
    are colder than anything so far, the app does not know yet how much heating takes. It then only asks

@@ -77,7 +77,7 @@ Energietracker-Daten also immer dort, egal wie oft du den Container neu baust.
   JSON-Dateien liegen sichtbar auf dem Host — praktisch auf einem NAS.
 - **Named Volume** (`-v energietracker-data:/data`): Docker verwaltet den
   Speicher selbst. Die Daten überleben Updates genauso; gesichert wird über die
-  App (Einstellungen → Daten und Sicherung → JSON-Backup herunterladen).
+  App (Einstellungen → Daten und Sicherung → Sicherung herunterladen).
 
 > **Docker Desktop (Mac, Windows):** Ein Ordner unter dem Benutzerverzeichnis
 > lässt sich nur einbinden, wenn er unter Settings → Resources → File sharing
@@ -314,19 +314,24 @@ Updates bewusst durchführen.
 
 ---
 
-## Erster Start: Demo-Daten oder leer?
+## Erster Start: einrichten, leer oder Beispielhaushalt?
 
 Beim allerersten Start mit leerem `data`-Volume legt Energietracker ein
-frisches, leeres Datenverzeichnis an. Möchtest du zum Ausprobieren die
-**Demo-Daten** sehen, gibt es zwei Wege:
+frisches, leeres Datenverzeichnis an, **ohne Zähler** (seit v3.14.0). Im
+Browser beginnt dann der Assistent; an der Station „Ansehen oder einrichten“
+fragt er **„Wie möchtest du anfangen?“**:
 
-1. **Komfortabel (ab v1.7.4) in der UI:** *Einstellungen → Daten und Sicherung → Backup &
-   Wiederherstellung → „Demo-Daten laden"*.
-2. **Manuell jetzt schon:** das mitgelieferte
-   [`demo-data/energietracker-demo-backup.json`](../../demo-data/energietracker-demo-backup.json)
-   über *Einstellungen → Daten und Sicherung → Backup & Wiederherstellung → Backup importieren*
-   hochladen. Vorher wird automatisch ein Sicherungs-Snapshot deiner aktuellen
-   Daten angelegt (N1004).
+1. **„Mein Haus einrichten“:** weiter mit Daten und Stufe, danach genau die
+   Zähler, die dein Haus braucht ([Erste Schritte](../einstieg/erste-schritte.md),
+   [So richtest du ein](../einstieg/so-richtest-du-ein.md)).
+2. **„Leer anfangen“:** ohne Fragen; die Liste „Erste Schritte“ führt dich.
+3. **„Beispielhaushalt ansehen“:** einen von fünf Beispielhaushalten laden,
+   mit Sicherung davor und **„Verlassen“** zurück zum Stand davor.
+
+In der ersten Station klein **„Sicherung einspielen“**, etwa das mitgelieferte
+[`demo-data/energietracker-demo-backup.json`](../../demo-data/energietracker-demo-backup.json)
+oder die Sicherung einer anderen Installation. Auch dabei legt die App vorher
+einen Snapshot der aktuellen Daten an (N1004).
 
 ---
 
@@ -367,6 +372,8 @@ docker run -e ET_LOG_LEVEL=debug …   # bzw. in docker-compose.yml unter enviro
 | `ET_INBOX_DIR` | *(leer = `<dataDir>/posteingang`)* | *(v3.9.0)* eigener [überwachter Ordner](../anleitungen/posteingang.md#überwachter-ordner) für den Posteingang, absoluter Pfad, auch außerhalb des Datenverzeichnisses (die App für Home Assistant setzt `/share/energietracker/posteingang`). Das Image legt ihn beim Start an und gibt ihn `www-data`; ohne root (Variante `rootless`) muss er für den Benutzer des Containers beschreibbar sein |
 | `ET_CA_FILE` | *(leer)* | *(v3.10.0)* eigenes Stammzertifikat (PEM-Datei im Container, auch mehrere Zertifikate) für Verbindungen ins Heimnetz: Home Assistant, Texterkennung, Auslesen im Heimnetz, evcc. Gilt **zusätzlich** zu den Stammzertifikaten des Images, die Prüfung bleibt an; die Datei nur lesend einhängen. Dasselbe geht in den Einstellungen (`home_ca_pem`), siehe [Home Assistant, HTTPS mit eigenem Zertifikat](../anleitungen/home-assistant.md#https-mit-eigenem-zertifikat-v3100) |
 | `ET_MCP` | *(leer)* | *(v3.12.0)* `off` (auch `0`, `false`, `no`) sperrt die [KI-Schnittstelle](../anleitungen/ki-assistent.md) fest, auch wenn der Schalter in den Einstellungen an ist; leer = der Schalter entscheidet (ab Werk aus) |
+| `ET_WEATHER` | *(leer)* | *(v3.14.0)* `off`, `0`, `false` oder `no` (wie bei `ET_MCP`) sperrt jeden Abruf bei Open-Meteo fest: Archiv, Vorhersage, Klimanormal und Ortssuche. Der [Wetterabgleich](../referenz/einstellungen.md#standort-und-abgleich) antwortet dann ohne Fehler mit `skipped` und schreibt nichts. Die Ortssuche zeigt einen grauen Hinweis, dass der Wetterabruf abgeschaltet ist (`403`, Code `errors.weather.off`). Temperaturen kommen dann nur aus einer CSV-Datei oder von Hand. Gedacht für Tests und für Betreiber, die keinen Abruf nach außen wollen; leer = der Abgleich läuft wie eingestellt |
+| `ET_CACHE` | *(leer)* | *(v3.14.0)* Mit `off` merkt sich die App keine Rechenergebnisse mehr zwischen zwei Anfragen. Jede Anfrage rechnet dann alle Monatswerte neu, wie bis v3.13. Gleichwertig sind `0`, `false` und `no`. Leer = die App merkt sich die Ergebnisse im Ordner `cache/` des Datenverzeichnisses ([Ergebnisse über Anfragen](webserver.md#ergebnisse-über-anfragen-v3140)). Gedacht für die Fehlersuche und für Vergleiche |
 | `ET_FRAME_ANCESTORS` | *(leer)* | *(v2.6.0)* Ursprünge, die die App einbetten dürfen (z. B. das Home-Assistant-Dashboard) |
 | `ET_DEBUG` | *(leer)* | *(v2.6.0)* `1` = Datei/Zeile in Fehlerantworten — nur kurz zur Fehlersuche |
 
@@ -397,12 +404,12 @@ kann, zeigt die Diagnose unter Einstellungen → System.
 mit — `max_execution_time` 120 s, Fehlerausgabe aus, OPcache an. Seit v3.4.0
 läuft es auf **PHP 8.5** (OPcache ist dort fest eingebaut). Seit v3.1.0
 `post_max_size`/`upload_max_filesize` **256 MB** und `memory_limit` **768 MB**
-(vorher 32 MB und 256 MB): Mit Belegen (Fotos, PDFs) wird ein
-Backup schnell größer, und der Import hält es beim Einspielen etwa doppelt im
-Speicher. nginx nimmt seit v3.4.0 so große Anfragen nur noch für den
-Backup-Import, Belege und die CSV-/Zeitreihen-Importe an, sonst höchstens
+(vorher 32 MB und 256 MB): Mit Belegen (Fotos, PDFs) wird eine
+Sicherung schnell größer, und die App hält sie beim Einspielen etwa doppelt im
+Speicher. nginx nimmt seit v3.4.0 so große Anfragen nur noch für das
+Einspielen einer Sicherung, Belege und die CSV-/Zeitreihen-Importe an, sonst höchstens
 8 MB (`client_max_body_size`; v3.1 bis v3.3 256 MB überall) —
-[Größengrenzen](sicherheit.md#12-größengrenzen-und-schreibsperre-v340). Bis v2.5.3 galten die PHP-Vorgaben (128 MB, 8 MB); ein Backup mit
+[Größengrenzen](sicherheit.md#12-größengrenzen-und-schreibsperre-v340). Bis v2.5.3 galten die PHP-Vorgaben (128 MB, 8 MB); eine Sicherung mit
 vielen Jahren Tagesdaten ließ sich damit nicht zurückspielen. Ebenfalls seit
 v3.1.0 wartet nginx bis zu **310 Sekunden** auf PHP (`fastcgi_read_timeout`,
 vorher 120 s): Die Texterkennung im Heimnetz darf bis 300 Sekunden rechnen
@@ -424,8 +431,8 @@ Container dann als *unhealthy*.
 
 ## Updates durchführen
 
-1. **Backup ziehen:** *Einstellungen → Daten und Sicherung → Backup & Wiederherstellung →
-   JSON-Backup herunterladen*. Das ist dein Rückweg — eine Schema-Migration
+1. **Sicherung herunterladen:** *Einstellungen → Daten und Sicherung → Sicherung und Wiederherstellung →
+   Sicherung herunterladen*. Das ist dein Rückweg — eine Schema-Migration
    lässt sich nicht umkehren.
 2. **CHANGELOG lesen:** Was unter „Migration" steht, betrifft dich.
 3. **Neue Version holen:**
@@ -449,7 +456,7 @@ Deine Daten bleiben im Host-Volume. Braucht die neue Version ein neues
 Datenschema, passt Energietracker die Dateien beim ersten Start an und legt
 vorher einen Snapshot in `data/backups/` ab (`pre-migration-…`, seit v2.5.3).
 Den Rückweg ersetzt er nicht: Eine ältere Version kann das neue Schema nicht
-lesen — zurück geht es nur mit der alten Version **und** dem Backup aus
+lesen — zurück geht es nur mit der alten Version **und** der Sicherung aus
 Schritt 1. Seit v2.6.0 erkennt eine ältere Version neuere Daten und
 **schreibt nichts** (HTTP 503, `/api/health` meldet `error`), statt sie wie
 bis v2.5.3 still auf das alte Schema zurückzustempeln.
@@ -458,13 +465,21 @@ bis v2.5.3 still auf das alte Schema zurückzustempeln.
 
 ## Daten sichern & wiederherstellen
 
-- **Sichern:** *Einstellungen → Daten und Sicherung → Backup & Wiederherstellung → JSON-Backup
+- **Sichern:** *Einstellungen → Daten und Sicherung → Sicherung und Wiederherstellung → Sicherung
   herunterladen* lädt eine JSON-Datei mit all deinen Daten herunter.
-- **Wiederherstellen:** dieselbe Stelle → *Backup importieren*. Seit v2.6.0
-  prüft die App das Backup zuerst vollständig und zeigt eine Vorschau; ein
-  fehlerhaftes Backup ändert nichts. Vor dem Überschreiben legt Energietracker
-  automatisch einen Snapshot an.
-- **Snapshots** (seit v2.6.0): *Einstellungen → Daten und Sicherung → Backup &
+- **Wiederherstellen:** dieselbe Stelle → *Sicherung einspielen*. Seit v2.6.0
+  prüft die App die Sicherung zuerst vollständig und zeigt eine Vorschau; eine
+  fehlerhafte Sicherung ändert nichts. Vor dem Überschreiben legt Energietracker
+  automatisch einen Snapshot an. *(v3.14.0)* **Einträge ohne Zähler oder Gruppe**
+  aus einer älteren Version (etwa Lieferungen an einem Tank, den es nicht mehr
+  gibt) und **Werte nach älteren Regeln** (etwa ein Stand im Jahr 0150) spielt
+  die App wie gesichert ein; die Vorschau nennt sie als Hinweis. Bis v3.13 wies
+  sie eine solche Sicherung ab, auch ihre eigene. *(v3.14.0)* Danach führt die
+  Liste **„Wieder in Betrieb“** durch Zugänge, Token und Verbindungen
+  ([Erste Schritte](../einstieg/erste-schritte.md)); „Verbindungen prüfen“ hakt
+  sich ab, sobald du die Seite „Verbindungen“ öffnest. Der Wetter-Ort kommt
+  unverändert mit.
+- **Snapshots** (seit v2.6.0): *Einstellungen → Daten und Sicherung → Sicherung und
   Wiederherstellung → Gespeicherte Snapshots* listet sie mit Zeitpunkt und
   Anlass; von dort herunterladen, einspielen oder löschen. Automatische
   Snapshots räumt die App nach 30 Tagen auf (mindestens drei je Anlass
@@ -472,10 +487,10 @@ bis v2.5.3 still auf das alte Schema zurückzustempeln.
 - Auf Dateiebene liegt alles im gemounteten `data/`-Ordner — den kannst du
   zusätzlich klassisch sichern (kopieren).
 - **Belege** (seit v3.1.0): Fotos von Zählerständen liegen in
-  `data/attachments/` und stehen in jedem Backup und jedem Snapshot. Das
+  `data/attachments/` und stehen in jeder Sicherung und jedem Snapshot. Das
   Volume wächst deshalb mit jedem Foto — einmal für die Datei, einmal je
   Snapshot in `data/backups/`. Wie viel die Belege belegen, zeigt
-  Einstellungen → Daten und Sicherung über den Backup-Knöpfen; die Obergrenze setzt
+  Einstellungen → Daten und Sicherung über den Knöpfen der Sicherung; die Obergrenze setzt
   `attachments_max_mb` (Standard 500 MB).
 
 ---
@@ -659,7 +674,7 @@ Prozess mit UID 0 läuft.
 
 **Vom Standard-Image wechseln:**
 
-1. Backup ziehen (*Einstellungen → Daten und Sicherung → JSON-Backup herunterladen*).
+1. Sicherung herunterladen (*Einstellungen → Daten und Sicherung → Sicherung herunterladen*).
 2. Container stoppen: `docker compose down`.
 3. Den vorhandenen Datenordner übergeben — bisher gehört er `www-data`
    (UID 82):

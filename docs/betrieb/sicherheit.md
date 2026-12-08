@@ -11,7 +11,7 @@
 ## 1. Das Betriebsmodell in einem Satz
 
 **Ohne Anmeldung kann jeder, der die Adresse erreicht, alles lesen, ändern
-und löschen** — Zählerstände, Verträge, Standort, Backups. Das ist der
+und löschen** — Zählerstände, Verträge, Standort, Sicherungen. Das ist der
 Standard und fürs eigene Heimnetz gedacht, in dem nur du und deine Geräte
 sind.
 
@@ -36,7 +36,7 @@ Auch im offenen Betrieb gelten seit v2.5.3/v2.6.0:
 | Schutz | Wirkung |
 |---|---|
 | Fremde Webseiten | Eine andere Seite, die du im Browser offen hast, kann nichts ändern (Prüfung von `Sec-Fetch-Site`/`Origin`, Antwort 403) und die App nicht unsichtbar einbetten (`frame-ancestors`, § 8). |
-| Webserver-Regeln | `data/` (alle Nutzdaten und Backups), `src/`, `.git/` und andere Nicht-Auslieferungsdateien liefert der Webserver nicht aus (§ 9). |
+| Webserver-Regeln | `data/` (alle Nutzdaten und Sicherungen), `src/`, `.git/` und andere Nicht-Auslieferungsdateien liefert der Webserver nicht aus (§ 9). |
 | Content-Security-Policy | Nur Skripte der eigenen Installation laufen — eine zweite Linie gegen eingeschleustes HTML. |
 | Fehlermeldungen | Keine Pfade, Dateinamen oder Zeilennummern in API-Antworten (nur mit `ET_DEBUG=1`); ein Serverfehler nennt eine Fehler-ID, die Einzelheiten stehen im Protokoll. |
 | Belege *(v3.1.0)* | Fotos und PDFs werden am Inhalt geprüft und nur über die API ausgeliefert, ein PDF ohne Skripte (§ 9). |
@@ -151,7 +151,7 @@ ist nur sein Hash.
 | Berechtigung | darf |
 |---|---|
 | Lesen (`read`) | nur abrufen (`GET`) — z. B. für die REST-Sensoren in Home Assistant (`/api/summary`) oder eine Auswertung |
-| Verwalten (`admin`) | alles, auch ändern und löschen — z. B. für ein Backup-Skript, das auch einspielt |
+| Verwalten (`admin`) | alles, auch ändern und löschen — z. B. für ein Sicherungsskript, das auch einspielt |
 | Kalender (`calendar`, seit v3.1.0) | nur das Kalender-Abo `GET /api/calendar.ics`, und nur als `?token=…` im Link |
 | nur Posteingang (`inbox`, seit v3.7.0) | nur ein PDF in den Posteingang legen (`POST /api/inbox`) — für den [Kurzbefehl](../anleitungen/posteingang.md#per-kurzbefehl-vom-iphone-oder-ipad) und die [E-Mail über Home Assistant](../anleitungen/posteingang.md#per-e-mail-über-home-assistant); jede andere Route `401` |
 | KI lesen (`mcp`, seit v3.12.0) | nur die KI-Schnittstelle `POST /api/mcp`, lesend ([KI-Assistent anbinden](../anleitungen/ki-assistent.md)) |
@@ -198,7 +198,7 @@ Ein KI-Assistent (etwa in VS Code, Cursor, LM Studio oder Open WebUI) liest
 | Kein Zugriff aus dem Browser | Eine Anfrage mit fremdem `Origin` bekommt `403`. Es gibt keine Erlaubnisliste und kein CORS; KI-Programme senden keinen `Origin`. |
 | Ratenbegrenzung | Je Schlüssel höchstens 120 Anfragen je Minute, 60 Aufrufe lesender Werkzeuge je Minute, je 30 Vorschläge und 30 Übernahmen je Stunde; darüber `429` mit `Retry-After`. Die Grenzen sind fest. |
 | Falsche Schlüssel | Nach 20 unbekannten Schlüsseln innerhalb von 10 Minuten ist die Adresse für 5 Minuten gesperrt (`429`), auch für gültige Schlüssel. Hinter einem Reverse-Proxy zählt die Adresse aus `X-Forwarded-For` nur mit `ET_TRUSTED_PROXIES`; sonst teilen sich alle Geräte hinter dem Proxy eine Sperre. |
-| Zugriffsprotokoll | Jede Anfrage steht mit Zeit, Schlüssel, Client, Werkzeug und Ergebnis in `data/mcp/journal.jsonl`, ohne Argumente, Inhalte oder Schlüssel. Verwalter sehen es unter Verbindungen → KI-Assistenten (`GET /api/mcp/journal`). Einträge älter als 90 Tage fallen weg, die Datei wechselt ab 1 MB. Nicht im Backup. |
+| Zugriffsprotokoll | Jede Anfrage steht mit Zeit, Schlüssel, Client, Werkzeug und Ergebnis in `data/mcp/journal.jsonl`, ohne Argumente, Inhalte oder Schlüssel. Verwalter sehen es unter Verbindungen → KI-Assistenten (`GET /api/mcp/journal`). Einträge älter als 90 Tage fallen weg, die Datei wechselt ab 1 MB. Nicht in der Sicherung. |
 | Fremdtext | Namen, Notizen und Zitate aus Dokumenten stehen in den Antworten nur bereinigt im Feld `untrusted` (ohne Steuerzeichen und Rollenmarken), nie in Beschreibungen oder Anweisungen an die KI. |
 | Keine Geheimnisse | Passwörter, Schlüssel, Token, Netzadressen aus den Einstellungen und Einträge anderer Schlüssel gibt die Schnittstelle nie heraus. |
 
@@ -300,7 +300,7 @@ Rebinding ohnehin wirkungslos (das Cookie gehört nicht zur fremden Domain);
 die Liste ist die zweite Linie für den offenen Betrieb.
 
 **Einbetten:** Fremde Seiten dürfen die App nicht in einem Rahmen anzeigen —
-sonst ließen sich Klicks auf „Demo-Daten laden" oder „Token erzeugen"
+sonst ließen sich Klicks auf „Neu anfangen" oder „Token erzeugen"
 unterschieben. Für eine Webseiten-Karte im Home-Assistant-Dashboard dessen
 Adresse eintragen: Einstellungen → Zugang und Sicherheit → „Einbetten", oder
 `ET_FRAME_ANCESTORS=http://homeassistant.local:8123`. Erlaubt sind Ursprünge
@@ -311,7 +311,7 @@ getrennt.
 
 | Pfad | Inhalt |
 |---|---|
-| `data/` | alle Nutzdaten, `auth.json`, Backups und Snapshots |
+| `data/` | alle Nutzdaten, `auth.json`, Sicherungen und Snapshots |
 | `src/`, `tests/`, `scripts/`, `docker/`, `docs/`, `demo-data/`, `vendor/`, `tools/`, `dist/`, `deploy/` | Quelltext, Tests, Hilfsdateien, Vorlagen (die drei letzten seit v3.1.0). Das Handbuch unter `docs/` liest die App seit v3.4.0 über `GET /api/docs` — nur aus einer Freigabeliste und mit Anmeldung, falls eingeschaltet; direkt bleibt es gesperrt |
 | `.git/`, `.github/`, `.env` und alle Punktdateien | Historie, Konfiguration |
 | `composer.json`, `Dockerfile`, `VERSION`, `*.md` im Wurzelverzeichnis | Projektdateien |
@@ -366,8 +366,8 @@ Webserver gesperrt wie der Rest von `data/`. Heraus kommen sie nur über
 
 **Datenschutz beim Foto.** Der Browser verkleinert ein Zählerfoto vor dem
 Hochladen und kodiert es neu als JPEG. Dabei fallen die EXIF-Daten weg — auch
-der GPS-Ort, den Handys oft mitspeichern. Backups und Snapshots enthalten die
-Fotos: Wer ein Backup weitergibt, gibt die Fotos mit.
+der GPS-Ort, den Handys oft mitspeichern. Sicherungen und Snapshots enthalten die
+Fotos: Wer eine Sicherung weitergibt, gibt die Fotos mit.
 
 **Texterkennung nur im Heimnetz.** Ist ein Texterkennungsdienst eingetragen
 (`ocr_endpoint`), verbindet sich der **Server** mit ihm — nie der Browser,
@@ -450,8 +450,8 @@ darauf hat der Energietracker keinen Einfluss.
   für den Webserver gesperrt wie der Rest von `data/`);
 - geht nie zurück an den Browser — die Schnittstelle meldet nur `has_key`, das
   Feld bleibt leer;
-- steht nicht in `settings.json`, also nicht in `GET /api/settings`, nicht im
-  Backup und in keinem Snapshot. Nach dem Einspielen einer Sicherung auf einem
+- steht nicht in `settings.json`, also nicht in `GET /api/settings`, nicht in der
+  Sicherung und in keinem Snapshot. Nach dem Einspielen einer Sicherung auf einem
   anderen Server fehlt er; dort geht nichts hinaus, bis jemand ihn neu einträgt;
 - erscheint in keinem Protokoll und keiner Fehlermeldung. Wiederholt ein Dienst
   ihn in seiner Antwort, ersetzt die App ihn durch `***`;
@@ -496,10 +496,10 @@ Der Posteingang liest Versorgerpost mit einer KI im eigenen Netz aus
 
 | Was | Wohin |
 |---|---|
-| das PDF | in den Belegspeicher (`data/attachments/`, Art `inbox_pdf`), ausgeliefert wie jeder Beleg; im Backup |
+| das PDF | in den Belegspeicher (`data/attachments/`, Art `inbox_pdf`), ausgeliefert wie jeder Beleg; in der Sicherung |
 | die Textebene | liest der **Browser** mit dem mitgelieferten PDF.js (ohne `eval`, keine Skripte aus dem PDF) und schickt sie an den eigenen Server; gespeichert wird sie nicht |
 | der Text ohne AGB-Seiten | vom **Server** an den Dienst der Texterkennung (`ocr_endpoint`) — dieselbe Heimnetz-Regel wie oben, geprüft bei jedem Aufruf nach der Namensauflösung, verbunden mit genau der geprüften Adresse |
-| das Ergebnis (Werte, Belegstellen, Seiten) | in `inbox.json`, je Dokument zwischengespeichert; im Backup |
+| das Ergebnis (Werte, Belegstellen, Seiten) | in `inbox.json`, je Dokument zwischengespeichert; in der Sicherung |
 
 - Den Anbieter (`inbox_provider`, Umschalter Lokal | Cloud der Karte
   „Auslesen“) stellen mit eingeschalteter Anmeldung nur Verwalter um — wie die
@@ -576,7 +576,7 @@ ein Verwalter, `ET_MCP=off` sperrt sie fest. Einrichtung:
   Cloud.
 - **Ratengrenzen** je Schlüssel und eine Sperre nach falschen Schlüsseln je
   Adresse ([Grenzen](../anleitungen/ki-assistent.md#grenzen)). Vorschläge und
-  Protokoll liegen unter `data/mcp/`, nicht im Backup. Auch das Ablegen im Posteingang
+  Protokoll liegen unter `data/mcp/`, nicht in der Sicherung. Auch das Ablegen im Posteingang
   mit dem KI-Schlüssel hat seinen Topf, eine kleinere Körpergrenze und eine Zeile im
   Protokoll, und es geht nur bei eingeschalteter Schnittstelle.
 - **Aus dem Internet** nur über einen Reverse-Proxy mit HTTPS, der nur
@@ -592,8 +592,8 @@ ein Verwalter, `ET_MCP=off` sperrt sie fest. Einrichtung:
   unerwarteten Fehlern: Lehnt ein Dienst ab oder antwortet nicht (etwa `502`
   oder `504` beim Auslesen in der Cloud), steht sein Grund in der Antwort und
   im Protokoll als `warning`, ohne Fehler-ID.
-- Snapshots und Backups enthalten alle Nutzdaten. `data/auth.json` (Passwort-
-  Hash, Token-Hashes, Schlüssel) ist **nicht** Teil des Backups — nach einem
+- Snapshots und Sicherungen enthalten alle Nutzdaten. `data/auth.json` (Passwort-
+  Hash, Token-Hashes, Schlüssel) ist **nicht** Teil der Sicherung — nach einem
   Umzug Anmeldung und Token neu einrichten.
 - **Keine Zugangsdaten im Protokoll** *(v3.12.0)*. Die App schreibt zu jeder
   Meldung die Anfrage-URI mit, aber ohne die Werte von `token`, `key`,
@@ -644,7 +644,7 @@ Anmeldung brachten ein NAS an die Speichergrenze.
 | Route | Höchstens |
 |---|---|
 | ohne Anmeldung erreichbar: `POST /api/ingest`, `POST /api/session` | 1 MB |
-| Backup-Import, Belege, Posteingang (`POST /api/inbox`, *v3.7.0*), CSV- und Zeitreihen-Importe (`…/import-csv`, `…/import-series`, `…/import-evcc`) | 256 MB |
+| Sicherung einspielen, Belege, Posteingang (`POST /api/inbox`, *v3.7.0*), CSV- und Zeitreihen-Importe (`…/import-csv`, `…/import-series`, `…/import-evcc`) | 256 MB |
 | alle anderen | 8 MB |
 
 Darüber antwortet die App mit `413`. Im Docker-Image setzt nginx dieselben

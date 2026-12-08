@@ -21,11 +21,17 @@ final class AuthController
     public function __construct(
         private AuthService $auth,
         private I18nService $i18n,
+        private ?\Energietracker\Services\HomeAssistant\ReadMarker $haReads = null,
     ) {}
 
+    /**
+     * Stand des Tokens; v3.14.0 dazu `last_read_at` (zuletzt von Home Assistant gelesen) und `connected` (die eine Regel:
+     * Token angelegt oder in den letzten 7 Tagen gelesen, Services\HomeAssistant\ReadMarker).
+     */
     public function status(Request $req): never
     {
-        Response::json($this->auth->status());
+        $token = $this->auth->status();
+        Response::json($this->haReads?->status($token) ?? $token);
     }
 
     public function generate(Request $req): never

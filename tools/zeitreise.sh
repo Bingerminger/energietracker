@@ -22,14 +22,22 @@
 #   ZR_ONLY=phpunit|node    nur eine Hälfte
 #   ZR_FILTER=<Muster>      an PHPUnit als --filter
 #   ZR_PHPUNIT_ARGS=<…>     weitere Schalter für PHPUnit (etwa --display-deprecations)
+#   ET_PARALLEL=<n>         v3.14.0 — Zahl der PHPUnit-Prozesse (Standard: so viele wie Kerne)
 #   ZR_NODE=<Regex>         nur Node-Suiten, deren Pfad passt (etwa 'lists|demo')
 #   ZR_LIST=1               nur die Stichtage zeigen
 #   ZR_LOGDIR=<ordner>      Protokolle (Standard: neuer Ordner unter dem Temp-Verzeichnis)
 #   FAKETIME=<pfad>         libfaketime (Standard: faketime im PATH, sonst /opt/homebrew/bin/faketime)
 #
+# v3.14.0 — PHPUnit läuft je Stichtag über tools/phpunit-parallel.php, ein Prozess je Kern. Die verstellte Uhr
+# erreicht jeden Kindprozess: libfaketime reist mit der Umgebung, und der Läufer startet PHP direkt, ohne Shell.
+# Er schlägt fehl, wenn weniger Tests laufen, als PHPUnit unter derselben Uhr auflistet.
+# v3.14.0 — ohne Open-Meteo: ET_WEATHER=off für die ganze Runde (Testserver, Node-Suiten, PHPUnit). Tests mit
+# einem eigenen Transport für den Wetterabruf setzen die Variable selbst zurück.
+#
 # Ports: Port-Basis bis Port-Basis+8 für die Node-Suiten (Server der Render-Tests, Demo, Listen,
-# Entwurf, Barrierefreiheit, große Daten, MCP, Raster und Sichten nacheinander auf +8),
-# Port-Basis+9 für das nachgebaute Home Assistant in PHPUnit.
+# Entwurf, Barrierefreiheit, große Daten, MCP, Raster und Sichten nacheinander auf +8). PHPUnit nimmt seine
+# Ports aus dem Block, den der parallele Läufer sich reserviert (20000 bis 31999); bis v3.13.0 lief das
+# nachgebaute Home Assistant fest auf Port-Basis+9.
 #
 # Wichtig:
 # - `php` direkt aufrufen, nicht über das Shebang von vendor/bin/phpunit (`#!/usr/bin/env php`):
@@ -48,6 +56,8 @@ BASE=${1:-19200}
 [ $# -gt 0 ] && shift
 cd "$REPO" || exit 2
 export NO_FAKE_STAT=${NO_FAKE_STAT:-1}
+# v3.14.0 (Paket E, E6) — kein Abruf bei Open-Meteo, in keinem Server und keinem Test der Runde
+export ET_WEATHER=off
 
 FT=${FAKETIME:-$(command -v faketime || echo /opt/homebrew/bin/faketime)}
 [ -x "$FT" ] || { echo "libfaketime fehlt ($FT)"; exit 2; }
@@ -112,13 +122,15 @@ fi
 LOGDIR=${ZR_LOGDIR:-$(mktemp -d "${TMPDIR:-/tmp}/et-zeitreise.XXXXXX")}
 mkdir -p "$LOGDIR"
 
-run_phpunit() {   # $1 Stichtag, $2 Protokoll
-  local args=(--no-coverage --do-not-cache-result) off
+run_phpunit() {   # $1 Stichtag, $2 Protokoll → Exit des Läufers (0 grün, 1 rot, 2 nicht gelaufen)
+  local args=(--do-not-cache-result) off
   [ -n "${ZR_FILTER:-}" ] && args+=(--filter "$ZR_FILTER")
   [ -n "${ZR_PHPUNIT_ARGS:-}" ] && read -r -a extra <<< "$ZR_PHPUNIT_ARGS" && args+=("${extra[@]}")
   off=$(offset_to "$1") || return 2
-  # das nachgebaute Home Assistant der Tests: fester Port je Lauf (sonst ein freier Port über TestPorts)
-  ET_HA_FAKE_PORT=$((BASE+9)) "$FT" -f "$off" php vendor/phpunit/phpunit/phpunit "${args[@]}" < /dev/null > "$2" 2>&1
+  # v3.14.0 (Paket E, E4 b) — parallel, ein Prozess je Kern (ET_PARALLEL), jeder unter derselben verstellten Uhr.
+  # Ohne festen Port fürs nachgebaute Home Assistant: Jeder Prozess holt seine Ports aus dem eigenen Bereich
+  # (TestPorts); ein fester Port wäre zwischen den Prozessen doppelt belegt.
+  "$FT" -f "$off" php tools/phpunit-parallel.php -- "${args[@]}" < /dev/null > "$2" 2>&1
 }
 
 # Läuft diese Node-Suite mit (ZR_NODE)?
@@ -182,12 +194,18 @@ for i in "${!STAMPS[@]}"; do
   pu="—"; nd="—"
   started=$(date +%s)
   if [ "${ZR_ONLY:-}" != node ]; then
-    run_phpunit "$stamp" "$LOGDIR/phpunit-$tag.log"
-    if grep -qE '^OK \(' "$LOGDIR/phpunit-$tag.log"; then
-      pu=$(grep -E '^OK \(' "$LOGDIR/phpunit-$tag.log" | tail -1)
+    run_phpunit "$stamp" "$LOGDIR/phpunit-$tag.log"; prc=$?
+    # Schlusszeile des Läufers: „OK: N Tests, M Assertions in … (PHPUnit listet K Tests)“ bzw. „FEHLER: …“
+    if [ $prc -eq 0 ] && grep -qE '^OK: [0-9]+ Tests' "$LOGDIR/phpunit-$tag.log"; then
+      pu=$(grep -E '^OK: [0-9]+ Tests' "$LOGDIR/phpunit-$tag.log" | tail -1 | sed -E 's/^OK: ([0-9]+) Tests, ([0-9]+) Assertions.*/OK (\1 Tests, \2 Assertions)/')
+    elif [ $prc -eq 2 ]; then
+      fail=1
+      pu="NICHT GELAUFEN ($(grep -vE '^[[:space:]]*$' "$LOGDIR/phpunit-$tag.log" | tail -1 | cut -c1-40))"
     else
       fail=1
-      pu="ROT $(grep -E '^Tests:' "$LOGDIR/phpunit-$tag.log" | tail -1 | sed -E 's/Tests: ([0-9]+), Assertions: [0-9]+,? ?/\1 Tests, /')"
+      cnt=$(grep -E '^(FEHLER|OK): [0-9]+ Tests' "$LOGDIR/phpunit-$tag.log" | tail -1 | sed -E 's/^[A-Z]+: ([0-9]+) Tests.*/\1 Tests/')
+      pu="ROT ${cnt:-($(grep -vE '^[[:space:]]*$' "$LOGDIR/phpunit-$tag.log" | tail -1 | cut -c1-40))}"
+      grep -qE '^Abweichung' "$LOGDIR/phpunit-$tag.log" && pu="$pu, Abweichung der Zahl"
     fi
   fi
   if [ "${ZR_ONLY:-}" != phpunit ]; then
@@ -195,7 +213,7 @@ for i in "${!STAMPS[@]}"; do
     if [ -n "$nd" ]; then fail=1; else nd="alle grün"; fi
   fi
   printf '%-24s %-21s %-34s %s (%ss)\n' "${LABELS[$i]}" "$stamp" "$pu" "$nd" "$(( $(date +%s) - started ))"
-  if [ "${ZR_ONLY:-}" != node ] && ! grep -qE '^OK \(' "$LOGDIR/phpunit-$tag.log"; then
+  if [ "${ZR_ONLY:-}" != node ] && [ "${pu#OK (}" = "$pu" ]; then
     grep -E '^[0-9]+\) [A-Z]' "$LOGDIR/phpunit-$tag.log" | sed 's/^/    /' | head -25
   fi
   # rote Prüfungen der Node-Suiten gleich mit ausgeben (in der CI ist das Protokoll sonst weg)

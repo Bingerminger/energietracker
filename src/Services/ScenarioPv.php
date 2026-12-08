@@ -460,6 +460,9 @@ final class ScenarioPv
         foreach ($months as $m) {
             $r = $byYm[$m['ym']] ?? null;
             if (is_numeric($r['bezug_price_ct'] ?? null)) $imp[$m['ym']] = (float)$r['bezug_price_ct'];
+            // v3.14.0 (Paket A1) — der Erlös rechnet auf die Menge nach Tagen (`feed_in_billed_kwh`, wenn sie vom
+            // Monatswert abweicht, der nach der Sonne verteilt ist)
+            if (isset($r['feed_in_billed_kwh'])) $r['einspeisung_kwh'] = $r['feed_in_billed_kwh'];
             if ($r !== null && (float)($r['einspeisung_kwh'] ?? 0) > 0.05 && (float)($r['feed_in_revenue_eur'] ?? 0) > 0) {
                 $feed[$m['ym']] = (float)$r['feed_in_revenue_eur'] / (float)$r['einspeisung_kwh'] * 100.0;
             }

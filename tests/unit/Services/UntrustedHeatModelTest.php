@@ -38,7 +38,8 @@ final class UntrustedHeatModelTest extends ServiceTestCase
     public function testThePoorHeatModelNoLongerEstimatesTheSummer(): void
     {
         $meter = $this->messy();
-        $rows = $this->consumption->forMeter('gas', $meter);
+        // v3.14.0 (Paket A1) — Karte und Prognose schätzen aus den tagesanteiligen Monaten (ohne die Verteilung nach dem Wetter)
+        $rows = $this->consumption->withoutDistribution(fn() => $this->consumption->forMeter('gas', $meter));
         self::assertSame('poor', $this->consumption->anomalyQuality('gas', $rows)['model_quality']);
         $est = (new \ReflectionMethod($this->consumption, 'volumeEstimator'))->invoke($this->consumption, 'gas', $rows, 'kwh', $meter);
         $p = (new \ReflectionProperty($this->consumption, 'lastProjection'))->getValue($this->consumption);
@@ -72,7 +73,7 @@ final class UntrustedHeatModelTest extends ServiceTestCase
         $meter = $this->messy();
         $rows = array_values(array_filter($this->store->read('gas/readings.json'), fn($r) => !(substr((string)$r['date'], 5) >= '08-01' && substr((string)$r['date'], 5) <= '10-15')));
         $this->store->write('gas/readings.json', $rows);
-        $monthly = $this->consumption->forMeter('gas', $meter);
+        $monthly = $this->consumption->withoutDistribution(fn() => $this->consumption->forMeter('gas', $meter));   // v3.14.0 (A1), wie die Karte
         $septs = array_values(array_filter($monthly, fn($m) => (int)$m['month'] === 9 && (int)$m['days'] >= 20));
         self::assertNotEmpty($septs);
         foreach ($septs as $m) self::assertTrue(!empty($m['interpolated']) && (int)$m['reading_gap_days'] > ForecastService::INTERP_GAP_MAX_DAYS, $m['ym']);

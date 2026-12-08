@@ -34,7 +34,7 @@ Mehrere Dateien auf einmal gehen auch.
 
 - Nur **PDF**, bis 10 MB je Datei. Gespeichert wird es im Belegspeicher wie
   jeder Beleg; es zählt zum Speicher der Belege (`attachments_max_mb`) und
-  reist mit jedem Backup.
+  reist mit jeder Sicherung.
 - **Doppelt?** Liegt dieselbe Datei schon im Posteingang, sagt die App „Dieses
   Dokument liegt schon seit … im Posteingang“ und legt sie nicht noch einmal
   ab (erkannt an der Prüfsumme, nicht am Namen). Dasselbe Schreiben in einer
@@ -359,7 +359,9 @@ Nennt die Rechnung den neuen Abschlag mit Terminen („165,00 € am 15.05.2026,
 15.07.2026, …“) oder einem Rhythmus („zweimonatlich“, „vierteljährlich“),
 übernimmt die App ihn so: Der Betrag gilt **je Termin**, alle zwei oder drei
 Monate oder an den genannten Terminen; nach dem letzten genannten Termin geht
-es jährlich zu denselben Tagen weiter. Ohne „ab“ beginnt der Plan am ersten
+es jährlich zu denselben Tagen weiter. *(v3.14.0)* Decken die Termine kein
+ganzes Jahr (etwa nach einem Einzug), geht es im Takt des Plans weiter, als
+„angenommen“, bis du den neuen Plan einträgst. Ohne „ab“ beginnt der Plan am ersten
 Termin. Unsicher gelesene Termine zählen nicht. Den Rhythmus nimmt die App aus
 den Terminen, wenn mindestens zwei gleichmäßig auseinanderliegen (ein, zwei oder
 drei Monate, ein Termin darf bis zu drei Tage verschoben sein, etwa wegen eines
@@ -573,6 +575,38 @@ Gelesen wird nach Inhalt, nicht nach Endung.
 | Docker | `/data/posteingang/` im Container — mit `-v "$PWD/data:/data"` also `./data/posteingang/` auf dem Host. Mit einem Named Volume einen Ordner des Hosts darüber legen, etwa `-v "$PWD/posteingang:/data/posteingang"`; er muss für den Benutzer des Containers beschreibbar sein ([Docker](../betrieb/docker.md#wo-liegen-meine-daten-das-wichtigste)). |
 | App für Home Assistant *(v3.9.0)* | `/share/energietracker/posteingang` (die App setzt `ET_INBOX_DIR` und legt den Ordner beim Start an). Mit der App „Samba share“ im Netz unter `\\<Adresse von Home Assistant>\share\energietracker\posteingang`. Bis v3.7 war der Ordner dort nicht erreichbar. |
 | Docker ohne root (`rootless`) | wie Docker; einen Ordner aus `ET_INBOX_DIR` legt das Image dort nicht an, er muss für den Benutzer des Containers (UID 10001 oder die eigene, Gruppe 0) beschreibbar sein. Sonst meldet das Protokoll beim Start eine Warnung. |
+
+<a id="inbox-folder-rights"></a>
+
+#### Schreibrecht im Ordner *(v3.14.0)*
+
+Die App liest jede Datei und **verschiebt** sie danach nach `übernommen/` oder
+`fehler/`. Dafür muss sie im Ordner und in diesen beiden Unterordnern schreiben
+dürfen. Lesen genügt für die Datei selbst.
+
+**Ohne Schreibrecht** liest die App keine Datei aus dem Ordner ein, auf keinem
+Weg (Lauf nach einer Anfrage, Öffnen des Posteingangs, `POST /api/inbox/folder`).
+Die Dateien bleiben liegen; es entstehen keine Dokumente, keine Doppel und keine
+Benachrichtigungen. Der Posteingang zeigt einen Hinweis mit dem Ordner
+(`GET /api/inbox` meldet `folder.writable: false`, ein Lauf meldet
+`blocked: "not_writable"`). Darf die App wieder schreiben, liest der nächste
+Lauf die Dateien ganz normal ein.
+
+**So bekommt die App das Schreibrecht:**
+
+- **NAS mit Webserver:** Ordner und Unterordner gehören dem Benutzer des
+  Webservers (bei Synology `http`) oder er darf darin schreiben.
+- **Docker:** Ordner und Unterordner gehören dem Benutzer des Containers oder
+  er darf darin schreiben, wie im Datenordner
+  ([Docker](../betrieb/docker.md#wo-liegen-meine-daten-das-wichtigste)).
+- **App für Home Assistant:** Den Ordner legt die App beim Start an, er gehört
+  ihr. Dateien, die du mit „Samba share“ hineinlegst, gehören `root` und sind
+  für alle lesbar; die App liest und verschiebt sie. **Legst du
+  aber einen Ordner über das Netz an**, gehört er `root`, und die App darf darin
+  nicht schreiben. Das gilt für `übernommen/` und `fehler/` und für den Ordner
+  `posteingang` selbst. Lösch einen solchen Unterordner über das Netz, die App
+  legt ihn beim nächsten Verschieben selbst an. Den Ordner `posteingang` selbst
+  gibt ihr ein Neustart der App zurück, seine Unterordner nicht.
 
 <a id="inbox-email"></a>
 
@@ -802,7 +836,7 @@ sagt das. Ausschalten stellt zurück auf lokal. Einen Cloud-Dienst nimmt der
 Server nur an, solange er eingeschaltet ist und einen Schlüssel hat.
 
 Der Schlüssel bleibt auf dem Server. Nach dem Speichern zeigt das Feld nur
-„Hinterlegt“, nie den Schlüssel, und er kommt nicht ins Backup. **Ein Schlüssel
+„Hinterlegt“, nie den Schlüssel, und er kommt nicht in die Sicherung. **Ein Schlüssel
 gehört zu seinem Dienst:** Wer von Mistral auf OpenRouter umstellt, trägt dort
 einen eigenen ein; der von Mistral bleibt für Mistral gespeichert und geht nie
 an einen anderen Host. Spielst du eine Sicherung auf einem anderen Server ein,
@@ -871,7 +905,7 @@ Die Einstellungen im Einzelnen:
 
 ## Datenschutz: was wohin geht
 
-- Das **PDF** bleibt auf deinem Server (Belegspeicher, im Backup).
+- Das **PDF** bleibt auf deinem Server (Belegspeicher, in der Sicherung).
 - Die **Textebene** liest der Browser und schickt sie an deinen Server; der
   schickt sie — ohne AGB-Seiten — an **deinen** Dienst im Heimnetz. Gespeichert
   wird der Text nicht; er steckt ja im PDF.
@@ -903,6 +937,7 @@ Mehr: [Sicherheit → Posteingang](../betrieb/sicherheit.md#posteingang-v370).
 | „Das Dokument hat keine Textebene (ein Scan) …“ | Von Hand erfassen; das PDF bleibt als Beleg. |
 | „Die Datei ist beschädigt oder kein lesbares PDF …“ *(v3.12.0)* | Die Datei beginnt wie ein PDF, ist aber abgeschnitten oder kaputt; der Eintrag steht auf „Fehlgeschlagen“. Das Original noch einmal herunterladen und ablegen, sonst von Hand erfassen. |
 | Viele Felder gelb | Belegstellen ansehen: Steht der Wert dort anders, korrigieren; steht er richtig da, „Stimmt“. |
+| „Die App darf im Ordner … nicht schreiben …“ *(v3.14.0)* | Die App liest aus dem überwachten Ordner nichts ein, die Dateien warten dort. Schreibrecht geben, wie unter [Schreibrecht im Ordner](#schreibrecht-im-ordner-v3140) beschrieben. |
 
 Technisch: [API-Referenz → Posteingang](../referenz/api.md#posteingang-v370),
 [Datenmodell → Posteingang](../referenz/datenmodell.md#posteingang-v370).

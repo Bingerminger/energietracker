@@ -21,6 +21,8 @@ import { render as renderSettingsPage } from './settings.js';
 import { channelsHtml } from './inbox.js';
 import { openCalendarSubscription } from './reminders.js';
 import { loadMcp } from '../components/mcp-card.js';
+import { waitingLabel } from '../lib/weather-retry.js';   // v3.14.0 (Paket C4a, W2-18)
+import { haConnected } from '../lib/onboarding-steps.js';   // v3.14.0 — eine Regel „verbunden“ wie die Liste „Erste Schritte“
 
 /** Unterseiten (ohne Wetter), mit ihrer Stufe in lib/levels.js */
 export const CONNECTION_PAGES = ['reading', 'homeassistant', 'evcc', 'calendar', 'ai', 'keys', 'homenet'];
@@ -50,17 +52,22 @@ function rowHtml({ id, href, ico, title, meta, tag = '' }) {
 }
 
 /** Zeilen je Gruppe, mit dem echten Stand. `level` ist die Mindeststufe der Zeile. */
-function rowsOf(settings, auth, mcp, admin) {
+function rowsOf(settings, auth, mcp, admin, weather = null) {
   const weatherOn = settings.weather_auto_fill !== false;
   const where = settings.location_name || '';
-  const weatherMeta = where
+  // v3.14.0 (Paket C4a, W2-18) — nach „zu vielen Anfragen“ (429) der nächste Versuch, derselbe Text wie auf der Seite
+  // Wetterdaten; entschieden an `rate_limited` des Stands, nie am Meldungstext
+  const next = waitingLabel(weather, settings.timezone);
+  const weatherMeta = next || (where
     ? t(weatherOn ? 'connections.row.weather.metaOn' : 'connections.row.weather.metaOff', { location: where })
-    : t('connections.row.weather.metaNone');
+    : t('connections.row.weather.metaNone'));
   const reading = settings.ocr_endpoint || settings.inbox_cloud_enabled === true ? 'active' : 'notSet';
   const fetchRows = [
     { id: 'post', level: 'connections:reading', href: '#/connections/reading', ico: 'eingang', title: t('connections.reading.title'), meta: t('connections.row.reading.meta'), tag: reading },
     // v3.13.0 — den Stand des Tokens kennt nur ein Verwalter (bis v3.12 stand für Mitglieder immer „nicht eingerichtet“)
-    { id: 'ha', level: 'connections:homeassistant', href: '#/connections/homeassistant', ico: 'home', title: t('connections.homeassistant.title'), meta: t('connections.row.homeassistant.meta'), tag: !admin ? '' : auth?.enabled ? 'active' : 'notSet' },
+    // v3.14.0 — eingerichtet heißt: Token angelegt oder Home Assistant hat in den letzten 7 Tagen gelesen (haConnected); bis
+    // dahin nur der Token, und eine Integration, die ohne Token liest, stand als „nicht eingerichtet“ da
+    { id: 'ha', level: 'connections:homeassistant', href: '#/connections/homeassistant', ico: 'home', title: t('connections.homeassistant.title'), meta: t('connections.row.homeassistant.meta'), tag: !admin ? '' : haConnected(auth) ? 'active' : 'notSet' },
     { id: 'wetter', level: 'temperatures', href: '#/connections/weather', ico: 'sonne', title: t('nav.weather'), meta: weatherMeta, tag: where && weatherOn ? 'active' : 'off' },
     { id: 'evcc', level: 'connections:evcc', href: '#/connections/evcc', ico: 'auto', title: t('connections.evcc.title'), meta: t('connections.row.evcc.meta'), tag: settings.evcc_endpoint ? 'on' : 'off' },
   ];
@@ -84,12 +91,13 @@ function rowsOf(settings, auth, mcp, admin) {
 async function renderList(container) {
   container.innerHTML = `<div class="loading" role="status">${esc(t('common.loading'))}</div>`;
   const admin = sessionRole() === 'admin';
-  const [settings, auth, mcp] = await Promise.all([
+  const [settings, auth, mcp, weather] = await Promise.all([
     api.settings(),
     admin ? api.authStatus().catch(() => null) : null,   // v3.13.0 — adminOnly, für Mitglieder nicht fragen
     admin ? loadMcp() : null,
+    api.temperatureSyncStatus().catch(() => null),        // v3.14.0 (Paket C4a, W2-18) — wartet der Wetterabgleich?
   ]);
-  const groups = rowsOf(settings, auth, mcp, admin);
+  const groups = rowsOf(settings, auth, mcp, admin, weather);
   let showAll = false;
   const draw = () => {
     const shown = (r) => showAll || atLeast(viewLevel(r.level));

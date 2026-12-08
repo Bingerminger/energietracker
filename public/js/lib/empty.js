@@ -10,16 +10,27 @@
 
 import { escapeHtml as esc } from './format.js';
 import { icon as glyph } from './icons.js';
+import { t } from './i18n.js';
+import { docUrl } from './docs.js';
 
 /**
- * @param {{icon?: string, title?: string, text?: string, action?: string, role?: string, card?: boolean}} o
- *        action: fertiges HTML eines Knopfs oder Links (höchstens einer)
+ * v3.14.0 (Onboarding O3) — jede leere Seite: Grund, ein Schritt, ein Hilfelink. Der Link führt ins Handbuch
+ * (lib/docs.js, Seite `page`), Text „Hilfe: Erste Schritte“.
  */
-export function emptyHtml({ icon = '', title = '', text = '', action = '', role = '', card = true } = {}) {
+export function emptyHelpHtml(page = 'start') {
+  return `<p class="small empty__help"><a href="${esc(docUrl(page))}" data-role="empty-help">${esc(t('onboarding.emptyHelp'))}</a></p>`;
+}
+
+/**
+ * @param {{icon?: string, title?: string, text?: string, action?: string, role?: string, card?: boolean, help?: string}} o
+ *        action: fertiges HTML eines Knopfs oder Links (höchstens einer); help: Seite der Doku für den Hilfelink (v3.14.0)
+ */
+export function emptyHtml({ icon = '', title = '', text = '', action = '', role = '', card = true, help = '' } = {}) {
   return `<div class="${card ? 'card ' : ''}empty"${role ? ` data-role="${esc(role)}"` : ''}>
     ${icon ? `<div class="empty-icon" aria-hidden="true">${glyph(icon, { size: 48 })}</div>` : ''}
     ${title ? `<h2 class="empty__title">${esc(title)}</h2>` : ''}
     ${text ? `<p>${esc(text)}</p>` : ''}
     ${action}
+    ${help ? emptyHelpHtml(help) : ''}
   </div>`;
 }

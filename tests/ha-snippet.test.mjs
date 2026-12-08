@@ -94,14 +94,14 @@ for (const file of DOCS) {
 // Namen sind übersetzt (wie Kommentare) und werden neutralisiert, ebenso die URL.
 const sensorNorm = (yaml) => normalize(yaml).map(l => l.replace(/resource: ".*"/, 'resource: "<URL>"').replace(/name: ".*"/, 'name: "<NAME>"'));
 const appSensors = sensorNorm(haRestSensorYaml('http://example.invalid',
-  [{ key: 'strom.m_strom_default', name: 'Strom', unit: 'kWh', hasContract: true }]));
+  [{ key: 'strom.m_strom_1a2b3c4d', name: 'Strom', unit: 'kWh', hasContract: true }]));
 for (const file of DOCS) {
   const blocks = yamlBlocks(readFileSync(join(ROOT, file), 'utf8'));
   const sensors = blocks.find(b => b.trimStart().startsWith('rest:') && b.includes('/api/summary'));
   ok(!!sensors, `${file}: Sensor-Block (rest: … /api/summary) vorhanden`);
   if (sensors) sameLines(sensorNorm(sensors), appSensors, `${file}: Sensoren wie in der App`);
 }
-ok(haRestSensorYaml('x', []).includes("selectattr('key', 'eq', 'strom.m_strom_default')"), 'App: Sensor-Vorlage ohne Zähler zeigt ein Beispiel');
+ok(haRestSensorYaml('x', []).includes("selectattr('key', 'eq', 'strom.m_strom_1a2b3c4d')") && !haRestSensorYaml('x', []).includes('m_strom_default'), 'App: Sensor-Vorlage ohne Zähler zeigt den Beispielschlüssel der Doku (seit v3.14 gibt es keinen Standardzähler m_strom_default mehr)');
 // v3.10.0 (Nachtrag) — der Saldo bleibt der Zustand (bestehende Automationen), dazu als Attribute der
 // erwartete Saldo des Vertrags und die Summe einer Abrechnung über mehrere Verträge, je Zähler über seinen Schlüssel
 {
@@ -194,6 +194,23 @@ ok(haAutomationYaml([]).includes("has_value('sensor.stromzaehler_total_kwh')"), 
   ok(haUrl('api.php/api/calendar.ics') === 'https://nas.local/energietracker/api.php/api/calendar.ics',
     'ohne Ingress: Kalender-Adresse unverändert');
   delete globalThis.location;
+  delete globalThis.document;
+}
+
+// v3.14.0 — Slug der App aus dem Hostnamen des Containers (der Supervisor gibt ihm den Slug mit „-“ statt „_“) und die
+// Info-Seite der App über die eingebaute Weiterleitung des Frontends (`/hassio/addon/<slug>/info` gibt es in 2026.12 nicht mehr)
+{
+  const S = await import('../public/js/lib/ha-snippet.js');
+  const as = (host) => { globalThis.document = { querySelector: (sel) => (host && sel === 'meta[name="et-ingress-host"]' ? { getAttribute: () => host } : null) }; };
+  ok(typeof S.haAppSlug === 'function' && S.haAppSlug('18370069-energietracker') === '18370069_energietracker', 'Slug: App aus dem Repository');
+  ok(S.haAppSlug?.('local-energietracker') === 'local_energietracker', 'Slug: lokale App');
+  ok(['energietracker', '', null, 'a b-energietracker', '-energietracker', '18370069-energie tracker', '<x>-energietracker'].every(h => S.haAppSlug?.(h) === null),
+    'Slug: unbekannte Form ergibt keinen');
+  as('1a2b3c4d-energietracker');
+  ok(S.haAppSlug?.() === '1a2b3c4d_energietracker', 'Slug: ohne Angabe aus dem Meta-Tag');
+  ok(S.haAppInfoUrl?.('18370069_energietracker') === '/_my_redirect/supervisor_addon?addon=18370069_energietracker', 'Info-Seite über die Weiterleitung „My“');
+  as(null);
+  ok(S.haAppSlug?.() === null && S.haAppInfoUrl?.() === null, 'ohne Ingress kein Slug und keine Adresse');
   delete globalThis.document;
 }
 

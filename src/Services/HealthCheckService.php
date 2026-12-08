@@ -163,6 +163,8 @@ final class HealthCheckService
         foreach ($files as $path) {
             $rel = substr($path, strlen($root) + 1);
             if (str_starts_with($rel, 'backups/')) continue;
+            // v3.14.0 (N1006, Paket B1) — gemerkte Rechenergebnisse sind kein Datentopf (ResultCache, darf fehlen)
+            if (str_starts_with($rel, \Energietracker\Storage\ResultCache::DIR . '/')) continue;
             if (in_array($rel, self::FOREIGN_FILES, true)) continue;
             $raw = @file_get_contents($path);
             if ($raw === false) { $bad[] = $rel; continue; }

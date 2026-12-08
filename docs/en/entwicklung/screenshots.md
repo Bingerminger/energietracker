@@ -23,8 +23,8 @@ v1.0.2.
    ET_DATA_DIR=/tmp/etshots php -S 127.0.0.1:8910 router.php
    ```
 
-2. **Load the sample household** — since v3.4.0 the same way as “Try with
-   sample data”: carried forward to today (readings, reminders, weather) and
+2. **Load the sample household** — since v3.4.0 the same way as “View a sample
+   household”: carried forward to today (readings, reminders, weather) and
    with names and notes in the language of the request. Then set the “Expert”
    level so that every card appears:
 
@@ -83,7 +83,9 @@ need an instance of their own (see below).
 household, sets the Expert level and takes every view in light mode, on the Mac and on the iPhone. It also
 takes the README images (light and dark) under `docs/assets/promo/screens/`. Then
 `pngquant --quality=88-100 --strip`, **no image above 150 KB**. **The images of the table show the interface
-of v3.12.0, the README images that of v3.13.0, each in German and English.**
+of v3.12.0; the preview of the move, help, handbook, settings, connections, AI assistants, metering concept, welcome
+and the two images of the setup assistant that of v3.14.0; the README images that of v3.13.0, each in German and
+English.**
 
 **Three runs per language**, each against a server of its own with an empty data directory:
 
@@ -102,10 +104,13 @@ NODE_PATH=… node tools/build-screenshots.mjs http://127.0.0.1:8911 en /tmp/sho
 
 A fourth value takes single images only (`prognose,werkstatt-pv`). **What the script does on top:**
 
-- **It opens dialogs and details itself:** letter, contract, metering concept, CSV preview, question on a
-  jump, country profile, ⓘ explanation.
+- **It opens dialogs and details itself:** letter, contract, metering concept, CSV preview, preview of the
+  move, question on a jump, country profile, ⓘ explanation.
 - **The CSV preview** builds its rows from the last reading of the main gas meter, so that every kind of
   note appears (unchanged, decrease, typo, date twice, future). Nothing is imported.
+- **The preview of the move** *(v3.14.0)* builds an invented Home Assistant history for the electricity and
+  the water meter from their last two readings: one row replaces a reading, one day with unusually high
+  consumption gets a question. Nothing is taken over.
 - **“Check reading”** lowers one reading of the sample data for it and restores it afterwards. The question
   on a jump saves nothing.
 - **Date fields:** English with the headless shell and `--lang=en-GB` (“dd/mm/yyyy”), German with the full
@@ -154,11 +159,12 @@ A fourth value takes single images only (`prognose,werkstatt-pv`). **What the sc
 | `ablesung-pruefen.png` | “Adjust the heating limit” and “Check the reading” | `#/todo`, one reading lowered | detail |
 | `messkonzept.png` | Assistant “Set up metering concept”, step 2 | `#/household/meters?art=strom&concept=1` | 1440 × 900 |
 | `willkommen.png` | Overview without data | `#/dashboard`, `--leer` | 1440 × 900 |
-| `einrichtung.png` | Setup assistant, “Who are you?” | `--leer` | 1440 × 900 |
-| `einrichtung-zaehler.png` | Setup assistant, meters | `--leer`, “Own house with heat pump and solar” | 1440 × 900 |
+| `einrichtung.png` | Setup assistant, station “Look or set up” (“How would you like to start?”) | `--leer` | 1440 × 900 |
+| `einrichtung-zaehler.png` | Setup assistant, step “Energy” | `--leer`, own house, electricity, water, plug-in solar device, wood pellets with a tank | 1440 × 900 |
 | `erklaerung-mac.png` | ⓘ explanation on the Mac | `#/utility/gas?view=months`, ⓘ at the billing year | detail |
 | `erklaerung-iphone.png` | ⓘ explanation as a sheet | as above | 375 × 812 |
 | `import-vorschau.png` | CSV import preview | `#/household/meters?art=gas` → “CSV import” | 1440 × 1500 |
+| `umzug-vorschau.png` | Move from another app, preview with a question *(v3.14.0)* | `#/settings/data` → “Take over a file …” | 1440 × 900 |
 | `pruefung-zaehlerstand.png` | Question on a jump | `#/zaehlerstaende` | 1440 × 900 |
 | `laenderprofil.png` | Apply country profile | `#/settings/region`, country Switzerland | 1440 × 900 |
 | `einstellungen-sicherheit.png` | Access and security | `#/settings/access`, `--anmeldung` | detail |

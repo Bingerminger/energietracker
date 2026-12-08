@@ -110,10 +110,15 @@ final class ReportModelService
             $qk = (string)$data['unit_key']; $dec = $this->decimals($u);
             $rows = []; $sum = ['q' => 0.0, 'cost' => 0.0, 'bonus' => 0.0, 'adv' => 0.0, 'bal' => 0.0];
             $running = false; $partial = false; $items = []; $missing = false;
+            $dayNotes = [];   // v3.14.0 (Paket D4b, W2-50)
             $noPrice = $this->i18n->t('priceMissing.short');
             foreach ($data['periods'] as $p) {
                 if ((int)substr((string)$p['until'], 0, 4) !== $this->year) continue;
                 $name = $p['label'] ?? ($this->i18n->date((string)$p['from']) . '–' . $this->i18n->date((string)$p['until']));
+                // v3.14.0 (Paket D4b, W2-50) — Tage ohne Arbeitspreis in der Periode: ein Satz je Periode unter der Tabelle (Kosten
+                // und Saldo zählen nur die Tage mit Preis)
+                $pmd = empty($p['price_missing']) ? (int)($p['price_missing_days'] ?? 0) : 0;
+                if ($pmd > 0) $dayNotes[] = $this->i18n->tp('report.money.priceMissingDays', $pmd, ['label' => $this->i18n->utilityLabel($u), 'year' => $name]);
                 if (!empty($p['running'])) { $name .= ' *'; $running = true; }
                 elseif (empty($p['complete'])) { $name .= ' †'; $partial = true; }
                 // v3.13.0 (Paket K3) — Preis fehlt wie in Abrechnungsjahr, Oberfläche und KI: kein Kosten- und kein Saldobetrag
@@ -134,6 +139,7 @@ final class ReportModelService
             if ($running) $notes[] = $this->i18n->t('report.billing.running', ['date' => $this->i18n->date($this->today)]);
             if ($partial) $notes[] = $this->i18n->t('report.billing.partial');
             if ($missing) $notes[] = '‡ ' . $this->i18n->t('priceMissing.period');
+            foreach ($dayNotes as $n) $notes[] = $n;   // v3.14.0 (Paket D4b, W2-50)
             if ($items !== []) $notes[] = $this->bonusSentence($items);
             $out[] = ['utility' => $u, 'label' => $this->i18n->utilityLabel($u),
                       'head' => [$this->i18n->t('report.billing.period'), $this->i18n->t('report.billing.source'), self::unit($u),
@@ -269,8 +275,7 @@ final class ReportModelService
     /** Aktive Arten, auf Wunsch eingeschränkt (`?utilities=`); Reihenfolge der SSOT. */
     private function reportUtilities(?array $filter): array
     {
-        $active = $this->settings->get('active_utilities', ['gas', 'strom', 'wasser']);
-        if (!is_array($active) || $active === []) $active = Utilities::keys();
+        $active = $this->settings->activeUtilities();   // v3.14.0 (O1) — eine Regel (SettingsService)
         $out = array_values(array_filter(Utilities::keys(), fn($u) => in_array($u, $active, true)));
         if ($filter !== null) $out = array_values(array_filter($out, fn($u) => in_array($u, $filter, true)));
         return $out;
@@ -397,10 +402,12 @@ final class ReportModelService
         $out = $this->emptyYear();
         $vf = self::valueField($u);
         $adj = 0.0; $adjN = 0;
+        $missingDays = [];   // v3.14.0 (E22) — Monat → die meisten Tage ohne Preis eines Zählers (Teilmonate)
         foreach ($this->rootMeters($u) as $m) {
             foreach ($this->rows($u, $m) as $r) {
                 if ((int)($r['year'] ?? 0) !== $y) continue;
                 $mo = (int)$r['month'];
+                if ((int)($r['price_missing_days'] ?? 0) > 0) $missingDays[$mo] = max($missingDays[$mo] ?? 0, (int)$r['price_missing_days']);
                 $v = (float)($r[$vf] ?? 0);
                 $out['value'] += $v;
                 $out['cost'] += (float)($r['cost'] ?? 0);
@@ -426,7 +433,9 @@ final class ReportModelService
                 if (!empty($r['interpolated'])) $out['interp_months'][$mo] = true;
                 if ((int)($r['days'] ?? 0) >= (int)date('t', mktime(0, 0, 0, $mo, 1, $y))) $out['full_months']++;
                 $out['days_months'][$mo] = max($out['days_months'][$mo] ?? 0, (int)($r['days'] ?? 0));
-                if (self::pricedRow($r)) { $out['value_priced'] += $v; $out['priced_months'][$mo] = true; }
+                // v3.14.0 (Paket A1) — der Preis je Einheit auf der Menge, die der Vertrag rechnet: nach dem Wetter
+                // verteilt ist das die Menge nach Tagen (`billed_kwh`), nicht der Monatswert
+                if (self::pricedRow($r)) { $out['value_priced'] += !empty($r['distributed_by']) && $vf === 'kwh' ? ConsumptionService::billedQuantity($r) : $v; $out['priced_months'][$mo] = true; }
                 // v3.13.0 — ein Monat, in dem ein Vertrag ohne Arbeitspreis rechnet (ConsumptionService::markPriceMissing)
                 if (!empty($r['price_missing'])) $out['price_missing'] = true;
             }
@@ -438,6 +447,7 @@ final class ReportModelService
             foreach ($this->rows($u, $m) as $r) {
                 if ((int)($r['year'] ?? 0) !== $y || empty($r['contract_id'])) continue;
                 $mo = (int)$r['month'];
+                if ((int)($r['price_missing_days'] ?? 0) > 0) $missingDays[$mo] = max($missingDays[$mo] ?? 0, (int)$r['price_missing_days']);   // v3.14.0 (E22)
                 // nur das Geld seiner Verträge (Tage ohne Vertrag rechnet der Elternzähler brutto)
                 $loose = (float)($r['uncontracted_cost'] ?? 0);
                 $c = (float)($r['cost'] ?? 0) - $loose; $b = (float)($r['bonus_eur'] ?? 0);
@@ -463,6 +473,8 @@ final class ReportModelService
         // „Preis fehlt“, wie Saldo-Karte, Abrechnungsjahr und KI (ReadTools::noPriceInYear). Bis dahin standen als
         // „Energiekosten“ nur der Grundpreis bzw. die Monate mit Preis da.
         if ($out['price_missing']) $out['priced'] = false;
+        // v3.14.0 (E22) — Teilmonate ohne Preis zählen mit (Kosten der Tage mit Preis); ihre Tage ohne Preis (nur wenn welche)
+        elseif ($missingDays !== []) $out['price_missing_days'] = (int)array_sum($missingDays);
         $out['coverage'] = count(array_filter($out['months'], fn($v) => $v !== null));
         $out['interpolated'] = count($out['interp_months']);
         // v3.7.0 (wirklichkeit-2) — mit verteilten Monaten: Liegen beide Jahresgrenzen
@@ -561,8 +573,10 @@ final class ReportModelService
         $t['coverage_now'] = 0; $t['coverage_prev'] = 0;
         // v3.7.0 (#37) — stecken verteilte Monate im Vergleich, ist eine Ersparnis nicht „gemessen“
         $t['interpolated'] = false;
+        $partlyPriced = false;   // v3.14.0 (Paket D4b) — eine Art mit Tagen ohne Arbeitspreis in einem der beiden Jahre
         foreach ($consumptionU as $u) {
             $now = $yd[$u][$y]; $prev = $yd[$u][$p];
+            if ($now['priced'] && ((int)($now['price_missing_days'] ?? 0) > 0 || (int)($prev['price_missing_days'] ?? 0) > 0)) $partlyPriced = true;
             if (!self::yearExact($now) || !self::yearExact($prev)) $t['interpolated'] = true;
             if ($now['value'] > 0) $t['coverage_now'] = max($t['coverage_now'], (int)$now['coverage']);
             if ($prev['value'] > 0) $t['coverage_prev'] = max($t['coverage_prev'], (int)$prev['coverage']);
@@ -593,6 +607,9 @@ final class ReportModelService
                 $energyRule[$u] = $useAdj;   // v3.12.0 — dieselbe Wahl für die Linie
             }
         }
+        // v3.14.0 (Paket D4b, W2-31) — wie ohne Arbeitspreis kein Kostenvergleich gegen das Vorjahr, solange in einem der beiden
+        // Jahre Tage ohne Preis liegen: Die Kosten zählen dort nur die Tage mit Preis. Die Kosten selbst bleiben (E22).
+        if ($partlyPriced) { $cp = 0.0; $cnCmp = 0.0; }
         if ($hasCost) {
             $t['cost_now'] = round($cn, 2);
             $t['cost_prev'] = $cp > 0 ? round($cp, 2) : null;
@@ -756,6 +773,9 @@ final class ReportModelService
                         'price_increase' => $c['price_increase'] ?? null,
                         'projected_end_balance' => $c['projected_end_balance'] ?? null,
                         'price_missing' => $pm,   // v3.13.0
+                        // v3.14.0 (Paket D4b, W2-31) — Tage ohne Arbeitspreis in diesem Saldo (einer Abrechnung über mehrere
+                        // Verträge: aller Teile); der Betrag bleibt, die Ampel urteilt nicht (ReportAdviceService)
+                        'price_missing_days' => $pm ? 0 : (int)($c['settle_price_missing_days'] ?? $c['price_missing_days'] ?? 0),
                         // v3.13.0 — zu wenig Ablesungen für eine Erwartung (Vertragsstatus `projection_missing`)
                         'projection_missing' => is_string($c['projection_missing'] ?? null) ? $c['projection_missing'] : null,
                         'current_advance' => $c['current_advance_amount'] ?? null,
@@ -780,6 +800,10 @@ final class ReportModelService
                             ? RecommendationService::ruleId('r_price_increase', [$u, $mid, $cid, (string)$c['price_increase']['from']]) : '',
                         'expected_consumption' => null, 'offer' => null,
                     ];
+                    // v3.14.0 (additiv) — genannte Termine ohne Rhythmus: Raten je Jahr, der Rat nennt den Betrag je Termin
+                    if (isset($c['current_advance_dates_per_year'])) $row['advance_dates_per_year'] = (int)$c['current_advance_dates_per_year'];
+                    // v3.14.0 (additiv, nur wenn wahr) — Grundversorgung mit zwei Wochen Frist (`notice_basis: basic_supply`)
+                    if (($c['notice_basis'] ?? null) === 'basic_supply') $row['basic_supply'] = true;
                     // Wechselentscheidung: erwarteter Verbrauch und gespeichertes Angebot
                     if ($this->tariffSwitch !== null && empty($target['is_group']) && Utilities::hasAdvancePaymentContracts($u)
                         && !empty($c['is_current']) && ($row['cancel_by'] !== null || $row['price_increase'] !== null)) {
@@ -926,8 +950,9 @@ final class ReportModelService
 
     private function allActive(): array
     {
-        $a = $this->settings->get('active_utilities', []);
-        return is_array($a) ? $a : [];
+        // v3.14.0 (O1) — eine Regel (SettingsService); bis v3.13 hieß eine leere Liste hier „keine“, und die Seite
+        // der Wärmepumpe fehlte im Bericht, obwohl alle Arten eingeschaltet waren
+        return $this->settings->activeUtilities();
     }
 
     /** PV-Jahreszeilen (PvSummaryService) nach Jahr. */
@@ -991,7 +1016,8 @@ final class ReportModelService
                 if ($role !== null && Utilities::roleOf($u, $m) !== $role) continue;
                 foreach ($this->rows($u, $m) as $r) {
                     if ((int)$r['year'] !== $this->year || !self::pricedRow($r)) continue;   // R2-7 — nur Monate mit Preis
-                    $cost += (float)($r['kwh_cost'] ?? 0); $kwh += (float)($r['kwh'] ?? 0);
+                    // v3.14.0 (Paket A1) — nach dem Wetter verteilt: die Menge, auf die der Vertrag rechnet
+                    $cost += (float)($r['kwh_cost'] ?? 0); $kwh += !empty($r['distributed_by']) ? ConsumptionService::billedQuantity($r) : (float)($r['kwh'] ?? 0);
                 }
             }
             $ct = $kwh > 0 && $cost > 0 ? $cost / $kwh * 100 : null;
@@ -1402,9 +1428,10 @@ final class ReportModelService
     /**
      * v3.9.0 (Skeptiker N3) — Einträge aus „Zu tun“ ohne eigenes Datum (Vorschlag zur Heizgrenze,
      * Ablesung prüfen, doppelt eingetragen, Hinweis auf die Zäsur) sind keine Fristen oder Termine.
-     * Bis dahin standen sie im Bericht als Termine „heute“.
+     * Bis dahin standen sie im Bericht als Termine „heute“. v3.14.0 (#69) — ebenso „Stand aus Home Assistant steht“
+     * und der Nachholverbrauch danach (E11).
      */
-    public const AGENDA_NOT_DATES = ['heat_limit', 'reading_check', 'reading_duplicate', 'level_shift'];
+    public const AGENDA_NOT_DATES = ['heat_limit', 'reading_check', 'reading_duplicate', 'reading_catchup', 'level_shift', 'reading_stale'];
 
     private function agendaSection(array $events, array $contracts): array
     {
@@ -1451,6 +1478,14 @@ final class ReportModelService
                 : ($end !== null
                     ? $this->i18n->t('report.timeline.textNoNotice', ['start' => $this->i18n->date((string)$c['start']), 'end' => $this->i18n->date((string)$end)])
                     : $this->i18n->t('report.timeline.textRunning', ['start' => $this->i18n->date((string)$c['start'])]));
+            // v3.14.0 — Grundversorgung (Strom, Gas, Land mit Regeln): jederzeit mit zwei Wochen Frist, wie Vertragskarte und
+            // Zeitstrahl; frühestes Ende = der Tag vor `switch_date`. Bis v3.13 stand hier ohne Stichtag nur „Vertrag von … bis
+            // …“ bzw. „ohne festes Ende“, mit eingetragener Frist ein Stichtag, der in der Grundversorgung nicht gilt
+            $basic = !empty($c['basic_supply']) && !empty($c['switch_date']);
+            if ($basic) {
+                $sentence = $this->i18n->t('report.timeline.textBasic', ['start' => $this->i18n->date((string)$c['start']),
+                    'end' => $this->i18n->date(date('Y-m-d', (int)strtotime($c['switch_date'] . ' -1 day')))]);
+            }
             $timelines[] = [
                 'utility' => $c['utility'], 'label' => $c['label'], 'provider' => $c['provider'], 'meter_name' => $c['meter_name'],
                 'points' => $points, 'sentence' => $sentence,
@@ -1459,6 +1494,8 @@ final class ReportModelService
                     'is_open_ended' => $c['is_open_ended'], 'cancel_by' => $c['switchable'] ? $c['cancel_by'] : null,
                     'switch_date' => $c['switch_date'], 'price_increase' => $c['price_increase']],
             ];
+            // … und das Bild der Druckansicht sagt dasselbe (explainer.js liest `notice_basis` und `renewed`, additiv)
+            if ($basic) $timelines[count($timelines) - 1]['explainer'] += ['notice_basis' => 'basic_supply', 'renewed' => $c['renewed']];
         }
         return ['events' => $rows, 'timelines' => $timelines, 'as_of_today' => true];
     }
@@ -1478,7 +1515,8 @@ final class ReportModelService
             if (!$now['priced'] || $now['cost_gross'] == 0.0) continue;
             $prev = $yd[$u][$p];
             $by[] = ['utility' => $u, 'label' => $this->i18n->utilityLabel($u), 'cost' => round($now['cost_gross'], 2),
-                     'prev' => $prev['priced'] && $prev['coverage'] >= 12 ? round($prev['cost_gross'], 2) : null,
+                     'prev' => $prev['priced'] && $prev['coverage'] >= 12 && (int)($now['price_missing_days'] ?? 0) === 0
+                        && (int)($prev['price_missing_days'] ?? 0) === 0 ? round($prev['cost_gross'], 2) : null,   // v3.14.0 (Paket D4b)
                      'color' => (string)Utilities::get($u)['color'], 'text' => $this->i18n->money(round($now['cost_gross']), 0)];
         }
         usort($by, fn($a, $b) => $b['cost'] <=> $a['cost']);
@@ -1543,6 +1581,15 @@ final class ReportModelService
                 // v3.10.0 (R2-3) — sichere Schätzung mit Breite: der Satz der Karte („je nach Wetter und Schätzung …“)
                 $text .= ' ' . $this->advice->bandSentence($band);
             }
+            // v3.14.0 (Paket D4b, W2-50) — Tage ohne Arbeitspreis im Saldo (contractFacts `price_missing_days`, über eine Abrechnung
+            // mehrerer Verträge die aller Teile): wie die Saldo-Karte kein Guthaben und keine Nachzahlung, keine Spanne und kein Rat
+            // zum Abschlag, sondern der vorläufige Betrag und die Tage. Der Saldo zählt sie ohne Verbrauchskosten, ist also zu günstig.
+            $pmDays = (int)($c['price_missing_days'] ?? 0);
+            if ($pmDays > 0) {
+                $text = $this->i18n->tp('report.money.balanceProvisional', $pmDays, ['date' => $date, 'count' => $pmDays,
+                    'amount' => $this->i18n->t('utility.balance.provisionalAmount', ['value' => $this->advice->approx(abs($bal))])]);
+                $advText = null; $unc = null; $band = null; $show = false;
+            }
             $path = [];
             foreach ((array)($c['balance_path'] ?? []) as $pt) {
                 $path[] = ['label' => $this->i18n->month((string)$pt['ym']), 'value' => (float)$pt['balance'], 'projected' => !empty($pt['estimated'])];
@@ -1565,6 +1612,9 @@ final class ReportModelService
                     'projection_uncertain' => $c['own']['projection_uncertain'] ?? null,
                     'projection_band' => $c['own']['projection_band'] ?? null] + (array)($c['own']['settle'] ?? []),
             ];
+            // v3.14.0 (Paket D4b, W2-50, additiv) — vorläufig: die Tage am Eintrag, ohne „Wohin geht mein Geld?“ (es nennt Guthaben
+            // oder Nachzahlung)
+            if ($pmDays > 0) $balances[array_key_last($balances)] = ['explainer' => null, 'price_missing_days' => $pmDays] + $balances[array_key_last($balances)];
             $this->term('balance', 'advance');
         }
         $forecast = $this->forecastNextYear($consumptionU);
@@ -1579,6 +1629,11 @@ final class ReportModelService
         if ($missing !== []) {
             $sentence = trim($sentence . ' ' . $this->i18n->t('report.money.priceMissing', ['year' => $y,
                 'labels' => implode(', ', array_map(fn($u) => $this->i18n->utilityLabel($u), $missing))]));
+        }
+        // v3.14.0 (E22) — Arten mit Teilmonaten ohne Preis: Ihre Kosten zählen nur die Tage mit Preis, der Satz nennt die Tage
+        foreach ($consumptionU as $u) {
+            $n = (int)($yd[$u][$y]['price_missing_days'] ?? 0);
+            if ($n > 0) $sentence = trim($sentence . ' ' . $this->i18n->tp('report.money.priceMissingDays', $n, ['year' => $y, 'label' => $this->i18n->utilityLabel($u)]));
         }
         return [
             'total' => ['cost' => $t['cost_now'], 'prev' => $t['cost_prev'], 'pct' => $t['cost_pct'],
@@ -1632,10 +1687,16 @@ final class ReportModelService
     {
         if ($this->forecasts === null) return null;
         $sum = 0.0; $any = false;
+        $estimated = 0.0; $estimatedNames = [];   // v3.14.0 (Paket D3, E21) — Geld zur Tagesrate (geschätzt)
         foreach ($consumptionU as $u) {
             if (Utilities::isDelivery($u)) continue;
             foreach ($this->forecastTargets($u) as $m) {
                 try { $f = $this->forecasts->forMeter($u, $m); } catch (\Throwable) { continue; }
+                // v3.14.0 (Paket D3, E21, W2-28) — Subzähler mit eigenem Vertrag ohne eigene Prognose: Der Zähler davor zieht
+                // ihn zu seiner Tagesrate ab, sein Geld zählt zur selben Rate (bis dahin fehlte es, die Summe war kleiner als
+                // ihre Teile). Seine eigene Prognose bleibt leer
+                $atRate = empty($f['valid']) && ($rateRows = $this->submeterRateRows($u, $m)) !== null;
+                if ($atRate) $f = ['valid' => true, 'forecast' => $rateRows];
                 if (empty($f['valid']) || empty($f['forecast'])) continue;
                 $rows = array_slice($f['forecast'], 0, 12);
                 // v3.13.0 — rechnet ein Prognosemonat ohne Arbeitspreis, sind seine Kosten keine Verbrauchskosten (wie `/api/summary`)
@@ -1645,10 +1706,41 @@ final class ReportModelService
                     ? array_sum(array_map(fn($r) => (float)($r['cost_estimated'] ?? 0), $rows))
                     : $this->ownContractCost($u, $m, $rows);
                 if ($cost > 0) { $sum += $cost; $any = true; }
+                if ($atRate && $cost > 0) { $estimated += $cost; $estimatedNames[] = (string)($m['name'] ?? $m['id']); }
             }
         }
         if (!$any) return null;
-        return ['cost' => round($sum, 2), 'text' => $this->i18n->t('report.money.forecast', ['amount' => $this->advice->approx($sum)]), 'as_of_today' => true];
+        $out = ['cost' => round($sum, 2), 'text' => $this->i18n->t('report.money.forecast', ['amount' => $this->advice->approx($sum)]), 'as_of_today' => true];
+        // v3.14.0 (Paket D3, E21) — gekennzeichnet: der geschätzte Teil und für welche Zähler (additiv), dazu ein Satz
+        if ($estimatedNames !== []) {
+            $out['estimated_cost'] = round($estimated, 2);
+            $out['estimated_meters'] = $estimatedNames;
+            $out['text'] .= ' ' . $this->i18n->t('report.money.forecastEstimated',
+                ['amount' => $this->advice->approx($estimated), 'names' => implode(', ', $estimatedNames)]);
+        }
+        return $out;
+    }
+
+    /**
+     * v3.14.0 (Paket D3, E21, W2-28) — Subzähler mit eigenem Vertrag ohne eigene Prognose: seine Monate zur Tagesrate, mit
+     * der ihn der Zähler davor abzieht (ForecastService::atDailyRate), in dessen ersten Prognosemonaten. Der Zähler davor
+     * ist sein Elternzähler oder, rechnet der über einen Gruppenvertrag, dessen Gruppe (wie forecastTargets). Null ohne
+     * Abzug: kein Subzähler mit eigenem Vertrag, oder der Zähler davor hat selbst keine Prognose (dann zählt keiner von
+     * beiden, wie bisher).
+     *
+     * @return list<array<string,mixed>>|null
+     */
+    private function submeterRateRows(string $u, array $m): ?array
+    {
+        if ($this->forecasts === null || !empty($m['is_group']) || !$this->consumption->isDeductingSubmeter($u, $m)) return null;
+        $parent = $this->meters->get($u, (string)$m['parent_meter_id']);
+        if ($parent === null) return null;
+        $gid = (string)($parent['meter_group_id'] ?? '');
+        $target = $gid !== '' && $this->consumption->contractScope($u, $parent)[1] !== null ? $this->meters->groupTarget($u, $gid) : $parent;
+        $rows = $target !== null ? $this->consumption->forMeter($u, $target) : [];
+        if (count($rows) < ForecastService::MIN_MONTHS) return null;
+        $start = (new \DateTimeImmutable((string)end($rows)['ym'] . '-01'))->modify('first day of next month')->format('Y-m');
+        return $this->forecasts->atDailyRate($u, $m, $start);
     }
 
     /**

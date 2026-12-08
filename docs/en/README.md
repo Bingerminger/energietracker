@@ -6,8 +6,8 @@
 > is the authoritative version and English its complete mirror; the other
 > interface languages have the help inside the app.
 >
-> **New here?** → [Getting started](einstieg/erste-schritte.md): one example
-> all the way from installation to the first forecast.
+> **New here?** → [Getting started](einstieg/erste-schritte.md): from
+> installation to the first analysis, with a step-by-step guide for each case.
 
 **What the Energietracker is:**
 
@@ -28,8 +28,10 @@
 
 | Document | Contents |
 |---|---|
-| [Getting started](einstieg/erste-schritte.md) | Installation → first meter → first reading → first contract → first forecast |
-| [Setup and experience levels](einstieg/einrichtung.md) | Setup assistant, the four sample households and the showcase, Beginner · Experienced · Expert, explainers, public demo |
+| [Getting started](einstieg/erste-schritte.md) | *Rewritten in v3.14.0:* installing, “How would you like to start?”, the “Getting started” list with basics, experienced, expert and ways, evaluating, backing up |
+| Step by step: [an empty house](einstieg/tutorial-haus-einrichten.md) · [renting](einstieg/tutorial-zur-miete.md) · [heat pump and solar](einstieg/tutorial-waermepumpe-pv.md) · [Home Assistant](einstieg/tutorial-home-assistant.md) · [start over](einstieg/tutorial-neu-anfangen.md) | *New in v3.14.0:* for each case a goal, the steps with the names of the app and the result, from the empty household to the first consumption; starting over and leaving the sample household, with a backup |
+| [Setup and experience levels](einstieg/einrichtung.md) | The “Set up my home” assistant in six stations, the four sample households and the showcase (viewing and leaving), Beginner · Experienced · Expert, explainers, public demo |
+| [How to set up](einstieg/so-richtest-du-ein.md) | *New in v3.14.0:* the process map of getting started: six stations with question and effect, branches, home status, three steps (generated, the same map as in the help) |
 | [Setup guide](einstieg/wegweiser.md) | Which way suits you: by hand, with supplier mail, with Home Assistant, with AI, with diagrams |
 | [What the Energietracker does](einstieg/funktionen.md) | All features, ordered by question |
 | [Questions and answers](einstieg/faq.md) | The most common questions, answered briefly |
@@ -53,12 +55,13 @@
 | [Text recognition in the home network](anleitungen/texterkennung.md) | Let a photo suggest the meter reading: set up Ollama or LM Studio, privacy, troubleshooting |
 | [Inbox: let the app read supplier mail](anleitungen/posteingang.md) | *New in v3.7.0:* file a PDF (on the iPad from the Files app), read it locally with qwen3.8, check every value against its quote, take it over with one click; enter by hand next to the document, many at once, privacy; reading in the cloud as an opt-in — Claude (Anthropic) or an OpenAI-compatible service, key, what leaves, limits |
 | [Reading the annual report](anleitungen/jahresbericht-lesen.md) | At a glance with status lights, what paid off, tasks with priority, amount and deadline, charts; partial report and language via link, sending via Home Assistant |
-| [Record charging electricity for a company car](anleitungen/ladestrom-nachweis.md) | Wall box as a meter, contract price or flat electricity rate, statement as CSV and PDF — not tax advice |
+| [Record charging electricity for a company car](anleitungen/ladestrom-nachweis.md) | Wallbox as a meter, contract price or flat electricity rate, statement as CSV and PDF — not tax advice |
 | [Charging sessions from evcc](anleitungen/evcc.md) | Upload the CSV from evcc or fetch it in the home network, wallbox meter readings, solar share and price per month, several charging points |
 | [Users in the household](anleitungen/benutzer.md) | People with name and password or via the proxy, admin and member, own level and language, forgotten password |
+| [Move from another app](anleitungen/umzug.md) | *New in v3.14.0:* take over meters and readings from a file, from the Home Assistant history (with long-term statistics) or from a table; preview with questions, backup first |
 | [Import time series from portals](anleitungen/daten-aus-portalen.md) | Read files from the grid operator, inverter or heat pump with a column mapping, time stamps and daylight saving time, quarter hours for flexibility, Data Act |
 | [Valuing flexibility](anleitungen/flexibilitaet.md) | When power is cheap and what shifting brings: traffic light, “Your lever” per appliance, action sentences, result card as an image, page in the annual report (v3.6.0); plus profile factor and advantage per electricity meter, battery, § 14a module 3 with time windows on the contract, dynamic tariff check with your own load profile |
-| [Use cases](anleitungen/anwendungsfaelle.md) | Shared flat with shared meters, smart home, PV household with a heat pump, landlord, wall box and company car, district heating or heat, control with evcc or Home Assistant, *since v3.9.0* cascade with heat pump, HT/NT and solar |
+| [Use cases](anleitungen/anwendungsfaelle.md) | Shared flat with shared meters, smart home, PV household with a heat pump, landlord, wallbox and company car, district heating or heat, control with evcc or Home Assistant, *since v3.9.0* cascade with heat pump, HT/NT and solar |
 
 ## Concepts: *how things are calculated*
 
@@ -66,7 +69,7 @@
 |---|---|
 | [Basics & methodology](verstehen/00-overview.md) | Heating degree days, heating model, regression, forecast, weather adjustment — the formulas |
 | [Gas](verstehen/01-gas.md) · [Electricity](verstehen/02-strom.md) · [Water](verstehen/03-wasser.md) · [District heating](verstehen/04-fernwaerme.md) | The meter-based utilities; for electricity peak/off-peak, § 14a EnWG and dynamic tariffs |
-| [Heating oil](verstehen/05-heizoel.md) · [Wood pellets](verstehen/06-pellets.md) | Delivery-based, with a tank book |
+| [Heating oil](verstehen/05-heizoel.md) · [Wood pellets](verstehen/06-pellets.md) | Delivery-based, with a tank ledger |
 | [PV feed-in & generation](verstehen/12-pv.md) | Remuneration, self-consumption, self-sufficiency, battery, plug-in solar, payback |
 | [Heat](verstehen/15-waerme.md) | Heat in the home, consumption per period, meter roles, CO₂ approximation, hot-water heat, seasonal performance factor of the heat pump |
 | [CO₂ price in fuel](verstehen/16-co2-preis.md) | The CO₂ price (BEHG) in gas, heating oil and district heating: shown, not added; factors, price per year, scenario |
@@ -85,6 +88,7 @@
 |---|---|
 | [Views](referenz/ansichten.md) | Every view explained, with real screenshots |
 | [What can I do at each level?](referenz/stufen.md) | *New in v3.7.0:* every feature with Beginner · Experienced · Expert, ordered by task; which level suits your household (checked against the code by a test) |
+| [Feature list: What Energietracker can do](referenz/funktionsliste.md) | *New in v3.14.0:* every function of the app in one table, with what an AI assistant, Home Assistant and other connections can use of it (generated from one source, checked against the code by a test) |
 | [Settings](referenz/einstellungen.md) | Every key with default, place in the interface and effect |
 | [API reference](referenz/api.md) | All routes with status codes and stability promise (checked against the code by a test) |
 | [API examples](referenz/api-beispiele.md) | Detailed requests and responses of the most used endpoints |

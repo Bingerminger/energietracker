@@ -216,7 +216,8 @@ final class ItemEdits
             default:
                 if (!is_string($value) && !is_int($value)) throw $bad();
                 $v = trim((string)$value);
-                if (mb_strlen($v) > TextLimits::DOC_VALUE) throw TextLimits::tooLong($field, TextLimits::DOC_VALUE, mb_strlen($v));
+                // v3.14.0 — die Meldung nennt das Feld mit seiner Bezeichnung im Posteingang
+                if (mb_strlen($v) > TextLimits::DOC_VALUE) throw TextLimits::tooLong($field, TextLimits::DOC_VALUE, mb_strlen($v), TextLimits::INBOX_LABELS);
                 return $v;
         }
     }

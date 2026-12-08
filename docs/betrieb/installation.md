@@ -33,6 +33,41 @@ funktionsfähig, Umlaute werden dann vereinfacht.
 Bestandsdaten kommen als CSV über die App herein (§6). Python braucht der
 Energietracker nicht, auch nicht im Docker-Image (seit v3.10.0).
 
+### Arbeitsspeicher und Prozessor *(v3.14.0)*
+
+<!-- doc-claim: ram -->
+- **Arbeitsspeicher: mindestens 512 MB, besser 1 GB** für das Gerät oder den
+  Container. **Ein Prozessorkern reicht.** Mit einem Beispielhaushalt braucht
+  ein PHP-Prozess rund 50 MB; Haushalte mit vielen Jahren Werten brauchen mehr.
+- **Der erste Aufruf nach einem Neustart dauert länger:** Die App merkt sich
+  Rechenergebnisse in `data/cache/` und rechnet sie nach einem Neustart oder
+  einer Änderung der Daten neu. Danach antworten die Seiten wieder schnell.
+- Das Docker-Image erlaubt einem PHP-Prozess höchstens **768 MB**
+  (`memory_limit`, [Docker-Betrieb](docker.md)).
+
+**Eigener Webserver: PHP-Prozesse begrenzen.** Jede gleichzeitige Anfrage
+belegt einen eigenen PHP-Prozess, und `memory_limit` ist die **Obergrenze je
+Prozess**, nicht für alle zusammen. Auf einem kleinen Gerät begrenzt du deshalb
+die Zahl der Prozesse. **Für einen Haushalt reichen 1–2.**
+
+lighttpd mit FastCGI (im Block von `fastcgi.server`):
+
+```text
+"max-procs" => 1,
+"bin-environment" => ( "PHP_FCGI_CHILDREN" => "1" ),
+```
+
+PHP-FPM (im Pool, etwa `www.conf`):
+
+```ini
+pm = ondemand
+pm.max_children = 2
+```
+
+Was dein Haushalt je Anfrage wirklich braucht, zeigt **Einstellungen →
+System → „Speicher je Anfrage“** (ab Stufe Experte). Liegt der Wert nah an
+`memory_limit`, setz die Grenze höher oder gib dem Gerät mehr Speicher.
+
 ---
 
 ## 2. Schnellstart (lokaler Test)
@@ -55,17 +90,20 @@ php -S 127.0.0.1:8080 router.php
 Beim ersten Aufruf legt der **Migrator** automatisch die Datenstruktur
 unter `data/` an und hebt sie auf das aktuelle Schema (**1.8.0**). Es ist
 kein manueller Schritt nötig. Ein komplett leeres Verzeichnis wird seit
-v1.9.1 als Erststart erkannt und mit Standard-Zählern (Gas/Strom/Wasser)
-initialisiert.
+v1.9.1 als Erststart erkannt; seit v3.14.0 **ohne Zähler** (bis v3.13 mit
+leeren Zählern für Gas, Strom, Wasser, Fernwärme und Heizwärme). Im Browser beginnt dann der Assistent; an der Station „Ansehen oder einrichten“
+fragt er **„Wie möchtest du anfangen?“**
+([Erste Schritte](../einstieg/erste-schritte.md)).
 
-### Demo-Daten laden
+### Beispielhaushalt laden
 
 Das Repository enthält unter `demo-data/` einen vollständigen
 Beispieldatensatz für **alle acht** Verbrauchsarten (Gas, Strom,
 Wasser, Fernwärme, Heizöl, Pellets, PV-Einspeisung, PV-Erzeugung),
 inklusive realistischer Tankgrößen und Lieferkadenz. Am bequemsten lädst
-du ihn direkt in der App über **Einstellungen → Daten und Sicherung → Backup &
-Wiederherstellung → Demo-Daten laden** (F1007). Alternativ per Dateisystem:
+du ihn in der App über **„Beispielhaushalt ansehen“** im Assistenten
+(F1007, mit Sicherung davor und „Verlassen“ zurück). Alternativ per
+Dateisystem in ein **leeres** Datenverzeichnis:
 
 ```bash
 # Datenverzeichnis durch die Demo-Daten ersetzen (Vorsicht: überschreibt!)
@@ -99,7 +137,7 @@ Der Webserver-Benutzer braucht **Schreibrecht** auf `data/` (inklusive
 `data/backups/`). Schreibende Anfragen laufen nacheinander (Sperre auf
 `data/.write.lock`, seit v2.5.3), jede Datei wird atomar geschrieben
 (temporäre Datei, dann Umbenennen; seit v2.6.0 vorher `fsync`); ein
-Abbruch mitten im Schreiben hinterlässt keine halbe Datei. Ein Backup schreibt
+Abbruch mitten im Schreiben hinterlässt keine halbe Datei. Eine Sicherung schreibt
 viele Dateien: Endet der Prozess mittendrin, meldet `/api/health` seit v3.12.0
 `checks.restore` mit der Sicherung von vorher (`pre-restore-…`), die du unter
 Daten und Sicherung wiederherstellst. Die System-Diagnose
@@ -130,30 +168,30 @@ greift unabhängig vom gewählten Verzeichnis.
 
 Es gibt drei sich ergänzende Mechanismen:
 
-1. **JSON-Vollbackup** (`Einstellungen → Daten und Sicherung → Backup & Wiederherstellung`):
+1. **Vollständige Sicherung (JSON)** (`Einstellungen → Daten und Sicherung → Sicherung und Wiederherstellung`):
    eine einzelne JSON-Datei im Format `3.0`, die *alle* Verbrauchsarten,
    Zähler, Verträge, Lieferungen, Temperaturen und Einstellungen enthält und
-   wieder importierbar ist. Das ist das maßgebliche Sicherungsformat.
+   sich wieder einspielen lässt. Das ist das maßgebliche Sicherungsformat.
 2. **Snapshot**: legt eine Kopie im Datenverzeichnis unter
    `data/backups/` ab — nützlich vor riskanten Aktionen. Automatisch
-   entsteht einer vor jedem Backup-Import (`pre-restore-…`) und seit
+   entsteht einer vor jedem Einspielen einer Sicherung (`pre-restore-…`) und seit
    **v2.5.3** vor jeder Schema-Migration beim Update
    (`pre-migration-<alte Version>_…`). Bis v2.5.2 behauptete diese Stelle
    den Migrations-Snapshot, ohne dass es ihn gab.
 3. **CSV-Export**: tabellarisch je Datensatz (Monatsübersicht,
    Zählerstände bzw. Lieferungen, Temperaturreihe) für Excel/LibreOffice
-   — ergänzend, **nicht** als Vollbackup gedacht (nicht
+   — ergänzend, **nicht** als vollständige Sicherung gedacht (nicht
    wieder-importierbar).
 
 Das schlichte Kopieren des gesamten `data/`-Verzeichnisses ist ebenfalls
-ein vollständiges Backup.
+eine vollständige Sicherung.
 
 ---
 
 ## 5. Update auf eine neue Version
 
-1. **Backup ziehen** (*Einstellungen → Daten und Sicherung → Backup & Wiederherstellung →
-   JSON-Backup herunterladen*) oder das `data/`-Verzeichnis kopieren. Das ist
+1. **Sicherung herunterladen** (*Einstellungen → Daten und Sicherung → Sicherung und Wiederherstellung →
+   Sicherung herunterladen*) oder das `data/`-Verzeichnis kopieren. Das ist
    der einzige Rückweg: Eine Schema-Migration lässt sich nicht umkehren.
 2. **CHANGELOG lesen** — was unter „Migration" steht, betrifft dich.
 3. Programmdateien ersetzen (alles außer `data/`). Docker:
@@ -168,9 +206,9 @@ ein vollständiges Backup.
 
 Ein Downgrade auf eine ältere Schema-Version wird **nicht** unterstützt;
 neuere Verbrauchsarten würden von alten Versionen ignoriert. Zurück geht
-es nur mit der alten Programmversion **und** dem Backup aus Schritt 1.
+es nur mit der alten Programmversion **und** der Sicherung aus Schritt 1.
 
-Ein altes privates **v0.9.0**-Backup liest seit v3.4.0 keine Version mehr
+Eine alte private **v0.9.0**-Sicherung liest seit v3.4.0 keine Version mehr
 ein: v3.3.0 installieren, dort unter Einstellungen → Daten → Migration aus
 v0.9.0 einspielen, dann wie oben aktualisieren. Ein Datenverzeichnis im
 Aufbau von v0.9.0 wandelt die App beim ersten Start weiterhin um.
@@ -220,6 +258,9 @@ Seit **v3.5.0** gibt es den Energietracker als App für Home Assistant OS
 (früher „Add-on“, Repository `https://github.com/Bingerminger/energietracker-ha`):
 dasselbe Image, aufgerufen über die Seitenleiste von Home Assistant, Anmeldung
 über dessen Benutzer, Daten in dessen Sicherungen — ohne eigenen Docker-Host.
-Die App ist neu und vorerst als experimentell gekennzeichnet. Installation,
+Seit v3.14.0 ist die App nicht mehr als experimentell gekennzeichnet.
+**Empfehlung:** Auf der Info-Seite der App **„Automatische Updates“**
+einschalten, dann kommt jede neue Version von selbst; nach der Installation
+dort auch **„In Seitenleiste anzeigen“** einschalten (ab Werk aus). Installation,
 Unterschiede zum Docker-Betrieb und Umzug:
 **[Als App in Home Assistant OS](../anleitungen/home-assistant.md#als-app-in-home-assistant-os)**.

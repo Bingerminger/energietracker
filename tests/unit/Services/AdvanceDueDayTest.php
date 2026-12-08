@@ -734,14 +734,13 @@ final class AdvanceDueDayTest extends ServiceTestCase
         $this->settings->set(['advance_counting' => 'pro_rata', 'advance_due_day' => 1]);
         $backups->import($dump);
         self::assertSame(15, $this->settings->advanceDueDay());
+        // v3.14.0 — Tag 40 (eine ältere Version nahm ihn an): wie gesichert eingespielt, als Hinweis gezählt (bis 3.13
+        // abgewiesen); gelesen wird er geklemmt wie im Bestand (31), die Diagnose nennt ihn
         $bad = $dump;
         $bad['settings']['advance_due_day'] = 40;
-        try {
-            $backups->import($bad);
-            self::fail('Tag 40 eingespielt');
-        } catch (BackupInvalidException $e) {
-            self::assertContains('setting:advance_due_day', array_column($e->problems, 'problem'));
-        }
-        self::assertSame(15, $this->settings->advanceDueDay(), 'nichts eingespielt');
+        $report = $backups->import($bad);
+        self::assertSame([[], ['settings' => 1]], [$report['problems'], $report['outdated']]);
+        self::assertSame(40, $this->store->read('settings.json', [])['advance_due_day'] ?? null, 'wie gesichert');
+        self::assertSame(31, (new \Energietracker\Services\SettingsService($this->store))->advanceDueDay(), 'geklemmt gelesen');
     }
 }

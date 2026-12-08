@@ -75,7 +75,13 @@ final class TemperatureSyncTest extends ServiceTestCase
         $this->seedReadingFrom('2024-03-01');
         $this->service()->syncOpenMeteo();
         self::assertSame('2024-03-01', $this->weather->archiveCalls[0][0], 'Archiv ab der ersten Ablesung, nicht ab heute − 30');
-        self::assertSame(date('Y-m-d', strtotime('-6 days')), $this->weather->archiveCalls[0][1]);
+        // v3.14.0 (Paket C4b) — in Stücken je Kalenderjahr, lückenlos bis heute − 6
+        $calls = $this->weather->archiveCalls;
+        self::assertSame(date('Y-m-d', strtotime('-6 days')), $calls[count($calls) - 1][1]);
+        foreach ($calls as $i => [$a, $b]) {
+            self::assertSame(substr($a, 0, 4), substr($b, 0, 4), 'ein Stück je Kalenderjahr');
+            if ($i > 0) self::assertSame(date('Y-m-d', strtotime($calls[$i - 1][1] . ' +1 day')), $a, 'lückenlos');
+        }
     }
 
     public function testForecastIsMarkedAndLaterReplacedByTheArchive(): void

@@ -122,18 +122,26 @@ const utilColors = [...php.matchAll(/'key'\s*=>\s*'([a-z_]+)'[\s\S]*?'color'\s*=
 // --bg-2). Bis v3.12 lagen „Schatten“ und „Angebot“ (Violett) im Dunkeln bei 3,1 bis 4,1:1, „künftig“ (Blau) auf
 // --bg-2 bei 3,9:1; geprüft waren nur Grün, Orange und Rot auf --bg-1 und --bg-2.
 {
-  const BADGE = /\.(tag|badge|status-pill|chip|flex-tag|kpi__trend)\b/;
+  // v3.14.0 — auch die Zahlabzeichen (.sidebar__badge in Seitenleiste, Reitern, Pillen und Leiste unten). Ihre Fläche
+  // ist eine Mischung mit Durchsicht (color-mix … transparent) und wird über jedem Grund gemischt. Bis 3.13 fiel die
+  // Klasse durch den Ausdruck, und die Zahl lag bei 3,4 bis 4,5:1 (Blau) bzw. 3,9 bis 5,2:1 (Rot).
+  const BADGE = /\.(tag|badge|status-pill|chip|flex-tag|kpi__trend|sidebar__badge)\b/;
   const decl = (body, prop) => body.match(new RegExp(`(?:^|[;{\\s])${prop}:\\s*var\\(--([a-z0-9-]+)(?:,\\s*var\\(--([a-z0-9-]+)\\))?\\)`));
+  const tint = (body) => body.match(/(?:^|[;{\s])background(?:-color)?:\s*color-mix\(in srgb,\s*var\(--([a-z0-9-]+)\)\s+([\d.]+)%,\s*transparent\)/);
   const rules = [];
   for (const m of compCss.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const sel = m[1].trim().replace(/\s+/g, ' ');
     if (!BADGE.test(sel)) continue;
-    const bg = decl(m[2], 'background(?:-color)?'), fg = decl(m[2], 'color');
+    const bg = decl(m[2], 'background(?:-color)?'), mixed = tint(m[2]), fg = decl(m[2], 'color');
     if (bg && fg) rules.push({ sel, bg: bg[1], fg: fg[1] });
+    else if (mixed && fg) rules.push({ sel, bg: mixed[1], share: Number(mixed[2]) / 100, fg: fg[1] });
   }
   t('Abzeichen mit Fläche und Schrift gefunden (Grundform, Zustände, Schatten, künftig, Verbrauchsart)',
     rules.length >= 8 && rules.some(r => /badge--shadow/.test(r.sel)) && rules.some(r => /badge--info/.test(r.sel)) && rules.some(r => r.bg === 'util-soft'),
     rules.map(r => r.sel.split(',')[0]).join(' | '));
+  const counts = ['.sidebar__badge', '.sidebar__badge--alert', '.sidebar__badge--neutral'];
+  t('Zahlabzeichen mit Fläche und Schrift gefunden (normal, --alert, --neutral)',
+    counts.every(s => rules.some(r => r.sel === s && r.share > 0)), rules.filter(r => r.share).map(r => `${r.sel} ${r.share}`).join(' | '));
   const GROUND = ['bg-0', 'bg-1', 'bg-2'];
   for (const [name, set] of Object.entries(themes)) {
     const theme = name === 'hell' ? 'light' : 'dark';
@@ -142,12 +150,88 @@ const utilColors = [...php.matchAll(/'key'\s*=>\s*'([a-z_]+)'[\s\S]*?'color'\s*=
       const fgOf = (raw) => (r.fg === 'util' ? themedColor(raw, theme) : color(set, set[r.fg], set['bg-1']));
       const pairs = r.bg === 'util-soft'
         ? utilColors.map(([key, raw]) => [key, fgOf(raw), (g) => mix(raw, color(set, set[g]), theme === 'light' ? 0.10 : 0.14)])
-        : [['', fgOf(null), (g) => color(set, set[r.bg], set[g])]];
+        : r.share
+          ? [['', fgOf(null), (g) => mix(color(set, set[r.bg]), color(set, set[g]), r.share)]]
+          : [['', fgOf(null), (g) => color(set, set[r.bg], set[g])]];
       for (const [key, fg, bgOn] of pairs) {
         const ratios = GROUND.map(g => contrast(fg, bgOn(g)));
         t(`${name}: Abzeichen ${r.sel.split(',')[0]}${key ? ` (${key})` : ''} auf --bg-0, --bg-1, --bg-2`, ratios.every(x => x >= AA), ratios.map(x => x.toFixed(2)).join(' / '));
       }
     }
+  }
+
+  // v3.14.0 — Zahlabzeichen im aktiven Reiter und in der aktiven Pille (app.css): Die Fläche wird durchsichtig, die
+  // Schrift erbt die des Knopfs (inherit). Gemessen wird also die Schrift des aktiven Knopfs auf seiner Fläche.
+  const appCss = readFileSync(`${root}/public/css/app.css`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const appRules = [...appCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({ sels: m[1].trim().replace(/\s+/g, ' ').split(/\s*,\s*/), body: m[2] }));
+  const inherits = [];
+  for (const r of appRules) {
+    if (!/background:\s*transparent/.test(r.body) || !/(?:^|[;{\s])color:\s*inherit/.test(r.body)) continue;
+    for (const s of r.sels) {
+      const parent = s.match(/^(.+?) \.sidebar__badge$/)?.[1];
+      const host = parent && appRules.find(h => h.sels.includes(parent) && decl(h.body, 'background(?:-color)?') && decl(h.body, 'color'));
+      if (parent) inherits.push({ sel: s, parent, bg: host ? decl(host.body, 'background(?:-color)?')[1] : null, fg: host ? decl(host.body, 'color')[1] : null });
+    }
+  }
+  t('Zahlabzeichen im aktiven Reiter und in der aktiven Pille gefunden (app.css, Fläche und Schrift des Knopfs)',
+    ['.section-tabs__tab.active', '.pill.active'].every(p => inherits.some(i => i.parent === p && i.bg && i.fg)),
+    inherits.map(i => `${i.sel} → --${i.fg} auf --${i.bg}`).join(' | '));
+  for (const [name, set] of Object.entries(themes)) {
+    for (const i of inherits.filter(x => x.bg && x.fg)) {
+      const r = contrast(color(set, set[i.fg]), color(set, set[i.bg]));
+      t(`${name}: Zahlabzeichen in ${i.parent} (--${i.fg} auf --${i.bg})`, r >= AA, `${r.toFixed(2)}:1`);
+    }
+  }
+
+  // v3.14.0 — Verlauf: Ein zurückgenommener Eintrag wird durchgestrichen und abgeblendet, das Abzeichen darin
+  // („geändert“, „automatisch“, „ausgeblendet“) nicht. Deckkraft vererbt sich und lässt sich im Kind nicht aufheben:
+  // Keine Regel des zurückgenommenen Eintrags blendet ein Element ab, in dem das Abzeichen steht (Eintrag, Inhalt,
+  // Titelzeile). Bis 3.13 lag die Titelzeile samt Abzeichen bei Deckkraft 0,75: hell 3,6:1, dunkel 4,2:1.
+  const HOLDERS = ['.activity-item--undone', '.activity-item__body', '.activity-item__title'];
+  let held = 1;
+  const faded = [];
+  for (const m of compCss.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const op = m[2].match(/(?:^|[;{\s])opacity:\s*([\d.]+)/), filter = /(?:^|[;{\s])filter:/.test(m[2]);
+    if (!op && !filter) continue;
+    for (const s of m[1].trim().replace(/\s+/g, ' ').split(/\s*,\s*/)) {
+      if (!s.includes('.activity-item--undone')) continue;
+      const last = s.split(/\s*[>+~]\s*|\s+/).pop();
+      if (!HOLDERS.some(h => last.endsWith(h))) continue;
+      if (filter || Number(op[1]) < 1) { faded.push(s); held *= op ? Number(op[1]) : 1; }
+    }
+  }
+  t('Verlauf: der zurückgenommene Eintrag blendet sein Abzeichen nicht mit ab', faded.length === 0, faded.join(', ') || 'abgeblendet nur das Symbol');
+  const info = rules.find(r => r.sel.split(',')[0].trim() === '.badge--info');
+  for (const [name, set] of Object.entries(themes)) {
+    if (!info) break;
+    const bg1 = color(set, set['bg-1']);
+    const fg = color(set, set[info.fg], bg1), bg = color(set, set[info.bg], bg1);
+    const r = contrast(mix(fg, bg1, held), mix(bg, bg1, held));
+    t(`${name}: Verlauf: „geändert“ im zurückgenommenen Eintrag auf der Karte`, r >= AA, `${r.toFixed(2)}:1`);
+  }
+
+  // v3.14.0 — und der Titel selbst: durchgestrichen und nur über die Farbe abgeblendet, ohne Deckkraft an der
+  // Titelzeile, ihren Vorfahren im Eintrag oder an der Durchstreichung darin. Bis 3.13 lag er bei Deckkraft 0,75:
+  // hell 4,0:1, dunkel 4,3:1.
+  let titleOp = 1, titleTok = null;
+  for (const m of compCss.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const op = m[2].match(/(?:^|[;{\s])opacity:\s*([\d.]+)/), filter = /(?:^|[;{\s])filter:/.test(m[2]), fg = decl(m[2], 'color');
+    for (const s of m[1].trim().replace(/\s+/g, ' ').split(/\s*,\s*/)) {
+      if (!s.includes('.activity-item--undone')) continue;
+      const parts = s.split(/\s*[>+~]\s*|\s+/), last = parts.pop();
+      const onTitle = HOLDERS.some(h => last.endsWith(h)) || parts.some(p => p.endsWith('.activity-item__title'));
+      if (!onTitle) continue;
+      if (fg && last.endsWith('.activity-item__title')) titleTok = fg[1];
+      if (filter) titleOp = 0;
+      else if (op) titleOp *= Number(op[1]);
+    }
+  }
+  t('Verlauf: Schrift des zurückgenommenen Titels gefunden', !!titleTok, titleTok ? `--${titleTok}` : 'keine Regel mit color');
+  for (const [name, set] of Object.entries(themes)) {
+    if (!titleTok) break;
+    const bg1 = color(set, set['bg-1']);
+    const r = contrast(mix(color(set, set[titleTok]), bg1, titleOp), bg1);
+    t(`${name}: Verlauf: zurückgenommener Titel auf der Karte (--${titleTok}, Deckkraft ${titleOp})`, r >= AA, `${r.toFixed(2)}:1`);
   }
 }
 t('Verbrauchsarten mit Farbe gefunden', utilColors.length >= 8, utilColors.map(u => u[0]).join(','));

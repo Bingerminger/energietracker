@@ -6,7 +6,7 @@
 
 Alle Daten liegen als flache JSON-Dateien unter `data/`. Keine Datenbank.
 Schreibvorgänge sind durch `LOCK_EX` serialisiert. Schema-Stand: **1.8.0**
-(in `data/meta.json` und in jedem Backup).
+(in `data/meta.json` und in jeder Sicherung).
 
 > **Schema-Historie (Kurzfassung):** 1.0.0 utility-orientiertes Layout ·
 > 1.0.3 Wasser-3-Komponenten-Verträge · 1.1.0 Fernwärme/Heizöl/Pellets +
@@ -57,8 +57,11 @@ data/
 ├── people.json               # Personenverzeichnis: Nummer, Name, Rolle, Löschvermerk (v3.6.0) — im Backup, ohne Passwörter
 ├── inbox.json                # Posteingang: Versorgerpost mit Auslesung (v3.7.0) — entsteht mit dem ersten Dokument
 ├── feed_in_payouts.json      # Auszahlungen der Einspeisung (v3.13.0) — entsteht mit der ersten Auszahlung, im Backup
+├── ingest_held.json          # Stände aus Home Assistant, die im Beispielhaushalt auf das eigene Haus warten (v3.14.0) — im Backup
 ├── instance.json             # Kennung der Installation (v3.1.0) — nicht im Backup
+├── ha_read.json              # { read_at }: wann Home Assistant zuletzt gelesen hat (v3.14.0), höchstens stündlich — nicht im Backup
 ├── mcp/                      # KI-Schnittstelle (v3.12.0): offene Vorschläge (pending.json), Zugriffsprotokoll, Zähler der Ratengrenzen, je mit eigener Sperre — entsteht beim ersten Gebrauch, nicht im Backup
+├── cache/                    # gemerkte Rechenergebnisse und Speicherspitze (v3.14.0) — darf gelöscht werden, nicht im Backup
 ├── gas/        { meters.json, readings.json, contracts.json, meter_groups.json, periods.json, bills.json }
 ├── strom/      { meters.json, readings.json, contracts.json, meter_groups.json, periods.json, bills.json }
 ├── wasser/     { meters.json, readings.json, contracts.json, meter_groups.json, periods.json, bills.json }
@@ -80,6 +83,16 @@ die drei neuesten. Ein Snapshot entsteht gestreamt über eine Temp-Datei und
 wird erst am Ende umbenannt. Seit v3.1.0 enthält er die Belege (base64) —
 `backups/` wächst deshalb mit jedem Foto, je Snapshot einmal. Seit v3.3.0
 enthält er auch die Viertelstundenreihen, bis zu rund 250 KB je Reihe und Jahr.
+
+**Gemerkte Ergebnisse (`cache/`, v3.14.0):** die Monatswerte je Zähler
+(`r1-<Stand>-<Schlüssel>.json`) und je Tag die höchste Speicherspitze einer
+Anfrage (`memory-peak.dat`, Inhalt JSON).
+- **Ein Zwischenspeicher, keine Daten:** nicht in der Sicherung, nicht im
+  Gesundheitscheck. Wird der Ordner gelöscht, rechnet die App neu.
+- **Ein Eintrag gilt nur für denselben Stand:** dieselben Dateien des
+  Datenverzeichnisses (alle JSON-Dateien außer `cache/`, `intervals/`,
+  `attachments/` und `logs/`), derselbe Code, dieselbe Sprache, derselbe Tag.
+  Mehr unter [Webserver](../betrieb/webserver.md#ergebnisse-über-anfragen-v3140).
 
 Kumulative Arten (Gas, Strom, Wasser, Fernwärme, PV, seit v3.1.0 Heizwärme)
 haben `readings.json`; lieferbasierte Arten (Heizöl, Pellets) haben stattdessen
@@ -104,7 +117,7 @@ wenn sie unter Haushalt → Verbrauchsarten gewählt ist
 **`instance.json` (v3.1.0).** `{instance_id, created_at}` — die Kennung der
 Installation, `et_` und 16 Hexziffern, beim ersten Bedarf zufällig angelegt.
 Der Kalender bildet daraus die UIDs seiner Ereignisse, `GET /api/summary`
-liefert sie als `instance_id`. Die Datei gehört bewusst **nicht** ins Backup:
+liefert sie als `instance_id`. Die Datei gehört bewusst **nicht** in die Sicherung:
 Nach einem Restore auf eine zweite Installation hätten sonst beide dieselbe
 Kennung.
 
@@ -122,7 +135,7 @@ Kennung.
   bleiben gültig. Gemessene Tage ohne Einstrahlung (Bestand von vor v3.13.0,
   CSV, Hand) bekommen sie beim nächsten Archivabruf nachgetragen, ihre
   Temperaturen bleiben. Eine Handeingabe oder ein CSV-Import behält die
-  gemessene Einstrahlung des Tags. Das Backup trägt `rad` mit, ein Backup ohne
+  gemessene Einstrahlung des Tags. Die Sicherung trägt `rad` mit, eine Sicherung ohne
   `rad` spielt sich wie bisher ein.
 - `climate_normal.json`: `version`, `latitude`/`longitude` (gerundet),
   `period` `{from, to}` (die letzten 30 vollen Kalenderjahre), `fetched_at`,
@@ -144,15 +157,25 @@ Kennung.
   mehr an das Vorjahr heranreicht. Einem Normal ohne den Schlüssel
   `rad_month_trend` oder `temp_trend` (von vor v3.13.0) ergänzt der nächste Wetterabgleich einmal
   Einstrahlung und Trend der Temperatur aus denselben 30 Jahren; die Heizgradtage bleiben, wie sie sind.
-  Kein Backup-Bestandteil: Die Datei lässt sich jederzeit neu erzeugen.
+  Kein Teil der Sicherung: Die Datei lässt sich jederzeit neu erzeugen.
 - `weather_sync.json`: `last_sync_at`, `last_sync_date` (für „einmal am
   Tag"), `measured_until`, `forecast_until`, `archive_error`,
   `forecast_error`, `climate_normal` (Status des letzten Abgleichs), seit
   v3.13.0 `radiation_checked` `{from, to}`: für diese Tage wurde das Archiv
   schon nach der Einstrahlung gefragt (kein zweiter Abruf derselben Jahre).
+  Seit v3.14.0, additiv:
+  - `last_sync_date` steht nur nach einem Abgleich ohne Fehler;
+  - `radiation_missing` `[[von, bis], …]`: Tage in `radiation_checked`, für die
+    das Archiv keine Einstrahlung hatte (nur sie fragt der Abgleich nicht
+    wieder; ein Tag, der später ohne kommt, wird gefragt);
+  - `rate_limited` (nach HTTP 429) und `retry_at` (ab wann wieder gefragt
+    wird), `failed_syncs` (Fehler in Folge, für die Wartezeit des
+    automatischen Abgleichs);
+  - `climate_normal_progress`: Summen je Jahr beim Nachtrag des Klimanormals
+    in Jahresstücken (Ort, Periode, `years`), bis das letzte Jahr da ist.
 
 > **`auth.json`** (F1009, erweitert in v2.6.0) enthält nur **Hashes**, nie
-> Klartext, und wird vom Backup **ausgenommen**. Fehlt die Datei, ist die
+> Klartext, und wird von der Sicherung **ausgenommen**. Fehlt die Datei, ist die
 > Anmeldung aus und der Ingest ohne Token erreichbar. Eine **unlesbare** Datei
 > gilt nicht als leer: Der Zugriff scheitert (503), statt still zu öffnen.
 >
@@ -163,7 +186,7 @@ Kennung.
 >   "password_hash": "$2y$10$…",        // password_hash(); ET_ADMIN_PASSWORD_HASH hat Vorrang
 >   "session_secret": "…",              // HMAC-Schlüssel der Sitzungs-Cookies; neu bei jedem neuen Passwort der Installation
 >   "login_failures": { "count": 1, "first_at": 1758700000, "locked_until": 0 },
->   "api_keys": [ { "id": "k_…", "name": "Backup-Skript", "scope": "read",
+>   "api_keys": [ { "id": "k_…", "name": "Sicherungsskript", "scope": "read",
 >                   "hash": "…sha256…", "created_at": "…", "last_used_at": null } ],
 >   "users": [ … ]                      // Personen im Haushalt (v3.2.0)
 > }
@@ -281,7 +304,7 @@ Feld. Ein solcher Zähler zählt nicht in Summen (`MeterService::countsInTotals`
 Ins Netz geht nur, was der vordere Zähler zählt. Aus den Differenzen rechnet
 `GET /api/pv-summary` den Sonnenstrom je Strang
 ([API](api.md#einspeisung-in-der-kaskade-v3100-additiv)). Der Zähler steht wie
-jeder andere vollständig im Backup.
+jeder andere vollständig in der Sicherung.
 
 **Rolle (`role`, v3.1.0).** Was ein Zähler misst, bei den Arten, die Rollen
 kennen. Die erste ist der Standard und wird **nicht** gespeichert — ein Zähler
@@ -292,7 +315,7 @@ ohne `role` hat sie.
 | `strom` | `household`, `heat_pump` (Heizstrom, zählt in der Effizienzkennzahl), `ev_charger` (Wallbox: Ladestrom-Nachweis; nicht im Haushaltsstrom der Einordnung, ebenso wenig `heat_pump`) |
 | `wasser` | `cold`, `warm` (Warmwasser: zusätzlich die Wärme dafür als Rechenwert), `garden` |
 | `pv_erzeugung` | `generation`, `battery_charge`, `battery_discharge` (Speicher: zählen nicht zur Erzeugung und nicht in Summen, nur in den Speicher-Kennzahlen) |
-| `waerme` | `consumption` (Wärme der Wohnung, zählt in der Effizienzkennzahl), `heat_pump_output` (Wärmemenge einer Wärmepumpe, zählt weder in Summen noch in der Effizienzkennzahl — sonst stünde sie neben dem Heizstrom doppelt; Grundlage der Jahresarbeitszahl) |
+| `waerme` | `consumption` (Wärme der Wohnung, zählt in der Effizienzkennzahl), `heat_pump_output` (Wärmemenge einer Wärmepumpe, zählt weder in Summen noch in der Effizienzkennzahl — sonst stünde sie neben dem Heizstrom doppelt; Grundlage der Jahresarbeitszahl; *(v3.14.0)* ohne eigenes CO₂, es steckt im Strom der Wärmepumpe, auch wenn „Heizwärme kommt aus“ einen Energieträger nennt) |
 
 Beim Strom bleiben `role: heat_pump` und das ältere Feld `heat_source: true`
 gleich: Wer das eine setzt, setzt das andere mit, damit ältere Versionen die
@@ -315,7 +338,7 @@ sind Stützstellen mit bekanntem Bestand; dazwischen ist der Verbrauch
 gerechnet, danach geschätzt ([Heizöl §3](../verstehen/05-heizoel.md)).
 Fehlt `initial_stock_price_ct`, kostet der Anfangsbestand den Preis der
 ersten Lieferung. Kein Schema-Schritt: Die Felder sind optional und reisen
-im Backup mit.
+in der Sicherung mit.
 
 **Meter-Topologie (F1006).** Ein Zähler kann **Subzähler** eines anderen sein
 (`parent_meter_id`, Reihenschaltung — sein Verbrauch wird beim Elternzähler
@@ -402,7 +425,7 @@ Zwei weitere seit v3.1.0, ebenso optional:
 - `attachment_id`: Foto des Zählerstands — ID eines Belegs mit
   `kind: reading_photo` ([Belege](#belege-v310)).
 
-Zwei Merker seit v3.9.0, ebenso optional (nur `true` wird gespeichert, im Backup mit
+Zwei Merker seit v3.9.0, ebenso optional (nur `true` wird gespeichert, in der Sicherung mit
 der Ablesung):
 
 - `is_verified: true`: „Stand ist richtig“, die Prüfung der Zwischenablesungen fragt
@@ -455,8 +478,8 @@ Liste):
   Indexeintrag ebenso.
 - **Grenzen.** Foto 3 MB, PDF 10 MB, alle zusammen `attachments_max_mb`
   (Standard 500 MB).
-- **Backup.** `attachments` ist ein Topf wie jeder andere; die Dateien stehen
-  base64-kodiert unter `attachment_files` (`{id: base64}`). Das Backup-Format
+- **Sicherung.** `attachments` ist ein Topf wie jeder andere; die Dateien stehen
+  base64-kodiert unter `attachment_files` (`{id: base64}`). Das Sicherungsformat
   bleibt `3.0`; ältere Versionen übergehen den Schlüssel. Der Import prüft
   jede Datei gegen `sha256` und Inhaltstyp, bevor er schreibt
   ([Snapshots und Import](api.md#snapshots-und-import-v260)).
@@ -590,8 +613,8 @@ Für Mieter, die Heizung und Wasser über die Nebenkosten zahlen
 Alle Beträge in der Hauptwährung (`*_eur` meint die eingestellte Währung,
 s. `currency`). Die Werte oben sind Beispiele.
 
-**Backup.** `tenancies`, `tenancy_statements` und je Verbrauchsart `periods`
-und `bills` sind Töpfe wie die anderen und reisen im Backup mit; das Format
+**Sicherung.** `tenancies`, `tenancy_statements` und je Verbrauchsart `periods`
+und `bills` sind Töpfe wie die anderen und reisen in der Sicherung mit; das Format
 bleibt `3.0`. `instance.json` bleibt draußen (s. o.).
 
 ### Versorgerrechnung *(v3.1.0)*
@@ -706,10 +729,17 @@ optional `every_months` (`2` oder `3`, monatlich fehlt das Feld) und
 `due_dates` (Termine laut Rechnung, aufsteigend, keiner vor `from`):
 `{ "from": "2026-05-15", "amount_eur": 165, "every_months": 2, "due_dates":
 ["2026-05-15", "2026-07-15", "2026-09-15"] }`. `amount_eur` gilt dann je Termin;
-nach dem letzten Termin geht es jährlich zu denselben Tagen weiter. Bei Wasser
+nach dem letzten Termin geht es jährlich zu denselben Tagen weiter. *(v3.14.0)*
+Decken die Termine kein ganzes Jahr (etwa der erste Plan nach einem Einzug),
+geht es stattdessen im Takt des Plans weiter, als „angenommen“ gerechnet und
+nicht gespeichert ([Nach dem letzten Termin](api.md)). *(v3.14.0)* Die Zeile
+einer Sonderzahlung „mit Auswirkung“ erbt die Termine des Plans: Im Jahr der
+Sonderzahlung gilt ihr Betrag an den Terminen ab `advance_from`, im Jahr danach
+an allen Terminen des Plans ([Sonderzahlungen](../verstehen/10-sonderzahlungen.md));
+gespeichert wird davon nichts. Bei Wasser
 liegt der Plan wie bisher in `advance_payments`; `schmutzwasser.base_prices`
 (`[{from, eur_per_month}]`, optional) ist der Grundpreis des Schmutzwassers.
-Beides kommt mit den Verträgen ins Backup.
+Beides kommt mit den Verträgen in die Sicherung.
 
 *(v3.7.0)* Optional `assignee_id`: die zuständige Person — Kündigungsfrist,
 Vertragsende und „Abrechnung erwartet“ landen bei ihr
@@ -795,7 +825,7 @@ optional, fehlend = wie bisher:
 | `price_model`, `dynamic` | Preismodell: fest (fehlt), `monthly` (Monatspreise, etwa aus dem Import) oder `dynamic` (Dynamik-Check, nur als Schattenvertrag Strom; Aufschlag 0–100 ct/kWh, Grundpreis 0–1000 €/Monat, USt 0–30 %, Standard 19) |
 | `revenue_statements` | Gutschriften des Direktvermarkters, `to` einschließlich; ersetzen für ihren Zeitraum kWh × Vergütung, tagesgenau |
 
-Kein Schema-Schritt: Die Felder reisen mit dem Vertrag im Backup.
+Kein Schema-Schritt: Die Felder reisen mit dem Vertrag in der Sicherung.
 
 **Zeitvariables Netzentgelt (v3.3.0)** — nur Strom, optional: § 14a EnWG,
 Modul 3, aus dem Preisblatt des Netzbetreibers.
@@ -846,7 +876,7 @@ Großhandelspreise Strom (Day-Ahead, Deutschland/Luxemburg) als Monatsmittel in
 ct/kWh, netto — gefüllt aus einer Datei (`source: "csv"`) oder auf Knopfdruck
 von SMARD (`"smard"`); ein Import ersetzt nur die Monate, die er enthält.
 Grundlage des Dynamik-Checks ([API](api.md#börsenstrompreise-und-dynamik-check-v310)).
-Teil des Backups; Schema 1.7.0 legt den Topf leer an.
+Teil der Sicherung; Schema 1.7.0 legt den Topf leer an.
 
 **`special_payments` (F1003, ab v1.5.0)** — bei Gas, Strom, Wasser (seit
 v3.5.0, [#34](https://github.com/Bingerminger/energietracker/issues/34), neben
@@ -871,7 +901,14 @@ Was der Netzbetreiber für die Einspeisung überwiesen hat, eine Liste über all
 Einspeisezähler: `{id, meter_id, date, amount, period_from, period_until, note,
 source, created_at}`. Felder, Zuordnung zum Abrechnungsjahr und Saldo-Karte:
 [API](api.md#auszahlungen-der-einspeisung-v3130). Die Datei entsteht mit der
-ersten Auszahlung; kein Schema-Schritt. Im Backup unter `feed_in_payouts`.
+ersten Auszahlung; kein Schema-Schritt. In der Sicherung unter `feed_in_payouts`.
+
+### Zurückgestellte Stände (`ingest_held.json`) *(v3.14.0)*
+
+Stände aus Home Assistant (`POST /api/ingest`), die ankommen, solange ein Beispielhaushalt geladen ist: eine Liste
+`{received_at, input}`, `input` mit den Feldern des Ingest (`utility`, `meter`, `value`, `date`, `timestamp`, `obis`).
+„Zum Stand davor“ trägt sie ins eigene Haus ein, danach ist die Liste leer; Einzelheiten:
+[API](api.md#beispielhaushalte-v320). Kein Schema-Schritt. In der Sicherung unter `ingest_held`.
 
 ### Ladevorgänge (`ev_sessions.json`) *(v3.2.0)*
 
@@ -903,7 +940,7 @@ Import; kein Schema-Schritt.
 
 Felder ohne Wert fehlen. Die Zählerstände, die ein Import ableitet, stehen
 nicht hier, sondern als gewöhnliche Ablesungen in `strom/readings.json` (Notiz
-`evcc`). Teil des Backups als Topf `ev_sessions`; der Import prüft `id`,
+`evcc`). Teil der Sicherung als Topf `ev_sessions`; der Import prüft `id`,
 `meter_id`, `date` (Kalenderdatum) und `charged_kwh`.
 
 ### Viertelstundenreihen (`intervals.json`) *(v3.3.0)*
@@ -944,7 +981,11 @@ Viertelstunden sind eine zusätzliche Ablage.
 
 `samples` hält je `<art>/<zähler>` den letzten Zählerstand mit Zeitstempel aus
 dem Ingest — `ts` in Unix-Sekunden und `counter` —, den Bezug für den nächsten
-Push ([API](api.md#zeitstempel-und-viertelstunden-v330)).
+Push ([API](api.md#zeitstempel-und-viertelstunden-v330)). *(v3.14.0, additiv)*
+Dazu `device_id`, das Gerät des Stands: Nach einem Zählertausch beginnen die
+Viertelstunden neu, und der Ingest vergleicht einen neuen Stand nur auf
+demselben Gerät mit diesem Bezug. Ein Bezug ohne `device_id` (älter als v3.14)
+dient nicht als Vergleich; der nächste Push schreibt das Gerät dazu.
 
 **Reihe** (`intervals/<id>.json`):
 
@@ -972,15 +1013,15 @@ Installation, `start` hält ihn beim Schreiben fest — wechselt die Zeitzone
 später, verschieben sich die Plätze um den Unterschied.
 
 - **Nur Reihen im Index zählen.** Eine Datei ohne Indexeintrag liest die App
-  nicht, und das Backup nimmt sie nicht mit.
+  nicht, und die Sicherung nimmt sie nicht mit.
 - **Ein neuer Wert ersetzt den alten** am selben Platz. Ausnahme beim Ingest:
   Lag der vorige Zählerstand mitten in einer Viertelstunde, kommt der neue
   Anteil zum vorhandenen dazu.
 - **Löschen** (`DELETE /api/intervals/{id}`) entfernt Eintrag und Datei;
   `samples` bleibt, der nächste Push verteilt ab diesem Stand weiter.
-- **Backup:** Topf `intervals` (der Index) und Schlüssel `interval_files`
+- **Sicherung:** Topf `intervals` (der Index) und Schlüssel `interval_files`
   `{"<id>": Reihe}` — immer, auch ohne Belege. Beim Einspielen braucht jede
-  Reihe einen Eintrag im Index des Backups; danach fallen Reihen ohne Eintrag
+  Reihe einen Eintrag im Index der Sicherung; danach fallen Reihen ohne Eintrag
   im neuen Index weg ([API](api.md#snapshots-und-import-v260)).
 
 ### Termin (`reminders.json`) — Zuständig *(v3.5.0)*
@@ -1001,7 +1042,7 @@ Beim Löschen einer Person gehen ihre **offenen** Termine (per ID oder mit
 gleichem freiem Namen) an die löschende Person; **erledigte** behalten Name
 und ID mit `assignee_deleted` bzw. werden „ehemalige Person“. Die Antworten
 der API tragen `assignee_deleted` immer (auch `false`); es gilt auch, wenn das
-Verzeichnis die Person als gelöscht führt. Das Backup (Topf `reminders`)
+Verzeichnis die Person als gelöscht führt. Die Sicherung (Topf `reminders`)
 trägt die Namen wie gespeichert. Einzelheiten:
 [API](api.md#zuständig-an-terminen-v350).
 
@@ -1030,7 +1071,7 @@ bleibt unverändert.
 
 Den Namen liest die Anzeige über die ID aus dem Verzeichnis — eine gelöschte
 Person steht dort weiter und erscheint als „Name (gelöscht)“; eine ID, die das
-Verzeichnis nicht kennt (fremdes Backup), zeigt niemanden.
+Verzeichnis nicht kennt (fremde Sicherung), zeigt niemanden.
 
 **Erben:** Ein Termin oder eine Frist ohne eigene Zuständigkeit bekommt die
 des Vertrags, sonst die des Zählers, sonst niemand
@@ -1041,10 +1082,10 @@ eigene Zuständigkeit eines Termins geht vor, auch gelöscht oder als
 **Person löschen:** Zähler und Verträge gehen an die löschende Person; ohne sie
 bleibt die ID stehen (mit „ehemalige Person“: `assignee_former`).
 
-**Backup:** Die Felder reisen in den Töpfen `meters`, `contracts` und
+**Sicherung:** Die Felder reisen in den Töpfen `meters`, `contracts` und
 `reminders` mit. Der Import prüft die Form — `assignee_id` eine Personen-ID
 oder fehlt, `assignee_former` ein Wahrheitswert —, nicht, ob es die Person
-gibt: Ein Backup ohne Topf `people` behält das vorhandene Verzeichnis.
+gibt: Eine Sicherung ohne Topf `people` behält das vorhandene Verzeichnis.
 
 ### Verlauf erledigter Hinweise (`activity.json`) *(v3.4.0)*
 
@@ -1087,10 +1128,10 @@ dem ersten Eintrag, fehlt sie, ist der Verlauf leer. Kein Schema-Schritt.
 **Aufbewahrung:** `activity_keep_months` (Standard 60, `0` = unbegrenzt);
 aufgeräumt wird beim Schreiben, nach `done_on`.
 
-**Backup:** Topf `activity`. Die Namen stehen darin als **Momentaufnahme** —
-wer ein Backup weitergibt, gibt sie mit; die Zugänge selbst bleiben in
+**Sicherung:** Topf `activity`. Die Namen stehen darin als **Momentaufnahme** —
+wer eine Sicherung weitergibt, gibt sie mit; die Zugänge selbst bleiben in
 `auth.json`, das Personenverzeichnis ist Topf `people`. Der Import prüft `id`, `action` (eine der vier), `subject`
-(`kind` und `occurrence`) und `done_on` (Kalenderdatum). Ein Backup ohne den
+(`kind` und `occurrence`) und `done_on` (Kalenderdatum). Eine Sicherung ohne den
 Topf lässt den Verlauf unverändert. Beispielhaushalte und Demo bringen seit
 v3.5.0 einen Verlauf mit erfundenen Personen mit; ein Beispielhaushalt ersetzt
 den vorhandenen.
@@ -1099,7 +1140,7 @@ den vorhandenen.
 
 Mit eingeschalteter Anmeldung kann ein Haushalt mehrere Personen haben
 ([API](api.md#personen-im-haushalt-v320)). Sie stehen unter `users` in
-`data/auth.json` — wie Passwort und Schlüssel **nicht im Backup**: Ein Backup,
+`data/auth.json` — wie Passwort und Schlüssel **nicht in der Sicherung**: Eine Sicherung,
 das auf einer anderen Installation eingespielt wird, bringt keine Zugänge mit.
 Kein Schema-Schritt.
 
@@ -1152,22 +1193,22 @@ ersten Lesen ihre Nummer, in der Reihenfolge `created_at`, dann `id`.
 
 | Feld | Bedeutung |
 |---|---|
-| `last_no` | zuletzt vergebene Nummer; steigt nur — nicht zurück beim Löschen und nicht durch ein älteres Backup |
-| `id` | die ID des Zugangs (`u_…`), wie an Terminen (`assignee_id`) und im Verlauf (`by.id`). Sie bleibt zufällig, weil Backups zwischen Installationen wandern; eine hochgezählte ID träfe dort auf eine fremde Person |
+| `last_no` | zuletzt vergebene Nummer; steigt nur — nicht zurück beim Löschen und nicht durch eine ältere Sicherung |
+| `id` | die ID des Zugangs (`u_…`), wie an Terminen (`assignee_id`) und im Verlauf (`by.id`). Sie bleibt zufällig, weil Sicherungen zwischen Installationen wandern; eine hochgezählte ID träfe dort auf eine fremde Person |
 | `no` | fortlaufende Personennummer (1, 2, …), je Person einmal |
 | `name`, `role` | wie im Zugang (bis 60 Zeichen, `admin`/`member`); folgen ihm bei jeder Änderung |
 | `created_at` | angelegt (ISO 8601) |
 | `deleted_at`, `deleted_by` | gelöscht am (ISO 8601) und ID der löschenden Person; sonst `null` |
 
-Ein Eintrag ohne Zugang ist eine **Person ohne Anmeldung** — aus einem Backup
+Ein Eintrag ohne Zugang ist eine **Person ohne Anmeldung** — aus einer Sicherung
 oder einem Beispielhaushalt. Sie steht unter „Zuständig“ zur Wahl und unter
 Einstellungen → Zugang und Sicherheit mit „ohne Zugang“, wo sie sich löschen und seit v3.6.0
 umbenennen lässt, auch ihre Rolle (dann gelten für `name` die Regeln eines
 Zugangs: 1–40 Zeichen, eindeutig); ein neuer Zugang mit demselben Namen
-übernimmt ihre ID und Nummer. **Backup:** Topf
+übernimmt ihre ID und Nummer. **Sicherung:** Topf
 `people`; der Import prüft je Eintrag `id` (`u_` und 1–32 Kleinbuchstaben
 oder Ziffern) und `name`, ersetzt das Verzeichnis und behält den höheren
-Zähler. Ein Backup ohne den Topf lässt das Verzeichnis unverändert.
+Zähler. Eine Sicherung ohne den Topf lässt das Verzeichnis unverändert.
 
 ### Posteingang *(v3.7.0)*
 
@@ -1209,11 +1250,12 @@ Eine Liste; die Datei entsteht mit dem ersten Dokument, kein Schema-Schritt.
   [API](api.md#posteingang-v370)). Gerechnet nach jedem Schreiben am Eintrag
   (Auslesen, Zuordnung, Korrektur, Übernehmen, Termin) und für die Liste
   gespeichert; die Vorschau rechnet sie frisch. Fehlt das Feld (ältere
-  Einträge), rechnet die Liste sie beim Lesen. Ein Backup trägt sie mit, sie
+  Einträge; *v3.14.0* auch nach der Rücknahme einer Übernahme im Verlauf, die
+  das Feld löscht), rechnet die Liste sie beim Lesen. Eine Sicherung trägt sie mit, sie
   lässt sich aber jederzeit neu rechnen.
 - **Überwachter Ordner** `posteingang/` im Datenverzeichnis, mit den Ablagen
   `posteingang/übernommen/` und `posteingang/fehler/` — Dateien, die dort
-  liegen, gehören nicht zum Backup (übernommen sind sie als Beleg im
+  liegen, gehören nicht zur Sicherung (übernommen sind sie als Beleg im
   Belegspeicher).
 
 - **Arten** (`type`): `invoice`, `contract_confirmation`, `price_change`,
@@ -1281,7 +1323,7 @@ Eine Liste; die Datei entsteht mit dem ersten Dokument, kein Schema-Schritt.
   steht auf `done`. Ein inhaltsgleiches Dokument (andere Datei, gleiche Art und
   Kernfelder) steht danach auf `filed`, die Datei bleibt; `duplicate_of` wird
   nicht gespeichert — die Liste rechnet es aus dem Inhalt.
-- **Backup:** Topf `inbox`, das PDF reist mit den Belegen. Der Import prüft je
+- **Sicherung:** Topf `inbox`, das PDF reist mit den Belegen. Der Import prüft je
   Eintrag `id`, `sha256` und `status`.
 
 ### Höchstlängen für Freitext *(v3.13.0)*
@@ -1289,7 +1331,7 @@ Eine Liste; die Datei entsteht mit dem ersten Dokument, kein Schema-Schritt.
 Notizen und Namen haben eine Höchstlänge, gezählt in Zeichen ohne Leerraum am
 Rand. **Dieselbe Liste gilt überall:** über die API und die Oberfläche (`maxlength`
 am Feld, ein Zähler unter langen Feldern ab 80 %), im CSV-Import (die Zeile mit
-Meldung), im Backup-Import (Problem `too_long:<feld>` mit Feld und Grenze) und für
+Meldung), beim Einspielen einer Sicherung (Problem `too_long:<feld>` mit Feld und Grenze) und für
 die KI (`maxLength` im Schema). **Zu lang ist ein Fehler** (`errors.common.tooLong`),
 gekürzt wird nie. *(v3.13.0)* <!-- doc-claim: file-name -->**Ausnahme ist der Dateiname** eines Belegs
 (`original_name`) und damit eines Dokuments im Posteingang (`inbox` › `name`):
@@ -1298,7 +1340,7 @@ den Stamm vor der Endung, die Endung bleibt (`…-Seite-2.pdf`); bis v3.12 fiel
 sie weg.<!-- /doc-claim --> Ein Wert über der Grenze aus einer älteren Version bleibt lesbar
 und unverändert; die Meldung kommt, sobald eine Anfrage ihn mitschickt. Die
 Diagnose und `/api/health` (`data_issues`, Wirkung `kept`) nennen ihn schon
-vorher, wie der Import eines Backups davon *(v3.13.0)*. Bei
+vorher, wie der Import einer Sicherung davon *(v3.13.0)*. Bei
 Einträgen einer Liste (Sonderzahlungen, Peilstände …) gilt ein Eintrag, der
 wortgleich schon gespeichert ist, als Bestand. `liste.feld` heißt: das Feld in
 jedem Eintrag der Liste.
@@ -1381,15 +1423,16 @@ eine Auswahl mit Hintergrund:
 | `wasser_personen_referenz` | 122 | L je Person und Tag, BDEW 2024 (*v2.10.0, vorher 127*) |
 | `dashboard_months` | 12 | *(seit v2.9.0 wirksam)* Monate im Verbrauchsverlauf des Dashboards (3–36) |
 | `alert_days_since_reading` | 45 | *(seit v2.9.0 wirksam)* „Ablesung überfällig": Warnung ab ⅔, Alarm ab dem Wert |
+| `alert_days_unchanged_ingest` | 3 | *(v3.14.0)* „Stand aus Home Assistant steht“: Hinweis unter „Zu tun“ (Agenda-Art `reading_stale`), wenn der letzte echte Stand vom Ingest kommt und so viele Tage unverändert ist; ganze Tage 0 bis 3650, `0` = aus |
 | `contract_remind_days_1/2/3` | 90 / 30 / 1 | Erinnerungsstufen; seit v2.9.0 Tage vor dem Kündigungsstichtag, ohne Frist vor dem Vertragsende |
 | `min_temp_days_forecast`, `baujahr` | 20, null | **veraltet (v2.9.0)**, ohne Wirkung und nicht mehr in der Oberfläche; entfallen mit v3.0.0 |
 | `efficiency_class_thresholds` | A+…G | Bandgrenzen kWh/m²·a |
 | `billing_cycle_anchor_*` | 01-01 | Abrechnungsstichtag — gespeichert `MM-TT`, **angezeigt `TT-MM`** (v1.4.2); seit v2.9.0 muss es ein Kalendertag sein, sonst 400. Seit v2.13.0 auch `…_pv_einspeisung` (die Vergütung rechnet bis zum Stichtag) |
 | `billing_cycle_anchor_heizoel`, `…_pellets` | 01-01 | **veraltet (v2.13.0)**, ohne Wirkung (keine Abschläge, kein Saldo) und nicht mehr in der Oberfläche; entfallen mit v3.0.0 |
-| `advance_counting`, `advance_due_day` | `pro_rata`, 1 | *(v3.13.0)* Abschlag zählen, für alle Verträge: `pro_rata` tagesanteilig (wie bisher) oder `due_day` ganze Rate am Fälligkeitstag `advance_due_day` (1 bis 31, ganzzahlig, am Monatsende geklemmt). Fehlen sie (älteres Backup), gilt der Standard. Gewirkt im aufbereiteten Abschlagsplan (`due_day` je monatlicher Zeile, nie gespeichert); [Einstellungen](einstellungen.md#abschläge-zählen-v3130) |
+| `advance_counting`, `advance_due_day` | `pro_rata`, 1 | *(v3.13.0)* Abschlag zählen, für alle Verträge: `pro_rata` tagesanteilig (wie bisher) oder `due_day` ganze Rate am Fälligkeitstag `advance_due_day` (1 bis 31, ganzzahlig, am Monatsende geklemmt). Fehlen sie (ältere Sicherung), gilt der Standard. Gewirkt im aufbereiteten Abschlagsplan (`due_day` je monatlicher Zeile, nie gespeichert); [Einstellungen](einstellungen.md#abschläge-zählen-v3130) |
 | `delivery_baseload_share` | 0.15 | wetterunabhängiger Grundlastanteil bei Lieferarten |
 | `tank_warn_pct` | 15 | Warnschwelle Tankfüllstand in %; Alarm ab der Hälfte (seit v2.13.0 auch in der Oberfläche) |
-| `active_utilities` | gas, strom, wasser | welche Arten Menü und Auswertungen zeigen; abgewählte behalten ihre Daten. Heizwärme (`waerme`, v3.1.0) ist nicht standardmäßig aktiv |
+| `active_utilities` | gas, strom, wasser | welche Arten Menü und Auswertungen zeigen; abgewählte behalten ihre Daten. Heizwärme (`waerme`, v3.1.0) ist nicht standardmäßig aktiv. *(v3.14.0)* Nie gespeichert, gilt die Vorgabe, und `GET /api/settings` nennt den Schlüssel in `default_keys`; „Neu einrichten“ belegt „Womit?“ dann nur mit den Arten vor, die Zähler haben |
 | `wohnverhaeltnis` | eigentum | *(v3.1.0)* `eigentum` oder `miete`; bei `miete` erscheint die Seite „Mietverhältnis“, und die Agenda kennt die Fristen der Nebenkostenabrechnung |
 | `waerme_energietraeger` | null | *(v3.1.0)* womit die Heizwärme erzeugt wird (`gas`, `heizoel`, `pellets`, `fernwaerme`, `strom`) — ihr CO₂-Wert kommt mit dessen Faktor, ohne Angabe 0 |
 | `warmwasser_temp_c` | 60 | *(v3.1.0)* Warmwassertemperatur (30–90 °C) für die Wärme der Warmwasserzähler nach HeizkostenV § 9 Abs. 2 |
@@ -1408,6 +1451,9 @@ eine Auswahl mit Hintergrund:
 | `ui_level` | expert | *(v3.2.0)* Nutzungsstufe der Installation: `beginner`, `advanced`, `expert` — was die Oberfläche zeigt, nicht was die App rechnet. Personen haben ihre eigene in `auth.json` (`prefs.ui_level`); Bestand nach dem Update: Experte |
 | `setup_pending` | false | *(v3.2.0)* `true` nur nach dem Erststart einer Neuinstallation, bis der Einrichtungsassistent fertig oder übersprungen ist |
 | `setup_persona` | null | *(v3.2.0)* zuletzt gewählte Persona des Assistenten bzw. geladener Beispielhaushalt (`mieterin`, `etw-fernwaerme`, `eigenheim-klassisch`, `eigenheim-modern`, `showcase`) |
+| `setup_way` | null | *(v3.14.0)* im Assistenten gewählter laufender Weg der Werte (`hand`, `homeassistant`, `docs`, `later`); null = nicht gewählt; ein altes `move` gilt als `setup_source` |
+| `setup_source` | null | *(v3.14.0)* im Assistenten gewählte einmalige Herkunft der Werte (`none`, `move`, `docs`); null = nicht gewählt |
+| `setup_equipment` | `[]` | *(v3.14.0)* Ausstattung aus „Womit?“: `heat_pump` (Wärmepumpe als Heizung), `battery` (Speicher), `ev` (E-Auto), `pv` (PV), gespeichert in dieser Reihenfolge; leer = nichts gewählt (leer angefangen, Bestand). Liste „Erste Schritte“ und Assistent empfehlen damit das Messkonzept nach einer Regel, der Assistent „Messkonzept“ belegt damit vor, solange es nicht eingerichtet ist. Mitglieder dürfen es setzen; „Neu anfangen“ → „Ganz leer“ räumt es ab — [Einstellungen](einstellungen.md) |
 | `co2_price_eur_t_years` | `{}` | *(v3.1.0)* eigene CO₂-Preise je Jahr in €/t (Jahr → Wert, 0–1000); leer = Länderprofil — [CO₂-Preis](../verstehen/16-co2-preis.md) |
 | `co2_price_scenario_eur_t`, `co2_price_scenario_from` | null, 2028 | *(v3.1.0)* CO₂-Preis-Szenario der Prognose: Preis in €/t (leer = aus) und erstes Jahr |
 | `co2_pv_avoided` | null | *(v3.1.0)* eigener Vermeidungsfaktor der PV in g/kWh (0–2000); leer = Strommix |
@@ -1432,7 +1478,10 @@ Schlüssel speichert `PATCH /api/settings` nicht und nennt sie seit v2.6.0 in
 
 - erkennt die `schema_version` in `meta.json`,
 - erkennt ein komplett leeres Verzeichnis (`isPristine()`, seit v1.9.1) und
-  legt dann frische Standard-Zähler an (`initFresh()`) statt blind zu migrieren,
+  legt es dann frisch an (`initFresh()`) statt blind zu migrieren; *(v3.14.0)*
+  ohne Standard-Zähler (bis v3.13 je kumulativer Art einen „Hauptzähler“),
+  jede Art mit leerem `meters.json`. Zähler entstehen auf Wunsch
+  ([Haushalt einrichten](api.md#haushalt-einrichten-und-neu-anfangen-v3140)) oder bei einem Schreibvorgang ohne `meter_id`,
 - ergänzt fehlende Verzeichnisse/Dateien (neue Verbrauchsarten,
   `reminders.json`, `meter_groups.json`) und neue Zähler-Felder additiv
   (`parent_meter_id`/`meter_group_id` in 1.2.0, `external_id` in 1.3.0,
@@ -1470,9 +1519,9 @@ Migrator einen Snapshot `pre-migration-…` an (seit v2.5.3).
 **Beispielhaushalte *(v3.2.0)*.** Neben diesem Demo-Haushalt (dem
 „Schaufenster“ mit allen Verbrauchsarten) liegen vier Beispielhaushalte unter
 `demo-data/personas/<persona>.json`: `mieterin`, `etw-fernwaerme`,
-`eigenheim-klassisch`, `eigenheim-modern`. Sie haben das Backup-Format 3.0 mit
+`eigenheim-klassisch`, `eigenheim-modern`. Sie haben das Sicherungsformat 3.0 mit
 Schema 1.8.0 und enthalten alle Töpfe aller Verbrauchsarten, auch leere — so
-ersetzt ein Beispielhaushalt den ganzen Haushalt. Seit v3.3.0 bringt
+ersetzt ein Beispielhaushalt den ganzen Haushalt (den Stand davor sichert die App vorher, „Verlassen“ holt ihn zurück). Seit v3.3.0 bringt
 `eigenheim-modern` Viertelstundenreihen für 2025 mit: Haushalt, Wärmepumpe
 (gesteuert, bevorzugt 0–6 Uhr), Wallbox aus ihren Ladevorgängen, Laden und
 Entladen des Speichers, seit v3.5.0 auch Erzeugung und Einspeisung — je
@@ -1496,7 +1545,7 @@ Lauf schreibt dieselben Dateien, `--check` vergleicht nur. Namen sind
 erfunden, Marktlokations-IDs synthetisch. Beim Laden schreibt sie
 `DemoDataAligner` wie das Schaufenster bis heute fort — Viertelstunden für die
 letzten zwei bis drei Monate bis gestern, der Verlauf zu Terminen wandert mit
-den Terminen. Ein optionaler Schlüssel `demo_align` im Demo-Backup verlangt
+den Terminen. Ein optionaler Schlüssel `demo_align` in der Sicherung der Demo verlangt
 einen Abrechnungsstichtag relativ zu heute
 (`billing_anchor_days_ago: {Art: Tage}`); er wird nicht eingespielt. Seit
 v3.6.0 wandern die Jahresrechnungen dieser Art mit: Die jüngste endet am Tag

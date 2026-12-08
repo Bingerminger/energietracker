@@ -29,7 +29,7 @@ on an image or a PDF yourself.
   feed-in and grid import, or a full year of quarter-hours (§ 6b).
 - For **winter, room temperature and insulation** a heating model: gas or
   district heating with temperatures (weather sync), for heating oil and
-  pellets the tank log. With a [climate normal](../verstehen/09-glossar.md) the
+  pellets the tank ledger. With a [climate normal](../verstehen/09-glossar.md) the
   heating degree days are those of 30 years at your location.
 - For a **tariff switch** offers you entered (Tariff switch → add an offer) or
   your own price.
@@ -206,6 +206,11 @@ full years of readings. The uncertainty range belongs to the forecast model.
 **Advance payment.** With a running billing period (F1030) like the
 suggestion in the contract status: today’s advance payment + expected final
 balance ÷ remaining months. Otherwise a twelfth of the annual cost, rounded up.
+With an advance payment every two or three months the amounts apply per
+instalment; *(v3.14.0)* likewise with named dates without a rhythm (about four a
+year): “per due date”, and the current advance payment shifts per instalment
+by the extra or lower costs of twelve divided by the number of dates months
+(three months with four dates).
 
 **Balance at the next bill.** The balance measured so far in the running
 billing period plus the forecast months up to its end (cost − advance
@@ -222,7 +227,7 @@ tank. Deliveries have no advance payment and no bill.
 
 ![Workshop for heating oil with the example “Heat pump instead of boiler”: result, tank and heating replacement](../../ui/screenshots/en/werkstatt-heizoel.png)
 
-- **Heating part from the tank log.** The app spreads deliveries over the days
+- **Heating part from the tank ledger.** The app spreads deliveries over the days
   with “per heating degree day × HDD + per day × days”. The heating part of a
   month is the first term over the sum. Winter, room temperature, insulation
   and hot water calculate with it as for gas.

@@ -127,6 +127,7 @@ final class ErrorHandler
             $code = $e->key;
             if (self::$translate) $message = (self::$translate)($e->key, $e->params);
             $headers = $e->headers;
+            $public = $e->detail;   // v3.14.0 — Angaben zum Fehler im Körper (Rücknahme: `detail.changed`), nicht als Kopfzeile
         } elseif ($e instanceof \Energietracker\Support\LocalizedException) {
             $code = $e->key;
             if (self::$translate) $message = (self::$translate)($e->key, $e->params);
