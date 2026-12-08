@@ -6314,7 +6314,8 @@ async function renderView(modPath, params = [], ctx = {}) {
     let end = null;
     for (let i = 0; i < 60 && end !== '2031-12-31'; i++) { await sleep(50); end = (await send('GET', `/utility/gas/contracts/${a.id}`)).data?.end; }
     // v3.12.0 — bis zu 6 s: Unter der festen Uhr der CI (libfaketime) zeichnet die Karte langsamer neu
-    for (let i = 0; i < 120 && card()?.querySelector('[data-role="contract-conflict"]'); i++) await sleep(50);
+    // v3.14.0 — bis zu 15 s: Zeitreise der CI am 15.01.2027 (08.12.2026) brauchte länger, das Ende stand schon richtig
+    for (let i = 0; i < 300 && card()?.querySelector('[data-role="contract-conflict"]'); i++) await sleep(50);
     t('ordnung: „Ende setzen“ übernimmt den Vortag des späteren Beginns, der Hinweis ist weg', end === '2031-12-31' && !!card()
       && !card().querySelector('[data-role="contract-conflict"]'), String(end));
     await send('DELETE', `/utility/gas/contracts/${b.id}`);
