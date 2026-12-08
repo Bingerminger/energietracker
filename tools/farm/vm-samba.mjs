@@ -218,6 +218,6 @@ await abschnitt('Fall d: Rechte-Flags des Supervisors an (app_drop_net_raw, app_
 });
 
 console.log('\n| Fall | Was | Ergebnis |\n|---|---|---|');
-for (const [f, w, v] of zeilen) console.log(`| ${f} | ${w} | ${String(v).replace(/\|/g, '\\|')} |`);
+for (const [f, w, v] of zeilen) console.log(`| ${f} | ${w} | ${String(v).replace(/\\/g, '\\\\').replace(/\|/g, '\\|')} |`);
 ws?.close();
 process.exit(ende());

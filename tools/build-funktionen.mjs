@@ -138,7 +138,7 @@ const kiWord = (lang, m) => (m.stufe === 'nein'
   : c(lang, `functions.word.${m.stufe === 'vorschlag' ? 'proposes' : 'reads'}${m.teilweise ? 'Part' : ''}`));
 const kiMark = (m) => (m.stufe === 'nein' ? 'nein' : m.teilweise ? 'teilweise' : 'ja');
 const SIGN = { ja: '✓', teilweise: '◐', nein: '–' };
-const cell = (s) => s.replace(/\|/g, '\\|');
+const cell = (s) => s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
 function mdKi(lang, m) {
   const word = kiWord(lang, m);
   const refs = [...(m.werkzeuge || []), ...(m.prompts || []), ...(m.ressourcen || [])].map(x => `\`${x}\``).join(', ');

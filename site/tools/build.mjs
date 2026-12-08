@@ -138,12 +138,13 @@ for (const [file, html] of Object.entries(pages)) {
 }
 
 // ── R3, R4, R8: Text ───────────────────────────────────────────────
-const sichtbar = (html) => html
-  .replace(/<svg class="sprite"[\s\S]*?<\/svg>/, '')
-  .replace(/<(script|style)\b[\s\S]*?<\/\1>/g, '')
+// so lange entfernen, bis kein Treffer mehr entsteht (verschachtelte Reste wie „<scr<script></script>ipt>“)
+const ohneAlle = (html, re) => { let vorher; do { vorher = html; html = html.replace(re, ''); } while (html !== vorher); return html; };
+const sichtbar = (html) => ohneAlle(html.replace(/<svg class="sprite"[\s\S]*?<\/svg>/, ''), /<(script|style)\b[\s\S]*?<\/\1>/g)
   .replace(/<[^>]+\s(?:alt|content|aria-label|title|data-[a-z-]+)="([^"]*)"[^>]*>/g, ' $1 ')
   .replace(/<[^>]+>/g, ' ')
-  .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+  // &amp; zuletzt, sonst wird aus „&amp;lt;“ ein „<“ statt „&lt;“
+  .replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const texte = { ...pages, 'aussagen.md': readFileSync(join(ROOT, 'aussagen.md'), 'utf8') };
 for (const [file, content] of Object.entries(texte)) {
   const text = file.endsWith('.html') ? sichtbar(content) : content;

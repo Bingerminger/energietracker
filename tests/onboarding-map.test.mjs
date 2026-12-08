@@ -123,7 +123,7 @@ const S = await import(JS('lib/onboarding-map-svg.js'));
     for (const m of svg.matchAll(/<text class="([^"]+)" font-size="([\d.]+)" text-anchor="(\w+)">(.*?)<\/text>/g)) {
       const bold = /ill-name|ill-zone-label|ill-here-label/.test(m[1]);
       for (const s of m[4].matchAll(/<tspan x="([\d.]+)" y="[\d.]+">(.*?)<\/tspan>/g)) {
-        const text = s[2].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"');
+        const text = s[2].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
         const width = text.length * Number(m[2]) * (bold ? 0.58 : 0.54);
         const x = Number(s[1]), left = m[3] === 'middle' ? x - width / 2 : x, right = m[3] === 'middle' ? x + width / 2 : x + width;
         // ein einzelnes langes Wort darf wrapText nicht teilen: dann zählt nur das Bild, nicht der Kasten
