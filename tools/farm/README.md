@@ -208,6 +208,14 @@ bash tools/farm/farm.sh down
   dem Werkzeugserver „energietracker“ im Format aus
   `docs/anleitungen/ki-assistent.md`. Der Container `open-webui` (Port 3000) und
   der Container `energietracker` (Port 8081) eines Arbeitsplatzes bleiben unberührt.
+- **Demo nach dem Release** (seit v3.14.0): Snapshot „demo“ mit den veröffentlichten Ständen statt dem
+  Arbeitsstand, die letzte Abnahme aller Teile nach jeder Veröffentlichung:
+  `FARM_DEMO_APP=veroeffentlicht FARM_HA_VERSION=<Fassung> FARM_INTEGRATION=<entpackte energietracker.zip des
+  Release, mit hacs.json> FARM_DASHBOARD_JSON=<examples/dashboard.yaml des Tags als JSON> bash tools/farm/farm.sh
+  vm-einrichten --demo`, danach `farm.sh demo`. Die App kommt aus dem Store (vorher lädt der Supervisor den Store
+  und seine Versionsliste neu, sonst böte er den Stand des Snapshots an), mit Seitenleiste und automatischen
+  Updates; Home Assistant wird auf die genannte Fassung gehoben; das Dashboard der Integration entsteht aus der
+  Vorlage (Platzhalter → Entity-IDs, Abschnitte fehlender Verbrauchsarten fallen weg).
 - Zugänge sind erfunden und gelten nur lokal: Home Assistant `farm` /
   `farm-ha-123` (in der VM auch `mitbewohner` / `farm-ha-456`), Caddy `farm` bzw.
   `mitbewohner` / `farm-proxy-123`.
@@ -242,6 +250,9 @@ bash tools/farm/farm.sh down
 | `FARM_PROXY_NETZ` | `10.198.47.0/24` |
 | `FARM_VM_DISK_MB`, `FARM_VM_MEM_MB` | 32768, 4096 |
 | `FARM_DEMO_MODELL` | leer (Open WebUI fragt nach dem Modell) |
+| `FARM_DEMO_APP` | `arbeitsstand`; `veroeffentlicht` = App aus dem Store (Demo nach dem Release) |
+| `FARM_HA_VERSION` | leer (Home Assistant des Snapshots); sonst vor der Demo-Einrichtung auf diese Fassung |
+| `FARM_DASHBOARD_JSON` | leer; sonst die Vorlage der Integration als JSON für ein zweites Dashboard |
 | `FARM_VM_HOST_IP` | `10.211.55.2` (der Mac im Netz „Shared“, für evcc der Demo) |
 | `FARM_PORT_*` | Tabelle „Ports“ |
 

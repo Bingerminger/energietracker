@@ -33,6 +33,14 @@ const PORT_EVCC = Number(E.FARM_PORT_EVCC_DEMO || 19852);
 const APP_REPO = 'https://github.com/Bingerminger/energietracker-ha';
 const HOSTNAME = 'et-farm-haos';
 const LOKAL = 'local_energietracker';
+// v3.14.0 (Demo nach dem Release, Maintainer 08.12.2026) — die Demo ist die letzte Abnahme aller Teile nach jedem Release:
+//   FARM_DEMO_APP=veroeffentlicht   App aus dem Store (veröffentlichtes Image) statt aus dem Arbeitsstand
+//   FARM_HA_VERSION=2026.12.1       Home Assistant vor der Einrichtung auf diese Fassung heben
+//   FARM_DASHBOARD_JSON=<datei>     examples/dashboard.yaml der Integration als JSON: Platzhalter werden durch die
+//                                   Entity-IDs ersetzt, Abschnitte ohne passende Verbrauchsart fallen weg
+const DEMO_APP = E.FARM_DEMO_APP === 'veroeffentlicht' ? 'veroeffentlicht' : 'arbeitsstand';
+const HA_VERSION = E.FARM_HA_VERSION || '';
+const DASHBOARD_JSON = E.FARM_DASHBOARD_JSON || '';
 // Erfundene Zugänge, nur in der VM gültig
 const ADMIN = { name: 'Farm', username: 'farm', password: 'farm-ha-123', language: 'de' };
 const MITGLIED = { name: 'Mitbewohner', username: 'mitbewohner', password: 'farm-ha-456' };
@@ -420,17 +428,92 @@ async function lauf() {
 }
 
 // ── Demo ────────────────────────────────────────────────────────────────────
+/** Home Assistant auf HA_VERSION heben (nur wenn gesetzt und abweichend). */
+async function haAufVersion() {
+    if (!HA_VERSION) return;
+    const vorher = (await ws.sup('/core/info')).version;
+    if (vorher !== HA_VERSION) {
+        // Der Supervisor eines Snapshots kennt neuere Fassungen erst, wenn er seine Versionsliste neu lädt
+        await ws.sup('/supervisor/reload', 'post', undefined, 300).catch((e) => hinweis(`supervisor/reload: ${e.message}`));
+        hinweis(`Supervisor kennt Home Assistant ${(await ws.sup('/core/info')).version_latest ?? '?'} als neueste Fassung`);
+        try { await ws.sup('/core/update', 'post', { version: HA_VERSION, backup: false }, null); }
+        catch (e) { hinweis(`core/update: ${e.message} (beim Neustart bricht die Verbindung ab, das ist normal)`); }
+        await sleep(15000);
+        await warten('Home Assistant nach dem Update', 900, async () => { await verbinden(); return true; }, 5000);
+        await haLaeuft(900);
+    }
+    const nach = (await ws.sup('/core/info')).version;
+    check(`Home Assistant ${nach}${vorher !== nach ? ` (vorher ${vorher})` : ''}`, nach === HA_VERSION, `soll ${HA_VERSION}`);
+}
+/** Slug der installierten Energietracker-App (Arbeitsstand oder veröffentlicht). */
+async function demoSlug() {
+    const a = await ws.sup('/addons');
+    const liste = Array.isArray(a) ? a : a?.addons ?? [];
+    const app = liste.find((x) => /(^|_)energietracker$/.test(x.slug) && (x.installed ?? true) !== false && x.version);
+    return app?.slug ?? LOKAL;
+}
+// Platzhalter in examples/dashboard.yaml (Integration 1.2.0): Gerät → Verbrauchsart, Sensor → Schlüssel der Integration
+const DASH_ART = { ELECTRICITY: 'strom', GAS: 'gas', WATER: 'wasser', DISTRICT_HEATING: 'fernwaerme', HEATING_OIL: 'heizoel',
+    PELLETS: 'pellets', PV_FEED_IN: 'pv_einspeisung', PV_GENERATION: 'pv_erzeugung', HEAT: 'waerme' };
+const DASH_SENSOR = { BALANCE: 'balance', CONSUMPTION_THIS_YEAR: 'year_to_date', FORECAST_12_MONTHS: 'forecast_12m',
+    DAYS_SINCE_READING: 'days_since_reading', STOCK: 'tank_stock', FILL_LEVEL: 'tank_level', STILL_OUTSTANDING: 'payouts_open' };
+const DASH_TODO = { TO_DO: 'todo_count', NEXT_ITEM: 'todo_next', NEXT_ITEM_DUE: 'todo_next_date', NEXT_APPOINTMENT: 'todo_upcoming',
+    NEXT_APPOINTMENT_ON: 'todo_upcoming_date' };
+/** Vorlage füllen: Platzhalter → Entity-ID über unique_id; Abschnitte fehlender Verbrauchsarten weg; Rest unbekannt. */
+function dashboardAusVorlage(vorlage, summary, eintraege) {
+    const inst = summary.instance_id;
+    const nachUid = new Map(eintraege.map((e) => [e.unique_id, e.entity_id]));
+    const zaehler = (art) => {
+        const m = (summary.meters ?? []).filter((x) => x.utility === art);
+        return m.find((x) => x.contract) ?? m.find((x) => !x.is_sub_meter) ?? m[0] ?? null;
+    };
+    const aufloesen = (ph) => {
+        const name = ph.slice('sensor.'.length);
+        if (name.startsWith('ENERGIETRACKER_')) return nachUid.get(`${inst}_${DASH_TODO[name.slice(15)]}`) ?? null;
+        const praefix = Object.keys(DASH_ART).sort((a, b) => b.length - a.length).find((p) => name.startsWith(`${p}_`));
+        const m = praefix ? zaehler(DASH_ART[praefix]) : null;
+        const key = praefix ? DASH_SENSOR[name.slice(praefix.length + 1)] : null;
+        return m && key ? nachUid.get(`${inst}_${m.key}_${key}`) ?? null : null;
+    };
+    const ph = (x) => JSON.stringify(x).match(/sensor\.[A-Z][A-Z0-9_]*/g) ?? [];
+    const cfg = JSON.parse(JSON.stringify(vorlage));
+    let weg = 0;
+    for (const v of cfg.views ?? []) {
+        for (const feld of ['sections', 'cards']) {
+            if (!Array.isArray(v[feld])) continue;
+            v[feld] = v[feld].filter((s) => { const ok = ph(s).every((p) => aufloesen(p)); if (!ok) weg++; return ok; });
+        }
+    }
+    let text = JSON.stringify(cfg);
+    for (const p of new Set(ph(cfg))) text = text.split(p).join(aufloesen(p));
+    return { config: JSON.parse(text), weg, offen: ph(JSON.parse(text)) };
+}
+
 async function demoEinrichten() {
-    await abschnitt('Demo: App aus dem Arbeitsstand mit Schaufenster', async () => {
+    await abschnitt(`Demo: App ${DEMO_APP === 'veroeffentlicht' ? 'aus dem Store (veröffentlicht)' : 'aus dem Arbeitsstand'} mit Schaufenster`, async () => {
         await warten('Home Assistant', 600, async () => { await verbinden(); return true; }, 5000);
         await haLaeuft();
-        kopieren(join(APP_DIR, 'arbeitsstand', 'energietracker'), appOrdner());
-        await ws.sup('/store/reload', 'post', undefined, 300);
-        await installieren(LOKAL);
+        await haAufVersion();
+        let LOKAL = 'local_energietracker';   // überdeckt die Konstante: hier der Slug der Demo-App
+        if (DEMO_APP === 'veroeffentlicht') {
+            // Der Snapshot „sauber“ kennt das App-Repository mit dem Stand seines Tages; ohne Neuladen böte der Store
+            // die alte Version an (Rundgang 08.12.2026: erst 3.13.0, dann „Aktualisieren“)
+            await ws.sup('/store/reload', 'post', undefined, 300);
+            const store = await ws.sup('/store/addons');
+            const pub = (Array.isArray(store) ? store : store?.addons ?? []).find((a) => /_energietracker$/.test(a.slug) && a.slug !== LOKAL);
+            if (!check(`App im Store, Version ${pub?.version_latest ?? '?'} (Arbeitsstand ${VERSION})`, pub && pub.version_latest === VERSION)) return;
+            LOKAL = pub.slug;
+            await installieren(LOKAL);
+            await ws.sup(`/addons/${LOKAL}/options`, 'post', { auto_update: true });
+        } else {
+            kopieren(join(APP_DIR, 'arbeitsstand', 'energietracker'), appOrdner());
+            await ws.sup('/store/reload', 'post', undefined, 300);
+            await installieren(LOKAL);
+        }
         await ws.sup(`/addons/${LOKAL}/options`, 'post', { network: { '80/tcp': PORT_APP }, boot: 'auto', watchdog: true, ingress_panel: true });
         await ws.sup(`/addons/${LOKAL}/start`, 'post', undefined, 300);
-        let { ing } = await appBereit(LOKAL, 600);
-        check('App gebaut und gestartet', true);
+        let { ing, health } = await appBereit(LOKAL, 600);
+        check(`App ${DEMO_APP === 'veroeffentlicht' ? 'installiert' : 'gebaut'} und gestartet, Version ${health?.version}`, true);
         const imp = await ing.api('POST', '/demo/import', { json: { force: true, persona: 'showcase' }, timeout: 180000 });
         check('Schaufenster geladen', imp.status === 200, `HTTP ${imp.status}`);
         await ing.api('PATCH', '/settings', { json: { mcp_enabled: true, evcc_endpoint: `http://${HOST_IP}:${PORT_EVCC}` } });
@@ -455,13 +538,26 @@ async function demoEinrichten() {
             entities: ents.filter((e) => e.device_id === d.id).map((e) => e.entity_id) })).filter((c) => c.entities.length > 0);
         await ws.call({ type: 'lovelace/config/save', config: { title: 'Zuhause', views: [{ title: 'Energietracker', path: 'energietracker', cards }] } });
         check(`Dashboard mit ${cards.length} Karten`, cards.length > 0);
+        // v3.14.0 — dazu das Dashboard der Integration (examples/dashboard.yaml), wie ein Nutzer es einrichtet
+        if (DASHBOARD_JSON) {
+            const summary = (await ing.api('GET', '/summary')).d;
+            const alle = (await ws.call({ type: 'config/entity_registry/list' })).filter((x) => x.platform === 'energietracker');
+            const d = dashboardAusVorlage(JSON.parse(readFileSync(DASHBOARD_JSON, 'utf8')), summary, alle);
+            const pfad = 'energietracker-dashboard';
+            const da = (await ws.call({ type: 'lovelace/dashboards/list' })).some((x) => x.url_path === pfad);
+            if (!da) await ws.call({ type: 'lovelace/dashboards/create', url_path: pfad, title: 'Energietracker', icon: 'mdi:lightning-bolt', show_in_sidebar: true, require_admin: false, mode: 'storage' });
+            await ws.call({ type: 'lovelace/config/save', url_path: pfad, config: d.config });
+            check(`Dashboard der Integration aus der Vorlage (${d.weg} Abschnitte ohne Verbrauchsart im Schaufenster weg)`, d.offen.length === 0, d.offen.join(', '));
+        }
     });
 }
 async function demo() {
     await abschnitt('Demo: Daten auf heute ausrichten', async () => {
         await warten('Home Assistant', 600, async () => { await verbinden(); return true; }, 5000);
         await haLaeuft();
-        const { ing } = await appBereit(LOKAL, 600);
+        const slug = await demoSlug();   // v3.14.0 — Arbeitsstand (local_energietracker) oder veröffentlicht (Store)
+        const { ing, health } = await appBereit(slug, 600);
+        hinweis(`App ${slug}, Version ${health?.version}`);
         // DemoDataAligner läuft beim Import: Ablesungen, Termine und Rechnungen folgen dem heutigen Datum
         const imp = await ing.api('POST', '/demo/import', { json: { force: true, persona: 'showcase' }, timeout: 180000 });
         check('Schaufenster auf heute ausgerichtet (POST /api/demo/import)', imp.status === 200, `HTTP ${imp.status}`);

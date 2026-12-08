@@ -64,7 +64,8 @@ cmd_up() {
         node "$FARM_DIR/vm-pruefen.mjs" demo "$ip"
         key="$(cat "$CACHE/demo/mcp-key")"
         mcp="http://$ip:$FARM_VM_PORT_APP/api/mcp"
-        app="http://127.0.0.1:${FARM_PORT_VM_HA:-19855}/local_energietracker (Seitenleiste „Energietracker“)"
+        # v3.14.0 — die App ist je nach Snapshot die des Arbeitsstands oder die veröffentlichte (anderer Slug)
+        app="http://127.0.0.1:${FARM_PORT_VM_HA:-19855}, Seitenleiste „Energietracker“ (Dashboard „Energietracker“ daneben)"
     else
         say "  · Demo mit Containern (FARM_DEMO_OHNE_VM=1 oder keine VM mit Snapshot „demo“, siehe farm.sh vm-einrichten)"
         docker image inspect "$FARM_IMAGE" >/dev/null 2>&1 || fail "Image $FARM_IMAGE fehlt, erst: bash tools/farm/farm.sh build"
