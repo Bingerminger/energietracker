@@ -237,6 +237,10 @@ mkdir($tmpBase, 0755, true);
 $tmpBase = realpath($tmpBase) ?: $tmpBase;
 register_shutdown_function(fn() => rrmdir($tmpBase));
 set_error_handler(function (int $sev, string $msg, string $file, int $line): bool {
+    // v3.14.0 (Zeitreise der CI, 08.12.2026) — mit @ unterdrückte Warnungen bleiben still, wie im ErrorHandler der App:
+    // ResultCache::load liest einen fehlenden Eintrag mit @ (ein Fehlschuss, kein Fehler); unter verstellter Uhr ist der
+    // Zwischenspeicher an, und das Werkzeug brach beim ersten Fehlschuss ab
+    if (!(error_reporting() & $sev)) return false;
     if (in_array($sev, [E_DEPRECATED, E_USER_DEPRECATED, E_NOTICE, E_USER_NOTICE], true)) return true;
     throw new ErrorException($msg, 0, $sev, $file, $line);
 });
