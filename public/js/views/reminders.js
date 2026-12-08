@@ -89,7 +89,7 @@ async function draw(container) {
 
     ${sorted.length === 0
       // v3.9.0 — derselbe Leerzustand wie auf den anderen Seiten (lib/empty.js), statt Hinweisbalken und Knopf
-      ? emptyHtml({ icon: 'merker', title: t('reminders.empty'), text: t('reminders.emptyText'), role: 'reminders-empty',
+      ? emptyHtml({ icon: 'merker', title: t('reminders.empty'), text: t('reminders.emptyText'), role: 'reminders-empty', help: 'start',
           action: `<button type="button" class="btn btn--primary" data-rem-add>${esc(t('reminders.emptyCta'))}</button>` })
       // v2.12.0 (Review UI-20) — die Tabelle in einer Karte wie auf den anderen Seiten
       : `${withFilter ? filterHtml({ id: 'rem-assignee', value: filter, names: assigneeNames(list) }) : ''}

@@ -120,8 +120,7 @@ final class MeterTools extends ToolGroup
     /** @return list<string> eingeschaltete Verbrauchsarten in der Reihenfolge der SSOT */
     private function activeUtilities(): array
     {
-        $a = $this->services->get(SettingsService::class)->get('active_utilities', []);
-        if (!is_array($a) || $a === []) return Utilities::keys();
+        $a = $this->services->get(SettingsService::class)->activeUtilities();   // v3.14.0 (O1) — eine Regel
         return array_values(array_filter(Utilities::keys(), fn($k) => in_array($k, $a, true)));
     }
 

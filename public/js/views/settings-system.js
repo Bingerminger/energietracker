@@ -57,6 +57,7 @@ export function renderDiagnostics(d) {
         ${renderDiagRow(t('settings.diag.dataDir'),       d.data_dir,       'mono path')}
         ${renderDiagRow(t('settings.diag.writable'), renderBool(d.data_dir_writable))}
         ${renderDiagRow(t('settings.diag.curl'),     renderBool(d.curl_available))}
+        ${d.memory_peak ? renderDiagRow(t('settings.diag.memoryPeak'), memoryPeakText(d.memory_peak)) : ''}
         ${d.home_tls ? renderDiagRow(t('settings.diag.homeCa'), homeTlsText(d.home_tls)) : ''}
         ${renderDiagRow(t('settings.diag.timezone'),      d.time_zone,      'mono')}
         ${renderDiagRow(t('settings.diag.serverTime'),    fmt.date(String(d.now).slice(0,10)) + ' ' + String(d.now).slice(11,19), 'mono')}        ${renderDiagRow(t('settings.diag.migrationNeeded'), renderBool(d.migration_needed, /*inverted*/ true))}
@@ -102,9 +103,10 @@ export function renderDiagnostics(d) {
 // Die App rechnet ohne sie weiter; die Datei bleibt, wie sie ist (DataIssues, Support\FieldRules).
 // v3.13.0 — Wirkung je Fund laut Server (`effect`); `kept`: Der Wert bleibt, wie gespeichert (Verweis ins Leere, Text
 // über der Höchstlänge, geklemmter Fälligkeitstag), nur ein Backup davon spielt der Import erst nach dem Korrigieren ein
+// v3.14.0 — `notice`: ein Hinweis (Tankgröße 0), der Wert bleibt, und auch ein Backup davon spielt sich ein
 const DATA_ISSUE_EFFECT = {
   excluded: 'settings.diag.effectExcluded', field: 'settings.diag.effectField',
-  default: 'settings.diag.effectDefault', kept: 'settings.diag.effectKept',
+  default: 'settings.diag.effectDefault', kept: 'settings.diag.effectKept', notice: 'settings.diag.effectNotice',
 };
 
 // v3.13.0 — Höchstlänge zu `too_long:<feld>` im Bestand (der Import nennt sie selbst als `max`)
@@ -113,8 +115,16 @@ function issueMax(pot, problem) {
   return m ? LIMITS[String(pot || '').split('/').pop()]?.[m[1]] : undefined;
 }
 
+// v3.14.0 — die Zahl im Hinweis zählt die Funde, nicht die Zeilen: dieselbe Zahl wie `data_issues.count` in
+// /api/health (DataIssues::summary, Summe der Arten). Bis dahin nannte der Hinweis bei einer Zeile mit zwei Funden einen
+// Wert weniger als /api/health. Gezählt über die ganze Liste, auch über die ersten 200 Zeilen hinaus.
+export function dataIssueCount(list) {
+  return Array.isArray(list) ? list.reduce((n, i) => n + (Array.isArray(i?.problems) ? i.problems.length : 0), 0) : 0;
+}
+
 export function renderDataIssues(list) {
   if (!Array.isArray(list) || list.length === 0) return '';
+  const count = dataIssueCount(list);
   const rows = list.slice(0, 200).map(i => `
     <tr>
       <td><code>${escapeHtml(String(i.pot || ''))}</code></td>
@@ -122,7 +132,7 @@ export function renderDataIssues(list) {
       <td>${(i.problems || []).map(p => escapeHtml(backupProblemText({ problem: p, max: issueMax(i.pot, p) }))).join('<br>')}</td>
       <td>${escapeHtml(t(DATA_ISSUE_EFFECT[i.effect] || (i.excluded ? 'settings.diag.effectExcluded' : (i.pot === 'settings' ? 'settings.diag.effectDefault' : 'settings.diag.effectField'))))}</td>
     </tr>`).join('');
-  return `<div class="infobox infobox--achtung" data-role="data-issues">${richText(tp('settings.diag.dataIssues', list.length, { count: fmt.int(list.length) }))}</div>
+  return `<div class="infobox infobox--achtung" data-role="data-issues">${richText(tp('settings.diag.dataIssues', count, { count: fmt.int(count) }))}</div>
       <div class="table-wrap"><table class="table table--compact" data-role="data-issues-table">
         <thead><tr>
           <th>${escapeHtml(t('settings.diag.colPot'))}</th>
@@ -137,6 +147,14 @@ export function renderDataIssues(list) {
 
 // v3.10.0 (#36) — eigene Stammzertifikate (ET_CA_FILE und Einstellung), Datei
 // nicht lesbar, Prüfung im Heimnetz aus: eine Zeile, ohne Pfad
+// v3.14.0 (Paket B1, Bau-7) — höchste gemessene Spitze einer Anfrage gegen die PHP-Grenze, eine Zeile ohne Warnung (W2-6)
+function memoryPeakText(p) {
+  const peak = fmt.int(Math.round(Number(p.peak_mb) || 0));
+  return p.limit_mb === null || p.limit_mb === undefined
+    ? tp('settings.diag.memoryPeakNoLimit', p.days, { count: fmt.int(p.days), peak })
+    : tp('settings.diag.memoryPeakValue', p.days, { count: fmt.int(p.days), peak, limit: fmt.int(Math.round(Number(p.limit_mb))) });
+}
+
 function homeTlsText(h) {
   const n = (h.ca_file_certs || 0) + (h.ca_settings_certs || 0);
   const parts = [tp('settings.diag.homeCaCount', n, { count: fmt.int(n) })];

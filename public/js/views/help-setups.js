@@ -13,7 +13,8 @@ import { t } from '../lib/i18n.js';
 import { rich } from '../lib/rich.js';
 import { escapeHtml as esc } from '../lib/format.js';
 import { docUrl } from '../lib/docs.js';
-import { atLeast } from '../lib/levels.js';
+// v3.14.0 — Suche oben (ein Treffer öffnet „Im Detail“); auf Papier steht „Im Detail“ offen
+import { searchBarHtml, wireBlocks } from '../lib/blocks.js';
 import { SETUP_IDS, SETUPS, sceneSvg, sceneFlows, sceneThumb, setupLabels, anchorFor, questionsHtml, readAnswers, setupsFor } from '../lib/setup-scenes.js';
 import { icon } from '../lib/icons.js';
 
@@ -49,7 +50,9 @@ const nums = (count) => Array.from({ length: count }, (_, i) => i + 1);
 function detailHtml(id, labels) {
   const { key, detail } = SETUPS[id];
   const k = `setups.scene.${key}`;
-  return `<details class="guide-detail" data-role="detail"${atLeast('expert') ? ' open' : ''}>
+  // v3.14.0 — beim Öffnen der Seite zugeklappt, in jeder Stufe (bis dahin für Experten offen): In der Hilfe ist jede
+  // Liste zum Aufklappen anfangs zu
+  return `<details class="guide-detail" data-role="detail">
     <summary>${esc(t('setups.block.detail'))}</summary>
     <p>${rich(`${k}.detailIntro`, labels)}</p>
     ${figureHtml(id, true)}
@@ -131,6 +134,7 @@ export async function render(container, params = [], ctx = {}) {
       </div>
     </div>
     <p class="guide-intro">${rich('setups.intro')}</p>
+    ${searchBarHtml({ label: t('help.doc.search'), tools: !!current })}
     ${current ? '' : `<section class="card guide-quick" aria-labelledby="guide-quick-title">
       <h2 class="card__title" id="guide-quick-title">${esc(t('setups.quick.title'))}</h2>
       <form class="guide-quick__form" data-role="quick">${questionsHtml()}</form>
@@ -155,4 +159,6 @@ export async function render(container, params = [], ctx = {}) {
   });
 
   if (current && !ctx.inPlace) container.querySelector('#guide-scenario')?.scrollIntoView?.({ block: 'start' });
+  const blocks = wireBlocks(container);
+  return () => blocks.destroy();
 }

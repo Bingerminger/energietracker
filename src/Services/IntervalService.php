@@ -221,14 +221,19 @@ final class IntervalService
      * Lücke über sechs Stunden verteilen nichts (der neue Stand gilt dann als
      * Anfang).
      *
+     * v3.14.0 — mit dem Gerät des Stands (`$deviceId`, gespeichert als
+     * `device_id`): Nach einem Zählertausch ist der neue Stand ein neuer Anfang,
+     * auch wenn er höher ist als der letzte des alten Geräts. Ein Stand unter
+     * Verdacht kommt gar nicht hierher (IngestService); er wird nie Stützwert.
+     *
      * @return int Zahl der berührten Viertelstunden
      */
-    public function addCounterSample(string $utility, string $meterId, int $ts, float $counter): int
+    public function addCounterSample(string $utility, string $meterId, int $ts, float $counter, ?string $deviceId = null): int
     {
         $idx = $this->index();
         $key = "$utility/$meterId";
         $prev = $idx['samples'][$key] ?? null;
-        $idx['samples'][$key] = ['ts' => $ts, 'counter' => $counter];
+        $idx['samples'][$key] = ['ts' => $ts, 'counter' => $counter] + ($deviceId !== null ? ['device_id' => $deviceId] : []);
         if (!is_array($prev) || !isset($prev['ts'], $prev['counter'])) {
             $this->store->write(self::INDEX, $idx);
             return 0;
@@ -237,6 +242,7 @@ final class IntervalService
         $delta = $counter - (float)$prev['counter'];
         if ($ts <= $t0) return 0;                       // doppelt oder zu spät: nichts ändern
         $this->store->write(self::INDEX, $idx);
+        if ($deviceId !== null && is_string($prev['device_id'] ?? null) && $prev['device_id'] !== $deviceId) return 0;   // anderes Gerät: neuer Anfang
         if ($delta < 0 || $ts - $t0 > self::MAX_SAMPLE_GAP) return 0;
         $slots = [];
         $first = intdiv($t0, self::STEP) * self::STEP;
@@ -253,6 +259,19 @@ final class IntervalService
         }
         $this->mergeEnergy($utility, $meterId, $slots, 'ingest');
         return count($slots);
+    }
+
+    /**
+     * v3.14.0 — Stützwert eines Zählers: der letzte Stand mit Zeitstempel, den addCounterSample angenommen hat
+     * ({ts, counter, device_id?}), sonst null. IngestService vergleicht einen neuen Stand auch mit ihm.
+     *
+     * @return array{ts:int, counter:float, device_id?:string}|null
+     */
+    public function sample(string $utility, string $meterId): ?array
+    {
+        $s = $this->index()['samples']["$utility/$meterId"] ?? null;
+        if (!is_array($s) || !is_numeric($s['ts'] ?? null) || !is_numeric($s['counter'] ?? null)) return null;
+        return ['ts' => (int)$s['ts'], 'counter' => (float)$s['counter']] + (is_string($s['device_id'] ?? null) ? ['device_id' => $s['device_id']] : []);
     }
 
     public function delete(string $id): void

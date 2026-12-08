@@ -348,12 +348,63 @@ export function guardSubmit(btn, handler) {
 const busyTriggers = [];
 
 /**
+ * v3.14.0 — Einstieg: Je Schritt oder Dialog ist genau ein Knopf hervorgehoben, die nächste Aktion (gefüllt blau, eine
+ * gefährliche Bestätigung rot). Beim Öffnen pulsiert er einmal sanft (Klasse `btn--pulse`, ein Durchlauf von etwa 1 s in
+ * components.css; bei „Bewegung reduzieren“ hat die Klasse dort keine Animation, eine Regel an einer Stelle), nie an
+ * einem ausgeschalteten oder verborgenen Knopf. Kein Dauerblinken: Die Klasse geht nach dem Durchlauf wieder weg.
+ * Geprüft in tests/onboarding-layout.test.mjs (L8).
+ * @param {Element|null} btn
+ * @returns {boolean} gepulst
+ */
+export const PULSE_CLASS = 'btn--pulse';
+const pulseWired = new WeakSet();
+export function pulseOnce(btn) {
+  if (!btn || btn.disabled || btn.hidden || !btn.isConnected) return false;
+  // Nach dem Durchlauf geht die Klasse weg (sonst spielte ein verborgener und wieder gezeigter Knopf den Puls noch einmal).
+  // Neu starten, falls er gerade pulsierte (nächster Schritt nach weniger als 1 s): Der Abbruch des alten Durchlaufs kommt
+  // erst nach dem Neustart an und nimmt die Klasse nicht weg, solange der neue läuft.
+  if (!pulseWired.has(btn)) {
+    pulseWired.add(btn);
+    const off = (e) => {
+      if (e.target !== btn || e.animationName !== 'et-pulse') return;
+      if (e.type === 'animationcancel' && btn.getAnimations?.().some(a => a.animationName === 'et-pulse' && a.playState !== 'idle')) return;
+      btn.classList.remove(PULSE_CLASS);
+    };
+    btn.addEventListener('animationend', off);
+    btn.addEventListener('animationcancel', off);
+  }
+  btn.classList.remove(PULSE_CLASS);
+  void btn.offsetWidth;
+  btn.classList.add(PULSE_CLASS);
+  return true;
+}
+
+/**
+ * v3.14.0 — wie pulseOnce, aber ein ausgeschalteter Knopf (etwa „Neu anfangen“ vor dem Wort) pulsiert erst, wenn er
+ * angeht, und auch dann nur einmal.
+ * @param {Element|null} btn
+ */
+export function pulseWhenReady(btn) {
+  if (!btn) return;
+  if (!btn.disabled) { pulseOnce(btn); return; }
+  if (typeof MutationObserver === 'undefined') return;
+  const mo = new MutationObserver(() => {
+    if (!btn.isConnected) { mo.disconnect(); return; }
+    if (!btn.disabled) { mo.disconnect(); pulseOnce(btn); }
+  });
+  mo.observe(btn, { attributes: true, attributeFilter: ['disabled'] });
+}
+
+/**
  * Confirm dialog — returns a Promise<boolean>.
  */
 let confirmSeq = 0;
 // v3.7.0 (cloud) — `detail`: ein zweiter, leiserer Absatz unter der Frage (etwa
 // der Hinweis, was ein Cloud-Dienst zu sehen bekommt)
-export function confirmModal({ title, message, detail = '', confirmLabel = 'OK', danger = false }) {
+// v3.14.0 — `icons`: Grafik je Knopf ({ cancel, ok }, Namen aus lib/icons.js), etwa für die Rückfrage des Einstiegs, wo
+// jeder Knopf eine Grafik trägt; ohne `icons` bleiben die Knöpfe wie bisher
+// v3.14.0 — `pulse`: Rückfrage des Einstiegs, die Bestätigung pulsiert beim Öffnen einmal (pulseOnce)
+export function confirmModal({ title, message, detail = '', confirmLabel = 'OK', danger = false, icons = null, pulse = false }) {
   return new Promise(resolve => {
     // v3.7.0 (Qualität) — alertdialog: Der Bildschirmleser liest beim Öffnen
     // Titel UND Frage; der Fokus steht auf „Abbrechen“ (erster Knopf der
@@ -364,13 +415,17 @@ export function confirmModal({ title, message, detail = '', confirmLabel = 'OK',
       role: 'alertdialog',
       describedBy: detail ? `${msgId} ${msgId}-detail` : msgId,
       body: `<p id="${msgId}">${escapeHtml(message)}</p>${detail ? `<p class="muted" id="${msgId}-detail" data-role="confirm-detail">${escapeHtml(detail)}</p>` : ''}`,
-      footer: `
+      footer: icons ? `
+        <button type="button" class="btn btn--ghost" data-act="cancel">${icon(icons.cancel, { size: 16 })}<span>${escapeHtml(t('common.cancel'))}</span></button>
+        <button type="button" class="btn ${danger ? 'btn--danger' : 'btn--primary'}" data-act="ok">${icon(icons.ok, { size: 16 })}<span>${escapeHtml(confirmLabel)}</span></button>
+      ` : `
         <button type="button" class="btn btn--ghost" data-act="cancel">${t('common.cancel')}</button>
         <button type="button" class="btn ${danger ? 'btn--danger' : 'btn--primary'}" data-act="ok">${escapeHtml(confirmLabel)}</button>
       `,
       onMount({ modalEl, close }) {
         modalEl.querySelector('[data-act="cancel"]').addEventListener('click', () => { close(false); resolve(false); });
         modalEl.querySelector('[data-act="ok"]').addEventListener('click',     () => { close(true);  resolve(true); });
+        if (pulse) pulseOnce(modalEl.querySelector('[data-act="ok"]'));
       }
     });
     ctrl.closedPromise.then(v => resolve(v === true));

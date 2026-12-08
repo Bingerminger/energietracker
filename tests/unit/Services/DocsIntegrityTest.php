@@ -182,14 +182,19 @@ final class DocsIntegrityTest extends TestCase
         }
     }
 
-    /** Die Einstellungsreferenz nennt jeden Schlüssel, den es gibt. */
+    /**
+     * Die Einstellungsreferenz hat für jeden Schlüssel, den es gibt, eine eigene Tabellenzeile (die erste Zelle beginnt mit
+     * dem Schlüssel, danach darf ein Versionsvermerk stehen). v3.14.0 (Tor, alte Gegenproben): Bis dahin reichte, dass der
+     * Schlüssel irgendwo in Backticks stand; seit v3.13.0 nennt der Einleitungssatz zu den Rechten viele Schlüssel im Fließtext,
+     * und eine fehlende Zeile (`ha_notify_hour`) fiel nicht mehr auf.
+     */
     public function testSettingsReferenceCoversEveryKey(): void
     {
         foreach (['docs/referenz/einstellungen.md', 'docs/en/referenz/einstellungen.md'] as $rel) {
             $doc = (string)file_get_contents(self::root() . '/' . $rel);
             $defaults = (new \ReflectionClassConstant(SettingsService::class, 'DEFAULTS'))->getValue();
             $missing = array_values(array_filter(array_keys($defaults),
-                fn($k) => !str_contains($doc, "`$k`")));
+                fn($k) => !preg_match('/^\|\s*`' . preg_quote($k, '/') . '`[^|\n]*\|/m', $doc)));
             self::assertSame([], $missing, "$rel: Schlüssel fehlen");
         }
     }

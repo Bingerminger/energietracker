@@ -60,7 +60,7 @@ expensive. The monthly table shows the effective price per kWh.
 
 ---
 
-## 3. Tank log — one calculation for consumption and stock (since v2.10.0)
+## 3. Tank ledger — one calculation for consumption and stock (since v2.10.0)
 
 Up to v2.9 the app calculated twice: the costs distributed the initial stock plus
 **all** deliveries over the time up to today, as if the tank were empty today;
@@ -124,6 +124,16 @@ states up to when the calculation is based on known stocks.
 > record a tank reading every now and then (tank view, "Record tank reading").
 > From then on the consumption up to that day is calculated, not estimated — and
 > a later delivery no longer changes it.
+
+**Stock on an earlier day** *(v3.14.0)*: a new tank starts on its installation
+date, in the assistant today. Deliveries before the start are part of the
+initial stock and do not count. If you know the stock on an earlier day (say
+after the last delivery), enter it in the assistant or in the “New meter”
+dialog in the pair **“Stock on an earlier day”**. The tank then starts on that
+day with that stock, the initial stock counts as **today’s tank reading**, and
+deliveries in between count. Example with made-up numbers: 2000 L 60 days ago,
+500 L delivered 30 days ago, 1500 L today: consumption 2000 + 500 − 1500 =
+**1000 L**, right on the first day.
 
 *(Up to v2.9 there were two models here: the calibrated stock curve since v1.4.0
 and, alongside it, the energy balance for costs and efficiency. The cadence rule

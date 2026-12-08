@@ -74,6 +74,8 @@ final class App
     public Router $router;
     public Logger $logger;
     public JsonStore $store;
+    /** v3.14.0 (N1006, Paket B1) — Ergebnisse über Anfragen (data/cache/), null bei ET_CACHE=off */
+    public ?\Energietracker\Storage\ResultCache $results = null;
     public SettingsService $settings;
     public MeterService $meters;
     public ReadingService $readings;
@@ -105,6 +107,7 @@ final class App
     public HealthCheckService $health;
     public DemoService $demo;
     public AuthService $auth;
+    public \Energietracker\Services\HomeAssistant\ReadMarker $haReads;   // v3.14.0 — zuletzt von Home Assistant gelesen
     public \Energietracker\Services\PeopleService $people;   // v3.6.0 — Personenverzeichnis
     public IngestService $ingest;
     public I18nService $i18n;
@@ -137,6 +140,9 @@ final class App
     public BillExpectedService $billsExpected; // v3.5.0 (F1029)
     public BillingPeriodService $billingPeriods; // v3.6.0 (F1030)
     public \Energietracker\Services\ReadingCheckService $readingChecks;   // v3.9.0 (ablesung-pruefen) — Zwischenablesung prüfen
+    public \Energietracker\Services\StandingReadingService $standingReadings;   // v3.14.0 (#69, E11) — stehende Stände entfernen
+    public \Energietracker\Services\HouseholdImportService $householdImport;   // v3.14.0 (Paket B3) — Umzug aus einer anderen App
+    public \Energietracker\Services\HouseholdService $household;   // v3.14.0 (Onboarding O1) — Haushalt einrichten, neu anfangen
     public ScenarioService $scenarios;           // v3.6.0 (F1031) — Prognose-Werkstatt
     public \Energietracker\Services\MeteringConceptService $meteringConcepts;   // v3.9.0 (F1032) — Assistent „Messkonzept“
     public \Energietracker\Services\InboxDraftService $inboxDraft;   // v3.7.0 — Haushalt aus Dokumenten
@@ -160,6 +166,15 @@ final class App
         date_default_timezone_set('Europe/Berlin');
 
         $this->store        = new JsonStore($dataDir);
+        // v3.14.0 (Paket B1, Bau-7) — die Speicherspitze jeder Anfrage, auch nach einem Abbruch am Speicher; nicht auf der
+        // Kommandozeile (Tests, Werkzeuge). Früh, damit auch ein Abbruch beim Start zählt; die Arbeit nach der Antwort
+        // (afterResponse: Posteingang, Benachrichtigungen) kommt danach und zählt nicht mit
+        if (PHP_SAPI !== 'cli') {
+            $peakDir = $this->store->rootDir();
+            register_shutdown_function(static fn() => \Energietracker\Storage\MemoryPeak::record($peakDir));
+        }
+        // v3.14.0 (N1006, Paket B1) — vor dem ersten Lesen: Die Signatur der Daten entsteht beim Anlegen
+        $this->results      = \Energietracker\Storage\ResultCache::off() ? null : new \Energietracker\Storage\ResultCache($this->store, dirname(__DIR__));
         $this->settings     = new SettingsService($this->store);
         // v3.10.0 (#36) — HTTPS ins Heimnetz: eigenes Stammzertifikat (Datei ET_CA_FILE und
         // Einstellung home_ca_pem, zusätzlich zu den Systemzertifikaten) und „nicht prüfen“ nur im Heimnetz
@@ -197,6 +212,7 @@ final class App
             $this->store, $this->meters, $this->readings, $this->contracts, $this->settings,
             $this->i18n, $this->regression, $this->deliveryConsumption, $this->factors
         );
+        $this->consumption->attachResultCache($this->results);   // v3.14.0 (B1)
         $this->weather      = new WeatherService();
         $this->temperatures = new TemperatureService($this->store, $this->settings, $this->weather, $this->climate, $this->i18n);
         $this->forecasts    = new ForecastService(
@@ -230,6 +246,9 @@ final class App
         $this->demo         = new DemoService($this->store, $this->backups, $this->i18n);
         // F1009 — HA-Anbindung: Token-Auth + idempotenter Push-Ingest.
         $this->auth         = new AuthService($this->store);
+        // v3.14.0 — Home Assistant liest ohne Token (offener Modus, App für Home Assistant): Zeitpunkt merken, eine Regel
+        // „verbunden“ für Verbindungen, Liste und Hauszustand (Token angelegt oder in den letzten 7 Tagen gelesen)
+        $this->haReads      = new \Energietracker\Services\HomeAssistant\ReadMarker($this->store);
         // v3.6.0 — Personenverzeichnis: fortlaufende Nummer, Löschvermerk, im Backup
         $this->people       = new \Energietracker\Services\PeopleService($this->store);
         $this->people->attachAccounts(fn(): array => $this->auth->accounts());
@@ -312,8 +331,28 @@ final class App
         $this->readingChecks = new \Energietracker\Services\ReadingCheckService($this->store, $this->meters, $this->readings,
             $this->consumption, $this->settings, $this->factors);
         $this->agenda->attachReadingChecks($this->readingChecks);
+        // v3.14.0 (#69, E11) — Nachholverbrauch: stehende Stände aus Home Assistant entfernen, Rückgängig im Verlauf
+        $this->standingReadings = new \Energietracker\Services\StandingReadingService($this->store, $this->settings, $this->meters,
+            $this->readings, $this->i18n, $this->activity);
+        // v3.14.0 (Paket B3, E7 bis E10) — Umzug aus einer anderen App: Zähler und Stände, Snapshot davor, Eintrag im Verlauf
+        $this->householdImport = new \Energietracker\Services\HouseholdImportService($this->store, $this->seriesImport, $this->readings,
+            $this->meters, $this->readingChecks, $this->backups, $this->activity, $this->i18n);
+        // v3.14.0 (Onboarding O1) — Haushalt einrichten (je Art ein Zähler, Tank), neu anfangen, Zähler samt Daten löschen
+        $this->household = new \Energietracker\Services\HouseholdService($this->store, $this->backups, $this->meters, $this->settings, $this->i18n);
+        $this->household->attachAccounts(fn(): array => $this->auth->accounts());   // „ganz leer“ behält Personen mit Zugang
+        $this->demo->attachHousehold($this->household);   // Beispielhaushalt verlassen → leer
         // v3.6.0 — Beispieldaten: gewanderte Versorgerrechnungen nachrechnen
         $this->demo->attachBills($this->bills);
+        // v3.14.0 (O1) — Personen mit Zugang zählen für „leer“ nicht als Daten (DemoService::isEmpty)
+        $this->demo->attachAccounts(fn(): array => $this->auth->accounts());
+        // v3.14.0 (O6, D22) — Zustand des Hauses: „leer“ nach derselben Regel wie der Beispielhaushalt, Token für Home Assistant
+        $this->household->attachStateSources(fn(): bool => $this->demo->isEmpty(), fn(): array => $this->haReads->status($this->auth->status()));
+        // v3.14.0 — Stufe ohne gespeicherte Wahl: „Einsteiger“ nur in einem Haus ohne Werte (Zähler allein zählen nicht)
+        $this->settings->attachValuesCheck(fn(): bool => $this->demo->isEmptyApartFromMeters());
+        // v3.14.0 — Stände aus Home Assistant im Beispielhaushalt: zurückgestellt, mit „Zum Stand davor“ ins eigene Haus
+        $ingestHold = new \Energietracker\Services\IngestHold($this->store);
+        $this->ingest->attachHold($ingestHold);
+        $this->demo->attachIngestHold($ingestHold, fn(array $items): array => $this->ingest->ingestMany($items));
         // v3.6.0 (F1030, #33) — Abrechnungsperioden: eine Quelle für Ansichten, Bericht und CSV
         $this->billingPeriods = new BillingPeriodService($this->settings, $this->meters, $this->readings, $this->consumption, $this->bills);
         $this->csvExport->attachBillingPeriods($this->billingPeriods);
@@ -399,8 +438,8 @@ final class App
         // Auto-migrate or initialize on first run.
         // Reihenfolge wichtig: ein komplett leeres Verzeichnis (echter
         // Erststart, z. B. frischer Docker-Container) wird per initFresh()
-        // mit Standard-Zählern bestückt — NICHT per migrate(), das ohne
-        // Altdaten einen leeren Tracker hinterließe.
+        // angelegt (seit v3.14.0 ohne Standard-Zähler, O1) — NICHT per
+        // migrate(), das ohne Altdaten keine Grundtöpfe anlegte.
         // v2.5.3 — Start-Logik im Migrator (runOnStartup), unter der
         // Schreibsperre und mit Sicherungs-Snapshot vor jeder Migration. Die
         // Sperre verhindert, dass zwei gleichzeitige erste Anfragen nach
@@ -421,7 +460,8 @@ final class App
             $this->lockOrFail();
             try {
                 // v2.7.0 — Erststart (I18N-01): Sprache und Land aus dem Browser,
-                // BEVOR die Standard-Zähler ihren Namen bekommen. Bis v2.6.0
+                // BEVOR die Standard-Zähler ihren Namen bekommen (bis v3.13; seit v3.14.0 legt erst die
+                // Einrichtung Zähler an, mit der Sprache ihrer Anfrage). Bis v2.6.0
                 // begrüßte jede Neuinstallation auf Deutsch und schrieb
                 // „Hauptzähler" dauerhaft in die Daten.
                 $firstStart = $migrator->isPristine() ? $this->firstStartChoice($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? null) : null;
@@ -556,6 +596,7 @@ final class App
      */
     public const DRY_RUN_POST = [
         '#^/api/utility/[^/]+/meters/[^/]+/(readings|periods)/import-csv$#',
+        '#^/api/household/import-csv$#',   // v3.14.0 (Paket B3) — Umzug aus einer anderen App
         '#^/api/market-prices/import-csv$#',
         '#^/api/backup/import$#',
     ];
@@ -779,6 +820,12 @@ final class App
         }
         // v3.9.0 (F1033) — nach der Antwort: überwachter Ordner, Benachrichtigungen an Home Assistant
         register_shutdown_function(fn() => $this->afterResponse());
+        // v3.14.0 (N1006, Paket B1) — Treffer und Rechnungen der gemerkten Ergebnisse dieser Anfrage (Stufe debug)
+        if ($this->results !== null) {
+            $results = $this->results;
+            $logger = $this->logger;
+            register_shutdown_function(static fn() => $logger->debug('result cache', $results->stats()));
+        }
         $this->router->dispatch($req);
     }
 
@@ -838,9 +885,29 @@ final class App
         if ($p === '/api/session/password') return true;
         if ($req->method === 'POST' && ($p === '/api/backup/import' || $p === '/api/demo/import'
             || preg_match('#^/api/backup/snapshots/[^/]+/restore$#', $p))) return true;
+        // v3.14.0 (Paket B3, E10) — Umzug aus einer anderen App: schreibt in jeden Zähler, legt Zähler an, auch der Trockenlauf
+        if ($req->method === 'POST' && $p === '/api/household/import-csv') return true;
+        // v3.14.0 (Onboarding O1) — den Haushalt einrichten: legt Zähler an und setzt die Verbrauchsarten für alle
+        if ($req->method === 'POST' && $p === '/api/household/setup') return true;
+        // v3.14.0 (Onboarding O1) — neu anfangen leert den Haushalt (mit Snapshot davor)
+        if ($req->method === 'POST' && $p === '/api/household/reset') return true;
+        // v3.14.0 (Onboarding O1) — den Beispielhaushalt verlassen ersetzt den Haushalt (Stand davor oder leer)
+        if ($req->method === 'POST' && $p === '/api/demo/leave') return true;
+        // v3.14.0 — einen Zähler samt Daten löschen (Ablesungen, Verträge, Rechnungen …): Der Rückweg ist die Sicherung
+        // davor, und die spielt nur ein Verwalter ein. Ohne Daten löscht ein Mitglied weiter. Ein unlesbarer Schalter
+        // zählt als gesetzt (403 vor 400).
+        if ($req->method === 'DELETE' && preg_match('#^/api/utility/[^/]+/meters/[^/]+$#', $p)) {
+            try {
+                if ($req->flag('with_data')) return true;
+            } catch (\Throwable) {
+                return true;
+            }
+        }
         // v3.4.0 (N1020) — auch Snapshots löschen: Darunter sind die
         // Sicherungen vor einem Import (pre-restore-*), der Rückweg
         if ($req->method === 'DELETE' && preg_match('#^/api/backup/snapshots/[^/]+$#', $p)) return true;
+        // v3.14.0 (O6b) — Merker „Wieder in Betrieb“ (wer einspielt, schließt die Liste danach ab)
+        if ($p === '/api/backup/followup') return true;
         // v3.4.0 (F1024) — den Verlauf leeren (abhaken, Rückgängig und Notiz dürfen Mitglieder)
         if ($req->method === 'DELETE' && $p === '/api/activity') return true;
         // v3.7.0 (Paket cloud) — Auslesen in der Cloud einschalten, Schlüssel, Adresse
@@ -939,7 +1006,12 @@ final class App
         'ocr_api', 'ocr_model', 'ocr_timeout_s', 'inbox_model', 'inbox_timeout_s', 'inbox_cloud_timeout_s',
         'ha_notify_events', 'ha_notify_hour',
         // v3.13.0 — Speicher für Belege: eine Grenze für den ganzen Haushalt, wie die übrigen Einstellungen für alle
-        'attachments_max_mb'];
+        'attachments_max_mb',
+        // v3.14.0 — die Antworten der Einrichtung, die der Verwalter macht (ein Mitglied schließt den Assistenten mit
+        // „Meine Einstellungen“ ab und schreibt keine davon); mit `setup_pending: false` schaltete ein Mitglied bisher den
+        // Assistenten eines leeren Hauses ab. Die Verbrauchsarten (`active_utilities`) bleiben beim Mitglied. „Ganz leer“
+        // behält sie nicht (HouseholdService::KEEP_SETTINGS): Die Einrichtung beginnt dort neu.
+        'setup_pending', 'setup_persona', 'setup_way', 'setup_source', 'setup_equipment'];
 
     /**
      * v3.13.0 (K2d) — Einstellungen, die auch Mitglieder ändern: Rechnung, Anzeige, Haushalt, Erinnerungen. Jeder
@@ -949,13 +1021,14 @@ final class App
      */
     private const MEMBER_SETTINGS = ['gas_conversion_factors', 'hdd_base_temp', 'co2_gas', 'co2_strom', 'co2_strom_years', 'co2_wasser',
         'min_days_period', 'min_hdd_regression', 'blend_max', 'forecast_months', 'min_temp_days_forecast', 'forecast_model', 'dashboard_months',
-        'alert_days_since_reading', 'anomaly_threshold', 'wasser_personen_anzahl', 'wasser_personen_referenz',
+        'alert_days_since_reading', 'alert_days_unchanged_ingest', 'anomaly_threshold', 'wasser_personen_anzahl', 'wasser_personen_referenz',
         'billing_cycle_anchor_gas', 'billing_cycle_anchor_strom', 'billing_cycle_anchor_wasser', 'billing_cycle_anchor_fernwaerme',
         'billing_cycle_anchor_heizoel', 'billing_cycle_anchor_pellets', 'billing_cycle_anchor_pv_einspeisung', 'advance_counting', 'advance_due_day',
         'contract_remind_days_1', 'contract_remind_days_2', 'contract_remind_days_3', 'wasser_sparindex_gut', 'wasser_sparindex_warnung',
         'active_utilities', 'gas_cv_unit', 'co2_price_eur_t_years', 'co2_price_scenario_eur_t', 'co2_price_scenario_from',
         'co2_pv_avoided', 'pv_assumed_self_consumption_pct', 'reference_strom_kwh', 'reference_heat_kwh_m2', 'reference_source',
-        'warmwasser_elektrisch', 'support_hint', 'env_name', 'ui_level', 'setup_pending', 'setup_persona', 'flex_heat_pump_share_pct',
+        'warmwasser_elektrisch', 'support_hint', 'env_name', 'ui_level',
+        'flex_heat_pump_share_pct',
         'flex_washer_cycles_per_week', 'flex_washer_kwh_per_cycle', 'flex_dishwasher_cycles_per_week', 'flex_dishwasher_kwh_per_cycle',
         'flex_ev_plugged_from', 'flex_ev_plugged_until', 'wohnflaeche_m2', 'baujahr', 'gebaeudetyp', 'beheizter_keller', 'warmwasser_dezentral',
         'wohnverhaeltnis', 'waerme_energietraeger', 'warmwasser_temp_c', 'warmwasser_energietraeger', 'heizoel_kwh_per_l', 'pellets_kwh_per_kg',
@@ -1151,13 +1224,18 @@ final class App
 
         // ── Meters per utility ──
         $meterCtrl = new MeterController($this->meters, $this->i18n, $this->responsibility);   // v3.7.0 — Zuständig
+        // v3.14.0 (Onboarding O1) — Haushalt einrichten, neu anfangen, Zähler samt Daten löschen (HouseholdService)
+        $householdCtrl = new \Energietracker\Controllers\HouseholdController($this->household);
         // v3.13.0 — Haushalt › Zähler „Alle“: Zähler und Gruppen aller Arten in einer Antwort
         $r->get('/api/meters-overview',                         fn($req) => $meterCtrl->overview($req));
         $r->get('/api/utility/{utility}/meters',                fn($req) => $meterCtrl->index($req));
         $r->post('/api/utility/{utility}/meters',               fn($req) => $meterCtrl->create($req));
         $r->get('/api/utility/{utility}/meters/{id}',           fn($req) => $meterCtrl->show($req));
         $r->patch('/api/utility/{utility}/meters/{id}',         fn($req) => $meterCtrl->update($req));
-        $r->delete('/api/utility/{utility}/meters/{id}',        fn($req) => $meterCtrl->destroy($req));
+        // v3.14.0 (Onboarding O1) — `?with_data=1`: samt Ablesungen, Verträgen, Rechnungen …, Snapshot davor; ohne wie bisher
+        $r->delete('/api/utility/{utility}/meters/{id}',        fn($req) => $req->flag('with_data') ? $householdCtrl->deleteMeter($req) : $meterCtrl->destroy($req));
+        // v3.14.0 (Onboarding O1) — was an einem Zähler hängt (Anzahl je Art), vor dem Löschen samt Daten
+        $r->get('/api/utility/{utility}/meters/{id}/dependents', fn($req) => $householdCtrl->dependents($req));
         $r->post('/api/utility/{utility}/meters/{id}/replace-device',
                                                                 fn($req) => $meterCtrl->replaceDevice($req));
 
@@ -1187,6 +1265,10 @@ final class App
         $r->get('/api/utility/{utility}/meters/{id}/reading-expectation', fn($req) => $checkCtrl->expectation($req));
         // v3.13.0 (Paket K1) — dieselbe Erwartung für viele Abstände (Vorschau eines CSV-Imports), schreibt nichts
         $r->post('/api/utility/{utility}/meters/{id}/reading-expectations', fn($req) => $checkCtrl->expectations($req));
+        // v3.14.0 (#69, E11) — stehende Stände aus Home Assistant: erst die Liste, dann auf Klick löschen (Rechte wie Löschen)
+        $standingCtrl = new \Energietracker\Controllers\StandingReadingController($this->standingReadings);
+        $r->get('/api/utility/{utility}/meters/{id}/standing-readings', fn($req) => $standingCtrl->index($req));
+        $r->post('/api/utility/{utility}/meters/{id}/standing-readings/remove', fn($req) => $standingCtrl->remove($req));
 
         // v3.1.0 (Paket H3, B2) — Verbrauch je Zeitraum
         $periodCtrl = new PeriodController($this->periods);
@@ -1227,6 +1309,17 @@ final class App
         // v3.1.0 (H8, MKT-19) — Zeitreihe mit Spaltenzuordnung (Body: {csv, mapping})
         $siCtrl = new SeriesImportController($this->seriesImport);
         $r->post('/api/utility/{utility}/meters/{id}/import-series', fn($req) => $siCtrl->import($req));
+        // v3.14.0 (Paket B3) — Umzug aus einer anderen App. Der Trockenlauf rechnet mit Ständen, die nicht auf der
+        // Platte stehen: ohne die gemerkten Ergebnisse (B1), damit er sie weder liest noch füllt
+        $hiCtrl = new \Energietracker\Controllers\HouseholdImportController($this->householdImport);
+        // v3.14.0 (Onboarding O1) — Haushalt einrichten: je gewählter Art ein Zähler, Tank mit Größe und Bestand (nur Verwalter)
+        $r->post('/api/household/setup', fn($req) => $householdCtrl->setup($req));
+        // v3.14.0 (Onboarding O1) — neu anfangen (ganz leer oder Stammdaten behalten), Snapshot davor, Wort zur Bestätigung
+        $r->post('/api/household/reset', fn($req) => $householdCtrl->reset($req));
+        $r->post('/api/household/import-csv', function ($req) use ($hiCtrl) {
+            if (self::dryRunImport($req)) $this->consumption->attachResultCache(null);
+            $hiCtrl->import($req);
+        });
 
         // v3.2.0 (F1022) — Ladevorgänge aus evcc: CSV-Export oder Abruf im Heimnetz
         $evccCtrl = new EvccController($this->evcc, $this->i18n);
@@ -1318,11 +1411,13 @@ final class App
         $r->post('/api/temperatures',                 fn($req) => $tCtrl->upsert($req));
         $r->post('/api/temperatures/import-csv',      fn($req) => $tCtrl->importCsv($req));
         $r->post('/api/temperatures/sync-open-meteo', fn($req) => $tCtrl->syncOpenMeteo($req));
+        $r->get('/api/temperatures/sync-status',      fn($req) => $tCtrl->syncStatus($req));   // v3.14.0 (Paket C4a)
         $r->delete('/api/temperatures/{date}',        fn($req) => $tCtrl->delete($req));
         $r->get('/api/geocode',                       fn($req) => $tCtrl->geocode($req));   // v2.12.0
 
         // ── Settings / Backup / Diagnostics ──
-        $sCtrl = new SettingsController($this->settings);
+        $sCtrl = new SettingsController($this->settings, $this->household,   // v3.14.0 (O6) — household_state
+            fn(): bool => $this->role === 'admin' && !$this->readOnlyKey);
         $r->get('/api/settings',   fn($req) => $sCtrl->index($req));
         $r->patch('/api/settings', fn($req) => $sCtrl->update($req));
         $r->get('/api/countries',  fn($req) => $sCtrl->countries($req));   // v2.7.0 — Länderprofile
@@ -1338,6 +1433,9 @@ final class App
         $r->get('/api/backup/snapshots/{name}',           fn($req) => $bCtrl->downloadSnapshot($req));
         $r->post('/api/backup/snapshots/{name}/restore',  fn($req) => $bCtrl->restoreSnapshot($req));
         $r->delete('/api/backup/snapshots/{name}',        fn($req) => $bCtrl->deleteSnapshot($req));
+        // v3.14.0 (O6b) — Merker „Wieder in Betrieb“ nach dem Einspielen: Punkt von Hand erledigt, Merker weg
+        $r->post('/api/backup/followup',                  fn($req) => $bCtrl->followupDone($req));
+        $r->delete('/api/backup/followup',                fn($req) => $bCtrl->followupClear($req));
 
         // ── CSV-Export (F-07) ──
         $exCtrl = new ExportController($this->csvExport, $this->periods);
@@ -1403,14 +1501,16 @@ final class App
         $r->get('/api/reports/yearly',     fn($req) => $repCtrl->yearlyData($req));   // v3.1.0 (I18N-12)
 
         // v3.1.0 (Paket H1) — Agenda, Kalender-Abo, Kennzahlen für Home Assistant
-        $agCtrl = new AgendaController($this->agenda, $this->calendar, $this->summary, $this->i18n);
+        // v3.14.0 — mit dem Stand des Zwischenspeichers (ETag der Zusammenfassung)
+        $agCtrl = new AgendaController($this->agenda, $this->calendar, $this->summary, $this->i18n, results: $this->results);
         $r->get('/api/agenda',        fn($req) => $agCtrl->agenda($req));
         $r->get('/api/calendar.ics',  fn($req) => $agCtrl->calendar($req));
-        $r->get('/api/summary',       fn($req) => $agCtrl->summary($req));
+        // v3.14.0 — liest Home Assistant (Kennung `HomeAssistant/…`), merkt die App den Zeitpunkt (höchstens stündlich)
+        $r->get('/api/summary',       function ($req) use ($agCtrl) { $this->haReads->note($_SERVER['HTTP_USER_AGENT'] ?? null); $agCtrl->summary($req); });
         // v3.9.0 (F1033, #36) — Sensor „Zu tun“ und Benachrichtigungen an Home Assistant
         // (PATCH und Test nur Verwalter, adminOnly)
         $haCtrl = new \Energietracker\Controllers\HomeAssistantController($this->haNotify, $this->agenda, $this->instance, $this->settings);
-        $r->get('/api/todo',                         fn($req) => $haCtrl->todo($req));
+        $r->get('/api/todo',                         function ($req) use ($haCtrl) { $this->haReads->note($_SERVER['HTTP_USER_AGENT'] ?? null); $haCtrl->todo($req); });
         $r->get('/api/homeassistant/notify',         fn($req) => $haCtrl->show($req));
         $r->patch('/api/homeassistant/notify',       fn($req) => $haCtrl->update($req));
         $r->post('/api/homeassistant/notify/test',   fn($req) => $haCtrl->test($req));
@@ -1529,9 +1629,11 @@ final class App
         $demoCtrl = new DemoController($this->demo);
         $r->get('/api/demo/status',  fn($req) => $demoCtrl->status($req));
         $r->post('/api/demo/import', fn($req) => $demoCtrl->import($req));
+        // v3.14.0 (Onboarding O1) — Beispielhaushalt verlassen: Stand davor (Snapshot) oder leer
+        $r->post('/api/demo/leave',  fn($req) => $demoCtrl->leave($req));
 
         // ── F1009 — Home-Assistant-Anbindung ──
-        $authCtrl = new AuthController($this->auth, $this->i18n);
+        $authCtrl = new AuthController($this->auth, $this->i18n, $this->haReads);
         $r->get('/api/auth/token',    fn($req) => $authCtrl->status($req));
         $r->post('/api/auth/token',   fn($req) => $authCtrl->generate($req));
         $r->delete('/api/auth/token', fn($req) => $authCtrl->revoke($req));
@@ -1547,6 +1649,9 @@ final class App
         $pending = function () use (&$mcpPending): \Energietracker\Services\Mcp\PendingChanges {
             return $mcpPending ??= new \Energietracker\Services\Mcp\PendingChanges($this->store->rootDir(), $this->store);
         };
+        // v3.14.0 (Onboarding O3, Nachtrag O1) — Neu anfangen, Zähler samt Daten löschen, Beispielhaushalt laden oder
+        // verlassen verwerfen offene Vorschläge, die auf gelöschte Daten zeigen (die Protokolle bleiben)
+        $this->household->attachProposals($pending);
         // Paket protokoll: Ratenbegrenzung (data/mcp/rate.json) und Zugriffsprotokoll (data/mcp/journal.jsonl), nicht im Backup
         $mcpLimiter = new \Energietracker\Services\Mcp\RateLimiter($this->store->rootDir());
         $mcpJournal = new \Energietracker\Services\Mcp\Journal($this->store->rootDir());

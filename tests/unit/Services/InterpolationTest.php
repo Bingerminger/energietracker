@@ -539,6 +539,11 @@ final class InterpolationTest extends ServiceTestCase
         $fn = $est->invoke($this->consumption, 'gas', $this->monthly('gas'), 'kwh', $this->meter('gas'));
         $jan = $fn('2025-01-15', '2025-01-16')['2025-01-15'];
         self::assertEqualsWithDelta(self::A * 15 + self::C, $jan, 0.05, 'ein Januartag nach dem Modell — nicht der Schnitt eines verteilten Vierteljahrs');
+        // v3.14.0 (Tor) — das Modell selbst: Seit die Monate nach dem Wetter verteilt werden, trifft auch der Rückfall
+        // ohne Heizmodell den Januartag (die Temperaturen hier sind je Monat gleich); nur das Modell zeigt den Weg
+        $model = (new \ReflectionProperty($this->consumption, 'lastProjection'))->getValue($this->consumption)['model'];
+        self::assertIsArray($model, 'die Saldo-Schätzung rechnet mit einem Heizmodell');
+        self::assertSame('intervals', $model['basis'], 'mit dem Zähler über die Ablesungsabstände, wie Analyse und Prognose');
     }
 
     /**
@@ -763,6 +768,17 @@ final class InterpolationTest extends ServiceTestCase
         $this->seedFixedHousehold();
         $want = json_decode((string)file_get_contents(self::FIXTURES . 'household-v3.6.json'), true);
         $meter = $this->meter('gas');
+        // v3.14.0 (Paket A1) — nach dem Wetter verteilt ändern sich die Mengen der Monate (kwh, m3, co2_kg), Kosten,
+        // Abschläge und Saldo nicht, und die Menge der Verträge (`billed_kwh`) ist die von v3.6. Gleichmäßig verteilt
+        // (Schalter aus) ist alles wie in v3.6
+        $money = ['days', 'cost', 'kwh_cost', 'base_price_eur', 'advance_eur', 'monthly_balance', 'cumulative_balance', 'contract_id'];
+        $monthly = $this->consumption->forMeter('gas', $meter);
+        $got = []; $billed = [];
+        foreach ($monthly as $m) { $got[$m['ym']] = array_intersect_key($m, array_flip($money)); $billed[$m['ym']] = $m['billed_kwh'] ?? $m['kwh']; }
+        self::assertEquals(array_map(fn($m) => array_intersect_key($m, array_flip($money)), $want['monthly']), $got);
+        self::assertEquals(array_map(fn($m) => $m['kwh'], $want['monthly']), $billed);
+        self::assertNotEquals(array_column($want['monthly'], 'kwh'), array_column($monthly, 'kwh'), 'nach dem Wetter: andere Monatswerte');
+        $this->consumption->setWeatherDistribution(false, false, false);
         $monthly = $this->consumption->forMeter('gas', $meter);
         self::assertNotSame([], self::interpolatedYms($monthly), 'der Haushalt hat verteilte Monate');
         $fields = ['kwh', 'm3', 'days', 'cost', 'kwh_cost', 'base_price_eur', 'advance_eur', 'monthly_balance', 'cumulative_balance', 'contract_id', 'co2_kg'];
@@ -774,8 +790,22 @@ final class InterpolationTest extends ServiceTestCase
             $gotC[$c['contract_id']] = array_intersect_key($c, array_flip(['actual_kwh', 'actual_cost', 'advance_paid',
                 'current_balance', 'projected_end_balance', 'cost_to_date', 'estimated_cost_to_date', 'verdict', 'months_actual']));
         }
+        // v3.14.0 (Paket D2, E19) — c1 endet am 31.12.2024 mit einem Wechsel zu Anbieter B und rechnet seinen Saldo im
+        // Abrechnungsjahr seines Endes (2024), nicht mehr über beide Jahre (v3.6: 24 Monate, 5.235,2 kWh, −1.301,14 €). Die
+        // Monatszeilen darüber bleiben, wie sie waren; c2 liegt ganz in seinem Abrechnungsjahr und bleibt auch.
+        $want['contracts']['c1'] = ['months_actual' => 12, 'actual_kwh' => 2702.8, 'actual_cost' => 461.62, 'advance_paid' => 1080.0,
+            'current_balance' => -618.38, 'projected_end_balance' => -618.38, 'verdict' => 'refund', 'cost_to_date' => 461.62,
+            'estimated_cost_to_date' => 0.0] + $want['contracts']['c1'];
         self::assertEquals($want['contracts'], $gotC);
         self::assertEquals($want['totals'], array_map(fn($m) => [$m['ym'], $m['kwh'], $m['cost']], $this->consumption->forUtility('gas')['monthly_total']));
+        // die Karte rechnet ohnehin nach Tagen: mit dem Schalter an dieselben Verträge
+        $this->consumption->setWeatherDistribution(null, null, null);
+        $gotOn = [];
+        foreach ($this->consumption->contractStatus('gas', $meter)['contracts'] as $c) {
+            $gotOn[$c['contract_id']] = array_intersect_key($c, array_flip(['actual_kwh', 'actual_cost', 'advance_paid',
+                'current_balance', 'projected_end_balance', 'cost_to_date', 'estimated_cost_to_date', 'verdict', 'months_actual']));
+        }
+        self::assertEquals($want['contracts'], $gotOn);
     }
 
     /** Ohne verteilte Monate rechnet alles wie bis v3.6: Heizmodell, Erwartung, Bereinigung, Abweichungen, Prognose. */

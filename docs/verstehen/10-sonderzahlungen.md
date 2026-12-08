@@ -93,6 +93,19 @@ sinkt zum 01.04.2024 von 110 € auf 95 €.
   neuem Abschlag 95 € und Stichtag 2024-04-01. Der Saldo verbucht das
   Guthaben, und ab April rechnet die App mit 95 €/Monat weiter.
 
+*(v3.14.0)* **Abschlag mit Terminen:** Nennt der Plan Termine (etwa elf im
+Jahr, 15.02. bis 15.12.), gilt der neue Abschlag an denselben Terminen.
+
+- **Im Jahr der Sonderzahlung** an den Terminen ab ihrem Stichtag.
+- **Im Jahr danach an allen Terminen des Plans**, jährlich zu denselben Tagen,
+  bis eine neue Abschlagszeile kommt. Liegt der Stichtag nach dem letzten
+  Termin, gilt das gleich ab dem Stichtag.
+- **Ein kurzer Plan** (etwa der erste nach einem Einzug) geht wie bisher nach
+  dem letzten Termin im Takt des Plans weiter.
+
+Bis v3.13 fehlten im Jahr danach die Raten vor dem Stichtag. Mit einem neuen
+Abschlag ab Juli zählt die App jetzt auch die vom 15.02. bis 15.06.
+
 ## Typische Stolpersteine
 
 - **Doppelerfassung Rückzahlung + Abschlagssenkung getrennt.** Wer die

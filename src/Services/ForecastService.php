@@ -109,6 +109,9 @@ final class ForecastService
      */
     public const INTERP_GAP_MAX_DAYS = 62;
 
+    /** v3.14.0 (Paket D3) — so viele Monatszeilen braucht eine Prognose mindestens (sonst `valid: false`, s. forMeter()). */
+    public const MIN_MONTHS = 6;
+
     public function __construct(
         private ConsumptionService $consumption,
         private RegressionService $regression,
@@ -132,6 +135,14 @@ final class ForecastService
             unset($opts['today']);
             return $this->consumption->atDate($today, fn() => $this->forMeter($utility, $meter, $opts));
         }
+        // v3.14.0 (Paket A1, E2) — die Prognose lernt aus den tagesanteiligen Monaten wie bis v3.13: Nach dem Wetter
+        // verteilt formt das Heizmodell die Monate, aus denen sie lernte (Zirkelschluss, Lektion 85). `historical` zeigt
+        // die Monatswerte wie Tabelle und Auswertung
+        if (!$this->consumption->distributionSuspended()) {
+            $f = $this->consumption->withoutDistribution(fn() => $this->forMeter($utility, $meter, $opts));
+            if (isset($f['historical'])) $f['historical'] = $this->consumption->forMeter($utility, $meter);
+            return $f;
+        }
         // v3.13.0 (Paket vertrag) — intern: die ungerundete Menge, die der Vertrag je Monat rechnet (memberQuantities);
         // nicht an Subzähler weitergeben
         $sink = ($opts['qty_sink'] ?? null) instanceof \ArrayObject ? $opts['qty_sink'] : null;
@@ -142,7 +153,7 @@ final class ForecastService
         unset($opts['hp_rest_sink']);
         $u = Utilities::get($utility);
         $monthly = $this->consumption->forMeter($utility, $meter);
-        if (count($monthly) < 6) {
+        if (count($monthly) < self::MIN_MONTHS) {
             return ['valid' => false, 'reason' => $this->i18n->t('errors.forecast.tooFewMonths')];
         }
 
@@ -714,6 +725,12 @@ final class ForecastService
             $warnings[] = ['code' => 'ev_months', 'sessions' => $evUsed('ev_sessions'), 'assumed' => $evUsed('ev_assumed'),
                 'per_kelvin_pct' => DeviceArrival::EV_PER_KELVIN * 100, 'temp_ref' => DeviceArrival::EV_TEMP_REF];
         }
+        // v3.14.0 (Paket D3) — Gruppe, in der einem Mitglied in Betrieb die eigene Prognose fehlt: Die Gruppe rechnet dann
+        // aus ihren Monatszeilen, in denen es vor seinem Beginn fehlt (memberQuantities gibt auf), und kann zu niedrig
+        // liegen. Bis dahin ohne Hinweis (Lektion 33: nicht stumm). Die Prognosemonate bleiben, wie sie sind
+        if (!empty($meter['is_group']) && ($short = $this->membersWithoutForecast($utility, $meter)) !== []) {
+            $warnings[] = ['code' => 'member_no_forecast', 'members' => $short, 'min_months' => self::MIN_MONTHS];
+        }
 
         // v3.1.0 (H4, MKT-26) — CO₂-Preis-Szenario: Mehrkosten ab einem Jahr, wenn der
         // Preis höher läge. Nur Ausweis — cost_estimated bleibt unverändert.
@@ -851,6 +868,23 @@ final class ForecastService
     }
 
     /**
+     * v3.14.0 (Paket D3) — Mitglieder einer Gruppe (in ihrer Summe, in Betrieb) ohne eigene Prognose: weniger als
+     * MIN_MONTHS Monatszeilen, dieselbe Schranke wie am Anfang von forMeter(). Ein Mitglied außer Betrieb zählt nicht.
+     *
+     * @return list<array{meter_id:string,name:string,months:int}>
+     */
+    private function membersWithoutForecast(string $utility, array $group): array
+    {
+        $out = [];
+        foreach ($this->consumption->groupSumMembers($utility, (string)($group['id'] ?? '')) as $m) {
+            if (!MeterService::inService($m)) continue;
+            $n = count($this->consumption->forMeter($utility, $m));
+            if ($n < self::MIN_MONTHS) $out[] = ['meter_id' => (string)$m['id'], 'name' => (string)($m['name'] ?? $m['id']), 'months' => $n];
+        }
+        return $out;
+    }
+
+    /**
      * v3.13.0 — Der letzte Monat, den jedes Mitglied einer Gruppe mit einer Monatszeile gemessen hat, wenn das nicht bei
      * allen derselbe ist; sonst null. Danach fehlt in der Monatszeile der Gruppe ein Mitglied.
      */
@@ -958,9 +992,7 @@ final class ForecastService
             $fc = $this->forMeter($utility, $sub, $opts);
             $byYm = [];
             if (!empty($fc['valid'])) foreach ((array)$fc['forecast'] as $f) $byYm[(string)$f['ym']] = (float)($f[$vf] ?? 0.0);
-            $recent = array_slice($this->consumption->forMeter($utility, $sub), -12);
-            $days = array_sum(array_map(fn($r) => (int)($r['days'] ?? 0), $recent));
-            $rate = $days > 0 ? array_sum(array_map(fn($r) => (float)($r[$vf] ?? 0.0), $recent)) / $days : 0.0;
+            $rate = SubmeterRest::dailyRate($this->consumption->forMeter($utility, $sub), $vf);   // v3.14.0 (Paket D3) — eine Rechnung mit atDailyRate
             $t = clone $start;
             for ($i = 0; $i < $months; $i++) {
                 $ym = $t->format('Y-m');
@@ -982,6 +1014,53 @@ final class ForecastService
             }
         }
         return $out;
+    }
+
+    /**
+     * v3.14.0 (Paket D3, E21, W2-28) — Subzähler mit eigenem Vertrag ohne eigene Prognose: Monate in der Form der Prognose
+     * zur selben Tagesrate, mit der ihn der Zähler davor abzieht (SubmeterRest::dailyRate, deductionForecast), ab dessen
+     * erstem Prognosemonat `$startYm`. Menge = Rate × Monatstage; das Geld rechnet derselbe Weg wie jeder Prognosemonat
+     * (projectMonthFinances mit seinen Verträgen, `fixed_eur`, `unit_eur`). `method: daily_rate`, `estimated: true`.
+     * Nur für Summen erwarteter Kosten über mehrere Zähler (Jahresbericht); die Prognose des Zählers selbst bleibt
+     * `valid: false` (W2-28: Die Tagesrate kennt keine Jahreszeiten). Ohne Ersatzpreis: Tage ohne Vertrag rechnet der
+     * Zähler davor (ReportModelService::ownContractCost nimmt nur die Vertragstage).
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function atDailyRate(string $utility, array $sub, string $startYm, int $months = 12): array
+    {
+        // wie forMeter(): die Monatszeilen tagesanteilig, dieselbe Rate wie der Abzug in der Prognose des Zählers davor
+        return $this->consumption->distributionSuspended() ? $this->dailyRateRows($utility, $sub, $startYm, $months)
+            : $this->consumption->withoutDistribution(fn() => $this->dailyRateRows($utility, $sub, $startYm, $months));
+    }
+
+    /** @return list<array<string,mixed>> s. atDailyRate() */
+    private function dailyRateRows(string $utility, array $sub, string $startYm, int $months): array
+    {
+        $vf = Utilities::get($utility)['consumption_unit'] === 'kWh' ? 'kwh' : 'm3';
+        $rate = SubmeterRest::dailyRate($this->consumption->forMeter($utility, $sub), $vf);
+        // dieselben Verträge wie forMeter(): ohne Schattenverträge, mit bis wann (Bonus an seinem Tag)
+        $own = array_values(array_filter($this->contracts->list($utility, (string)($sub['id'] ?? '')), fn($c) => empty($c['is_shadow'])));
+        $contracts = array_values(array_map(fn($c) => $this->consumption->contractView($utility, $sub, $c), $this->contracts->withRunsUntil($own)));
+        $rows = [];
+        $t = new \DateTime($startYm . '-01');
+        for ($i = 0; $i < $months; $i++, $t->modify('first day of next month')) {
+            $yr = (int)$t->format('Y');
+            $mn = (int)$t->format('n');
+            $volume = $rate * (int)$t->format('t');
+            $fin = $this->projectMonthFinances($utility, $contracts, $yr, $mn, $volume, 0.0, 1.0);
+            $fixed = $this->projectMonthFinances($utility, $contracts, $yr, $mn, 0.0, 0.0, 1.0)['cost'];
+            $unit = $this->projectMonthFinances($utility, $contracts, $yr, $mn, 1.0, 0.0, 1.0)['cost'] - $fixed;
+            $rows[] = [
+                'ym' => $t->format('Y-m'), 'year' => $yr, 'month' => $mn, $vf => round($volume, 1),
+                'cost_estimated' => round($fin['cost'], 2),
+                'advance_estimated' => $fin['advance'] !== null ? round($fin['advance'], 2) : null,
+                'working_price_ct' => $fin['working_price_ct'] !== null ? round($fin['working_price_ct'], 4) : null,
+                'contract_id' => $fin['contract_id'], 'contract_assumed' => $fin['assumed'], 'method' => 'daily_rate',
+                'fixed_eur' => round($fixed, 4), 'unit_eur' => round($unit, 6), 'estimated' => true,
+            ];
+        }
+        return $rows;
     }
 
     /**

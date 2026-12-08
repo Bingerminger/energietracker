@@ -61,6 +61,42 @@ for (const [who, session] of [['Mitglied', member], ['Verwalter', { ...member, r
 }
 L.setSession(null);
 
+// v3.14.0 — läuft die App in Home Assistant (Ingress, Meta-Tag mit dem Hostnamen des Containers), ersetzt der Hinweis auf
+// „Automatische Updates“ in Home Assistant den eigenen Schalter: Home Assistant aktualisiert die App. Der Link führt auf die
+// Info-Seite der App im obersten Fenster; ohne erkennbaren Slug steht der Weg dort. Kein Zugriff auf die Supervisor-API.
+console.log('Einstellungen → Anzeige: in der App für Home Assistant');
+{
+  const meta = (host) => {
+    document.head.querySelector('meta[name="et-ingress-host"]')?.remove();
+    if (host) { const m = document.createElement('meta'); m.setAttribute('name', 'et-ingress-host'); m.setAttribute('content', host); document.head.appendChild(m); }
+  };
+  const name = I.t('settings.haApp.autoUpdateName');
+  for (const [host, slug] of [['18370069-energietracker', '18370069_energietracker'], ['local-energietracker', 'local_energietracker']]) {
+    meta(host);
+    const d = frag(renderGroup(updates, { update_check: true }));
+    const a = d.querySelector('[data-role="ha-app-info"]');
+    t(`HA-App (${host}): kein Schalter, Hinweis „${name}“, Link auf die Info-Seite im obersten Fenster`, !d.querySelector('#set-update_check')
+      && !!d.querySelector('[data-role="ha-auto-update"]') && d.textContent.includes(`„${name}“`)
+      && a?.getAttribute('href') === `/_my_redirect/supervisor_addon?addon=${slug}` && a?.getAttribute('target') === '_top', a?.outerHTML);
+  }
+  meta('energietracker');
+  const noSlug = frag(renderGroup(updates, { update_check: true }));
+  t('HA-App ohne erkennbaren Slug: kein Link, der Weg in Home Assistant', !noSlug.querySelector('#set-update_check') && !noSlug.querySelector('[data-role="ha-app-info"]')
+    && noSlug.querySelector('[data-role="ha-app-path"]')?.textContent.includes(I.t('settings.haApp.pathValue')), noSlug.textContent.replace(/\s+/g, ' '));
+  // Mitglieder sehen denselben Hinweis (es gibt nichts zu sperren), keinen Schalter
+  L.setSession(member);
+  meta('local-energietracker');
+  const asMember = frag(renderGroup(updates, { update_check: true }));
+  t('HA-App, Mitglied: Hinweis, kein Schalter', !!asMember.querySelector('[data-role="ha-auto-update"]') && !asMember.querySelector('#set-update_check'));
+  L.setSession(null);
+  meta(null);
+  t('ohne Home Assistant: der Schalter wie bisher, kein Hinweis', !!frag(renderGroup(updates, { update_check: true })).querySelector('#set-update_check')
+    && !frag(renderGroup(updates, { update_check: true })).querySelector('[data-role="ha-auto-update"]'));
+  // Englisch: der Name des Schalters, wie Home Assistant 2026.12 ihn nennt
+  t('Namen in Home Assistant 2026.12: „Automatische Updates“ / “Auto update”', name === 'Automatische Updates'
+    && JSON.parse(readFileSync(resolve(ROOT, 'public', 'locales', 'en.json'), 'utf8')).settings.haApp.autoUpdateName === 'Auto update');
+}
+
 console.log('Verbindungen → Wetterdaten: Standort');
 const temps = readFileSync(resolve(JS, 'views', 'temperatures.js'), 'utf8');
 const boot = readFileSync(resolve(ROOT, 'src', 'bootstrap.php'), 'utf8');

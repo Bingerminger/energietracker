@@ -263,6 +263,64 @@ final class GroupReadingsDifferTest extends ServiceTestCase
         self::assertStringContainsString('31.10.2026', $why);
     }
 
+    /**
+     * v3.14.0 (Korrektur vor dem Release) — Gemessenes ist die Untergrenze: Verbraucht das später abgelesene Mitglied nach dem
+     * frühesten Stand mehr als bisher, liegt die Schätzung der ganzen Gruppe für diese Tage unter dem, was es allein gemessen
+     * hat. Bis dahin waren „Kosten bis heute“ dann kleiner als die gemessenen Kosten derselben Antwort (`actual_kwh_cost`), und
+     * die Spanne enthielt das Gemessene nicht.
+     *
+     * Fall, von Hand (erfunden): A 10 kWh/Tag bis 30.09.2026, danach 40 kWh/Tag; B 5 kWh/Tag; sonst wie oben (30 ct, 12 €,
+     * Abschlag 100 €, heute 05.11.2026). Rest der Erwartung wie im Fall oben: 57 Tage × 15 kWh × 0,30 € = 256,50 € + Grundpreis
+     * 22,40 € − Abschlag 100,00 € = 178,90 €.
+     * - B einen Monat früher (30.09., A 31.10.): gemessen A 272 × 10 + 31 × 40 = 3.960 kWh, B 272 × 5 = 1.360 kWh, zusammen
+     *   5.320 kWh × 0,30 € = 1.596,00 €. Bisher geschätzt 272 × 15 × 0,30 = 1.224,00 € + 36 Tage × 15 × 0,30 = 162,00 € = 1.386,00 €.
+     *   Jetzt 1.596,00 € + 121,60 € − 1.100,00 € = 617,60 € bis heute, erwartet 617,60 € + 178,90 € = 796,50 € (bisher 586,50 €).
+     * - B sechs Monate früher (30.04., A 31.10., ab 30.04. 40 kWh/Tag): gemessen A 119 × 10 + 184 × 40 = 8.550 kWh, B 119 × 5 =
+     *   595 kWh, zusammen 9.145 kWh × 0,30 € = 2.743,50 €; bisher 1.386,00 €. Jetzt 2.743,50 + 121,60 − 1.100,00 = 1.765,10 € bis
+     *   heute, erwartet 1.944,00 €.
+     * Erwartet zum 31.12., Saldo bis heute, gemessene Kosten (= Kosten bis heute).
+     */
+    #[TestWith(['2026-09-30', 796.50, 617.60, 1596.00])]
+    #[TestWith(['2026-04-30', 1944.00, 1765.10, 2743.50])]
+    public function testWhatIsMeasuredIsTheLowerBound(string $lastB, float $end, float $today, float $measured): void
+    {
+        $this->read('2026-10-31', $lastB);
+        $this->contracts->create('strom', [
+            'meter_group_id' => $this->gid, 'provider' => 'Strom Musterstadt', 'start' => '2026-01-01',
+            'working_prices' => [['from' => '2026-01-01', 'ct_per_kwh' => 30.0]],
+            'base_prices' => [['from' => '2026-01-01', 'eur_per_month' => 12.0]],
+            'advance_payments' => [['from' => '2026-01-01', 'amount_eur' => 100.0]],
+        ]);
+        $group = $this->meters->groupTarget('strom', $this->gid);
+        $status = fn(): array => array_values(array_filter($this->consumption->contractStatus('strom', $group, self::TODAY)['contracts'], fn($c) => !empty($c['is_current'])))[0];
+        $steady = $status();   // gleichbleibender Verbrauch: die Schätzung liegt über dem Gemessenen, nichts wird angehoben
+        // A verbraucht ab dem frühesten Stand 40 statt 10 kWh je Tag
+        $all = $this->store->read('strom/readings.json', []);
+        foreach ($all as &$r) {
+            if ($r['meter_id'] !== $this->a || $r['date'] <= $lastB) continue;
+            $r['counter'] = 10.0 * (int)round((strtotime($lastB) - strtotime('2024-01-01')) / 86400) + 40.0 * (int)round((strtotime($r['date']) - strtotime($lastB)) / 86400);
+        }
+        unset($r);
+        $this->store->write('strom/readings.json', $all);
+        $c = $status();
+        // die Spanne wandert mit dem Saldo, ihre Breite bleibt (Menge und Preis der geschätzten Tage wie ohne Anhebung)
+        if ($steady['projection_band'] !== null) self::assertSame($steady['projection_band']['half'], $c['projection_band']['half'] ?? null, 'Breite des Bands');
+        self::assertEqualsWithDelta($measured, $c['actual_kwh_cost'], 0.01, 'gemessen');
+        self::assertEqualsWithDelta($measured, $c['energy_cost_to_date'], 0.01, 'Kosten bis heute nicht unter den gemessenen');
+        self::assertGreaterThanOrEqual($c['actual_kwh_cost'], $c['energy_cost_to_date']);
+        self::assertEqualsWithDelta($today, $c['current_balance'], 0.01, 'Saldo bis heute');
+        self::assertEqualsWithDelta($end, $c['projected_end_balance'], 0.01, 'erwartet zum 31.12.');
+        $path = array_column($c['balance_path'], 'balance', 'ym');
+        self::assertEqualsWithDelta($end, $path['2026-12'], 0.01, 'Saldo-Verlauf endet am erwarteten Saldo');
+        // die Spanne (Band bis 62 Tage, sonst die unsichere Schätzung) enthält den Saldo mit dem Gemessenen
+        $range = $c['projection_uncertain']['projected_range'] ?? [$c['projection_band']['low'], $c['projection_band']['high']];
+        self::assertLessThanOrEqual($end + 0.01, $range[0], 'untere Grenze');
+        self::assertGreaterThanOrEqual($end - 0.01, $range[1], 'obere Grenze');
+        self::assertSame(1.0, $c['projection_factor'], 'die Anhebung ist kein Kalibrierfaktor');
+        // gemessen bis zum frühesten Stand bleibt, wie es ist
+        self::assertSame($lastB, $c['measured_until']);
+    }
+
     /** Bei gleichem Stand ändert sich an der Unsicherheit nichts (kein neuer Grund). */
     public function testTheSameDayCarriesNoGroupReason(): void
     {

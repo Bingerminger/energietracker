@@ -202,6 +202,36 @@ t('ET_MCP=off: Kein Reiter Verbinden', !view.querySelector('a[href="#/connection
 STATE.status = { ...STATE.status, locked_by_env: false };
 await conn('homeassistant');
 t('Home Assistant: vier Reiter, Token', view.querySelectorAll('.section-tabs a').length === 4 && !!view.querySelector('#btn-ha-generate'));
+// v3.14.0 — Home Assistant „eingerichtet“: Token angelegt oder in den letzten 7 Tagen gelesen (`connected` des Servers); dieselben
+// Fälle wie Server und Liste (tests/fixtures/ha-connected.json). Bis dahin nur der Token: Eine Integration, die ohne Token liest,
+// stand als „nicht eingerichtet“ da
+{
+  const fx = JSON.parse(readFileSync(resolve(ROOT, 'tests/fixtures/ha-connected.json'), 'utf8'));
+  const savedAuth = STATE.auth;
+  const wrong = [];
+  for (const c of fx.cases) {
+    STATE.auth = { enabled: c.token, created_at: null, last_used_at: null, last_read_at: c.read_at, connected: c.connected };
+    await conn();
+    const state = view.querySelector('#v-ha [data-state]')?.getAttribute('data-state');
+    if (state !== (c.connected ? 'active' : 'notSet')) wrong.push(`${c.name}: ${state}`);
+  }
+  t(`Home Assistant: Zeile wie die Regel des Servers (${fx.cases.length} Fälle, Token oder gelesen)`, wrong.length === 0 && fx.cases.length >= 6, wrong.join(' | '));
+  STATE.auth = { enabled: true, created_at: null };   // älterer Server ohne `connected`: der Token wie bisher
+  await conn();
+  t('… älterer Server ohne `connected`: der Token', view.querySelector('#v-ha [data-state]')?.getAttribute('data-state') === 'active');
+  // Seite Home Assistant: „zuletzt gelesen …“ bzw. noch nichts gelesen
+  STATE.auth = { enabled: false, created_at: null, last_used_at: null, last_read_at: '2026-12-06T12:00:00+00:00', connected: true };
+  await conn('homeassistant');
+  await until(() => view.querySelector('[data-role="ha-last-read"]'));
+  const lastRead = view.querySelector('[data-role="ha-last-read"]')?.textContent || '';
+  STATE.auth = { enabled: false, created_at: null, last_used_at: null, last_read_at: null, connected: false };
+  await conn('homeassistant');
+  await until(() => view.querySelector('[data-role="ha-last-read"]'));
+  const never = view.querySelector('[data-role="ha-last-read"]')?.textContent || '';
+  t('Seite Home Assistant: „zuletzt gelesen …“ mit Zeitpunkt, sonst „noch nichts gelesen“', lastRead.startsWith('Home Assistant hat zuletzt gelesen: ')
+    && /2026|06\.12|6\.12/.test(lastRead) && never === tr('settings.ha.neverRead'), `${lastRead} | ${never}`);
+  STATE.auth = savedAuth;
+}
 await conn('keys');
 t('Schlüssel: API-Schlüssel, Wege zu Token und KI-Schlüsseln', !!view.querySelector('#keys-card #btn-key-create') && !!view.querySelector('a[href="#/connections/homeassistant"]') && !!view.querySelector('a[href="#/connections/ai/connect"]'));
 await conn('reading');

@@ -37,7 +37,8 @@ final class AgendaAccessTest extends HttpServerTestCase
         self::assertSame(401, $this->request('GET', '/api/summary')['status']);
         $ok = $this->request('GET', '/api/summary', ['Authorization: Bearer ' . self::READ]);
         self::assertSame(200, $ok['status']);
-        self::assertSame('private, max-age=300', $ok['headers']['cache-control'] ?? null);
+        // v3.14.0 — `private, no-cache` mit ETag (bis dahin `max-age=300`): SummaryFreshAfterChangeTest
+        self::assertSame('private, no-cache', $ok['headers']['cache-control'] ?? null);
         $data = json_decode($ok['body'], true)['data'] ?? [];
         self::assertSame(1, $data['summary_version'] ?? null);
         self::assertMatchesRegularExpression('/^et_[0-9a-f]{16}$/', (string)($data['instance_id'] ?? ''));

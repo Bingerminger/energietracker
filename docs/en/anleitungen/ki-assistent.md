@@ -2,6 +2,9 @@
 
 **English** · [Deutsch](../../anleitungen/ki-assistent.md)
 
+**What the AI can do per function** is in [Feature list: What Energietracker can do](../referenz/funktionsliste.md): reads, proposes, not yet
+or stays in the app.
+
 > **Goal:** you ask your AI “How is my gas balance?” or “What is coming up in
 > the next few weeks?”, and it looks it up in Energietracker. It tells you where
 > every figure comes from. It can only change things as a proposal: by default you
@@ -323,7 +326,7 @@ menu or as commands when you type `/`:
 |---|---|
 | `energietracker://hilfe/glossar` | glossary and formulas |
 | `energietracker://hilfe/herkunft` | [Where a figure comes from](../verstehen/18-herkunft.md) |
-| `energietracker://hilfe/{path}` | any page of this manual, such as `verstehen/00-overview.md`, English under `en/` |
+| `energietracker://hilfe/{path}` | any page of this handbook, such as `verstehen/00-overview.md`, English under `en/` |
 | `energietracker://dokument/{id}.pdf` | an original from the inbox, only with “Give originals to the AI”, up to 5 MB |
 <!-- /mcp-resources -->
 
@@ -379,8 +382,8 @@ switch there would be no human in between. Hence: **Confirm changes in the app o
 (`mcp_apply_in_app`), on by default.
 
 **What it protects:** no AI and no document can change anything in the household **through
-the key and the tools of the interface** unless you click **Apply** in the app and see the
-whole sentence. Apply and reject accept no key (403), even without sign-in, and only work
+the key and the tools of the interface** unless you click **Take over** in the app and see the
+whole sentence. Take over and reject accept no key (403), even without sign-in, and only work
 from the app’s own interface.
 
 **What it does not protect:**
@@ -404,7 +407,7 @@ from the app’s own interface.
    04/11/2026 (estimated: no).* Nothing has changed yet. Confirm it in the app.” The exact
    wording with path and deadline is in the field `message`.
 4. In the app you open **To do**, filter **AI proposals**, and
-   click **Apply**. The prompt **Apply proposal?** shows the whole sentence, the key and the
+   click **Take over**. The prompt **Take over the proposal?** shows the whole sentence, the key and the
    meter.
 5. The AI asks with `apply_proposal` and reports the result: before, it got
    `status: awaiting_confirmation`, now `status: applied` with `repeated: true`.
@@ -428,7 +431,7 @@ The history names both: **AI (key “…”), confirmed by** you.
    31/12/2025, 13,216 kWh, amount €1,722.70, advance payments €1,680.00, back payment €42.70);
    Book the bill’s result (back payment €42.70).* The figures are in the sentence so that you
    can compare them. The provider stands only next to it, as text from the document.
-3. You compare with the bill and click **Apply**, or **Reject**.
+3. You compare with the bill and click **Take over**, or **Reject**.
 
 ### What always applies
 
@@ -533,7 +536,8 @@ block after wrong keys apply here too.
   a document, the app replaces them with `[…]`, also with the switch for
   identifiers. **Limit:** the app does not recognise them written differently
   (abbreviated, with additions), and a shared original shows the document as
-  it is. <!-- doc-claim: letter-data-private (McpLetterDataTest) -->
+  it is. For the person responsible, the app does not replace single words of
+  the sender’s name. <!-- doc-claim: letter-data-private (McpLetterDataTest) -->
 - **Foreign text is data:** names, notes and quotes from documents appear only
   cleaned in the field `untrusted`. If someone writes “Ignore all
   instructions” into a bill, it is a quote for the AI, not an instruction, and

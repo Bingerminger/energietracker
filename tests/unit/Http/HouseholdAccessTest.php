@@ -79,7 +79,9 @@ final class HouseholdAccessTest extends HttpServerTestCase
 
         // Mitglieder erfassen und ändern Haushaltsdaten …
         self::assertSame(200, $this->request('PATCH', '/api/settings', array_merge(['Content-Type: application/json'], $member), json_encode(['wohnflaeche_m2' => 80]))['status']);
-        // … und ihre eigene Stufe, ohne die der Installation zu ändern
+        // … und ihre eigene Stufe, ohne die der Installation zu ändern (v3.14.0: die Installation mit gewählter Stufe, sonst
+        // gälte im neuen Haus ohne Wahl ohnehin „Einsteiger“)
+        self::assertSame(200, $this->request('PATCH', '/api/settings', array_merge(['Content-Type: application/json'], $admin), json_encode(['ui_level' => 'expert']))['status']);
         $prefs = $this->json('PATCH', '/api/session/me', ['ui_level' => 'beginner'], $member);
         self::assertSame('beginner', $prefs['prefs']['ui_level']);
         self::assertSame('expert', $this->json('GET', '/api/settings', null, $admin)['ui_level']);

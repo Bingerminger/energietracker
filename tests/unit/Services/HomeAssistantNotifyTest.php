@@ -562,6 +562,32 @@ final class HomeAssistantNotifyTest extends ServiceTestCase
         }
     }
 
+    /**
+     * v3.14.0 (Paket C6, E13) — „Neue Adresse übernehmen“: Die Karte trägt das Ziel der Umleitung über denselben Weg
+     * ein wie die Adresse (update mit `url`) und testet neu. Vorher geht nichts an das Ziel: Weder der Status noch das
+     * Speichern rufen den Transport auf. Erst der Test danach geht an die übernommene Adresse, genau einmal und mit
+     * denselben Prüfungen wie eine eingetragene (aufgelöst, festgelegt).
+     */
+    public function testTakingOverTheNewAddressSendsNothingBeforeTheNextTest(): void
+    {
+        $hook = '/api/webhook/Energietracker-Hook_42';
+        $this->answers = [['ok' => false, 'http_code' => 307, 'error_code' => 'redirect', 'location' => "http://homeassistant.local$hook"]];
+        $s = $this->service();
+        $this->webhook($s);
+        self::assertSame('http://homeassistant.local', $s->sendTest()['location']);
+        self::assertSame(["http://homeassistant.local:8123$hook"], array_column($this->calls, 'url'));
+
+        $to = $s->status()['last']['location'];
+        $s->update(['url' => $to]);
+        self::assertCount(1, $this->calls, 'Status lesen und Adresse speichern schicken nichts');
+        self::assertSame([$to, true], [$s->status()['url'], $s->status()['enabled']], 'nur die Adresse geändert, eingeschaltet bleibt es');
+
+        self::assertTrue($s->sendTest()['ok']);
+        self::assertSame(["http://homeassistant.local:8123$hook", "http://homeassistant.local$hook"], array_column($this->calls, 'url'));
+        self::assertSame('192.168.178.10', $this->calls[1]['ip'], 'aufgelöst und festgelegt wie jede eingetragene Adresse');
+        self::assertTrue($s->status()['last']['ok']);
+    }
+
     // ── Zu tun ───────────────────────────────────────────────────────
 
     public function testToDoOrderAndNextItem(): void

@@ -7,6 +7,7 @@
 #   bash tools/farm/farm.sh down      alles abbauen (Container, Volumes, Netze; VM stoppen; Images bleiben)
 #
 #   Einzelschritte: build | up | pruefen (Docker) · vm-einrichten (einmalig, Snapshots „sauber“ und „demo“)
+#   Probe auf Zuruf: vm-samba (v3.14.0: Posteingang in /share über die App „Samba share“, aus „sauber“)
 #
 # Läuft nur auf Zuruf, kein Hintergrunddienst. Nur Beispieldaten.
 # Variablen (alle optional):
@@ -181,6 +182,13 @@ cmd_up() {
     for img in "$FARM_IMAGE" "$FARM_IMAGE_ROOTLESS" "$FARM_IMAGE_APACHE84" "$FARM_IMAGE_APACHE85"; do
         docker image inspect "$img" >/dev/null 2>&1 || fail "Image $img fehlt, erst: bash tools/farm/farm.sh build"
     done
+    # v3.14.0 (Tor Farm) — ein wandernder Tag (stable, beta, dev, latest) wird vor jedem Lauf frisch geholt: Compose
+    # nimmt sonst das zwischengespeicherte Image, und die Farm prüfte am 25.11. als „stable“ noch 2026.11.1 statt 2026.11.3
+    case "$FARM_HA_NEU" in
+        stable|beta|dev|latest)
+            docker pull -q "ghcr.io/home-assistant/home-assistant:$FARM_HA_NEU" >/dev/null 2>&1 \
+                || say "  · Home Assistant $FARM_HA_NEU nicht neu geholt (offline?), nehme das vorhandene Image" ;;
+    esac
     pull_falls_noetig "$FARM_EVCC_IMAGE"
     pull_falls_noetig "$FARM_CADDY_IMAGE"
     pull_falls_noetig "$FARM_IMAGE_UPDATE"
@@ -252,6 +260,7 @@ case "${1:-}" in
     alles)   cmd_alles ;;
     vm)      shift; bash "$FARM_DIR/vm.sh" lauf "$@" ;;
     vm-einrichten) shift; bash "$FARM_DIR/vm.sh" einrichten "$@" ;;
+    vm-samba) bash "$FARM_DIR/vm.sh" samba ;;
     demo)    bash "$FARM_DIR/demo.sh" up ;;
     *)
         sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'

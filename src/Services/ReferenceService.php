@@ -58,8 +58,8 @@ final class ReferenceService
     public function compare(?int $year = null): array
     {
         $year ??= (int)date('Y') - 1;
-        $active = (array)$this->settings->get('active_utilities', []);
-        $isActive = fn(string $u) => $active === [] || in_array($u, $active, true);
+        $active = $this->settings->activeUtilities();   // v3.14.0 (O1) — eine Regel (SettingsService)
+        $isActive = fn(string $u) => in_array($u, $active, true);
         // v3.6.0 — der Default 100 m² ordnet nichts ein (nur eine eingetragene Fläche)
         $area = $this->settings->isEntered('wohnflaeche_m2') ? (float)$this->settings->get('wohnflaeche_m2', 0) : 0.0;
         $de = (string)$this->settings->get('country', 'DE') === 'DE';

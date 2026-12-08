@@ -7,6 +7,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { ICONS } from './icons-app.mjs';
 import * as X from './texte.mjs';
+import { FUNKTIONEN } from './funktionen.mjs';
 
 export const SITE = 'https://bingerminger.github.io/energietracker/';
 // Die Seite liegt seit dem Umbau der Projektseiten unter /energietracker/ (an der Wurzel von
@@ -83,8 +84,9 @@ export function rende(lang, art, root) {
   const da = (file) => existsSync(join(root, file));
   /** Fassungen eines Bildes: Aufnahme (name) oder Schaubild (wegweiser:name) */
   const fassungen = (name) => {
-    if (name.startsWith('wegweiser:')) {
-      const n = name.slice(10), b = `assets/img/wegweiser/${n}.${lang}`;
+    // v3.14.0 (O8) — Prozesskarte (einstieg:name) wie der Wegweiser: breit und schmal, hell und dunkel
+    if (name.startsWith('wegweiser:') || name.startsWith('einstieg:')) {
+      const [dir, n] = name.split(':'), b = `assets/img/${dir}/${n}.${lang}`;
       return { hell: `${b}.hell.svg`, dunkel: `${b}.dunkel.svg`, hellSchmal: `${b}.narrow.hell.svg`, dunkelSchmal: `${b}.narrow.dunkel.svg` };
     }
     const hell = `assets/img/screens/${name}.${lang}.webp`;
@@ -137,7 +139,7 @@ export function rende(lang, art, root) {
 
   const figur = (name, alt, text, { cls = '' } = {}) => {
     const f = fassungen(name);
-    return `<figure class="bild${name.startsWith('wegweiser:') ? ' bild--schaubild' : ''}${cls ? ` ${cls}` : ''}"${dc(alt)}>`
+    return `<figure class="bild${/^(wegweiser|einstieg):/.test(name) ? ' bild--schaubild' : ''}${cls ? ` ${cls}` : ''}"${dc(alt)}>`
       + `<a class="bild__rahmen" href="/${f.hell}">${picture(f, tx(alt))}<span class="unsichtbar"> ${E(X.UI.gross)}</span></a>`
       + (text ? `<figcaption${dc(text)}>${R(text)}</figcaption>` : '') + '</figure>';
   };
@@ -210,6 +212,17 @@ ${P(H.demoNote, 'klein')}
 <ol class="schritte">${S.liste.map(s => `<li${dc(s.text)}><span class="schritte__kopf">${ico(s.icon, { size: 24 })}<b>${E(s.titel)}</b></span><span>${R(s.text)}</span></li>`).join('')}</ol>
 </div></section>`;
 
+    // v3.14.0 (O8) — Einstieg: Hauptkarte und drei Stufen aus der Prozesskarte der App
+    const EI = X.EINSTIEG;
+    const einstieg = `<section class="abschnitt abschnitt--flach" id="einstieg" aria-labelledby="einstieg-t"><div class="wrap">
+<h2 id="einstieg-t">${E(EI.h2)}</h2>${P(EI.lead, 'abschnitt__lead')}
+${figur('einstieg:main', EI.bildAlt, EI.bildText, { cls: 'bild--breit' })}
+<h3>${E(EI.stufenH3)}</h3>
+${figur('einstieg:stages', EI.stufenAlt, null, { cls: 'bild--breit' })}
+<ol class="nummern">${EI.stufen.map(s => `<li${dc(s)}>${R(s)}</li>`).join('')}</ol>
+<p class="knoepfe">${knopf(X.demo(lang), EI.demo)}<a href="${esc(href(EI.anleitung.href))}">${E(EI.anleitung.text)}</a></p>
+</div></section>`;
+
     const L = X.SLIDER, n = L.folien.length;
     const stand = (i) => tx(X.UI.folie).replace('{n}', String(i + 1)).replace('{m}', String(n));
     const slider = `<section class="abschnitt" id="funktionen" aria-labelledby="funktionen-t"><div class="wrap">
@@ -232,7 +245,7 @@ ${P(H.demoNote, 'klein')}
 </div>
 </div></section>`;
 
-    // v3.13.0 — Neu in 3.13: was dazukam, ehrlich mit dem, was noch aus ist, und zwei Animationen
+    // v3.13.0 — Neu im Release (X.NEU): was dazukam, ehrlich mit dem, was noch aus ist, und zwei Animationen
     const NE = X.NEU;
     const neu = `<section class="abschnitt" id="neu" aria-labelledby="neu-t"><div class="wrap">
 <h2 id="neu-t">${E(NE.h2)}</h2>${P(NE.lead, 'abschnitt__lead')}
@@ -298,6 +311,29 @@ ${P(V.aussenNote, 'klein')}</div>
 </div>
 </div></section>`;
 
+    // v3.14.0: „Alle Funktionen“, zugeklappt. Je Gruppe des Menüs ein eigener Aufklapper; die Zeilen stammen aus der
+    // Funktionsliste des Haupt-Repos (funktionen.mjs), je Gruppe eine Kennung in aussagen.md.
+    const AL = X.ALLE;
+    const FL = FUNKTIONEN[lang];
+    const fuelle = (t, werte) => ({ ...t, [lang]: Object.entries(werte).reduce((s, [k, v]) => s.replace(`{${k}}`, String(v)), t[lang]) });
+    const ZEICHEN = { ja: 'erfolg', teilweise: 'teilweise', nein: 'neutral' };
+    const zelle = (spalte, art, wort) => `<td data-label="${esc(FL.spalten[spalte])}"><span class="zeichen zeichen--${art}" role="img" aria-label="${esc(FL.zeichen[art])}">${ico(ZEICHEN[art], { size: 20 })}</span>${wort ? ` <span class="zeichen__wort">${esc(wort)}</span>` : ''}</td>`;
+    const gruppeHtml = (g) => {
+      const kennung = { de: g.name, en: g.name, c: [`fl-${g.id}`] };
+      return `<details${dc(kennung)}><summary><span class="alle__kopf">${ico(g.symbol, { size: 20 })}<span>${E(kennung)}</span></span><span class="alle__zahl">${g.funktionen.length}</span></summary>
+<p>${esc(g.text)}</p>
+<table class="tabelle alle__tab"><thead><tr><th scope="col">${E(AL.funktion)}</th><th scope="col">${esc(FL.spalten.ki)}</th><th scope="col">${esc(FL.spalten.ha)}</th><th scope="col">${esc(FL.spalten.an)}</th></tr></thead>
+<tbody>${g.funktionen.map(([name, text, ki, kiWort, ha, haWort, an, anWort]) => `<tr><th scope="row"><span class="alle__name">${esc(name)}</span> <span class="alle__text">${esc(text)}</span></th>${zelle('ki', ki, kiWort)}${zelle('ha', ha, haWort)}${zelle('an', an, anWort)}</tr>`).join('')}</tbody></table>
+</details>`;
+    };
+    const alle = `<section class="abschnitt abschnitt--flach" id="alle-funktionen" aria-labelledby="alle-t"><div class="wrap">
+<h2 id="alle-t">${E(AL.h2)}</h2>${P(AL.lead, 'abschnitt__lead')}
+<ul class="alle__summen">${[['ki', 'ki'], ['ha', 'home'], ['an', 'stecker']].map(([k, bild]) => { const s = fuelle(AL[k], { n: FL[k], m: FL.n }); return `<li${dc(s)}>${ico(bild, { size: 20 })}<span>${E(s)}</span></li>`; }).join('')}</ul>
+<details class="alle"${dc(AL.zeigen)}><summary><span>${E(fuelle(AL.zeigen, { n: FL.n }))}</span></summary>
+<div class="fragen alle__gruppen">${FL.gruppen.map(gruppeHtml).join('')}</div>
+</details>
+</div></section>`;
+
     const Q = X.FRAGEN;
     const fragen = `<section class="abschnitt" id="fragen" aria-labelledby="fragen-t"><div class="wrap">
 <h2 id="fragen-t">${E(Q.h2)}</h2>
@@ -335,7 +371,7 @@ ${w.note ? P(w.note, 'klein') : ''}
     // Mitlaufender Knopf am Handy: Demo und Installieren immer greifbar
     const leiste = `<div class="leiste" data-leiste>${knopf(X.demo(lang), X.UI.demoStarten, 'knopf--haupt')}${knopf('#installieren', X.UI.installieren)}</div>`;
 
-    return `<main id="inhalt">\n${held}\n${neu}\n${schritte}\n${slider}\n${nutzen}\n${arten}\n${wege}\n${ha}\n${vertrauen}\n${fragen}\n${install}\n${vorhaben}\n${mitmachen}\n</main>\n${leiste}`;
+    return `<main id="inhalt">\n${held}\n${neu}\n${schritte}\n${einstieg}\n${slider}\n${nutzen}\n${arten}\n${wege}\n${ha}\n${vertrauen}\n${alle}\n${fragen}\n${install}\n${vorhaben}\n${mitmachen}\n</main>\n${leiste}`;
   }
 
   function ueberseite() {
@@ -360,7 +396,7 @@ ${(a.absaetze || []).map(t => P(t)).join('')}${a.liste ? `<ul class="liste">${a.
     description: tx(X.META.description),
     applicationCategory: 'UtilitiesApplication',
     operatingSystem: 'Docker (amd64, arm64), Home Assistant OS, PHP 8.4',
-    softwareVersion: '3.13.0',
+    softwareVersion: '3.14.0',
     license: 'https://www.gnu.org/licenses/agpl-3.0.html',
     isAccessibleForFree: true,
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },

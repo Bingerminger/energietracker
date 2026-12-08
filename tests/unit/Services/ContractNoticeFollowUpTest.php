@@ -134,9 +134,10 @@ final class ContractNoticeFollowUpTest extends ServiceTestCase
             }
             self::assertSame('renewed', $this->contracts->switchTiming($c, '2026-11-03', true, $u, 'AT')['basis'], "$u in AT");
         }
-        // vor dem Ende bleibt es bei der eingetragenen Frist (der Auftrag betrifft nur die Zeit danach)
+        // v3.14.0 — auch vor dem Ende gelten die zwei Wochen, nicht die eingetragene Frist (bis v3.13: Wechsel 01.01.2027,
+        // kündigen bis 30.11.2026; mehr in BasicSupplyNoticeTest)
         $before = $this->contracts->switchTiming(['start' => '2026-01-01', 'end' => '2026-12-31', 'supply_kind' => 'basic', 'notice_period_months' => 1], '2026-11-03', false, 'gas', 'DE');
-        self::assertSame(['2027-01-01', '2026-11-30', 'fixed_end'], [$before['switch_date'], $before['cancel_by'], $before['basis']]);
+        self::assertSame(['2026-11-18', null, 'basic_supply'], [$before['switch_date'], $before['cancel_by'], $before['basis']]);
     }
 
     /** „Wechsel prüfen“ rechnet mit dem Land der Einstellungen (Grundversorgung, Fernwärme). */

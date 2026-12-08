@@ -70,12 +70,14 @@ final class BonusAfterTheEnteredEndTest extends ServiceTestCase
     }
 
     /**
-     * v3.12.0 (Nachprüfung B1) — Ende 30.06.2026, ohne Kündigung weiter bis zum Folgevertrag 01.09.2026. Die Zeile rechnet bis dorthin, von Hand:
-     * 01.07.2025 bis 31.08.2026 = 427 Tage × 10 kWh × 0,30 € = 1.281,00 €, Grundpreis 14 × 12 € = 168,00 €, Abschläge 14 × 110 € = 1.540,00 €.
-     * Ohne Bonus 1.281 + 168 − 1.540 = −91,00 €, mit Bonus 120 € −211,00 €: die Summe der Abrechnungsjahre. Bis dahin +105,00 € (Arbeitspreis bis
-     * 31.08., Grundpreis und Abschläge bis 30.06.).
+     * v3.12.0 (Nachprüfung B1) — Ende 30.06.2026, ohne Kündigung weiter bis zum Folgevertrag 01.09.2026. Die Zeile rechnet bis dorthin.
+     * v3.14.0 (Paket D2, E19) — und zwar im Abrechnungsjahr, in das ihr Ende fällt (Stichtag 01.07.: 01.07. bis 31.08.2026, endet mit dem
+     * Lieferantenwechsel), wie die Schlussrechnung; das Jahr 2025/26 davor gilt als abgerechnet. Von Hand: 62 Tage × 10 kWh × 0,30 € = 186,00 €,
+     * Grundpreis 2 × 12 € = 24,00 €, Abschläge 2 × 110 € = 220,00 €: ohne Bonus −10,00 €, mit Bonus 120 € −130,00 €, genau das zweite
+     * Abrechnungsjahr. Bis v3.13 ab Vertragsbeginn über die ganze Laufzeit (427 Tage, 14 Monate): −211,00 €, die Summe beider Abrechnungsjahre;
+     * bis v3.12 +105,00 € (Arbeitspreis bis 31.08., Grundpreis und Abschläge bis 30.06.).
      */
-    public function testAContractThatRanOnUntilItsSuccessorCountsAllOfIt(): void
+    public function testAContractThatRanOnUntilItsSuccessorCountsUpToItInItsLastBillingYear(): void
     {
         $follow = fn(string $provider) => $this->contracts->create('strom', ['meter_id' => $this->meterId, 'provider' => $provider, 'start' => '2026-09-01',
             'working_prices' => [['from' => '2026-09-01', 'ct_per_kwh' => 30.0]], 'base_prices' => [['from' => '2026-09-01', 'eur_per_month' => 12.0]],
@@ -84,12 +86,15 @@ final class BonusAfterTheEnteredEndTest extends ServiceTestCase
         $follow('Folgeversorger');
         $rows = array_column($this->consumption->contractStatus('strom', $this->meters->get('strom', $this->meterId), self::TODAY)['contracts'], null, 'provider');
         $old = $rows['Strom Musterstadt'];
-        self::assertSame(-211.00, $old['current_balance'], 'die Zeile rechnet bis zum Folgevertrag');
+        self::assertSame('2026-07-01', $old['balance_from'], 'im Abrechnungsjahr seines Endes');
+        self::assertSame(-130.00, $old['current_balance'], 'die Zeile rechnet bis zum Folgevertrag (bis v3.13: −211,00 € über die ganze Laufzeit)');
         self::assertSame(120.0, $old['bonus_to_date'], 'der Bonus steht im Saldo');
-        self::assertEqualsWithDelta(168.0, $old['base_to_date'], 0.01);
-        self::assertEqualsWithDelta(1540.0, $old['advance_paid'], 0.01);
+        self::assertEqualsWithDelta(24.0, $old['base_to_date'], 0.01);
+        self::assertEqualsWithDelta(220.0, $old['advance_paid'], 0.01);
         // das erste Abrechnungsjahr von Hand: 365 × 10 × 0,30 = 1.095 + 144 − 1.320 = −81,00 €; der Rest −130,00 € liegt im zweiten (2 Monate −10 €, Bonus −120 €)
-        self::assertSame(-81.00, $this->periods()['2025-07-01']['balance']);
+        $p = $this->periods();
+        self::assertSame(-81.00, $p['2025-07-01']['balance']);
+        self::assertSame($old['current_balance'], $p['2026-07-01']['balance'], 'Karte = Abrechnungsjahr seines Endes');
     }
 
     /**
@@ -108,7 +113,10 @@ final class BonusAfterTheEnteredEndTest extends ServiceTestCase
         self::assertSame(-175.00, $rows['2025-07-01']['current_balance']);
     }
 
-    /** Ohne Bonus derselbe Fall: −91,00 €, und ein wirklich beendeter Vertrag bleibt beim eingetragenen Ende. */
+    /**
+     * Ohne Bonus derselbe Fall: −10,00 € im Abrechnungsjahr seines Endes (v3.14.0, Paket D2; bis v3.13 −91,00 € über die ganze Laufzeit),
+     * und ein wirklich beendeter Vertrag bleibt beim eingetragenen Ende.
+     */
     public function testWithoutBonusAndWithARealEnd(): void
     {
         $this->contracts->create('strom', ['meter_id' => $this->meterId, 'provider' => 'Alt', 'start' => '2025-07-01', 'end' => '2026-06-30',
@@ -118,7 +126,7 @@ final class BonusAfterTheEnteredEndTest extends ServiceTestCase
             'working_prices' => [['from' => '2026-09-01', 'ct_per_kwh' => 30.0]], 'base_prices' => [['from' => '2026-09-01', 'eur_per_month' => 12.0]],
             'advance_payments' => [['from' => '2026-09-01', 'amount_eur' => 110.0]]]);
         $rows = array_column($this->consumption->contractStatus('strom', $this->meters->get('strom', $this->meterId), self::TODAY)['contracts'], null, 'provider');
-        self::assertSame(-91.00, $rows['Alt']['current_balance']);
+        self::assertSame(-10.00, $rows['Alt']['current_balance']);
     }
 
     /**

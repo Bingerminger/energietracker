@@ -13,32 +13,38 @@ used in concrete living situations. Each case names the **meters**, the
 |---|---|---|---|
 | [A — Shared flat with shared meters](#a--shared-flat-with-shared-meters) | Sub-meters, cost splitting | F1006 | — |
 | [B — Smart home / Home Assistant](#b--smart-home--home-assistant-full-build-out) | Automatic push | F1009 | — |
-| [C — PV household with a heat pump](#c--pv-household-with-a-heat-pump) | PV + sub-meters | F1005, F1006 | Own house with heat pump and solar |
+| [C — PV household with a heat pump](#c--pv-household-with-a-heat-pump) | PV + sub-meters | F1005, F1006 | House with heat pump and PV |
 | [D — Landlord with several units](#d--landlord-with-several-units) | Meters per unit | F1006 | — |
-| [E — Wall box and company car](#e--wall-box-and-company-car) | Charging record, § 14a EnWG | v3.1.0 | Own house with heat pump and solar |
-| [F — District heating or heat?](#f--district-heating-or-heat) | the right utility | v3.1.0, F1018 | I rent my home · Owner-occupied flat with district heating · Own house with heat pump and solar |
-| [G — Control with evcc or Home Assistant](#g--control-with-evcc-or-home-assistant--check-the-numbers-in-energietracker) | check the numbers, not control | F1009, F1021, F1022 | Own house with heat pump and solar |
+| [E — Wallbox and company car](#e--wallbox-and-company-car) | Charging record, § 14a EnWG | v3.1.0 | House with heat pump and PV |
+| [F — District heating or heat?](#f--district-heating-or-heat) | the right utility | v3.1.0, F1018 | Renting · Flat with district heating · House with heat pump and PV |
+| [G — Control with evcc or Home Assistant](#g--control-with-evcc-or-home-assistant--check-the-numbers-in-energietracker) | check the numbers, not control | F1009, F1021, F1022 | House with heat pump and PV |
 | [H — Cascade with heat pump, HT/NT and solar](#h--cascade-with-heat-pump-htnt-and-solar-v390) | meters one behind the other, remainder billing | F1006, F1032 | — |
 
 ## Sample households to look at *(v3.2.0)*
 
 Four households come ready-made, with made-up data. To load one:
 
-1. Settings → For you → **“Start the setup assistant”**.
-2. At “Who are you?” pick the household: “I rent my home”, “Owner-occupied flat
-   with district heating”, “Own house with gas, oil or pellets” or “Own house
-   with heat pump and solar”. “Just look at everything first” loads the
-   household with all nine utilities.
-3. At the end choose **“Look at it with sample data”**.
+1. **“View a sample household”** in the assistant (station “Look or set up”) or on the
+   empty overview;
+   with data via Settings → For you → **“Set up again”**, there in small print
+   “View a sample household”.
+2. In the “Sample household” step pick the household: “Renting”,
+   “Flat with district heating”, “House with gas heating” or
+   “House with heat pump and PV”. “Showcase” loads the household with almost
+   every utility.
+3. Confirm the level and click **“View a sample household”**.
 
-This replaces **all** data of this installation. The app takes a snapshot
-first; you restore it under Settings → Data and backup. Once users are set up, only an
-administrator may do this.
+**Your data stays untouched:** the app saves the current state first. While
+the sample household is loaded, a bar on every page says “not your data”;
+**“Leave”** goes back to the state before or to an empty household
+([Start over](../einstieg/tutorial-neu-anfangen.md)). Once users are set up,
+only an administrator may do this.
 
 In the [public demo](https://bingerminger.github.io/energietracker/demo/) the
-assistant asks on your first visit which household you want to see. You pick
-another one there the same way, under Settings → For you → Setup assistant.
-More: [Setup](../einstieg/einrichtung.md).
+demo’s start screen asks on your first visit: “Choose a sample household” or
+“Matching my home”. You
+pick another one there via Settings → For you → “Set up again”. More:
+[Setup](../einstieg/einrichtung.md).
 
 ---
 
@@ -183,9 +189,9 @@ heat-pump values from HA, combine this with use case B (alias
 `strom_waermepumpe`, for the heat output e.g. `waerme_wp` —
 [Home Assistant](home-assistant.md#use-case-c--heat-pump-with-a-heat-meter)).
 
-**To look at:** sample household “Own house with heat pump and solar” — a PV
+**To look at:** sample household “House with heat pump and PV” — a PV
 system with 9.8 kWp, a 10 kWh battery, a heat pump with its own meter and a heat
-meter, a wall box ([sample households](#sample-households-to-look-at-v320)).
+meter, a wallbox ([sample households](#sample-households-to-look-at-v320)).
 
 ---
 
@@ -228,41 +234,41 @@ unit.
 ---
 
 <a id="case-wallbox"></a>
-## E — Wall box and company car
+## E — Wallbox and company car
 
-**Situation.** A detached house with a wall box behind the household meter. The
+**Situation.** A detached house with a wallbox behind the household meter. The
 company car is charged at home; the employer reimburses the electricity and
 wants a monthly statement.
 
 **Setup.**
 
 1. `strom` *"house connection"* with the electricity contract.
-2. `strom` *"wall box"* with the role **“Wallbox (EV charger)”** and the parent
+2. `strom` *"wallbox"* with the role **“Wallbox (EV charger)”** and the parent
    meter *"house connection"* → sub-meter.
-3. Read the wall box monthly, ideally on the first of the month — by hand, via
-   Home Assistant or from the wall box portal. Since v3.2.0 the readings also
+3. Read the wallbox monthly, ideally on the first of the month — by hand, via
+   Home Assistant or from the wallbox portal. Since v3.2.0 the readings also
    come with the charging sessions from evcc
    ([Charging sessions from evcc](evcc.md)).
-4. Optional: if the wall box is controllable under § 14a EnWG, fill the list
+4. Optional: if the wallbox is controllable under § 14a EnWG, fill the list
    “Reduced grid fee (§ 14a EnWG, module 1)” in the electricity contract.
 
-**What happens.** The wall box’s consumption view shows the card **“Charging
+**What happens.** The wallbox’s consumption view shows the card **“Charging
 record (company car)”**: choose the year, choose the price — contract price
 with a pro-rata standing charge or the flat electricity rate (2026:
 34 ct/kWh, 2027: 32 ct/kWh) —, download CSV or PDF. The electricity total stays right because
-the wall box is contained in the house connection as a sub-meter.
+the wallbox is contained in the house connection as a sub-meter.
 
 ```
 Example (made up), contract price, March:
   house connection 400 kWh, energy cost €120.00 → 30 ct/kWh, standing charge €12.00
-  wall box 100 kWh → €30.00 + €12.00 × 100/400 = €33.00
+  wallbox 100 kWh → €30.00 + €12.00 × 100/400 = €33.00
 ```
 
 A statement, not tax advice — step by step:
 [Record charging electricity for a company car](ladestrom-nachweis.md).
 
-**To look at:** sample household “Own house with heat pump and solar” — the
-wall box is a sub-meter of the household meter, its charging sessions come from
+**To look at:** sample household “House with heat pump and PV” — the
+wallbox is a sub-meter of the household meter, its charging sessions come from
 evcc ([use case G](#g--control-with-evcc-or-home-assistant--check-the-numbers-in-energietracker)).
 
 ---
@@ -292,7 +298,7 @@ contract and bills the heat through the service charge.
 Three sample households show the cases
 ([load one](#sample-households-to-look-at-v320)):
 
-**1. “I rent my home” — heat from the consumption information.** A rented flat
+**1. “Renting” — heat from the consumption information.** A rented flat
 of 62 m²; the central heating (gas) in the basement belongs to the landlord.
 
 - `strom` *“Flat electricity meter”* with its own electricity contract — the
@@ -314,7 +320,7 @@ Service charge statement 2025: heat 4,668 kWh, heating costs €649.79
 
 Step by step: [As a tenant](mieter.md#3-create-a-meter-for-the-consumption-information).
 
-**2. “Owner-occupied flat with district heating” — a supply contract of your
+**2. “Flat with district heating” — a supply contract of your
 own.** 85 m², a flat station in the hallway; the readings come from the
 supplier’s customer portal.
 
@@ -335,7 +341,7 @@ charge at every level since v3.7.0 (up to v3.6 only at “Expert”), the networ
 CO₂ factor from “Expert”; the app calculates with all of them at every level
 ([District heating](../verstehen/04-fernwaerme.md#fixed-costs-capacity-and-metering-charge-v310)).
 
-**3. “Own house with heat pump and solar” — heat as the heat pump’s output.**
+**3. “House with heat pump and PV” — heat as the heat pump’s output.**
 There is no heat bill at all here; what you pay for is the heat pump’s
 electricity. You create the heat meter so that the app can calculate the
 seasonal performance factor.
@@ -348,7 +354,7 @@ seasonal performance factor.
 
 ```text
 Card “Heat pump 2025” (made up):
-  12,953 kWh heat / 3,896 kWh electricity = seasonal performance factor 3.3 · heating season 3.4
+  11,150 kWh heat / 3,470 kWh electricity = seasonal performance factor 3.2 · heating season 3.2
 ```
 
 The card appears from the level “Experienced” since v3.7.0 (up to v3.6 “Expert”)
@@ -367,7 +373,7 @@ The card appears from the level “Experienced” since v3.7.0 (up to v3.6 “Ex
 the home battery and the car when electricity on the exchange is cheap or even
 negative, and use the car bidirectionally as a battery for the house.
 
-**The stance.** Energietracker controls nothing. It switches no wall box, no
+**The stance.** Energietracker controls nothing. It switches no wallbox, no
 battery and no heat pump. Tools built for that do it:
 
 - **evcc** charges the car with solar surplus or, with a dynamic tariff, in the
@@ -382,8 +388,8 @@ Energietracker **checks the numbers** of what came out of it:
 
 | Question | In Energietracker | Where the values come from |
 |---|---|---|
-| How much did the car charge, how much of it from the sun, at what price? | wall box → card “Charging sessions from evcc” (from level “Experienced”) | CSV export from evcc or “Fetch from evcc” ([Charging sessions from evcc](evcc.md)) |
-| What does the company car’s charging electricity cost? | wall box → card “Charging record (company car)” | readings from evcc, Home Assistant or by hand ([use case E](#e--wall-box-and-company-car)) |
+| How much did the car charge, how much of it from the sun, at what price? | wallbox → card “Charging sessions from evcc” (from level “Experienced”) | CSV export from evcc or “Fetch from evcc” ([Charging sessions from evcc](evcc.md)) |
+| What does the company car’s charging electricity cost? | wallbox → card “Charging record (company car)” | readings from evcc, Home Assistant or by hand ([use case E](#e--wallbox-and-company-car)) |
 | Would a dynamic tariff have paid off? | Costs & contracts → Tariff switch → “Wholesale electricity prices” and an offer “Dynamic tariff”; since v3.3.0 with your own load profile when looking back | wholesale prices from SMARD, only when you tap it ([Electricity → Dynamic tariffs](../verstehen/02-strom.md#dynamic-tariffs-v310)); quarter hours as in the next row |
 | Did shifting into cheap quarter hours pay off? What do the battery and § 14a module 3 bring? | Insights → Flexibility (since v3.3.0) | consumption per quarter hour from a portal file or from Home Assistant, wholesale prices per quarter hour from SMARD ([Valuing flexibility](flexibilitaet.md)) |
 | How well does the heat pump work, what does § 14a module 1 bring? | card “Heat pump {year}”; in the contract “Reduced grid fee (§ 14a EnWG, module 1)” | a meter of its own and a heat meter ([use case C](#c--pv-household-with-a-heat-pump)) |
@@ -395,7 +401,7 @@ The app shows the charging record and the heat pump card from the level
 (with the recalculation per meter from “Expert”), and the wholesale prices
 under “Tariff switch” from “Expert”.
 
-**In the sample household “Own house with heat pump and solar”:**
+**In the sample household “House with heat pump and PV”:**
 
 ```text
 Charging sessions from evcc 2025 (made up): 152 sessions, 2,618 kWh,
@@ -404,7 +410,7 @@ Charging sessions from evcc 2025 (made up): 152 sessions, 2,618 kWh,
 Offer “Electricity Dynamic” for comparison: mark-up 19.4 ct/kWh, standing charge €11.90/month
 Flexibility 2025 (consumption made up, wholesale prices per quarter hour real from SMARD):
   heat pump profile factor 0.95 · battery charges at avg. 4.51 ct, discharges at avg. 10.68 ct (about €104)
-  · § 14a module 3 on the heat pump about €81 saving
+  · § 14a module 3 on the heat pump about €72 saving
 ```
 
 The sample household brings the monthly wholesale averages and, for 2025, the
@@ -419,8 +425,7 @@ them shows under Insights → Flexibility:
 
 - **Success of shifting:** kWh in cheap and negative quarter hours, your own
   average price against the wholesale average (profile factor) and the
-  advantage on the wholesale share, per month and per electricity meter; wall
-  box and heat pump first as controllable.
+  advantage on the wholesale share, per month and per electricity meter; wallbox and heat pump first as controllable.
 - **Dynamic tariff check with your real load profile** instead of the monthly
   average, when looking back under Tariff switch.
 - **Battery by wholesale price:** what charging at low and discharging at high
@@ -454,7 +459,7 @@ your grid operator’s price sheets. The rules are German.
 - **§ 14a EnWG — controllable consumer devices.** Since 1 January 2024 two
   determinations of the Federal Network Agency (Bundesnetzagentur) apply — on
   control (ruling chamber 6, BK6-22-300) and on grid fees (BK8-22/010-A) —, for
-  example to heat pumps and private wall boxes: the grid operator
+  example to heat pumps and private wallboxes: the grid operator
   may throttle them during bottlenecks, and in return the grid fee drops.
   **Module 1** is a flat reduction per year. **Module 2** lowers the grid-fee
   unit price to 40 % with a meter of its own. **Module 3** is a time-variable
@@ -700,17 +705,17 @@ Household total  250 kWh from the grid           + 200 kWh solar = 450 kWh
 
 | If you say … | Use case | To look at ([load](#sample-households-to-look-at-v320)) |
 |---|---|---|
-| “I type values myself but want order with main/sub-meters.” | A | “Own house with gas, oil or pellets” (garden meter as a sub-meter) |
+| “I type values myself but want order with main/sub-meters.” | A | “House with gas heating” (garden meter as a sub-meter) |
 | “I have Home Assistant and never want to type again.” | B | — |
-| “I have PV (+ a heat pump).” | C | “Own house with heat pump and solar” |
+| “I have PV (+ a heat pump).” | C | “House with heat pump and PV” |
 | “I manage several residential units.” | D | — |
-| “I charge a company car at home.” | E | “Own house with heat pump and solar” |
-| “I rent; my heating comes with the consumption information.” | F | “I rent my home” |
-| “I have a district heating contract.” | F | “Owner-occupied flat with district heating” |
-| “I heat with gas, oil or pellets.” | [Getting started](../einstieg/erste-schritte.md) | “Own house with gas, oil or pellets” |
-| “evcc or Home Assistant control my car, battery or heat pump.” | G (+ B) | “Own house with heat pump and solar” |
+| “I charge a company car at home.” | E | “House with heat pump and PV” |
+| “I rent; my heating comes with the consumption information.” | F | “Renting” |
+| “I have a district heating contract.” | F | “Flat with district heating” |
+| “I heat with gas, heating oil or pellets.” | [Set up an empty house](../einstieg/tutorial-haus-einrichten.md) | “House with gas heating” (gas), “Showcase” (heating oil and pellets) |
+| “evcc or Home Assistant control my car, battery or heat pump.” | G (+ B) | “House with heat pump and PV” |
 | “My meters hang one behind the other (cascade), with HT/NT and solar.” | H | — |
-| “I just want to see everything first.” | — | “Just look at everything first” (all nine utilities) |
+| “I just want to see everything first.” | — | “Showcase” (all nine utilities) |
 
 All cases can be combined — e.g. a landlord (D) with an HA push (B) per unit.
 To get started: [Getting started](../einstieg/erste-schritte.md).

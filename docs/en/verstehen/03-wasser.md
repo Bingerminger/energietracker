@@ -117,6 +117,16 @@ when you change the rhythm. This applies to every utility, not only to water.
 - With due dates: on the days listed, then yearly on the same days. A bill often
   lists five dates because the sixth instalment falls into the next bill; without
   a new plan it continues at the same pace.
+- *(v3.14.0)* **Short plan**, for example the first one after moving in: if the
+  dates do not cover a whole year, the app continues after the last date at the
+  pace of the plan (gap between the last two dates, one to three months, all
+  gaps equal). These instalments are **assumed**. A yearly plan is ten to
+  twelve monthly, five two-monthly or four quarterly dates; it stays as above. The
+  contract, the balance card and “To do” then say “Advance payment plan ends on
+  …: enter the new plan from the bill.”
+- *(v3.14.0)* **Dates without a rhythm** (unequal gaps, about four a year, one
+  moved by a weekend): the amount reads “per due date”, not “a month”; the
+  workshop shifts it per instalment.
 - A new row ends the rhythm of the old one.
 - Monthly stays exactly as before; no new field is stored.
 

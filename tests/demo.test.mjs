@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve, normalize } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildDemo } from '../tools/build-demo.mjs';
+import { brokenText } from './view-broken.mjs';   // v3.14.0 — Fehlerbox, ohne die Erinnerung an das Vertragsende
 
 const require = createRequire(import.meta.url);
 const { JSDOM } = require('jsdom');
@@ -133,6 +134,17 @@ function serve(dir, port) {
     };
     t('Demo-Daten je Sprache', meterOf('de') === 'Hauptzähler Gas' && meterOf('en') === 'Main gas meter'
       && meterOf('nl') === 'Hoofdgasmeter', `${meterOf('de')} · ${meterOf('en')} · ${meterOf('nl')}`);
+    // v3.14.0 (Paket C5, E15) — die Demo rechnet mit dem Klimanormal der Beispieldaten (Leipzig, 1996–2025), das
+    // „Mit Beispieldaten ausprobieren“ übernimmt; bis v3.13 mit der eigenen Temperaturhistorie und dem Hinweis „ohne“
+    for (const [dir, label] of [['demo-api', 'Schaufenster'], ['demo-api/p/eigenheim-klassisch', 'Eigenheim klassisch']]) {
+      const idx = JSON.parse(readFileSync(join(out, dir, 'index-de.json'), 'utf8'));
+      // je Modell eine Vorbelegung (`…/forecast?temp_offset=0&…&model=…`), alle mit dem Normal
+      const keys = Object.keys(idx).filter(k => /^\/api\/utility\/gas\/meters\/[^/?]+\/forecast\?/.test(k));
+      const fcs = keys.map(k => JSON.parse(readFileSync(join(out, 'demo-api/r', idx[k]), 'utf8')).data);
+      t(`Demo mit Klimanormal (${label}, Prognose Gas)`, fcs.length > 0 && fcs.every(fc => fc?.hdd_source === 'climate_normal'
+        && fc?.climate_normal?.period?.from === '1996-01-01' && fc?.climate_normal?.period?.to === '2025-12-31'
+        && !(fc?.warnings || []).some(w => w.code === 'no_climate_normal')), `${keys.length} Vorbelegungen · ${fcs.map(fc => fc?.hdd_source).join(',')}`);
+    }
     const html = readFileSync(join(out, 'index.html'), 'utf8');
     t('index.html: data-demo, kein Service Worker', html.includes(' data-demo') && !html.includes("serviceWorker.register('sw.js')"));
 
@@ -191,6 +203,24 @@ function serve(dir, port) {
     t('App startet in der Demo', !!w.document.querySelector('#view .view-header, #view h1'), w.document.title);
     t('gleiche Version: Die Wahl bleibt, kein Assistent', w.localStorage.getItem('et-demo-persona') === 'showcase' && !w.document.querySelector('.modal #setup-lang'));
     t('Kennzeichen „Demo“ in der Kopfleiste', !!w.document.querySelector('.topbar__brand .demo-chip'));
+    // v3.14.0 (O7b) — Hauszustand oben auch hier: „Beispiel“ mit dem Namen des Haushalts, die Karte bietet „Anderen
+    // Beispielhaushalt“ (die Wahl der Demo) und kein Verlassen (nichts zu verlassen)
+    {
+      const hs = w.document.getElementById('household-state');
+      t('Hauszustand: „Beispiel“ mit dem Namen des Haushalts (Schaufenster), eine Anzeige', hs?.dataset.state === 'demo' && !hs.hidden
+        && hs.querySelector('[data-role="hs-sub"]')?.textContent === 'Schaufenster' && w.document.querySelectorAll('#household-state').length === 1, hs?.textContent);
+      hs?.click();
+      await settle();
+      const card = w.document.querySelector('#modal-root [data-role="hs-card"]');
+      t('Hauszustand: Karte mit „Anderen Beispielhaushalt“ und „Wo bin ich?“, ohne Verlassen', !!card?.querySelector('[data-act="hs-other"]')
+        && !!card.querySelector('[data-act="hs-where"]') && !card.querySelector('[data-act="hs-leave"]'), card?.textContent);
+      card?.querySelector('[data-act="hs-other"]')?.click();
+      await settle();
+      t('Hauszustand: „Anderen Beispielhaushalt“ öffnet die Wahl der Demo', !!w.document.querySelector('#modal-root input[name="setup-household"]'));
+      const { closeAllModals } = await import(pathToFileURL(join(out, 'public/js/components/modal.js')).href);
+      closeAllModals('navigation');
+      await settle();
+    }
     const bar = w.document.getElementById('demo-bar');
     t('Hinweisleiste mit Bautag, Installieren-Link und Sprachwahl',
       !!bar && bar.textContent.includes(meta.today.slice(8, 10)) && !!bar.querySelector('a[href*="github.com/Bingerminger/energietracker"]')
@@ -209,6 +239,9 @@ function serve(dir, port) {
       // v3.12.0 (Paket wegweiser) — Wegweiser: Auswahl, jeder Weg, die Doku-Seite mit Bildern
       '#/help/setups', '#/help/setups/by-hand', '#/help/setups/inbox', '#/help/setups/home-assistant', '#/help/setups/local-ai',
       '#/help/setups/cloud-ai', '#/help/setups/together', '#/help/doc/einstieg/wegweiser.md',
+      // v3.14.0 (O8) — Prozesskarte „So richtest du ein“: Karte, eine Unterkarte, die erzeugte Seite der Doku mit Bildern
+      '#/help/map', '#/help/map/u-d', '#/help/doc/einstieg/so-richtest-du-ein.md',
+      '#/help/functions', '#/help/doc/referenz/funktionsliste.md',   // v3.14.0 — Funktionsliste
       // v3.7.0 — Posteingang: Liste, Prüfliste und die Vorschau des Beispieldokuments
       '#/inbox', '#/inbox?view=review', ...(await api.inbox()).entries.map(e => `#/inbox/${e.id}`), '#/inbox/draft',
       // v3.4.0 (N1019) — Handbuch: Index, Sprung in einen Abschnitt, Seite mit Bildern, Datei im Wurzelverzeichnis
@@ -221,7 +254,7 @@ function serve(dir, port) {
       w.location.hash = r;
       await settle();
       const view = w.document.getElementById('view');
-      const broken = view.querySelector('.infobox--fehler')?.textContent?.trim();
+      const broken = brokenText(view);
       if (broken) errors.push(`${r}: ${broken.slice(0, 160)}`);
       if (r === '#/dashboard') {
         t('Schaufenster: keine Kachel „Dein Hebel“ (ohne Viertelstunden)', !view.querySelector('[data-role="flex-lever"]'));
@@ -312,6 +345,11 @@ function serve(dir, port) {
         t('KI-Assistenten in der Demo: Anleitung und Vorlagen', !!card?.querySelector('[data-role="mcp-guide"]')
           && !!view.querySelector('a[href="#/connections/ai/connect"]') && !!view.querySelector('a[href="#/todo/history/ai"]'));
       }
+      // v3.14.0 (O2+O3) — „Neu einrichten“ wählt in der Demo nur einen Beispielhaushalt: kein Hinweis „Deine Werte bleiben“
+      if (r === '#/settings') {
+        t('Für dich in der Demo: „Neu einrichten“ ohne den Hinweis zu Werten und Neu anfangen', !!view.querySelector('#btn-setup-wizard')
+          && !view.querySelector('[data-role="setup-restart-hint"]'));
+      }
       if (r === '#/settings/system') {
         const link = view.querySelector('[data-source-link]')?.getAttribute('href') || '';
         t('System: Link auf den Quellcode dieser Version', link.endsWith(`/tree/v${meta.version}`), link);
@@ -326,6 +364,25 @@ function serve(dir, port) {
       if (r === '#/help/doc/einstieg/wegweiser.md') {
         const src = view.querySelector('.doc-body picture img')?.getAttribute('src') || '';
         t('Wegweiser in der Demo: Doku-Seite mit Schaubild aus dem Bau', /ui\/wegweiser\/by-hand\.de\.svg/.test(src) && statSync(join(out, 'demo-api/docs/ui/wegweiser/by-hand.de.svg')).size > 500, src);
+      }
+      // v3.14.0 — die Suche der Hilfe findet auch in der Demo im ganzen Handbuch (fertige Dateien statt /api/docs)
+      if (r === '#/help') {
+        const input = view.querySelector('[data-role="search"]');
+        input.value = 'Abschlag';
+        input.dispatchEvent(new w.Event('input', { bubbles: true }));
+        let n = 0;
+        for (let i = 0; i < 300 && !n; i++) { await sleep(100); n = view.querySelectorAll('[data-role="doc-hits"] .help-hits__item a').length; }
+        t('Hilfe in der Demo: die Suche oben findet im ganzen Handbuch', n >= 1 && view.querySelectorAll('.fold').length === 6, `${n} Fundstellen`);
+        input.value = '';
+        input.dispatchEvent(new w.Event('input', { bubbles: true }));
+      }
+      // v3.14.0 — die Funktionsliste liest ihre Daten aus public/data (mit dem Bau der Demo kopiert)
+      if (r === '#/help/functions') {
+        t('Funktionsliste in der Demo: Gruppen und Zeilen aus den erzeugten Daten, alle zugeklappt', view.querySelectorAll('.fn-group').length >= 11 && view.querySelectorAll('.fn-row').length > 100
+          && !view.querySelector('.fn-group.fold--open'), `${view.querySelectorAll('.fn-group').length} Gruppen, ${view.querySelectorAll('.fn-row').length} Zeilen`);
+      }
+      if (r === '#/help/doc/referenz/funktionsliste.md') {
+        t('Funktionsliste in der Demo: Seite im Handbuch mit einer Zeile je Funktion', view.querySelectorAll('.doc-body a[id^="d-f-"]').length > 100, String(view.querySelectorAll('.doc-body a[id^="d-f-"]').length));
       }
       if (r === '#/help/doc/README.md') {
         t('Handbuch in der Demo: Index mit Inhalt und Sprachumschalter', !!view.querySelector('.doc-body h1')
@@ -540,19 +597,69 @@ function serve(dir, port) {
     const { openSetupWizard } = await import(pathToFileURL(join(out, 'public/js/components/setup-wizard.js')).href);
     await openSetupWizard({ firstRun: true });
     await settle();
-    // v3.5.0 (N1022) — zuerst Sprache und Land; das Land ist das des Beispielhaushalts
-    // v3.5.1 — das Land steht in der Demo als Text mit Hinweis, kein gesperrtes Feld
-    t('Einrichtungsassistent: Schritt 1 Sprache und Land, Land in der Demo als Text',
-      w.document.querySelector('.modal #setup-lang')?.options.length === langs.length
-      && w.document.querySelector('.modal #setup-country')?.tagName === 'P'
-      && !w.document.querySelector('.modal select#setup-country')
+    // v3.14.0 (Onboarding O2) — der Startbildschirm hat in der Demo oben die Sprache und den Hinweis, dass das Land das des
+    // Beispielhaushalts ist; danach die Wahl des Haushalts. v3.14.0 (O6, D21) — umbenannt (bis dahin „nur
+    // „Beispielhaushalt wählen““): Stufe 1 „Beispielhaushalt wählen“ und Stufe 2 „Passend zu meinem Zuhause“
+    t('Einrichtungsassistent: Startbildschirm mit Sprache, „Beispielhaushalt wählen“ und „Passend zu meinem Zuhause“',
+      w.document.querySelector('.modal #start-lang')?.options.length === langs.length
       && !!w.document.querySelector('.modal #setup-country-demo')
-      && !!w.document.querySelector('.modal [data-fact="format"]'));
-    w.document.querySelector('.modal [data-act="next"]')?.click();
+      && [...w.document.querySelectorAll('.modal [data-role="start-paths"] [data-act]')].map(b => b.dataset.act).join() === 'path-demo,path-demo-home');
+    w.document.querySelector('.modal [data-act="path-demo"]')?.click();
     await settle();
-    const choices = w.document.querySelectorAll('.modal input[name="setup-persona"]').length;
-    t('Einrichtungsassistent mit fünf Personas', choices === 5, String(choices));
+    const choices = w.document.querySelectorAll('.modal input[name="setup-household"]').length;
+    t('Einrichtungsassistent mit fünf Beispielhaushalten', choices === 5, String(choices));
     w.document.querySelector('.modal .modal__close')?.click();
+    await settle();
+    // Stufe 2: „Mein Zuhause“, dann der passende Haushalt vorgewählt; am Ende der Hinweis, wie man installiert
+    await openSetupWizard({ firstRun: true });
+    await settle();
+    w.document.querySelector('.modal [data-act="path-demo-home"]')?.click();
+    await settle();
+    const qd = (sel) => w.document.querySelector(`.modal ${sel}`);
+    qd('input[name="setup-home"][value="rent"]')?.click(); await settle();
+    qd('[data-act="next"]')?.click(); await settle();
+    qd('input[name="setup-heating"][value="waerme"]')?.click(); await settle();
+    qd('[data-act="next"]')?.click(); await settle();
+    t('Demo Stufe 2: zur Miete ist „Zur Miete“ vorgewählt', qd('input[name="setup-household"]:checked')?.value === 'mieterin' && !!qd('[data-role="household-match"]'),
+      qd('input[name="setup-household"]:checked')?.value);
+    qd('[data-act="next"]')?.click(); await settle();
+    t('Demo Stufe 2: am Ende der Hinweis, wie man installiert', !!qd('[data-role="demo-install"] a'));
+    w.document.querySelector('.modal .modal__close')?.click();
+    await settle();
+
+    // v3.14.0 — Sprache auf dem Startbildschirm gewechselt: die Seite dahinter und die Leiste der Demo wechseln mit, der
+    // Assistent bleibt offen auf dem Startbildschirm (bis dahin wechselten nur Dialog und Seitenleiste)
+    {
+      const cat = (lang) => JSON.parse(readFileSync(join(ROOT, 'public/locales', `${lang}.json`), 'utf8'));
+      const de = cat('de'), fr = cat('fr');
+      w.location.hash = '#/dashboard';
+      await settle();
+      await openSetupWizard({ firstRun: true });
+      await settle();
+      const h1 = () => (w.document.querySelector('#view h1')?.textContent || '').trim();
+      const barOf = () => w.document.getElementById('demo-bar');
+      const before = h1();
+      const sel = w.document.querySelector('.modal #start-lang');
+      sel.value = 'fr';
+      sel.dispatchEvent(new w.Event('change', { bubbles: true }));
+      await settle();
+      await sleep(150);
+      await settle();
+      const bar = barOf();
+      t('Demo: Sprache auf dem Startbildschirm, die Übersicht dahinter wechselt mit', before === de.dashboard.title && h1() === fr.dashboard.title, `${before} → ${h1()}`);
+      t('Demo: die Leiste der Demo wechselt mit (Sprachwahl, Installieren, Schließen)', bar?.querySelector('.demo-bar__lang')?.value === 'fr'
+        && (bar?.querySelector('a.btn')?.textContent || '') === fr.demo.install && bar?.querySelector('.demo-bar__close')?.getAttribute('aria-label') === fr.demo.close
+        && (w.document.querySelector('.topbar__brand .demo-chip')?.textContent || '') === fr.demo.chip,
+        `${bar?.querySelector('.demo-bar__lang')?.value} · ${bar?.querySelector('a.btn')?.textContent}`);
+      t('Demo: der Assistent bleibt offen auf dem Startbildschirm, „Français“ gewählt', w.document.querySelectorAll('#modal-root .modal').length === 1
+        && w.document.querySelector('.modal #start-lang')?.value === 'fr' && !!w.document.querySelector('.modal [data-role="start-paths"]'));
+      w.document.querySelector('.modal .modal__close')?.click();
+      await settle();
+      await sleep(150);
+      await settle();
+      t('Demo: Startbildschirm geschlossen: die Sprache wie vorher, Seite und Leiste auch', h1() === de.dashboard.title
+        && barOf()?.querySelector('.demo-bar__lang')?.value === 'de', `${h1()} · ${barOf()?.querySelector('.demo-bar__lang')?.value}`);
+    }
 
     // v3.2.0 (F1018, F1019) — jeder Beispielhaushalt, als Einsteiger und als Experte
     const state = await import(pathToFileURL(join(out, 'public/js/state.js')).href);
@@ -573,7 +680,7 @@ function serve(dir, port) {
         for (const r of pRoutes) {
           w.location.hash = r + (r.includes('?') ? '&' : '?') + 'p=' + persona + level;
           await settle();
-          const broken = w.document.getElementById('view').querySelector('.infobox--fehler')?.textContent?.trim();
+          const broken = brokenText(w.document.getElementById('view'));
           if (broken) errors.push(`${persona} ${r}: ${broken.slice(0, 160)}`);
           // v3.6.0 (Paket flexplus) — Kachel „Dein Hebel“ (nachgeladen, vorgerechnet)
           if (r === '#/dashboard') leverTiles.push(w.document.querySelector('#view [data-role="flex-lever"] .dash-lever__big')?.textContent || '');

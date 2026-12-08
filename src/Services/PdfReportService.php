@@ -40,6 +40,8 @@ final class PdfReportService
     private const SOFT   = [241, 245, 249];
     private const TODAY  = [255, 251, 235];
     private const TODAY_RULE = [217, 119, 6];
+    /** v3.14.0 (Paket D4b, W2-54) — Fläche des Saldo-Verlaufs, solange Tage ohne Arbeitspreis darin liegen (neutral). */
+    private const PROVISIONAL_FILL = [226, 232, 240];
     private const BODY = 10.5;
     private const SMALL = 10.0;
     /** Ein Abschnitt teilt eine Seite, wenn noch so viel Platz ist (pt). */
@@ -523,8 +525,11 @@ final class PdfReportService
                     $pdf = $this->pdf;
                     $pdf->text(self::M + 12, $this->y + 10, $b['label'] . ($b['provider'] !== '' ? ' · ' . $b['provider'] : ''), 11, true, self::INK);
                     $this->y += 18;
+                    // v3.14.0 (Paket D4b, W2-54) — Tage ohne Arbeitspreis (`price_missing_days`): die Fläche ohne Rot und Grün,
+                    // der Satz darunter nennt die Tage
+                    $fill = (int)($b['price_missing_days'] ?? 0) > 0 ? ['above' => self::PROVISIONAL_FILL, 'below' => self::PROVISIONAL_FILL] : [];
                     if (count($b['path']) >= 2) {
-                        Chart::lineChart($pdf, self::M + 12, $this->y, $cw - 24, 108, $b['path'], [
+                        Chart::lineChart($pdf, self::M + 12, $this->y, $cw - 24, 108, $b['path'], $fill + [
                             'color' => $this->utilityColor((string)$b['utility']), 'fmt' => fn(float $v) => $this->i18n->money(round($v), 0),
                             'above' => [254, 226, 226], 'below' => [220, 252, 231],
                         ]);
@@ -998,9 +1003,7 @@ final class PdfReportService
 
     private function activeUtilities(): array
     {
-        $a = $this->settings->get('active_utilities', ['gas', 'strom', 'wasser']);
-        if (!is_array($a) || empty($a)) return Utilities::keys();
-        return array_values(array_filter($a, fn($k) => Utilities::exists($k)));
+        return $this->settings->activeUtilities();   // v3.14.0 (O1) — eine Regel (SettingsService)
     }
 
     private function yearAggregate(string $utility, int $year): array

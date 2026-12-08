@@ -71,6 +71,68 @@ final class ReadingService
         return $last;
     }
 
+    /**
+     * v3.14.0 (#69) — Letzte Änderung des Stands eines Zählers: eine Stelle für „Zu tun“ (Stand aus Home Assistant
+     * steht), `/api/summary` und die KI, und für das spätere Entfernen stehender Stände.
+     *
+     * Aus den echten Ablesungen (nicht geplant, nicht verdächtig, wie lastRealDate) bis `$asOf` einschließlich: die
+     * letzte Ablesung und davor ohne Unterbrechung alle mit demselben Stand auf demselben Gerät. `changed_on` ist der Tag
+     * der ersten davon, also der Tag, an dem der Zähler zuletzt einen neuen Stand zeigte. `standing` sind die Ablesungen
+     * danach mit demselben Stand (die stehenden, älteste zuerst). Ein Gerätewechsel beendet den Lauf. `source` ist die
+     * Herkunft der letzten Ablesung (`ingest`, `csv`, `inbox`, `mcp` oder null für von Hand). Null ohne echte Ablesung.
+     *
+     * @param list<array<string,mixed>> $readings Ablesungen eines Zählers, nach Datum sortiert (wie list())
+     * @return array{changed_on:string, last_date:string, counter:float, device_id:?string, source:?string,
+     *               standing:list<array{id:string, date:string, source:?string}>}|null
+     */
+    public static function lastChangeIn(array $readings, ?string $asOf = null): ?array
+    {
+        $real = [];
+        foreach ($readings as $r) {
+            if (!is_array($r) || !empty($r['is_future']) || !empty($r['is_suspect'])) continue;
+            $d = self::dateKey($r);
+            if ($d === '' || ($asOf !== null && $d > $asOf)) continue;
+            $real[] = $r;
+        }
+        if ($real === []) return null;
+        $n = count($real);
+        $last = $real[$n - 1];
+        $counter = (float)($last['counter'] ?? 0);
+        $device = is_string($last['device_id'] ?? null) ? $last['device_id'] : null;
+        $first = $n - 1;
+        while ($first > 0) {
+            $p = $real[$first - 1];
+            // derselbe Stand: dieselbe Zahl (ein wiederholter Push schickt sie unverändert), dasselbe Gerät
+            if ((is_string($p['device_id'] ?? null) ? $p['device_id'] : null) !== $device
+                || abs((float)($p['counter'] ?? 0) - $counter) > 1e-9) break;
+            $first--;
+        }
+        $source = fn(array $r): ?string => is_string($r['source'] ?? null) ? $r['source'] : null;
+        $standing = [];
+        for ($i = $first + 1; $i < $n; $i++) {
+            $standing[] = ['id' => (string)($real[$i]['id'] ?? ''), 'date' => self::dateKey($real[$i]), 'source' => $source($real[$i])];
+        }
+        return [
+            'changed_on' => self::dateKey($real[$first]),
+            'last_date'  => self::dateKey($last),
+            'counter'    => $counter,
+            'device_id'  => $device,
+            'source'     => $source($last),
+            'standing'   => $standing,
+        ];
+    }
+
+    /**
+     * v3.14.0 (#69) — lastChangeIn() für einen Zähler, Stand am Tag `$asOf` (spätere Ablesungen zählen nicht).
+     *
+     * @return array{changed_on:string, last_date:string, counter:float, device_id:?string, source:?string,
+     *               standing:list<array{id:string, date:string, source:?string}>}|null
+     */
+    public function lastChange(string $utility, string $meterId, ?string $asOf = null): ?array
+    {
+        return self::lastChangeIn($this->list($utility, $meterId), $asOf);
+    }
+
     /** v3.1.0 (H3, B2) — ein Zähler mit Verbrauch je Zeitraum hat keine Stände. */
     public static function assertCounterMeter(array $meter): void
     {
@@ -145,9 +207,52 @@ final class ReadingService
      */
     public function create(string $utility, array $input): array
     {
+        // v3.14.0 (Tor) — „Stand von der letzten Rechnung“: `previous {date, counter}` ist ein früherer Stand desselben
+        // Zählers im selben Aufruf (die Seite „Zählerstände“ schickt ihn mit dem ersten Stand). Er muss vor dem Stand
+        // liegen und durchläuft dieselben Prüfungen wie jeder Stand; beide entstehen in einem Stapel (alles oder nichts).
+        // Eine Wiederholung mit derselben `client_ref` legt auch den früheren nicht noch einmal an.
+        $previous = $this->previousOf($input);
+        unset($input['previous']);
+        if ($previous !== null) return $this->store->batch(fn(): array => $this->createWithPrevious($utility, $input, $previous));
         // v3.13.0 — ein Stapel (JsonStore::batch): Wirft eine spätere Prüfung (etwa ein unbekannter Beleg), bleibt
         // auch der vorverlegte Einbau des ersten Geräts ungeschrieben. Bisher stand er nach dem 400 in meters.json.
         return $this->store->batch(fn(): array => $this->createNow($utility, $input));
+    }
+
+    /**
+     * v3.14.0 (Tor) — der Stand und der frühere im selben Stapel; eine Wiederholung (dieselbe `client_ref`) legt keinen
+     * zweiten früheren an. Die Antwort ist der Stand mit dem früheren unter `previous`.
+     * @param array{date:string, counter:mixed} $previous
+     */
+    private function createWithPrevious(string $utility, array $input, array $previous): array
+    {
+        $reading = $this->createNow($utility, $input);
+        if (!empty($reading['duplicate'])) return $reading;
+        $earlier = $this->createNow($utility, ['meter_id' => $reading['meter_id'], 'date' => $previous['date'], 'counter' => $previous['counter']]);
+        return $reading + ['previous' => $earlier];
+    }
+
+    /**
+     * v3.14.0 (Tor) — `previous` geprüft: ein Objekt mit Datum und Stand, das Datum vor dem des Stands (sonst 400
+     * `errors.reading.previousNotEarlier`). Datum und Stand selbst prüft createNow wie bei jedem Stand.
+     * @return array{date:string, counter:mixed}|null
+     */
+    private function previousOf(array $input): ?array
+    {
+        if (!array_key_exists('previous', $input) || $input['previous'] === null) return null;
+        $p = $input['previous'];
+        if (!is_array($p) || array_is_list($p)) throw Input::objectExpected('previous');
+        $date = $p['date'] ?? null;
+        $counter = $p['counter'] ?? null;
+        if (!is_string($date) || trim($date) === '' || $counter === null || (is_string($counter) && trim($counter) === '')) {
+            throw new LocalizedException('errors.reading.previousInvalid', [], 'previous incomplete');
+        }
+        $this->assertDate($date);
+        $main = is_string($input['date'] ?? null) ? $input['date'] : '';
+        if ($main !== '' && $date >= $main) {
+            throw new LocalizedException('errors.reading.previousNotEarlier', ['previous' => $date, 'date' => $main], 'previous not earlier');
+        }
+        return ['date' => $date, 'counter' => $counter];
     }
 
     private function createNow(string $utility, array $input): array

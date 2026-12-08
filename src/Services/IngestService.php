@@ -33,6 +33,14 @@ final class IngestService
         private ?IntervalService $intervals = null,   // v3.3.0 (F1021) — Stände mit Zeitstempel
     ) {}
 
+    /** v3.14.0 — Stände, solange ein Beispielhaushalt geladen ist (IngestHold); ohne ihn wie bisher. */
+    private ?IngestHold $hold = null;
+
+    public function attachHold(IngestHold $hold): void
+    {
+        $this->hold = $hold;
+    }
+
     /**
      * v3.9.0 (F1032) — Zähler über Zählernummer und Zählwerk: `meter` ist dann die
      * Nummer auf dem Gerät (Seriennummer des eingebauten Geräts), `obis` die
@@ -124,6 +132,13 @@ final class IngestService
         if ($meterRef === '') {
             throw new \InvalidArgumentException($this->i18n->t('errors.ingest.meterMissing'));
         }
+        // v3.14.0 — ein Beispielhaushalt ist geladen: Der Zähler gehört zum eigenen Haus, das gerade im Stand davor liegt.
+        // Geprüft ist alles außer dem Zähler; der Stand wartet dort (IngestHold) und kommt mit „Zum Stand davor“ ins eigene
+        // Haus. Antwort `status: held` (202), damit Home Assistant keinen Fehler meldet und nichts verloren geht.
+        if ($this->hold !== null && $this->hold->active()) {
+            $this->hold->hold($input, $date);
+            return ['status' => 'held', 'utility' => $utility, 'meter' => $meterRef, 'date' => $date, 'counter' => $value, 'held' => true];
+        }
         $meter = $this->meters->getByExternalId($utility, $meterRef)
             ?? $this->meters->get($utility, $meterRef)
             ?? $this->byRegister($utility, $meterRef, $input['obis'] ?? null);
@@ -155,6 +170,10 @@ final class IngestService
         // Typischer Auslöser: ein nicht verfügbarer Sensor, den eine alte
         // Vorlage mit `float(0)` zur 0 machte.
         $previous = $this->previousOnSameDevice($readings, $meter, $date);
+        // v3.14.0 — mit Zeitstempel zählt auch der Stützwert der Viertelstunden als voriger Stand (withSample)
+        $device = $this->meters->deviceOnDate($meter, $date);
+        $deviceId = is_scalar($device['id'] ?? null) ? (string)$device['id'] : null;
+        if ($at !== null) $previous = $this->withSample($previous, $utility, $meterId, $deviceId, $date, $at->getTimestamp());
         // Ein Überlauf des Zählwerks (99.998 → 12) mit gepflegter Stellenzahl
         // ist kein Verdacht — die Verbrauchsrechnung zählt ihn richtig.
         $suspect  = $previous !== null && $value < (float)$previous['counter']
@@ -185,7 +204,7 @@ final class IngestService
 
         // v3.3.0 (F1021) — mit Zeitstempel: Verbrauch je Viertelstunde (nicht bei Verdacht)
         $slots = ($at !== null && !$suspect && $this->intervals !== null)
-            ? $this->intervals->addCounterSample($utility, $meterId, $at->getTimestamp(), $value) : null;
+            ? $this->intervals->addCounterSample($utility, $meterId, $at->getTimestamp(), $value, $deviceId) : null;
         return $this->result($status, $utility, $meterId, $date, $saved, $suspect, $previous) + ($slots !== null ? ['intervals' => $slots] : []);
     }
 
@@ -243,7 +262,8 @@ final class IngestService
         ksort($results);
         $results = array_values($results);
         $count = fn(string $s) => count(array_filter($results, fn($r) => $r['status'] === $s));
-        return ['results' => $results, 'created' => $count('created'), 'updated' => $count('updated'), 'failed' => $count('error')];
+        // v3.14.0 — `held`: zurückgestellt, solange ein Beispielhaushalt geladen ist (additiv)
+        return ['results' => $results, 'created' => $count('created'), 'updated' => $count('updated'), 'failed' => $count('error'), 'held' => $count('held')];
     }
 
     /** @return array<string,mixed> */
@@ -266,9 +286,15 @@ final class IngestService
     }
 
     /**
-     * Letzte nicht verdächtige Ablesung VOR $date auf dem Gerät, das an
-     * $date eingebaut ist. Über einen Zählertausch hinweg gibt es keinen
-     * Vergleich — der neue Zähler beginnt meist bei null.
+     * Letzte nicht verdächtige Ablesung bis einschließlich $date auf dem
+     * Gerät, das an $date eingebaut ist. Über einen Zählertausch hinweg gibt
+     * es keinen Vergleich — der neue Zähler beginnt meist bei null.
+     *
+     * v3.14.0 — auch die Ablesung desselben Tags, die ein zweiter Push
+     * ersetzt: Ein fallender Stand am selben Tag gilt als Verdacht wie bei
+     * einem Vortag. Bis v3.13 sah der Vergleich nur Vortage; mit Zeitstempel
+     * wurde ein solcher Stand Stützwert der Viertelstunden, und der nächste
+     * Stand verteilte die Differenz zu ihm.
      */
     private function previousOnSameDevice(array $readings, array $meter, string $date): ?array
     {
@@ -276,11 +302,33 @@ final class IngestService
         $deviceId = $device['id'] ?? null;
         $prev = null;
         foreach ($readings as $r) {
-            if (($r['date'] ?? '') >= $date) break;   // nach Datum sortiert
+            if (($r['date'] ?? '') > $date) break;   // nach Datum sortiert; derselbe Tag zählt mit
             if (!empty($r['is_suspect']) || !empty($r['is_future'])) continue;
             if ($deviceId !== null && ($r['device_id'] ?? null) !== $deviceId) continue;
             $prev = $r;
         }
         return $prev;
+    }
+
+    /**
+     * v3.14.0 — der Stützwert der Viertelstunden (IntervalService::sample) als voriger Stand, wenn er höher ist als
+     * die vorige Ablesung. Ein Stand unter Verdacht wird nie Stützwert; ersetzt er den Tagesstand, bleibt der Stützwert
+     * der Vergleich, und auch ein zweiter, weniger tiefer Rückgang am selben Tag ist Verdacht.
+     *
+     * Nur auf demselben Gerät, nur ein älterer Stützwert, und nur vom selben Tag oder höchstens MAX_SAMPLE_GAP alt:
+     * Sonst hielte ein einzelner zu hoher Stand alle folgenden fest. Ohne Gerät am Stützwert (älter als v3.14) kein
+     * Vergleich.
+     *
+     * @param array<string,mixed>|null $previous vorige Ablesung (previousOnSameDevice)
+     * @return array<string,mixed>|null
+     */
+    private function withSample(?array $previous, string $utility, string $meterId, ?string $deviceId, string $date, int $ts): ?array
+    {
+        $s = $this->intervals?->sample($utility, $meterId);
+        if ($s === null || $deviceId === null || ($s['device_id'] ?? null) !== $deviceId || $s['ts'] >= $ts) return $previous;
+        $day = (new \DateTimeImmutable('@' . $s['ts']))->setTimezone($this->intervals->tz())->format('Y-m-d');
+        if ($day !== $date && $ts - $s['ts'] > IntervalService::MAX_SAMPLE_GAP) return $previous;
+        if ($previous !== null && (float)$previous['counter'] >= $s['counter']) return $previous;
+        return ['date' => $day, 'counter' => $s['counter']];
     }
 }

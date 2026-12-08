@@ -290,6 +290,70 @@ final class ReadingExpectationTest extends ServiceTestCase
         self::assertEqualsWithDelta(40.1, $e['expected']['expected'], 3.5);
     }
 
+    /**
+     * Drei Jahre täglich abgelesen (wie Home Assistant) bis zum 10.01.2026, dann eine Woche von Hand bis zum
+     * 17.01.2026. Sommer 18 °C, sonst 10 °C (5 Gradtage je Tag); `$coldEveryYear`: die Woche 10.–16.01. jedes Jahr
+     * mit −10 °C (25 Gradtage je Tag), sonst nur 2026.
+     */
+    private function coldWeekHousehold(bool $coldEveryYear): array
+    {
+        $avg = static function (string $d) use ($coldEveryYear): float {
+            $md = substr($d, 5, 5);
+            if ($md >= '01-10' && $md <= '01-16' && ($coldEveryYear || $d >= '2026-01-01')) return -10.0;
+            return in_array((int)substr($d, 5, 2), [5, 6, 7, 8, 9], true) ? 18.0 : 10.0;
+        };
+        $temps = [];
+        for ($t = strtotime('2022-12-01 12:00'); date('Y-m-d', $t) <= '2026-01-31'; $t += 86400) {
+            $a = $avg(date('Y-m-d', $t));
+            $temps[date('Y-m-d', $t)] = ['avg' => $a, 'min' => $a - 3, 'max' => $a + 3];
+        }
+        $this->store->write('temperatures.json', $temps);
+        $day = static fn(string $d, int $i): float => (4.2 + 3.5 * max(0.0, 15.0 - $avg($d))) * (1 + 0.08 * sin($i * 1.7));
+        $dates = [];
+        for ($t = strtotime('2023-01-01 12:00'); date('Y-m-d', $t) <= '2026-01-10'; $t += 86400) $dates[] = date('Y-m-d', $t);
+        $dates[] = '2026-01-17';
+        return $this->household($dates, $day, '2023-01-01');
+    }
+
+    /**
+     * v3.14.0 (Paket A1) — eine Woche, die kälter ist als alles bisher, mit früheren Jahren: Das Heizmodell
+     * kennt so kaltes Wetter nicht (seine Stücke über 20 Tage liegen bei 5 Gradtagen je Tag), dieselbe Woche der
+     * Vorjahre war mild. Sie erwartete 7 × (4,2 + 3,5 × 5) = 151,9 kWh ≈ 14,5 m³, gefragt ab dem Dreifachen; gemessen
+     * sind 7 × (4,2 + 3,5 × 25) = 641,9 kWh ≈ 61,1 m³. Bis v3.13 fragte die Erfassung „Tippfehler?“. Jetzt zählen nur
+     * Jahre mit ähnlichem Heizwetter (mindestens 25 − 0,5 Gradtage je Tag), keines ist so kalt: Die Höhe ist offen,
+     * gefragt wird nur bei „Komma vergessen?“, wie es das Änderungsprotokoll 3.13.0 zusagt.
+     */
+    public function testAWeekColderThanEverWithEarlierYearsAsksOnlyForAForgottenComma(): void
+    {
+        $meter = $this->coldWeekHousehold(false);
+        $value = (float)$this->byDate()['2026-01-17']['counter'];
+        $e = $this->enter($meter, '2026-01-17', $value);
+        self::assertSame(['jump'], $e['old'], 'die alte Regel fragt');
+        self::assertSame([], $e['new'], 'keine Rückfrage für einen richtigen Stand');
+        self::assertSame(['degree_days', 'colder_than_history'], [$e['expected']['basis'], $e['expected']['reason']]);
+        self::assertNull($e['expected']['high']);
+        self::assertEqualsWithDelta(25.0, $e['expected']['hdd_per_day'], 1e-9);
+        $prev = (float)$this->byDate()['2026-01-10']['counter'];
+        self::assertSame(['magnitude'], $this->enter($meter, '2026-01-17', (float)str_replace('.', '', number_format($value, 1, '.', '')))['new'], 'Komma vergessen');
+        self::assertGreaterThan(50.0, $value - $prev, 'gemessen gut 61 m³ in der Woche');
+    }
+
+    /**
+     * Gegenstück: War dieselbe Woche in den Vorjahren ebenso kalt, gilt der Weg „frühere Jahre“ weiter. Erwartet
+     * etwa 61,1 m³ (s. o.); der richtige Stand ist kein Tippfehler, das Dreifache der Woche schon.
+     */
+    public function testAColdWeekLikeTheEarlierYearsStillComparesWithThem(): void
+    {
+        $meter = $this->coldWeekHousehold(true);
+        $value = (float)$this->byDate()['2026-01-17']['counter'];
+        $prev = (float)$this->byDate()['2026-01-10']['counter'];
+        $e = $this->enter($meter, '2026-01-17', $value);
+        self::assertSame('other_years', $e['expected']['basis']);
+        self::assertEqualsWithDelta(641.9 / self::FACTOR, $e['expected']['expected'], 4.0);
+        self::assertSame([], $e['new']);
+        self::assertSame(['jump'], $this->enter($meter, '2026-01-17', $prev + 3.5 * ($value - $prev))['new']);
+    }
+
     /** Ein Gerätetausch zwischen beiden Ständen erklärt jeden Stand, auch mit Erwartung. */
     public function testADeviceSwapInBetweenAsksNothing(): void
     {

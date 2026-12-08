@@ -43,8 +43,8 @@ states them:
 | 2025-01-01 | 0.9600 | 11.650 | 11.1840 |
 | 2025-10-01 | 0.9600 | 11.520 | 11.0592 |
 
-(These are the demo-data values — *Settings → Data and backup → Backup & restore → Load
-demo data* shows the list together with the bill verification right away.)
+(These are the values of the showcase — *“View a sample household”* with the showcase
+shows the list together with the bill verification right away.)
 
 Worth knowing:
 

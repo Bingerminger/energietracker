@@ -28,8 +28,16 @@ import { DEMO } from '../lib/demo-mode.js';
 import {
   normalizeSetup, conceptsFor, conceptAllowed, layoutTitle, layoutText, schematic, slotTags,
   registerLabel, suggestAssignments, conceptPayload, slotSignature,
-  setupFromHousehold, conceptFromHousehold, initialInput, wizardPayload,
+  setupFromHousehold, conceptFromHousehold, initialInput, wizardPayload, setupTakenOver, deviceSuggested,
 } from '../lib/metering-concepts.js';
+import { rich } from '../lib/rich.js';   // v3.14.0 — Satz mit fetter Kernaussage (vorbelegt aus „Womit?“)
+import { icon } from '../lib/icons.js';   // v3.14.0 — Knöpfe des Vorschlags mit Grafik
+
+/** v3.14.0 — Name des Geräts mit eigenem Tarif wie die Wahl im Schritt. */
+const DEVICE_LABEL = { heat_pump: 'concept.setup.deviceHeatPump', ev_charger: 'concept.setup.deviceEv' };
+
+/** v3.14.0 (Nacharbeit Merge O4+O5) — Namen der Ausstattung wie im Schritt „Womit?“ des Einrichtungsassistenten. */
+const EQUIPMENT_LABEL = { heat_pump: 'setup.heating.heatPump', battery: 'setup.extra.battery', ev: 'setup.extra.ev', pv: 'setup.extra.pv' };
 
 // v3.9.0 — die Vorbelegung liegt in der Bibliothek (der Demo-Bau rechnet damit die Vorschau vor)
 export { setupFromHousehold };
@@ -58,8 +66,16 @@ export async function openConceptWizard() {
   const meters = Object.fromEntries(await Promise.all(meterUtilities.map(async (u) => [u, await api.meters(u).catch(() => [])])));
   const label = (u) => utilities.find(x => x.key === u)?.label || u;
 
+  // v3.14.0 — Wärmepumpe oder Wallbox mit eigenem Tarif allein aus „Womit?“: ein Vorschlag, den jemand bestätigt oder abwählt,
+  // bevor es weitergeht (nichts ungefragt); ein Zähler mit der Rolle ist kein Vorschlag, sondern der Haushalt
+  const suggested = deviceSuggested(settings, meters);
+  // v3.14.0 (Nacharbeit) — was aus „Womit?“ vorbelegt ist; der Schritt sagt es, ändern geht wie immer (das Gerät nennt der
+  // Vorschlag selbst)
+  const fromSetup = setupTakenOver(settings, meters).filter(e => !(suggested && (e === 'heat_pump' || e === 'ev')));
   const state = {
     step: 0,
+    // v3.14.0 — der Vorschlag des Geräts ist beantwortet (bestätigt, abgewählt oder selbst gewählt)
+    deviceAnswered: !suggested,
     setup: setupFromHousehold(settings, meters),
     concept: null,
     slots: null,          // aus der Vorschau: Stelle → {utility, role, parent, registers, contract, name}
@@ -104,13 +120,26 @@ export async function openConceptWizard() {
   const tags = () => slotTags(state.concept, state.setup);
 
   // ── Schritte ───────────────────────────────────────────────────────
-  const radio = (name, value, checked, text) => `<label class="settings-field__check">
-      <input type="radio" name="${name}" value="${value}" ${checked ? 'checked' : ''}> ${esc(text)}</label>`;
+  const radio = (name, value, checked, text, extra = '') => `<label class="settings-field__check">
+      <input type="radio" name="${name}" value="${value}" ${checked ? 'checked' : ''}> ${esc(text)}${extra}</label>`;
+  /** v3.14.0 — der Vorschlag wartet noch auf eine Antwort (dann geht es nicht weiter). */
+  const pending = () => !!suggested && !state.deviceAnswered;
   const setupStep = () => {
     const s = state.setup;
+    const mark = (value) => (pending() && value === suggested
+      ? ` <span class="badge badge--info" data-role="cw-suggested">${esc(t('concept.setup.suggested'))}</span>` : '');
     return `
       <p class="muted">${esc(t('concept.intro'))}</p>
       <h3 class="setup__question">${esc(t('concept.setup.title'))}</h3>
+      ${fromSetup.length ? `<p class="infobox infobox--info small" data-role="cw-from-setup">${rich('concept.setup.fromSetup',
+        { step: t('setup.step.utilities'), list: fromSetup.map(e => t(EQUIPMENT_LABEL[e])).join(', ') })}</p>` : ''}
+      ${pending() ? `<div class="infobox infobox--info small" data-role="cw-suggest">
+        <p>${rich('concept.setup.suggest', { step: t('setup.step.utilities'), device: t(DEVICE_LABEL[suggested]) })}</p>
+        <p class="concept-suggest__acts">
+          <button type="button" class="btn btn--primary btn--sm" data-act="cw-suggest-yes">${icon('haken', { size: 16 })} ${esc(t('concept.setup.suggestYes'))}</button>
+          <button type="button" class="btn btn--ghost btn--sm" data-act="cw-suggest-no">${icon('kreuz', { size: 16 })} ${esc(t('concept.setup.suggestNo'))}</button>
+        </p>
+      </div>` : ''}
       <div class="concept-setup">
         <label class="settings-field__check"><input type="checkbox" name="cw-pv" ${s.pv ? 'checked' : ''}> ${esc(t('concept.setup.pv'))}</label>
         <label class="settings-field__check"${s.pv ? '' : ' hidden'} data-role="cw-battery"><input type="checkbox" name="cw-battery" ${s.battery ? 'checked' : ''}> ${esc(t('concept.setup.battery'))}</label>
@@ -118,8 +147,8 @@ export async function openConceptWizard() {
       <fieldset class="concept-fieldset">
         <legend>${esc(t('concept.setup.device'))}</legend>
         ${radio('cw-device', '', !s.device, t('concept.setup.deviceNone'))}
-        ${radio('cw-device', 'heat_pump', s.device === 'heat_pump', t('concept.setup.deviceHeatPump'))}
-        ${radio('cw-device', 'ev_charger', s.device === 'ev_charger', t('concept.setup.deviceEv'))}
+        ${radio('cw-device', 'heat_pump', s.device === 'heat_pump', t('concept.setup.deviceHeatPump'), mark('heat_pump'))}
+        ${radio('cw-device', 'ev_charger', s.device === 'ev_charger', t('concept.setup.deviceEv'), mark('ev_charger'))}
         <p class="muted small">${esc(t('concept.setup.deviceHint'))}</p>
       </fieldset>
       <fieldset class="concept-fieldset">
@@ -329,14 +358,17 @@ export async function openConceptWizard() {
         modalEl.querySelector('[data-role="progress"]').textContent = t('setup.progress', { n: state.step + 1, total: CONCEPT_STEPS.length });
         back.hidden = state.step === 0;
         next.textContent = t(name === 'summary' ? 'concept.summary.apply' : 'setup.next');
-        next.disabled = name === 'summary' && state.preview.problems.length > 0;
+        next.disabled = (name === 'summary' && state.preview.problems.length > 0) || (name === 'setup' && pending());
         (focusSel && body.querySelector(focusSel) || body.querySelector('input:not([disabled]), select'))?.focus();
       };
       body.addEventListener('change', (e) => {
         const el = e.target;
         if (el.name === 'cw-pv') { state.setup = normalizeSetup({ ...state.setup, pv: el.checked }); setConcept(); draw('input[name="cw-pv"]'); return; }
         if (el.name === 'cw-battery') { state.setup = normalizeSetup({ ...state.setup, battery: el.checked }); return; }
-        if (el.name === 'cw-device') { state.setup = normalizeSetup({ ...state.setup, device: el.value || null }); setConcept(); draw(`input[name="cw-device"][value="${el.value}"]`); return; }
+        if (el.name === 'cw-device') {
+          state.deviceAnswered = true;   // v3.14.0 — selbst gewählt beantwortet den Vorschlag
+          state.setup = normalizeSetup({ ...state.setup, device: el.value || null }); setConcept(); draw(`input[name="cw-device"][value="${el.value}"]`); return;
+        }
         if (el.name === 'cw-tou') { state.setup = normalizeSetup({ ...state.setup, tou: el.value }); setConcept(); return; }
         if (el.name === 'cw-concept') { state.concept = el.value; draw(`input[name="cw-concept"][value="${el.value}"]`); return; }
         if (el.dataset.field === 'existing') {
@@ -362,6 +394,14 @@ export async function openConceptWizard() {
           v.obis = { ...(v.obis || {}), [el.dataset.reg]: el.value };
         }
         if (el.dataset.contract) (state.contracts[el.dataset.contract] ||= {})[el.dataset.field] = el.value;
+      });
+      // v3.14.0 — Vorschlag aus „Womit?“: bestätigen (das Gerät bleibt) oder abwählen („Keins“, gehört zum Haushalt)
+      body.addEventListener('click', (e) => {
+        const act = e.target.closest?.('[data-act]')?.dataset.act;
+        if (act !== 'cw-suggest-yes' && act !== 'cw-suggest-no') return;
+        state.deviceAnswered = true;
+        if (act === 'cw-suggest-no') { state.setup = normalizeSetup({ ...state.setup, device: null }); setConcept(); }
+        draw(`input[name="cw-device"][value="${state.setup.device || ''}"]`);
       });
       modalEl.querySelector('[data-act="cancel"]').addEventListener('click', () => close(null));
       back.addEventListener('click', () => { state.step = Math.max(0, state.step - 1); draw(); });

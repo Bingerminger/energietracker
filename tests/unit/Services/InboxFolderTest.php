@@ -29,6 +29,8 @@ final class InboxFolderTest extends ServiceTestCase
     private FolderIntake $folder;
     private string $dir;
     private string $outside;
+    /** @var list<string> Ordner ohne Schreibrecht, tearDown gibt es zurück */
+    private array $locked = [];
 
     protected function setUp(): void
     {
@@ -47,6 +49,7 @@ final class InboxFolderTest extends ServiceTestCase
 
     protected function tearDown(): void
     {
+        foreach (array_reverse($this->locked) as $d) @chmod($d, 0775);
         foreach (glob($this->outside . '/*') ?: [] as $f) @unlink($f);
         @rmdir($this->outside);
         parent::tearDown();
@@ -68,7 +71,7 @@ final class InboxFolderTest extends ServiceTestCase
         $r = $this->folder->scan();
         self::assertDirectoryExists($this->dir, 'damit man ihn in der Freigabe findet');
         self::assertSame([], $r['imported']);
-        self::assertSame(['dir' => 'posteingang', 'present' => true, 'pending' => 0], $this->folder->status());
+        self::assertSame(['dir' => 'posteingang', 'present' => true, 'pending' => 0, 'writable' => true], $this->folder->status());
     }
 
     public function testImportsPdfsAndMovesThemToTheTakenOverFolder(): void
@@ -207,7 +210,7 @@ final class InboxFolderTest extends ServiceTestCase
         self::assertDirectoryExists($share, 'auch mit Unterordnern angelegt');
         file_put_contents("$share/brief.pdf", InboxFixture::pdf('share'));
         touch("$share/brief.pdf", time() - 60);
-        self::assertSame(['dir' => $share, 'present' => true, 'pending' => 1], $folder->status());
+        self::assertSame(['dir' => $share, 'present' => true, 'pending' => 1, 'writable' => true], $folder->status());
         $r = $folder->scan();
         self::assertSame($share, $r['dir']);
         self::assertSame(['brief.pdf'], array_column($r['imported'], 'name'));
@@ -218,5 +221,114 @@ final class InboxFolderTest extends ServiceTestCase
         @rmdir("$share/übernommen");
         @rmdir($share);
         @rmdir(dirname($share));
+    }
+
+    private function lock(string $dir): void
+    {
+        chmod($dir, 0555);
+        $this->locked[] = $dir;
+        clearstatcache();
+    }
+
+    private function skipAsRoot(): void
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) self::markTestSkipped('als root greift der Schreibschutz nicht');
+    }
+
+    /**
+     * v3.14.0 (Paket C6) — `writable`: Ohne Ordner und bei einem symbolischen Link
+     * nichts zum Schreiben (false), am beschreibbaren Ordner true.
+     */
+    public function testWritableIsFalseWithoutAFolderAndForASymlink(): void
+    {
+        self::assertSame(['dir' => 'posteingang', 'present' => false, 'pending' => 0, 'writable' => false], $this->folder->status());
+        // ein Link auf einen beschreibbaren Ordner zählt nicht: die App liest ihn nie (scan: skipped symlink)
+        symlink($this->outside, $this->dir);
+        self::assertTrue(is_writable($this->dir), 'das Ziel des Links ist beschreibbar');
+        self::assertSame(['present' => false, 'writable' => false], array_intersect_key($this->folder->status(), ['present' => 0, 'writable' => 0]));
+        unlink($this->dir);
+        mkdir($this->dir);
+        self::assertTrue($this->folder->status()['writable']);
+    }
+
+    private function unlock(string $dir): void
+    {
+        chmod($dir, 0775);
+        clearstatcache();
+    }
+
+    /** Ergebnis eines Laufs, der wegen fehlenden Schreibrechts nichts einliest. */
+    private static function blocked(string $dir): array
+    {
+        return ['dir' => $dir, 'imported' => [], 'duplicates' => [], 'failed' => [], 'skipped' => [], 'waiting' => 0, 'more' => false, 'blocked' => 'not_writable'];
+    }
+
+    /**
+     * v3.14.0 (Paket C6, W2-42) — Ordner ohne Schreibrecht (etwa nach einem Wechsel des Besitzers): `writable` false,
+     * und kein Weg liest ein (scan wie POST /api/inbox/folder, tick nach einer Anfrage). Die Datei bleibt liegen, es
+     * entsteht kein Dokument, also auch keine Benachrichtigung und kein Doppel. Darf die App wieder schreiben, liest
+     * der nächste Lauf ganz normal ein und verschiebt.
+     */
+    public function testWithoutWriteAccessNothingIsReadUntilTheAppMayWriteAgain(): void
+    {
+        $this->skipAsRoot();
+        $arrived = [];
+        $this->inbox->onUpload(function (array $e) use (&$arrived): void { $arrived[] = $e['name']; });
+        $this->drop('brief.pdf', InboxFixture::pdf('ro'));
+        $this->lock($this->dir);
+        self::assertSame(['dir' => 'posteingang', 'present' => true, 'pending' => 1, 'writable' => false], $this->folder->status());
+
+        self::assertSame(self::blocked('posteingang'), $this->folder->scan());
+        self::assertSame(self::blocked('posteingang'), $this->folder->scan(), 'jeder weitere Lauf: dasselbe, kein Doppel');
+        $now = time();
+        self::assertTrue($this->folder->tickDue($now));
+        self::assertSame(self::blocked('posteingang'), $this->folder->tick($now), 'der Lauf nach einer Anfrage ebenso');
+        self::assertFileExists($this->dir . '/brief.pdf', 'bleibt liegen');
+        self::assertSame([[], []], [$this->inbox->list(), $arrived], 'kein Dokument, keine Benachrichtigung');
+
+        $this->unlock($this->dir);
+        self::assertTrue($this->folder->status()['writable']);
+        $r = $this->folder->scan();
+        self::assertArrayNotHasKey('blocked', $r);
+        self::assertSame([['name' => 'brief.pdf', 'moved' => 'übernommen/brief.pdf']], array_map(fn($x) => ['name' => $x['name'], 'moved' => $x['moved']], $r['imported']));
+        self::assertSame(['brief.pdf'], $arrived);
+        self::assertFileDoesNotExist($this->dir . '/brief.pdf');
+    }
+
+    public function testAStoreWithoutWriteAccessMakesTheFolderNotWritable(): void
+    {
+        $this->skipAsRoot();
+        $this->drop('a.pdf', InboxFixture::pdf('store-ro'));
+        foreach ([FolderIntake::DONE, FolderIntake::FAILED] as $sub) {
+            mkdir($this->dir . '/' . $sub);
+            self::assertTrue($this->folder->status()['writable'], "$sub beschreibbar");
+            $this->lock($this->dir . '/' . $sub);
+            self::assertFalse($this->folder->status()['writable'], "$sub ohne Schreibrecht");
+            // die Ablage ohne Schreibrecht hält das Einlesen an wie der Ordner selbst
+            self::assertSame(self::blocked('posteingang'), $this->folder->scan(), "$sub ohne Schreibrecht: nichts eingelesen");
+            self::assertSame([], $this->inbox->list());
+            $this->unlock($this->dir . '/' . $sub);
+        }
+        self::assertSame(['übernommen/a.pdf'], array_column($this->folder->scan()['imported'], 'moved'), 'wieder beschreibbar: normal eingelesen');
+    }
+
+    /** v3.14.0 (Paket C6, W2-42) — ein eigener Ordner aus `ET_INBOX_DIR` (etwa /share) verhält sich gleich. */
+    public function testAFolderFromTheEnvironmentWithoutWriteAccessIsNotReadEither(): void
+    {
+        $this->skipAsRoot();
+        $share = $this->outside . '/posteingang';
+        mkdir($share);
+        file_put_contents("$share/brief.pdf", InboxFixture::pdf('share-ro'));
+        touch("$share/brief.pdf", time() - 60);
+        $folder = new FolderIntake($this->store, $this->inbox, fn() => $share);
+        $this->lock($share);
+        self::assertSame(['dir' => $share, 'present' => true, 'pending' => 1, 'writable' => false], $folder->status());
+        self::assertSame(self::blocked($share), $folder->scan());
+        self::assertSame([], $this->inbox->list());
+        $this->unlock($share);
+        self::assertSame(['übernommen/brief.pdf'], array_column($folder->scan()['imported'], 'moved'));
+        @unlink("$share/übernommen/brief.pdf");
+        @rmdir("$share/übernommen");
+        @rmdir($share);
     }
 }

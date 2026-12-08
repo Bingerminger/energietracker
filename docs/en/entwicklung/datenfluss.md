@@ -183,9 +183,10 @@ legacy store), `Storage\Migrator::initFresh()` creates — instead of migrating:
 
 - per utility `meters.json`, `readings.json` or `deliveries.json`,
   `contracts.json` and `meter_groups.json`;
-- one **default meter** each for gas, electricity, water and district heating;
-  heating oil, pellets and the PV utilities stay empty until someone creates a
-  meter or tank;
+- **no meters** (since v3.14.0; up to v3.13 an empty “main meter” per
+  cumulative utility): meters only appear once someone chooses them
+  (`POST /api/household/setup` from “Set up my home”, Household → Meters) or a
+  write without `meter_id` arrives via the API (`MeterService::ensureDefault`);
 - `temperatures.json`, `reminders.json` and an empty `settings.json` — the
   defaults come from `SettingsService::DEFAULTS`, only deviations are stored
   (such as the country profile on the first start);

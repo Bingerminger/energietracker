@@ -12,6 +12,9 @@ import { fmt } from './format.js';
 /** Erlaubter Rhythmus in Monaten (Spiegel von ContractService::ADVANCE_EVERY). */
 export const ADVANCE_EVERY = [1, 2, 3];
 
+/** v3.14.0 — Monate, die die Termine eines Jahresplans mindestens decken (Spiegel von ContractService::YEAR_PLAN_MONTHS). */
+export const YEAR_PLAN_MONTHS = 10;
+
 /**
  * Rhythmus als Satzteil: monatlich '', sonst „alle 2 Monate“; mit genannten
  * Terminen „alle 2 Monate, am 15.05.2026, 15.07.2026 …“ bzw. „am …“.
@@ -49,8 +52,34 @@ export function zeroAdvanceText(span) {
   return span.until ? t('contracts.advance.none', { from: fmt.date(span.from), to: fmt.date(span.until) }) : t('contracts.advance.noneOpen', { from: fmt.date(span.from) });
 }
 
-/** Betrag mit Rhythmus: „165,00 € alle 2 Monate“; monatlich wie bisher nur der Betrag. */
-export function advanceAmountText(amount, every) {
+/**
+ * Betrag mit Rhythmus: „165,00 € alle 2 Monate“; monatlich wie bisher nur der Betrag. v3.14.0 — genannte Termine ohne
+ * Rhythmus (`*_dates_per_year` des Servers, etwa vier im Jahr): „147,00 € je Termin“.
+ */
+export function advanceAmountText(amount, every, datesPerYear = null) {
   const n = Number(every) || 1;
-  return n > 1 ? `${fmt.eur(amount)} ${tp('advance.rhythm.every', n)}` : fmt.eur(amount);
+  if (n > 1) return `${fmt.eur(amount)} ${tp('advance.rhythm.every', n)}`;
+  return isPerDate(every, datesPerYear) ? `${fmt.eur(amount)} ${t('advance.rhythm.perDate')}` : fmt.eur(amount);
+}
+
+/**
+ * v3.14.0 — Spiegel von ContractService::shortPlan(): Decken die genannten Termine kein ganzes Jahr, der Takt in
+ * Monaten (danach geht es im Takt weiter, angenommen), sonst null (danach jährlich zu denselben Tagen). Takt: alle
+ * Abstände gleich, 1 bis 3 Kalendermonate; Jahresplan: Anzahl × Takt ≥ 10 Monate (ContractService::YEAR_PLAN_MONTHS).
+ * Beide Seiten prüfen dieselben Fälle (tests/fixtures/advance-plans.json).
+ * @param {string[]} dates ISO-Tage
+ */
+export function shortPlanEvery(dates) {
+  const list = [...new Set((Array.isArray(dates) ? dates : []).map(String).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort();
+  if (list.length < 2) return null;
+  const months = (a, b) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7));
+  const every = months(list[list.length - 2], list[list.length - 1]);
+  if (!ADVANCE_EVERY.includes(every)) return null;
+  for (let i = 1; i < list.length; i++) if (months(list[i - 1], list[i]) !== every) return null;
+  return list.length * every >= YEAR_PLAN_MONTHS ? null : every;
+}
+
+/** v3.14.0 — gilt der Betrag je Termin (genannte Termine ohne Rhythmus)? Dann nicht „im Monat“. */
+export function isPerDate(every, datesPerYear) {
+  return (Number(every) || 1) === 1 && Number(datesPerYear) > 0;
 }

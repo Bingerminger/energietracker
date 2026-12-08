@@ -1,5 +1,5 @@
 {
-  "commit": "1871bc44",
+  "commit": "9e40d717",
   "bilder": [
     {
       "datei": "assets/img/screens/uebersicht.de.webp",
@@ -574,6 +574,34 @@
       "hoehe": 800
     },
     {
+      "datei": "assets/img/screens/monate-wetter.de.webp",
+      "quelle": "tools/quellen/anim/monate-wetter.de.png",
+      "ausschnitt": null,
+      "breite": 1280,
+      "hoehe": 800
+    },
+    {
+      "datei": "assets/img/screens/monate-wetter-dunkel.de.webp",
+      "quelle": "tools/quellen/anim/monate-wetter-dunkel.de.png",
+      "ausschnitt": null,
+      "breite": 1280,
+      "hoehe": 800
+    },
+    {
+      "datei": "assets/img/screens/monate-wetter.en.webp",
+      "quelle": "tools/quellen/anim/monate-wetter.en.png",
+      "ausschnitt": null,
+      "breite": 1280,
+      "hoehe": 800
+    },
+    {
+      "datei": "assets/img/screens/monate-wetter-dunkel.en.webp",
+      "quelle": "tools/quellen/anim/monate-wetter-dunkel.en.png",
+      "ausschnitt": null,
+      "breite": 1280,
+      "hoehe": 800
+    },
+    {
       "datei": "assets/img/screens/posteingang.de.webp",
       "quelle": "tools/quellen/anim/posteingang.de.png",
       "ausschnitt": null,
@@ -686,6 +714,34 @@
       "hoehe": 800
     },
     {
+      "datei": "assets/img/screens/umzug.de.webp",
+      "quelle": "tools/quellen/anim/umzug.de.png",
+      "ausschnitt": null,
+      "breite": 1280,
+      "hoehe": 800
+    },
+    {
+      "datei": "assets/img/screens/umzug-dunkel.de.webp",
+      "quelle": "tools/quellen/anim/umzug-dunkel.de.png",
+      "ausschnitt": null,
+      "breite": 1280,
+      "hoehe": 800
+    },
+    {
+      "datei": "assets/img/screens/umzug.en.webp",
+      "quelle": "tools/quellen/anim/umzug.en.png",
+      "ausschnitt": null,
+      "breite": 1280,
+      "hoehe": 800
+    },
+    {
+      "datei": "assets/img/screens/umzug-dunkel.en.webp",
+      "quelle": "tools/quellen/anim/umzug-dunkel.en.png",
+      "ausschnitt": null,
+      "breite": 1280,
+      "hoehe": 800
+    },
+    {
       "datei": "assets/img/wegweiser/together.de.hell.svg",
       "quelle": "energietracker/docs/ui/wegweiser/together.de.svg (hell)"
     },
@@ -748,6 +804,70 @@
     {
       "datei": "assets/img/wegweiser/home-assistant.en.narrow.dunkel.svg",
       "quelle": "energietracker/docs/ui/wegweiser/home-assistant.en.narrow.svg (dunkel)"
+    },
+    {
+      "datei": "assets/img/einstieg/main.de.hell.svg",
+      "quelle": "energietracker/docs/ui/einstieg/main.de.svg (hell, tools/build-onboarding-map.mjs)"
+    },
+    {
+      "datei": "assets/img/einstieg/main.de.dunkel.svg",
+      "quelle": "energietracker/docs/ui/einstieg/main.de.svg (dunkel, tools/build-onboarding-map.mjs)"
+    },
+    {
+      "datei": "assets/img/einstieg/main.de.narrow.hell.svg",
+      "quelle": "energietracker/docs/ui/einstieg/main.de.narrow.svg (hell, tools/build-onboarding-map.mjs)"
+    },
+    {
+      "datei": "assets/img/einstieg/main.de.narrow.dunkel.svg",
+      "quelle": "energietracker/docs/ui/einstieg/main.de.narrow.svg (dunkel, tools/build-onboarding-map.mjs)"
+    },
+    {
+      "datei": "assets/img/einstieg/main.en.hell.svg",
+      "quelle": "energietracker/docs/ui/einstieg/main.en.svg (hell, tools/build-onboarding-map.mjs)"
+    },
+    {
+      "datei": "assets/img/einstieg/main.en.dunkel.svg",
+      "quelle": "energietracker/docs/ui/einstieg/main.en.svg (dunkel, tools/build-onboarding-map.mjs)"
+    },
+    {
+      "datei": "assets/img/einstieg/main.en.narrow.hell.svg",
+      "quelle": "energietracker/docs/ui/einstieg/main.en.narrow.svg (hell, tools/build-onboarding-map.mjs)"
+    },
+    {
+      "datei": "assets/img/einstieg/main.en.narrow.dunkel.svg",
+      "quelle": "energietracker/docs/ui/einstieg/main.en.narrow.svg (dunkel, tools/build-onboarding-map.mjs)"
+    },
+    {
+      "datei": "assets/img/einstieg/stages.de.hell.svg",
+      "quelle": "energietracker/docs/ui/einstieg/stages.de.svg (hell, tools/build-onboarding-map.mjs)"
+    },
+    {
+      "datei": "assets/img/einstieg/stages.de.dunkel.svg",
+      "quelle": "energietracker/docs/ui/einstieg/stages.de.svg (dunkel, tools/build-onboarding-map.mjs)"
+    },
+    {
+      "datei": "assets/img/einstieg/stages.de.narrow.hell.svg",
+      "quelle": "energietracker/docs/ui/einstieg/stages.de.narrow.svg (hell, tools/build-onboarding-map.mjs)"
+    },
+    {
+      "datei": "assets/img/einstieg/stages.de.narrow.dunkel.svg",
+      "quelle": "energietracker/docs/ui/einstieg/stages.de.narrow.svg (dunkel, tools/build-onboarding-map.mjs)"
+    },
+    {
+      "datei": "assets/img/einstieg/stages.en.hell.svg",
+      "quelle": "energietracker/docs/ui/einstieg/stages.en.svg (hell, tools/build-onboarding-map.mjs)"
+    },
+    {
+      "datei": "assets/img/einstieg/stages.en.dunkel.svg",
+      "quelle": "energietracker/docs/ui/einstieg/stages.en.svg (dunkel, tools/build-onboarding-map.mjs)"
+    },
+    {
+      "datei": "assets/img/einstieg/stages.en.narrow.hell.svg",
+      "quelle": "energietracker/docs/ui/einstieg/stages.en.narrow.svg (hell, tools/build-onboarding-map.mjs)"
+    },
+    {
+      "datei": "assets/img/einstieg/stages.en.narrow.dunkel.svg",
+      "quelle": "energietracker/docs/ui/einstieg/stages.en.narrow.svg (dunkel, tools/build-onboarding-map.mjs)"
     },
     {
       "datei": "assets/img/vorschau.de.png",

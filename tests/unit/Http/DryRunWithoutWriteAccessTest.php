@@ -86,6 +86,14 @@ final class DryRunWithoutWriteAccessTest extends HttpServerTestCase
         self::assertSame(200, $b['status'], $b['body']);
         self::assertTrue((bool)(json_decode($b['body'], true)['data']['dry_run'] ?? false));
         self::assertSame(503, $this->request('POST', '/api/backup/import', $h, $backup)['status'], 'Backup wirklich einspielen');
+        // v3.14.0 (Paket B3) — Umzug aus einer anderen App: Vorschau ja, Übernehmen 503
+        $move = json_encode(['csv' => "Datum;Strom\n01.02.2025;2310,5\n01.03.2025;2590\n", 'mapping' => ['form' => 'wide', 'skip_rows' => 1, 'date_col' => 0, 'value_cols' => [1]],
+                             'series' => [['key' => 'Strom', 'utility' => 'strom', 'meter_id' => $strom]]]);
+        $m = $this->request('POST', '/api/household/import-csv?dry_run=1', $h, $move);
+        self::assertSame([200, true, 2], [$m['status'], json_decode($m['body'], true)['data']['dry_run'] ?? null,
+            json_decode($m['body'], true)['data']['totals']['readings'] ?? null], $m['body']);
+        $m = $this->request('POST', '/api/household/import-csv', $h, $move);
+        self::assertSame([503, 'errors.storage.notWritable'], [$m['status'], json_decode($m['body'], true)['code'] ?? null], $m['body']);
 
         // wirklich einspielen bleibt 503 mit Meldung, ebenso „nein“; Unlesbares ist 400 wie mit Schreibrecht
         foreach (['', '?dry_run=nein', '?dry_run=0'] as $q) {

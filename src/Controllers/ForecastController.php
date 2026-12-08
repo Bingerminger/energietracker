@@ -88,8 +88,12 @@ final class ForecastController
     {
         if ($consumption === null || empty($f['forecast']) || !is_array($f['forecast'])) return $f;
         $missing = $consumption->priceMissingIn($utility, $meter, $f['forecast']);
-        if ($missing === []) return $f;
+        // v3.14.0 (Paket D4b, W2-31, additiv, nur wenn größer 0) — ein Teilmonat: `price_missing_days` statt `price_missing`
+        $days = $consumption->priceMissingDaysIn($utility, $meter, $f['forecast']);
+        if ($missing === [] && $days === []) return $f;
         foreach ($f['forecast'] as &$r) if (isset($missing[(string)($r['ym'] ?? '')])) $r['price_missing'] = true;
+        unset($r);
+        foreach ($f['forecast'] as &$r) if (isset($days[(string)($r['ym'] ?? '')])) $r['price_missing_days'] = $days[(string)$r['ym']];
         unset($r);
         return $f;
     }

@@ -10,6 +10,7 @@ use Energietracker\Http\NotFoundException;
 use Energietracker\Http\ConflictException;
 use Energietracker\Support\Dates;
 use Energietracker\Support\FieldRules;
+use Energietracker\Support\TemperatureRules;
 use Energietracker\Support\TextLimits;
 
 /**
@@ -74,6 +75,9 @@ final class BackupService
         'inbox'                     => InboxService::FILE,
         // v3.13.0 (Paket vertrag) — Auszahlungen der Einspeisung (entsteht mit der ersten Auszahlung)
         'feed_in_payouts'           => FeedInPayoutService::FILE,
+        // v3.14.0 — Stände aus Home Assistant, die während eines Beispielhaushalts kamen, für das eigene Haus zurückgestellt
+        // (IngestHold); wandern mit dem Beispiel in jeden Snapshot, „Zum Stand davor“ übernimmt sie
+        'ingest_held'               => IngestHold::FILE,
     ];
 
     /**
@@ -95,6 +99,15 @@ final class BackupService
         'settings'  => SettingsService::LETTER_KEYS,
         'contracts' => ContractService::LETTER_FIELDS,
     ];
+
+    /**
+     * v3.14.0 — Arten eines Werts, die der Import wie gesichert übernimmt, wenn der Bestand an derselben Zeile und demselben
+     * Feld einen Fund meldet (DataIssues::findingsOf): die Arten der gemeinsamen Regeln (FieldRules::KINDS) und ihre
+     * Entsprechungen in den Prüfungen hier (`amount` in Preislisten, `devices` als Liste, `personal` an Angaben für Briefe),
+     * dazu Höchstlänge, Einstellung und Temperatur. Nie: Fehler der Form (`not_an_object`, `not_a_list`, `missing`,
+     * `duplicate_id`, `unsafe_id` …) und Werte, die der Bestand nicht prüft.
+     */
+    public const AS_SAVED_KINDS = [...FieldRules::KINDS, 'amount', 'devices', 'personal', 'too_long', 'setting', 'entry', 'value'];
 
     /** Aufbewahrung: manuelle Snapshots (Präfix `backup_`) … */
     private const KEEP_MANUAL = 10;
@@ -213,9 +226,12 @@ final class BackupService
      * @param bool $dryRun              nur prüfen und berichten, nichts schreiben
      * @param bool $allowWithoutSnapshot auch einspielen, wenn der
      *                                   Sicherungs-Snapshot scheitert
+     * @param string|null $followup     v3.14.0 (O6b) — Merker „Wieder in Betrieb“ setzen (RestoreFollowup::SOURCES:
+     *                                   `file`, `snapshot`); null (Beispielhaushalt, Tests) setzt keinen
      * @return array<string,mixed> Bericht
      */
-    public function import(array $payload, bool $dryRun = false, bool $allowWithoutSnapshot = false): array
+    public function import(array $payload, bool $dryRun = false, bool $allowWithoutSnapshot = false, string $snapshotPrefix = 'pre-restore-',
+        ?string $followup = null): array
     {
         $payload = self::unwrap($payload);
         $ver = (string)($payload['backup_version'] ?? '');
@@ -254,13 +270,21 @@ final class BackupService
         if ($dryRun) {
             return $report + ['dry_run' => true];
         }
+        // v3.14.0 (O6b, D18) — Merker „Wieder in Betrieb“: mit den übrigen Dateien geschrieben (derselbe Rückweg); bringt die
+        // Sicherung keine Einstellungen mit, bekommen die vorhandenen ihn
+        if ($followup !== null) {
+            $base = $writes['settings.json'] ?? $this->store->read('settings.json', []);
+            $writes['settings.json'] = RestoreFollowup::stamp(is_array($base) ? $base : [], $followup);
+        }
 
         // N1004 — Automatischer Sicherungs-Snapshot vor dem Restore. v2.6.0:
         // Scheitert er, bricht der Import ab, außer der Nutzer stimmt
         // ausdrücklich zu (bis v2.5.3 lief er ohne Rückweg weiter).
+        // v3.14.0 (O1) — `$snapshotPrefix`: der Beispielhaushalt sichert unter `pre-demo-` (eigener Anlass, eigene
+        // Aufbewahrung; DemoService merkt ihn sich als Rückweg)
         $autoSnapshot = null;
         try {
-            $autoSnapshot = $this->saveSnapshot('pre-restore-');
+            $autoSnapshot = $this->saveSnapshot($snapshotPrefix);
         } catch (\Throwable $e) {
             if (!$allowWithoutSnapshot) {
                 throw new ConflictException($this->i18n->t('errors.backup.snapshotFailed'), 0, $e);
@@ -343,37 +367,80 @@ final class BackupService
     {
         $problems = [];
         $writes = [];
-        $report = ['utilities' => [], 'untouched' => [], 'problems' => []];
-        // v3.13.0 (Paket F) — `$extra`: zusätzliche Angaben zum Fund (Feld und Grenze bei too_long), additiv
+        // v3.14.0 — `unlinked`: Einträge ohne ihren Zähler, Elternzähler oder ihre Gruppe, je Verbrauchsart und Topf (s. unlinked());
+        // `outdated`: Einträge mit Werten, die den heutigen Regeln nicht entsprechen, je Topf (s. u.)
+        $report = ['utilities' => [], 'untouched' => [], 'problems' => [], 'unlinked' => [], 'outdated' => []];
+        // v3.14.0 — „Was die App exportiert, spielt sie wieder ein“: Ein Wert, den der Bestand meldet (DataIssues::findingsOf,
+        // etwa ein Stand im Jahr 0150 oder eine Notiz als Objekt), ist kein Problem. Der Import übernimmt ihn wie gesichert und
+        // zählt die Zeile unter `outdated`; der Bestand liest ihn seit 3.13.0 ohne Fehler (FieldRules::view) und nennt ihn
+        // danach in der Diagnose. Bis 3.13 wies der Import ihn ab, auch die eigene Sicherung und jeden Snapshot davon (und
+        // damit „Beispielhaushalt verlassen → Zum Stand davor“). $tolerated: Topf → Zeile → Feld ('' bei Töpfen mit
+        // Schlüsseln); $outdated: Topf → Zeile; $blocked: Töpfe mit einem echten Problem.
+        $stock = new DataIssues($this->store);
+        $tolerated = [];
+        $outdated = [];
+        $blocked = [];
+        $tolerate = function (string $pot, mixed $data) use ($stock, &$tolerated): void {
+            $keyed = in_array($pot, ['settings', 'temperatures', 'recommendations_dismissed'], true);
+            foreach ($stock->findingsOf($pot, $data) as $row => $found) {
+                // eine Kennung mit unzulässigen Zeichen bleibt ein Problem (die Prüfung meldet sie unter derselben Art)
+                if ($pot === 'recommendations_dismissed' && !self::safeId((string)$row)) continue;
+                foreach ($found as $f) {
+                    [$kind, $field] = self::kindAndField($f);
+                    if (in_array($kind, self::AS_SAVED_KINDS, true)) $tolerated[$pot][(string)$row][$keyed ? '' : $field] = true;
+                }
+            }
+        };
+        // v3.13.0 (Paket F) — `$extra` (Feld und Grenze bei too_long) entfällt seit v3.14.0: Einen zu langen Text meldet der
+        // Bestand ebenso (DataIssues, dieselbe Funktion TextLimits::problems), der Import übernimmt ihn wie gesichert
         // v3.13.0 — je Topf laufen alle Prüfungen (bisher endete die Kette am ersten Fund: Ein Stand „abc“ verdeckte einen
         // Wahrheitswert „womöglich“ in derselben Datei). Ein Feld einer Zeile meldet nur der erste, der es findet
         // (`counter` und `counter:counter`, `date:date` und `date_range:date` sind derselbe Fund); ein Feld in den
         // Einträgen einer Liste entfällt nur, wenn die Liste selbst schon gemeldet ist (`amount:working_prices`).
         $seen = [];
-        $problem = function (string $pot, ?int $index, string $what, array $extra = []) use (&$problems, &$seen): void {
+        $problem = function (string $pot, ?int $index, string $what) use (&$problems, &$seen, &$tolerated, &$outdated, &$blocked): void {
+            // v3.14.0 — ein Wert, den der Bestand an dieser Zeile und diesem Feld meldet: wie gesichert, als Hinweis gezählt
+            [$kind, $at] = self::kindAndField($what);
+            $rowKey = $index !== null ? (string)$index : self::keyOf($pot, $what);
+            if (in_array($kind, self::AS_SAVED_KINDS, true) && isset($tolerated[$pot][$rowKey][$index !== null ? $at : ''])) {
+                $outdated[$pot][$rowKey] = true;
+                return;
+            }
+            $blocked[$pot] = true;
             $field = str_contains($what, ':') ? explode(':', $what, 2)[1] : $what;
             $row = $pot . '|' . ($index ?? ($pot === 'settings' ? explode('.', $field, 2)[0] : '')) . '|';
             if ($index === null && $pot !== 'settings') $field = $what;   // Fund am ganzen Topf: die Art zählt mit
             $top = explode('.', $field, 2)[0];
             if (isset($seen[$row . $field]) || ($top !== $field && isset($seen[$row . $top]))) return;
             $seen[$row . $field] = true;
-            if (count($problems) < 50) $problems[] = ['pot' => $pot, 'index' => $index, 'problem' => $what] + $extra;
+            if (count($problems) < 50) $problems[] = ['pot' => $pot, 'index' => $index, 'problem' => $what];
         };
 
         foreach (self::TOP_POTS as $key => $file) {
             if (!array_key_exists($key, $payload)) { $report['untouched'][] = $key; continue; }
             if (!is_array($payload[$key])) { $problem($key, null, 'not_an_object'); continue; }
+            $tolerate($key, $payload[$key]);   // v3.14.0 — was der Bestand an diesem Topf meldet, vor der ersten Prüfung
             self::checkLengths($key, $payload[$key], $key, $problem);   // v3.13.0 (Paket F) — Freitext über der Grenze
             if ($key === 'temperatures') {
                 foreach ($payload[$key] as $date => $v) {
-                    if (!Dates::isIsoDate((string)$date) || !is_array($v)) { $problem($key, null, "entry:$date"); break; }
+                    // v3.14.0 — ein Fund je Tag, danach geht die Prüfung weiter (bisher endete sie am ersten Tag; der Bestand
+                    // nennt jeden Tag, DataIssues). Dieselbe Regel wie Bestand und Rechnung: Support\TemperatureRules.
+                    if (!Dates::isIsoDate((string)$date) || !is_array($v)) { $problem($key, null, "entry:$date"); continue; }
                     // v3.12.0 — wie der Schreibweg: Tag 1900 bis 2100, Temperaturen endliche Zahlen in −90 … 60 °C
-                    if (!Dates::inInputRange((string)$date)) { $problem($key, null, "date_range:$date"); break; }
-                    foreach (['avg', 'min', 'max'] as $f) {
-                        if (isset($v[$f]) && (is_bool($v[$f]) || !is_numeric($v[$f]) || (float)$v[$f] < -90 || (float)$v[$f] > 60)) { $problem($key, null, "value:$date.$f"); break 2; }
+                    if (!Dates::inInputRange((string)$date)) { $problem($key, null, "date_range:$date"); continue; }
+                    // v3.14.0 — gelesen wie am Schreibweg (Input::decimal: „12,5“ ist 12,5) und als Zahl geschrieben; bisher wies
+                    // `is_numeric` „12,5“ ab, und „12.5“ blieb Text
+                    foreach (TemperatureRules::FIELDS as $f) {
+                        if (!isset($v[$f])) continue;
+                        $n = TemperatureRules::value($v[$f]);
+                        if ($n === null) { $problem($key, null, "value:$date.$f"); continue 2; }
+                        if (is_string($v[$f])) $payload[$key][$date][$f] = $n;
                     }
                     // v3.13.0 (Paket sonne) — Einstrahlung optional, sonst eine Zahl von 0 bis 15 kWh/m² am Tag
-                    if (isset($v['rad']) && TemperatureService::radValue($v['rad']) === null) { $problem($key, null, "value:$date.rad"); break; }
+                    // v3.14.0 — danach geht die Prüfung weiter wie bei den übrigen Funden (bis 3.13 endete sie hier; der Bestand nennt
+                    // jeden Tag, und wie gesichert übernommen zählt jeder Tag unter `outdated`)
+                    if (isset($v['rad']) && TemperatureService::radValue($v['rad']) === null) { $problem($key, null, "value:$date.rad"); continue; }
+                    if (isset($v['rad']) && is_string($v['rad'])) $payload[$key][$date]['rad'] = TemperatureService::radValue($v['rad']);   // v3.14.0 — als Zahl
                 }
             }
             if ($key === 'reminders' && $this->checkList($payload[$key], $key, ['id'], [], $problem)) self::checkValues('reminders', $payload[$key], $key, $problem);
@@ -389,12 +456,17 @@ final class BackupService
                 // v3.13.0 — null heißt „nicht eingetragen“ wie im Bestand (SettingsService::storedProblems): Eine ältere
                 // Version schrieb geleerte Felder als null, der eigene Export davon spielte sich bisher nicht ein
                 foreach ($check->problems(array_filter($payload[$key], fn($v) => $v !== null)) as $k) $problem($key, null, "setting:$k");
+                // v3.14.0 — eine Zahl in Textform („182,5“) gespeichert wie über PATCH /api/settings, als Zahl. Bisher blieb der
+                // Text stehen, und die Leser rechneten mit `(float)"182,5"` 182
+                $payload[$key] = $check->numbersAsStored($payload[$key]);
             }
             if ($key === 'ev_sessions') $this->checkList($payload[$key], $key, ['id', 'meter_id', 'date', 'charged_kwh'], ['date'], $problem);
             // v3.13.0 (K2d) — ausgeblendete Empfehlungen: je Kennung ein Tag „bis“ (wie POST …/dismiss)
             if ($key === 'recommendations_dismissed') {
                 foreach ($payload[$key] as $rid => $until) {
-                    if (!self::safeId((string)$rid) || FieldRules::problem('date', $until) !== null || !is_string($until)) { $problem($key, null, "date:$rid"); break; }
+                    // v3.14.0 — jede Kennung (bis 3.13 endete die Prüfung an der ersten; ein Tag, den der Bestand meldet, zählt
+                    // unter `outdated`)
+                    if (!self::safeId((string)$rid) || FieldRules::problem('date', $until) !== null || !is_string($until)) { $problem($key, null, "date:$rid"); continue; }
                 }
             }
             // v3.13.0 (Paket vertrag) — Auszahlungen der Einspeisung: Kennung, Zähler, Tag, Betrag als Zahl, Zeitraum als Tage
@@ -457,8 +529,10 @@ final class BackupService
             // v3.13.0 (K2d) — Termine und Mietverhältnisse nach denselben Regeln wie die Töpfe je Verbrauchsart
             // (Support\FieldRules): Wahrheitswerte als true/false, Text statt Liste, Tage im Eingabebereich
             // v3.13.0 — auch nach einem Fund derselben Datei (keine zweite Meldung je Feld: $problem)
-            if (isset(FieldRules::FIELDS[$key]) && array_is_list($payload[$key])
-                && self::checkRules($key, $payload[$key], $key, $problem, null)) {
+            // v3.14.0 — normalisiert auch mit Werten, die der Import wie gesichert übernimmt (ein echtes Problem verhindert das
+            // Schreiben ohnehin: import() wirft vor dem ersten Schreiben)
+            if (isset(FieldRules::FIELDS[$key]) && array_is_list($payload[$key])) {
+                self::checkRules($key, $payload[$key], $key, $problem);
                 $payload[$key] = self::normalized($key, $payload[$key]);
             }
             $writes[$file] = $payload[$key];
@@ -523,6 +597,7 @@ final class BackupService
             foreach (self::UTILITY_POTS as $pot) {
                 if (!array_key_exists($pot, $bucket)) { $report['untouched'][] = "$key/$pot"; continue; }
                 $list = $bucket[$pot];
+                $tolerate("$key/$pot", $list);   // v3.14.0 — was der Bestand an diesem Topf meldet, vor der ersten Prüfung
                 [$required, $dates] = match ($pot) {
                     'meters'       => [['id', 'devices'], []],
                     'readings'     => [['id', 'meter_id', 'date', 'counter'], ['date']],
@@ -541,9 +616,13 @@ final class BackupService
                     if (in_array($pot, ResponsibilityService::POTS, true)) $ok = self::checkAssignees($rows, "$key/$pot", $problem) && $ok;
                     $ok = self::checkPersonal($rows, $pot, "$key/$pot", $problem) && $ok;
                     $ok = self::checkValues($pot, $rows, "$key/$pot", $problem) && $ok;
-                    $ok = self::checkRules($pot, $list, "$key/$pot", $problem, $refs) && $ok;
+                    $ok = self::checkRules($pot, $list, "$key/$pot", $problem) && $ok;
                     $ok = self::checkLengths($pot, $list, "$key/$pot", $problem) && $ok;   // v3.13.0 (Paket F)
-                    if ($ok) $writes["$key/$pot.json"] = self::normalized($pot, $list);
+                    // v3.14.0 — `$ok` ist auch falsch, wenn nur Werte gefunden sind, die der Import wie gesichert übernimmt;
+                    // geschrieben wird, wenn der Topf kein echtes Problem hat
+                    if ($ok || !isset($blocked["$key/$pot"])) $writes["$key/$pot.json"] = self::normalized($pot, $list);
+                    // v3.14.0 — Einträge ohne ihr Ziel: ein Hinweis, kein Problem (s. unlinked())
+                    if (($n = self::unlinked($pot, $rows, $refs)) > 0) $report['unlinked'][(string)$key][$pot] = $n;
                 }
                 $counts[$pot] = is_array($list) ? count($list) : 0;
             }
@@ -554,6 +633,9 @@ final class BackupService
             $writes['meta.json'] = $payload['meta'];
         }
         $report['problems'] = $problems;
+        // leer als Objekt `{}` (JSON), damit die Form der Antwort nicht wechselt (wie `data_issues.kinds`)
+        if ($report['unlinked'] === []) $report['unlinked'] = new \stdClass();
+        $report['outdated'] = $outdated === [] ? new \stdClass() : array_map('count', $outdated);
         return [$writes, $report, $binaries];
     }
 
@@ -707,17 +789,16 @@ final class BackupService
      * v3.13.0 (K2d) — dieselben Regeln wie Schreibwege und Bestand (Support\FieldRules): Text statt Liste oder Objekt
      * (Name, Titel, Notiz), Zahlen mit Grenzen (Tank, Anfangsstand, Preis je Ablesung, Lieferung), Tage im
      * Eingabebereich auch in Listen (Peilstände, Zäsuren, Abschnitte des Brennwerts), Wahrheitswerte nach der einen
-     * Regel. Dazu, was nur im Ganzen zu prüfen ist: jede Kennung einmal je Topf (`duplicate_id`) und der Zähler bzw.
-     * die Gruppe, an der ein Datensatz hängt, nach dem Einspielen vorhanden (`reference:meter_id`). Bisher spielte der
-     * Import eine Ablesung an einem unbekannten oder artfremden Zähler ein, zwei Ablesungen mit derselben Kennung,
-     * eine Notiz als Objekt, einen Zählernamen als Liste (danach 500) und `is_shadow: "false"` als Text (die Leser
-     * fragen `empty()`: der laufende Vertrag fiel aus dem Saldo).
+     * Regel. Dazu, was nur im Ganzen zu prüfen ist: jede Kennung einmal je Topf (`duplicate_id`). Bisher spielte der
+     * Import zwei Ablesungen mit derselben Kennung ein, eine Notiz als Objekt, einen Zählernamen als Liste (danach 500)
+     * und `is_shadow: "false"` als Text (die Leser fragen `empty()`: der laufende Vertrag fiel aus dem Saldo).
+     *
+     * v3.14.0 — Verweise ins Leere sind kein Problem mehr (unlinked()). 3.13.0 wies sie hier ab (`reference:<feld>`).
      *
      * @param array<array-key,mixed> $list
      * @param callable(string, ?int, string): void $problem
-     * @param array{meters: array<string,true>, groups: array<string,true>}|null $refs bekannte Ziele (null: ohne Bezug)
      */
-    private static function checkRules(string $pot, array $list, string $name, callable $problem, ?array $refs): bool
+    private static function checkRules(string $pot, array $list, string $name, callable $problem): bool
     {
         $ok = true;
         $seen = [];
@@ -730,12 +811,57 @@ final class BackupService
                 if (isset($seen[(string)$id])) { $problem($name, (int)$i, 'duplicate_id'); $ok = false; }
                 $seen[(string)$id] = true;
             }
-            if ($refs === null) continue;
-            // v3.13.0 — die Verweise nach derselben Regel wie der Bestand (FieldRules::references), jetzt auch Elternzähler
-            // und Gruppe am Zähler (bisher spielte der Import einen Elternzähler ein, den es nicht gibt)
-            foreach (FieldRules::references($pot, $row, $refs) as $f) { $problem($name, (int)$i, 'reference:' . $f); $ok = false; }
         }
         return $ok;
+    }
+
+    /**
+     * v3.14.0 — „Was die App exportiert, spielt sie wieder ein.“ Einträge, deren Zähler, Elternzähler oder Gruppe es nach
+     * dem Einspielen nicht gibt (dieselbe Regel wie der Bestand: FieldRules::references), übernimmt der Import wie
+     * gesichert: nichts gelöscht, nichts verändert. Der Bericht zählt sie je Verbrauchsart und Topf (`unlinked`), die
+     * Vorschau nennt sie als Hinweis, danach nennt sie die Diagnose (DataIssues, Wirkung `notice`).
+     *
+     * Bis 3.13 wies der Import sie ab (`reference:<feld>`, seit 3.13.0 auch Elternzähler und Gruppe am Zähler). Ein
+     * Bestand aus einer frühen Version mit Lieferungen an einem längst ersetzten Tank lief ohne Fehler, seine eigene
+     * Sicherung, jeder Snapshot davon und damit „Beispielhaushalt verlassen → Zum Stand davor“ ließen sich aber nicht
+     * einspielen. Die Schreibwege prüfen Verweise weiter (`errors.common.meterNotFound` …), und ein Zähler mit Werten
+     * lässt sich nicht löschen: Neue Einträge dieser Art entstehen nicht.
+     *
+     * @param list<array<string,mixed>>|array<int,array<string,mixed>> $rows
+     * @param array{meters: array<string,true>, groups: array<string,true>} $refs Zähler und Gruppen nach dem Einspielen
+     */
+    /**
+     * v3.14.0 — Art und oberstes Feld eines Funds: `date_range:tank_levels.date` → [date_range, tank_levels]; ohne Angabe ist
+     * die Art das Feld (`counter` → [counter, counter]).
+     *
+     * @return array{0:string, 1:string}
+     */
+    private static function kindAndField(string $what): array
+    {
+        [$kind, $arg] = explode(':', $what, 2) + [1 => ''];
+        return [$kind, explode('.', $arg !== '' ? $arg : $kind, 2)[0]];
+    }
+
+    /**
+     * v3.14.0 — Zeile eines Funds an einem Topf mit Schlüsseln statt Index: der Schlüssel der Einstellung
+     * (`setting:advance_due_day`), der Tag der Temperatur (`value:2025-01-10.avg`, `entry:2025-13-01`), die Kennung der
+     * ausgeblendeten Empfehlung (`date:<kennung>`, die Kennung darf Punkte enthalten).
+     */
+    private static function keyOf(string $pot, string $what): string
+    {
+        $arg = explode(':', $what, 2)[1] ?? '';
+        return match ($pot) {
+            'temperatures'              => str_starts_with($what, 'value:') && str_contains($arg, '.') ? substr($arg, 0, (int)strrpos($arg, '.')) : $arg,
+            'recommendations_dismissed' => $arg,
+            default                     => explode('.', $arg, 2)[0],
+        };
+    }
+
+    private static function unlinked(string $pot, array $rows, array $refs): int
+    {
+        $n = 0;
+        foreach ($rows as $row) if (FieldRules::references($pot, $row, $refs) !== []) $n++;
+        return $n;
     }
 
     /**
@@ -789,11 +915,12 @@ final class BackupService
 
     /**
      * v3.13.0 (Paket F) — Freitext über der Grenze (Support\TextLimits, dieselbe Liste wie auf den Schreibwegen):
-     * Problem `too_long:<feld>` mit `field` und `max`, je Datensatz. Nichts wird gekürzt; ein Backup mit solchen
-     * Werten spielt der Import erst nach dem Korrigieren ein (wie jeden Wert, den die Schreibwege abweisen).
+     * Fund `too_long:<feld>` je Datensatz. Nichts wird gekürzt. v3.14.0 — der Bestand meldet denselben Text (DataIssues,
+     * dieselbe Funktion, jeder Topf mit Höchstlängen): Der Import übernimmt ihn wie gesichert und zählt ihn unter
+     * `outdated` (bis 3.13 ein Problem mit `field` und `max`, die Sicherung wurde abgewiesen).
      * Topf `settings` ist ein Objekt (ein Datensatz), `people` steht unter `people`.
      *
-     * @param callable(string, ?int, string, array<string,mixed>=): void $problem
+     * @param callable(string, ?int, string): void $problem
      */
     private static function checkLengths(string $pot, mixed $data, string $name, callable $problem): bool
     {
@@ -807,7 +934,7 @@ final class BackupService
         foreach ($rows as $i => $row) {
             if (!is_array($row)) continue;
             foreach (TextLimits::problems($row, $pot) as $p) {
-                $problem($name, $pot === 'settings' ? null : (int)$i, 'too_long:' . $p['field'], ['field' => $p['field'], 'max' => $p['max']]);
+                $problem($name, $pot === 'settings' ? null : (int)$i, 'too_long:' . $p['field']);
                 $ok = false;
             }
         }
@@ -1015,6 +1142,9 @@ final class BackupService
             str_starts_with($name, 'pre-v09-')       => 'v09',
             str_starts_with($name, 'pre-inbox-')     => 'inbox',   // v3.7.0 — vor „Haushalt aus Dokumenten übernehmen“
             str_starts_with($name, 'concept_')       => 'concept', // v3.9.0 (F1032) — vor dem Messkonzept
+            str_starts_with($name, 'pre-import-')    => 'import',  // v3.14.0 (Paket B3) — vor dem Umzug aus einer anderen App
+            str_starts_with($name, 'pre-reset-')     => 'reset',   // v3.14.0 (Onboarding O1) — vor „Neu anfangen“
+            str_starts_with($name, 'pre-delete-')    => 'delete',  // v3.14.0 (Onboarding O1) — vor „Zähler samt Daten löschen“
             default                                  => 'auto',
         };
     }
@@ -1029,8 +1159,11 @@ final class BackupService
         return $path;
     }
 
-    /** Spielt einen Snapshot ein — über den normalen, prüfenden Import-Weg. */
-    public function restoreSnapshot(string $name, bool $allowWithoutSnapshot = false): array
+    /**
+     * Spielt einen Snapshot ein — über den normalen, prüfenden Import-Weg.
+     * v3.14.0 (O6b) — `$followup` wie bei import(): `snapshot` von der Oberfläche, null beim Verlassen des Beispielhaushalts.
+     */
+    public function restoreSnapshot(string $name, bool $allowWithoutSnapshot = false, ?string $followup = null): array
     {
         $raw = (string)file_get_contents($this->snapshotPath($name));
         $payload = json_decode($raw, true);
@@ -1038,7 +1171,46 @@ final class BackupService
         if (!is_array($payload)) {
             throw new \InvalidArgumentException($this->i18n->t('errors.backup.snapshotUnreadable', ['name' => $name]));
         }
-        return $this->import($payload, false, $allowWithoutSnapshot);
+        return $this->import($payload, false, $allowWithoutSnapshot, followup: $followup);
+    }
+
+    /**
+     * v3.14.0 — die Einstellungen eines Snapshots (gelesen, nichts eingespielt); null, wenn er fehlt oder keine trägt.
+     * „Beispiel verlassen → leer“ nimmt daraus die eigenen Verbindungen (DemoService::leave).
+     *
+     * @return array<string,mixed>|null
+     */
+    public function snapshotSettings(string $name): ?array
+    {
+        if (!$this->hasSnapshot($name)) return null;
+        $payload = json_decode((string)file_get_contents($this->snapshotPath($name)), true);
+        return is_array($payload) && is_array($payload['settings'] ?? null) ? $payload['settings'] : null;
+    }
+
+    /** v3.14.0 (O6b) — der Merker „Wieder in Betrieb“ (POST/DELETE /api/backup/followup). */
+    public function followup(): RestoreFollowup
+    {
+        return new RestoreFollowup($this->store);
+    }
+
+    /** v3.14.0 (O1) — gibt es einen Snapshot dieses (gültigen) Namens? */
+    public function hasSnapshot(string $name): bool
+    {
+        return preg_match(self::SNAPSHOT_NAME, $name) === 1 && is_file($this->store->path('backups') . '/' . $name);
+    }
+
+    /**
+     * v3.14.0 — ein Snapshot, wie ihn die Liste unter „Daten und Sicherung“ zeigt (dieselben Felder wie listSnapshots: Anlass
+     * und Zeitpunkt statt des Dateinamens für Menschen), oder null, wenn es ihn nicht gibt. Für Meldungen, die auf eine
+     * Sicherung zeigen (Beispielhaushalt verlassen).
+     *
+     * @return array{name:string, size:int, created_at:string, reason:string}|null
+     */
+    public function snapshotInfo(?string $name): ?array
+    {
+        if ($name === null || !$this->hasSnapshot($name)) return null;
+        $path = $this->store->path('backups') . '/' . $name;
+        return ['name' => $name, 'size' => (int)@filesize($path), 'created_at' => date('c', (int)@filemtime($path)), 'reason' => self::reasonOf($name)];
     }
 
     public function deleteSnapshot(string $name): void
@@ -1057,9 +1229,13 @@ final class BackupService
         $byReason = [];
         foreach ($this->listSnapshots() as $s) $byReason[$s['reason']][] = $s;
         $cutoff = time() - self::KEEP_AUTO_DAYS * 86400;
+        // v3.14.0 (O1) — der Rückweg aus dem Beispielhaushalt (DemoService::MARKER) altert nicht: Solange der
+        // Beispielhaushalt geladen ist, bleibt der Stand davor, auch nach 30 Tagen. Löschen von Hand geht weiter.
+        try { $settings = $this->store->read('settings.json', []); } catch (\Throwable) { $settings = []; }   // Sicherung geht vor
+        $demo = is_array($settings) ? (DemoService::markerOf($settings[DemoService::MARKER] ?? null)['snapshot'] ?? null) : null;
         foreach ($byReason as $reason => $list) {
             foreach ($list as $i => $s) {
-                if ($s['name'] === $keep) continue;
+                if ($s['name'] === $keep || $s['name'] === $demo) continue;
                 $drop = $reason === 'manual'
                     ? $i >= self::KEEP_MANUAL
                     : ($i >= self::KEEP_AUTO_MIN && strtotime($s['created_at']) < $cutoff);

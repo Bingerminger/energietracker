@@ -118,6 +118,17 @@ final class McpRightsFieldsTest extends McpReadTestCase
         self::assertArrayNotHasKey('cancel_by', $c, 'jederzeit kündbar: kein datierter Stichtag');
     }
 
+    /** v3.14.0 — auch vor dem Ende, mit eingetragener Frist: die zwei Wochen nach dem Gesetz, kein Stichtag aus der Frist. */
+    public function testBasicSupplyBeforeTheEndNamesTheNoticeByLaw(): void
+    {
+        $this->renewed(['supply_kind' => 'basic', 'end' => '2026-12-31', 'notice_period_months' => 1]);
+        [$c, $s] = $this->row();
+        // bisher: fixed_end, eingetragen, kündigen bis 30.11.2026, Wechsel 01.01.2027
+        self::assertSame([false, 'basic_supply', '2026-07-30'], [$s['renewed'], $s['notice_basis'], $s['switch_date']]);
+        self::assertSame(['basic_supply', 'assumed', '2026-07-30'], [$c['notice_basis'], $c['notice_source'], $c['switch_date']]);
+        self::assertArrayNotHasKey('cancel_by', $c);
+    }
+
     public function testASuccessorSaysWhetherTheRenewalCoversTheGap(): void
     {
         $this->renewed();

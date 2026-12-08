@@ -678,7 +678,9 @@ final class ScenarioService
                 'profile' => ScenarioProfile::build($utility, $meter)];
         }
         $warnings = [];
-        $tank = $this->consumption->tankModel($utility, $meter);
+        // v3.14.0 (Paket B2) — das Tankbuch in Spalten wie die Ansichten seit v3.13 (je Anfrage einmal gerechnet),
+        // nicht mehr als Zeile je Tag (tankModel); die Werte bleiben dieselben
+        $tank = $this->consumption->tankSeries($utility, $meter);
         $perUnit = ScenarioDelivery::kwhPerUnit($this->settings, $utility);
         $cal = $tank['calibration'] ?? [];
         $perHdd = (float)($cal['per_hdd'] ?? 0.0);
@@ -881,22 +883,22 @@ final class ScenarioService
 
         // ── Tank: Bestand heute, leer am, nachfüllen am ─────────────────
         $tankOut = null;
-        $days = $tank['days'] ?? [];
-        if ($days !== [] && ($cal['source'] ?? 'none') !== 'none') {
-            $asOf = (string)array_key_last($days);
-            $cur = array_filter($days, fn($d) => str_starts_with((string)$d, substr($asOf, 0, 7)), ARRAY_FILTER_USE_KEY);
-            $rest = $cur !== [] ? array_sum(array_column($cur, 'draw')) / count($cur) : 0.0;
+        // v3.14.0 (Paket B2) — Tag, Bestand und Verbrauch des laufenden Monats aus den Spalten (ScenarioDelivery::tankToday)
+        $tankNow = ScenarioDelivery::tankToday($tank);
+        if ($tankNow !== null && ($cal['source'] ?? 'none') !== 'none') {
+            $asOf = $tankNow['as_of'];
+            $rest = $tankNow['rest'];
             $capacity = (float)($meter['capacity'] ?? 0.0);
             $warnPct = (float)$this->settings->get('tank_warn_pct', 15);
             $level = $capacity > 0 ? $capacity * $warnPct / 100.0 : null;
-            $stock = (float)$days[$asOf]['stock'];
+            $stock = $tankNow['stock'];
             $toUnits = fn(array $q) => array_map(fn($v) => $v / $perUnit, $q);
             $outlook = fn(array $q, float $ratio) => ScenarioDelivery::tankOutlook($stock, $asOf, $rest * $ratio, $months, $toUnits($q), $level);
             $ratio0 = ($baseQty[0] ?? 0.0) > 0 ? $fuelQty[0] / $baseQty[0] : 1.0;
             $tankOut = [
                 'unit' => (string)($meter['capacity_unit'] ?? (Utilities::get($utility)['unit'] ?? '')),
                 'capacity' => $capacity > 0 ? round($capacity, 1) : null, 'stock' => round($stock, 1), 'as_of' => $asOf,
-                'estimated' => !empty($days[$asOf]['estimated']), 'refill_pct' => $warnPct, 'refill_level' => $level !== null ? round($level, 1) : null,
+                'estimated' => $tankNow['estimated'], 'refill_pct' => $warnPct, 'refill_level' => $level !== null ? round($level, 1) : null,
                 'base' => $outlook($baseQty, 1.0),
                 // nach einem Heizungstausch gibt es diesen Tank im Szenario nicht mehr
                 'scenario' => $replaced === null ? $outlook($fuelQty, $ratio0) : null,
@@ -1171,9 +1173,12 @@ final class ScenarioService
             $short = $left < ConsumptionService::SUGGEST_MIN_MONTHS;
             $ongoing = $billing['advance_ongoing'] ?? null;
             $every = max(1, (int)($billing['advance_every_months'] ?? 1));
+            // v3.14.0 — genannte Termine ohne Rhythmus (etwa vier im Jahr): eine Rate deckt zwölf durch ihre Zahl Monate
+            $perYear = (int)($billing['advance_dates_per_year'] ?? 0);
+            $perRate = $every === 1 && $perYear > 0 ? 12 / $perYear : $every;
             $n = min(12, count($months));
             // je Rate: die Monatskosten des Szenarios mal den Monaten je Rate (H1)
-            $shift = $n > 0 ? (array_sum(array_slice($scenCost, 0, $n)) - array_sum(array_slice($baseCost, 0, $n))) / $n * $every : 0.0;
+            $shift = $n > 0 ? (array_sum(array_slice($scenCost, 0, $n)) - array_sum(array_slice($baseCost, 0, $n))) / $n * $perRate : 0.0;
             $scenRec = $current !== null && $left >= 1 && !$short
                 ? max(0.0, round((float)$current + (float)$billing['scen_end_balance'] / $left)) : null;
             $out = ['current' => $current !== null ? round((float)$current, 2) : null, 'method' => 'billing_period', 'months_left' => $left,
@@ -1184,6 +1189,7 @@ final class ScenarioService
                 'scen_ongoing' => $ongoing !== null ? max(0.0, round((float)$ongoing + $shift)) : null,
                 'withheld' => $billing['suggestion_withheld'] ?? null,
                 'every_months' => $every];   // v3.9.0 (Skeptiker H1, additiv) — alle Beträge je Rate
+            if ($every === 1 && $perYear > 0) $out['dates_per_year'] = $perYear;   // v3.14.0 (additiv) — je Termin
             // die Spanne der Karte, wenn ihre Schätzung unsicher ist; das Szenario verschiebt sie
             if (is_array($billing['suggested_range'] ?? null) && $left >= 1) {
                 $d = ((float)$billing['scen_end_balance'] - (float)$billing['base_end_balance']) / $left;
@@ -1340,7 +1346,9 @@ final class ScenarioService
             'beyond_horizon'   => $last !== false && $untilYm > $last['ym'],
             // v3.13.0 (additiv) — ohne Arbeitspreis fehlen diesen Salden Verbrauchskosten (wie `price_missing` der Periode)
             'price_missing'    => !empty($running['price_missing']),
-        ];
+        // v3.14.0 (Paket D4b, W2-31, additiv, nur wenn größer 0) — Tage ohne Arbeitspreis in Teilmonaten der Periode: Die Salden
+        // zählen sie ohne Verbrauchskosten (wie `price_missing_days` der Periode)
+        ] + ((int)($running['price_missing_days'] ?? 0) > 0 ? ['price_missing_days' => (int)$running['price_missing_days']] : []);
     }
 
     // ══ Intern ════════════════════════════════════════════════════════════
@@ -1415,6 +1423,8 @@ final class ScenarioService
             'current_advance'     => $cur['current_advance_amount'] ?? null,
             // v3.9.0 (Skeptiker H1) — Rhythmus des Plans: Beträge gelten je Rate (alle N Monate)
             'advance_every_months' => max(1, (int)($cur['current_advance_every_months'] ?? 1)),
+            // v3.14.0 (additiv) — genannte Termine ohne Rhythmus: Raten je Jahr (der Betrag gilt je Termin)
+        ] + (isset($cur['current_advance_dates_per_year']) ? ['advance_dates_per_year' => (int)$cur['current_advance_dates_per_year']] : []) + [
             'suggested_advance'   => $cur['suggested_advance'] ?? null,
             'suggested_range'     => $unc['suggested_range'] ?? null,
             'advance_ongoing'     => $cur['advance_ongoing'] ?? null,
@@ -1424,7 +1434,9 @@ final class ScenarioService
             // v3.13.0 (additiv) — der Vertrag des Abschlags und ob er ohne Eintrag weiterläuft (Herkunft des Abschlags)
             'contract_id'         => is_string($cur['contract_id'] ?? null) ? $cur['contract_id'] : null,
             'renewed'             => !empty($cur['renewed']),
-        ];
+        // v3.14.0 (Paket D4b, W2-31, additiv, nur wenn größer 0) — Tage ohne Arbeitspreis in Teilmonaten dieser Abrechnung, über
+        // die Verträge summiert (jeder zählt seine eigenen Tage, Vertragsstatus `price_missing_days`)
+        ] + (($pmd = (int)array_sum(array_map(fn($r) => (int)($r['price_missing_days'] ?? 0), $rows))) > 0 ? ['price_missing_days' => $pmd] : []);
     }
 
     /** @return array<string,mixed>|null */

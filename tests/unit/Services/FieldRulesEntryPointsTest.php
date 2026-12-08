@@ -88,16 +88,15 @@ final class FieldRulesEntryPointsTest extends ServiceTestCase
             self::assertSame($excluded, $usable === null, "$pot: Bestand " . ($excluded ? 'aus der Rechnung' : 'ohne das Feld'));
             if (!$excluded) self::assertNull($usable[explode(':', $problem)[1]] ?? null, "$pot: das Feld gilt als nicht eingetragen");
         }
-        // Backup-Import: derselbe Wert (Tank) wird gemeldet
+        // Backup-Import: derselbe Wert (Tank) wird gemeldet. v3.14.0 — als Hinweis (`outdated`), wie gesichert eingespielt (bis
+        // 3.13 abgewiesen); die Regel bleibt dieselbe: Der Bestand meldet ihn danach mit `number:initial_stock`
         $backup = new BackupService($this->store, $this->i18n);
         $dump = $backup->export(false);
         $dump['utilities']['heizoel']['meters'][0]['initial_stock'] = 1e300;
-        try {
-            $backup->import($dump);
-            self::fail('Backup mit Tankbestand 10³⁰⁰ eingespielt');
-        } catch (BackupInvalidException $e) {
-            self::assertContains('number:initial_stock', array_column($e->problems, 'problem'));
-        }
+        $report = $backup->import($dump);
+        self::assertSame([[], ['heizoel/meters' => 1]], [$report['problems'], $report['outdated']]);
+        $found = array_values(array_filter((new \Energietracker\Services\DataIssues($this->store))->scan(), fn($i) => $i['pot'] === 'heizoel/meters'));
+        self::assertContains('number:initial_stock', $found[0]['problems'] ?? []);
     }
 
     /**

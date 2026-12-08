@@ -10,7 +10,7 @@ inside the app and the [glossary](../verstehen/09-glossar.md).
 
 ---
 
-## First steps
+## Getting started
 
 ### Do I need Home Assistant or a smart meter?
 
@@ -47,9 +47,34 @@ uses no cloud service —
 
 ### Can I try it out first without entering anything?
 
-Yes: on the empty overview **"Try with sample data"**, later under Settings →
-Data and backup → "Load demo data". The app saves the current state first; the way back
-is Settings → Data and backup → Stored snapshots, there **“Restore…”**.
+Yes: **“View a sample household”** in the assistant (station “Look or set
+up”, preselected is the household that matches your answers), on the empty
+overview or in the help, then choose one of the five sample households. **Your data stays untouched:**
+the app saves the current state first. While one is loaded, a bar on every page
+says “not your data”; **“Leave”** takes you **“Back to before”** or to an empty
+household ([The sample households](einrichtung.md#viewing-and-leaving)).
+Without installing anything: the
+[public demo](https://bingerminger.github.io/energietracker/demo/).
+
+### How do I start over without deleting everything one by one?
+
+Settings → **Data and backup** → **“Start over …”**: **“Completely empty”**
+like a new installation, or **“Keep meters and contracts, delete values”**.
+**“Delete meter with its data”** deletes a single meter with everything that
+belongs to it. The app saves a backup before each way
+([Start over](tutorial-neu-anfangen.md)). Adding to household, utilities or
+level works without deleting: **“Set up again”** (at the bottom of the “Getting
+started” list or Settings → For you). In a home that is set up it only adds and
+switches nothing off; to switch a utility off, use Household → Utilities.
+
+### I restored a backup. Why are sign-ins and tokens missing?
+
+A backup takes the household, the settings and the people along, but
+**deliberately no passwords, tokens or keys**. Afterwards the “Getting started”
+list first shows **“Back in service”**: set up sign-ins again, a new token for
+Home Assistant and a new key for the AI, check connections. The home status at
+the top keeps count; **“Where am I?”** shows the point on the map
+([How to set up](so-richtest-du-ein.md#home-status)).
 
 ### I rent my home — does the app help me?
 
@@ -162,7 +187,7 @@ reads a file. Then add an offer with the tick “Dynamic tariff (wholesale price
 per month)”, with the mark-up from the price sheet. The ranking sets it next to
 your contract. An approximation: it calculates with the monthly average, as if
 your consumption were spread evenly across the day. Whoever uses a lot in the
-evening pays more in reality; whoever puts wall box, heat pump or battery into
+evening pays more in reality; whoever puts wallbox, heat pump or battery into
 cheap hours pays less. A dynamic tariff is only billed with a smart metering
 system ([Electricity → Dynamic tariffs](../verstehen/02-strom.md#dynamic-tariffs-v310)).
 
@@ -216,8 +241,8 @@ sentence (“Above — Household electricity: …, 7% above your reference value
 since v3.6.0 it also shows water per person against the benchmark from the
 settings. If a value is missing, one link leads straight to the field. The app
 ships no tables from these benchmarks — using them requires permission. With
-PV, a heat pump or a wall box the general electricity benchmark does not fit;
-the app therefore excludes heat pump and wall box.
+PV, a heat pump or a wallbox the general electricity benchmark does not fit;
+the app therefore excludes heat pump and wallbox.
 
 ### Can I take over values from my grid operator’s portal?
 
@@ -264,7 +289,7 @@ shows the effect ([Scenario house](../verstehen/08-szenario-eigenheim.md)).
 
 Yes. The country under Settings → Region and language sets currency,
 formats, time zone, weather location, heating limit, CO₂ factor and gas units.
-Efficiency classes and the special right to cancel remain German
+Efficiency classes and the special right to terminate remain German
 ([Country profiles](../verstehen/14-laenderprofile.md)). The ⓘ explanations
 name the terms as they appear on your country's bill, and the tariff switch
 links the official tariff comparison where there is one.
@@ -284,8 +309,8 @@ the device.
 ### Where is my data, and how do I back it up?
 
 As JSON files in the data directory (`data/`, in the Docker container `/data`).
-A complete backup comes from Settings → Data and backup → **Download JSON backup**; before
-every import the app creates a snapshot itself.
+A complete backup comes from Settings → Data and backup → **Download backup**; before
+every restore the app creates a snapshot itself.
 
 ### What data leaves my server?
 

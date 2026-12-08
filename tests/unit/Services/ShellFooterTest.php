@@ -14,6 +14,9 @@ use PHPUnit\Framework\TestCase;
  * und Vorleser, die den Dienst nennt — in jeder der sieben Sprachen. Logo und
  * Name oben links führen zur Übersicht. Am iPhone steht die Fußzeile in der
  * Schublade „Mehr“, weil die Seitenleiste dort die Schublade ist.
+ *
+ * v3.14.0 (S) — Stern und Herz ohne Herkunft (noreferrer); der Stern nennt in
+ * seiner Beschriftung, wofür er gut ist.
  */
 final class ShellFooterTest extends TestCase
 {
@@ -79,7 +82,11 @@ final class ShellFooterTest extends TestCase
             // öffnendes Tag bis zur Grafik (die Attribute enthalten PHP-Ausgaben mit spitzer Klammer)
             $tag = substr($m[0], 0, (int)strpos($m[0], '<svg'));
             self::assertStringContainsString('target="_blank"', $tag, "$icon öffnet keinen neuen Tab");
-            self::assertStringContainsString('rel="noopener"', $tag);
+            // v3.14.0 (S) — ohne Zugriff auf das Fenster und ohne Herkunft; die Demo auf GitHub Pages hat keine Referrer-Policy
+            self::assertSame(1, preg_match('#\brel="([^"]*)"#', $tag, $rel), "$icon ohne rel");
+            $tokens = preg_split('/\s+/', trim($rel[1])) ?: [];
+            self::assertContains('noopener', $tokens, "$icon ohne noopener");
+            self::assertContains('noreferrer', $tokens, "$icon gibt die Herkunft weiter (noreferrer fehlt)");
             self::assertStringContainsString('data-shell-label="nav.footer.', $tag, "$icon ohne Beschriftung aus dem Katalog");
             self::assertStringContainsString('aria-label=', $tag);
             self::assertStringContainsString('title=', $tag);
@@ -99,6 +106,36 @@ final class ShellFooterTest extends TestCase
             self::assertStringContainsString('GitHub', (string)self::lookup($cat, 'nav.footer.star'), "$lang: Stern nennt GitHub nicht");
             self::assertStringContainsString('Buy Me a Coffee', (string)self::lookup($cat, 'nav.footer.heart'), "$lang: Herz nennt den Dienst nicht");
             self::assertNotSame('', (string)self::lookup($cat, 'nav.footer.home'), "$lang: Tooltip des Logos fehlt");
+        }
+    }
+
+    /**
+     * v3.14.0 (S) — Der Stern ist nur eine Grafik; seine Beschriftung sagt, wofür er gut ist („Auf GitHub
+     * unterstützen“ und der Grund). Die Rückfallfassung in index.php ist dieselbe wie im deutschen Katalog.
+     */
+    public function testStarLabelSaysWhatItIsFor(): void
+    {
+        $de = (string)self::lookup(self::catalogs()['de'], 'nav.footer.star');
+        self::assertStringStartsWith('Auf GitHub unterstützen:', $de);
+        self::assertStringContainsString('hilft anderen, den Energietracker zu finden', $de);
+        self::assertStringStartsWith('Support on GitHub:', (string)self::lookup(self::catalogs()['en'], 'nav.footer.star'));
+
+        $f = self::footer();
+        // öffnendes Tag bis zur Grafik (die Attribute enthalten PHP-Ausgaben mit spitzer Klammer)
+        self::assertSame(1, preg_match('#<a [^>]*data-role="footer-star".*?<svg#s', $f, $m), 'Stern fehlt');
+        $fallback = "\$tShell('nav.footer.star', '" . $de . "')";
+        self::assertSame(2, substr_count($m[0], $fallback), 'aria-label und title tragen nicht die Rückfallfassung des deutschen Katalogs');
+
+        foreach (self::catalogs() as $lang => $cat) {
+            self::assertNotSame((string)self::lookup($cat, 'nav.footer.heart'), (string)self::lookup($cat, 'nav.footer.star'), "$lang: Stern und Herz gleich beschriftet");
+        }
+
+        // Die Ansichten-Doku zitiert die Beschriftung wörtlich (ohne den Zusatz zum neuen Tab)
+        $docs = ['de' => 'docs/referenz/ansichten.md', 'en' => 'docs/en/referenz/ansichten.md'];
+        foreach ($docs as $lang => $file) {
+            $label = (string)preg_replace('/ \([^)]*\)$/u', '', (string)self::lookup(self::catalogs()[$lang], 'nav.footer.star'));
+            $text = (string)preg_replace('/\s+/', ' ', (string)file_get_contents(self::root() . '/' . $file));
+            self::assertStringContainsString($label, $text, "$file zitiert die Beschriftung des Sterns nicht");
         }
     }
 

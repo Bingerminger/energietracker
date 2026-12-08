@@ -400,6 +400,9 @@ final class ActivityServiceTest extends ServiceTestCase
                 self::fail('ungültig: ' . json_encode($bad));
             } catch (HttpStatusException $e) {
                 self::assertContains($e->status, [400, 409], json_encode($bad));
+            } catch (\Energietracker\Support\LocalizedException $e) {
+                // v3.14.0 — die zu lange Notiz wie jedes Textfeld (400 errors.common.tooLong mit Feld, Grenze, Länge)
+                self::assertSame(['errors.common.tooLong', 'note', '500', '501'], [$e->key, $e->params['field'], $e->params['max'], $e->params['length']]);
             }
         }
         self::assertSame([], $this->activity->all(), 'nichts geschrieben');

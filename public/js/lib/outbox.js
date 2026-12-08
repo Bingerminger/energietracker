@@ -181,7 +181,8 @@ export function flush(api) {
             continue;
           }
           if (existing) await api.updateReading(e.utility, existing.id, data);
-          else await api.createReading(e.utility, { ...data, client_ref: e.client_ref });
+          // v3.14.0 (Tor) — der Stand von der letzten Rechnung reist mit dem ersten Stand (nur beim Anlegen)
+          else await api.createReading(e.utility, { ...data, ...(e.previous ? { previous: e.previous } : {}), client_ref: e.client_ref });
           await db().del(e.client_ref);
           res.sent++;
         } catch (err) {

@@ -21,14 +21,14 @@ portals: you download the file and import it.
 | **Grid operator or metering operator** (customer portal) | With a smart metering system quarter-hour values for import and feed-in; with a modern metering device often only meter readings or daily values |
 | **Inverter** (manufacturer’s app or portal) | Generation per day or hour, sometimes also feed-in, import and battery, partly in Wh |
 | **Heat pump** (manufacturer’s portal) | Heat output and electricity input per day, partly as a meter reading |
-| **Wall box** (app or portal) | Energy charged per session or day, often with a meter reading |
+| **Wallbox** (app or portal) | Energy charged per session or day, often with a meter reading |
 
 The file is almost always a CSV file, sometimes called “export” or “download”.
 Save an Excel file as CSV first.
 
 **A right to your own data.** Since 12 September 2025 the EU Data Act
 (Regulation (EU) 2023/2854) applies: whoever uses a connected device — such as
-an inverter, a heat pump or a wall box — can ask the data holder, usually the
+an inverter, a heat pump or a wallbox — can ask the data holder, usually the
 manufacturer or the provider of the companion app, for the device’s readily
 available data: free of charge, in a common, machine-readable format, and on
 request also to a third party (Art. 4 and 5). Devices from micro and small
@@ -129,6 +129,10 @@ deleted there without touching the daily values. A year of quarter hours takes u
   ISO 8601 with time zone, e.g. `2025-03-30T01:00:00+01:00` or `…Z`. A date
   alone works too (daily values) — then choose “the start of the interval”,
   otherwise every value lands on the previous day.
+- <!-- doc-claim: impossible-timestamps -->**A stamp that does not exist**
+  (such as 30/02, 31/04 or 24:30) counts as a line without a date, with a time
+  zone too. 24:00 is the end of the day, i.e. 0:00 of the next
+  day.<!-- /doc-claim -->
 - **Time zone:** stamps without one count in the time zone of the installation
   (Settings → Region and language → Time zone). Stamps with one are converted into that
   time zone before the app determines the day.

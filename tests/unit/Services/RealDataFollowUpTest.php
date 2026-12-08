@@ -543,7 +543,11 @@ final class RealDataFollowUpTest extends ServiceTestCase
         self::assertNull($a['end'], 'gespeichert bleibt offen');
         self::assertTrue($a['is_past']);
         self::assertFalse($a['is_current']);
-        self::assertEqualsWithDelta(24 * 100.0, $a['advance_paid'], 0.01, 'genau die 24 Monate bis zum Wechsel, nicht bis heute');
+        // v3.14.0 (Paket D2, E19) — der Saldo gilt im Abrechnungsjahr seines Endes (Stichtag 01.01. bis zum Tag vor dem Wechsel zu
+        // einem anderen Versorger), die Jahre davor gelten als abgerechnet; bis v3.13 alle 24 Monate seit Vertragsbeginn
+        $last = date('Y-m-d', strtotime("$switch -1 day"));
+        self::assertSame(substr($last, 0, 4) . '-01-01', $a['balance_from'], 'ab dem Beginn des Abrechnungsjahrs seines Endes');
+        self::assertEqualsWithDelta((int)substr($last, 5, 2) * 100.0, $a['advance_paid'], 0.01, 'genau die Monate bis zum Wechsel, nicht bis heute');
     }
 
     /** Ohne Nachfolger und in einer lückenlosen Kette bleibt alles, wie es war. */

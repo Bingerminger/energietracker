@@ -19,6 +19,8 @@
 
 import { t } from './i18n.js';
 import { svg, shapes } from './illustrations.js';
+// v3.14.0 (Nacharbeit Merge O4+O5) — Ausstattung aus „Womit?“ und die Regel „Messkonzept eingerichtet“ (ohne Importe)
+import { EQUIPMENT, conceptSetUp } from './onboarding-steps.js';
 
 export const CONCEPTS = ['single', 'side_by_side', 'behind', 'cascade'];
 export const DEVICES = ['heat_pump', 'ev_charger'];
@@ -277,6 +279,13 @@ export function suggestAssignments(slots, meters) {
       const m = pick(candidates.filter(c => reg(c) === shortObis(slot.registers[r])));
       if (m) { ids[r] = m.id; used.add(m.id); }
     }
+    // v3.14.0 (Onboarding O3, Bruchstelle 18) — HT/NT an einem Zähler ohne Zählwerk (der Hauptzähler aus der Einrichtung):
+    // Ist er der einzige Kandidat, wird er das erste Zählwerk (HT) und bekommt die Kennzahl; bis v3.13 entstanden zwei neue
+    // Zähler daneben, und der alte zählte weiter in jeder Summe. Im Schritt „Zähler“ bleibt er abwählbar.
+    if (!Object.keys(ids).length) {
+      const free = candidates.filter(c => !used.has(c.id));
+      if (free.length === 1 && reg(free[0]) === '') { ids[keys[0]] = free[0].id; used.add(free[0].id); }
+    }
     if (Object.keys(ids).length) out[key] = { meter_ids: ids };
   };
   const active = (u) => (meters[u] || []).filter(m => m.active !== false);
@@ -318,21 +327,63 @@ export function slotSignature(slots) {
 }
 
 /**
+ * v3.14.0 (Nacharbeit Merge O4+O5) — die Antworten aus „Womit?“ im Assistenten „Mein Haus einrichten“
+ * (`setup_equipment`: Wärmepumpe, Speicher, E-Auto, PV), solange das Messkonzept noch nicht eingerichtet ist
+ * (conceptSetUp, dieselbe Regel wie der Punkt der Liste); danach sprechen die Zähler.
+ * @returns {string[]} Teilmenge von EQUIPMENT, in dessen Reihenfolge
+ */
+export function setupAnswers(settings, meters = {}) {
+  if (conceptSetUp((meters.strom || []).filter(m => m.active !== false))) return [];
+  const raw = Array.isArray(settings?.setup_equipment) ? settings.setup_equipment : [];
+  return EQUIPMENT.filter(e => raw.includes(e));
+}
+
+/**
+ * v3.14.0 (Nacharbeit Merge O4+O5) — was der erste Schritt von diesen Antworten wirklich übernimmt, für den Satz
+ * „Vorbelegt aus …“: ein Gerät (Wärmepumpe vor Wallbox, das E-Auto fällt neben der Wärmepumpe weg), der Speicher nur mit
+ * PV (normalizeSetup). So nennt der Satz nichts, was der Schritt nicht angehakt hat.
+ * @returns {string[]} Teilmenge von setupAnswers
+ */
+export function setupTakenOver(settings, meters = {}) {
+  const s = setupFromHousehold(settings, meters);
+  const took = { heat_pump: s.device === 'heat_pump', ev: s.device === 'ev_charger', pv: s.pv, battery: s.battery };
+  return setupAnswers(settings, meters).filter(e => took[e]);
+}
+
+/**
  * Vorbelegung des Aufbaus aus dem Haushalt: PV aktiv, Gerät nach den Rollen
  * vorhandener Zähler, Speicher, HT/NT. v3.9.0 (Schaufenster) — HT/NT „nur am
  * Gerät“, wenn allein Zähler des Geräts Zählwerke HT/NT haben, „an jedem“,
  * wenn auch ein anderer Stromzähler welche hat.
+ * v3.14.0 (Nacharbeit Merge O4+O5) — dazu die Antworten aus „Womit?“ (setupAnswers): Wärmepumpe, Speicher, E-Auto und PV
+ * sind vorbelegt, statt neu gefragt zu werden; die Rollen der Zähler gehen vor, und es gibt ein Gerät (Wärmepumpe vor
+ * Wallbox). Ändern geht im Schritt wie immer.
  */
 export function setupFromHousehold(settings, meters = {}) {
   const active = Array.isArray(settings?.active_utilities) ? settings.active_utilities : [];
   const strom = (meters.strom || []).filter(m => m.active !== false);
-  const device = strom.some(m => m.role === 'heat_pump') ? 'heat_pump' : strom.some(m => m.role === 'ev_charger') ? 'ev_charger' : null;
-  const pv = active.includes('pv_einspeisung') || (meters.pv_einspeisung || []).length > 0;
-  const battery = (meters.pv_erzeugung || []).some(m => m.role === 'battery_charge' || m.role === 'battery_discharge');
+  const said = new Set(setupAnswers(settings, meters));
+  const device = strom.some(m => m.role === 'heat_pump') ? 'heat_pump' : strom.some(m => m.role === 'ev_charger') ? 'ev_charger'
+    : said.has('heat_pump') ? 'heat_pump' : said.has('ev') ? 'ev_charger' : null;
+  const pv = active.includes('pv_einspeisung') || (meters.pv_einspeisung || []).length > 0 || said.has('pv');
+  const battery = (meters.pv_erzeugung || []).some(m => m.role === 'battery_charge' || m.role === 'battery_discharge') || said.has('battery');
   const tou = (m) => /^1\.8\.[12]$/.test(shortObis(m.obis)) || /\b(HT|NT)\b/.test(m.name || '');
   const devTou = strom.some(m => device && m.role === device && tou(m));
   const otherTou = strom.some(m => (!device || m.role !== device) && tou(m));
   return normalizeSetup({ device, pv, battery, tou: otherTou ? 'all' : devTou ? 'device' : 'none' });
+}
+
+/**
+ * v3.14.0 — Das Gerät mit eigenem Zähler und Tarif, das allein aus den Antworten unter „Womit?“ kommt (kein Zähler hat die
+ * Rolle): ein Vorschlag, den der erste Schritt nennt und bestätigen lässt, bevor es weitergeht (Regel 1: nichts ungefragt;
+ * „Womit?“ fragt, womit geheizt wird, nicht nach Tarif oder Zähler). Null, wenn das Gerät aus den Zählern kommt oder es
+ * keins gibt.
+ * @returns {'heat_pump'|'ev_charger'|null}
+ */
+export function deviceSuggested(settings, meters = {}) {
+  const s = setupFromHousehold(settings, meters);
+  const strom = (meters.strom || []).filter(m => m.active !== false);
+  return s.device && !strom.some(m => m.role === s.device) ? s.device : null;
 }
 
 /**

@@ -132,7 +132,16 @@ const info = (slug) => ws.sup(`/addons/${slug}/info`);
 // Ingress: Sitzung für den angemeldeten HA-Benutzer, Anfragen mit dem Cookie wie die Seitenleiste
 async function ingressFuer(slug, wsBenutzer = ws) {
     const i = await info(slug);
-    const s = await wsBenutzer.sup('/ingress/session', 'post');
+    // v3.14.0 (Tor Farm) — Seit Home Assistant 2026.12 verlangt `supervisor/api` einen Administrator; die Oberfläche öffnet
+    // die Sitzung für alle mit `supervisor/ingress/session` (erlaubt, wenn die App in der Seitenleiste nicht nur für
+    // Administratoren steht). Ältere Fassungen kennen den Befehl nicht (unknown_command): dann wie bisher.
+    let s;
+    try {
+        s = await wsBenutzer.call({ type: 'supervisor/ingress/session', slug });
+    } catch (e) {
+        if (!/^unknown_command/.test(String(e.message))) throw e;
+        s = await wsBenutzer.sup('/ingress/session', 'post');
+    }
     const cookie = `ingress_session=${s.session}`;
     const entry = i.ingress_entry;
     return {

@@ -183,6 +183,16 @@ export const fmt = {
   unit: (v, unit, digits=0) => v == null || isNaN(v) ? '–' : `${numFmt(digits).format(Number(v))} ${unit}`,
 };
 
+/**
+ * Zeitstempel (ISO mit Uhrzeit) im Format der Oberflächensprache, kurz mit Uhrzeit. v3.14.0 — eine Stelle für die Liste
+ * der Sicherungen (Daten und Sicherung) und die Meldungen, die auf eine Sicherung zeigen (Beispielhaushalt verlassen).
+ */
+export function stampText(iso) {
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return '–';
+  return d.toLocaleString(intlLocale(), { dateStyle: 'short', timeStyle: 'short' });
+}
+
 export function escapeHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, c =>
     ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));

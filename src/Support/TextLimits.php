@@ -83,6 +83,62 @@ final class TextLimits
         'feed_in_payouts'    => ['note' => self::SHORT_NOTE],
     ];
 
+    /**
+     * v3.14.0 — Bezeichnung eines Felds aus seinem Formular (Katalogschlüssel), für die Meldung zu langer Texte in der
+     * Sprache der Anfrage: „„Notiz“ ist zu lang …“. Je Feldname eine Bezeichnung, gleich in allen Töpfen mit diesem Feld
+     * (`notes` heißt im Mietverhältnis „Notiz“, sonst „Notizen“: hier „Notizen“). Felder ohne Formular (nur über die
+     * Schnittstelle) stehen in WITHOUT_LABEL: Ihre Meldung nennt kein Feld („Der Text ist zu lang …“). `detail.field`
+     * bleibt in jedem Fall der technische Schlüssel. TextLimitsLabelTest hält beide Listen vollständig.
+     */
+    public const LABELS = [
+        'name'                  => 'concept.meters.name',
+        'notes'                 => 'meters.modal.notes',
+        'note'                  => 'utility.readingsTable.colNote',
+        'baseline_events.label' => 'meters.baseline.label',
+        'tank_levels.note'      => 'utility.tank.levelNote',
+        'devices.serial'        => 'concept.meters.serial',
+        // Gerätenummer eines neuen Geräts und beim Zählertausch (MeterService::assertSerialLength)
+        'serial'                => 'concept.meters.serial',
+        'device_serial'         => 'concept.meters.serial',
+        'device.serial'         => 'concept.meters.serial',
+        'provider'              => 'contracts.modal.provider',
+        'tariff_name'           => 'contracts.modal.tariff',
+        'shadow_label'          => 'tariff.shadow.label',
+        'contract_number'       => 'contracts.modal.contractNumber',
+        'customer_number'       => 'contracts.modal.customerNumber',
+        'bonuses.label'         => 'contracts.bonus.note',
+        'special_payments.note' => 'contracts.special.note',
+        'supplier'              => 'utility.deliveriesTable.colSupplier',
+        'invoice_number'        => 'billCheck.invoice.number',
+        'items.label'           => 'billCheck.invoice.itemLabel',
+        'notice.file_number'    => 'billCheck.invoice.noticeFile',
+        'title'                 => 'reminders.form.fTitle',
+        'assignee'              => 'assignee.label',
+        'label'                 => 'tenancy.field.label',
+        'landlord'              => 'tenancy.field.landlord',
+        'fixed_costs.label'     => 'tenancy.form.fixedLabel',
+        'positions.label'       => 'tenancy.statement.posLabel',
+        'positions.unit'        => 'utility.periods.unit',
+        'location_name'         => 'settings.field.location_name.label',
+    ];
+
+    /** v3.14.0 — Felder ohne eigenes Formularfeld: Die Meldung nennt kein Feld. */
+    public const WITHOUT_LABEL = [];
+
+    /**
+     * v3.14.0 — Textfelder des Posteingangs (Korrektur eines Felds bzw. eines Eintrags einer Liste, InboxSchema): ihre
+     * Bezeichnung dort. Ein Feld, das hier fehlt (Zählwerk, OBIS-Kennzahl), nennt die Meldung nicht.
+     */
+    public const INBOX_LABELS = [
+        'supplier' => 'inbox.field.supplier', 'meter_number' => 'inbox.field.meter_number', 'market_location' => 'inbox.field.market_location',
+        'contract_number' => 'inbox.field.contract_number', 'customer_number' => 'inbox.field.customer_number',
+        'document_title' => 'inbox.field.document_title', 'invoice_number' => 'inbox.field.invoice_number',
+        'corrects_invoice' => 'inbox.field.corrects_invoice', 'file_number' => 'inbox.field.file_number',
+        'tariff_name' => 'inbox.field.tariff_name', 'notice_period' => 'inbox.field.notice_period', 'reason' => 'inbox.field.reason',
+        'old_meter_number' => 'inbox.field.old_meter_number', 'new_meter_number' => 'inbox.field.new_meter_number',
+        'label' => 'inbox.sub.label',
+    ];
+
     /** Grenze eines Felds (`liste.feld` für Einträge einer Liste). */
     public static function of(string $pot, string $field): int
     {
@@ -96,10 +152,18 @@ final class TextLimits
         return is_string($v) ? mb_strlen(trim($v)) : 0;
     }
 
-    /** 400 `errors.common.tooLong` mit Feld, Grenze und Länge. */
-    public static function tooLong(string $field, int $max, int $length): LocalizedException
+    /**
+     * 400 `errors.common.tooLong` mit Feld, Grenze und Länge.
+     * v3.14.0 — der Satz nennt das Feld mit seiner Bezeichnung aus dem Formular (LABELS bzw. `$labels`), ohne
+     * Bezeichnung kein Feld (`subject`, ein Katalogtext: nicht in `detail`, das bleibt `field`, `max`, `length`).
+     *
+     * @param array<string,string> $labels Feldname → Katalogschlüssel der Bezeichnung (Standard: LABELS)
+     */
+    public static function tooLong(string $field, int $max, int $length, array $labels = self::LABELS): LocalizedException
     {
-        return new LocalizedException('errors.common.tooLong', ['field' => $field, 'max' => (string)$max, 'length' => (string)$length],
+        $label = $labels[$field] ?? null;
+        return new LocalizedException('errors.common.tooLong', ['field' => $field, 'max' => (string)$max, 'length' => (string)$length,
+            'subject' => $label !== null ? new CatalogText('common.tooLongField', ['label' => new CatalogText($label)]) : new CatalogText('common.tooLongText')],
             "field $field: $length characters, at most $max");
     }
 

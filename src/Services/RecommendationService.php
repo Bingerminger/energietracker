@@ -936,8 +936,6 @@ final class RecommendationService
 
     private function activeUtilities(): array
     {
-        $a = $this->settings->get('active_utilities', ['gas', 'strom', 'wasser']);
-        if (!is_array($a) || empty($a)) return Utilities::keys();
-        return array_values(array_filter($a, fn($k) => Utilities::exists($k)));
+        return $this->settings->activeUtilities();   // v3.14.0 (O1) — eine Regel (SettingsService)
     }
 }

@@ -33,7 +33,7 @@ cd energietracker
 energietracker/
 ├── api.php
 ├── index.php
-├── VERSION                ← 3.13.0
+├── VERSION                ← 3.14.0
 ├── public/                ← CSS + JS
 ├── src/                   ← PHP-Backend
 ├── data/                  ← muss schreibbar sein
@@ -145,12 +145,14 @@ Die Logs (JSON Lines) erscheinen bei `ET_LOG_DEST=stderr` direkt in
 Vorlagen für Synology, Unraid, CasaOS/ZimaOS und Umbrel (die drei letzten unter
 `deploy/`, seit v3.1.0): [Docker-Betrieb](docs/betrieb/docker.md).
 
-## Beispieldaten laden (optional)
+## Beispielhaushalt laden (optional)
 
-Am einfachsten in der App: auf der leeren Übersicht **„Mit Beispieldaten
-ausprobieren“**, sonst Einstellungen → Daten und Sicherung → „Demo-Daten laden“. Vorher legt
-die App einen Snapshot des jetzigen Stands an. Das Repository enthält dieselben
-Daten auch als Backup-Datei:
+Am einfachsten in der App: im Assistenten (Station „Ansehen oder einrichten“) oder auf der leeren Übersicht
+**„Beispielhaushalt ansehen“** und einen der fünf Beispielhaushalte wählen.
+**Deine Daten bleiben unberührt:** Vorher legt die App einen Snapshot des
+jetzigen Stands an, und **„Verlassen“** führt zurück
+([Neu anfangen](docs/einstieg/tutorial-neu-anfangen.md)). Das Repository
+enthält das Schaufenster auch als Sicherungsdatei:
 [`demo-data/energietracker-demo-backup.json`](demo-data/energietracker-demo-backup.json).
 
 Per Dateikopie nur in ein **leeres** Datenverzeichnis — so bleiben `data/.htaccess`
@@ -165,11 +167,11 @@ den aktuellen Stand. Mehr dazu in [`demo-data/README.md`](demo-data/README.md).
 
 ## Migration aus v0.9.0
 
-Seit v3.4.0 ist der Import alter v0.9.0-Backups entfallen (er war das letzte
-Stück aus der Zeit vor 1.0 und stand dem Rollenmodell im Weg). Wer noch eines
+Seit v3.4.0 ist der Import alter v0.9.0-Sicherungen entfallen (er war das letzte
+Stück aus der Zeit vor 1.0 und stand dem Rollenmodell im Weg). Wer noch eine
 hat: **v3.3.0** installieren (`git checkout v3.3.0` oder das Image
 `ghcr.io/bingerminger/energietracker:3.3.0`), dort unter Einstellungen → Daten
-→ Backup & Wiederherstellung → Migration aus v0.9.0 einspielen, danach wie
+→ Migration aus v0.9.0 einspielen (die Oberfläche von 3.3.0), danach wie
 gewohnt auf die aktuelle Version aktualisieren. Ein Datenverzeichnis, das noch
 im Aufbau von v0.9.0 vorliegt, wandelt die App beim ersten Start weiterhin um.
 

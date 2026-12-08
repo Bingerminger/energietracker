@@ -128,7 +128,16 @@ Home Assistant 2026.11 bringt den Marketplace mit und löscht ein eigenes
 bash tools/farm/farm.sh vm-einrichten          # einmalig (etwa 25 min)
 bash tools/farm/farm.sh vm                     # jedes Release (etwa 2 min)
 bash tools/farm/farm.sh vm-einrichten --demo   # Snapshot „demo“ mit dem neuesten Arbeitsstand
+bash tools/farm/farm.sh vm-samba               # Probe auf Zuruf (v3.14.0), etwa 2 min
 ```
+
+- **Probe `vm-samba`** ([`vm-samba.mjs`](vm-samba.mjs), seit v3.14.0): aus „sauber“ die App aus
+  dem Arbeitsstand und die App „Samba share“ (erfundener Zugang), dann über SMB (smbclient in
+  „Terminal & SSH“, über die Adresse der VM) ein PDF in den Posteingang-Ordner, eine Ablage und der
+  Ordner selbst über SMB angelegt, ein Neustart der App, zuletzt mit den Schaltern
+  `app_drop_net_raw` und `app_reduced_capabilities` des Supervisors. Am Ende eine Tabelle mit
+  Besitzer und Rechten (numerisch), ob die App einliest und verschiebt und was `folder.writable`
+  meldet; danach zurück auf „sauber“, VM gestoppt.
 
 - **Weiterleitung auf `127.0.0.1`:** macOS lässt Programme ohne die Freigabe
   „Lokales Netzwerk“ keine Adressen im lokalen Netz erreichen, auch nicht die VM;
@@ -226,7 +235,7 @@ bash tools/farm/farm.sh down
 |---|---|
 | `FARM_INTEGRATION` | `$HOME/Code/energietracker-hacs`, sonst die Kopie unter `$HOME/.cache` |
 | `FARM_HA_APP` | `$HOME/Code/energietracker-ha` |
-| `FARM_HA_NEU` | `stable` |
+| `FARM_HA_NEU` | `stable` (ein wandernder Tag wie `stable` oder `beta` wird vor jedem Lauf frisch geholt, seit v3.14.0) |
 | `FARM_HA_ALT` | `homeassistant` aus `hacs.json` |
 | `FARM_EVCC_IMAGE` | `evcc/evcc:latest` |
 | `FARM_UPDATE_VON` | der höchste Tag `v*` |
@@ -262,7 +271,11 @@ on `127.0.0.1`, the VM only on Parallels' own network.
 Once beforehand: `bash tools/farm/farm.sh vm-einrichten` (about 25 min:
 downloads Home Assistant OS, creates and sets up the VM without a browser, takes
 the snapshots "sauber" and "demo"). `bash tools/farm/farm.sh down` removes
-everything the farm started.
+everything the farm started. On demand (since v3.14.0)
+`bash tools/farm/farm.sh vm-samba` checks the inbox folder in `/share` through
+the "Samba share" app (owner and permissions, read in and moved,
+`folder.writable`, also with the Supervisor switches `app_drop_net_raw` and
+`app_reduced_capabilities`) and returns to "sauber".
 
 **Which user setup is covered where** — see the table above: Docker (standard,
 nginx from `docker/nginx.conf`), rootless, own web server / Synology Web Station

@@ -17,14 +17,19 @@
                           Wallbox, dynamischer Schattenvertrag
 
    Erzeugt statt von Hand gepflegt: Die Werte folgen aus einem Tagesmodell —
-   Heizen nach Heizgradtagen der Demo-Temperaturen (gleicher Ort), Strom mit
-   Jahreszeitenverlauf, PV nach Monat und Wetter, Speicher als Tagesbilanz —
-   mit festem Seed. Jeder Lauf schreibt dieselben Dateien. Abrechnungen,
-   Rechnungen und Sonderzahlungen rechnet das Skript aus denselben Tageswerten
-   nach, damit sie zu den Ständen passen.
+   Heizen nach Heizgradtagen der Demo-Temperaturen (gleicher Ort; seit v3.14.0
+   in den zwei Eigenheimen nach eigener Physik, s. „eigene Physik der zwei
+   Eigenheime“), Strom mit Jahreszeitenverlauf, PV nach Monat und Wetter,
+   Speicher als Tagesbilanz — mit festem Seed. Jeder Lauf schreibt dieselben
+   Dateien. Abrechnungen, Rechnungen und Sonderzahlungen rechnet das Skript
+   aus denselben Tageswerten nach, damit sie zu den Ständen passen.
 
      node tools/build-personas.mjs           # schreibt demo-data/personas/<id>.json
      node tools/build-personas.mjs --check   # vergleicht nur, Exit 1 bei Abweichung
+
+   v3.14.0 (Nachtrag A2) — dazu tests/fixtures/baseline-strength/cases.json:
+   das Gashaus mit verschiedener Stärke des Hydraulischen Abgleichs (Testfälle
+   zum Vorher-nachher-Vergleich, s. baselineCases), keine Datei der Demo.
 
    Format wie ein Export (BackupService): backup_version 3.0, alle Töpfe aller
    Verbrauchsarten, auch leere — ein Import ersetzt so den ganzen Haushalt,
@@ -224,6 +229,75 @@ function scaleTo(s, annual) {
   return s;
 }
 const add = (...ss) => series(d => ss.reduce((t, s) => t + (s.get(d) ?? 0), 0));
+
+// ── v3.14.0 (Paket A2, E3) — eigene Physik der zwei Eigenheime ───────────
+//
+// Bis v3.13 folgte die Heizung jedes Haushalts dem Modell der App (Konstante × Heizgradtage bei 15 °C).
+// Auswertungen, die man daran prüft, bestätigen nur sich selbst. „Eigenheim klassisch“ (Gas) und „Eigenheim
+// modern“ (Wärmepumpe) rechnen deshalb mit einer eigenen, einfachen Physik, ohne Rechnung und Konstanten der App
+// (die übrigen Haushalte bleiben, wie sie sind; geteilt sind nur die Temperaturen und die Einstrahlung RAD):
+//
+//   Gebäude     Wärmeverlust UA × (Innentemperatur − wirksame Außentemperatur); die wirksame Temperatur folgt
+//               der Außentemperatur träge (Speichermasse). Davon ab gehen innere Gewinne und die Sonne durch die
+//               Fenster (Einstrahlung des Tags), genutzt nach dem Verhältnis Gewinn zu Verlust (Ausnutzungsgrad
+//               wie in DIN EN ISO 13790). Die Heizgrenze ist nicht gesetzt: Sie ergibt sich, wo die Gewinne den
+//               Verlust decken, und wandert mit der Sonne (im Frühjahr tiefer als im Winter).
+//   Gastherme   Nutzungsgrad auf den Brennwert nach der Rücklauftemperatur der Heizkurve: Je kälter es ist, desto
+//               wärmer der Rücklauf und desto weniger kondensiert das Abgas.
+//   Wärmepumpe  Leistungszahl als fester Anteil des Carnot-Werts zwischen Vorlauf (Heizkurve der
+//               Fußbodenheizung) und Außenluft, um den Gefrierpunkt etwas weniger (Abtauen); Warmwasser auf
+//               höherer Temperatur mit eigener Leistungszahl.
+//   Warmwasser  und Kochen getrennt, je Tag gleich viel (linear über die Tage), weniger bei Abwesenheit.
+//
+// Jede Reihe hat ihren eigenen Zufall (eigener Schlüssel für seeded); kein anderer Haushalt verrutscht.
+
+/** Wirksame Außentemperatur je Tag: geglättet mit dem Anteil `lag` des Vortags (Speichermasse des Hauses). */
+function effectiveTemps(lag) {
+  const out = new Map();
+  let te = null;
+  for (const d of days(SIM_START, END_EXCL)) { te = te === null ? temp(d) : (1 - lag) * temp(d) + lag * te; out.set(d, te); }
+  return out;
+}
+/** Ausnutzungsgrad der Gewinne bei Verhältnis Gewinn/Verlust `g` und Zeitkonstante `tauH` in Stunden (DIN EN ISO 13790). */
+function gainUse(g, tauH) {
+  const a = 1 + tauH / 15;
+  if (Math.abs(g - 1) < 1e-6) return a / (a + 1);
+  return (1 - g ** a) / (1 - g ** (a + 1));
+}
+/**
+ * Raumwärme je Tag (kWh) eines Hauses `H` = {room(d) Innentemperatur °C, uaWPerK, internalKwh je Tag, solarM2
+ * wirksame Fensterfläche, tauH, away}, wirksame Außentemperatur `te` (effectiveTemps), eigener Zufall `rand`
+ * (Wind, Lüften, Gewohnheiten).
+ */
+function spaceHeat(H, te, rand, noise) {
+  return series(d => {
+    const loss = H.uaWPerK * (H.room(d) - te.get(d)) * 24 / 1000;
+    const gains = H.internalKwh * (inRanges(d, H.away) ? 0.4 : 1) + H.solarM2 * RAD.get(d);
+    const g = loss > 0 ? gains / loss : Infinity;
+    const heat = g > 20 ? 0 : Math.max(0, loss - gainUse(g, H.tauH) * gains);
+    return heat * Math.max(0, 1 + noise * gauss(rand));
+  });
+}
+/**
+ * Heizkurve: Vor- und Rücklauf bei wirksamer Außentemperatur `t`, linear zwischen Innentemperatur `room` (kein
+ * Bedarf) und dem Auslegungsfall `design` = [Außentemperatur, Vorlauf, Spreizung]; `minFlow` = Fußpunkt.
+ */
+function heatingCurve(t, room, [tDesign, flowDesign, spreadDesign], minFlow = 0) {
+  const x = clamp((room - t) / (room - tDesign), 0, 1.2);
+  const flow = Math.max(minFlow, room + (flowDesign - room) * x);
+  return { flow, ret: flow - spreadDesign * x };
+}
+/** Nutzungsgrad einer Gas-Brennwerttherme auf den Brennwert: unter rund 25 °C Rücklauf am besten, darüber weniger Kondensation. */
+const boilerEta = (ret) => clamp(0.95 - 0.004 * Math.max(0, ret - 25), 0.82, 0.95);
+/**
+ * Leistungszahl einer Luft-Wasser-Wärmepumpe: `eff` × Carnot zwischen Kondensation (Vorlauf + 3 K) und
+ * Verdampfung (Außenluft − 6 K); zwischen −6 und +4 °C 7 % weniger (Abtauen bei feuchter Luft).
+ */
+function heatPumpCop(flow, tOut, eff = 0.45) {
+  const tc = flow + 3, tv = tOut - 6;
+  const cop = eff * (tc + 273.15) / Math.max(10, tc - tv) * (tOut > -6 && tOut < 4 ? 0.93 : 1);
+  return clamp(cop, 1.6, 6.5);
+}
 
 // ── Viertelstunden: Sonnenlauf, Lastgang, Verteilung eines Tages ──────────
 //
@@ -1109,20 +1183,44 @@ function etwFernwaerme() {
 // Einfamilienhaus klassisch — 140 m², Gas-Brennwertkessel, Garten
 // ═════════════════════════════════════════════════════════════════════════
 
+/** Urlaub und Tag des Hydraulischen Abgleichs; geteilt mit den Testfällen zur Stärke des Abgleichs (baselineCases). */
+const KLASSISCH_AWAY = [['2023-08-05', '2023-08-19'], ['2024-08-10', '2024-08-24'], ['2025-08-02', '2025-08-16']];
+const KLASSISCH_BALANCED = '2024-09-15';
+
 function eigenheimKlassisch() {
   const P = 'eigenheim-klassisch';
   const r = (k) => seeded(`${P}|${k}`);
   // v3.5.0 (N1026) — nach dem Sommerurlaub 2025 erst im Oktober wieder abgelesen
   const gap = withoutReading(readingDates(r('dates')), '2025-09-01');
   const dates = gap.dates;
-  const away = [['2023-08-05', '2023-08-19'], ['2024-08-10', '2024-08-24'], ['2025-08-02', '2025-08-16']];
-  const BALANCED = '2024-09-15';   // hydraulischer Abgleich: Zäsur, danach gut 8 % weniger Heizwärme
+  const away = KLASSISCH_AWAY;
+  const BALANCED = KLASSISCH_BALANCED;   // hydraulischer Abgleich: Zäsur (seit v3.14.0 eine Änderung der Physik, s. unten)
 
   const factors = DEMO.settings.gas_conversion_factors;
   const factorOn = (d) => factors.filter(f => f.from === null || f.from <= d).at(-1).kwh_per_m3;
-  const rg = r('gas');
-  const gasKwh = series(d => 18000 / AVG_HDD_YEAR * hdd(d) * Math.max(0, 1 + 0.06 * gauss(rg)) * (d >= BALANCED ? 0.92 : 1)
-    + 8.4 * Math.max(0, 1 + 0.12 * gauss(rg)) * (inRanges(d, away) ? 0.15 : 1));
+  // v3.14.0 (Paket A2, E3) — Gas nach eigener Physik (s. „eigene Physik der zwei Eigenheime“), bis v3.13
+  // 18.000 kWh / AVG_HDD_YEAR × HGT15 × (0,92 nach dem Abgleich) + 8,4 kWh am Tag. Haus der 1990er Jahre,
+  // Heizkörper, schwere Bauweise; Innentemperatur 19,6 °C im Mittel über alle Räume (kühlere Nebenräume,
+  // Nachtabsenkung). Der Hydraulische Abgleich ändert die Physik, nicht das Ergebnis: Vorher lief die Heizkurve
+  // hoch bei kleiner Spreizung (70 °C Vorlauf und 8 K bei −12 °C, warmer Rücklauf: Die Therme kondensiert
+  // weniger), und Räume nahe der Pumpe wurden überheizt, umso mehr, je höher der Vorlauf (bei −12 °C im Mittel
+  // 2,4 K); danach ist es gleichmäßig warm, die Kurve tiefer (55 °C) und die Spreizung größer (15 K). Zusammen
+  // rund 14 % weniger Heizgas bei gleichem Wetter, im oberen Teil dessen, was ein Abgleich in einem schlecht
+  // eingestellten Haus bringt. Mit weniger (1,8 K, 65 °C und 10 K, rund 10 %) sinkt die Steigung je Heizgradtag
+  // nur um rund 6 %, und der Vorher-nachher-Vergleich der App (nur die Steigung, F1011) gilt nicht als belegt.
+  const ROOM = 19.6, DESIGN = -12;
+  const CURVE_BEFORE = [DESIGN, 70, 8], CURVE_AFTER = [DESIGN, 55, 15];
+  const te = effectiveTemps(0.5);
+  const load = (d) => clamp((ROOM - te.get(d)) / (ROOM - DESIGN), 0, 1.2);   // Anteil der Auslegungslast
+  const HOUSE = { room: (d) => (d >= BALANCED ? ROOM : ROOM + 2.4 * load(d)), uaWPerK: 248, internalKwh: 12.5, solarM2: 7.5, tauH: 90, away };
+  const heat = spaceHeat(HOUSE, te, r('raumwaerme'), 0.05);
+  const heatGas = series(d => heat.get(d) / boilerEta(heatingCurve(te.get(d), ROOM, d >= BALANCED ? CURVE_AFTER : CURVE_BEFORE).ret));
+  // Warmwasser: 4 Personen × 36 l bei 35 K, dazu Speicher und Zirkulation (1,3 kWh); geladen mit 65 °C Vorlauf,
+  // Rücklauf um 50 °C. Im Urlaub nur der Speicher. Kochen mit Gas, im Urlaub nicht.
+  const rww = r('warmwasser'), rk = r('kochen');
+  const dhwGas = series(d => (inRanges(d, away) ? 1.3 : 4 * 36 * 1.163e-3 * 35 * Math.max(0, 1 + 0.12 * gauss(rww)) + 1.3) / boilerEta(50));
+  const cookGas = series(d => (inRanges(d, away) ? 0 : 0.4 * Math.max(0, 1 + 0.25 * gauss(rk))));
+  const gasKwh = add(heatGas, dhwGas, cookGas);
   const gasM3 = series(d => gasKwh.get(d) / factorOn(d));
   const rs = r('strom');
   const strom = scaleTo(series(d => season(d, 0.15) * (1 + 0.09 * gauss(rs)) * (inRanges(d, away) ? 0.45 : 1)), 4100);
@@ -1279,6 +1377,83 @@ function eigenheimKlassisch() {
   };
 }
 
+// ── v3.14.0 (Nachtrag A2, W2-48) — Testfälle: Zäsur mit verschiedener Stärke ──
+//
+// Die Demo zeigt einen Abgleich, der 14,2 % Heizgas spart. Wie empfindlich ist der Vorher-nachher-Vergleich der App
+// (F1011, nur die Steigung je Heizgradtag)? Dafür dasselbe Gashaus mit derselben Physik und denselben Zufallsreihen,
+// nur die Stärke des Abgleichs anders, abgelesen wie das Beispiel-Gashaus und wie der unordentliche Haushalt (Lücken,
+// ungleiche Abstände, eine geschätzte Ablesung). Geschrieben nach tests/fixtures/baseline-strength/cases.json, keine
+// Datei der Demo. Die Werte des Hauses (Wärmeverlust, Gewinne, Kurven) stehen hier ein zweites Mal;
+// BaselineStrengthTest prüft, dass der Fall „demo“ genau die Stände des Beispiel-Gashauses ergibt.
+
+/** Stärke des Abgleichs: Räume bei −12 °C so viel wärmer als 19,6 °C (`over_k`), Heizkurve vorher [−12 °C, Vorlauf, Spreizung]. */
+const BASELINE_CASES = {
+  weak:   { over_k: 1.2, curve_before: [-12, 65, 10] },
+  mild:   { over_k: 1.8, curve_before: [-12, 65, 10] },   // W2-48: der Testfall „milder, typischer Abgleich“
+  medium: { over_k: 2.1, curve_before: [-12, 68, 9] },
+  demo:   { over_k: 2.4, curve_before: [-12, 70, 8] },    // wie eigenheimKlassisch
+  strong: { over_k: 3.0, curve_before: [-12, 70, 8] },
+};
+/** Ablesetage wie im unordentlichen Haushalt (tests/fixtures/messy-household), auf den Zeitraum des Gashauses gelegt. */
+const BASELINE_MESSY_DATES = [
+  '2023-06-01', '2023-07-03', '2023-08-29', '2023-10-01', '2023-11-04', '2023-11-28', '2023-12-30',
+  '2024-02-10', '2024-03-02', '2024-04-06', '2024-05-03', '2024-06-01', '2024-07-06', '2024-08-03',
+  '2024-09-07', /* über drei Monate nichts, mitten darin die Zäsur */ '2024-12-19', '2025-01-18', '2025-02-14',
+  '2025-03-15', '2025-04-12', '2025-05-10', '2025-06-03', /* Sommerpause */ '2025-09-02', '2025-10-04', '2025-11-01',
+  '2025-12-03', '2026-01-05', '2026-02-07', '2026-03-01', '2026-03-28', '2026-05-02', '2026-05-31',
+];
+const BASELINE_ESTIMATED = '2024-02-10';   // Karte nicht zur Hand: 15 % zu wenig geschätzt
+/** Wärmeverlust des Gashauses, dieselbe Zahl wie in eigenheimKlassisch (BaselineStrengthTest hält beide gleich). */
+const KLASSISCH_UA = 248;
+
+/** Heizgas und Gas je Tag des Gashauses nach eigenheimKlassisch, mit der Stärke `f` und Zäsur am Tag `balanced`. */
+function classicGas(f, balanced = KLASSISCH_BALANCED) {
+  const r = (k) => seeded(`eigenheim-klassisch|${k}`);
+  const away = KLASSISCH_AWAY;
+  const ROOM = 19.6, DESIGN = -12, AFTER = [DESIGN, 55, 15];
+  const te = effectiveTemps(0.5);
+  const load = (d) => clamp((ROOM - te.get(d)) / (ROOM - DESIGN), 0, 1.2);
+  const house = { room: (d) => (d >= balanced ? ROOM : ROOM + f.over_k * load(d)), uaWPerK: KLASSISCH_UA, internalKwh: 12.5, solarM2: 7.5, tauH: 90, away };
+  const heat = spaceHeat(house, te, r('raumwaerme'), 0.05);
+  const heatGas = series(d => heat.get(d) / boilerEta(heatingCurve(te.get(d), ROOM, d >= balanced ? AFTER : f.curve_before).ret));
+  const rww = r('warmwasser'), rk = r('kochen');
+  const dhwGas = series(d => (inRanges(d, away) ? 1.3 : 4 * 36 * 1.163e-3 * 35 * Math.max(0, 1 + 0.12 * gauss(rww)) + 1.3) / boilerEta(50));
+  const cookGas = series(d => (inRanges(d, away) ? 0 : 0.4 * Math.max(0, 1 + 0.25 * gauss(rk))));
+  return { heatGas, gas: add(heatGas, dhwGas, cookGas) };
+}
+
+/**
+ * Testfälle je Stärke: wahre Einsparung an Heizgas 2024–2025 (ganz vorher gegen ganz nachher, dieselben Tage und
+ * Zufallszahlen) und die Gasstände für beide Ablesemuster. `gas` = das Beispiel-Gashaus (Ablesetage, Kennzeichen
+ * „geschätzt“ und Zähler übernommen).
+ */
+function baselineCases(gas) {
+  const factors = DEMO.settings.gas_conversion_factors;
+  const factorOn = (d) => factors.filter(f => f.from === null || f.from <= d).at(-1).kwh_per_m3;
+  const rows = gas.readings.filter(x => x.meter_id === 'm_gas_haus');
+  const m = gas.meters.find(x => x.id === 'm_gas_haus');
+  const flags = new Map(rows.map(x => [x.date, { is_estimated: x.is_estimated, note: x.note }]));
+  const out = {};
+  for (const [id, f] of Object.entries(BASELINE_CASES)) {
+    const before = classicGas(f, '2099-01-01').heatGas, after = classicGas(f, '1999-01-01').heatGas;
+    const saving = 1 - sum(after, '2024-01-01', '2026-01-01') / sum(before, '2024-01-01', '2026-01-01');
+    const m3 = series((g => d => g.get(d) / factorOn(d))(classicGas(f).gas));
+    const slim = (x) => ({ date: x.date, counter: x.counter, is_estimated: x.is_estimated, note: x.note });
+    const regular = readings('gas_haus', m, rows.map(x => x.date), m3, rows[0].counter, 1).map(x => slim({ ...x, ...flags.get(x.date) }));
+    const messy = readings('gas_haus', m, BASELINE_MESSY_DATES, m3, rows[0].counter, 1).map((x, i, all) => slim(x.date !== BASELINE_ESTIMATED ? x
+      : { ...x, counter: round(all[i - 1].counter + 0.85 * (x.counter - all[i - 1].counter), 1), is_estimated: true, note: 'geschätzt' }));
+    out[id] = { ...f, saving_pct: round(saving * 100, 1), regular, messy };
+  }
+  return {
+    _comment: 'Erzeugt von tools/build-personas.mjs (baselineCases), nicht von Hand ändern. Das Gashaus „Eigenheim klassisch“ mit verschiedener Stärke des Hydraulischen Abgleichs, sonst wie die Demo; alles erfunden.',
+    meter_id: 'm_gas_haus', device_id: m.devices[0].id, balanced: KLASSISCH_BALANCED, estimated: BASELINE_ESTIMATED,
+    cases: out,
+  };
+}
+/** Die Testfälle als JSON, je Ablesung eine Zeile. */
+const baselineCasesJson = (fx) => JSON.stringify(fx, null, 2).replace(/\{\s+"date": ("[^"]+"),\s+"counter": ([^,]+),\s+"is_estimated": (\w+),\s+"note": ("[^"]*")\s+\}/g,
+  (_, d, c, e, n) => `{ "date": ${d}, "counter": ${c}, "is_estimated": ${e}, "note": ${n} }`) + '\n';
+
 // ═════════════════════════════════════════════════════════════════════════
 // Einfamilienhaus modern — 150 m², Wärmepumpe, PV 9,8 kWp, Speicher, Wallbox
 // ═════════════════════════════════════════════════════════════════════════
@@ -1316,12 +1491,18 @@ function eigenheimModern() {
   const COMMISSIONED = '2023-04-18';
   const CAPACITY = 10, USABLE = 9.5, ROUND_TRIP = 0.92;
 
-  // Wärmepumpe: Raumwärme nach Heizgradtagen, Warmwasser; Arbeitszahl hängt an der Außentemperatur
-  const rh = r('heat');
-  const heatSh = series(d => 10200 / AVG_HDD_YEAR * hdd(d) * Math.max(0, 1 + 0.05 * gauss(rh)));
-  const heatWw = series(d => 7.6 * Math.max(0, 1 + 0.1 * gauss(rh)) * (inRanges(d, away) ? 0.25 : 1));
-  const copSh = (d) => clamp(3.5 + 0.08 * temp(d), 2.4, 4.9);
-  const copWw = (d) => clamp(2.6 + 0.03 * temp(d), 2.4, 3.4);
+  // Wärmepumpe: v3.14.0 (Paket A2, E3) — Raumwärme und Leistungszahl nach eigener Physik (s. „eigene Physik der
+  // zwei Eigenheime“). Bis v3.13: 10.200 kWh / AVG_HDD_YEAR × HGT15, Leistungszahl 3,5 + 0,08 × Außentemperatur
+  // (Warmwasser 2,6 + 0,03 ×). Neubau mit Fußbodenheizung (Estrich als Speicher), große Fenster nach Süden;
+  // Heizkurve 35 °C Vorlauf bei −12 °C, Fußpunkt 26 °C; Warmwasser mit 50 °C Vorlauf. Abwesenheiten wie bisher.
+  const HOUSE = { room: () => 21.0, uaWPerK: 150, internalKwh: 10.5, solarM2: 9.0, tauH: 70, away };
+  const te = effectiveTemps(0.45);
+  const rsh = r('raumwaerme');
+  const heatSh = spaceHeat(HOUSE, te, rsh, 0.05);
+  const rww = r('warmwasser');
+  const heatWw = series(d => 7.6 * Math.max(0, 1 + 0.1 * gauss(rww)) * (inRanges(d, away) ? 0.25 : 1));
+  const copSh = (d) => heatPumpCop(heatingCurve(te.get(d), HOUSE.room(d), [-12, 35, 5], 26).flow, temp(d));
+  const copWw = (d) => heatPumpCop(50, temp(d));
   const wpElec = series(d => heatSh.get(d) / copSh(d) + heatWw.get(d) / copWw(d) + 0.25);
   const wpHeat = add(heatSh, heatWw);
 
@@ -1457,6 +1638,11 @@ function eigenheimModern() {
   // v3.5.0 (N1026) — Netzbezug des Haushalts, Erzeugung, Einspeisung und
   // Speicher je Viertelstunde aus einer Rechnung (dispatchDay), damit jede
   // Viertelstunde für sich aufgeht (Tagesfilm F1027).
+  // v3.14.0 (Paket A2, E3) — Die Wärmepumpe hat einen eigenen Zähler hinter
+  // keinem anderen: Ihr Tageswert (wpElec, jetzt nach eigener Physik) verteilt
+  // sich nach hpShape auf die Viertelstunden des Tags und ergibt zwischen zwei
+  // Ablesungen genau die Differenz der Stände (PersonaUseCasesTest). Haushalt,
+  // PV, Speicher und Wallbox hängen nicht daran und bleiben byte-gleich.
   const hpShape = (h) => (h < 6 ? 1.7 : h >= 17 && h < 20 ? 0.35 : 1);
   const evSlots = new Map();
   for (const s of evSessions) {
@@ -2164,8 +2350,15 @@ function showcaseJson(d) {
  * des Haushalts — eingetragen, sonst lädt die Kachel nur ein. So zeigt
  * Eigenheim klassisch in Demo und Pages die volle Ampel: Haushaltsstrom rot
  * (der Heizstrom der Einliegerwohnung zählt mit), Heizung gelb, Wasser grün.
+ *
+ * v3.14.0 (Paket C5) — Heizung 119 statt 132 kWh/m²: Seit die Beispieldaten das
+ * echte Klimanormal mitbringen, sinkt die bereinigte Heizung im gezeigten Jahr
+ * 2025 auf rund 125 kWh/m². Mit 119 liegt sie rund 5 % darüber, also gelb und
+ * weit genug von beiden Grenzen (0 % und ReferenceService::NEAR_PCT). Das Jahr
+ * 2024 ist damit rot: Bis zum Hydraulischen Abgleich im September wurde mehr
+ * geheizt, und vor dieser Zäsur ist nicht jeder Monat bereinigt.
  */
-const REFERENCE_VALUES = { 'eigenheim-klassisch': { reference_strom_kwh: 6200, reference_heat_kwh_m2: 132 } };
+const REFERENCE_VALUES = { 'eigenheim-klassisch': { reference_strom_kwh: 6200, reference_heat_kwh_m2: 119 } };
 
 function withReferenceValues(p) {
   const ref = REFERENCE_VALUES[p.id];
@@ -2509,6 +2702,8 @@ function backup(p) {
     inbox: p.inbox ?? [],
     // v3.13.0 (Paket vertrag) — Auszahlungen der Einspeisung (die Beispielhaushalte bringen keine mit)
     feed_in_payouts: p.feed_in_payouts ?? [],
+    // v3.14.0 — Stände aus Home Assistant, die im Beispielhaushalt warten (IngestHold): ein Beispiel bringt keine mit
+    ingest_held: [],
     // v3.5.0 (N1026) — nur für DemoDataAligner (Stichtag relativ zu heute), wird nicht eingespielt
     ...(p.demoAlign ? { demo_align: p.demoAlign } : {}),
     utilities,
@@ -2571,6 +2766,19 @@ for (const build of [mieterin, etwFernwaerme, eigenheimKlassisch, eigenheimModer
   } else if (!same) {
     writeFileSync(file, json);
     changed++;
+  }
+  // v3.14.0 (Nachtrag A2, W2-48) — Testfälle zur Stärke des Abgleichs, aus den Gasständen des Beispiel-Gashauses
+  if (p.id === 'eigenheim-klassisch') {
+    const fx = join(ROOT, 'tests', 'fixtures', 'baseline-strength', 'cases.json');
+    const fj = baselineCasesJson(baselineCases(payload.utilities.gas));
+    const fsame = existsSync(fx) && readFileSync(fx, 'utf8') === fj;
+    if (CHECK) {
+      if (!fsame) { console.error('✗ tests/fixtures/baseline-strength/cases.json: weicht vom Generator ab'); changed++; }
+    } else if (!fsame) {
+      mkdirSync(dirname(fx), { recursive: true });
+      writeFileSync(fx, fj);
+      changed++;
+    }
   }
   for (const t of texts({ utilities: payload.utilities, reminders: payload.reminders, tenancies: payload.tenancies, tenancy_statements: payload.tenancy_statements })) {
     if (!translations[t]) missing.add(t);
@@ -2640,4 +2848,6 @@ if (missing.size) {
   for (const t of missing) console.warn(`  ${t}`);
 }
 if (CHECK && changed) process.exit(1);
-console.log(CHECK ? 'Beispielhaushalte und Schaufenster aktuell.' : `${changed} Datei(en) geschrieben (demo-data/personas/ und Ergänzungen des Schaufensters).`);
+// (den Wortlaut bei --check lesen Werkzeuge mit, er bleibt; er gilt auch für die Testfälle zum Abgleich)
+console.log(CHECK ? 'Beispielhaushalte und Schaufenster aktuell.'
+  : `${changed} Datei(en) geschrieben (demo-data/personas/, Ergänzungen des Schaufensters, tests/fixtures/baseline-strength/).`);

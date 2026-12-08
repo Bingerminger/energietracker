@@ -14,6 +14,9 @@ const { JSDOM } = require('jsdom');
 const ROOT = resolve(__dir, '..', 'public', 'js');
 // v3.4.0 — Testserver aus ET_TEST_HOST (parallele Läufe auf eigenem Port), sonst wie bisher :8899
 const HOST = (process.env.ET_TEST_HOST || 'http://127.0.0.1:8899').replace(/\/$/, '');
+// v3.14.0 (Tor, 03.12.) — ab so vielen Tagen einer Periode vergleicht die App mit derselben Spanne davor; aus der Quelle
+const SAME_SPAN_MIN_DAYS = Number(/SAME_SPAN_MIN_DAYS = (\d+);/.exec(readFileSync(resolve(__dir, '..', 'src', 'Services', 'BillingPeriodService.php'), 'utf8'))?.[1]);
+if (!(SAME_SPAN_MIN_DAYS > 0)) throw new Error('BillingPeriodService::SAME_SPAN_MIN_DAYS nicht gefunden');
 let pass = 0, fail = 0;
 const t = (n, ok, info = '') => {
   if (ok) { pass++; console.log(`  \u2713 ${n}${info ? ' \u2014 ' + info : ''}`); }
@@ -750,6 +753,9 @@ async function renderView(modPath, params = [], ctx = {}) {
     t('settings/daten: Sicherung, Import und Demo-Daten',
       !!view.querySelector('#btn-export') && !!view.querySelector('#btn-import') && !!view.querySelector('#btn-demo'));
     t('settings/daten: Speicherleiste wegen der Belege, verborgen bis zur Änderung', view.querySelector('[data-role="savebar"]')?.hidden === true && !!view.querySelector('[data-key="attachments_max_mb"]'));
+    // v3.14.0 (Onboarding O3) — Neu anfangen als abgesetzter Gefahrenbereich, die letzte Karte der Seite
+    t('settings/daten: Neu anfangen als Gefahrenbereich am Ende', view.querySelector('.settings-grid > :last-child')?.id === 'reset-card'
+      && view.querySelector('#reset-card.settings-card--danger #btn-reset.btn--danger') !== null);
   } catch (e) { t('settings/daten: render', false, e.message); }
 
   try {
@@ -1315,6 +1321,39 @@ async function renderView(modPath, params = [], ctx = {}) {
     finally { for (const [id, wp] of saved) await api.updateContract('gas', id, { working_prices: wp }).catch(() => {}); }
   }
 
+  {
+    // v3.14.0 (Paket D4b, W2-31) — Tage ohne Preis (Arbeitspreis erst ab dem 15.01. des Vorjahres, das Vorjahr im Kalenderjahr
+    // per Adresse, unabhängig vom heutigen Tag): Kachel „Abschläge“ mit vorläufigem Saldo ohne „Nachzahlung“ oder „Guthaben“,
+    // Kachel „Kosten“ mit „Preis fehlt für n Tage“ (danach Preise und Ansicht zurück)
+    const saved = [];
+    const { api } = await import(`${ROOT}/api.js`);
+    const bpm = await import(`${ROOT}/lib/billing-period.js`);
+    const mode = bpm.periodMode();
+    // das Jahr vor dem jüngsten Jahr mit Monatswerten der Daten (nicht der Uhr): ein ganzes Jahr mit Daten
+    const years = ((await api.consumption('gas'))?.monthly_total || []).map(m => Number(String(m.ym).slice(0, 4))).filter(Number.isInteger);
+    const y = Math.max(...years) - 1;
+    try {
+      bpm.setPeriodMode('calendar');
+      for (const c of (await api.contracts('gas')) || []) {
+        if (c.is_shadow) continue;
+        saved.push([c.id, c.working_prices || []]);
+        const ct = Number((c.working_prices || []).find(e => Number(e?.ct_per_kwh) > 0)?.ct_per_kwh) || 10;
+        await api.updateContract('gas', c.id, { working_prices: [{ from: String(c.start) > `${y}-01-15` ? c.start : `${y}-01-15`, ct_per_kwh: ct }] });
+      }
+      const { view } = await renderView(`${ROOT}/views/utility.js`, ['gas'], { query: new URLSearchParams(`year=${y}`) });
+      await new Promise(r => setTimeout(r, 800));
+      const bal = view.querySelector('[data-role="kpi-balance"]');
+      const days = view.querySelector('[data-role="kpi-price-missing-days"]');
+      t('Tage ohne Preis: Kachel Abschläge mit vorläufigem Saldo, ohne „Nachzahlung“ und „Guthaben“', !!bal?.hasAttribute('data-provisional')
+        && !/Guthaben|Nachzahlung/.test(bal.textContent) && /vorläufig/.test(bal.textContent), bal?.textContent?.replace(/\s+/g, ' '));
+      t('Tage ohne Preis: Kachel Kosten nennt die Tage', /^Preis fehlt für \d+ Tage?$/.test(days?.textContent || ''), days?.textContent);
+    } catch (e) { t('Tage ohne Preis (Startansicht)', false, e.stack || e.message); }
+    finally {
+      for (const [id, wp] of saved) await api.updateContract('gas', id, { working_prices: wp }).catch(() => {});
+      bpm.setPeriodMode(mode);
+    }
+  }
+
   try {
     const { view } = await renderView(`${ROOT}/views/meters.js`, ['strom']);
     await new Promise(r => setTimeout(r, 400));
@@ -1361,9 +1400,11 @@ async function renderView(modPath, params = [], ctx = {}) {
   } catch (e) { t('N1021 Termin', false, e.message); }
 
   // Einstellungen: jede Karte im Raster, breite Karten am Ende
+  // v3.14.0 (Tor) — auch die Seiten unter Haushalt: Nur „Verbrauchsarten“ mischt Gruppen beider Breiten
+  // (Gasfaktoren breit zwischen schmalen), die Gegenprobe n1021a „breite Karte vor schmalen“ blieb sonst grün.
   try {
     const outside = [], order = [];
-    for (const page of ['general', 'region', 'display', 'data', 'access', 'calculation', 'system']) {
+    for (const page of ['general', 'region', 'display', 'data', 'access', 'calculation', 'system', 'household:building', 'household:utilities']) {
       const view = await settingsPage(page);
       view.querySelectorAll('.card').forEach(c => { if (!c.parentElement?.classList.contains('settings-grid') && !c.matches('.settings-topics, .such__treffer')) outside.push(`${page}:${c.id || c.className}`); });
       view.querySelectorAll('.settings-grid').forEach(g => {
@@ -1748,6 +1789,49 @@ async function renderView(modPath, params = [], ctx = {}) {
     finally { global.fetch = realFetch; }
   }
 
+  // v3.14.0 (Korrektur vor dem Release) — Zähler mit Verbrauch je Zeitraum: Monatszeilen gibt es nur für Monate mit Zeitraum.
+  // Die Kachel „Abschläge … bis …“ nennt im laufenden Jahr Beginn und Abschläge der Saldo-Karte (auch für den Monat davor
+  // und die Lücke), der Saldo steht dann nur auf der Karte. Erfundene Werte, relativ zu heute: Vertrag ab dem Ersten vor fünf
+  // Monaten, 80 € Abschlag, Zeiträume vor vier, drei und einem Monat (der vorletzte fehlt). Ab Juni, nicht am Monatsersten.
+  {
+    const { api } = await import(`${ROOT}/api.js`);
+    const now = new Date();
+    const mo = now.getMonth() + 1;
+    const ym = (k) => `${now.getFullYear()}-${String(mo - k).padStart(2, '0')}`;
+    let pm = null; const made = { periods: [], contract: null };
+    try {
+      if (mo < 6 || now.getDate() < 2) {
+        t('Zeitraum-Zähler: Kachel „Abschläge“ wie die Karte (erst ab Juni ab dem 2. des Monats geprüft)', true);
+      } else {
+        const before = await api.settings();
+        if (!(before.active_utilities || []).includes('fernwaerme')) await api.updateSettings({ active_utilities: [...(before.active_utilities || []), 'fernwaerme'] });
+        pm = await api.createMeter('fernwaerme', { name: 'Übergabe Zeitraum', capture: 'period', installed_on: '2020-01-01' });
+        made.contract = await api.createContract('fernwaerme', { meter_id: pm.id, provider: 'Wärme Musterstadt', start: `${ym(5)}-01`,
+          working_prices: [{ from: `${ym(5)}-01`, ct_per_kwh: 12 }], base_prices: [{ from: `${ym(5)}-01`, eur_per_month: 20 }],
+          advance_payments: [{ from: `${ym(5)}-01`, amount_eur: 80 }] });
+        for (const k of [4, 3, 1]) made.periods.push(await api.createPeriod('fernwaerme', { meter_id: pm.id, month: ym(k), value: 300 }));
+        const st = (await (await fetch(`${HOST}/api/utility/fernwaerme/meters/${encodeURIComponent(pm.id)}/contract-status`)).json()).data;
+        const card = (st?.contracts || []).find(c => c.is_current)?.balance_measured;
+        const { view } = await renderView(`${ROOT}/views/utility.js`, ['fernwaerme'], { query: new URLSearchParams(`meter=${pm.id}`) });
+        await new Promise(r => setTimeout(r, 500));
+        const fmtMod = await import(`${ROOT}/lib/format.js`);
+        const txt = (sel) => view.querySelector(sel)?.textContent.replace(/\s+/g, ' ').trim() || '';
+        // Handrechnung: vier Monate Abschlag ab dem ersten Zeitraum (auch der fehlende) = 320 €, die Monatszeilen allein 240 €
+        t('Zeitraum-Zähler: Kachel „Abschläge“ mit Beginn und Betrag der Karte (320 €, nicht 240 €)',
+          !!card && Math.abs(Number(card.advance) - 320) < 0.005 && txt('[data-role="kpi-advances"]') === fmtMod.fmt.eur(320).replace(/\s+/g, ' ')
+            && txt('[data-role="kpi-advances-label"]').startsWith(`Abschläge ${fmtMod.fmt.date(card.from)} bis ${fmtMod.fmt.date(card.until)}`),
+          `${txt('[data-role="kpi-advances-label"]')} · ${txt('[data-role="kpi-advances"]')} · Karte ${JSON.stringify(card)}`);
+        t('Zeitraum-Zähler: kein zweiter Saldo in der Kachel', !!view.querySelector('[data-role="kpi-balance-card"]') && !view.querySelector('[data-role="kpi-balance"]'),
+          txt('[data-role="kpi-balance-card"]'));
+      }
+    } catch (e) { t('Zeitraum-Zähler: Kachel „Abschläge“', false, e.stack || e.message); }
+    finally {
+      for (const p of made.periods) await api.deletePeriod('fernwaerme', p.id).catch(() => {});
+      if (made.contract) await api.deleteContract('fernwaerme', made.contract.id).catch(() => {});
+      if (pm) await api.deleteMeter('fernwaerme', pm.id).catch(() => {});
+    }
+  }
+
   // v3.10.0 (Skeptiker H3) — Tarifwechsel ohne neue Ablesung: gemessen über beide Verträge (SettleSumTest: Saldo am 05.01.
   // −7,35 €), bis heute die Summe (−552,25 €), der Vorvertrag überwiegend geschätzt mit „≈“. Erfundene Werte
   {
@@ -1826,6 +1910,28 @@ async function renderView(modPath, params = [], ctx = {}) {
     finally { global.fetch = realFetch; }
   }
 
+  // v3.14.0 — Abschlag an genannten Terminen ohne Rhythmus (vier im Jahr): die Werkstatt nennt die Beträge „je Termin“
+  {
+    const realFetch = global.fetch;
+    const reply = (body) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    try {
+      global.fetch = async (input, init) => {
+        const res = await realFetch(input, init);
+        if (/\/api\/forecast\/scenario/.test(String(input)) && init?.method === 'POST') {
+          const body = await res.json();
+          if (body?.data?.advance) Object.assign(body.data.advance, { every_months: 1, dates_per_year: 4, current: 147, withheld: 'short', base_ongoing: 140, scen_ongoing: 131, uncertain: null });
+          return reply(body);
+        }
+        return res;
+      };
+      const fv = await renderView(`${ROOT}/views/forecast.js`);
+      for (let i = 0; i < 60 && ![...fv.view.querySelectorAll('#ws-kpis .kpi')].some(k => /Empfohlener Abschlag/.test(k.textContent)); i++) await new Promise(r => setTimeout(r, 50));
+      const kp = ([...fv.view.querySelectorAll('#ws-kpis .kpi')].map(k => k.textContent).find(s => /Empfohlener Abschlag/.test(s)) || '').replace(/\s+/g, ' ');
+      t('Werkstatt — Abschlag an Terminen ohne Rhythmus „je Termin“', /131,00\s€ je Termin/.test(kp) && /heute 147,00\s€ je Termin/.test(kp), kp.slice(0, 200));
+    } catch (e) { t('Werkstatt — je Termin', false, e.stack || e.message); }
+    finally { global.fetch = realFetch; }
+  }
+
   // v3.10.0 (#38) — kurz vor der Abrechnung mit Guthaben: „nicht senken“ statt „nicht erhöhen“ (erfundene Werte)
   {
     const realFetch = global.fetch;
@@ -1894,10 +2000,11 @@ async function renderView(modPath, params = [], ctx = {}) {
     t('forecast: alle 5 Regressionsmodelle wählbar',
       ['linear', 'polynomial', 'robust', 'segmented', 'sigmoid'].every(m => opts.includes(m)),
       opts.join(','));
-    // v2.8.0 — Jahresband und Hinweis ohne Klimanormal (Demo-Daten haben keins)
+    // v2.8.0 — Jahresband; v3.14.0 (Paket C5) — die Beispieldaten bringen ein Klimanormal mit: genannt mit seiner
+    // Periode, kein Hinweis „ohne“ (der Fall ohne Normal folgt unten mit der Antwort, wie sie der Server dann gibt)
     const info = view.querySelector('#fc-info')?.textContent || '';
     t('forecast: Jahresband genannt', /der Jahre zwischen/.test(info), info.slice(0, 120));
-    t('forecast: Hinweis ohne Klimanormal', /Ohne Klimanormal/.test(info));
+    t('forecast: Klimanormal der Beispieldaten genannt', /Heizgradtage: Klimanormal 1996–2025 am Standort\./.test(info) && !/Ohne Klimanormal/.test(info), info.slice(0, 300));
     // Methode übersetzt statt des API-Rohwerts blend(reg=…, seasonal=…)
     const tableText = view.textContent || '';
     t('forecast: Methode lesbar', /Mischung: \d+\s%\sHeizkurve/.test(tableText) && !/blend\(reg=/.test(tableText));
@@ -1910,6 +2017,30 @@ async function renderView(modPath, params = [], ctx = {}) {
       && (fc8.blend_effective === fc8.blend_weight || !info.includes(`Anteil Heizkurve: ${fmt8.num(fc8.blend_weight * 100, 1)}`)),
       `${fc8?.blend_effective} / ${fc8?.blend_weight} | ${info.slice(0, 160)}`);
   } catch (e) { t('forecast: render', false, e.message); }
+
+  // v3.14.0 (Paket C5) — ohne Klimanormal (bis v3.13 der Stand der Beispieldaten, sonst bis zum ersten Abgleich): die
+  // Antwort so, wie sie der Server dann gibt (hdd_source temperature_history, climate_normal null, Warnung
+  // no_climate_normal; Form aus dem Stand vor C5)
+  {
+    const realFetch = global.fetch;
+    try {
+      global.fetch = async (input, init) => {
+        const res = await realFetch(input, init);
+        if (!/\/api\/utility\/[^/]+\/meters\/[^/?]+\/forecast(\?|$)/.test(String(input))) return res;
+        const body = await res.json();
+        if (body?.data && body.data.hdd_source === 'climate_normal') {
+          Object.assign(body.data, { hdd_source: 'temperature_history', climate_normal: null,
+            warnings: [{ code: 'no_climate_normal', hdd_source: 'temperature_history' }, ...(body.data.warnings || [])] });
+        }
+        return new Response(JSON.stringify(body), { status: res.status, headers: { 'Content-Type': 'application/json' } });
+      };
+      const { view } = await renderView(`${ROOT}/views/forecast.js`);
+      for (let i = 0; i < 80 && !/Ohne Klimanormal/.test(view.querySelector('#fc-info')?.textContent || ''); i++) await new Promise(r => setTimeout(r, 50));
+      const info = view.querySelector('#fc-info')?.textContent || '';
+      t('forecast: Hinweis ohne Klimanormal', /Ohne Klimanormal/.test(info) && /Heizgradtage: Mittel der eigenen Temperaturhistorie\./.test(info), info.slice(0, 300));
+    } catch (e) { t('forecast: ohne Klimanormal', false, e.message); }
+    finally { global.fetch = realFetch; }
+  }
 
   // ── 8a. v3.13.0 (Paket sonne) — PV nach dem Wetter: Modellzeile, Methode, Hinweise (Felder der Antwort erfunden) ──
   {
@@ -2267,6 +2398,47 @@ async function renderView(modPath, params = [], ctx = {}) {
     t('werkstatt je Art: Druck nennt den Heizanteil', /Heizung −15/.test(roofPrint) && !/Warmwasser/.test(roofPrint), roofPrint);
   } catch (e) { t('werkstatt je Art: render', false, e.stack || e.message); }
 
+  // v3.14.0 — ohne rechenbares Szenario nennt der Hinweis unter „Maßnahmen“ keine Art („wirken auf den ganzen
+  // Verbrauch“), nie „Strom“ bei Gas: beim Aufbau (die Antwort fehlt noch) und nach dem Wechsel von Strom (mit Profil)
+  // auf Gas ohne sechs Monate (Antwort des Servers mit `valid: false`, Felder sonst echt)
+  {
+    const realFetch = global.fetch;
+    const isScenario = (input) => /\/api\/forecast\/scenario(\?|$)/.test(String(input));
+    const usage = /Die Prozente wirken auf den ganzen Verbrauch\./;
+    const reply = (body) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    try {
+      global.fetch = (input, init) => isScenario(input)
+        ? Promise.resolve(new Response(JSON.stringify({ success: false, error: 'aus', code: 'test.off' }), { status: 503, headers: { 'Content-Type': 'application/json' } }))
+        : realFetch(input, init);
+      const { view } = await renderView(`${ROOT}/views/forecast.js`);
+      await new Promise(r => setTimeout(r, 900));
+      const hint = view.querySelector('#ws-measures-hint')?.textContent || '';
+      t('Werkstatt: Hinweis „Maßnahmen“ beim Aufbau ohne Art', usage.test(hint) && !/Strom/.test(hint), hint);
+    } catch (e) { t('Werkstatt: Hinweis „Maßnahmen“ beim Aufbau', false, e.stack || e.message); }
+    finally { global.fetch = realFetch; }
+    try {
+      global.fetch = async (input, init) => {
+        const res = await realFetch(input, init);
+        if (!isScenario(input) || JSON.parse(init?.body || '{}').utility !== 'gas') return res;
+        const body = await res.json();
+        if (body?.data) Object.assign(body.data, { valid: false, reason_code: 'too_few' });
+        return reply(body);
+      };
+      const { view } = await renderView(`${ROOT}/views/forecast.js`);
+      await new Promise(r => setTimeout(r, 900));
+      const sel = view.querySelector('#util-select');
+      const pick = async (key) => { sel.value = key; sel.dispatchEvent(new window.Event('change', { bubbles: true })); await new Promise(r => setTimeout(r, 900)); };
+      await pick('strom');
+      const before = view.querySelector('#ws-measures-hint')?.textContent || '';
+      await pick('gas');
+      const hint = view.querySelector('#ws-measures-hint')?.textContent || '';
+      t('Werkstatt: Strom mit Profil nennt den Strom', /ganzen Strom/.test(before), before);
+      t('Werkstatt: Gas ohne Szenario nennt nicht den Strom', usage.test(hint) && !/Strom/.test(hint) && /sechs Monate/.test(view.querySelector('#ws-banner')?.textContent || ''),
+        `${hint} | ${view.querySelector('#ws-banner')?.textContent || ''}`);
+    } catch (e) { t('Werkstatt: Hinweis „Maßnahmen“ ohne Szenario', false, e.stack || e.message); }
+    finally { global.fetch = realFetch; }
+  }
+
   // ── 9. Analyse-View: Sigmoid im Korrelations-Chart (Fix v1.4.3 #1) ──
   try {
     const { view } = await renderView(`${ROOT}/views/analysis.js`, ['gas']);
@@ -2607,6 +2779,11 @@ async function renderView(modPath, params = [], ctx = {}) {
     search.dispatchEvent(new global.window.Event('input'));
     const shown = items.filter(el => !el.hidden).length;
     t('help: Suche filtert', shown >= 1 && shown < items.length, `${shown} Treffer`);
+    // v3.14.0 — die Suche oben fragt kurz nach dem Tippen auch das Handbuch (rund 76 Seiten vom Server). Hier gleich
+    // leeren: Sonst lädt es im Hintergrund nach, während die nächsten Fälle denselben Testserver brauchen
+    search.value = '';
+    search.dispatchEvent(new global.window.Event('input'));
+    t('help: Leeren zeigt wieder alle Begriffe', items.every(el => !el.hidden));
     // v2.14.0 — jeder Link zeigt auf eine Seite aus lib/docs.js (DocsIntegrityTest prüft, dass es sie gibt)
     // v3.4.0 (N1019) — in der App (#/help/doc/…), nicht mehr auf GitHub
     const docs = await import(`${ROOT}/lib/docs.js`);
@@ -2628,9 +2805,17 @@ async function renderView(modPath, params = [], ctx = {}) {
     t('help: Rechte als Kunde verlinkt', hrefs.some(h => /verstehen\/17-rechte\.md$/.test(h)));
     t('help: Handbuch liegt auf dem Server (Hinweis mit Version)', view.textContent.includes('1.3.0'));
     t('help: Checkliste Erste Schritte', !!view.querySelector('[data-role="setup"] .setup-list, [data-role="setup"] .infobox--erfolg'));
-    // v3.12.0 (Paket wegweiser) — oben in der Hilfe groß verlinkt
-    t('help: Wegweiser oben verlinkt', view.querySelector('.guide-hero a')?.getAttribute('href') === '#/help/setups'
-      && view.querySelector('.guide-hero').compareDocumentPosition(view.querySelector('.help-grid')) === 4);
+    // v3.14.0 (Onboarding O3) — nach Stufen: Grundlagen, Erfahren, Experte, Wege; die eigene Stufe ist „Du bist hier“
+    const onbGroups = [...view.querySelectorAll('[data-role="setup"] [data-group]')].map(g => g.dataset.group);
+    t('help: Erste Schritte nach Stufen, eine Gruppe „Du bist hier“', onbGroups.join() === 'basics,advanced,expert,ways'
+      && view.querySelectorAll('[data-role="setup"] [data-role="here"]').length === 1, onbGroups.join());
+    // v3.12.0 (Paket wegweiser) — oben in der Hilfe groß verlinkt; v3.14.0 — als Kachel über den Abschnitten
+    t('help: Wegweiser oben verlinkt', view.querySelector('[data-role="help-tiles"] [data-role="help-setups"]')?.getAttribute('href') === '#/help/setups'
+      && view.querySelector('[data-role="help-tiles"]').compareDocumentPosition(view.querySelector('.fold')) === 4);
+    // v3.14.0 — Abschnitte zum Aufklappen, beim Öffnen zugeklappt; der Sprung aus dem ⓘ (?term=hdd) öffnet „Begriffe“
+    const folds = [...view.querySelectorAll('.fold')];
+    t('help: Abschnitte zugeklappt bis auf das Ziel des Sprungs', folds.length === 6 && folds.filter(f => f.classList.contains('fold--open')).map(f => f.dataset.fold).join() === 'glossary'
+      && folds.every(f => f.querySelector('.fold__btn').getAttribute('aria-expanded') === String(f.classList.contains('fold--open'))), folds.map(f => `${f.dataset.fold}:${f.classList.contains('fold--open')}`).join(' '));
   } catch (e) { t('help: render', false, e.message); }
 
   // ── v3.12.0 (Paket wegweiser) — Wegweiser: Auswahl, Weg mit Schaubild, Im Detail ──
@@ -2686,7 +2871,7 @@ async function renderView(modPath, params = [], ctx = {}) {
           .every(k => box.textContent.includes(i18n.t(k))));
       }
     }
-    // „Im Detail“: für Experten offen, für alle anderen zu; versteckt wird nichts
+    // „Im Detail“: beim Öffnen der Seite zugeklappt, in jeder Stufe (bis v3.13 für Experten offen); versteckt wird nichts
     const levels = await import(`${ROOT}/lib/levels.js`);
     const before = levels.currentLevel();
     levels.applyLevel('beginner');
@@ -2694,12 +2879,166 @@ async function renderView(modPath, params = [], ctx = {}) {
     t('wegweiser: Einsteiger sehen „Im Detail“ zugeklappt, aber vorhanden', closed.querySelector('details[data-role="detail"]')?.open === false && !!closed.querySelector('details[data-role="detail"] .guide-code'));
     levels.applyLevel('expert');
     const { view: opened } = await renderView(`${ROOT}/views/help-setups.js`, ['local-ai']);
-    t('wegweiser: Experten sehen es offen', opened.querySelector('details[data-role="detail"]')?.open === true);
+    t('wegweiser: Experten sehen es beim Öffnen ebenso zugeklappt', opened.querySelector('details[data-role="detail"]')?.open === false && !!opened.querySelector('details[data-role="detail"] .guide-code'));
     t('wegweiser: Auszeichnung aus dem Katalog wird zu <code>', !/&lt;code/.test(opened.innerHTML) && !!opened.querySelector('.guide-rows dd code'));
     levels.applyLevel(before);
     const { view: unknown } = await renderView(`${ROOT}/views/help-setups.js`, ['gibt-es-nicht']);
     t('wegweiser: unbekannter Weg zeigt die Auswahl', !!unknown.querySelector('.guide-tiles') && !unknown.querySelector('#guide-scenario'));
   } catch (e) { t('wegweiser: render', false, e.message); }
+
+  // ── v3.14.0 (Onboarding O2, O6) — Assistent gegen den echten Server ──
+  // a) Haus mit Daten (der Testserver hat Beispieldaten): „Du hast schon Daten“ mit der Zählung des Servers, dann Ergänzen
+  //    mit fünf Stationen (Pfadleiste, Knopf zum nächsten Schritt), Abbrechen speichert nichts.
+  // b) Szenario U1 auf eigenem Server mit leerem Datenverzeichnis: der Assistent von selbst bei „Sprache“ (ein Mitglied
+  //    bekommt nur „Meine Einstellungen“), Haus, Strom + Wasser + Pellets mit Tank, „Mein Haus einrichten“, keine Daten,
+  //    von Hand → genau drei Zähler, Seitenleiste mit genau diesen Arten, Übersicht mit der Liste „Erste Schritte“,
+  //    danach „Du hast schon Daten“.
+  {
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    const txt = (el) => (el?.textContent || '').replace(/\s+/g, ' ').trim();
+    const until = async (fn, n = 160) => { let v; for (let i = 0; i < n; i++) { v = await fn(); if (v) return v; await sleep(25); } return v; };
+    freshDom();
+    const W = await import(`${ROOT}/components/setup-wizard.js`);
+    const state = await import(`${ROOT}/state.js`);
+    const lv = await import(`${ROOT}/lib/levels.js`);
+    const modal = () => global.document.querySelector('#modal-root .modal');
+    const q = (sel) => modal()?.querySelector(sel);
+    const paths = () => [...(modal()?.querySelectorAll('[data-role="start-paths"] [data-act]') || [])].map(b => b.dataset.act).join();
+    const next = async () => { q('[data-act="next"]')?.click(); await sleep(60); };
+    const pick = async (sel) => { q(sel)?.click(); await sleep(40); };
+    const closeAll = async () => { for (let i = 0; i < 5 && modal(); i++) { modal().querySelector('.modal__close')?.click(); await sleep(40); } };
+    const get = async (base, path) => (await (await fetch(`${base}/api${path}`)).json())?.data;
+    const meterCount = (diag) => Object.values(diag?.utilities || {}).reduce((n, u) => n + (Number(u?.meters) || 0), 0);
+    lv.setSession(null);
+
+    try {
+      state.invalidateSettings(); state.invalidateUtilities();
+      const before = JSON.stringify(await get(HOST, '/settings'));
+      const diag = await get(HOST, '/diagnostics');
+      W.openSetupWizard({});
+      const counts = await until(() => q('[data-role="existing-counts"]'));
+      t('O2: mit Daten zuerst „Du hast schon Daten“ mit der Zählung des Servers', txt(counts).includes(`${meterCount(diag)} Zähler`), txt(counts));
+      t('O2: Weiter mit deinen Daten und Neu anfangen', /^path-setup,(leave,)?reset$/.test(paths()), paths());
+      await pick('[data-act="path-setup"]');
+      const seen = [];
+      for (let i = 0; i < 6; i++) {
+        seen.push(`${txt(q('[data-role="progress"]'))} | ${txt(q('[data-act="next"]'))}`);
+        if (i === 1 && !q('input[name="setup-home"]:checked')) await pick('input[name="setup-home"][value="house"]');
+        if (i === 2 && !q('input[name="setup-heating"]:checked')) await pick('input[name="setup-heating"][value="gas"]');
+        if (i < 5) await next();
+      }
+      // v3.14.0 (O6) — umbenannt (bis dahin „fünf Schritte …“): Ergänzen geht fünf Stationen, „Mein Zuhause“ und „Daten“ mit
+      // je einer Frage mehr; die Leiste zählt Stationen, der Knopf nennt den nächsten Schritt
+      // v3.14.0 — der Knopf nennt die nächste Station wie die Leiste („Mein Zuhause“, „Daten“), in einer Station den Schritt („Womit?“)
+      t('O6: Ergänzen mit fünf Stationen, oben „Schritt n von 5 · Station“, der Knopf nennt die nächste Station', JSON.stringify(seen) === JSON.stringify([
+        'Schritt 1 von 5 · Sprache | Weiter: Mein Zuhause', 'Schritt 2 von 5 · Mein Zuhause | Weiter: Womit?', 'Schritt 2 von 5 · Mein Zuhause | Weiter: Daten',
+        'Schritt 3 von 5 · Daten | Weiter: Stufe', 'Schritt 4 von 5 · Stufe | Weiter: Fertig', 'Schritt 5 von 5 · Fertig | Übernehmen']), JSON.stringify(seen));
+      q('[data-act="skip"]')?.click(); await sleep(120);
+      t('O2: Abbrechen speichert nichts (Einstellungen und Zähler wie vorher)', !modal() && JSON.stringify(await get(HOST, '/settings')) === before
+        && meterCount(await get(HOST, '/diagnostics')) === meterCount(diag));
+    } catch (e) { t('O2: Assistent mit Daten', false, e.stack || e.message); }
+    finally { await closeAll(); }
+
+    const { spawn } = await import('node:child_process');
+    const { mkdtempSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { createServer } = await import('node:net');
+    const port = await new Promise((res, rej) => { const s = createServer(); s.once('error', rej); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
+    const dataDir = mkdtempSync(join(tmpdir(), 'et-o2-u1-'));
+    const proc = spawn('php', ['-S', `127.0.0.1:${port}`, 'router.php'], { cwd: resolve(__dir, '..'),
+      env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null', ET_WEATHER: 'off' }, stdio: 'ignore' });
+    const U1 = `http://127.0.0.1:${port}`;
+    const hostFetch = global.fetch;
+    try {
+      let up = false;
+      for (let i = 0; i < 100 && !up; i++) { try { up = (await hostFetch(`${U1}/api/health`)).ok; } catch { await sleep(100); } }
+      // der erste Aufruf mit Sprache legt die Installation an (Erststart Deutsch/Deutschland, `setup_pending`)
+      await hostFetch(`${U1}/api/settings`, { headers: { 'Accept-Language': 'de-DE,de' } });
+      // die App spricht mit dem leeren Server (api.js zeigt im Test fest auf HOST)
+      global.fetch = (input, init) => hostFetch(typeof input === 'string' ? input.replace(HOST, U1) : input, init);
+      state.invalidateSettings(); state.invalidateUtilities();
+      const utilities = await get(U1, '/utilities');
+      const countMeters = async () => Object.fromEntries((await Promise.all(utilities.map(async u => [u.key, (await get(U1, `/utility/${u.key}/meters`)) || []])))
+        .filter(([, list]) => list.length));
+
+      // als Mitglied (O6, D19): nie von selbst, „Meine Einstellungen“ nur mit Sprache und Stufe; × speichert nichts
+      lv.setSession({ mode: 'password', role: 'member', user: { id: 'u-o2', name: 'Mitglied', prefs: {} } });
+      await W.maybeStartSetup({ mode: 'password', role: 'member' });
+      await sleep(120);
+      t('U1: ein Mitglied bekommt im neuen Haus keinen Assistenten von selbst', !modal());
+      W.openSetupWizard({ firstRun: true });
+      await until(() => q('#setup-lang'));
+      t('U1: Mitglied: „Meine Einstellungen“ mit Sprache ohne Land, keine Wege der Verwalter', txt(modal()?.querySelector('.modal__title')) === 'Meine Einstellungen'
+        && !q('#setup-country') && !q('[data-role="start-more"]') && !paths(), txt(q('[data-role="progress"]')));
+      await closeAll();
+      lv.setSession(null);
+      t('U1: × speichert nichts', (await get(U1, '/settings'))?.setup_pending === true && !Object.keys(await countMeters()).length);
+
+      global.location.hash = '#/settings'; await sleep(40);
+      await W.maybeStartSetup(null);
+      await until(() => q('#setup-lang'));
+      t('U1: Erststart mit leerem Haus: der Assistent kommt von selbst und beginnt bei „Sprache“', txt(q('[data-role="progress"]')) === 'Schritt 1 von 6 · Sprache'
+        && !!q('[data-role="start-more"] [data-act="restore"]'), txt(q('[data-role="progress"]')));
+      await next();                                                     // Sprache
+      await pick('input[name="setup-home"][value="house"]'); await next();
+      await pick('input[name="setup-water"]');
+      await pick('input[name="setup-heating"][value="pellets"]');
+      const cap = q('#setup-tank-capacity-pellets'), init = q('#setup-tank-initial-pellets');
+      for (const [el, v] of [[cap, '6000'], [init, '2000']]) { el.value = v; el.dispatchEvent(new global.window.Event('input', { bubbles: true })); }
+      await next();                                                     // Womit?
+      t('U1: Station 3 „Wie möchtest du anfangen?“: Mein Haus einrichten oder Beispielhaushalt ansehen, klein Leer anfangen',
+        [...(modal()?.querySelectorAll('input[name="setup-look"]') || [])].map(i => i.value).join() === 'setup,see' && !!q('[data-act="path-empty"]'));
+      await pick('input[name="setup-look"][value="setup"]'); await next();
+      await pick('input[name="setup-source"][value="none"]'); await next();
+      t('U1: von Hand vorgewählt', q('input[name="setup-values"]:checked')?.value === 'hand');
+      await next();                                                     // Wie kommen neue Werte dazu?
+      t('U1: Stufe „Erfahren“ vorgeschlagen', q('input[name="setup-level"]:checked')?.value === 'advanced');
+      await next();                                                     // Stufe
+      t('U1: drei neue Zähler angekündigt', txt(q('[data-role="setup-summary-meters"]')) === '3 neue Zähler: Strom, Wasser, Holzpellets mit Tank', txt(q('[data-role="setup-summary-meters"]')));
+      q('[data-act="next"]')?.click();
+      await until(() => !modal() && global.location.hash === '#/');
+      const meters = await countMeters();
+      const pel = meters.pellets?.[0] || {};
+      t('U1: genau drei Zähler — Strom, Wasser, Holzpellets mit Tank', Object.keys(meters).sort().join() === 'pellets,strom,wasser'
+        && Object.values(meters).every(l => l.length === 1) && Number(pel.capacity) === 6000 && Number(pel.initial_stock) === 2000,
+        JSON.stringify(Object.fromEntries(Object.entries(meters).map(([k, l]) => [k, l.length]))));
+      const s = await get(U1, '/settings');
+      t('U1: Einstellungen: Arten, Eigentum, Persona, Einrichtung fertig, Stufe', JSON.stringify(s.active_utilities) === '["strom","wasser","pellets"]'
+        && s.wohnverhaeltnis === 'eigentum' && s.setup_persona === 'eigenheim-klassisch' && s.setup_pending === false && s.ui_level === 'advanced', JSON.stringify(s.active_utilities));
+      t('U1: zur Übersicht', global.location.hash === '#/', global.location.hash);
+      const { buildSidebar } = await import(`${ROOT}/lib/sidebar.js`);
+      await buildSidebar();
+      const nav = [...new Set([...global.document.querySelectorAll('#primary-nav [data-utility]')].map(a => a.dataset.utility))].sort().join();
+      t('U1: Seitenleiste mit genau Strom, Wasser, Holzpellets', nav === 'pellets,strom,wasser', nav);
+      const D = await import(`${ROOT}/views/dashboard.js?t=${Date.now()}`);
+      const view = global.document.getElementById('view');
+      await D.render(view, [], {});
+      t('U1: die Übersicht steht ohne Fehler', !!view.querySelector('.section-head h1') && !view.querySelector('.infobox--fehler'), txt(view).slice(0, 120));
+      // v3.14.0 (O2+O3) — die Liste „Erste Schritte“ (O3, Bruchstelle 5): Der Tank mit Anfangsbestand zählt als Daten, also
+      // steht sie als Karte oben (nicht im Willkommen) und bleibt, bis die Grundlagen stehen; sie lädt nach dem Zeichnen
+      const card = await until(() => view.querySelector('[data-role="onboarding-card"] [data-role="onboarding"]') && view.querySelector('[data-role="onboarding-card"]'));
+      t('U1: Übersicht mit der Liste „Erste Schritte“ als Karte', !!card?.querySelector('[data-role="onboarding"] [data-group="basics"] .setup-list'), txt(view).slice(0, 160));
+      t('U1: … Einrichtung 1 von 7 (Arten und Zähler geschafft), als Nächstes der erste Stand Strom',
+        txt(card?.querySelector('[data-role="onb-progress"]')) === 'Einrichtung 1 von 7'
+        && card?.querySelector('[data-step="household"]')?.dataset.status === 'done'
+        && card?.querySelector('[data-status="next"]')?.dataset.step === 'firstReading' && card.querySelector('[data-status="next"]').dataset.utility === 'strom',
+        `${txt(card?.querySelector('[data-role="onb-progress"]'))} | ${card?.querySelector('[data-status="next"]')?.dataset.step}:${card?.querySelector('[data-status="next"]')?.dataset.utility}`);
+      const pelItem = card?.querySelector('[data-step="delivery"][data-utility="pellets"]');
+      t('U1: … Holzpellets: Tank da, offen ist die erste Lieferung (zu den Lieferungen)', pelItem?.dataset.status === 'open' && pelItem.querySelector('a')?.getAttribute('href') === '#/utility/pellets', pelItem?.outerHTML?.slice(0, 160));
+      W.openSetupWizard({});
+      const again = await until(() => q('[data-role="existing-counts"]'));
+      t('U1: erneut „Neu einrichten“: „Du hast schon Daten“ mit drei Zählern', txt(again) === 'Im Haushalt: 3 Zähler.', txt(again));
+    } catch (e) { t('U1: leeres Haus einrichten', false, e.stack || e.message); }
+    finally {
+      await closeAll();
+      global.fetch = hostFetch;
+      state.invalidateSettings(); state.invalidateUtilities();
+      lv.setSession(null);
+      proc.kill();
+      rmSync(dataDir, { recursive: true, force: true });
+    }
+  }
 
   // ── 16b. v3.4.0 (N1019) — Handbuch in der App, vom eigenen Server ──
   try {
@@ -2847,6 +3186,101 @@ async function renderView(modPath, params = [], ctx = {}) {
       if (!before.includes(p.id)) await fetch(`${HOST}/api/feed-in-payouts/${p.id}`, { method: 'DELETE' });
     }
   } catch (e) { t('Paket vertrag: Auszahlungen E1', false, e.message); }
+
+  // v3.14.0 — Auszahlungen der Einspeisung mit der Tastatur: Escape schließt das Formular; nach Escape, Abbrechen und
+  // Speichern steht der Fokus auf „Auszahlung erfassen“ (auch nach dem Neuaufbau der Karte), nach dem Löschen auf
+  // „Rückgängig“ der Meldung, nach Rückgängig und nach Escape in der Meldung wieder auf „Auszahlung erfassen“. Steht der
+  // Fokus inzwischen woanders, nimmt der Neuaufbau ihn nicht weg.
+  try {
+    const nap = (ms) => new Promise(r => setTimeout(r, ms));
+    const until = async (cond, n = 100) => { for (let i = 0; i < n && !cond(); i++) await nap(50); return cond(); };
+    const pv = await renderView(`${ROOT}/views/utility.js`, ['pv_einspeisung']);
+    const slot = () => pv.view.querySelector('[data-role="feed-in-payouts"]');
+    const add = () => slot()?.querySelector('[data-role="fip-add"]');
+    const form = () => slot()?.querySelector('[data-role="fip-form"]');
+    const act = () => global.document.activeElement;
+    const who = () => act()?.id || act()?.dataset?.role || act()?.className || act()?.tagName || '–';
+    const escape = (el) => el.dispatchEvent(new global.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    const submit = () => form().dispatchEvent(new global.window.Event('submit', { cancelable: true }));
+    const fill = () => { slot().querySelector('#fip-date').value = '2026-11-12'; slot().querySelector('#fip-amount').value = '7,50'; };
+    // die Zeile 7,50 € am 12.11.2026, über Betrag und Tag gefunden
+    const mine = () => [...(slot()?.querySelectorAll('[data-role="fip-list"] tbody tr') || [])].filter(tr => /12\.11\.2026/.test(tr.textContent) && /7,50/.test(tr.textContent));
+    const undoBtn = () => [...global.document.querySelectorAll('#toast-stack .toast__action')].pop();
+    await until(() => !!add());
+    const before = (await (await fetch(`${HOST}/api/feed-in-payouts`)).json())?.data?.map(p => p.id) || [];
+    add().focus();
+    add().click();
+    t('Tastatur: „Auszahlung erfassen“ setzt den Fokus in Betrag', act()?.id === 'fip-amount', who());
+    escape(slot().querySelector('#fip-amount'));
+    t('Tastatur: Escape schließt das Formular, Fokus auf „Auszahlung erfassen“', form().hidden && act() === add(), `${form().hidden} ${who()}`);
+    add().click();
+    const cancel = slot().querySelector('[data-role="fip-cancel"]');
+    cancel.focus();
+    cancel.click();
+    t('Tastatur: Abbrechen schließt das Formular, Fokus auf „Auszahlung erfassen“', form().hidden && act() === add(), `${form().hidden} ${who()}`);
+    add().click();
+    fill();
+    slot().querySelector('[data-role="fip-save"]').focus();
+    submit();
+    await until(() => mine().length === 1 && act() === add());
+    t('Tastatur: nach dem Speichern Fokus auf „Auszahlung erfassen“ der neu gezeichneten Karte', mine().length === 1 && act() === add(), `${mine().length} ${who()}`);
+    mine()[0]?.querySelector('[data-fip-delete]')?.focus();
+    mine()[0]?.querySelector('[data-fip-delete]')?.click();
+    // gewartet, bis die Karte neu steht (ohne die Zeile, mit „Auszahlung erfassen“)
+    await until(() => mine().length === 0 && !!add() && !!act()?.classList?.contains('toast__action'));
+    t('Tastatur: nach dem Löschen Fokus auf „Rückgängig“ der Meldung', mine().length === 0 && act() === undoBtn(), who());
+    act()?.click();
+    // sofort, noch vor dem Wiederanlegen: der Fokus verlässt die Meldung, die gleich verschwindet
+    t('Tastatur: Rückgängig setzt den Fokus sofort auf „Auszahlung erfassen“', !!add() && act() === add(), who());
+    await until(() => mine().length === 1 && act() === add());
+    t('Tastatur: Rückgängig legt wieder an, Fokus auf „Auszahlung erfassen“', mine().length === 1 && act() === add(), `${mine().length} ${who()}`);
+    // schnelles Rückgängig: gedrückt, während die Karte nach dem Löschen noch neu aufbaut. Die Liste kommt hier
+    // langsam (400 ms), das Wiederanlegen schnell: Der Aufbau, der schon lief, darf die Absicht nicht verbrauchen.
+    {
+      const realFetch = global.fetch;
+      global.fetch = async (input, init) => {
+        if (/\/api\/feed-in-payouts\?/.test(String(input)) && (!init?.method || init.method === 'GET')) await nap(400);
+        return realFetch(input, init);
+      };
+      try {
+        const addBefore = add();
+        mine()[0]?.querySelector('[data-fip-delete]')?.focus();
+        mine()[0]?.querySelector('[data-fip-delete]')?.click();
+        // gedrückt, sobald die alte Karte ersetzt ist und die neue noch auf ihre Liste wartet (der Platz ist leer)
+        await until(() => !!act()?.classList?.contains('toast__action') && add() !== addBefore);
+        const emptyAtClick = !add();
+        act()?.click();
+        // die alte Karte (Zeile noch da, ihr Knopf mit Fokus) zählt nicht: ein neuer Knopf, danach Ruhe
+        await until(() => mine().length === 1 && !!add() && add() !== addBefore && act() === add(), 200);
+        await nap(700);
+        t('Tastatur: schnelles Rückgängig (Karte baut noch neu), Fokus auf „Auszahlung erfassen“',
+          mine().length === 1 && add() !== addBefore && act() === add(),
+          `${mine().length} ${who()}${act()?.isConnected ? '' : ' (nicht mehr im Dokument)'}${emptyAtClick ? ', Platz beim Klick leer' : ''}`);
+      } finally { global.fetch = realFetch; }
+    }
+    mine()[0]?.querySelector('[data-fip-delete]')?.focus();
+    mine()[0]?.querySelector('[data-fip-delete]')?.click();
+    await until(() => !!act()?.classList?.contains('toast__action'));
+    const toastEl = act()?.closest('.toast');
+    escape(act());
+    await until(() => act() === add() && !toastEl?.isConnected);
+    t('Tastatur: Escape in der Meldung schließt sie, Fokus auf „Auszahlung erfassen“', act() === add() && !!toastEl && !toastEl.isConnected, who());
+    // wer weiter ist, behält den Fokus: ein Knopf außerhalb der Karte, fokussiert, während gespeichert wird
+    const other = global.document.createElement('button');
+    other.type = 'button';
+    other.textContent = 'anderswo';
+    global.document.getElementById('primary-nav').appendChild(other);
+    add().click();
+    fill();
+    submit();
+    other.focus();
+    await until(() => mine().length === 1);
+    await nap(300);
+    t('Tastatur: steht der Fokus inzwischen woanders, bleibt er dort', mine().length === 1 && act() === other, who());
+    for (const p of (await (await fetch(`${HOST}/api/feed-in-payouts`)).json())?.data || []) {
+      if (!before.includes(p.id)) await fetch(`${HOST}/api/feed-in-payouts/${p.id}`, { method: 'DELETE' });
+    }
+  } catch (e) { t('Tastatur: Auszahlungen E1', false, e.message); }
 
   try {
     const { view } = await renderView(`${ROOT}/views/utility.js`, ['pv_erzeugung']);
@@ -3222,8 +3656,13 @@ async function renderView(modPath, params = [], ctx = {}) {
     }
     let compared = 0;
     const basisOf = {};
+    // v3.14.0 (Tor, 03.12.) — In den ersten Tagen einer Periode vergleicht die App nicht (BillingPeriodService::
+    // SAME_SPAN_MIN_DAYS): Am 02.01.2027 (Zeitreise „heute +30“) hatte Strom einen Tag und keinen Vergleich, der Test
+    // erwartete trotzdem „period“ (rot vom 2. bis 13. Januar, auch in der gewöhnlichen CI). Kurz heißt: ohne Vergleich.
+    const shortOf = {};
     for (const [u, q] of [['gas', 'kwh'], ['strom', 'kwh']]) {
       const gp = (await (await fetch(`${HOST}/api/utility/${u}/billing-periods`)).json()).data.periods.filter(p => p.days > 0).pop();
+      shortOf[u] = gp.as_of !== null && gp.days < SAME_SPAN_MIN_DAYS;
       const card = view.querySelector(`.card[data-utility="${u}"]`);
       // v3.12.0 (M4) — sichtbar kurz, der Zeitraum steht darüber; der lange Name als Tooltip
       const labels = [...card.querySelectorAll('.kpi__label')].map(l => l.getAttribute('title') || '');
@@ -3259,10 +3698,12 @@ async function renderView(modPath, params = [], ctx = {}) {
         s && pct >= 0.5 ? Math.abs(shown - pct) <= 0.5 && named
         : !arrow, `${label || 'kein Pfeil'} · berechnet ${pct?.toFixed(1)} % aus ${gp[q]} gegen ${s?.[q]} · Tage ${gp.days}/${s?.days}`);
     }
-    t('abrechnungsjahr(Übersicht, #36): mindestens eine Art mit Vergleich (sonst prüft der Pfeil nichts)', compared > 0, `${compared}`);
+    t('abrechnungsjahr(Übersicht, #36): mindestens eine Art mit Vergleich (sonst prüft der Pfeil nichts)',
+      compared > 0 || (shortOf.gas && shortOf.strom), `${compared} · kurz ${JSON.stringify(shortOf)}`);
     // Nachtrag #36 — Gas wechselt in den Beispieldaten mitten im Jahr den Lieferanten: Pfeil gegen dieselben Kalendertage
+    const basisAs = (u, want) => shortOf[u] ? basisOf[u] === null : basisOf[u] === want;
     t('abrechnungsjahr(Übersicht, #36): Gas nach dem Lieferantenwechsel gegen dieselben Kalendertage ein Jahr früher, Strom gegen die Periode davor',
-      basisOf.gas === 'calendar' && basisOf.strom === 'period', JSON.stringify(basisOf));
+      basisAs('gas', 'calendar') && basisAs('strom', 'period'), `${JSON.stringify(basisOf)} · kurz ${JSON.stringify(shortOf)}`);
     // v3.10.0 (#36) — am Ort neu gezeichnet: fertig erst, wenn auch das Nachgeladene steht (kein „Lädt …“ nach dem Tausch)
     const ip = await renderView(`${ROOT}/views/dashboard.js`, [], { inPlace: true });
     t('abrechnungsjahr(Übersicht, #36): am Ort neu gezeichnet ohne „Lädt …“ im fertigen Inhalt',
@@ -3363,7 +3804,12 @@ async function renderView(modPath, params = [], ctx = {}) {
       await new Promise(r => setTimeout(r, 900));
       const card = view.querySelector('.card[data-utility="wasser"]');
       const chk = card?.querySelector('[data-role="trend-check"]');
-      t('Übersicht: falsche Ziffer → „Ablesung prüfen“ statt Prozentpfeil, mit Weg zu den Ablesungen',
+      // v3.14.0 (Tor, 03.12.) — in den ersten Tagen der Periode gibt es keinen Vergleich (SAME_SPAN_MIN_DAYS): dann weder
+      // Prozent noch „Ablesung prüfen“; sonst der Fehlablesefall wie bisher
+      if (gp && gp.as_of !== null && gp.days < SAME_SPAN_MIN_DAYS) {
+        t('Übersicht: falsche Ziffer → „Ablesung prüfen“ statt Prozentpfeil, mit Weg zu den Ablesungen',
+          !gp.prev_same_span && !chk && !card?.querySelector('.kpi__trend[data-trend]'), `Periode erst ${gp.days} Tage: kein Vergleich`);
+      } else t('Übersicht: falsche Ziffer → „Ablesung prüfen“ statt Prozentpfeil, mit Weg zu den Ablesungen',
         !!gp?.prev_same_span && gp.m3 > 2 * gp.prev_same_span.m3 && !!chk && chk.getAttribute('href') === '#/utility/wasser?view=readings'
         && chk.textContent.trim() === 'Ablesung prüfen' && /mehr als doppelt/.test(chk.getAttribute('aria-label') || '')
         && !/\d\s*%/.test(card.querySelector('.kpi__value')?.textContent || '') && !card.querySelector('.kpi__trend[data-trend]'), `${gp?.m3} gegen ${gp?.prev_same_span?.m3} · ${chk?.outerHTML.slice(0, 160)}`);
@@ -3509,7 +3955,177 @@ async function renderView(modPath, params = [], ctx = {}) {
       && !sem.costPriceMissing({ u, rows: [{ ym: '2026-01' }] }) && sem.costPriceMissing({ u, billing: { price_missing: true } })
       && !sem.costPriceMissing({ u, rows: [{ price_missing: true }], billing: { price_missing: false } })
       && !sem.costPriceMissing({ u: { accounting_kind: 'feed_in' }, rows: [{ price_missing: true }] }));
+    // v3.14.0 (E22) — Teilmonat ohne Preis: Betrag der Tage mit Preis, „Preis fehlt für n Tage“ darunter, kein Trendpfeil
+    const partial = ['2026-01', '2026-02', '2026-03'].map((ym, i) => ({ ym, kwh: 1000, cost: 110, days: 31, ...(i === 0 ? { cost: 66.29, price_missing_days: 14 } : {}) }));
+    const tile2 = global.document.createElement('div');
+    tile2.innerHTML = dash.artTileHtml({ utility: u, consumption: { monthly_total: partial, meters: [] } });
+    const days = tile2.querySelector('[data-role="tile-price-missing-days"]');
+    t('Teilmonat ohne Preis: Kachel mit Betrag und „Preis fehlt für 14 Tage“', !tile2.querySelector('[data-role="tile-price-missing"]')
+      && /286,29/.test(tile2.textContent) && days?.textContent === 'Preis fehlt für 14 Tage' && days?.getAttribute('href') === '#/utility/gas/contracts',
+      tile2.textContent.replace(/\s+/g, ' ').slice(0, 240));
+    t('Teilmonat ohne Preis: priceMissingDays', sem.priceMissingDays({ u, rows: partial }) === 14
+      && sem.priceMissingDays({ u, rows: [{ price_missing: true, price_missing_days: 3 }, { price_missing_days: 1 }] }) === 1
+      && sem.priceMissingDays({ u: { accounting_kind: 'feed_in' }, rows: partial }) === 0);
+    // kein Vergleich mit dem Vorjahr, solange in den zwölf Monaten Tage ohne Preis liegen (zwei volle Jahre, sonst gleich)
+    const yms = Array.from({ length: 24 }, (_, i) => { const d = new Date(Date.UTC(2024, 3 + i, 1)); return d.toISOString().slice(0, 7); });
+    const costSlot = (rows) => {
+      const el = global.document.createElement('div');
+      el.innerHTML = dash.artTileHtml({ utility: u, consumption: { monthly_total: rows, meters: [] } });
+      return [...el.querySelectorAll('.kpi')].find(k => /Kosten/.test(k.textContent))?.textContent.replace(/\s+/g, ' ') || '';
+    };
+    const plain = yms.map(ym => ({ ym, kwh: 1000, cost: ym >= '2025-04' ? 121 : 110, days: 31 }));
+    const withDays = plain.map(m => (m.ym === '2026-01' ? { ...m, cost: 66.29, price_missing_days: 14 } : m));
+    t('Teilmonat ohne Preis: kein Trendpfeil der Kosten, ohne Tage schon', /kein Vergleich/.test(costSlot(withDays)) && !/kein Vergleich/.test(costSlot(plain)),
+      costSlot(withDays) + ' | ' + costSlot(plain));
+    const { monthlyTable } = await import(`${ROOT}/views/utility.js`);
+    const tbl = global.document.createElement('div');
+    tbl.innerHTML = monthlyTable(partial.map(m => ({ ...m, year: 2026, month: Number(m.ym.slice(5)), kwh_per_day: 32 })), u, true);
+    const cells = [...tbl.querySelectorAll('[data-role="price-missing-days"]')];
+    t('Teilmonat ohne Preis: Monatstabelle nennt die Tage am Monat', cells.length === 1 && cells[0].textContent === 'Preis fehlt für 14 Tage'
+      && cells[0].closest('tr')?.textContent.includes('66,29'), tbl.textContent.replace(/\s+/g, ' ').slice(0, 240));
+    // v3.14.0 (Paket D4b, W2-31) — im Abrechnungsjahr: die Tage der Periode (Server) an der Kachel, kein Trendpfeil der Kosten
+    const period = { from: '2026-01-01', until: '2026-12-31', as_of: '2026-08-31', days: 243, kwh: 7200, cost: 843.29, bonus: 0, advances: 600,
+      prev_same_span: { from: '2025-01-01', until: '2025-08-31', days: 243, kwh: 7000, cost: 800, bonus: 0, whole: false, basis: 'period' } };
+    const inBilling = (billing) => {
+      const el = global.document.createElement('div');
+      el.innerHTML = dash.artTileHtml({ utility: u, consumption: { monthly_total: plain, meters: [] }, billing });
+      return el;
+    };
+    const costOf = (el) => [...el.querySelectorAll('.kpi')].find(k => /Kosten/.test(k.textContent))?.textContent.replace(/\s+/g, ' ') || '';
+    const b0 = inBilling(period);
+    const b1 = inBilling({ ...period, price_missing_days: 14 });
+    t('Abrechnungsjahr mit Tagen ohne Preis: kein Trendpfeil der Kosten, ohne Tage schon', /kein Vergleich/.test(costOf(b1)) && !/kein Vergleich/.test(costOf(b0)),
+      costOf(b1) + ' | ' + costOf(b0));
+    t('Abrechnungsjahr mit Tagen ohne Preis: „Preis fehlt für 14 Tage“ an der Kachel', b1.querySelector('[data-role="tile-price-missing-days"]')?.textContent === 'Preis fehlt für 14 Tage'
+      && !b0.querySelector('[data-role="tile-price-missing-days"]'), costOf(b1));
   } catch (e) { t('Preis fehlt (Übersicht)', false, e.stack || e.message); }
+
+  try {
+    // v3.14.0 — Heizwärme nur aus der Wärmemenge der Wärmepumpe (Rolle heat_pump_output, nicht in der Summe der Art): die
+    // Kachel zeigt die gemessene Wärme mit dem Grund, nicht „0 kWh, kein Vertrag hinterlegt“. Werte erfunden, Handrechnung:
+    // zwölf Monate je 900 kWh = 10.800 kWh, Vorjahr je 800 kWh = 9.600 kWh, also +12,5 % (gerundet +13 %).
+    freshDom();
+    const dash = await import(`${ROOT}/views/dashboard.js?hp=${Date.now()}`);
+    const { fmt } = await import(`${ROOT}/lib/format.js`);
+    const w = { key: 'waerme', label: 'Heizwärme', icon: '♨️', accounting_kind: 'consumption', consumption_unit: 'kWh', reading_kind: 'cumulative' };
+    const dim = (ym) => new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)).getUTCDate();
+    const yms = Array.from({ length: 24 }, (_, i) => new Date(Date.UTC(2024, 11 + i, 1)).toISOString().slice(0, 7));
+    const heat = yms.map((ym, i) => ({ ym, kwh: i < 12 ? 800 : 900, days: dim(ym) }));
+    const el = global.document.createElement('div');
+    el.innerHTML = dash.artTileHtml({ utility: w, consumption: { monthly_total: [], meters: [{ meter: { id: 'm_wp', role: 'heat_pump_output' }, monthly: heat }] } });
+    const txt = el.textContent.replace(/\s+/g, ' ');
+    t('Heizwärme der Wärmepumpe: Kachel mit der gemessenen Wärme (10.800 kWh) und dem Grund, ohne „kein Vertrag“',
+      txt.includes(fmt.unit(10800, 'kWh', 0).replace(/\s+/g, ' ')) && !/(^|\s)0\s?kWh/.test(txt) && !!el.querySelector('[data-role="tile-heat-pump"]')
+      && txt.includes('Wärme gemessen') && !txt.includes('kein Vertrag hinterlegt') && /\+13\s?%/.test(txt), txt.slice(0, 260));
+    // eine Heizwärme mit eigener Summe (Wärmezähler der Wohnung) bleibt, wie sie war; die Wärmepumpe zählt dort nicht mit
+    const own = heat.map(m => ({ ...m, kwh: 500, cost: 50 }));
+    const el2 = global.document.createElement('div');
+    el2.innerHTML = dash.artTileHtml({ utility: w, consumption: { monthly_total: own, meters: [{ meter: { id: 'm_wp', role: 'heat_pump_output' }, monthly: heat }] } });
+    t('… mit eigener Summe: Verbrauch wie bisher (6.000 kWh), keine Wärme der Wärmepumpe', el2.textContent.includes(fmt.unit(6000, 'kWh', 0))
+      && !el2.querySelector('[data-role="tile-heat-pump"]'), el2.textContent.replace(/\s+/g, ' ').slice(0, 200));
+  } catch (e) { t('Heizwärme der Wärmepumpe (Übersicht)', false, e.stack || e.message); }
+
+  try {
+    // v3.14.0 (Paket D3, E20) — Monat einer Gruppe ohne eines ihrer Mitglieder: „unvollständig, ohne NT“ am Monat, Legende
+    // darunter; die Zahlen bleiben die der Zeile. Ohne Namen in der Ansicht steht die Kennung
+    freshDom();
+    const { monthlyTable } = await import(`${ROOT}/views/utility.js?mm=${Date.now()}`);
+    const u = { key: 'strom', label: 'Strom', icon: '⚡', accounting_kind: 'consumption', consumption_unit: 'kWh', reading_kind: 'counter' };
+    const rows = ['2025-02', '2025-03', '2025-04'].map(ym => ({ ym, year: 2025, month: Number(ym.slice(5)), kwh: ym === '2025-03' ? 124 : 186, days: 30, kwh_per_day: 5,
+      ...(ym === '2025-03' ? { members_missing: ['m_strom_nt'] } : {}) }));
+    const tbl = global.document.createElement('div');
+    tbl.innerHTML = monthlyTable(rows, u, false, new Map([['m_strom_nt', 'Zählwerk NT']]));
+    const marks = [...tbl.querySelectorAll('[data-role="members-missing"]')];
+    t('Gruppe: Monat ohne Mitglied heißt „unvollständig, ohne …“ mit dem Namen', marks.length === 1 && marks[0].textContent === 'unvollständig, ohne Zählwerk NT'
+      && /124/.test(marks[0].closest('tr')?.textContent || '') && !!tbl.querySelector('[data-role="members-missing-legend"]'), tbl.textContent.replace(/\s+/g, ' ').slice(0, 200));
+    tbl.innerHTML = monthlyTable(rows, u, false);
+    t('Gruppe: ohne Namen die Kennung', tbl.querySelector('[data-role="members-missing"]')?.textContent === 'unvollständig, ohne m_strom_nt');
+    tbl.innerHTML = monthlyTable(rows.map(({ members_missing, ...r }) => r), u, false);
+    t('Gruppe: vollständig ohne Kennzeichen und Legende', !tbl.querySelector('[data-role="members-missing"]') && !tbl.querySelector('[data-role="members-missing-legend"]'));
+  } catch (e) { t('Gruppe: unvollständiger Monat', false, e.stack || e.message); }
+
+  {
+    // v3.14.0 (Paket D3) — Prognose einer Gruppe: Hinweis, wenn einem Mitglied die eigene Prognose fehlt, und „unvollständig“
+    // im Verlauf (Antwort des Servers nachgestellt: Hinweis und Kennzeichen am ersten Monat des gezeigten Zählers)
+    const realFetch = global.fetch;
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    try {
+      let meterId = null;
+      global.fetch = async (input, init) => {
+        const res = await realFetch(input, init);
+        const m = /\/api\/utility\/[a-z_]+\/meters\/([^/?]+)\/forecast/.exec(String(input));
+        if (!m) return res;
+        const body = await res.json();
+        if (body?.data?.valid) {
+          meterId = decodeURIComponent(m[1]);
+          body.data.warnings = [...(body.data.warnings || []), { code: 'member_no_forecast', members: [{ meter_id: 'm_x', name: 'Zählwerk NT', months: 4 }], min_months: 6 }];
+          if (body.data.historical?.[0]) body.data.historical[0].members_missing = [meterId];
+        }
+        return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      };
+      const { view } = await renderView(`${ROOT}/views/forecast.js`);
+      for (let i = 0; i < 80 && !/Zählwerk NT/.test(view.querySelector('#fc-info')?.textContent || ''); i++) await sleep(50);
+      const info = view.querySelector('#fc-info')?.textContent.replace(/\s+/g, ' ') || '';
+      t('Prognose der Gruppe: Hinweis nennt das Mitglied ohne eigene Prognose', /Für Zählwerk NT gibt es noch keine eigene Prognose \(weniger als 6 Monate mit Werten\)/.test(info), info.slice(0, 300));
+      const first = view.querySelector('[data-role="fc-chart-data"] tbody th')?.textContent || '';
+      t('Prognose der Gruppe: Verlauf nennt den unvollständigen Monat', meterId !== null && /\(unvollständig, ohne .+\)$/.test(first), first);
+    } catch (e) { t('Prognose der Gruppe: Hinweis', false, e.stack || e.message); }
+    finally { global.fetch = realFetch; }
+  }
+
+  {
+    // v3.14.0 (Paket D3, W2-40) — Gruppe auf der Seite der Verbrauchsart: in der Zählerauswahl vor ihrem ersten Zähler,
+    // aus der Adresse (?meter=<Gruppe>) gewählt, nur die Monatstabelle der Gruppe (dieselben Zeilen wie die API), ohne
+    // „+ Ablesung“; ein unvollständiger Monat nennt das fehlende Mitglied mit Namen (Antwort nachgestellt)
+    const realFetch = global.fetch;
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    const txt = (el) => (el?.textContent || '').replace(/\s+/g, ' ').trim();
+    const open = async (query, stub = null) => {
+      global.fetch = async (input, init) => {
+        const res = await realFetch(input, init);
+        if (!stub || !/\/api\/utility\/strom\/meters\/g_strom_wp\/consumption/.test(String(input))) return res;
+        const body = await res.json();
+        stub(body.data);
+        return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      };
+      try {
+        const { view } = await renderView(`${ROOT}/views/utility.js`, ['strom'], { query: new URLSearchParams(query) });
+        for (let i = 0; i < 80 && !view.querySelector('[data-role="group-months"], [data-role="group-empty"], .kpi'); i++) await sleep(50);
+        return view;
+      } finally { global.fetch = realFetch; }
+    };
+    try {
+      const fmtMod = await import(`${ROOT}/lib/format.js`);
+      const api = await (await realFetch(`${HOST}/api/utility/strom/meters/g_strom_wp/consumption`)).json();
+      const v = await open('meter=g_strom_wp');
+      const opts = [...v.querySelectorAll('#meter-select option')].map(o => [o.value, o.textContent.trim()]);
+      const gi = opts.findIndex(o => o[0] === 'g_strom_wp');
+      const members = (await (await realFetch(`${HOST}/api/utility/strom/meters`)).json()).data.filter(m => m.meter_group_id === 'g_strom_wp').map(m => m.id);
+      t('Gruppenansicht: „Gruppe: …“ in der Auswahl, vor ihrem ersten Zähler, gewählt', gi >= 0 && /^Gruppe: /.test(opts[gi][1])
+        && opts[gi + 1]?.[0] === members[0] && v.querySelector('#meter-select')?.value === 'g_strom_wp', JSON.stringify(opts));
+      const rows = [...v.querySelectorAll('[data-role="group-months"] tbody tr')];
+      const yr = Math.max(...api.data.monthly.map(m => m.year));
+      const want = api.data.monthly.filter(m => m.year === yr);
+      t('Gruppenansicht: Monatstabelle mit den Zeilen der Gruppe aus der API (jüngstes Jahr)', rows.length === want.length && rows.length > 0
+        && want.every((m, i) => txt(rows[i]).includes(fmtMod.fmt.int(m.kwh))), `${rows.length} Zeilen, erwartet ${want.length}`);
+      t('Gruppenansicht: Hinweis, kein „+ Ablesung“, keine Kacheln und Sichten, Adresse mit der Gruppe',
+        !!v.querySelector('[data-role="group-note"]') && !v.querySelector('#header-new-reading') && !v.querySelector('.kpi') && !v.querySelector('[data-sicht]')
+        && /meter=g_strom_wp/.test(global.window.location.hash), global.window.location.hash);
+      t('Gruppenansicht: vollständig ohne „unvollständig“', !v.querySelector('[data-role="members-missing"]'));
+      const nameOf = (await (await realFetch(`${HOST}/api/utility/strom/meters`)).json()).data.find(m => m.id === members[1])?.name;
+      const v2 = await open('meter=g_strom_wp', (d) => { const last = d.monthly[d.monthly.length - 1]; last.members_missing = [members[1]]; });
+      const mark = v2.querySelector('[data-role="members-missing"]');
+      t('Gruppenansicht: unvollständiger Monat mit dem Namen des Mitglieds und Legende', txt(mark) === `unvollständig, ohne ${nameOf}`
+        && !!v2.querySelector('[data-role="members-missing-legend"]'), txt(mark));
+      const v3 = await open('meter=g_strom_wp', (d) => { d.monthly = []; });
+      t('Gruppenansicht: ohne Monatswerte ein leerer Zustand statt einer leeren Tabelle', !!v3.querySelector('[data-role="group-empty"]')
+        && !v3.querySelector('[data-role="group-months"]'));
+      const v4 = await open('');
+      t('Gruppenansicht: ohne Adresse bleibt der erste Zähler gewählt', v4.querySelector('#meter-select')?.value !== 'g_strom_wp' && !!v4.querySelector('.kpi'),
+        v4.querySelector('#meter-select')?.value);
+    } catch (e) { t('Gruppenansicht', false, e.stack || e.message); }
+    finally { global.fetch = realFetch; }
+  }
 
   try {
     // Sprung aus der Einladung: Seite Haushalt, Feld im Fokus
@@ -3613,6 +4229,23 @@ async function renderView(modPath, params = [], ctx = {}) {
     const imp = await fetch(`${HOST}/api/demo/import`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ force: true, persona: 'eigenheim-modern' }) });
     t('flex: Beispielhaushalt „Eigenheim modern“ geladen', imp.ok, `HTTP ${imp.status}`);
+    // v3.14.0 — der empfohlene Beispielhaushalt für Wärmepumpe und PV: Kachel Heizwärme mit der Wärme des Wärmemengenzählers
+    // (dieselben zwölf Monate wie dessen Monatszeilen vom Server), nicht „0 kWh“
+    {
+      const cons = (await (await fetch(`${HOST}/api/utility/waerme/consumption`)).json()).data;
+      const utils = (await (await fetch(`${HOST}/api/utilities`)).json()).data;
+      const hp = (cons.meters || []).filter(e => e.meter?.role === 'heat_pump_output');
+      const rows = hp[0]?.monthly || [];
+      const want = rows.slice(-12).reduce((s, m) => s + (Number(m.kwh) || 0), 0);
+      freshDom();
+      const dash = await import(`${ROOT}/views/dashboard.js?wp=${Date.now()}`);
+      const { fmt } = await import(`${ROOT}/lib/format.js`);
+      const el = global.document.createElement('div');
+      el.innerHTML = dash.artTileHtml({ utility: utils.find(u => u.key === 'waerme'), consumption: cons });
+      t('Eigenheim modern: Heizwärme-Kachel zeigt die Wärme der Wärmepumpe (zwölf Monate des Zählers)', hp.length === 1
+        && (cons.monthly_total || []).length === 0 && want > 1000 && el.textContent.includes(fmt.unit(want, 'kWh', 0))
+        && !!el.querySelector('[data-role="tile-heat-pump"]'), `${fmt.unit(want, 'kWh', 0)} · ${el.textContent.replace(/\s+/g, ' ').slice(0, 160)}`);
+    }
     const api = (await (await fetch(`${HOST}/api/flexibility?year=2025`)).json()).data;
     const x = api.insights;
     const { view } = await renderView(`${ROOT}/views/flexibility.js`, [], { query: new URLSearchParams('year=2025') });
@@ -4421,6 +5054,15 @@ async function renderView(modPath, params = [], ctx = {}) {
     t('interpolation: Monatstabelle markiert jeden verteilten Monat (≈ mit Klartext)', view.querySelectorAll('[data-role="interpolated"]').length === 12
       && /aus \d+ Tagen zwischen zwei Ablesungen/.test(view.querySelector('[data-role="interpolated"]')?.getAttribute('title') || '')
       && !!view.querySelector('[data-role="interpolated-legend"]'));
+    // v3.14.0 (Paket A1) — nach dem Wetter verteilt: Hinweis und Legende nennen die Gradtage, nicht „gleichmäßig“; die
+    // Spalte „Abgerechnet“ trägt die Menge nach Tagen, eine Legende sagt warum; die Kachel sagt kein „Rest“
+    const legendText = view.querySelector('[data-role="interpolated-legend"]')?.textContent || '';
+    t('verteilung: Monate nach den Gradtagen, Hinweis und Legende sagen es', cons.monthly.some(m => m.distributed_by === 'heat')
+      && /nach den Gradtagen/.test(note[0]?.textContent || '') && /nach den Gradtagen/.test(legendText) && !/gleichmäßig/.test(legendText), legendText);
+    t('verteilung: Spalte „Abgerechnet“ mit Legende, Kachel ohne „Rest“', cons.monthly.some(m => m.year === year && m.billed_kwh != null && m.distributed_by)
+      && !!view.querySelector('th[data-role="col-billed"]')
+      && /ähnlich dem Gradtagzahlverfahren der Versorger/.test(view.querySelector('[data-role="weather-legend"]')?.textContent || '')
+      && !view.querySelector('[data-role="kpi-billed"]'), view.querySelector('[data-role="weather-legend"]')?.textContent || 'keine Legende');
     const [mc] = chartOn('month-chart');
     const cur = (mc?.config?.data?.datasets || []).find(d => typeof d.backgroundColor === 'function' && !/zum Vergleich|Vorperiode/.test(d.label || ''));
     t('interpolation: Monatschart schraffiert (Farbe aus u.color) mit Satz darunter', /0\.2\)$/.test(cur?.backgroundColor?.({ dataIndex: 3 }) || '')
@@ -5598,6 +6240,12 @@ async function renderView(modPath, params = [], ctx = {}) {
     t('vertrag: Dialog zeigt Versorgungsart und „Schreiben vom“ mit den gespeicherten Werten',
       sel?.value === 'basic' && later?.querySelector('[data-role="announced-on"]')?.value === '2032-05-10'
         && !!form?.querySelector('[data-role="price-origin-hint"]'), `${sel?.value} · ${later?.querySelector('[data-role="announced-on"]')?.value}`);
+    // v3.14.0 — Grundversorgung: Hinweis unter der Kündigungsfrist, nur Text; mit „Sondervertrag“ verschwindet er
+    const basicHint = form?.querySelector('[data-role="notice"] [data-role="notice-basic"]');
+    const hintShown = !!basicHint && !basicHint.hidden && basicHint.textContent.includes('zwei Wochen');
+    if (sel) { sel.value = 'special'; sel.dispatchEvent(new global.window.Event('change')); }
+    t('vertrag: Dialog nennt bei Grundversorgung die zwei Wochen unter der Frist, bei Sondervertrag nicht', hintShown && basicHint.hidden === true,
+      basicHint?.outerHTML || 'kein Hinweis');
     if (sel) sel.value = 'special';
     later?.querySelector('[data-role="announced-on"]') && (later.querySelector('[data-role="announced-on"]').value = '2032-05-20');
     later?.querySelector('[data-role="vat-pct"]') && (later.querySelector('[data-role="vat-pct"]').value = '19');
@@ -5607,6 +6255,8 @@ async function renderView(modPath, params = [], ctx = {}) {
     const wp = (back?.working_prices || []).find(e => e.from === '2032-07-01');
     t('vertrag: Versorgungsart, Schreiben vom und Steuersatz werden gespeichert',
       back?.supply_kind === 'special' && wp?.announced_on === '2032-05-20' && Number(wp?.vat_pct) === 19, JSON.stringify(back?.working_prices));
+    t('vertrag: der Hinweis zur Grundversorgung speichert nichts (keine Frist, keine Art)', back?.notice_period_months == null
+      && back?.notice_period_days == null && back?.notice_mode == null, JSON.stringify([back?.notice_period_months, back?.notice_period_days, back?.notice_mode]));
     await send('DELETE', `/utility/gas/contracts/${c.id}`);
 
     // Fernwärme: keine Versorgungsart im Dialog; Preiserhöhung an der Saldo-Karte ohne § 41 Abs. 5 EnWG
@@ -5926,6 +6576,47 @@ async function renderView(modPath, params = [], ctx = {}) {
       finally { global.fetch = realFetch; }
     }
 
+    // v3.14.0 (Paket D4b, W2-54) — Prognose › Monate im Detail mit Tagen ohne Arbeitspreis: der Kasten wie die Saldo-Karte
+    // vorläufig, ohne Wort, Farbe, Spanne und Breite, mit den Tagen. Die Zeilen des Vertragsstatus aus der Datei der Karte
+    // (PriceMissingDaysBalanceTest prüft, dass der Server sie so rechnet): F1 389,36 € unsicher mit 14 Tagen, eine Abrechnung
+    // zweier Verträge mit der Summe 360,62 € und 9 + 14 Tagen, Gegenstück mit Preis ab 01.01. (434,07 €, unsicher)
+    {
+      const FXC = JSON.parse(readFileSync(new URL('./fixtures/price-missing-days-card.json', import.meta.url), 'utf8')).cases;
+      const realFetch = global.fetch;
+      const stubRow = (row) => {
+        global.fetch = async (input, init) => {
+          const res = await realFetch(input, init);
+          if (!/\/api\/utility\/gas\/meters\/[^/?]+\/contract-status/.test(String(input))) return res;
+          const body = await res.json();
+          for (const c of body?.data?.contracts || []) if (c.is_current) Object.assign(c, row);
+          return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        };
+      };
+      const box = async () => {
+        const { view } = await renderView(`${ROOT}/views/forecast.js`);
+        for (let i = 0; i < 80 && !view.querySelector('[data-role="fc-card-balance"]'); i++) await sleep(50);
+        return view.querySelector('[data-role="fc-card-balance"]');
+      };
+      const neutral = (b) => !!b && b.classList.contains('infobox--info') && !b.querySelector('.ton-ok, .ton-fehler, [data-role="fc-card-band"]')
+        && !/Nachzahlung|Guthaben|zwischen/.test(txt(b));
+      try {
+        stubRow(FXC.f1);
+        let b = await box();
+        t('Prognose mit Tagen ohne Preis: „≈ 389 € (vorläufig)“ und „Preis fehlt für 14 Tage“, ohne Wort, Farbe und Spanne',
+          !!b?.hasAttribute('data-provisional') && /^Saldo zur Abrechnung am 31\.12\.2026, wie die Saldo-Karte: ≈ 389\s€ \(vorläufig\) \(Preis fehlt für 14 Tage\) ·/.test(txt(b))
+          && b.querySelector('[data-role="fc-card-price-missing-days"]')?.textContent.trim() === '(Preis fehlt für 14 Tage)' && neutral(b), `${b?.className} | ${txt(b).slice(0, 160)}`);
+        stubRow(FXC.settle);
+        b = await box();
+        t('Prognose, eine Abrechnung zweier Verträge: die Summe ≈ 361 € und die 23 Tage beider Teile', /≈ 361\s€ \(vorläufig\)/.test(txt(b))
+          && b.querySelector('[data-role="fc-card-price-missing-days"]')?.textContent.trim() === '(Preis fehlt für 23 Tage)' && neutral(b), `${b?.className} | ${txt(b).slice(0, 160)}`);
+        stubRow(FXC.plain);
+        b = await box();
+        t('Prognose ohne Tage wie bisher: Spanne der unsicheren Schätzung, nicht vorläufig', !!b && !b.hasAttribute('data-provisional')
+          && !b.querySelector('[data-role="fc-card-price-missing-days"]') && /Nachzahlung/.test(txt(b)), `${b?.className} | ${txt(b).slice(0, 160)}`);
+      } catch (e) { t('Prognose: Tage ohne Preis', false, e.stack || e.message); }
+      finally { global.fetch = realFetch; }
+    }
+
     // Ein Ausfall erscheint als Ausfall: Fehlerzeile mit Fehler-ID statt „Gerade nichts“ bzw. „Noch kein Vertrag“
     {
       const realFetch = global.fetch;
@@ -6226,6 +6917,75 @@ async function renderView(modPath, params = [], ctx = {}) {
       global.fetch = origFetch;
       if (mid) await send('DELETE', `/utility/gas/meters/${mid}`).catch(() => null);
       global.document.querySelectorAll('.toast').forEach(el => el.remove());
+    }
+  }
+
+  // ── v3.14.0 (Paket C2, #69) — Nachholverbrauch: Stände aus Home Assistant über den Ingest (ein Stapel), Hinweis und
+  // Knopf über der Liste der Ablesungen, erst die Liste, dann löschen, Rückgängig. Erfundener Zähler: zählt bis vor
+  // 13 Tagen, steht 7 Tage lang, zählt ab vor 5 Tagen wieder.
+  {
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    const txt = (el) => (el?.textContent || '').replace(/[\s  ]+/g, ' ').trim();
+    const send = async (method, path, body) => (await fetch(`${HOST}/api${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })).json();
+    const until = async (fn, n = 120) => { let v; for (let i = 0; i < n; i++) { v = await fn(); if (v) return v; await sleep(25); } return v; };
+    const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+    let mid = null;
+    try {
+      // v3.14.0 — in einem Beispielhaushalt stellt der Ingest Stände für das eigene Haus zurück (`held`); der Nachholverbrauch
+      // gilt dem eigenen Haus. Der letzte Block: erst das Beispiel verlassen (Stand davor, sonst leer), Wasser eingeschaltet
+      if ((await send('GET', '/demo/status'))?.data?.household) {
+        const left = await send('POST', '/demo/leave', { to: 'before' });
+        if (!left?.success) await send('POST', '/demo/leave', { to: 'empty' });
+        const active = (await send('GET', '/settings'))?.data?.active_utilities || [];
+        if (!active.includes('wasser')) await send('PATCH', '/settings', { active_utilities: [...active, 'wasser'] });
+      }
+      mid = (await send('POST', '/utility/wasser/meters', { name: 'Waschküche C2', installed_on: day(-60) }))?.data?.id;
+      if (!mid) throw new Error('Zähler nicht angelegt');
+      const rows = [];
+      for (let n = -20; n <= -3; n++) {
+        const c = n <= -13 ? 30 + 0.05 * (n + 20) : (n <= -6 ? 30.35 : 30.8 + 0.05 * (n + 5));
+        rows.push({ utility: 'wasser', meter: mid, value: Math.round(c * 1000) / 1000, date: day(n) });
+      }
+      const ing = (await send('POST', '/ingest', { readings: rows }))?.data;
+      t('C2: Stände über den Ingest angelegt', ing?.created === rows.length && !ing?.failed, JSON.stringify(ing)?.slice(0, 200));
+      const list = (await send('GET', `/utility/wasser/meters/${encodeURIComponent(mid)}/standing-readings`))?.data;
+      const gap = list?.gaps?.[0];
+      t('C2: eine Lücke aus den Ständen des Ingest', list?.gaps?.length === 1 && gap.changed_on === day(-13) && gap.resumed_on === day(-5)
+        && gap.readings.length === 7 && gap.readings.every(r => r.counter === 30.35), JSON.stringify(list)?.slice(0, 300));
+      const evs = ((await send('GET', '/agenda?days=30'))?.data?.events || []).filter(e => e.kind === 'reading_catchup' && e.ref?.meter_id === mid);
+      t('C2: Hinweis unter „Zu tun“', evs.length === 1 && evs[0].due_now && evs[0].ref.standing === 7, JSON.stringify(evs[0])?.slice(0, 200));
+
+      // über der Liste der Ablesungen: Satz und Knopf
+      const uv = await renderView(`${ROOT}/views/utility.js`, ['wasser'], { query: new URLSearchParams(`meter=${mid}`) });
+      const note = await until(() => uv.view.querySelector('[data-role="list-card"] [data-role="standing-note"]'));
+      t('C2: Hinweis über der Liste der Ablesungen mit Knopf', /7 stehende Stände/.test(txt(note))
+        && txt(note.querySelector('[data-standing-remove]')) === 'Stehende Stände entfernen', txt(note));
+      global.document.querySelectorAll('.toast').forEach(el => el.remove());
+      note.querySelector('[data-standing-remove]').click();
+      const listEl = await until(() => global.document.querySelector('.modal [data-role="standing-list"]'));
+      t('C2: erst die Liste (Tag und Stand)', listEl?.querySelectorAll('tbody tr').length === 7, txt(listEl).slice(0, 200));
+      global.document.querySelector('.modal [data-act="ok"]').click();
+      const after = await until(async () => {
+        const l = (await send('GET', `/utility/wasser/meters/${encodeURIComponent(mid)}/standing-readings`))?.data;
+        return l && l.gaps.length === 0 ? l : null;
+      });
+      const kept = (await send('GET', `/utility/wasser/readings?meter_id=${encodeURIComponent(mid)}`))?.data || [];
+      t('C2: auf Klick gelöscht, genau die stehenden', !!after && kept.length === rows.length - 7
+        && !kept.some(r => gap.readings.some(g => g.id === r.id)), `${kept.length}`);
+      const undo = await until(() => [...global.document.querySelectorAll('.toast__action')].find(b => /Rückgängig/.test(b.textContent)));
+      undo?.click();
+      const back = await until(async () => ((await send('GET', `/utility/wasser/readings?meter_id=${encodeURIComponent(mid)}`))?.data || []).length === rows.length);
+      t('C2: Rückgängig holt die Stände zurück', !!back);
+    } catch (e) { t('C2: Nachholverbrauch', false, e.stack || e.message); }
+    finally {
+      if (mid) {
+        for (const r of (await send('GET', `/utility/wasser/readings?meter_id=${encodeURIComponent(mid)}`).catch(() => null))?.data || []) {
+          await send('DELETE', `/utility/wasser/readings/${encodeURIComponent(r.id)}`).catch(() => null);
+        }
+        await send('DELETE', `/utility/wasser/meters/${mid}`).catch(() => null);
+      }
+      global.document.querySelectorAll('.toast').forEach(el => el.remove());
+      global.document.querySelectorAll('.modal [data-act="cancel"]').forEach(b => b.click());
     }
   }
 

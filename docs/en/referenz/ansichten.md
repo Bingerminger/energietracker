@@ -113,8 +113,9 @@ recommendation to “Tariff switch”. Details:
 
 **Sidebar footer (v3.12.0):** `Version · Help · Star · Heart`. The **star** leads to the project page on
 GitHub, the **heart** to supporting the project via Buy Me a Coffee; both are our own graphics, open a new
-tab and name the service on hover and for screen readers. On the iPhone the footer sits at the bottom under
-“More”. **Logo and name at the top left lead to the overview.**
+tab and name the service on hover and for screen readers. Since v3.14.0 the star also says what it is for:
+“Support on GitHub: a star helps others find Energietracker”. Neither link passes on where you came from. On
+the iPhone the footer sits at the bottom under “More”. **Logo and name at the top left lead to the overview.**
 
 **Explanations on tap (v2.13.0):** technical terms carry an **ⓘ** — heating
 degree days, R², moving average, balance, baseline date, break-even, notice deadline
@@ -162,6 +163,10 @@ The **help** sits in the footer of the sidebar, on the iPhone under "More".
 utility in a fixed grid, then figures, “What if” and total energy. The efficiency, comparison, tank, electricity balance and
 explainer cards are under **Analysis › Key figures** (`#/figures`), recommendations and the assignee filter under **To do**. A utility shows
 views (`?view=balance`, `months`, `readings`), Costs & contracts has **Past contracts** (`#/contracts/past`). Images and details below follow in a later step.
+*(v3.14.0)* If the Heat utility only measures the heat of the heat pump (a meter with the role heat pump output, not in
+the utility’s total because the same energy is in the heat pump’s electricity), its tile shows **“Heat measured”** with
+the twelve months of that meter and the sentence “not a consumption of its own: the heat comes from the heat pump’s
+electricity”, and under cost “included in the heat pump’s electricity”; until then it said “0 kWh, no contract on file”.
 
 The entry point. 12-month figures per utility (since v3.6.0 in **billing
 years**: for each utility with bill check the current billing period with its
@@ -306,12 +311,16 @@ level ([Ticking off notices §11](../anleitungen/hinweise-erledigen.md#11-check-
 
 !["To do" with "Adjust the heating limit" and "Check the reading of …" (one reading of the sample data deliberately too low)](../../ui/screenshots/en/ablesung-pruefen.png)
 
-**Without data (v2.13.0)** a welcome replaces the empty tiles: what the
-Energietracker does, the first steps with ticks taken from the data (location,
-first and second reading, contract, optionally Home Assistant) and **"Try with
-sample data"**. The app saves the current state first; the way
-back is Settings → Data and backup → Snapshots. Since v3.9.0 a small drawing (house,
-meters, sheet) stands to the right of it, from a window width of 1200 px.
+**Without data (v2.13.0, rewritten in v3.14.0)** a welcome replaces the empty
+tiles: what the Energietracker does, the **“Getting started”** list with its
+groups and the **“Next: …”** button to the next item, for administrators also
+**“View a sample household”** (the choice of five sample households; your data
+stays untouched, “Leave” takes you back). With data the list sits as the
+“Getting started” card at the top of the overview until the basics are in
+place, with **“Hide”** per device
+([The “Getting started” list](../einstieg/erste-schritte.md#3-the-getting-started-list)).
+Since v3.9.0 a small drawing (house, meters, sheet) stands to the right of the
+welcome, from a window width of 1200 px.
 
 ![Welcome without data](../../ui/screenshots/en/willkommen.png)
 
@@ -348,8 +357,8 @@ For example “**Above** Household electricity: 3,650 kWh, 7% above your
 reference value (3,400 kWh).” There is a traffic light only for full years;
 before that the value stands without a colour, with the note that the year
 does not yet have every month. Below, where it applies: that with PV, a heat
-pump or a wall box the general electricity benchmark does not fit (heat pump
-and wall box are already excluded), and the source of the reference values.
+pump or a wallbox the general electricity benchmark does not fit (heat pump
+and wallbox are already excluded), and the source of the reference values.
 
 If something is missing, the card invites you with **exactly one link** that
 leads straight to the field (the settings page opens with the field focused):
@@ -441,7 +450,7 @@ answers one question instead of showing a series:
 
 | Explainer | What it shows | Empty when … |
 |---|---|---|
-| **“Where does my money go?”** | two bars up to the end of the billing period: “Advance payments” against “Cost”, the cost split into “Consumption”, “Standing charge” (less bonuses) and “still estimated”; the gap as credit or additional payment. Text: “By the bill on … you pay … in advance payments; consumption and standing charge will probably cost …. That makes about … credit.” | there is no running contract with a balance path |
+| **“Where does my money go?”** | two bars up to the end of the billing period: “Advance payments” against “Cost”, the cost split into “Consumption”, “Standing charge” (less bonuses) and “still estimated”; the gap as credit or additional payment. Text: “By the bill on … you pay … in advance payments; consumption and standing charge will probably cost …. That makes about … credit.” *(v3.14.0)* Like the balance card: with days without a unit price the result is provisional (“That makes ≈ … (provisional).”, without credit or additional payment, without a range and without a gap in the picture), plus “Price missing for n days”; with no unit price at all the cost says “Price missing”, and the picture names no amount for cost and result | there is no running contract with a balance path |
 | **“Energy flow in the house”** | Solar, Grid, Battery, House and up to three consumers (Heat pump, Wallbox, Other) with the flows between them, for a year or a month — details below. Text: “{period}: the solar system delivered …, of which … went to the grid. The house needed …; … of it came from the grid. Self-sufficiency: ….”, with a battery also “The battery took in … and gave back ….” | the year has no generation |
 | **“Colder, or used more?”** | “Consumption” and “Heating degree days”, each “the same months a year earlier” against “recently” with the change in %, below it the badge “weather-adjusted …”. The text says “you really used less”, “you really used more — not just the weather” or “about the same — the difference is the weather” (threshold ±2 %) | fewer than six whole months with a weather-adjusted value (`heat_adjusted`) from the last twelve have a previous year |
 | **“Contract at a glance”** | a timeline with “Start”, “today” and, depending on the contract, “Cancel by” or “Deadline missed”, “End” or “Earliest end”, “Term ended”, “Minimum term ends”, “Price guaranteed until” (as a band on the axis), “Price increase” and “Next contract” — details below | the contract has no start |
@@ -641,6 +650,16 @@ remainder (a sub-meter has its own contract), the consumption tile shows
 column “Billed”. Price and costs belong to this quantity, consumption stays the
 measurement ([remainder billing](../verstehen/13-meter-topologie.md#remainder-billing-v390)).
 
+<!-- doc-claim: group-view --> **Meter group (v3.14.0):** the meter selection lists
+every group with members as “Group: …” right before its first meter; the address
+carries it like a meter (`?meter=<group>`). The first meter stays preselected.
+For a group the page shows the year selection and the monthly table of the
+group, the sum of its meters as the API returns it. If a meter is missing in a
+month, it says “incomplete, without …” with its name, and a legend below.
+Readings, contracts, balance, tiles and chart are shown with the individual
+meters; the group has no sights and only the calendar year
+([meter topology](../verstehen/13-meter-topologie.md#group-contract-v310)). <!-- /doc-claim -->
+
 **Costs without the bonus (v3.7.0, GitHub #33):** the “Costs” tile — here as
 on the overview, in calendar and billing years — shows the costs without the
 bonus; the bonus is a line of its own below (“Bonus −€50.00 on 15/03/2025”, an
@@ -765,7 +784,13 @@ if it is mostly estimated, as a range if it is uncertain); measured and up to
 today the card then counts both contracts. If the
 card’s balance only starts within the calendar-year tile (cut-off date, contract
 change), the tile shows “Balance: see the balance card, it counts from …”
-instead of a second balance. The monthly average of the “Costs” tile counts a
+instead of a second balance. *(v3.14.0)* For a meter with consumption per period,
+the tile names start and advance payments of the card in the running year if the
+card starts in that year: all advance payments from the start of the balance to the
+day after the last period, also for months before and between without a period
+(until then it counted only months with a period); the card then names the balance.
+In earlier years and if the card already starts in an earlier year, the tile still
+counts only months with a period. The monthly average of the “Costs” tile counts a
 started month by its days and is left out below four weeks. The width of a reliable estimate also shows for
 electricity and water since v3.10.0 (“Depending on the estimate …”) and on the
 beginner overview, “Where does my money go?”, Costs & contracts and in the annual
@@ -991,7 +1016,7 @@ leads to Household → Meters; since v3.12.0 that page is open at every level (u
 Instead of meter readings: a tank card and a delivery table (date, quantity,
 price, total, supplier). No contract area — the tank invoice is the cost basis.
 
-**Tank log (v2.10.0):** the tank card shows the fill level and the **stock
+**Tank ledger (v2.10.0):** the tank card shows the fill level and the **stock
 history** of the selected year — calculated as a solid line, estimated dashed,
 known stocks as points — and states below it up to when the calculation is based
 on known stocks. Notes appear when levels do not add up, the tank is empty by
@@ -1117,7 +1142,7 @@ itself). The introduction says so and links the **Guide**
 - **Invitation “What this page can show as well”** (v3.6.0) instead of notes:
   one sentence per missing building block, saying what it brings — wholesale
   prices per quarter hour (with the button to load them), consumption per
-  quarter hour, wall box or heat pump with its own meter, generation and
+  quarter hour, wallbox or heat pump with its own meter, generation and
   feed-in per quarter hour (only with PV meters), dynamic tariff or module 3;
   below it the link “Step by step in the guide”.
 - **Result card “Your lever {year}”** (v3.6.0, all levels): big number, “This
@@ -1158,12 +1183,11 @@ itself). The introduction says so and links the **Guide**
   cards; since v3.6.0 the sentence below says that amounts and ct values at
   the wholesale price are the wholesale share, net, excl. VAT (module 3 with
   the amounts on the contract).
-- **One card per electricity meter** (only with prices), heat pump and wall
-  box first with the tag **“controllable”**, each with the tag **“net, excl.
+- **One card per electricity meter** (only with prices), heat pump and wallbox first with the tag **“controllable”**, each with the tag **“net, excl.
   VAT”**. Key figures: “Consumption with
   price”, “In cheap quarter hours” (share), “At negative prices”, “Own avg. /
   market avg. (net)”, **“Profile factor”** with an ⓘ and “Advantage (wholesale
-  share, net)”. Below it a sentence such as “Cheaper than average: €18.78 saved on
+  share, net)”. Below it a sentence such as “Cheaper than average: €17.78 saved on
   the wholesale share excl. VAT (profile factor 0.95).” or “More expensive than average:
   … — consumption tends to fall in expensive times.” Expandable **“Per
   month”**: month, kWh, cheap, negative, own avg., market avg., advantage,
@@ -1188,7 +1212,7 @@ With prices the source “Wholesale prices: Bundesnetzagentur | SMARD.de (CC BY
 wholesale price per kWh (weighted by consumption) divided by the market
 average. Below 1: you use more when electricity is cheap; above 1: more when it
 is expensive.” The term is also in the glossary of the help. To try it out: the
-example household “Own house with heat pump and solar” with the year 2025. The
+example household “House with heat pump and PV” with the year 2025. The
 annual report has the same figures as the page “Flexibility” (option in the
 dialog, `flex=1`).
 
@@ -1781,7 +1805,7 @@ own, and the settings have seven pages. A test checks the level of every page ag
 | Settings → Overview | search, “For you”: experience level and setup, your own language, appearance, with sign-in “My account”; corrected defaults | Beginner |
 | Settings → Region and language | default language, country, currency, time zone | Beginner |
 | Settings → Display and reminders | notice of new versions, support, environment; display (months, forecast horizon, warn after days without a reading), contract reminders | Beginner; the groups “Display” and “Reminders” from Experienced |
-| Settings → Data and backup | CSV export (spreadsheet in the default language or format 1), backup & restore with snapshots, sample data, receipts (storage limit); link to the annual report | Beginner; receipts from Expert |
+| Settings → Data and backup | *(v3.14.0)* “Move from another app”: take over meters and readings from a file, with a preview and a backup first, for administrators only and not in the demo ([Move from another app](../anleitungen/umzug.md)); CSV export (spreadsheet in the default language or format 1), backup & restore with snapshots, sample data, receipts (storage limit); link to the annual report | Beginner; moving at every level, administrators only; receipts from Expert |
 | Settings → Access and security | “Security check” (does the web server serve `data/`?, proxy header, open operation without a host list), sign-in with “Sign out everywhere”, “Users and roles”, embedding, “Host names” | Expert |
 | Settings → Calculation | with a warning: regression, forecast model, anomaly and recommendation thresholds, CO₂ factors (since v3.1.0 with “CO₂ avoided by PV”), CO₂ price, corrected defaults | Expert |
 | Settings → System | version, licence, “Support Energietracker”, system diagnostics | Expert |
@@ -1869,7 +1893,7 @@ deal with reminders.”, Experienced “Plus compare and check: tariffs and
 switching, bills, analyses with weather, meter structure, tenancy, Home
 Assistant.”, Expert “See and connect everything: quarter hours and
 recalculation per meter, calculation parameters, access, API keys, system.” The
-buttons **“Start the setup assistant”** (§16), **“Guide”**
+buttons **“Set up again”** (§16; your values stay), **“Guide”**
 ([Setup and experience levels](../einstieg/einrichtung.md)) and since v3.7.0
 **“What can I do at each level?”** ([feature table](stufen.md)) close the card.
 
@@ -1931,6 +1955,10 @@ the `secrets.yaml` entry `energietracker_read` for an API key with scope
 templates name `http://<container host name>` as the address instead of the
 ingress address from the address bar
 ([Home Assistant, step 5](../anleitungen/home-assistant.md)).
+*(v3.14.0)* Below the token it says **“Home Assistant last read: …”** (or that it has not read anything yet). The
+“Home Assistant” row in Connections shows “active” when a token exists **or** Home Assistant has read within the last
+7 days; an integration without a token thus counts as set up
+([API: token](api.md#getpostdelete-apiauthtoken-f1009)).
 Number fields and billing anchors are validated before saving; errors appear in
 red at the field.
 
@@ -1942,14 +1970,29 @@ since version 1.1. The browser remembers the choice; both can be imported
 again. Exported are the monthly overview, readings or deliveries per utility
 and the temperature series ([CSV formats](api.md#csv-formats-v310)).
 
-**Backup & restore (v2.6.0):** an import is first checked completely and shown as
-a preview (what is restored, what stays unchanged for lack of content); a faulty
-backup changes nothing and names the findings. Below, the **stored snapshots**
+**Backup and restore (v2.6.0):** buttons **“Download backup”**, **“Save snapshot”**
+and, for administrators only, **“Restore a backup…”** and **“View a sample
+household”** (opens the choice of the sample household). *(v3.14.0)* **Members**
+see instead of these two the sentence on who can: “Restoring a backup, bringing
+back or deleting a snapshot and viewing a sample household is up to whoever
+manages this installation. You can download the backup and save a snapshot
+yourself.” Before restoring, a backup is checked completely and shown as the
+preview “Restore backup?” (what is restored, what stays unchanged for lack of content); a faulty
+backup changes nothing and names the findings. *(v3.14.0)* **Entries without their meter or group** (for example
+deliveries to a tank that no longer exists, from an older version) are not an error: the preview names them in a
+notice per utility and kind of entry (“Heating oil – deliveries: 2”), they are restored unchanged, and afterwards the
+“System” page lists them under “System diagnostics”. Likewise **values by older rules** (for example a reading in the
+year 0150 or a note as an object): a second notice names them per utility and kind of entry (“Electricity – readings:
+1”, “Settings: 1”); they are restored as saved. Up to v3.13 the app rejected such a backup, even its own. A snapshot
+takes the same way, without a preview. *(v3.14.0)* After restoring, the “Getting started” list first shows
+administrators **“Back in service”** (sign-ins, tokens, connections; [Getting started](../einstieg/erste-schritte.md)).
+“Check connections” ticks itself off as soon as an administrator opens the “Connections” page or one of its sub-pages;
+the weather location comes along unchanged and does not add an item. Below, the **stored snapshots**
 with time, occasion and size — **“Download”**, **“Restore…”** (the app saves the
 current state first) or **“Delete”**. If the safety snapshot fails, the app asks
 whether to restore anyway. Since v3.1.0, as soon as there are receipts, a line
-above the buttons reads “Receipts: 12 files, 3.4 MB of 500 MB – included in
-the backup.”; from 80 % of the limit in the warning colour with “The storage
+above the buttons reads “Receipts in the backup: 12 files, 3.4 MB of 500
+MB.”; from 80 % of the limit in the warning colour with “The storage
 for receipts is almost full.”
 
 **Home and hot water (v3.1.0, Household → Building):** the card sits
@@ -2113,9 +2156,9 @@ top; everything can be prepared anyway.
 
 The wide card **“Proposals and access”** shows the **open proposals** with their
 number (created, key, type, proposal with the meter in the app or the provider according to
-the document, valid until) with **“Apply”** and **“Reject”**. “Apply” asks back with the whole
+the document, valid until) with **“Take over”** and **“Reject”**. “Take over” asks back with the whole
 sentence and then records it; “Reject” names the proposal, and afterwards the assistant can no
-longer apply it. If proposals are waiting, the dashboard states their number above “To do”.
+longer take it over. If proposals are waiting, the dashboard states their number above “To do”.
 Proposals of revoked keys are no longer listed. Below
 it the **access log** (time, key, program, call, result, duration), newest first,
 paged from 51 entries. “Refresh” reloads both. Members do not see the three
@@ -2269,8 +2312,12 @@ meter.
 **Advance payments with a rhythm (v3.9.0):** every row of the advance payment
 plan has the choice **“Rhythm”** (every month, every 2 months, every 3 months);
 the amount is then “€ per due date”. If the plan came from a bill, it shows
-“Due dates according to the bill: …, then yearly on the same days” below; a
-different rhythm removes the dates. The water contract also has the field
+“Due dates according to the bill: …, then yearly on the same days” below
+(*v3.14.0*: if the dates do not cover a whole year, “…, then at the pace of the
+plan (assumed) until you enter the new plan”; the contract card then says
+“Advance payment plan ends on …: enter the new plan from the bill.”); a
+different rhythm removes the dates. *(v3.14.0)* Dates without a rhythm (unequal
+gaps) show the amount “per due date” instead of “/month”. The water contract also has the field
 **“Waste water standing charge (€/month)”**, and its advance payment plan counts
 per due date too ([water](../verstehen/03-wasser.md#advance-payments-every-two-or-three-months-v390)).
 
@@ -2398,14 +2445,23 @@ needs both.
 
 Reached through **“Set up metering concept”** on the meters page of
 electricity and the solar utilities, through the card “Metering concept” under
-Household → Utilities and as a way at the end of the setup assistant
-(§16). It asks about the layout, not about the name of the metering concept,
+Household → Utilities and through the item **“Metering concept”** of the
+“Getting started” list (group Expert); since v3.14.0 the setup assistant (§16)
+no longer leads there. It asks about the layout, not about the name of the metering concept,
 because the names differ from one grid operator to the next. Five steps, “Step 2
 of 5” in the footer:
 
 1. **What is connected to your electricity supply?** Solar system, battery, a
    device with its own tariff (heat pump or EV charger) and “Two time-of-use
    rates (HT/NT)?” (no, on every import meter, only on the device’s meter).
+   *(v3.14.0)* As long as the metering concept is not set up, the answers from
+   “Energy” are prefilled (`setup_equipment`: solar, battery), with the sentence
+   “Prefilled from your answers under “Energy”: …”; the roles of existing meters
+   come first. A heat pump (before the electric car as an EV charger) with its
+   own tariff is a **suggestion**: marked, with “Yes, with its own tariff” and
+   “No, part of the household”; you only go on after an answer (or a choice of
+   your own). “Energy” does not ask about tariff or meter, so nothing is created
+   unasked.
 2. **How are the meters connected?** Cards with a diagram: with a device on
    its own tariff “Two meters side by side”, “Sub-meter behind” and “Cascade”,
    without such a device only “One meter for everything”. Each card says in one
@@ -2522,11 +2578,18 @@ are reported as "Not saved. No connection to Energietracker."
 ## 15. Help (v2.13.0)
 
 Reached from the footer of the sidebar, on the iPhone under "More"
-(`#/help`). At the very top since v3.12.0 the link to the [setup guide](../einstieg/wegweiser.md) (`#/help/setups`).
+(`#/help`). At the very top since v3.12.0 the link to the [setup guide](../einstieg/wegweiser.md) (`#/help/setups`), below it
+since v3.14.0 **“How to set up”** (`#/help/map`, button **“Open the map”**): the process map of getting started with every
+station to expand (question, answers with what they do, ⓘ), the branches (`#/help/map/u-d` jumps to the sub-map), the home
+status and the three steps. **“You are here”** marks the point from the status of the home; **“Where am I?”** in the home
+status opens it (`#/help/map?at=<status>`), and from there **“To the … list”** leads to the list below. The same map is in
+the docs ([How to set up](../einstieg/so-richtest-du-ein.md)).
 Four cards, since v3.2.0 the use cases, and the glossary:
 
-- **First steps:** the same list as in the welcome, with ticks from the data;
-  once everything is done, it says so.
+- **Getting started:** *(rewritten in v3.14.0)* the same list as in the
+  welcome, by groups (basics, experienced, expert, ways to get your values in),
+  with ticks from the data; here always, also when it is hidden on the
+  overview. Once the basics are in place, it says “The basics are in place.”
 - **Documentation:** since v3.4.0 **“Open the handbook”** at the top (the
   index of this handbook), below it getting started, frequently asked
   questions, glossary, “Setup, example households and levels”
@@ -2559,9 +2622,9 @@ Four cards, since v3.2.0 the use cases, and the glossary:
   eighth case **“Cascade with heat pump, HT/NT and solar”** (H), and **“Simple first,
   everything later”** (the experience levels), each with title, a short
   explanation and **“Read more in the handbook”** — the jump leads exactly to
-  the section, in German or English. Below them **“Try an example
-  household”** — it leads to Settings → For you with “Start the setup
-  assistant” — and “Use cases” to the whole guide.
+  the section, in German or English. Below them **“View a sample
+  household”** — it leads to the settings with “Set up again” under For you —
+  and “Use cases” to the whole guide.
 - **Terms:** since v3.1.0 43 entries (33 in v2.13.0) in all seven languages with a search. The ⓘ in the app
   opens the same texts; `#/help?term=hdd` jumps to a term. Since v3.1.0
   billing terms also show what the bill of the configured country calls them
@@ -2571,6 +2634,24 @@ Four cards, since v3.2.0 the use cases, and the glossary:
 
 Since v3.11.0 the list of documentation links also leads to
 [Your rights as a customer](../verstehen/17-rechte.md).
+
+<!-- doc-claim: help-folds -->
+**Since v3.14.0 the help is laid out differently** (the picture above still shows the state before):
+
+- **Search at the top:** it searches from two characters on: this page straight away (terms, use cases, getting
+  started), shortly after the whole handbook in the language of the page. The places found in the handbook appear below the
+  search field, each with page, section and an excerpt. **A tap leads into the section, the word is marked there.**
+- **Tiles with totals:** Getting started (how many basics are done), What Energietracker can do, Setup guide, How to
+  set up, Handbook, Use cases and Terms.
+- **What Energietracker can do** (`#/help/functions`): every function of the app in the groups of the menu, each row
+  with what an AI assistant, Home Assistant and other connections can use of it. Search at the top, a filter per
+  column, totals and groups that expand; tapping a sign shows what exactly works. The same list is a
+  [page in the handbook](funktionsliste.md).
+- **Sections that expand:** Getting started, Documentation, Use cases, Terms, Questions and bugs, Your data. **When
+  the page opens, all of them are collapsed.** A jump (`#/help?term=hdd`, “Where am I?” to the list) and a match of
+  the search open their section. “Expand all” and “Collapse all” sit next to the search.
+- In the setup guide “In detail” is collapsed on opening at every level as well. The setup guide and “How to set up”
+  have the search at the top; a match opens “In detail” or its station.
 
 ### Handbook in the app (v3.4.0)
 
@@ -2585,6 +2666,14 @@ connection to the server (service worker).
   exists in German and English, the app shows the English version.
 - **Contents:** a collapsible table of contents of the headings (from three
   sections on); a tap jumps to the section without reloading the page.
+  Since v3.14.0 it is collapsed when the page opens.
+- **Sections that expand (v3.14.0):** every second-level heading is the head of a section. **When the page opens,
+  all of them are collapsed,** the text before them stays open. A jump to a place (table of contents, a link from
+  another page, ⓘ in the app) opens its section. Pages with fewer than two sections or fewer than 1500 characters of
+  text in the sections stay open. If, before the first heading, 1500 characters of text or more follow the first
+  paragraph, they sit in a section of their own, “Overview”, collapsed as well. **On paper everything is open.**
+- **Search (v3.14.0):** at the top of the page. Places found are marked, their sections open, Enter jumps to the
+  next one. Next to it “Expand all” and “Collapse all”.
 - **Text:** headings, lists, tables, code, quotes and images as on GitHub. Wide
   tables and code blocks scroll within themselves, so the page stays as wide
   as the screen on the iPhone.
@@ -2606,92 +2695,112 @@ to GitHub. Technical details: [Docs in the app](api.md#docs-in-the-app-get-apido
 
 ## 16. Setup assistant (v3.2.0)
 
-The **“Set up”** dialog asks four questions (since v3.5.0 language and country
-first) and then sets the utilities, the
-tenure and the experience level; at the end it shows a matching sample
-household or leads to your own data. Since v3.12.0 three optional questions from the
-[setup guide](../einstieg/wegweiser.md) come before that. Explained in
-[Setup and experience levels](../einstieg/einrichtung.md).
+Since v3.14.0 (O6) the **“Set up”** dialog goes through the stations
+**“Language” → “My home” → “Look or set up” → “Data” → “Level” → “Done”** and
+then sets up utilities, meters, tenure and experience level, or loads a sample
+household. Only what someone chooses is created, and only at the end. Explained
+in [Setup and experience levels](../einstieg/einrichtung.md).
 
-**When it appears:**
+**When it appears** — by the state of the home (`household_state` in
+`GET /api/settings`, one rule on the server):
 
-- on the **very first start** of a new installation — only the first start
-  sets `setup_pending`, never an update. It comes back every time the app
-  opens until it is finished or skipped;
-- on request under Settings → For you → **“Start the setup assistant”** (§11)
-  — then the active utilities and the level are preselected;
+- by itself **only in the state “new”** (nothing set up: `setup_pending`, no
+  data, no more than one account, no connection) and only for administrators;
+  never with a sample household, never once set up, never after restoring a
+  backup, never after an update;
+- on request under Settings → For you → **“Set up again”** (§11); members open
+  **“My settings”** there (only language and level);
 - in the **public demo**, as long as this browser has not picked a sample
-  household.
+  household: start screen “How would you like to start?” with “Choose a sample
+  household” and “Matching my home”.
 
-**The steps** — the footer shows “Step 1 of 6” (with electricity and solar
-“Step 1 of 7”), “Back”, “Next” and “Skip”.
-Since v3.9.0 each question has a small line drawing next to it (globe with a
-speech bubble, houses, three meters, steps with a sprout, a sheet going into a
-tray), decoration without a message of its own; on the phone the progress sits
-above the buttons:
+**Household with data** — first **“You already have data”** with the count
+(“In the household: 3 meters, 120 readings, 2 contracts.”) and the cards
+**“Continue with your data”** (completing: five stations without “Look or set
+up”, only adds, switches nothing off, names before applying what stays: people,
+appointments, connections), **“Start over”** (`#/settings/data?reset=1`) and,
+when a sample household is loaded, **“Leave the sample household”**
+(`#/settings/data?leave=1`); small “View a sample household”.
 
-1. **“Language and country”** *(since v3.5.0)* — language and country with
-   what the country profile sets ([Setup](../einstieg/einrichtung.md#the-steps)).
-   Up to v3.7 this step was missing here, and the footer read “Step 1 of 4”.
-2. **“Who are you?”** — five answers with a sentence, since v3.9.0 with a small
-   house picture instead of the emoji. The answer
-   ticks its utilities in the next step; on the first start it also suggests the
-   level.
-3. **“Which energy sources do you use?”** — every utility to tick, “Suggested
-   from your answer — combine freely.”; without a tick you cannot go on. Below
-   it the note “District heating or heat? …”. With electricity and solar (or
-   “Modern house”) **“How are your meters connected?”** follows since v3.9.0:
-   “One meter per utility” (preselected) or “A different layout”, each with a
-   diagram; the different layout preselects “Set up metering concept” in “What
-   comes next”.
-4. **“How much experience do you have?”** — the three levels with the same
-   lines as in the settings and “You can change the level at any time at the
-   top, next to light/dark. If your household needs more, the app suggests it
-   once.”; since v3.7.0 followed by the link **“What can I do at each
-   level?”** ([feature table](stufen.md)), which opens in a new tab — the
-   assistant stays open.
-5. **“How do you want to work?”** *(since v3.12.0)* — three questions to tap (smart meters or Home Assistant,
-   supplier mail, AI), none required; below them “A good fit: …”. Nothing is set up and nothing is saved.
-   The last step names the matching way in the [setup guide](../einstieg/wegweiser.md) as a link; the link saves
-   like “Let’s go” and then opens the way.
-6. **“What comes next”** — “{answer} · level “…”” and the choice *(three ways
-   since v3.7.0)* **“From documents”** (*recommended*; below it, which
-   documents help, and without a reading service the button “Set up reading”
-   with the “Reading documents” card as a dialog; afterwards you go to the
-   inbox), **“Enter by hand”**
-   (“Next: check the meters and add the first reading.”), with electricity
-   since v3.9.0 **“Set up metering concept”** (opens the electricity meters page
-   with the assistant from §12) or — administrators
-   only — **“Look at it with sample data”** (“Loads the matching sample
-   household. The app saves the current state first.”). The button here reads
-   **“Let’s go”**.
+**The steps** — at the top a path bar with the stations and their names
+(“Step 1 of 6 · Language”; done with a tick, now with `aria-current`), below
+each answer one sentence on its effect. The footer has “Cancel” (saves
+nothing), **“Continue later”** (keeps the answers on this device; next time
+“Continue at step n?”), “Back” (keeps every answer) and a button with the name
+of the next station as in the path bar (“Next: My home”; within a station the
+next step, “Next: Energy”):
 
-![Setup assistant with a drawing](../../ui/screenshots/en/einrichtung.png)
+1. **“Language”** — “Which language do you speak?”, plus the country; what the
+   country sets is expandable below ([Setup](../einstieg/einrichtung.md#the-steps));
+   small “Restore a backup” (`#/settings/data?field=backup`).
+2. **“My home”** — “How do you live?” (“Renting”, “Owner-occupied flat”, “Own
+   house”) and “Energy” (heating with seven answers, electricity fixed on with
+   heat pump, solar or electric car, water, solar, plug-in solar, battery,
+   electric car; plug-in solar: only PV generation with the `plug_in` tick, excludes solar). For
+   heating oil and wood pellets without a meter tank capacity and initial
+   stock, optional (both empty: the tank comes later via the list).
+   *(v3.14.0)* With heat from a heat meter, optionally “What produces the
+   heat?” (preselected “I don’t know”; only while “Heat comes from” is empty).
+3. **“Look or set up”** — “How would you like to start?”: **“Set up my home”**
+   (*recommended*) or **“View a sample household”** (the household matching
+   “My home” and the heating preselected; if none matches both, “comes closest
+   to your answers”); small **“Start empty”** (no utility switched on, a stored
+   empty choice).
+4. **“Data”** — “Do you already have data?” (no, a backup of this app, “Move
+   from another app”, “From documents”; one-time, `setup_source`) and “How do
+   new values come in?” (“By hand”, “Home Assistant” — preselected in the Home
+   Assistant app —, “Bills as they come”, “Decide later”; continuous,
+   `setup_way`).
+5. **“Level”** — the three levels with the same lines as in the settings, the
+   suggestion from “My home” and “Data” is marked; after it the link **“What
+   can I do at each level?”** ([feature table](stufen.md)).
+6. **“Done”** — “The assistant sets up:” (household, level, new meters, a tank
+   for later; when completing, the utilities that stay and the consequences)
+   and the notice of new versions.
 
-![Step “How are your meters connected?” with “One meter per utility” and “A different layout”](../../ui/screenshots/en/einrichtung-zaehler.png)
+![Setup assistant: station “Look or set up”, “How would you like to start?”](../../ui/screenshots/en/einrichtung.png)
 
-| Answer in step 2 | Sample household | Suggested utilities | Level |
-|---|---|---|---|
-| “I rent my home” | `mieterin` | Electricity, Heat, Water | Beginner |
-| “Owner-occupied flat with district heating” | `etw-fernwaerme` | Electricity, District heating | Beginner |
-| “Own house with gas, oil or pellets” | `eigenheim-klassisch` | Gas, Electricity, Water | Experienced |
-| “Own house with heat pump and solar” | `eigenheim-modern` | Electricity, Heat, Water, PV generation, PV feed-in | Experienced |
-| “Just look at everything first” | `showcase` | all | Expert |
+![Step “Energy” with electricity, water and wood pellets with a tank](../../ui/screenshots/en/einrichtung-zaehler.png)
 
-Only “Let’s go” saves: the active utilities, “I live” (“in a rented home” for
-“I rent my home”, otherwise “in my own home”), the answer (`setup_persona`)
-and the level. Then the app loads the sample household — if there is data
-already, it asks first, as with “Load demo data” — and restarts, or it opens
-the meter-reading capture. A sample household replaces the whole household and
-keeps the level; only someone who manages the installation may load one
-(§11). “Skip” changes nothing and ends the first start.
+Only the button at the end saves — **“Set up”**, with data **“Apply”**: first
+`POST /api/household/setup` (one meter for each chosen utility without a
+meter, heating oil and wood pellets with a tank when size and stock are given;
+utilities that are on and have meters stay; administrators only), then the
+country, the settings (`active_utilities`, `wohnverhaeltnis`, `setup_persona`,
+`setup_way`, `setup_source`, `setup_pending`, notice of new versions) and the
+level. Then it goes to the one-time way (Data and backup with the move, inbox),
+otherwise to the continuous one (Connections → Home Assistant) or to the
+overview.
+
+
+| Answer | `setup_persona` | Level (suggestion) |
+|---|---|---|
+| “Rented” | `mieterin` | Beginner |
+| “Owner-occupied flat” | `etw-fernwaerme` | Beginner |
+| “Own house” | `eigenheim-klassisch` | Experienced |
+| “Own house” with heat pump, solar, battery or electric car | `eigenheim-modern` | Experienced (with heat pump, solar and battery the note on “Expert”) |
+
+**View a sample household** — two steps: **“Sample household”** (five cards
+with a drawing, each naming the household’s utilities; “The sample household
+brings its own utilities”) and **“Level”** (the household’s suggestion). The
+button is **“View a sample household”**. If there is data already, the app
+asks first; only then does it save language and level and load the household,
+and cancelling saves nothing.
+
+| Sample household | Utilities | Level |
+|---|---|---|
+| “Renting” (`mieterin`) | Electricity, Water, Heat | Beginner |
+| “Flat with district heating” (`etw-fernwaerme`) | Electricity, District heating | Beginner |
+| “House with gas heating” (`eigenheim-klassisch`) | Gas, Electricity, Water | Experienced |
+| “House with heat pump and PV” (`eigenheim-modern`) | Electricity, PV feed-in, PV generation, Heat | Experienced |
+| “Showcase” (`showcase`) | all except Heat | Expert |
 
 **Public demo** ([bingerminger.github.io/energietracker](https://bingerminger.github.io/energietracker/demo/)):
-five steps, without “Which energy sources do you use?” (up to v3.7 this said
-“three”; “Language and country” exists there too since v3.5.0). At the end it says
-“The demo now shows the sample household “…”. Pick another under Settings → For you →
-“Start the setup assistant”.”; “Let’s go” reloads the page with that household.
-The browser remembers sample household and level; “Skip” shows the showcase.
+the start screen has the language, **“Choose a sample household”** (then the
+same two steps) and **“Matching my home”** (four steps: first “My home”, then
+the matching sample household, preselected as in station 3, and “Level”); the
+last button reloads the page with this household. The browser remembers the sample household, language and level;
+“Later” shows the showcase.
 
 ---
 

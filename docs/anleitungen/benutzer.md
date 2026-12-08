@@ -16,7 +16,7 @@ und die Nutzungsstufe gilt für die ganze Installation. Die Karte „Benutzer un
 Rechte“ sagt das seit v3.6.0 auch in der App und springt mit „Anmeldung
 einschalten“ zur Karte „Anmeldung & Zugriff“. Seit **v3.6.0** führt die App
 alle Personen zusätzlich in einem **Personenverzeichnis** mit fortlaufender
-Nummer, das zum Backup gehört (§ 7). Seit **v3.9.0** legst du Personen auch
+Nummer, das zur Sicherung gehört (§ 7). Seit **v3.9.0** legst du Personen auch
 **ohne Anmeldung** an, unter Haushalt →
 Personen ([Personen im Haushalt](#personen-im-haushalt-v390)): Sie stehen
 unter „Zuständig“ an Terminen, Zählern und Verträgen zur Wahl, in jeder Stufe.
@@ -159,7 +159,7 @@ Nummer, ihre Termine und Zuständigkeiten bleiben bei ihr.
 
 ### Personen ohne Zugang
 
-Personen aus Haushalt & Gebäude *(v3.9.0)*, einem Backup oder einem
+Personen aus Haushalt & Gebäude *(v3.9.0)*, einer Sicherung oder einem
 Beispielhaushalt haben keinen Zugang. Sie stehen im Personenverzeichnis, aber
 nicht in `auth.json`. Die Tabelle unter Zugriff zeigt sie mit Nummer und dem
 Vermerk **„ohne Zugang“**. Löschen geht wie oben, mit derselben Übergabe und
@@ -193,23 +193,32 @@ stehen, bis jemand sie neu zuweist; der Dialog sagt es vorher.
 
 | | Verwaltung | Mitglied |
 |---|---|---|
-| Zählerstände, Lieferungen, Verträge, Rechnungen, Termine erfassen und ändern | ✓ | ✓ |
-| alles ansehen, Jahresbericht, CSV-Export, Backup herunterladen | ✓ | ✓ |
-| Einstellungen des Haushalts (Wohnfläche, Verbrauchsarten, Wetter, Rechenparameter …) | ✓ | ✓ |
+| Zählerstände, Lieferungen, Verträge, Rechnungen, Termine, Temperaturen erfassen und ändern | ✓ | ✓ |
+| alle Daten ansehen, Jahresbericht, CSV-Export, Sicherung herunterladen | ✓ | ✓ |
+| Einstellungen des Haushalts (Wohnfläche, Verbrauchsarten, Heizgrenze, Rechenparameter …) | ✓ | ✓ |
 | eigene Nutzungsstufe, eigene Sprache, eigenes Passwort | ✓ | ✓ |
 | Hinweise abhaken, Rückgängig, Notiz im Verlauf *(v3.4.0)* | ✓ | ✓ |
 | Verlauf leeren, Aufbewahrung des Verlaufs *(v3.4.0)* | ✓ | — |
 | Personen anlegen, Rollen ändern, Passwörter neu setzen, Personen löschen | ✓ | — |
 | Anmeldung ein- und ausschalten, API-Schlüssel, Home-Assistant-Token | ✓ | — |
-| Backup einspielen, Snapshot einspielen, Beispielhaushalt laden | ✓ | — |
-| Adressen im Netz: Einbetten, Texterkennung, evcc | ✓ | — |
+| Sicherung einspielen, Snapshot einspielen oder löschen, Beispielhaushalt laden | ✓ | — |
+| Umzug aus einer anderen App (Zähler und Stände aus einer Datei übernehmen) | ✓ | — |
+| Haushalt einrichten (je gewählter Verbrauchsart ein Zähler; die Antworten des Einrichtungsassistenten), neu anfangen, Beispielhaushalt verlassen, Zähler samt Daten löschen *(v3.14.0)* | ✓ | — |
+| Adressen im Netz: Einbetten, Texterkennung, evcc; erlaubte Hostnamen *(v3.4.0)* | ✓ | — |
+| Auslesen im Posteingang: lokal oder in der Cloud, überwachter Ordner *(v3.7.0)*; Schnittstelle, Modelle und Zeitlimits *(v3.13.0)* | ✓ | — |
+| Benachrichtigungen an Home Assistant: einschalten, Ziel, Testnachricht *(v3.9.0)*; Ereignisse und Uhrzeit *(v3.13.0)* | ✓ | — |
+| Sicherheit im Heimnetz: eigenes Stammzertifikat, Zertifikat nicht prüfen *(v3.10.0)* | ✓ | — |
+| KI-Schnittstelle: einschalten, Kennnummern und Originale freigeben, Übernahme nur in der App bestätigen, Protokoll und offene Vorschläge *(v3.12.0)* | ✓ | — |
 | Vorgabe für alle: Sprache, Land, Währung, Zeitzone *(v3.12.0)* | ✓ | — |
-| Hinweis auf neue Versionen, Standort und Wetterabgleich *(v3.12.0)* | ✓ | — |
+| Hinweis auf neue Versionen, Standort und automatischer Wetterabgleich *(v3.12.0)* | ✓ | — |
+| Speicher für Belege (Obergrenze) *(v3.13.0)* | ✓ | — |
 | Angaben für Briefe (Absender, Lieferanschrift) unter Haushalt → Gebäude | ✓ | ✓ (nicht mehr, sobald „Nur Verwalter ändern diese Angaben“ an ist, *v3.13.0*) |
 | der Schalter „Nur Verwalter ändern diese Angaben“ *(v3.13.0)* | ✓ | — |
 
-Einspielen und Laden ersetzen alle Daten; die Adressen lassen den Server mit
-anderen Rechnern sprechen. Darum bleiben sie der Verwaltung vorbehalten.
+Einspielen, Laden und Neu anfangen ersetzen alle Daten; die Adressen lassen den Server mit
+anderen Rechnern sprechen. Auslesen in der Cloud, Benachrichtigungen und die
+KI-Schnittstelle geben Daten nach außen; Vorgabe, Standort und Speicher gelten
+für den ganzen Haushalt. Darum bleiben sie der Verwaltung vorbehalten.
 Versucht ein Mitglied es trotzdem, antwortet die App mit „Das darf nur, wer
 die Installation verwaltet.“ Unter Einstellungen → Zugang und Sicherheit sehen Mitglieder
 nur den Hinweis, wer den Zugriff verwaltet. **Unter Verbindungen** *(v3.13.0)* fehlen
@@ -277,33 +286,33 @@ Wer keine eigene Stufe oder Sprache gewählt hat, sieht die der Installation.
 
 ---
 
-## 7. Was nicht im Backup ist
+## 7. Was nicht in der Sicherung ist
 
 Zugänge, Passwort-Hashes und die eigenen Einstellungen jeder Person stehen in
 `data/auth.json` — wie Passwort, API-Schlüssel und Home-Assistant-Token.
-Diese Datei gehört **nicht** zum Backup und nicht zu den Snapshots:
+Diese Datei gehört **nicht** zur Sicherung und nicht zu den Snapshots:
 
-- Ein Backup einspielen ändert keine Zugänge: Wer sich anmelden konnte, kann
+- Eine Sicherung einspielen ändert keine Zugänge: Wer sich anmelden konnte, kann
   es weiter.
-- Nach einem Umzug mit einem Backup richtest du Anmeldung und Zugänge neu
+- Nach einem Umzug mit einer Sicherung richtest du Anmeldung und Zugänge neu
   ein. Wer das ganze Datenverzeichnis umzieht (etwa das Docker-Volume), nimmt
   sie mit.
 - Die Benutzer brauchen keinen Schemaschritt; die Nutzdaten bleiben, wie sie
   sind.
 
-*(v3.6.0)* Das **Personenverzeichnis** `data/people.json` gehört dagegen zum
-Backup (Topf `people`): je Person Nummer, Name, Rolle und — bei gelöschten —
+*(v3.6.0)* Das **Personenverzeichnis** `data/people.json` gehört dagegen zur
+Sicherung (Topf `people`): je Person Nummer, Name, Rolle und — bei gelöschten —
 wann und von wem gelöscht, ohne Passwörter. Bestehende Personen bekommen ihre
 Nummer beim ersten Lesen nach dem Update, in der Reihenfolge, in der sie
-angelegt wurden. Ein Backup bringt sein Verzeichnis mit; der Zähler geht dabei
-nicht zurück. Nach einem Umzug stehen die Personen aus dem Backup unter
+angelegt wurden. Eine Sicherung bringt ihr Verzeichnis mit; der Zähler geht dabei
+nicht zurück. Nach einem Umzug stehen die Personen aus der Sicherung unter
 „Zuständig“ zur Wahl und unter Zugriff mit „ohne Zugang“; legst du einen
 Zugang mit demselben Namen an (oder „Zugang anlegen“), übernimmt er die Person
 (ID und Nummer), und ihre Termine und Einträge im Verlauf gehören wieder zu
 ihr ([Personen ohne Zugang](#personen-ohne-zugang)).
-- *(v3.4.0)* Der **Verlauf** erledigter Hinweise gehört dagegen zum Backup —
+- *(v3.4.0)* Der **Verlauf** erledigter Hinweise gehört dagegen zur Sicherung —
   und mit ihm die Namen der Personen, die etwas erledigt haben, als
-  Momentaufnahme. Wer ein Backup weitergibt, gibt sie mit.
+  Momentaufnahme. Wer eine Sicherung weitergibt, gibt sie mit.
 
 ---
 
@@ -320,7 +329,7 @@ ihr ([Personen ohne Zugang](#personen-ohne-zugang)).
 | „Die Rolle muss „Verwaltung“ oder „Mitglied“ sein (API: admin, member).“ | Über die API eine andere Rolle geschickt. |
 | „Diese Person gibt es nicht mehr.“ | Jemand hat sie inzwischen gelöscht. Seite neu laden. |
 | „Passwort falsch.“ | Name oder Passwort stimmen nicht — die App sagt bewusst nicht, welches. |
-| „Zu viele Fehlversuche. Bitte 5 Minuten warten.“ | Fünf Fehlversuche in 15 Minuten sperren die Anmeldung für 5 Minuten — für die ganze Installation, nicht je Person. |
+| „Zu viele Fehlversuche. Bitte 5 Minuten warten.“ | Die Sperre gilt **je Gerät**: Fünf Fehlversuche in 15 Minuten sperren die Anmeldung von diesem Gerät für 5 Minuten. **Von einem anderen Gerät geht es sofort.** Zehn Fehlversuche für denselben Namen sperren diesen Namen, hundert insgesamt alle. Hinter einem Reverse-Proxy zählt das Gerät nur, wenn der Proxy in `ET_TRUSTED_PROXIES` steht; sonst teilen sich alle Geräte eine Sperre ([Fehlersuche](../betrieb/fehlersuche.md)). |
 | „Bei Anmeldung über den vorgeschalteten Dienst wird das Passwort dort geändert.“ | Im Proxy-Betrieb kennt die App kein Passwort. |
 | „Das Passwort ist über die Umgebung (ET_ADMIN_PASSWORD_HASH) festgelegt und lässt sich hier nicht ändern.“ | Das Passwort von „admin“ steht in der Umgebung; dort ändern. „admin“ lässt sich dann auch nicht löschen. |
 | „Ohne Anmeldung gibt es keine eigenen Einstellungen. Die Stufe gilt dann für die ganze Installation.“ | Eigene Einstellungen über die API ohne Anmeldung (etwa mit einem API-Schlüssel). |

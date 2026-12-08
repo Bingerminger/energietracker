@@ -1005,7 +1005,9 @@ final class InboxService
                 $v = is_scalar($value) ? trim((string)$value) : '';
                 if ($v === '') throw $bad();
                 // v3.13.0 (Paket F) — zu lang: Fehler mit Grenze statt still gekürzt
-                if (mb_strlen($v) > self::EDIT_TEXT_MAX) throw \Energietracker\Support\TextLimits::tooLong($field, self::EDIT_TEXT_MAX, mb_strlen($v));
+                // v3.14.0 — die Meldung nennt das Feld mit seiner Bezeichnung im Posteingang
+                if (mb_strlen($v) > self::EDIT_TEXT_MAX) throw \Energietracker\Support\TextLimits::tooLong($field, self::EDIT_TEXT_MAX, mb_strlen($v),
+                    \Energietracker\Support\TextLimits::INBOX_LABELS);
                 return $v;
         }
     }

@@ -16,7 +16,7 @@ siehe zuerst [Erste Schritte](../einstieg/erste-schritte.md).
 | [C — PV-Haushalt mit Wärmepumpe](#c--pv-haushalt-mit-wärmepumpe) | PV + Subzähler | F1005, F1006 | Eigenheim mit Wärmepumpe und PV |
 | [D — Vermieter mit mehreren Einheiten](#d--vermieter-mit-mehreren-einheiten) | Zähler je Einheit | F1006 | — |
 | [E — Wallbox und Dienstwagen](#e--wallbox-und-dienstwagen) | Ladestrom-Nachweis, § 14a EnWG | v3.1.0 | Eigenheim mit Wärmepumpe und PV |
-| [F — Fernwärme oder Heizwärme?](#f--fernwärme-oder-heizwärme) | die passende Verbrauchsart | v3.1.0, F1018 | Ich wohne zur Miete · Eigentumswohnung mit Fernwärme · Eigenheim mit Wärmepumpe und PV |
+| [F — Fernwärme oder Heizwärme?](#f--fernwärme-oder-heizwärme) | die passende Verbrauchsart | v3.1.0, F1018 | Zur Miete · Eigentumswohnung mit Fernwärme · Eigenheim mit Wärmepumpe und PV |
 | [G — Steuern mit evcc oder Home Assistant](#g--steuern-mit-evcc-oder-home-assistant--nachrechnen-im-energietracker) | nachrechnen statt steuern | F1009, F1021, F1022 | Eigenheim mit Wärmepumpe und PV |
 | [H — Kaskade mit Wärmepumpe, HT/NT und PV](#h--kaskade-mit-wärmepumpe-htnt-und-pv-v390) | Zähler hintereinander, Rest-Abrechnung | F1006, F1032 | — |
 
@@ -25,21 +25,25 @@ siehe zuerst [Erste Schritte](../einstieg/erste-schritte.md).
 Vier Haushalte gibt es fertig eingerichtet, mit erfundenen Daten. So lädst du
 einen:
 
-1. Einstellungen → Für dich → **„Einrichtungsassistent starten“**.
-2. Bei „Wer bist du?“ den Haushalt wählen: „Ich wohne zur Miete“,
-   „Eigentumswohnung mit Fernwärme“, „Eigenheim mit Gas, Öl oder Pellets“ oder
-   „Eigenheim mit Wärmepumpe und PV“. „Erst einmal alles ansehen“ lädt den
-   Haushalt mit allen neun Verbrauchsarten.
-3. Am Ende **„Mit Beispieldaten ansehen“** wählen.
+1. **„Beispielhaushalt ansehen“** im Assistenten (Station „Ansehen oder einrichten“)
+   oder auf der leeren Übersicht; mit Daten über Einstellungen → Für dich → **„Neu einrichten“**,
+   dort klein „Beispielhaushalt ansehen“.
+2. Im Schritt „Beispielhaushalt“ den Haushalt wählen: „Zur Miete“,
+   „Eigentumswohnung mit Fernwärme“, „Eigenheim mit Gasheizung“ oder
+   „Eigenheim mit Wärmepumpe und PV“. „Schaufenster“ lädt den Haushalt mit
+   fast allen Verbrauchsarten.
+3. Die Stufe bestätigen und **„Beispielhaushalt ansehen“** klicken.
 
-Das ersetzt **alle** Daten dieser Installation. Vorher legt die App einen
-Snapshot an; unter Einstellungen → Daten und Sicherung spielst du ihn wieder ein. Sind
-Benutzer eingerichtet, darf das nur ein Verwalter.
+**Deine Daten bleiben unberührt:** Vorher sichert die App den jetzigen Stand.
+Solange der Beispielhaushalt geladen ist, sagt eine Leiste auf jeder Seite
+„nicht deine Daten“; **„Verlassen“** führt zum Stand davor oder in ein leeres
+Haus ([Neu anfangen](../einstieg/tutorial-neu-anfangen.md)). Sind Benutzer
+eingerichtet, darf das nur ein Verwalter.
 
 In der [öffentlichen Demo](https://bingerminger.github.io/energietracker/demo/)
-fragt der Assistent beim ersten Aufruf von selbst, welchen Haushalt du sehen
-willst. Einen anderen wählst du dort ebenso über Einstellungen → Für dich →
-Einrichtungsassistent. Mehr: [Einrichtung](../einstieg/einrichtung.md).
+fragt der Startbildschirm der Demo beim ersten Aufruf von selbst:
+„Beispielhaushalt wählen“ oder „Passend zu meinem Zuhause“. Einen anderen wählst du dort über Einstellungen → Für dich →
+„Neu einrichten“. Mehr: [Einrichtung](../einstieg/einrichtung.md).
 
 ---
 
@@ -293,7 +297,7 @@ einer Eigentumswohnung, in der die Gemeinschaft den Vertrag hat und die Wärme
 Drei Beispielhaushalte zeigen die Fälle
 ([laden](#beispielhaushalte-zum-ansehen-v320)):
 
-**1. „Ich wohne zur Miete“ — Heizwärme aus der Verbrauchsinfo.** Mietwohnung
+**1. „Zur Miete“ — Heizwärme aus der Verbrauchsinfo.** Mietwohnung
 mit 62 m²; die Zentralheizung (Gas) im Keller gehört dem Vermieter.
 
 - `strom` *„Stromzähler Wohnung“* mit eigenem Stromvertrag — der einzige eigene
@@ -348,7 +352,7 @@ Jahresarbeitszahl rechnet.
 
 ```text
 Karte „Wärmepumpe 2025“ (erfunden):
-  12.953 kWh Wärme / 3.896 kWh Strom = Jahresarbeitszahl 3,3 · Heizperiode 3,4
+  11.150 kWh Wärme / 3.470 kWh Strom = Jahresarbeitszahl 3,2 · Heizperiode 3,2
 ```
 
 Die Karte steht seit v3.7.0 ab der Stufe „Erfahren“ (bis v3.6 „Experte“)
@@ -405,7 +409,7 @@ Ladevorgänge aus evcc 2025 (erfunden): 152 Vorgänge, 2.618 kWh,
 Angebot „Strom Dynamisch“ zum Vergleich: Aufschlag 19,4 ct/kWh, Grundpreis 11,90 €/Monat
 Flexibilität 2025 (Verbrauch erfunden, Börsenpreise je Viertelstunde echt von SMARD):
   Wärmepumpe Profilfaktor 0,95 · Speicher lädt zu Ø 4,51 ct, entlädt zu Ø 10,68 ct (rund 104 €)
-  · § 14a Modul 3 an der Wärmepumpe rund 81 € Ersparnis
+  · § 14a Modul 3 an der Wärmepumpe rund 72 € Ersparnis
 ```
 
 Die Monatsmittel der Börsenpreise und für 2025 die Börsenpreise je
@@ -700,17 +704,17 @@ Haushalt gesamt    250 kWh aus dem Netz      + 200 kWh Sonne = 450 kWh
 
 | Wenn du sagst … | Use-Case | Zum Ansehen ([laden](#beispielhaushalte-zum-ansehen-v320)) |
 |---|---|---|
-| „Ich tippe Werte selbst ab, will aber Ordnung bei Haupt-/Unterzählern.“ | A | „Eigenheim mit Gas, Öl oder Pellets“ (Gartenzähler als Subzähler) |
+| „Ich tippe Werte selbst ab, will aber Ordnung bei Haupt-/Unterzählern.“ | A | „Eigenheim mit Gasheizung“ (Gartenzähler als Subzähler) |
 | „Ich habe Home Assistant und will nie wieder abtippen.“ | B | — |
 | „Ich habe PV (+ Wärmepumpe).“ | C | „Eigenheim mit Wärmepumpe und PV“ |
 | „Ich verwalte mehrere Wohneinheiten.“ | D | — |
 | „Ich lade einen Dienstwagen zu Hause.“ | E | „Eigenheim mit Wärmepumpe und PV“ |
-| „Ich wohne zur Miete; die Heizung kommt mit der Verbrauchsinfo.“ | F | „Ich wohne zur Miete“ |
+| „Ich wohne zur Miete; die Heizung kommt mit der Verbrauchsinfo.“ | F | „Zur Miete“ |
 | „Ich habe einen Fernwärmevertrag.“ | F | „Eigentumswohnung mit Fernwärme“ |
-| „Ich heize mit Gas, Öl oder Pellets.“ | [Erste Schritte](../einstieg/erste-schritte.md) | „Eigenheim mit Gas, Öl oder Pellets“ |
+| „Ich heize mit Gas, Heizöl oder Pellets.“ | [Ein leeres Haus einrichten](../einstieg/tutorial-haus-einrichten.md) | „Eigenheim mit Gasheizung“ (Gas), „Schaufenster“ (Heizöl und Pellets) |
 | „evcc oder Home Assistant steuern bei mir Auto, Speicher oder Wärmepumpe.“ | G (+ B) | „Eigenheim mit Wärmepumpe und PV“ |
 | „Meine Zähler hängen hintereinander (Kaskade), mit HT/NT und PV.“ | H | — |
-| „Ich will erst einmal alles sehen.“ | — | „Erst einmal alles ansehen“ (alle neun Verbrauchsarten) |
+| „Ich will erst einmal alles sehen.“ | — | „Schaufenster“ (alle neun Verbrauchsarten) |
 
 Alle Fälle lassen sich kombinieren — z. B. Vermieter (D) mit HA-Push (B) je
 Einheit. Für den Einstieg: [Erste Schritte](../einstieg/erste-schritte.md).

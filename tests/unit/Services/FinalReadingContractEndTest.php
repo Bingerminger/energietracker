@@ -75,7 +75,7 @@ final class FinalReadingContractEndTest extends ServiceTestCase
         $this->settings->set(['advance_counting' => 'due_day', 'advance_due_day' => 15]);
         $y = $this->year();
         self::assertSame(['2026-07-15', 196, 0], [$y['as_of'], $y['days'], $y['gaps']], 'der letzte Vertragstag zählt (bis v3.12 as_of 14.07.)');
-        self::assertEqualsWithDelta(630.0, $y['advances'], 0.005, 'sieben Raten (bis v3.12 540 €)');
+        self::assertEqualsWithDelta(630.0, $y['advances'], 0.005, 'sieben Raten (Zählweise am Fälligkeitstag neu in v3.13.0; bis v3.12 tagesanteilig 559,67 €)');
         self::assertEqualsWithDelta(630.0, $this->card()['advance'], 0.005, 'Karte');
         self::assertSame($this->card()['balance'], $y['balance'], 'Saldo Abrechnungsjahr = Karte');
     }

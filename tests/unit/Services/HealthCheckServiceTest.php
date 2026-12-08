@@ -58,6 +58,20 @@ final class HealthCheckServiceTest extends ServiceTestCase
     }
 
     /**
+     * v3.14.0 (N1006, Paket B1) — Gemerkte Rechenergebnisse (`data/cache/`) sind kein Datentopf: Der Gesundheitscheck
+     * (im Image alle 30 Sekunden) liest sie nicht und meldet einen kaputten Eintrag nicht als beschädigte Datei. Die
+     * Rechnung liest einen solchen Eintrag als nicht vorhanden (ResultCacheTest).
+     */
+    public function testTheResultCacheIsNoDataPot(): void
+    {
+        mkdir($this->dataDir . '/' . \Energietracker\Storage\ResultCache::DIR);
+        file_put_contents($this->dataDir . '/cache/r1-000000000000-0000000000000000000000000000000000000000.json', '{kaputt');
+        $health = (new HealthCheckService($this->store))->run();
+        self::assertSame([], $health['checks']['files']['corrupt']);
+        self::assertSame('ok', $health['status']);
+    }
+
+    /**
      * v3.5.0 (N1025) — Als Home-Assistant-App teilt sich das Datenverzeichnis
      * /data mit der `options.json` des Supervisors (root, 0600, vor jedem Start
      * neu). Sie gehört nicht der App: nicht lesbar ist sie kein Fehler — sonst

@@ -1,0 +1,328 @@
+{
+  "_comment": "v3.14.0 (Onboarding O6) — Grundlagen der Liste „Erste Schritte“ (Gruppe basics): dieselben Fälle für lib/onboarding-steps.js deriveSteps (tests/onboarding.test.mjs) und HouseholdService::basicsFrom (tests/unit/Services/HouseholdStateTest.php). Erwartungen von Hand gezählt; U1 entspricht dem Kopf-Hinweis aus tests/usecase-u1.test.mjs (1 von 7, dann 4 von 7). v3.14.0 (Merge O6+O6b) — Fälle mit Merker `restore_followup` tragen `restored`: ob das Haus „wieder in Betrieb“ ist, für HouseholdService::state (Zustand `restored`) und die Liste (deriveSteps `restore.active`, Verwalter) gleich; die Grundlagen zählen mit Merker wie ohne. v3.14.0 (Tor) — „wartet“: Fälle mit `today` (Tag des Aufrufs) und `last` je Zähler (Tag des letzten Stands); der zweite Stand wartet, solange jede Art ohne zweiten Stand genau einen hat und dessen Ablesung noch nicht fällig ist (dieselbe Regel wie „Ablesung fällig“ in „Zu tun“, AgendaService::readingDue: fällig, wenn mehr Tage vergangen sind als `settings.alert_days_since_reading`, ohne Wert die Vorgabe 45), und zählt dann für „fertig“. v3.14.0 (Tor) — `restoreConnections`: welche Verbindungen „Verbindungen prüfen“ nach dem Einspielen nennt (lib/onboarding-steps.js connectionsSetUp), nur solche mit eigener Seite unter „Verbindungen“; der Server nennt dieselben in `household_state.connections` (HouseholdService::connections, dort `reader` für das Auslesen, dazu `homeassistant` mit eigenem Punkt). Der Wetter-Ort allein löst keinen Punkt aus. v3.14.0 (Tor) — `tanks` (je Tank: Rate im Tankbuch, Start): ohne Rate wartet „Tank und erste Lieferung“ in der Liste und zählt wie geschafft; der Server liest das Tankbuch nicht und zählt den Punkt mit Tank und Lieferung als geschafft, die Zahl ist dieselbe.",
+  "utilities": [
+    { "key": "gas", "reading_kind": "cumulative", "has_contracts": true, "accounting_kind": "consumption" },
+    { "key": "strom", "reading_kind": "cumulative", "has_contracts": true, "accounting_kind": "consumption" },
+    { "key": "wasser", "reading_kind": "cumulative", "has_contracts": true, "accounting_kind": "consumption" },
+    { "key": "fernwaerme", "reading_kind": "cumulative", "has_contracts": true, "accounting_kind": "consumption" },
+    { "key": "heizoel", "reading_kind": "delivery", "has_contracts": true, "accounting_kind": "consumption" },
+    { "key": "pellets", "reading_kind": "delivery", "has_contracts": true, "accounting_kind": "consumption" },
+    { "key": "pv_einspeisung", "reading_kind": "cumulative", "has_contracts": true, "accounting_kind": "feed_in" },
+    { "key": "pv_erzeugung", "reading_kind": "cumulative", "has_contracts": false, "accounting_kind": "generation" },
+    { "key": "waerme", "reading_kind": "cumulative", "has_contracts": false, "accounting_kind": "consumption" }
+  ],
+  "cases": [
+    {
+      "name": "U1 nach dem Einrichten: Strom, Wasser, Pellets mit Tank",
+      "active": ["strom", "wasser", "pellets"],
+      "meters": { "strom": [{ "id": "s1" }], "wasser": [{ "id": "w1" }], "pellets": [{ "id": "p1" }] },
+      "readings": {}, "deliveries": { "pellets": 0 }, "contracts": { "strom": { "count": 0 }, "wasser": { "count": 0 } },
+      "settings": {},
+      "expect": { "done": 1, "total": 7, "complete": false }
+    },
+    {
+      "name": "U1 nach den ersten Ständen und der ersten Lieferung",
+      "active": ["strom", "wasser", "pellets"],
+      "meters": { "strom": [{ "id": "s1" }], "wasser": [{ "id": "w1" }], "pellets": [{ "id": "p1" }] },
+      "readings": { "s1": { "count": 1 }, "w1": { "count": 1 } }, "deliveries": { "pellets": 1 },
+      "contracts": { "strom": { "count": 0 }, "wasser": { "count": 0 } },
+      "settings": {},
+      "expect": { "done": 4, "total": 7, "complete": false }
+    },
+    {
+      "name": "Ohne Fragen leer angefangen: keine Art gewählt",
+      "active": [], "meters": {}, "readings": {}, "deliveries": {}, "contracts": {},
+      "settings": {},
+      "expect": { "done": 0, "total": 1, "complete": false }
+    },
+    {
+      "name": "Nur die Vorgabe Gas, Strom, Wasser, nie gewählt, ohne Zähler",
+      "active": ["gas", "strom", "wasser"], "meters": {}, "readings": {}, "deliveries": {}, "contracts": {},
+      "settings": { "default_keys": ["active_utilities"] },
+      "expect": { "done": 0, "total": 8, "complete": false }
+    },
+    {
+      "name": "Zur Miete mit Strom, Wasser, Fernwärme: alles da, Wasser und Fernwärme ohne eigenen Vertrag",
+      "active": ["strom", "wasser", "fernwaerme"],
+      "meters": { "strom": [{ "id": "s1" }], "wasser": [{ "id": "w1" }], "fernwaerme": [{ "id": "f1" }] },
+      "readings": { "s1": { "count": 2 }, "w1": { "count": 3 }, "f1": { "count": 2 } }, "deliveries": {},
+      "contracts": { "strom": { "count": 1 }, "wasser": { "count": 0 }, "fernwaerme": { "count": 0 } },
+      "settings": { "wohnverhaeltnis": "miete" },
+      "expect": { "done": 6, "total": 6, "complete": true }
+    },
+    {
+      "name": "Pellets ohne Tank (Größe und Bestand im Assistenten offen gelassen)",
+      "active": ["strom", "pellets"],
+      "meters": { "strom": [{ "id": "s1" }] },
+      "readings": {}, "deliveries": {}, "contracts": { "strom": { "count": 0 } },
+      "settings": {},
+      "expect": { "done": 1, "total": 5, "complete": false }
+    },
+    {
+      "name": "Verbrauch je Zeitraum zählt wie erster und zweiter Stand",
+      "active": ["strom"],
+      "meters": { "strom": [{ "id": "s1" }] },
+      "readings": { "s1": { "count": 0, "period": true } }, "deliveries": {}, "contracts": { "strom": { "count": 1 } },
+      "settings": {},
+      "expect": { "done": 4, "total": 4, "complete": true }
+    },
+    {
+      "name": "PV-Erzeugung und Heizwärme ohne Vertrag, Einspeisung mit",
+      "active": ["strom", "pv_einspeisung", "pv_erzeugung", "waerme"],
+      "meters": { "strom": [{ "id": "s1" }], "pv_einspeisung": [{ "id": "e1" }], "pv_erzeugung": [{ "id": "g1" }], "waerme": [{ "id": "h1" }] },
+      "readings": { "s1": { "count": 2 }, "e1": { "count": 2 }, "g1": { "count": 2 }, "h1": { "count": 2 } }, "deliveries": {},
+      "contracts": { "strom": { "count": 1 }, "pv_einspeisung": { "count": 0 } },
+      "settings": {},
+      "expect": { "done": 7, "total": 8, "complete": false }
+    },
+    {
+      "name": "Balkonkraftwerk (Erzeugung mit Haken, ohne Einspeisung): „Eigenverbrauch annehmen“ offen, zählt nicht zu den Grundlagen",
+      "active": ["strom", "pv_erzeugung"],
+      "meters": { "strom": [{ "id": "s1" }], "pv_erzeugung": [{ "id": "g1", "plug_in": true }] },
+      "readings": { "s1": { "count": 2 }, "g1": { "count": 2 } }, "deliveries": {},
+      "contracts": { "strom": { "count": 1 } },
+      "settings": {},
+      "expect": { "done": 5, "total": 5, "complete": true }
+    },
+    {
+      "name": "Gewählte Art ohne Zähler führt zum Zähler, nicht zur Wahl",
+      "active": ["gas"], "meters": {}, "readings": {}, "deliveries": {}, "contracts": {},
+      "settings": {},
+      "expect": { "done": 0, "total": 4, "complete": false }
+    },
+    {
+      "name": "Sicherung (Datei) eingespielt: wieder in Betrieb, die Grundlagen zählen wie ohne Merker",
+      "active": ["strom"], "meters": { "strom": [{ "id": "s1" }] }, "readings": { "s1": { "count": 2 } }, "deliveries": {},
+      "contracts": { "strom": { "count": 1 } },
+      "settings": { "restore_followup": { "at": "2026-11-29T10:00:00+01:00", "source": "file", "done": [] } },
+      "expect": { "done": 4, "total": 4, "complete": true }, "restored": true
+    },
+    {
+      "name": "Snapshot eingespielt, ein Punkt von Hand erledigt: weiter wieder in Betrieb",
+      "active": ["strom"], "meters": { "strom": [{ "id": "s1" }] }, "readings": { "s1": { "count": 1 } }, "deliveries": {},
+      "contracts": { "strom": { "count": 0 } },
+      "settings": { "restore_followup": { "at": "2026-11-29T10:00:00+01:00", "source": "snapshot", "done": ["access"] } },
+      "expect": { "done": 2, "total": 4, "complete": false }, "restored": true
+    },
+    {
+      "name": "Merker mit unbekannter Quelle gilt als keiner",
+      "active": ["strom"], "meters": { "strom": [{ "id": "s1" }] }, "readings": { "s1": { "count": 2 } }, "deliveries": {},
+      "contracts": { "strom": { "count": 1 } },
+      "settings": { "restore_followup": { "at": "2026-11-29T10:00:00+01:00", "source": "import", "done": [] } },
+      "expect": { "done": 4, "total": 4, "complete": true }, "restored": false
+    },
+    {
+      "name": "Merker ohne lesbare Zeit gilt als keiner",
+      "active": ["strom"], "meters": { "strom": [{ "id": "s1" }] }, "readings": { "s1": { "count": 2 } }, "deliveries": {},
+      "contracts": { "strom": { "count": 1 } },
+      "settings": { "restore_followup": { "at": "gestern", "source": "file", "done": [] } },
+      "expect": { "done": 4, "total": 4, "complete": true }, "restored": false
+    },
+    {
+      "name": "Merker weggenommen (false)",
+      "active": ["strom"], "meters": { "strom": [{ "id": "s1" }] }, "readings": { "s1": { "count": 2 } }, "deliveries": {},
+      "contracts": { "strom": { "count": 1 } },
+      "settings": { "restore_followup": false },
+      "expect": { "done": 4, "total": 4, "complete": true }, "restored": false
+    },
+    {
+      "name": "Beispielhaushalt geladen: der geht vor, auch mit Merker",
+      "active": ["strom"], "meters": { "strom": [{ "id": "s1" }] }, "readings": { "s1": { "count": 2 } }, "deliveries": {},
+      "contracts": { "strom": { "count": 1 } },
+      "settings": { "restore_followup": { "at": "2026-11-29T10:00:00+01:00", "source": "file", "done": [] },
+        "demo_household": { "persona": "mieterin", "loaded_at": "2026-11-29T09:00:00+01:00", "snapshot": null } },
+      "expect": { "done": 4, "total": 4, "complete": true }, "restored": false
+    },
+    {
+      "name": "Pellets mit Tank und Lieferung, ohne Verbrauchsrate (Start heute, die Lieferung davor): der Punkt wartet und zählt wie geschafft",
+      "today": "2026-12-04",
+      "active": ["pellets"], "meters": { "pellets": [{ "id": "p1" }] }, "readings": {}, "deliveries": { "pellets": 1 }, "contracts": {},
+      "tanks": { "p1": { "rate": false, "start": "2026-12-04" } },
+      "settings": {},
+      "expect": { "done": 2, "total": 2, "complete": true }
+    },
+    {
+      "name": "Sicherung mit eigenem Wetter-Ort allein: kein Punkt „Verbindungen prüfen“ (der Ort kommt unverändert mit)",
+      "active": ["strom"], "meters": { "strom": [{ "id": "s1" }] }, "readings": { "s1": { "count": 2 } }, "deliveries": {},
+      "contracts": { "strom": { "count": 1 } }, "locationDefault": false,
+      "settings": { "restore_followup": { "at": "2026-11-29T10:00:00+01:00", "source": "file", "done": [] },
+        "latitude": 50.5, "longitude": 9.5, "location_name": "Musterstadt", "weather_auto_fill": true },
+      "expect": { "done": 4, "total": 4, "complete": true }, "restored": true, "restoreConnections": []
+    },
+    {
+      "name": "Sicherung mit Wetter-Ort, Auslesen der Post und KI: „Verbindungen prüfen“ nennt nur das Auslesen",
+      "active": ["strom"], "meters": { "strom": [{ "id": "s1" }] }, "readings": { "s1": { "count": 2 } }, "deliveries": {},
+      "contracts": { "strom": { "count": 1 } }, "locationDefault": false,
+      "settings": { "restore_followup": { "at": "2026-11-29T10:00:00+01:00", "source": "file", "done": [] },
+        "latitude": 50.5, "longitude": 9.5, "location_name": "Musterstadt", "weather_auto_fill": true,
+        "ocr_endpoint": "http://ocr.local:11434", "mcp_enabled": true },
+      "expect": { "done": 4, "total": 4, "complete": true }, "restored": true, "restoreConnections": ["reading"]
+    },
+    {
+      "name": "Sicherung mit evcc, Auslesen in der Cloud und Benachrichtigungen: alle drei, in dieser Reihenfolge",
+      "active": ["strom"], "meters": { "strom": [{ "id": "s1" }] }, "readings": { "s1": { "count": 2 } }, "deliveries": {},
+      "contracts": { "strom": { "count": 1 } }, "locationDefault": false,
+      "settings": { "restore_followup": { "at": "2026-11-29T10:00:00+01:00", "source": "snapshot", "done": [] },
+        "evcc_endpoint": "http://evcc.local:7070", "inbox_cloud_enabled": true, "ha_notify_enabled": true },
+      "expect": { "done": 4, "total": 4, "complete": true }, "restored": true, "restoreConnections": ["evcc", "reading", "notifications"]
+    },
+    {
+      "name": "U1, Tutorial Schritt 4: nur die ersten Stände von heute (4 von 7: Arten, zwei erste Stände, der zweite wartet)",
+      "today": "2026-12-03",
+      "active": ["strom", "wasser", "pellets"],
+      "meters": { "strom": [{ "id": "s1" }], "wasser": [{ "id": "w1" }], "pellets": [{ "id": "p1" }] },
+      "readings": { "s1": { "count": 1, "last": "2026-12-03" }, "w1": { "count": 1, "last": "2026-12-03" } }, "deliveries": { "pellets": 0 },
+      "contracts": { "strom": { "count": 0 }, "wasser": { "count": 0 } },
+      "settings": {},
+      "expect": { "done": 4, "total": 7, "complete": false }
+    },
+    {
+      "name": "U1, Tutorial Schritt 5: dazu die erste Lieferung (5 von 7)",
+      "today": "2026-12-03",
+      "active": ["strom", "wasser", "pellets"],
+      "meters": { "strom": [{ "id": "s1" }], "wasser": [{ "id": "w1" }], "pellets": [{ "id": "p1" }] },
+      "readings": { "s1": { "count": 1, "last": "2026-12-03" }, "w1": { "count": 1, "last": "2026-12-03" } }, "deliveries": { "pellets": 1 },
+      "contracts": { "strom": { "count": 0 }, "wasser": { "count": 0 } },
+      "settings": {},
+      "expect": { "done": 5, "total": 7, "complete": false }
+    },
+    {
+      "name": "U1 am ersten Tag: erste Stände von heute, Lieferung, Verträge; der zweite Stand wartet und zählt",
+      "today": "2026-12-03",
+      "active": ["strom", "wasser", "pellets"],
+      "meters": { "strom": [{ "id": "s1" }], "wasser": [{ "id": "w1" }], "pellets": [{ "id": "p1" }] },
+      "readings": { "s1": { "count": 1, "last": "2026-12-03" }, "w1": { "count": 1, "last": "2026-12-03" } }, "deliveries": { "pellets": 1 },
+      "contracts": { "strom": { "count": 1 }, "wasser": { "count": 1 } },
+      "settings": {},
+      "expect": { "done": 7, "total": 7, "complete": true }
+    },
+    {
+      "name": "Strom, Wasser, Heizöl und Pellets am ersten Tag: fertig, der zweite Stand wartet",
+      "today": "2026-12-03",
+      "active": ["strom", "wasser", "heizoel", "pellets"],
+      "meters": { "strom": [{ "id": "s1" }], "wasser": [{ "id": "w1" }], "heizoel": [{ "id": "h1" }], "pellets": [{ "id": "p1" }] },
+      "readings": { "s1": { "count": 1, "last": "2026-12-03" }, "w1": { "count": 1, "last": "2026-12-03" } }, "deliveries": { "heizoel": 1, "pellets": 1 },
+      "contracts": { "strom": { "count": 1 }, "wasser": { "count": 1 } },
+      "settings": {},
+      "expect": { "done": 8, "total": 8, "complete": true }
+    },
+    {
+      "name": "1 Tag nach dem ersten Stand: der zweite Stand wartet weiter, die Grundlagen stehen (kein Rückfall)",
+      "today": "2026-12-04",
+      "active": ["strom", "wasser", "pellets"],
+      "meters": { "strom": [{ "id": "s1" }], "wasser": [{ "id": "w1" }], "pellets": [{ "id": "p1" }] },
+      "readings": { "s1": { "count": 1, "last": "2026-12-03" }, "w1": { "count": 1, "last": "2026-12-03" } }, "deliveries": { "pellets": 1 },
+      "contracts": { "strom": { "count": 1 }, "wasser": { "count": 1 } },
+      "settings": {},
+      "expect": { "done": 7, "total": 7, "complete": true }
+    },
+    {
+      "name": "2 Tage nach dem ersten Stand: wartet weiter",
+      "today": "2026-12-05",
+      "active": ["strom", "wasser", "pellets"],
+      "meters": { "strom": [{ "id": "s1" }], "wasser": [{ "id": "w1" }], "pellets": [{ "id": "p1" }] },
+      "readings": { "s1": { "count": 1, "last": "2026-12-03" }, "w1": { "count": 1, "last": "2026-12-03" } }, "deliveries": { "pellets": 1 },
+      "contracts": { "strom": { "count": 1 }, "wasser": { "count": 1 } },
+      "settings": {},
+      "expect": { "done": 7, "total": 7, "complete": true }
+    },
+    {
+      "name": "45 Tage danach (Vorgabe „Warnung nach“ 45): noch nicht fällig, wartet",
+      "today": "2027-01-17",
+      "active": ["strom", "wasser", "pellets"],
+      "meters": { "strom": [{ "id": "s1" }], "wasser": [{ "id": "w1" }], "pellets": [{ "id": "p1" }] },
+      "readings": { "s1": { "count": 1, "last": "2026-12-03" }, "w1": { "count": 1, "last": "2026-12-03" } }, "deliveries": { "pellets": 1 },
+      "contracts": { "strom": { "count": 1 }, "wasser": { "count": 1 } },
+      "settings": {},
+      "expect": { "done": 7, "total": 7, "complete": true }
+    },
+    {
+      "name": "46 Tage danach: „Zu tun“ meldet „Ablesung fällig“, der zweite Stand ist wieder offen",
+      "today": "2027-01-18",
+      "active": ["strom", "wasser", "pellets"],
+      "meters": { "strom": [{ "id": "s1" }], "wasser": [{ "id": "w1" }], "pellets": [{ "id": "p1" }] },
+      "readings": { "s1": { "count": 1, "last": "2026-12-03" }, "w1": { "count": 1, "last": "2026-12-03" } }, "deliveries": { "pellets": 1 },
+      "contracts": { "strom": { "count": 1 }, "wasser": { "count": 1 } },
+      "settings": {},
+      "expect": { "done": 6, "total": 7, "complete": false }
+    },
+    {
+      "name": "Eigene „Warnung nach“ 10 Tage: 10 Tage danach wartet er",
+      "today": "2026-12-13",
+      "active": ["strom", "wasser", "pellets"],
+      "meters": { "strom": [{ "id": "s1" }], "wasser": [{ "id": "w1" }], "pellets": [{ "id": "p1" }] },
+      "readings": { "s1": { "count": 1, "last": "2026-12-03" }, "w1": { "count": 1, "last": "2026-12-03" } }, "deliveries": { "pellets": 1 },
+      "contracts": { "strom": { "count": 1 }, "wasser": { "count": 1 } },
+      "settings": { "alert_days_since_reading": 10 },
+      "expect": { "done": 7, "total": 7, "complete": true }
+    },
+    {
+      "name": "Eigene „Warnung nach“ 10 Tage: 11 Tage danach fällig, offen",
+      "today": "2026-12-14",
+      "active": ["strom", "wasser", "pellets"],
+      "meters": { "strom": [{ "id": "s1" }], "wasser": [{ "id": "w1" }], "pellets": [{ "id": "p1" }] },
+      "readings": { "s1": { "count": 1, "last": "2026-12-03" }, "w1": { "count": 1, "last": "2026-12-03" } }, "deliveries": { "pellets": 1 },
+      "contracts": { "strom": { "count": 1 }, "wasser": { "count": 1 } },
+      "settings": { "alert_days_since_reading": 10 },
+      "expect": { "done": 6, "total": 7, "complete": false }
+    },
+    {
+      "name": "Erster Stand mit einem alten Datum (60 Tage vor heute): schon fällig, nichts wartet",
+      "today": "2026-12-03",
+      "active": ["strom", "wasser", "pellets"],
+      "meters": { "strom": [{ "id": "s1" }], "wasser": [{ "id": "w1" }], "pellets": [{ "id": "p1" }] },
+      "readings": { "s1": { "count": 1, "last": "2026-10-04" }, "w1": { "count": 1, "last": "2026-12-03" } }, "deliveries": { "pellets": 1 },
+      "contracts": { "strom": { "count": 1 }, "wasser": { "count": 1 } },
+      "settings": {},
+      "expect": { "done": 6, "total": 7, "complete": false }
+    },
+    {
+      "name": "Eine Art mit Stand von heute, eine noch ohne Stand: nichts wartet",
+      "today": "2026-12-03",
+      "active": ["strom", "wasser"],
+      "meters": { "strom": [{ "id": "s1" }], "wasser": [{ "id": "w1" }] },
+      "readings": { "s1": { "count": 1, "last": "2026-12-03" } }, "deliveries": {},
+      "contracts": { "strom": { "count": 1 }, "wasser": { "count": 1 } },
+      "settings": {},
+      "expect": { "done": 4, "total": 6, "complete": false }
+    },
+    {
+      "name": "Zwei Zähler einer Art, je ein Stand (heute und vor 13 Tagen), keiner fällig: wartet",
+      "today": "2026-12-03",
+      "active": ["strom"],
+      "meters": { "strom": [{ "id": "s1" }, { "id": "s2" }] },
+      "readings": { "s1": { "count": 1, "last": "2026-12-03" }, "s2": { "count": 1, "last": "2026-11-20" } }, "deliveries": {},
+      "contracts": { "strom": { "count": 1 } },
+      "settings": {},
+      "expect": { "done": 4, "total": 4, "complete": true }
+    },
+    {
+      "name": "Zwei Zähler einer Art, einer davon schon fällig (Stand vor 50 Tagen): nichts wartet",
+      "today": "2026-12-03",
+      "active": ["strom"],
+      "meters": { "strom": [{ "id": "s1" }, { "id": "s2" }] },
+      "readings": { "s1": { "count": 1, "last": "2026-12-03" }, "s2": { "count": 1, "last": "2026-10-14" } }, "deliveries": {},
+      "contracts": { "strom": { "count": 1 } },
+      "settings": {},
+      "expect": { "done": 3, "total": 4, "complete": false }
+    },
+    {
+      "name": "Einziger Stand in der Zukunft (etwa aus einer Sicherung wie gesichert): „Zweiter Stand“ wartet bis zum Tag, an dem „Zu tun“ die Ablesung meldet (Stand + 46), wie AgendaService::readingDue",
+      "active": ["strom"],
+      "meters": { "strom": [{ "id": "s1" }] },
+      "readings": { "s1": { "count": 1, "last": "2026-12-20" } }, "deliveries": {},
+      "contracts": { "strom": { "count": 1 } },
+      "settings": {}, "today": "2026-12-03",
+      "expect": { "done": 4, "total": 4, "complete": true }
+    },
+    {
+      "name": "Ohne Tag im Stand (älterer Aufrufer): nichts wartet",
+      "active": ["strom"],
+      "meters": { "strom": [{ "id": "s1" }] },
+      "readings": { "s1": { "count": 1, "last": "2026-12-03" } }, "deliveries": {},
+      "contracts": { "strom": { "count": 1 } },
+      "settings": {},
+      "expect": { "done": 3, "total": 4, "complete": false }
+    }
+  ]
+}

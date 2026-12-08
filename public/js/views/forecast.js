@@ -21,9 +21,13 @@ import { fmt, escapeHtml, parseDecimal, formatForInput, todayIso } from '../lib/
 import { makeChart, utilColor, tokenColor, chartTableHtml } from '../components/chart.js';
 import { toastErr, toastOk } from '../components/toast.js';
 import { t, tp, getCurrencyMinor } from '../lib/i18n.js';
-import { advanceAmountText } from '../lib/advance-rhythm.js';   // v3.9.0 (Skeptiker H1)
+import { advanceAmountText, isPerDate } from '../lib/advance-rhythm.js';   // v3.9.0 (Skeptiker H1)
+
+/** v3.14.0 — genannte Termine ohne Rhythmus: „ je Termin“ hinter dem Betrag, sonst nichts. */
+const perDateSuffix = (a) => (isPerDate(a?.every_months, a?.dates_per_year) ? ` ${t('advance.rhythm.perDate')}` : '');
 import { info } from '../components/info.js';
 import { balanceView, balanceHtml, tHtml, isFeedIn, uncertainRangeText, uncertainRangeHtml, expectedBalance, bandText } from '../lib/semantics.js';
+import { balanceMissingDays } from '../lib/semantics.js';   // v3.14.0 (Paket D4b, W2-54)
 import { DEMO } from '../lib/demo-mode.js';
 import * as S from '../lib/scenario.js';
 import { rich } from '../lib/rich.js';
@@ -37,7 +41,8 @@ import { forecastTargets, pricedGroupOf } from '../lib/forecast-targets.js';   /
 
 const esc = escapeHtml;
 let chart = null;
-const CLASSIC_KEY = 'et-fc-classic-open';   // gemerkter Zustand je Gerät (seit v3.6.0 in components/disclosure.js)
+let memberNames = new Map();   // v3.14.0 (Paket D3) — Zähler-Kennung → Name, für „unvollständig“ im Verlauf einer Gruppe
+const CLASSIC_KEY ='et-fc-classic-open';   // gemerkter Zustand je Gerät (seit v3.6.0 in components/disclosure.js)
 const REGRESSION_MODELS = ['linear', 'polynomial', 'robust', 'segmented', 'sigmoid'];
 
 const reducedMotion = () => {
@@ -158,7 +163,7 @@ export async function render(container, params = [], ctx = {}) {
           </div>
           <div data-lever="measures">
             <h3 class="ws-group__sub">${esc(t('scenario.measures.title'))}</h3>
-            <p class="infobox infobox--neutral" id="ws-measures-hint">${esc(t('scenario.base.baseload.measures'))}</p>
+            <p class="infobox infobox--neutral" id="ws-measures-hint">${esc(t('scenario.base.usage.measures'))}</p>
             <div class="ws-measures" id="ws-measures"></div>
             <button type="button" class="btn btn--ghost btn--sm" id="ws-add-measure">${esc(t('scenario.measures.add'))}</button>
           </div>
@@ -329,6 +334,7 @@ export async function render(container, params = [], ctx = {}) {
       [groups, all] = await Promise.all([api.meterGroups(utility.key).catch(() => []), api.contracts(utility.key).catch(() => [])]);
     }
     currentMeters = forecastTargets(meters, groups, all);
+    memberNames = new Map(meters.map(m => [m.id, m.name]));
     meterSel.innerHTML = currentMeters.map(m => `<option value="${esc(m.id)}">${esc(m.is_group ? t('tariff.groupOption', { name: m.name }) : m.name)}</option>`).join('');
     contracts = await api.contracts(utility.key, meterSel.value || undefined).catch(() => []);
     memberHint();
@@ -579,7 +585,8 @@ export async function render(container, params = [], ctx = {}) {
       const kids = [...g.children].filter(c => c.tagName !== 'H3');
       g.hidden = kids.length > 0 && kids.every(c => c.hidden);
     }
-    if (!p) { $('#ws-lead').innerHTML = t('scenario.lead'); return; }
+    // v3.14.0 — ohne Profil (kein rechenbares Szenario) der Satz ohne Art; bis dahin blieb „ganzer Strom“ stehen
+    if (!p) { $('#ws-lead').innerHTML = t('scenario.lead'); $('#ws-measures-hint').textContent = t('scenario.base.usage.measures'); return; }
     const word = S.baseWord(result);
     $('#ws-lead').innerHTML = rich(`scenario.profile.${p.group}.lead`);
     $('#ws-baseload-label').textContent = t(`scenario.base.${word}.label`);
@@ -644,7 +651,7 @@ export async function render(container, params = [], ctx = {}) {
     ];
     if (result.calc === 'pv' && result.pv?.scenario?.autarky != null) facts.push({ label: t('scenario.pv.kpi.autarky'), value: fmt.pct(result.pv.scenario.autarky, 0) });
     if (d.co2_kg != null) facts.push({ label: t('scenario.kpi.co2'), value: `${signed(d.co2_kg, fmt.int)} kg` });
-    if (result.advance?.scen_recommended != null) facts.push({ label: t('scenario.kpi.advance'), value: advanceAmountText(result.advance.scen_recommended, result.advance.every_months) });   // H1
+    if (result.advance?.scen_recommended != null) facts.push({ label: t('scenario.kpi.advance'), value: advanceAmountText(result.advance.scen_recommended, result.advance.every_months, result.advance.dates_per_year) });   // H1
     return {
       brand: t('scenario.card.brand'), title: name, tone, facts,
       big: tone === 'same' ? '±0' : `${d.cost > 0 ? '+' : '−'}${amount}`,
@@ -706,9 +713,9 @@ export async function render(container, params = [], ctx = {}) {
       kpi(t('scenario.kpi.advance'), esc(result.advance.uncertain?.scen_range
           ? t('scenario.kpi.advanceRange', { low: fmt.eur0(result.advance.uncertain.scen_range[0]), high: fmt.eur0(result.advance.uncertain.scen_range[1]) })
             + (Number(result.advance.every_months) > 1 ? ' ' + tp('advance.rhythm.every', Number(result.advance.every_months)) : '')
-          : result.advance.withheld === 'short' && result.advance.scen_ongoing != null ? advanceAmountText(result.advance.scen_ongoing, result.advance.every_months)
-          : advanceAmountText(result.advance.scen_recommended, result.advance.every_months)),
-        esc([result.advance.current != null ? t('scenario.kpi.advanceNow', { amount: advanceAmountText(result.advance.current, result.advance.every_months) }) : '',
+          : result.advance.withheld === 'short' && result.advance.scen_ongoing != null ? advanceAmountText(result.advance.scen_ongoing, result.advance.every_months) + perDateSuffix(result.advance)
+          : advanceAmountText(result.advance.scen_recommended, result.advance.every_months, result.advance.dates_per_year)),
+        esc([result.advance.current != null ? t('scenario.kpi.advanceNow', { amount: advanceAmountText(result.advance.current, result.advance.every_months, result.advance.dates_per_year) }) : '',
           result.advance.uncertain ? t('scenario.kpi.advanceUncertain') : '',
           result.advance.withheld === 'short' && !result.advance.uncertain ? t('scenario.kpi.advanceShort', { date: fmt.date(billing?.settle_on || billing?.until) }) : ''].filter(Boolean).join(' · '))),
       // v3.9.0 (L1) — derselbe Abrechnungstag wie die Saldo-Karte
@@ -1256,7 +1263,9 @@ function renderResult(u, result, container, card = null) {
       columns: [t('forecast.col.month'), `${t('forecast.chartHist')} (${unit})`, `${t('forecast.chartForecast')} (${unit})`,
         ...(hasBand ? [t('forecast.chartBand', { level: result.annual?.level_pct ?? 80 })] : [])],
       rows: [
-        ...hist.map(h => [fmt.month(h.ym), fmt.int(h[consKey]), null, ...(hasBand ? [null] : [])]),
+        // v3.14.0 (Paket D3, E20) — ein Monat einer Gruppe ohne eines ihrer Mitglieder: „unvollständig, ohne …“
+        ...hist.map(h => [fmt.month(h.ym) + (h.members_missing?.length ? ` (${t('utility.monthlyTable.membersMissing',
+          { names: h.members_missing.map(id => memberNames.get(id) || id).join(', ') })})` : ''), fmt.int(h[consKey]), null, ...(hasBand ? [null] : [])]),
         ...fc.map(f => [fmt.month(f.ym), null, fmt.int(f[consKey]),
           ...(hasBand ? [f.band_low != null && f.band_high != null ? `${fmt.int(f.band_low)} – ${fmt.int(f.band_high)}` : null] : [])]),
       ],
@@ -1363,6 +1372,11 @@ function renderResult(u, result, container, card = null) {
         (w.assumed || []).length ? t('forecast.warn.evMonths.assumed', { list: names(w.assumed), pct: fmt.num(w.per_kelvin_pct ?? 1, 0), temp: fmt.num(w.temp_ref ?? 20, 0) }) : '',
       ].filter(Boolean).join(' ');
     }
+    // v3.14.0 (Paket D3) — Gruppe: einem Mitglied fehlt die eigene Prognose, die Gruppe kann zu niedrig liegen
+    if (w.code === 'member_no_forecast') {
+      const list = w.members || [];
+      return tp('forecast.warn.memberNoForecast', list.length, { names: list.map(m => m.name || m.meter_id).join(', '), min: w.min_months ?? 6 });
+    }
     if (w.code === 'regression_invalid') {
       return t('forecast.warn.regressionInvalid', { model: t(`forecast.models.${w.model}`), why: t(`regression.reason.${w.reason}`, { n: w.n ?? 0, r2: fmt.num(w.r2 ?? 0, 2) }) });
     }
@@ -1398,8 +1412,21 @@ function renderResult(u, result, container, card = null) {
   // hieß 0,38 € Nachzahlung hier „(ausgeglichen)“, und unter 5 € blieb die Box neutral, der Betrag schwarz.
   const toneOf = (v) => (v == null || v.credit === null ? 'infobox--info' : v.credit ? 'infobox--erfolg' : 'infobox--achtung');
   const cardMoney = cardExp?.band && Math.abs(cardBal) >= 1 ? (n) => `≈ ${fmt.eur0(n)}` : fmt.eur;
+  // v3.14.0 (Paket D4b, W2-54) — Tage ohne Arbeitspreis im Saldo (über eine Abrechnung mehrerer Verträge die aller Teile): wie
+  // die Saldo-Karte vorläufig, ohne Wort, Farbe, Spanne und Breite, mit den Tagen; „≈“ auf den Euro, wo die Schätzung unsicher
+  // ist oder eine Breite hat (wie an der Karte), sonst auf den Cent
+  const cardDays = cardExp ? balanceMissingDays(card, u) : 0;
+  const cardProv = Math.abs(Number(cardBal) || 0);
+  const cardProvHtml = cardDays > 0 ? `
+      <div class="infobox infobox--info fc-card-balance" data-role="fc-card-balance" data-provisional>
+        ${escapeHtml(t('forecast.balanceCard', { date: fmt.date(card.settle_on || card.effective_end) }))}
+        <strong>${escapeHtml(t('utility.balance.provisionalAmount', { value: (cardUnc || cardExp.band) && cardProv >= 1 ? `≈ ${fmt.eur0(cardProv)}` : fmt.eur(cardProv) }))}</strong>
+        <span class="muted" data-role="fc-card-price-missing-days"> (${escapeHtml(tp('priceMissing.days', cardDays))})</span>
+        <span class="muted"> ${escapeHtml(tp('forecast.balanceCardNote', fc.length, { count: fc.length, month: fc[0] ? fmt.month(fc[0].ym) : '–' }))}</span>
+      </div>
+      ${calibNote}` : '';
   tbl.innerHTML = `
-    ${cardBal != null ? `
+    ${cardProvHtml || (cardBal != null ? `
       <div class="infobox ${cardUnc ? 'infobox--info' : toneOf(balanceView(cardBal, u))}"
            style="margin-bottom: var(--sp-3)" data-role="fc-card-balance">
         ${escapeHtml(t('forecast.balanceCard', { date: fmt.date(card.settle_on || card.effective_end) }))}
@@ -1415,7 +1442,7 @@ function renderResult(u, result, container, card = null) {
         <strong>${balanceHtml(lastBalance, u)}</strong>
         <span class="muted"> ${escapeHtml(t('forecast.balanceNote'))}</span>
       </div>
-    ` : ''}
+    ` : '')}
     <div class="table-wrap"><table class="table">
       <thead><tr>
         <th scope="col">${t('forecast.col.month')}</th><th scope="col" class="num">${t('forecast.col.consumption', { unit: u.consumption_unit })}</th>

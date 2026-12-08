@@ -83,6 +83,15 @@ final class PvSummaryService
         $collect($strom,       'bezug_kwh');
         $collect($einspeisung, 'einspeisung_kwh');
         $collect($erzeugung,   'erzeugung_kwh');
+        // v3.14.0 (Paket A1) — die Menge, auf die der Erlös rechnet (nach Tagen, `billed_kwh`): Die Monatswerte der
+        // Einspeisung verteilen nach der Sonne, der Erlös bleibt tagesanteilig (Werkstatt: Vergütung je kWh)
+        foreach ($einspeisung['meters'] ?? [] as $pm) {
+            if (!MeterService::countsInTotals((array)($pm['meter'] ?? []))) continue;
+            foreach ($pm['monthly'] ?? [] as $m) {
+                $ym = (string)($m['ym'] ?? '');
+                if (isset($byYm[$ym])) $byYm[$ym]['_feed_billed'] = ($byYm[$ym]['_feed_billed'] ?? 0.0) + ConsumptionService::billedQuantity($m);
+            }
+        }
         $prices = $this->bezugPrices($strom);
         // v3.1.0 (H7, CALC-29) — Balkonkraftwerk ohne Einspeisezähler: Eigenverbrauch
         // nach der Einstellung pv_assumed_self_consumption_pct (leer = wie bisher)
@@ -654,6 +663,12 @@ final class PvSummaryService
     {
         $row['feed_in_revenue_eur'] = round((float)($row['_revenue'] ?? 0.0), 2);
         unset($row['_revenue']);
+        // v3.14.0 (Paket A1, additiv) — weicht die Menge des Erlöses vom Monatswert ab (nach der Sonne verteilt): sie
+        if (isset($row['_feed_billed'])) {
+            $billed = round((float)$row['_feed_billed'], 1);
+            if ($billed !== round((float)$row['einspeisung_kwh'], 1)) $row['feed_in_billed_kwh'] = $billed;
+            unset($row['_feed_billed']);
+        }
         $row['bezug_price_ct'] = $priceCt !== null ? round($priceCt, 4) : null;
         $row['savings_eur'] = $row['covered'] && $priceCt !== null && $row['eigenverbrauch_kwh'] !== null
             ? round($row['eigenverbrauch_kwh'] * $priceCt / 100.0, 2) : null;

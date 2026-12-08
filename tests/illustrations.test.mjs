@@ -66,6 +66,7 @@ t('Verbrauchsart färbt über die Klasse (Utilities-SSOT), nicht über eine Farb
   /class="ill-c-strom"/.test(I.shapes.meter(0, 0, { util: 'strom' })) && /class="ill-c-wasser"/.test(I.shapes.drop(0, 0)));
 
 const all = [...I.SETUP_ART_STEPS.map(s => I.setupArt(s)), ...I.PERSONA_ART_IDS.map(p => I.personaArt(p)), I.welcomeArt(),
+  ...I.START_ART_IDS.map(s => I.startArt(s)), ...I.HOME_ART_IDS.map(h => I.homeArt(h)),   // v3.14.0 (O2)
   ...Object.entries(I.shapes).map(([k, f]) => (k === 'wire' || k === 'flow') ? f([[0, 0], [10, 10]])
     : k === 'lines' ? f(10, 10, ['Text']) : k === 'boundary' || k === 'frame' ? f(10, 10, 80, 50, { label: 'Text' }) : f(10, 10))].join('');
 // v3.12.0 (Paket wegweiser) — die Bausteine der Schaubilder kommen mit Standardmaßen aus
@@ -103,9 +104,19 @@ t('leerer Text: keine Zeile', I.wrapText('', 60, 11).length === 0);
 
 console.log('Ersteinrichtung');
 t('jeder Schritt hat ein Bild', W.setupSteps(false).every(s => I.SETUP_ART_STEPS.includes(s)), W.setupSteps(false).join());
-// v3.9.0 (F1032) — auch der Schritt „Wie hängen deine Zähler?“ (Strom mit PV)
-t('… auch „Wie hängen deine Zähler?“', W.setupSteps(false, ['strom', 'pv_einspeisung']).every(s => I.SETUP_ART_STEPS.includes(s)), W.setupSteps(false, ['strom', 'pv_einspeisung']).join());
+// v3.14.0 (O2) — der Schritt „Wie hängen deine Zähler?“ entfiel (Messkonzept: Liste „Erste Schritte“); dafür die
+// Schritte des Beispielhaushalts, die Karten des Startbildschirms und die Antworten auf „Wie wohnst du?“
+t('… auch die Schritte des Beispielhaushalts', W.setupSteps(true).every(s => I.SETUP_ART_STEPS.includes(s)), W.setupSteps(true).join());
+t('jede Karte des Startbildschirms und jede Antwort auf „Wie wohnst du?“ hat ein Bild', ['setup', 'empty', 'demo'].every(id => I.START_ART_IDS.includes(id))
+  && W.HOMES.every(h => I.HOME_ART_IDS.includes(h.id)) && I.startArt('setup').includes('aria-hidden="true"'));
 t('jeder Beispielhaushalt hat ein Bild', W.PERSONAS.every(p => I.PERSONA_ART_IDS.includes(p.id)));
+// v3.14.0 — umgekehrt: jedes Bild gehört zu einem Schritt der Karte (lib/onboarding-map.js STEPS); ein Bild ohne Schritt
+// ist toter Code (bis hier `flow`, aus der Zeit vor den Stationen)
+{
+  const M = await import(`${JS}/lib/onboarding-map.js`);
+  const orphan = I.SETUP_ART_STEPS.filter(s => !(s in M.STEPS));
+  t('jedes Bild der Ersteinrichtung gehört zu einem Schritt der Karte', orphan.length === 0, orphan.join());
+}
 
 console.log('Leerzustand (lib/empty.js)');
 const E = await import(`${JS}/lib/empty.js`);

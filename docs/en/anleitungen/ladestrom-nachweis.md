@@ -20,39 +20,39 @@ line.
 
 ## 1. What you need
 
-- A **separate meter for the wall box** — usually an intermediate meter behind
+- A **separate meter for the wallbox** — usually an intermediate meter behind
   the household meter, sometimes a meter of the grid operator of its own
   (§ 14a EnWG, module 2, see
   [Electricity](../verstehen/02-strom.md#controllable-consumers-v310)). Without
   a meter of its own, the charged amount cannot be shown. The BMF letter also
-  accepts a mobile meter or one built into the wall box or the car (para. 27)
+  accepts a mobile meter or one built into the wallbox or the car (para. 27)
   — what matters is that the charged amount is measured.
-- **Meter readings** of the wall box, ideally at the turn of the month. A
+- **Meter readings** of the wallbox, ideally at the turn of the month. A
   month’s amount is the difference of the readings, spread over the months day
   by day; readings on the first of the month make it exact.
-- A **paying contract**: a contract of the wall box itself or the contract of
+- A **paying contract**: a contract of the wallbox itself or the contract of
   the household meter it sits behind. The flat rate needs none.
 
-## 2. Set up the wall box as a meter
+## 2. Set up the wallbox as a meter
 
 **Consumption → Electricity → Meters → “+ New meter”**:
 
-1. **Name**, e.g. “Wall box”.
+1. **Name**, e.g. “Wallbox”.
 2. **Role: “Wallbox (EV charger)”.** Only with this role does the card
    “Charging record (company car)” appear.
-3. **Parent meter:** the household meter, if the wall box sits behind it. It
+3. **Parent meter:** the household meter, if the wallbox sits behind it. It
    is then a sub-meter; its consumption is contained in the parent meter and
    subtracted there, not counted twice
-   ([Meter topology](../verstehen/13-meter-topologie.md)). If the wall box has
+   ([Meter topology](../verstehen/13-meter-topologie.md)). If the wallbox has
    a meter of the grid operator with a contract of its own (module 2), leave the
    field empty.
 4. Enter the first reading with its date, then read monthly — by hand, via
-   [Home Assistant](home-assistant.md) or from a file of the wall box portal
+   [Home Assistant](home-assistant.md) or from a file of the wallbox portal
    ([Time series from portals](daten-aus-portalen.md)).
 
 ## 3. The card “Charging record (company car)”
 
-It sits in the consumption view of the wall box meter below the tables:
+It sits in the consumption view of the wallbox meter below the tables:
 
 | Field | Meaning |
 |---|---|
@@ -67,27 +67,27 @@ price, the card says so; those months count without an amount.
 ## 4. The two methods
 
 **Contract price with pro-rata standing charge.** The calculation uses the
-contract that pays for the electricity: the wall box’s own contract, otherwise
+contract that pays for the electricity: the wallbox’s own contract, otherwise
 the parent meter’s.
 
 ```text
 price per kWh (month)  = energy cost of the paying meter / its kWh   (day-exact)
-standing charge share  = standing charge of the month × kWh wall box / kWh parent meter
-amount                 = kWh wall box × price per kWh + standing charge share
+standing charge share  = standing charge of the month × kWh wallbox / kWh parent meter
+amount                 = kWh wallbox × price per kWh + standing charge share
 ```
 
 If the price changes mid-month, the monthly price is the average by days and
-consumption — the way the bill forms it. If the wall box has a contract of its
+consumption — the way the bill forms it. If the wallbox has a contract of its
 own, it carries that contract’s full standing charge.
 
 > **Example (made up).** In March the household meter counts 400 kWh with
-> €120.00 energy cost, i.e. 30 ct/kWh; the standing charge is €12.00. The wall
-> box charged 100 kWh: 100 × €0.30 = €30.00 plus €12.00 × 100 / 400 = €3.00
+> €120.00 energy cost, i.e. 30 ct/kWh; the standing charge is €12.00. The wallbox
+> charged 100 kWh: 100 × €0.30 = €30.00 plus €12.00 × 100 / 400 = €3.00
 > standing charge share — €33.00 in total.
 
 Splitting the standing charge by kWh is an assumption: the letter only
 requires it to be taken into account “pro rata”. Without a paying contract the
-app refuses (“There is no paying contract for the wall box …”).
+app refuses (“There is no paying contract for the wallbox …”).
 
 **Flat electricity rate.** Charged kWh × flat rate. It exists for the
 calendar years 2026 to 2030 (BMF letter of 11 Nov 2025, para. 30) and is set
@@ -154,7 +154,7 @@ built-in PDF fonts cannot set, the app answers `422`.
 - **Monthly prices.** If the contract has prices per month (e.g. a dynamic
   tariff, entered with “Import monthly prices”), the contract price follows
   them ([Electricity](../verstehen/02-strom.md#dynamic-tariffs-v310)).
-- **Several wall boxes:** one record per meter.
+- **Several wallboxes:** one record per meter.
 - **Self-employed.** For the self-employed with a business EV the same applies
   under the BMF letter of 21 Jul 2026 (para. 20); there the choice applies per
   financial year, based on the first half of the calendar year before the

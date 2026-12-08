@@ -75,6 +75,9 @@ if (existsSync(ANIM)) {
 }
 
 const WEGWEISER = ['together', 'home-assistant'];
+// v3.14.0 (O8) — Prozesskarte: die Bilder schreibt tools/build-onboarding-map.mjs im Haupt-Repo selbst nach
+// assets/img/einstieg/ (hell und dunkel, dieselbe Umwandlung wie hier); dieses Skript trägt sie nur in quellen.json ein
+const EINSTIEG = ['main', 'stages'];
 const FONTS = ['dm-sans.woff2', 'dm-sans-ziffern.woff2', 'dm-mono-400.woff2', 'OFL.txt'];
 // Vorschaubild für Links: die freigegebene Social Preview aus M6, als Kopie in tools/quellen/
 const VORSCHAU = 'tools/quellen';
@@ -143,6 +146,17 @@ for (const name of WEGWEISER) {
       writeFileSync(out('assets/img/wegweiser', `${f}.hell.svg`), svg.replace(DARK, ''));
       writeFileSync(out('assets/img/wegweiser', `${f}.dunkel.svg`), svg.replace(DARK, m[1]));
       for (const t of ['hell', 'dunkel']) manifest.bilder.push({ datei: `assets/img/wegweiser/${f}.${t}.svg`, quelle: `energietracker/docs/ui/wegweiser/${f}.svg (${t})` });
+    }
+  }
+}
+for (const name of EINSTIEG) {
+  for (const lang of ['de', 'en']) {
+    for (const v of ['', '.narrow']) {
+      const f = `${name}.${lang}${v}`;
+      for (const t of ['hell', 'dunkel']) {
+        if (!existsSync(out('assets/img/einstieg', `${f}.${t}.svg`))) throw new Error(`assets/img/einstieg/${f}.${t}.svg fehlt (node tools/build-onboarding-map.mjs im Haupt-Repo)`);
+        manifest.bilder.push({ datei: `assets/img/einstieg/${f}.${t}.svg`, quelle: `energietracker/docs/ui/einstieg/${f}.svg (${t}, tools/build-onboarding-map.mjs)` });
+      }
     }
   }
 }

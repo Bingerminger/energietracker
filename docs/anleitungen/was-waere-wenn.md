@@ -204,7 +204,11 @@ Prognosemodell.
 
 **Abschlag.** Mit laufender Abrechnungsperiode (F1030) wie der Vorschlag im
 Vertragsstatus: heutiger Abschlag + erwarteter Endsaldo ÷ verbleibende
-Monate. Sonst ein Zwölftel der Jahreskosten, aufgerundet.
+Monate. Sonst ein Zwölftel der Jahreskosten, aufgerundet. Mit einem Abschlag
+alle zwei oder drei Monate gelten die Beträge je Rate; *(v3.14.0)* ebenso bei
+genannten Terminen ohne Rhythmus (etwa vier im Jahr): „je Termin“, und der
+laufende Abschlag verschiebt sich je Rate um die Mehr- oder Minderkosten von
+zwölf durch die Zahl der Termine Monaten (bei vier Terminen drei Monate).
 
 **Saldo zur nächsten Abrechnung.** Der bisher gemessene Saldo der laufenden
 Abrechnungsperiode plus die Prognosemonate bis zu ihrem Ende (Kosten −

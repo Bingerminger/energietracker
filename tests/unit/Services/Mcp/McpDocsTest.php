@@ -249,7 +249,8 @@ final class McpDocsTest extends McpTestCase
         $en = $this->i18n->t('mcp.instructions', [], 'en');
         foreach (['de' => $de, 'en' => $en] as $l => $text) {
             // v3.12.0 (Skeptiker M1, H4, M3 bis M5) — Konzept §3.7 sagte 1500; dazu kamen Bestätigung und Klartext am Saldo
-            self::assertLessThanOrEqual(1800, mb_strlen($text), "$l: Server-Anweisungen höchstens 1800 Zeichen");
+            // v3.14.0 (Onboarding O3) — dazu der Satz, dass Neu anfangen nur in der App geht und wo (deutsch 1867 Zeichen)
+            self::assertLessThanOrEqual(1900, mb_strlen($text), "$l: Server-Anweisungen höchstens 1900 Zeichen");
             foreach ([...Provenance::SIGNS, 'untrusted', 'count', 'propose_*', 'apply_proposal', 'get_overview', 'list_documents', 'awaiting_confirmation',
                       'meaning', 'revenue', 'no_contract', 'no_price', Resources::HELP . 'herkunft'] as $part) {
                 self::assertStringContainsString($part, $text, "$l: $part");

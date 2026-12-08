@@ -68,6 +68,9 @@ const ROUTES = [
   [/^\/help\/doc\/(.+)$/,            'help-doc'],       // v3.4.0 (N1019) — Doku vom eigenen Server
   [/^\/help\/setups$/,               'help-setups'],    // v3.12.0 (Paket wegweiser)
   [/^\/help\/setups\/([a-z-]+)$/,    'help-setups'],
+  [/^\/help\/map$/,                  'help-map'],       // v3.14.0 (O8) — Prozesskarte „So richtest du ein“
+  [/^\/help\/map\/([a-z-]+)$/,       'help-map'],
+  [/^\/help\/functions$/,            'help-functions'], // v3.14.0 — Funktionsliste „Was Energietracker kann“
 ];
 
 // v3.12.0 — Weiterleitungen: alte Adresse → neue, dauerhaft. Eine Zeile je Umzug, die Query
@@ -100,7 +103,7 @@ const FIELD_TARGETS = [
   // v3.12.0 (M3) — alte Lesezeichen mit `?field=` auf Allgemein, Haushalt & Gebäude, Verbrauchsarten, Experte
   [/^(language|country|currency|timezone)$/, '/settings/region'],
   [/^person_name$/, '/household/people'],   // „Personen verwalten“ aus v3.11 (Zugang)
-  [/^(dashboard_months|forecast_months|alert_days_since_reading|update_check|support_hint|env_name|contract_remind_days_[123]|reminder_(warn_days_before|overdue_days))$/, '/settings/display'],
+  [/^(dashboard_months|forecast_months|alert_days_since_reading|alert_days_unchanged_ingest|update_check|support_hint|env_name|contract_remind_days_[123]|reminder_(warn_days_before|overdue_days))$/, '/settings/display'],
   [/^(wohnflaeche_m2|gebaeudetyp|beheizter_keller|warmwasser_\w+|wohnverhaeltnis|waerme_energietraeger|reference_\w+|wasser_\w+|letters?_\w+)$/, '/household/building'],   // m4b: letter_* (Angaben für Briefe), v3.13.0 letters_admin_only
   [/^(active_utilities|billing_cycle_anchor_\w+|advance_(counting|due_day)|gas_\w+|hdd_base_temp|heizoel_kwh_per_l|pellets_kwh_per_kg|tank_warn_pct|flex_\w+|pv_assumed_self_consumption_pct)$/, '/household/utilities'],   // v3.13.0 advance_* (Paket wechsel)
   [/^(co2_\w+|min_days_period|min_hdd_regression|blend_max|forecast_model|segmented_\w+|confidence_band_sigma|anomaly_threshold|recommendation_\w+|delivery_baseload_share)$/, '/settings/calculation'],
@@ -167,6 +170,8 @@ const VIEWS = {
   'help':               { section: 'help',        load: () => import('./views/help.js') },
   'help-doc':           { section: 'help', tab: 'help', load: () => import('./views/help-doc.js') },   // v3.4.0 (N1019)
   'help-setups':        { section: 'help', tab: 'help', load: () => import('./views/help-setups.js') },   // v3.12.0 (Paket wegweiser)
+  'help-map':           { section: 'help', tab: 'help', load: () => import('./views/help-map.js') },      // v3.14.0 (O8)
+  'help-functions':     { section: 'help', tab: 'help', load: () => import('./views/help-functions.js') }, // v3.14.0 — Funktionsliste
 };
 
 // Bereiche, deren Seiten als Tabs über der Ansicht stehen. Die Verbrauchsarten
@@ -313,10 +318,11 @@ async function reloadIfUpdated(reload) {
 export function startRouter(container, { routes = ROUTES, views = VIEWS, redirects = REDIRECTS, reload = () => window.location.reload() } = {}) {
   /**
    * @param {boolean} isInitialLoad
-   * @param {{inPlace?: boolean}} [opts]  v3.10.0 (GitHub #36) — dieselbe Seite neu zeichnen
-   *   (Stufe, Kalender-/Abrechnungsjahr): kein „Lädt…“, kein Sprung nach oben
+   * @param {{inPlace?: boolean, keepDialogs?: boolean}} [opts]  v3.10.0 (GitHub #36) — dieselbe Seite neu zeichnen
+   *   (Stufe, Kalender-/Abrechnungsjahr): kein „Lädt…“, kein Sprung nach oben. v3.14.0 — `keepDialogs`: offene Dialoge
+   *   bleiben (Sprache im Einrichtungsassistenten gewechselt: die Seite dahinter folgt, der Assistent bleibt)
    */
-  const handle = async (isInitialLoad = false, { inPlace = false } = {}) => {
+  const handle = async (isInitialLoad = false, { inPlace = false, keepDialogs = false } = {}) => {
     const token = ++navSeq;
     let { path, query } = parseHash(window.location.hash || '#/dashboard');
     // Umgezogene Seite: die Adresse ersetzen, damit „Zurück“ nicht wieder hierher führt
@@ -329,8 +335,8 @@ export function startRouter(container, { routes = ROUTES, views = VIEWS, redirec
     const match = resolve(path, routes);
 
     // Alte Ansicht abbauen, bevor die neue startet. Offene Dialoge gehören
-    // zur alten Ansicht (v2.5.3, FE-09).
-    closeAllModals('navigation');
+    // zur alten Ansicht (v2.5.3, FE-09). v3.14.0 — außer beim Neuzeichnen nach einem Sprachwechsel (keepDialogs)
+    if (!keepDialogs) closeAllModals('navigation');
     // v3.10.0 (#36) — am Ort: Schaubilder festhalten, bevor das Aufräumen sie leert
     if (inPlace) freezeCanvases(container);
     if (current) {
@@ -431,6 +437,9 @@ export function startRouter(container, { routes = ROUTES, views = VIEWS, redirec
   window.addEventListener('et:levelchange', () => handle(false, { inPlace: true }));
   // v3.6.0 (F1030) — Kalenderjahr / Abrechnungsjahr umgeschaltet: Ansicht neu
   window.addEventListener('et:periodmode', () => handle(false, { inPlace: true }));
+  // v3.14.0 — Sprache gewechselt (lib/language.js: Einstellungen, Einrichtungsassistent): die Seite folgt am Ort, ein offener
+  // Dialog bleibt offen (bis dahin blieb die Seite hinter dem Assistenten in der alten Sprache, bis zur nächsten Navigation)
+  window.addEventListener('et:languagechange', () => handle(false, { inPlace: true, keepDialogs: true }));
   handle(true);
   return { reload: () => handle(false) };
 }

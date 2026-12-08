@@ -298,7 +298,9 @@ function agenda(m) {
  * einem Euro „ausgeglichen“; eine unsichere Spanne über die Null steht als ein Satz ohne Farbe.
  * v3.12.0 (M4) — darunter dieselbe Spanne mit jedem Ende in seiner Farbe (nur Ansicht, das PDF bleibt beim Satz).
  */
-function saldoTon(b) {
+// v3.14.0 (Paket D4b, W2-50) — exportiert für tests/saldo-tage-ohne-preis.test.mjs
+export function saldoTon(b) {
+  if (Number(b.price_missing_days) > 0) return '';   // v3.14.0 (Paket D4b, W2-50) — vorläufig: kein Tonwert
   const r = Array.isArray(b.uncertain?.projected_range) ? b.uncertain.projected_range.map(Number) : [Number(b.projected_end_balance), Number(b.projected_end_balance)];
   const lo = Math.min(...r), hi = Math.max(...r);
   if (!Number.isFinite(lo) || !Number.isFinite(hi)) return '';

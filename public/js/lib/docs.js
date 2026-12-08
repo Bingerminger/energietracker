@@ -60,6 +60,14 @@ const PAGES = {
   // v3.11.0 (F1035) — Rechte als Kunde; Sprungmarke je Prüfung `rights-<check>` (RightsSourcesDocTest)
   rights:        ['docs/verstehen/17-rechte.md',         'docs/en/verstehen/17-rechte.md'],
   rightsSources: ['docs/referenz/rechtsgrundlagen.md',   'docs/en/referenz/rechtsgrundlagen.md'],
+  move:          ['docs/anleitungen/umzug.md',           'docs/en/anleitungen/umzug.md'],              // v3.14.0 (Paket B3)
+  // v3.14.0 (Onboarding O4) — Tutorials des Einstiegs; der Wegweiser verlinkt seine Schritte dorthin
+  tutorialHouse: ['docs/einstieg/tutorial-haus-einrichten.md', 'docs/en/einstieg/tutorial-haus-einrichten.md'],
+  tutorialHa:    ['docs/einstieg/tutorial-home-assistant.md', 'docs/en/einstieg/tutorial-home-assistant.md'],
+  // v3.14.0 (O8) — die Prozesskarte (Hilfe „So richtest du ein“ verlinkt die erzeugte Seite)
+  setupMap:      ['docs/einstieg/so-richtest-du-ein.md', 'docs/en/einstieg/so-richtest-du-ein.md'],
+  // v3.14.0 — die Funktionsliste als Seite (erzeugt von tools/build-funktionen.mjs; Hilfe „Was Energietracker kann“)
+  functions:     ['docs/referenz/funktionsliste.md',     'docs/en/referenz/funktionsliste.md'],
 };
 
 /** Die Repo-Pfade aller verlinkten Seiten — ein Test prüft, dass es sie gibt. */

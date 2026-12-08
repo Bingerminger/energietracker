@@ -51,9 +51,9 @@ die Profile über `GET /api/countries`.
 **Beim Erststart.** Ist das Datenverzeichnis leer, liest die App die
 Sprachwünsche des Browsers (`Accept-Language`): „fr-CH" ergibt Französisch und
 die Schweiz, „de-AT" Deutsch und Österreich. Nennt der Browser keine Region,
-entscheidet die Sprache (Englisch → Vereinigtes Königreich). Die
-Standardzähler heißen dann gleich in der richtigen Sprache („Compteur
-principal").
+entscheidet die Sprache (Englisch → Vereinigtes Königreich). Zähler, die
+„Mein Haus einrichten“ danach anlegt, heißen gleich in der richtigen Sprache
+(„Compteur principal").
 
 **Die Oberfläche schickt die Sprache des Browsers *(v3.13.0)*.** Bis die App
 ihre Sprache kennt (eigene Wahl des Geräts oder Vorgabe der Installation),
@@ -133,7 +133,7 @@ Euro-Cent.
 **Beträge werden nicht umgerechnet.** Wer die Währung wechselt, ändert nur
 die Beschriftung; die gespeicherten Zahlen bleiben. Die Datenfelder behalten
 ihre Namen (`ct_per_kwh`, `eur_per_month`, `amount_eur`) und bedeuten Haupt-
-bzw. Untereinheit der gewählten Währung — so bleiben Backup, CSV und die API
+bzw. Untereinheit der gewählten Währung — so bleiben Sicherung, CSV und die API
 unverändert.
 
 ---

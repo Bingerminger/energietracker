@@ -75,7 +75,7 @@ data always lives there, no matter how often you rebuild the container.
   files are visible on the host — handy on a NAS.
 - **Named volume** (`-v energietracker-data:/data`): Docker manages the storage
   itself. The data survives updates just the same; back it up through the app
-  (Settings → Data and backup → Download JSON backup).
+  (Settings → Data and backup → Download backup).
 
 > **Docker Desktop (Mac, Windows):** a folder under your home directory can only
 > be mounted if it is shared under Settings → Resources → File sharing.
@@ -309,18 +309,22 @@ consciously.
 
 ---
 
-## First start: demo data or empty?
+## First start: set up, empty or sample household?
 
 On the very first start with an empty `data` volume, Energietracker creates a fresh,
-empty data directory. If you want to see the **demo data** for trying out, there are
-two ways:
+empty data directory, **without meters** (since v3.14.0). In the browser the assistant
+then starts; at the station “Look or set up” it asks **“How would you like to start?”**:
 
-1. **Convenient (from v1.7.4) in the UI:** *Settings → Data and backup → Backup & restore →
-   "Load demo data"*.
-2. **Manually even now:** upload the bundled
-   [`demo-data/energietracker-demo-backup.json`](../../../demo-data/energietracker-demo-backup.json)
-   via *Settings → Data and backup → Backup & restore → Import backup*. Beforehand a safety
-   snapshot of your current data is created automatically (N1004).
+1. **“Set up my home”:** on to data and level, then exactly the meters your home needs
+   ([Getting started](../einstieg/erste-schritte.md), [How to set up](../einstieg/so-richtest-du-ein.md)).
+2. **“Start empty”:** no questions; the “Getting started” list guides you.
+3. **“View a sample household”:** load one of five sample households, with a backup
+   first and **“Leave”** back to the state before.
+
+Small, at the first station, **“Restore a backup”**, for instance the bundled
+[`demo-data/energietracker-demo-backup.json`](../../../demo-data/energietracker-demo-backup.json)
+or the backup of another installation. Here, too, the app first creates a snapshot of
+the current data (N1004).
 
 ---
 
@@ -361,6 +365,8 @@ docker run -e ET_LOG_LEVEL=debug …   # or in docker-compose.yml under environm
 | `ET_INBOX_DIR` | *(empty = `<dataDir>/posteingang`)* | *(v3.9.0)* your own [watched folder](../anleitungen/posteingang.md#watched-folder) for the inbox, absolute path, also outside the data directory (the Home Assistant app sets `/share/energietracker/posteingang`). The image creates it at start and hands it to `www-data`; without root (variant `rootless`) it must be writable for the container’s user |
 | `ET_CA_FILE` | *(empty)* | *(v3.10.0)* your own root certificate (PEM file in the container, several certificates are fine) for connections into the home network: Home Assistant, text recognition, reading in the home network, evcc. Applies **in addition** to the image's root certificates, checking stays on; mount the file read-only. The same works in the settings (`home_ca_pem`), see [Home Assistant, HTTPS with your own certificate](../anleitungen/home-assistant.md#https-with-your-own-certificate-v3100) |
 | `ET_MCP` | *(empty)* | *(v3.12.0)* `off` (also `0`, `false`, `no`) locks the [AI interface](../anleitungen/ki-assistent.md) for good, even when the switch in the settings is on; empty = the switch decides (off by default) |
+| `ET_WEATHER` | *(empty)* | *(v3.14.0)* `off`, `0`, `false` or `no` (as with `ET_MCP`) locks every request to Open-Meteo for good: archive, forecast, climate normal and place search. The [weather sync](../referenz/einstellungen.md#location-and-sync) then answers `skipped` without an error and writes nothing. The place search shows a grey note that weather requests are switched off (`403`, code `errors.weather.off`). Temperatures then only come from a CSV file or by hand. Meant for tests and for operators who want no request to the outside; empty = the sync runs as set |
+| `ET_CACHE` | *(empty)* | *(v3.14.0)* With `off` the app no longer keeps computed results between two requests. Every request then computes all monthly values again, as up to v3.13. `0`, `false` and `no` do the same. Empty = the app keeps the results in the `cache/` folder of the data directory ([Results across requests](webserver.md#results-across-requests-v3140)). Meant for troubleshooting and for comparisons |
 | `ET_FRAME_ANCESTORS` | *(empty)* | *(v2.6.0)* origins allowed to embed the app (e.g. the Home Assistant dashboard) |
 | `ET_DEBUG` | *(empty)* | *(v2.6.0)* `1` = file/line in error responses — only briefly for troubleshooting |
 
@@ -415,7 +421,7 @@ the app) with HTTP 503 — Docker then shows the container as *unhealthy*.
 
 ## Performing updates
 
-1. **Export a backup:** *Settings → Data and backup → Backup & restore → Download JSON
+1. **Download a backup:** *Settings → Data and backup → Backup and restore → Download
    backup*. This is your way back — a schema migration cannot be undone.
 2. **Read the CHANGELOG:** whatever is listed under “Migration” applies to you.
 3. **Fetch the new version:**
@@ -447,12 +453,20 @@ recognises newer data and **writes nothing** (HTTP 503, `/api/health` reports
 
 ## Backing up & restoring data
 
-- **Back up:** *Settings → Data and backup → Backup & restore → Download JSON backup*
+- **Back up:** *Settings → Data and backup → Backup and restore → Download backup*
   downloads a JSON file with all your data.
-- **Restore:** the same place → *Import backup*. Since v2.6.0 the app checks the
+- **Restore:** the same place → *Restore a backup…*. Since v2.6.0 the app checks the
   backup completely first and shows a preview; a faulty backup changes nothing.
-  Before overwriting, Energietracker automatically creates a snapshot.
-- **Snapshots** (since v2.6.0): *Settings → Data and backup → Backup & restore → Stored
+  Before overwriting, Energietracker automatically creates a snapshot. *(v3.14.0)*
+  **Entries without their meter or group** from an older version (for example
+  deliveries to a tank that no longer exists) and **values by older rules** (for
+  example a reading in the year 0150) are restored as saved; the preview names
+  them as a notice. Up to v3.13 the app rejected such a backup, even its own.
+  *(v3.14.0)* Afterwards the list **“Back in service”** guides you through
+  sign-ins, tokens and connections ([Getting started](../einstieg/erste-schritte.md));
+  “Check connections” ticks itself off as soon as you open the “Connections”
+  page. The weather location comes along unchanged.
+- **Snapshots** (since v2.6.0): *Settings → Data and backup → Backup and restore → Stored
   snapshots* lists them with time and occasion; download, restore or delete
   them from there. Automatic snapshots are cleaned up after 30 days (at least
   three per occasion remain), your own after ten.
@@ -645,7 +659,7 @@ volume and checks that no process runs with UID 0.
 
 **Switching from the standard image:**
 
-1. Take a backup (*Settings → Data and backup → download JSON backup*).
+1. Download a backup (*Settings → Data and backup → Download backup*).
 2. Stop the container: `docker compose down`.
 3. Hand over the existing data folder — so far it belongs to `www-data`
    (UID 82):

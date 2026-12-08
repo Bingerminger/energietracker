@@ -230,16 +230,18 @@ $ingressMeta = $ingress && \Energietracker\Services\AuthService::fromTrustedProx
     </nav>
     <!-- v3.12.0 (M6) — Version · Hilfe · Stern · Herz. Der Stern ersetzt den Link „GitHub“ und führt auf die
          Projektseite, das Herz zum Unterstützen; beide öffnen einen neuen Tab, Beschriftung für Maus und Vorleser
-         aus dem Katalog (data-shell-label). Am iPhone steht die Fußzeile unter „Mehr“. -->
+         aus dem Katalog (data-shell-label). Am iPhone steht die Fußzeile unter „Mehr“.
+         v3.14.0 (S) — beide ohne Herkunft (noreferrer, auch in der Demo ohne Referrer-Policy); der Stern nennt den
+         Grund („Auf GitHub unterstützen: …“). -->
     <div class="sidebar__footer">
       <span>v<?= $h($version) ?></span>
       <span aria-hidden="true">·</span>
       <!-- v2.13.0 — Hilfe: erste Schritte, Begriffe, Doku (auch im iPhone-Menü) -->
       <a href="#/help" data-shell="nav.help"><?= $h($tShell('nav.help', 'Hilfe')) ?></a>
       <span aria-hidden="true">·</span>
-      <a class="sidebar__footer-ico" data-role="footer-star" href="https://github.com/Bingerminger/energietracker" target="_blank" rel="noopener" data-shell-label="nav.footer.star" aria-label="<?= $h($tShell('nav.footer.star', 'Stern auf GitHub vergeben (neuer Tab)')) ?>" title="<?= $h($tShell('nav.footer.star', 'Stern auf GitHub vergeben (neuer Tab)')) ?>"><svg class="ico ico--16" aria-hidden="true" focusable="false"><use href="#i-stern"/></svg></a>
+      <a class="sidebar__footer-ico" data-role="footer-star" href="https://github.com/Bingerminger/energietracker" target="_blank" rel="noopener noreferrer" data-shell-label="nav.footer.star" aria-label="<?= $h($tShell('nav.footer.star', 'Auf GitHub unterstützen: Ein Stern hilft anderen, den Energietracker zu finden (neuer Tab)')) ?>" title="<?= $h($tShell('nav.footer.star', 'Auf GitHub unterstützen: Ein Stern hilft anderen, den Energietracker zu finden (neuer Tab)')) ?>"><svg class="ico ico--16" aria-hidden="true" focusable="false"><use href="#i-stern"/></svg></a>
       <span aria-hidden="true">·</span>
-      <a class="sidebar__footer-ico" data-role="footer-heart" href="https://buymeacoffee.com/bingerminger" target="_blank" rel="noopener" data-shell-label="nav.footer.heart" aria-label="<?= $h($tShell('nav.footer.heart', 'Unterstützen über Buy Me a Coffee (neuer Tab)')) ?>" title="<?= $h($tShell('nav.footer.heart', 'Unterstützen über Buy Me a Coffee (neuer Tab)')) ?>"><svg class="ico ico--16" aria-hidden="true" focusable="false"><use href="#i-herz"/></svg></a>
+      <a class="sidebar__footer-ico" data-role="footer-heart" href="https://buymeacoffee.com/bingerminger" target="_blank" rel="noopener noreferrer" data-shell-label="nav.footer.heart" aria-label="<?= $h($tShell('nav.footer.heart', 'Unterstützen über Buy Me a Coffee (neuer Tab)')) ?>" title="<?= $h($tShell('nav.footer.heart', 'Unterstützen über Buy Me a Coffee (neuer Tab)')) ?>"><svg class="ico ico--16" aria-hidden="true" focusable="false"><use href="#i-herz"/></svg></a>
     </div>
   </aside>
   <!-- v2.11.0 — Hintergrund des Menüs auf dem iPhone (tippen schließt) -->

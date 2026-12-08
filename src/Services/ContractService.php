@@ -49,6 +49,9 @@ use Energietracker\Support\LocalizedException;
  * denselben Tagen). `amount_eur` ist dann der Betrag je Termin, nicht je
  * Monat — er wird nie still in einen Monatsbetrag umgerechnet
  * ({@see installments()}, {@see advanceParts()}).
+ * v3.14.0 — Decken die Termine kein ganzes Jahr (etwa der erste Plan nach
+ * einem Einzug), geht es nach dem letzten im Takt des Plans weiter, als
+ * „angenommen“ markiert ({@see shortPlan()}).
  */
 final class ContractService
 {
@@ -412,6 +415,13 @@ final class ContractService
         // (bisher nahm PATCH auch einen unbekannten Zähler an; der Vertrag hing danach an nichts)
         \Energietracker\Support\Input::assertTexts($input, self::TEXT_FIELDS);
         if (!empty($input['meter_id']) && $this->meters->get($utility, (string)$input['meter_id']) === null) {
+            throw new \InvalidArgumentException($this->i18n->t('errors.common.meterNotFound', ['id' => (string)$input['meter_id']]));
+        }
+        // v3.14.0 — auch „0“, 0 und 0.0 sind eine Kennung, die einen Zähler meinen muss, ebenso am Vertrag einer Gruppe.
+        // `!empty` übersprang sie: Der Vertrag hing danach am Zähler „0“, den es nicht gibt, fiel aus Saldo und
+        // Vertragsübersicht, und der eigene Export spielte sich nicht mehr ein. Leer (null, '') regelt die Prüfung unten.
+        if (isset($input['meter_id']) && $input['meter_id'] !== '' && empty($input['meter_id'])
+            && $this->meters->get($utility, (string)$input['meter_id']) === null) {
             throw new \InvalidArgumentException($this->i18n->t('errors.common.meterNotFound', ['id' => (string)$input['meter_id']]));
         }
 
@@ -887,6 +897,8 @@ final class ContractService
      *       Grundversorgung (Strom, Gas, `supply_kind: basic`, Land mit Regeln): jederzeit mit zwei
      *         Wochen Frist (§ 20 Abs. 1 StromGVV/GasGVV, Prüfbericht 26): `basic_supply`, `switch_date`
      *         = heute + 14 Tage + 1, ohne datierten Stichtag (`cancel_by` null, wie jederzeit kündbar).
+     *     v3.14.0 — dieselbe Regel vor dem Ende und ohne Ende, egal was bei Frist, Art und Ende eingetragen ist
+     *       ({@see basicSupplyTiming()}). Verlängert mit Folgevertrag (`$renewedUntil`) gilt weiter dessen Beginn.
      *   - NP3 — Fernwärme in Deutschland, befristet, verlängert sich, keine Frist eingetragen: § 32 Abs. 1
      *     AVBFernwärmeV schon vor dem Ende. `cancel_by` = Ende − neun Monate (Basis `fixed_end`, damit
      *     Erinnerung, „verpasst“ und Termin wie bei einer eingetragenen Frist laufen), dazu
@@ -925,6 +937,12 @@ final class ContractService
             }
             return ['switch_date' => null, 'cancel_by' => null, 'days_to_cancel' => null, 'basis' => 'renewed'];
         }
+
+        // v3.14.0 — Grundversorgung auch vor dem Ende und ohne Ende: immer zwei Wochen zu jedem Tag, egal was bei Frist,
+        // Art und Ende eingetragen ist (basicSupplyTiming). Bis v3.13 galt das nur nach dem Ende (oben); davor rechnete die
+        // App mit der eingetragenen Frist, ohne Frist nannte sie keinen Termin.
+        $basic = self::basicSupplyTiming($contract, $today, $utility, $country);
+        if ($basic !== null) return $basic;
 
         if (!empty($end) && ($mode === null || $mode === 'term_end')) {
             $switch   = date('Y-m-d', strtotime($end . ' +1 day'));
@@ -991,6 +1009,39 @@ final class ContractService
     public const HEAT_NOTICE_MONTHS = 9;
     /** v3.11.0 (Nachprüfung) — Grundversorgung: Kündigung mit zwei Wochen Frist (§ 20 Abs. 1 StromGVV/GasGVV, Prüfbericht 26). */
     public const BASIC_NOTICE_DAYS = 14;
+
+    /**
+     * v3.14.0 — Kündigung der Grundversorgung (Strom, Gas, Land mit Regeln) vor dem Ende oder ohne Ende: immer zwei Wochen
+     * zu jedem Tag, egal was bei Frist, Art und Ende eingetragen ist. § 20 Abs. 1 Satz 1 StromGVV und GasGVV, wörtlich:
+     * „Der Grundversorgungsvertrag kann mit einer Frist von zwei Wochen gekündigt werden.“ Ein Monatsende nennt § 20 nicht.
+     * Die Frist zählt nach §§ 187 Abs. 1, 188 Abs. 2 BGB: Der Tag des Zugangs zählt nicht mit, die Frist endet mit dem Ablauf
+     * des Tages, der durch seine Benennung dem Zugangstag entspricht, also heute + 14 Tage (Zugang Fr 20.11.2026 → Fr
+     * 04.12.2026, `switch_date` 05.12.2026). Dieselbe Rechnung wie nach dem Ende (switchTiming, Zweig `$renewed`).
+     * Null, also wie bisher:
+     *   - ohne Regeln, bei Fernwärme und Wasser, im Sondervertrag und ohne Angabe;
+     *   - wenn der Vertrag heute nicht läuft: er beginnt erst (Beginn nach heute) oder ist vorbei (Ende vor heute; ein
+     *     verlängerter Vertrag kommt mit `$renewed` und erreicht diese Stelle nicht);
+     *   - wenn er sich nicht verlängert (`auto_renews: false`) und vor Ablauf der zwei Wochen endet: Er endet ohnehin zu
+     *     seinem Ende, wie bei jeder Frist, die über das Ende reicht.
+     * v3.14.0 (Korrektur vor dem Release) — Die zwei Wochen sind die längste Wartezeit ab heute: Liegt ein eingetragenes Ende
+     * vor ihrem letzten Tag, ist der Wechseltag der Tag nach diesem Ende, auch wenn sich der Vertrag sonst verlängern würde.
+     * Wechseltag und frühestes Ende (Wechseltag − 1) liegen so nie nach dem Ende, das Status, Agenda und Erinnerung nennen.
+     * Bis dahin war der Wechseltag immer heute + 15 Tage, bei einem Ende in sechs Tagen neun Tage nach dem Ende.
+     *
+     * @return array{switch_date:string, cancel_by:null, days_to_cancel:null, basis:string}|null
+     */
+    private static function basicSupplyTiming(array $contract, string $today, ?string $utility, ?string $country): ?array
+    {
+        if ($country === null || !Rights::supports($country) || $utility === null || !Rights::isEnergy($country, $utility)
+            || ($contract['supply_kind'] ?? null) !== 'basic') return null;
+        $last  = self::addNotice($today, ['months' => null, 'days' => self::BASIC_NOTICE_DAYS]);
+        $start = (string)($contract['start'] ?? '');
+        $end   = Dates::isIsoDate($contract['end'] ?? null) ? (string)$contract['end'] : null;
+        if ($start > $today) return null;
+        if ($end !== null && ($end < $today || (!self::renews($contract) && $end < $last))) return null;
+        if ($end !== null && $end < $last) $last = $end;
+        return ['switch_date' => date('Y-m-d', (int)strtotime($last . ' +1 day')), 'cancel_by' => null, 'days_to_cancel' => null, 'basis' => 'basic_supply'];
+    }
 
     /**
      * v3.11.0 (Skeptiker H3) — die laufende Verlängerung eines Fernwärmevertrags nach § 32 Abs. 1
@@ -1313,6 +1364,16 @@ final class ContractService
     /** v3.9.0 (F1034) — erlaubter Rhythmus eines Abschlags in Monaten (1 = monatlich, wird nicht gespeichert). */
     public const ADVANCE_EVERY = [1, 2, 3];
 
+    /** v3.14.0 — so viele Monate decken die Termine eines Jahresplans mindestens (Anzahl × Takt, {@see shortPlan()}). */
+    public const YEAR_PLAN_MONTHS = 10;
+
+    /**
+     * v3.14.0 — Merker an der Zeile einer Sonderzahlung „mit Auswirkung“, die die genannten Termine des laufenden Plans
+     * erbt ({@see effectiveAdvanceSchedule()}): installments() wiederholt dann im Folgejahr alle Termine des Plans. Nur
+     * intern: Er steht an keiner gespeicherten Zeile, in keiner Antwort, keinem Backup und keinem Werkzeug der KI.
+     */
+    public const INHERITED_DATES = 'inherited_dates';
+
     /**
      * v3.9.0 (F1034) — Abschläge wie normalizePriceList (Datum und Betrag beide
      * oder keins), dazu der Rhythmus der Zeile:
@@ -1418,6 +1479,111 @@ final class ContractService
     }
 
     /**
+     * v3.14.0 — Raten je Jahr einer Zeile mit genannten Terminen, deren Abstand kein Rhythmus beschreibt (`every_months`
+     * fehlt, die Termine liegen nicht im gleichen Abstand, etwa vier im Jahr): so viele, wie die App im Jahr zählt, die
+     * genannten innerhalb von zwölf Monaten ab dem ersten (danach jährlich dieselben Tage). Ein kurzer Plan
+     * ({@see shortPlan()}) im Takt von zwei oder drei Monaten: zwölf durch den Takt. Sonst null, auch bei monatlichen
+     * Terminen: Dann sagt `every_months` bzw. „im Monat“ schon, was eine Rate deckt. Der Betrag gilt dann je Termin, nicht
+     * je Monat; die Werkstatt verschiebt ihn je Rate um die Kosten von zwölf durch diese Zahl Monaten.
+     */
+    public static function datesPerYear(?array $row): ?int
+    {
+        if ($row === null || empty($row['due_dates']) || !is_array($row['due_dates']) || self::everyMonths($row) > 1) return null;
+        $short = self::shortPlan($row);
+        if ($short !== null) return $short['every'] > 1 ? intdiv(12, $short['every']) : null;
+        $dates = self::planDates($row);
+        if ($dates === [] || self::rhythmOf($dates) === 1) return null;
+        $until = self::addMonthsClamped($dates[0], 12);
+        $n = count(array_filter($dates, fn($d) => $d < $until));
+        return $n >= 1 && $n < 12 ? $n : null;
+    }
+
+    /** v3.14.0 — die genannten Termine einer Zeile: gültige Tage, aufsteigend, ohne Doppel. @return list<string> */
+    private static function planDates(array $row): array
+    {
+        $dates = [];
+        foreach ((array)($row['due_dates'] ?? []) as $d) if (is_string($d) && Dates::isIsoDate($d)) $dates[$d] = true;
+        $dates = array_map('strval', array_keys($dates));
+        sort($dates);
+        return $dates;
+    }
+
+    /**
+     * v3.14.0 — Ein Plan mit genannten Terminen, die kein ganzes Jahr decken (typisch der erste Plan nach einem Einzug):
+     * Nach dem letzten Termin schreibt installments() die Raten im Takt des Plans fort und markiert sie als „angenommen“,
+     * solange die Zeile die letzte des Plans ist: Mit einer neuen Zeile (dem neuen Plan aus der Rechnung) entfällt die
+     * Annahme ganz, zwischen beiden gilt wie bisher nur, was genannt ist. Bis dahin wiederholte die App die Termine jährlich;
+     * nach einem Einzug im Sommer fehlten so die Raten bis zum nächsten Sommer, und Saldo, Prognose und Vorschlag lagen zu
+     * hoch. Eine Regel für die Fortsetzung ist nicht belegt; die Annahme steht deshalb an jeder Rate und als Hinweis am
+     * Vertrag.
+     *
+     *   Takt   der Abstand der letzten zwei Termine in Kalendermonaten, nur wenn alle Abstände gleich sind und 1, 2 oder
+     *          3 Monate betragen; der Tag darf abweichen (ein Termin am Wochenende verschoben). Sonst null: wie bisher.
+     *   Jahr   Ein Jahresplan deckt mit seinen Terminen (Anzahl × Takt) mindestens zehn Monate: Versorger nennen zehn
+     *          (Februar bis November), elf oder zwölf Monatstermine, fünf zweimonatliche (die sechste Rate ist die
+     *          Rechnung) oder vier vierteljährliche. Er bleibt wie bisher (null), ein Plan mit elf Terminen bekommt
+     *          keinen zwölften.
+     *
+     * Geprüft werden alle Termine der Zeile, auch die vor ihrem `from`: Eine Sonderzahlung „mit Auswirkung“ erbt die
+     * Termine des laufenden Plans (effectiveAdvanceSchedule) und macht aus einem Jahresplan keinen kurzen.
+     *
+     * @return array{every:int, end:string, day:int}|null `end` = letzter genannter Termin, `day` = Tag der Fortsetzung
+     */
+    public static function shortPlan(array $row): ?array
+    {
+        $dates = self::planDates($row);
+        $n = count($dates);
+        if ($n < 2) return null;
+        $months = fn(string $a, string $b): int => ((int)substr($b, 0, 4) - (int)substr($a, 0, 4)) * 12 + (int)substr($b, 5, 2) - (int)substr($a, 5, 2);
+        $every = $months($dates[$n - 2], $dates[$n - 1]);
+        if (!in_array($every, self::ADVANCE_EVERY, true)) return null;
+        for ($i = 1; $i < $n; $i++) if ($months($dates[$i - 1], $dates[$i]) !== $every) return null;
+        if ($n * $every >= self::YEAR_PLAN_MONTHS) return null;
+        $end = $dates[$n - 1];
+        // Tag des letzten Termins; steht er am Monatsende, bleibt es das Monatsende (31.10., 30.11. → 31.12.)
+        $day = (int)substr($end, 8, 2);
+        if ($day === (int)(new \DateTimeImmutable($end))->format('t')) $day = max(array_map(fn($d) => (int)substr($d, 8, 2), $dates));
+        return ['every' => $every, 'end' => $end, 'day' => $day];
+    }
+
+    /**
+     * v3.14.0 — der k-te angenommene Termin nach dem letzten genannten (k ≥ 1): k × Takt Monate nach dessen Monat, vom
+     * Monatsersten aus gezählt und auf das Monatsende geklemmt (Lektion 26), nie verkettet.
+     *
+     * @param array{every:int, end:string, day:int} $short {@see shortPlan()}
+     */
+    public static function assumedDate(array $short, int $k): string
+    {
+        $m = (new \DateTimeImmutable(substr($short['end'], 0, 7) . '-01'))->modify('+' . ($k * $short['every']) . ' months');
+        return $m->format('Y-m-') . sprintf('%02d', min($short['day'], (int)$m->format('t')));
+    }
+
+    /**
+     * v3.14.0 — Endet der Abschlagsplan mit einem kurzen Plan (die letzte Zeile, {@see shortPlan()}), dessen letzter
+     * genannter Termin und der erste angenommene danach: {end, assumed_from}. Sonst null, auch sobald eine neue Zeile
+     * eingetragen ist (der neue Plan aus der Rechnung): Dann endet die Annahme an ihrem Beginn.
+     *
+     * @param array<int,array<string,mixed>> $plan Abschlagsplan (effectiveAdvanceSchedule)
+     * @return array{end:string, assumed_from:string}|null
+     */
+    public static function planEnd(array $plan): ?array
+    {
+        $rows = array_values(array_filter($plan, fn($r) => is_array($r) && isset($r['from'], $r['amount_eur']) && is_numeric($r['amount_eur'])));
+        if ($rows === []) return null;
+        usort($rows, fn($a, $b) => strcmp((string)$a['from'], (string)$b['from']));
+        $last = $rows[count($rows) - 1];
+        $short = self::shortPlan($last);
+        if ($short === null) return null;
+        // die erste angenommene Rate: der erste Termin nach dem letzten genannten, frühestens am Beginn der Zeile (die Zeile
+        // einer Sonderzahlung „mit Auswirkung“ beginnt vielleicht erst danach; nur die letzte Zeile nimmt an)
+        for ($k = 1; $k <= 1200; $k++) {
+            $x = self::assumedDate($short, $k);
+            if ($x >= (string)$last['from']) return ['end' => $short['end'], 'assumed_from' => $x];
+        }
+        return null;
+    }
+
+    /**
      * Die Zeile eines Plans, die an einem Tag gilt — dieselbe Wahl wie
      * valueOnDate(): der letzte Eintrag mit `from` ≤ Tag, bei gleichem Tag der
      * spätere in der Liste.
@@ -1442,9 +1608,15 @@ final class ContractService
      * ist); ohne neuen Plan geht es im selben Takt weiter.
      * v3.13.0 (Paket wechsel) — eine monatliche Zeile mit `due_day` (ganze Rate am Fälligkeitstag): jeden Monat
      * am Tag `due_day`, je Monat neu auf sein Ende geklemmt (31 → 28.02. → 31.03.), mit ihrem Betrag.
+     * v3.14.0 — Decken die Termine der letzten Zeile kein ganzes Jahr ({@see shortPlan()}), geht es nach dem letzten im
+     * Takt des Plans weiter statt jährlich; diese Raten tragen `assumed: true` (additiv, sonst fehlt der Schlüssel).
+     * v3.14.0 — Die Zeile einer Sonderzahlung „mit Auswirkung“ in einem Jahresplan mit Terminen (Merker
+     * {@see INHERITED_DATES}): im Jahr der Sonderzahlung die Termine ab ihrem Beginn, danach jährlich alle Termine des
+     * Plans, auch die vor ihrem Beginn, bis zur nächsten Zeile. Liegt ihr Beginn nach dem letzten Termin, sind es von
+     * Anfang an die Termine des Plans ein Jahr später.
      *
      * @param array<int,array<string,mixed>> $plan Abschlagsplan (effectiveAdvanceSchedule)
-     * @return list<array{date:string, amount_eur:float}>
+     * @return list<array{date:string, amount_eur:float, assumed?:true}>
      */
     public static function installments(array $plan, string $from, string $toExcl): array
     {
@@ -1458,11 +1630,28 @@ final class ContractService
             $lo = max($start, $from);
             $hi = min($until, $toExcl);
             if ($lo >= $hi) continue;
-            $dates = [];
+            $dates = []; $assumed = [];
             $listed = array_values(array_filter(array_map('strval', (array)($r['due_dates'] ?? [])), fn($d) => $d >= $start));
-            if ($listed !== []) {
-                $last = max($listed);
-                foreach ($listed as $d) {
+            $short = self::shortPlan($r);
+            // v3.14.0 — die Zeile einer Sonderzahlung „mit Auswirkung“ in einem Jahresplan: Jährlich wiederholt werden alle
+            // Termine des Plans, die vor ihrem Beginn zählen erst im Folgejahr. Bis dahin fehlten dort die Raten vor ihrem
+            // Beginn (neuer Betrag ab Juli: keine Raten von Februar bis Juni), und nach dem letzten Termin zählte die Zeile
+            // monatlich ab ihrem Beginn. Kurze Pläne bleiben, wie sie sind, ebenso jede gespeicherte Zeile (ohne Merker).
+            $yearly = $short === null && !empty($r[self::INHERITED_DATES]) ? array_values(array_map('strval', (array)$r['due_dates'])) : $listed;
+            // v3.14.0 — angenommen wird nur in der letzten Zeile: Folgt eine Zeile (der neue Plan aus der Rechnung, die laut
+            // Rechnung gezahlten Abschläge aus dem Posteingang), nennt sie, was gilt; dazwischen bleibt es wie bisher
+            if (isset($rows[$i + 1])) $short = null;
+            if ($short !== null) {
+                // v3.14.0 — kurzer Plan: die genannten Termine, danach im Takt des Plans (angenommen)
+                foreach ($listed as $d) if ($d >= $lo && $d < $hi) $dates[$d] = true;
+                for ($k = 1; $k <= 1200; $k++) {
+                    $x = self::assumedDate($short, $k);
+                    if ($x >= $hi) break;
+                    if ($x >= $lo) $assumed[$x] = true;
+                }
+            } elseif ($yearly !== []) {
+                $last = max($yearly);
+                foreach ($yearly as $d) {
                     for ($k = 0; $k <= 100; $k++) {
                         $x = $k === 0 ? $d : self::addMonthsClamped($d, 12 * $k);
                         if ($x >= $hi) break;
@@ -1488,6 +1677,7 @@ final class ContractService
                 }
             }
             foreach (array_keys($dates) as $d) $out[] = ['date' => (string)$d, 'amount_eur' => (float)$r['amount_eur']];
+            foreach (array_keys($assumed) as $d) $out[] = ['date' => (string)$d, 'amount_eur' => (float)$r['amount_eur'], 'assumed' => true];
         }
         usort($out, fn($a, $b) => strcmp($a['date'], $b['date']));
         return $out;
@@ -1761,6 +1951,10 @@ final class ContractService
      * Abrechnungsjahr, „Rechnung prüfen“, Werkstatt und Jahresbericht ziehen mit, weil sie ihren Plan von hier holen.
      * Zeilen mit Rhythmus bleiben, wie sie sind. Tagesanteilig (Standard): der Plan wie bisher, Feld für Feld.
      *
+     * v3.14.0 — Erbt die Zeile einer Sonderzahlung genannte Termine, trägt sie den Merker {@see INHERITED_DATES}: Im
+     * Folgejahr gilt ihr Betrag an allen Terminen des Plans (installments()). Der Merker bleibt intern; der Plan selbst
+     * geht in keine Antwort.
+     *
      * @return array<int,array{from:string,amount_eur:float}>
      */
     public function effectiveAdvanceSchedule(array $contract): array
@@ -1788,6 +1982,9 @@ final class ContractService
                 'from'       => (string)$from,
                 'amount_eur' => (float)$amt,
             ] + self::rhythmFields(self::planRowOn($base, (string)$from) ?? []);
+            // v3.14.0 — erbt sie genannte Termine, wiederholt installments() im Folgejahr alle Termine des Plans (intern)
+            $inherited = array_key_last($schedule);
+            if (isset($schedule[$inherited]['due_dates'])) $schedule[$inherited][self::INHERITED_DATES] = true;
         }
         usort($schedule, fn($a, $b) => strcmp($a['from'], $b['from']));
         // v3.13.0 (Paket wechsel) — erst nach dem Einmischen: auch die Zeile einer Sonderzahlung „mit Auswirkung“
@@ -2250,14 +2447,21 @@ final class ContractService
         $swBase = $water ? $this->valueOnDate((array)($c['schmutzwasser']['base_prices'] ?? []), 'eur_per_month', $date) : null;
         if ($swBase !== null) $base = ($base ?? 0.0) + $swBase;
         $plan = $this->effectiveAdvanceSchedule($c);
-        $every = self::everyMonths(self::planRowOn($plan, $date));
+        $row = self::planRowOn($plan, $date);
+        $every = self::everyMonths($row);
+        // v3.14.0 — genannte Termine ohne Rhythmus: Betrag je Termin; ein kurzer Plan: wann er endet (beides additiv)
+        $perYear = self::datesPerYear($row);
+        $end = self::planEnd($plan);
+        if ($end !== null && !$renewed && !self::renews($c) && $end['assumed_from'] > ((string)($c['end'] ?? '') ?: '9999-12-31')) $end = null;
         return [
             'date'             => $date,
             'working_price_ct' => $water ? $this->valueOnDate((array)($c['trinkwasser']['working_prices'] ?? []), 'ct_per_m3', $date)
                                          : $this->valueOnDate((array)($c['working_prices'] ?? []), 'ct_per_kwh', $date),
             'base_price_eur'   => $base,
             'advance_eur'      => $this->valueOnDate($plan, 'amount_eur', $date),
-        ] + ($every > 1 ? ['advance_every_months' => $every] : []);   // v3.9.0 (F1034) — Rhythmus, nur wenn nicht monatlich (additiv)
+        ] + ($every > 1 ? ['advance_every_months' => $every] : [])   // v3.9.0 (F1034) — Rhythmus, nur wenn nicht monatlich (additiv)
+          + ($perYear !== null ? ['advance_dates_per_year' => $perYear] : [])
+          + ($end !== null ? ['advance_plan_end' => $end['end'], 'advance_assumed_from' => $end['assumed_from']] : []);
     }
 
     /**

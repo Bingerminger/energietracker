@@ -24,7 +24,7 @@ braucht mehr Seiten als eine Mietwohnung mit Strom, aber nicht mehr Fachwissen.
 
 **Was die Stufe nicht ändert:**
 
-- Die App **rechnet in jeder Stufe alles**. Schnittstelle, CSV-Export, Backup,
+- Die App **rechnet in jeder Stufe alles**. Schnittstelle, CSV-Export, Sicherung,
   Home Assistant und Kalender-Abo liefern dasselbe.
 - **Ausgeblendetes bleibt erreichbar.** Ein Link oder ein Lesezeichen öffnet
   die Seite mit dem Hinweis „Diese Seite gehört zur Stufe „…“. Sie ist
@@ -110,7 +110,7 @@ trägt dafür jede Zeile eine Sprungmarke.
 | <a id="level-analysis"></a>**Analyse** — Heizsignatur, Jahre im Vergleich | – | ✓ | ✓ | Verbrauch und Temperatur nebeneinander |
 | <a id="level-el-baseline"></a>Analyse: Zäsur und „Wirkung der Maßnahme“ | – | – | ✓ | vorher und nachher einer Sanierung |
 | <a id="level-temperatures"></a>**Wetterdaten** — Standort, Abgleich, CSV | – | ✓ | ✓ | Grundlage der Wetterbereinigung |
-| <a id="level-help"></a><a id="level-help-doc"></a><a id="level-help-setups"></a>**Hilfe**, Glossar, Handbuch und Wegweiser | ✓ | ✓ | ✓ | Begriffe und Anleitungen |
+| <a id="level-help"></a><a id="level-help-doc"></a><a id="level-help-setups"></a><a id="level-help-map"></a><a id="level-help-functions"></a>**Hilfe**, Glossar, Handbuch, Wegweiser, „So richtest du ein“ und „Was Energietracker kann“ *(v3.14.0)* | ✓ | ✓ | ✓ | Begriffe und Anleitungen |
 
 ### Prüfen und vergleichen
 
@@ -201,8 +201,9 @@ es ein.“ Darunter steht der Anlass.
   eine Wallbox), erscheint nur er.
 - **„Auf „…“ umstellen“** stuft mit einem Klick hoch. Der Vorschlag blockiert
   nichts.
-- Der **Einrichtungsassistent** schlägt die Stufe aus der Antwort auf „Wer
-  bist du?“ vor ([Einrichten](../einstieg/einrichtung.md#die-schritte)).
+- Der Assistent **„Mein Haus einrichten“** schlägt die Stufe aus der Antwort
+  auf „Wie wohnst du?“ vor, im Schritt „Stufe“
+  ([Einrichten](../einstieg/einrichtung.md#die-schritte)).
 
 ---
 

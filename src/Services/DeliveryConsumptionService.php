@@ -400,7 +400,9 @@ final class DeliveryConsumptionService
         $gen = $this->store->generation();
         if ($this->tempsMemo === null || $this->tempsMemo[0] !== $gen) {
             $t = $this->store->read('temperatures.json', []);
-            $this->tempsMemo = [$gen, is_array($t) ? $t : []];
+            // v3.14.0 — dieselbe Regel wie ConsumptionService::temperatures (Support\TemperatureRules): ein Tag mit
+            // unbrauchbarer Temperatur fehlt, „12,5“ ist 12,5 (bisher verteilte der Tank „warm“ als 0 °C)
+            $this->tempsMemo = [$gen, is_array($t) ? \Energietracker\Support\TemperatureRules::usable($t) : []];
         }
         return $this->tempsMemo[1];
     }

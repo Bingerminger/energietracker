@@ -134,6 +134,17 @@ t('Trend: verteilte Monate (oder ihr Vorjahr) zählen nicht', trSparse && trSpar
   const est = ip.interpolationNote({ rows: [{ ym: '2025-01', interpolated: true, reading_gap_estimated: true }, { ym: '2025-02', interpolated: false }], info });
   t('Hinweis: mit geschätzter Ablesung je Seite eine eigene Tagesrate', /auf jeder Seite von ihr eine eigene Tagesrate/.test(est)
     && !/eigene Tagesrate/.test(ip.interpolationNote({ rows, info })), est.slice(0, 260));
+  // v3.14.0 (Paket A1) — nach dem Wetter verteilt (`distributed_by`): Hinweis und Legende nennen Gradtage bzw. Einstrahlung,
+  // nicht „gleichmäßig“; ohne Kennung bleibt es beim alten Satz
+  const heatRows = rows.map(r => ({ ...r, distributed_by: 'heat' }));
+  const sunRows = rows.map((r, i) => (i === 2 ? { ...r, distributed_by: 'sun' } : r));
+  const heatNote = ip.interpolationNote({ rows: heatRows, info, year: 2025, heat: true });
+  t('Hinweis: nach den Gradtagen verteilt', /nach den Gradtagen auf die Tage/.test(heatNote) && !/gleichmäßig/.test(heatNote), heatNote.slice(0, 260));
+  t('Hinweis: nach der Einstrahlung verteilt', /nach der Einstrahlung auf die Tage/.test(ip.interpolationNote({ rows: sunRows, info, pv: true })));
+  t('Hinweis: ohne Kennung gleichmäßig wie bisher', /gleichmäßig auf die Tage verteilt/.test(ip.interpolationNote({ rows, info })));
+  t('Legende: Gradtage, Einstrahlung, sonst gleichmäßig', /nach den Gradtagen/.test(ip.interpolationLegend(heatRows))
+    && /nach der Einstrahlung/.test(ip.interpolationLegend(sunRows)) && /gleichmäßig/.test(ip.interpolationLegend(rows))
+    && ip.distributedBy([{ distributed_by: 'x' }, null]) === null);
 }
 
 const win = data.lastMonths(series, 12);

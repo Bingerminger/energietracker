@@ -4,6 +4,7 @@
 #   bash tools/farm/farm.sh vm-einrichten   einmalig: Abbild holen, VM anlegen, einrichten, Snapshots „sauber“ und „demo“
 #   bash tools/farm/farm.sh vm              jedes Release: aus „sauber“ starten, App aus dem Arbeitsstand prüfen,
 #                                           zurück auf „sauber“, VM stoppen
+#   bash tools/farm/farm.sh vm-samba        Probe: Posteingang in /share über „Samba share“ (v3.14.0), wie vm
 #   bash tools/farm/farm.sh down            VM stoppen (auch die Demo)
 #
 # Nur die eigene VM et-farm-haos. Netz nur „Shared“ von Parallels (NAT, eigenes
@@ -237,6 +238,30 @@ cmd_lauf() {
     return "$rc"
 }
 
+# v3.14.0 (Paket C6) — Probe: Posteingang in /share über die App „Samba share“ (vm-samba.mjs), aus „sauber“ wie lauf
+cmd_samba() {
+    hat_prlctl || fail "prlctl fehlt"
+    vm_da || fail "VM $VM fehlt, erst: bash tools/farm/farm.sh vm-einrichten"
+    command -v node >/dev/null 2>&1 || fail "Node 22 oder neuer fehlt"
+    local start=$SECONDS rc=0 ip
+    say "== Home Assistant OS ($VM) aus Snapshot „sauber“: Posteingang über Samba"
+    app_vorbereiten
+    zurueck_auf sauber
+    trap 'zurueck_auf sauber; say "  ✓ zurück auf „sauber“, VM gestoppt"' EXIT
+    prlctl start "$VM" >/dev/null
+    ip="$(warte_ip 600)" || fail "VM antwortet nicht"
+    say "  ✓ VM unter $ip"
+    relay_start "$ip"
+    node "$FARM_DIR/vm-samba.mjs" "$ip" || rc=$?
+    trap - EXIT
+    zurueck_auf sauber
+    say "  ✓ zurück auf „sauber“, VM gestoppt"
+    local t=$((SECONDS - start))
+    say ""
+    say "Laufzeit: $((t / 60)) min $((t % 60)) s"
+    return "$rc"
+}
+
 # Für farm.sh demo: VM aus „demo“ starten, Adresse ausgeben
 cmd_demo_start() {
     hat_prlctl || return 1
@@ -253,8 +278,9 @@ cmd_demo_start() {
 case "${1:-}" in
     einrichten) shift; cmd_einrichten "$@" ;;
     lauf)       cmd_lauf ;;
+    samba)      cmd_samba ;;
     demo-start) cmd_demo_start ;;
     stopp)      vm_stopp ;;
     ip)         vm_ip ;;
-    *) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+    *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

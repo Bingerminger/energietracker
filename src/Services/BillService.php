@@ -558,13 +558,23 @@ final class BillService
         return $meter;
     }
 
+    /**
+     * Abschläge im Zeitraum [von, bis] (einschließlich) aus den Monatszeilen, anteilig nach Tagen.
+     * v3.14.0 — ab Rechnungsbeginn, wie der Grundpreis (billBreakdown): Monate des Zeitraums ohne Monatszeile (vor der
+     * ersten Ablesung, nach der letzten) zählen nach dem Plan der Verträge ({@see planAdvances()}). Die Rechnung verrechnet
+     * die Abschläge ihres ganzen Zeitraums; bis v3.13 begann die Summe erst mit der ersten Ablesung, und die Nachzahlung
+     * erschien zu hoch. Monate mit Zeile rechnen wie bisher. Ein Abschlag nach dem Ende des Zeitraums (auch vor dem
+     * Rechnungsdatum) zählt nicht mit und ist kein Fehler: Die Rechnung nennt ihn oft schon.
+     */
     private function advancesBetween(string $utility, array $meter, string $from, string $to): ?float
     {
         $sum = 0.0; $any = false;
         // v3.6.0 — ein Monat mit zwei Verträgen je Vertrag nach seinen Tagen (wie die Abrechnungsperioden)
         $starts = ConsumptionService::contractStarts($this->contracts->list($utility));
         $toExcl = date('Y-m-d', (int)strtotime("$to +1 day"));
+        $covered = [];
         foreach ($this->consumption->forMeter($utility, $meter) as $m) {
+            $covered[(string)($m['ym'] ?? '')] = true;
             if (!isset($m['advance_eur']) || $m['advance_eur'] === null) continue;
             $ms = (string)$m['ym'] . '-01';
             $me = date('Y-m-t', (int)strtotime($ms));
@@ -572,7 +582,57 @@ final class BillService
             $sum += ConsumptionService::advanceBetween($m, $from, $toExcl, $starts);
             $any = true;
         }
+        $plan = $this->planAdvances($utility, $meter, $from, $toExcl, $covered);
+        if ($plan !== null) {
+            $sum += $plan;
+            $any = true;
+        }
         return $any ? round($sum, 2) : null;
+    }
+
+    /**
+     * v3.14.0 — Abschläge aus dem Plan für die Tage von [von, bis) in Monaten ohne Monatszeile, je Vertrag wie die
+     * Monatszeile sie rechnet (ConsumptionService::applyStandardContracts): der Betrag am ersten Vertragstag des Monats
+     * nach Kalendertagen, Raten mit Rhythmus ganz an ihrem Tag (ContractService::advanceIn), ein Gruppenvertrag nur
+     * einmal. Null, wenn dort kein Plan gilt.
+     * v3.14.0 (Paket D2, Bau-5) — öffentlich: Das Abrechnungsjahr (BillingPeriodService::sums) zählt mit derselben Hilfe.
+     *
+     * @param array<string,true> $covered Monate (JJJJ-MM) mit Monatszeile
+     */
+    public function planAdvances(string $utility, array $meter, string $from, string $toExcl, array $covered): ?float
+    {
+        [$contracts, $ctx] = $this->consumption->contractScope($utility, $meter);
+        if ($contracts === [] || !Dates::isIsoDate($from) || !Dates::isIsoDate($toExcl) || $from >= $toExcl) return null;
+        $days = fn(string $a, string $b): int => (int)round(((new \DateTimeImmutable("$b 12:00"))->getTimestamp() - (new \DateTimeImmutable("$a 12:00"))->getTimestamp()) / 86400);
+        $sum = 0.0; $any = false;
+        for ($ms = substr($from, 0, 7) . '-01'; $ms < $toExcl; $ms = (new \DateTimeImmutable($ms))->modify('+1 month')->format('Y-m-d')) {
+            if (isset($covered[substr($ms, 0, 7)])) continue;
+            $me = (new \DateTimeImmutable($ms))->modify('+1 month')->format('Y-m-d');
+            $dim = $days($ms, $me);
+            $parts = [];
+            foreach ($this->contracts->segmentsBetween($contracts, $ms, $me) as $seg) {
+                $c = $seg['contract'];
+                // Grundpreis, Abschlag und Boni eines Gruppenvertrags trägt nur das erste Mitglied (contractScope)
+                if ($c === null || !(empty($c['meter_group_id']) || $ctx === null || $ctx['primary'])) continue;
+                $id = (string)($c['id'] ?? '');
+                $parts[$id] ??= ['contract' => $c, 'date' => ContractService::priceDate($seg), 'from' => null, 'to' => null, 'days' => 0];
+                $a = max((string)$seg['from'], $from);
+                $b = min((string)$seg['to'], $toExcl);
+                if ($a >= $b) continue;
+                $parts[$id]['from'] ??= $a;
+                $parts[$id]['to'] = $b;
+                $parts[$id]['days'] += $days($a, $b);
+            }
+            foreach ($parts as $p) {
+                if ($p['days'] <= 0) continue;
+                $ap = ContractService::advanceIn($this->contracts->effectiveAdvanceSchedule($p['contract']), $p['date'],
+                    (string)$p['from'], (string)$p['to'], min(1.0, $p['days'] / $dim), $dim);
+                if ($ap === null) continue;
+                $sum += $ap;
+                $any = true;
+            }
+        }
+        return $any ? $sum : null;
     }
 
     /** @return array<string,mixed> */

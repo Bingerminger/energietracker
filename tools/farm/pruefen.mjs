@@ -97,6 +97,15 @@ async function api(base, method, path, opts = {}) {
     return { ...r, d };
 }
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+/**
+ * v3.14.0 (Paket E, E6) — Daten der Farm ohne Wetterabruf: Ein Beispielhaushalt bringt `weather_auto_fill: true` mit,
+ * danach ist er aus. Die Container sperren zusätzlich mit ET_WEATHER=off (compose.yml); das veröffentlichte Image im
+ * Update-Weg kennt die Variable noch nicht. Keine eigene Prüfung (die Zahl der Prüfungen bleibt), nur ein Hinweis.
+ */
+async function ohneWetterabruf(base) {
+    const r = await api(base, 'PATCH', '/settings', { json: { weather_auto_fill: false } });
+    if (r.status !== 200 || r.d?.weather_auto_fill !== false) hinweis(`weather_auto_fill nicht ausgeschaltet (HTTP ${r.status})`);
+}
 
 // ── Docker ──────────────────────────────────────────────────────────────────
 function compose(...args) {
@@ -149,6 +158,7 @@ async function beispielhaushalt() {
     const imp = await api(ET, 'POST', '/demo/import', { json: { force: true, persona: 'showcase' }, timeout: 120000 });
     check('Beispielhaushalt „showcase“ geladen (POST /api/demo/import)', imp.status === 200 && imp.d?.persona === 'showcase',
         `HTTP ${imp.status}`);
+    await ohneWetterabruf(ET);
     const s = await api(ET, 'GET', '/summary');
     const meters = Array.isArray(s.d?.meters) ? s.d.meters : [];
     const arten = new Set(meters.map((m) => m.utility));
@@ -275,7 +285,10 @@ async function webserverApache(name, base, php) {
     check(`PHP ${php} (mod_php aus php:${php}-apache)`, String(dg.d?.php_version ?? '').startsWith(`${php}.`), String(dg.d?.php_version));
     const s0 = await api(apiB, 'GET', '/summary');
     const arten0 = new Set((s0.d?.meters ?? []).map((m) => m.utility));
-    check('Erststart: Standardzähler Strom, Gas, Wasser', ['strom', 'gas', 'wasser'].every((u) => arten0.has(u)), [...arten0].join(', '));
+    // v3.14.0 (Einstieg, #94) — der erste Start legt keine Zähler mehr an (bis v3.13 je kumulativer Art einen leeren
+    // „Hauptzähler“); der Einstieg fragt nach den Arten (CHANGELOG 3.14 „Erster Start ohne Zähler“)
+    check('Erststart: ohne Zähler (der Einstieg fragt)', s0.status === 200 && Array.isArray(s0.d?.meters) && arten0.size === 0,
+        `HTTP ${s0.status}, ${[...arten0].join(', ') || 'keine Arten'}`);
     // Doku (home-assistant.md, Schritt 3): Seit v3.13.0 schreibt die mitgelieferte .htaccess
     // /api/… auf api.php um (mit mod_rewrite), wie nginx. Vorher gab …/api/… hier 404.
     const ohne = await api(base, 'GET', '/health');
@@ -284,6 +297,7 @@ async function webserverApache(name, base, php) {
 
     const imp = await api(apiB, 'POST', '/demo/import', { json: { force: true, persona: 'showcase' }, timeout: 120000 });
     check('Beispielhaushalt „showcase“ geladen', imp.status === 200 && imp.d?.persona === 'showcase', `HTTP ${imp.status}`);
+    await ohneWetterabruf(apiB);
 
     // JS-Module: MIME-Typ, Revalidieren und nosniff (.htaccess, mod_headers)
     const js = await http('GET', `${base}/public/js/app.js`);
@@ -308,14 +322,19 @@ async function webserverApache(name, base, php) {
     const push = (hdr) => api(apiB, 'POST', '/ingest', { headers: hdr, json: { utility: 'strom', meter: strom?.meter_id, value: wert } });
     const ohneTok = await push({});
     const mitTok = await push({ Authorization: `Bearer ${token}` });
-    check('Push nach api.php/api/ingest: ohne Token 401, mit Token angenommen', token !== '' && ohneTok.status === 401 && [200, 201].includes(mitTok.status),
+    // v3.14.0 — der Beispielhaushalt „showcase“ ist geladen: Die App nimmt den Stand an und stellt ihn für das eigene Haus
+    // zurück (202, `status: held`; CHANGELOG 3.14 ⚠). Die Prüfung gilt dem Token hinter der .htaccess, nicht dem Eintrag.
+    const zurueck = (r) => r.status === 202 && r.d?.status === 'held';
+    check('Push nach api.php/api/ingest: ohne Token 401, mit Token angenommen (Beispielhaushalt: 202 zurückgestellt)',
+        token !== '' && ohneTok.status === 401 && zurueck(mitTok),
         `ohne ${ohneTok.status}, mit ${mitTok.status} ${mitTok.data?.code ?? ''}`);
     // v3.13.0 — derselbe Push über …/api/ingest (Umschreiben in der .htaccess); der Token
     // muss auch nach dem internen Umschreiben bei PHP ankommen
     const push2 = (hdr) => api(base, 'POST', '/ingest', { headers: hdr, json: { utility: 'strom', meter: strom?.meter_id, value: wert + 1 } });
     const ohneTok2 = await push2({});
     const mitTok2 = await push2({ Authorization: `Bearer ${token}` });
-    check('Push nach /api/ingest (ohne api.php): ohne Token 401, mit Token angenommen', ohneTok2.status === 401 && [200, 201].includes(mitTok2.status),
+    check('Push nach /api/ingest (ohne api.php): ohne Token 401, mit Token angenommen (Beispielhaushalt: 202 zurückgestellt)',
+        ohneTok2.status === 401 && zurueck(mitTok2),
         `ohne ${ohneTok2.status}, mit ${mitTok2.status} ${mitTok2.data?.code ?? ''}`);
 
     // MCP mit api.php im Pfad (ki-assistent.md, Schritt 3)
@@ -425,6 +444,7 @@ async function updateWeg() {
     check(`veröffentlichte Version ${UPDATE_VON} läuft (${altImage})`, alt.d?.version === UPDATE_VON, String(alt.d?.version));
     const imp = await api(ET_UPDATE, 'POST', '/demo/import', { json: { force: true, persona: 'showcase' }, timeout: 120000 });
     check(`Beispielhaushalt in ${UPDATE_VON} geladen`, imp.status === 200, `HTTP ${imp.status}`);
+    await ohneWetterabruf(ET_UPDATE);
     const zaehlen = async () => (await api(ET_UPDATE, 'GET', '/diagnostics')).d?.utilities ?? null;
     const vorher = await zaehlen();
     const summe = (u, f) => Object.values(u ?? {}).reduce((a, x) => a + Number(x?.[f] ?? 0), 0);
@@ -551,6 +571,7 @@ async function ohneRoot() {
     check('kein Prozess mit UID 0', uids.length > 0 && !uids.includes('0'), `${uids.length / 4} Prozesse`);
     const imp = await api(ET_ROOTLESS, 'POST', '/demo/import', { json: { force: true, persona: 'mieterin' }, timeout: 120000 });
     check('schreibt ins Volume (Beispielhaushalt „mieterin“)', imp.status === 200 && imp.d?.persona === 'mieterin', `HTTP ${imp.status}`);
+    await ohneWetterabruf(ET_ROOTLESS);
     const g = await warten('HEALTHCHECK', 90, async () => (gesundheit('energietracker-rootless') === 'healthy' ? 'healthy' : null))
         .catch(() => gesundheit('energietracker-rootless'));
     check('Container meldet healthy', g === 'healthy', g);
@@ -665,6 +686,14 @@ async function homeAssistant(name, dienst, base, { schluessel = null } = {}) {
     check(`${name}: ${soll.sensoren} Sensoren wie aus /api/summary erwartet`, reg.sensoren.length === soll.sensoren, `${reg.sensoren.length} gefunden`);
     const anlage = geraete.find((d) => d.name === 'Energietracker' && (d.identifiers ?? []).some(([dom, id]) => dom === 'energietracker' && id === summary?.instance_id));
     check(`${name}: Gerät „Energietracker“ mit Version ${VERSION}`, anlage?.sw_version === VERSION, String(anlage?.sw_version ?? 'fehlt'));
+    // Jeder Zähler und jede Gruppe hängt am Gerät „Energietracker“: Die Integration nennt es bis 2026.7 über das
+    // Kennungspaar (via_device), danach über die ID im Register; das Register führt beides als via_device_id.
+    // Ab Integration 1.2.0 legt sie das Gerät ab 2026.11 mit async_get_or_create_from_info an.
+    const zaehlerGeraete = geraete.filter((d) => d !== anlage);
+    const lose = zaehlerGeraete.filter((d) => !anlage || d.via_device_id !== anlage.id);
+    check(`${name}: ${zaehlerGeraete.length} Geräte der Zähler und Gruppen hängen am Gerät „Energietracker“ (via_device_id)`,
+        anlage && zaehlerGeraete.length === soll.geraete - 1 && lose.length === 0,
+        lose.slice(0, 3).map((d) => `${d.name}: ${d.via_device_id ?? 'ohne'}`).join(', '));
 
     // Werte: jeder Sensor zeigt die Zahl der API, leer („unknown“) nur, wo die API null liefert; ab Integration
     // 1.1.0 auch die Einheit der neuen Sensoren. Ein Sensor, den die Erwartung nicht kennt, ist ein Fehler.
@@ -683,6 +712,10 @@ async function homeAssistant(name, dienst, base, { schluessel = null } = {}) {
     }
     const fehlerLog = logZeilen(dienst, /(ERROR|Traceback).*energietracker|custom_components\/energietracker/i, 4);
     check(`${name}: keine Fehler der Integration im Protokoll`, fehlerLog.length === 0, fehlerLog.join(' | ').slice(0, 300));
+    // Abkündigungen meldet Home Assistant als Warnung mit dem Namen der Integration (etwa Gerätedaten wie ein dict
+    // ab 2026.12, via_device bis 2027.8)
+    const abgekuendigt = logZeilen(dienst, /deprecat.*energietracker|energietracker.*deprecat/i, 4);
+    check(`${name}: keine Abkündigung für die Integration im Protokoll`, abgekuendigt.length === 0, abgekuendigt.join(' | ').slice(0, 300));
 }
 
 // ── 7b. Vorlagen aus der Doku in Home Assistant (ha-neu, Anmeldung an) ──────
@@ -765,7 +798,7 @@ async function haVorlagen({ cookie, key }) {
         auth3 = ersetze(yamlNach(md, '## Schritt 3', 1), 'et_dein_kopierter_token', token, 'Token');
         auto4 = yamlNach(md, '## Schritt 4', 0);
         rest5 = ersetze(ersetze(yamlNach(md, '## Schritt 5', 0), 'DEINE-ENERGIETRACKER-IP:8080', 'energietracker', 'Adresse'),
-            "'strom.m_strom_default'", `'${strom.key}'`, 'Zählerschlüssel in value_template und json_attributes_path');
+            "'strom.m_strom_1a2b3c4d'", `'${strom.key}'`, 'Zählerschlüssel in value_template und json_attributes_path');
         read5 = ersetze(yamlNach(md, '## Schritt 5', 1), 'etk_…', key, 'Lese-Schlüssel');
         hook = ersetze(yamlNach(md, '### Webhook', 0), 'energietracker_deine_eigene_id', webhookId, 'Webhook-ID');
     } catch (e) {
@@ -792,26 +825,52 @@ async function haVorlagen({ cookie, key }) {
         const r = await http('GET', `${HA_NEU}/api/states`, { headers: auth });
         return Array.isArray(r.data) ? r.data : [];
     };
-    const nachName = (liste, name) => liste.find((s) => s.attributes?.friendly_name === name);
-
-    // Schritt 5: Sensoren aus GET /api/summary, Werte und Attribute wie die API (vor dem Push lesen)
+    // Schritt 5: Sensoren aus GET /api/summary, Werte und Attribute wie die API (vor dem Push lesen). Gefunden werden
+    // sie über ihre Entity-ID: Die unique_id steht in der Vorlage der Doku, das Entity-Register von Home Assistant
+    // führt dazu die Entity-ID (Plattform rest). Den Anzeigenamen (friendly_name) will Home Assistant abkündigen.
+    const unique5 = [...rest5.matchAll(/^\s*unique_id:\s*(\S+)\s*$/gm)].map((m) => m[1]);
+    const ART5 = [['balance', (m) => m.contract?.balance], ['forecast_12m', (m) => m.forecast_12m?.value],
+        ['days_since_reading', (m) => m.days_since_reading]];
+    const uid5 = Object.fromEntries(ART5.map(([art]) => [art, unique5.find((u) => u.endsWith(`_${art}`)) ?? null]));
+    check('Schritt 5: je Sensor eine unique_id in der Vorlage der Doku', unique5.length === ART5.length && ART5.every(([art]) => uid5[art]),
+        unique5.join(', ') || 'keine');
+    const entityIds5 = async () => {
+        const r = await haWebsocket(HA_NEU, access, ['config/entity_registry/list']);
+        const rest = (r['config/entity_registry/list'] ?? []).filter((e) => e.platform === 'rest');
+        return Object.fromEntries(ART5.map(([art]) => [art, rest.find((e) => uid5[art] && e.unique_id === uid5[art])?.entity_id ?? null]));
+    };
+    const nachId = (liste, id) => (id ? liste.find((s) => s.entity_id === id) : undefined);
     const summary = (await api(ET, 'GET', '/summary', { headers: lesen })).d;
     const m5 = (summary?.meters ?? []).find((m) => m.key === strom.key) ?? {};
-    const soll5 = [['Strom – Saldo', m5.contract?.balance], ['Strom – Prognose 12 Monate', m5.forecast_12m?.value],
-        ['Strom – Tage seit Ablesung', m5.days_since_reading]];
+    let ids5 = {};
     const s5 = await warten('Sensoren aus Schritt 5', 90, async () => {
+        ids5 = await entityIds5();
         const l = await zustaende();
-        return soll5.every(([n]) => { const s = nachName(l, n); return s && s.state !== 'unknown' && s.state !== 'unavailable'; }) ? l : null;
+        return ART5.every(([art]) => { const s = nachId(l, ids5[art]); return s && s.state !== 'unknown' && s.state !== 'unavailable'; }) ? l : null;
     }).catch(() => zustaende());
-    const falsch5 = soll5.filter(([n, w]) => !nahe(nachName(s5, n)?.state ?? null, w ?? null)).map(([n, w]) => `${n}=${nachName(s5, n)?.state} statt ${w}`);
+    check('Schritt 5: Entity-IDs aus dem Register (unique_id der Vorlage, Plattform rest)', ART5.every(([art]) => ids5[art]),
+        ART5.map(([art]) => `${art}=${ids5[art] ?? 'fehlt'}`).join(', '));
+    // Die Doku nennt die Entity-ID des Saldos in einem Beispiel mit state_attr(); sie muss die sein, die Home Assistant anlegt
+    const doku5 = (/state_attr\('(sensor\.[a-z0-9_]+)', 'projected_end_balance_total'\)/.exec(md.slice(md.indexOf('\n## Schritt 5'))) || [])[1];
+    check(`Schritt 5: Entity-ID des Saldos wie im Beispiel der Doku (${doku5 ?? 'fehlt'})`, doku5 && ids5.balance === doku5,
+        String(ids5.balance ?? 'fehlt'));
+    const falsch5 = ART5.filter(([art, wert]) => !nahe(nachId(s5, ids5[art])?.state ?? null, wert(m5) ?? null))
+        .map(([art, wert]) => `${ids5[art] ?? art}=${nachId(s5, ids5[art])?.state} statt ${wert(m5)}`);
     check('Schritt 5: Saldo, Prognose und Tage seit Ablesung wie /api/summary', falsch5.length === 0, falsch5.join(', '));
-    const attr = nachName(s5, 'Strom – Saldo')?.attributes ?? {};
+    const attr = nachId(s5, ids5.balance)?.attributes ?? {};
     const fA = ['projected_end_balance', 'projected_end_balance_total', 'projected_end_range_total', 'measured_balance', 'measured_until']
         .filter((f) => JSON.stringify(attr[f] ?? null) !== JSON.stringify(m5.contract?.[f] ?? null));
     check('Schritt 5: Attribute aus json_attributes_path wie der Vertrag in /api/summary', fA.length === 0,
         fA.map((f) => `${f}=${JSON.stringify(attr[f])} statt ${JSON.stringify(m5.contract?.[f])}`).join(', ').slice(0, 300));
 
-    // Schritt 3 und 4: Quellsensoren setzen, Automation auslösen, Stände kommen über rest_command an
+    // Schritt 3 und 4: Quellsensoren setzen, Automation auslösen, Stände kommen über rest_command an.
+    // v3.14.0 — mit geladenem Beispielhaushalt stellt die App sie zurück (202, `household.held` in /api/demo/status) und trägt
+    // sie erst beim „Zum Stand davor“ ins eigene Haus ein; Home Assistant liest 202 als Erfolg
+    const gehalten = async () => {
+        const r = await api(ET, 'GET', '/demo/status', { headers: admin });
+        return r.status === 200 && isObj(r.d?.household) ? Number(r.d.household.held ?? 0) : -1;
+    };
+    const h0 = await gehalten();
     const werte = { strom: Math.round((Number(strom.last_counter) + 2.25) * 1000) / 1000, gas: Math.round((Number(gas.last_counter) + 0.75) * 1000) / 1000 };
     for (const [ent, w, unit] of [['sensor.stromzaehler_total_kwh', werte.strom, 'kWh'], ['sensor.gaszaehler_total_m3', werte.gas, 'm³']]) {
         await http('POST', `${HA_NEU}/api/states/${ent}`, { headers: auth, json: { state: String(w), attributes: { unit_of_measurement: unit } } });
@@ -820,13 +879,18 @@ async function haVorlagen({ cookie, key }) {
     if (!check('Schritt 4: Automation aus der Doku geladen', autoPush, autoPush?.entity_id ?? 'fehlt')) return;
     const tr = await http('POST', `${HA_NEU}/api/services/automation/trigger`, { headers: auth, json: { entity_id: autoPush.entity_id, skip_condition: false } });
     check('Schritt 4: Automation ausgelöst', tr.status === 200, `HTTP ${tr.status}`);
+    const h1 = await warten('zurückgestellte Stände', 30, async () => {
+        const h = await gehalten();
+        return h >= h0 + 2 ? h : null;
+    }).catch(() => null);
+    check('Schritt 3: Stände für strom und gas über rest_command angekommen und zurückgestellt (Beispielhaushalt, Token aus secrets.yaml)',
+        h0 >= 0 && h1 !== null, `zurückgestellt ${h0} → ${h1 ?? 'unverändert'}`);
     for (const [u, m] of [['strom', strom], ['gas', gas]]) {
-        const da = await warten(`Stand ${u}`, 30, async () => {
-            const r = await api(ET, 'GET', `/utility/${u}/readings`, { headers: lesen });
-            const liste = Array.isArray(r.d) ? r.d : (Array.isArray(r.d?.readings) ? r.d.readings : []);
-            return liste.find((x) => (x.meter_id ?? m.meter_id) === m.meter_id && nahe(x.counter ?? x.value ?? null, werte[u])) ?? null;
-        }).catch(() => null);
-        check(`Schritt 3: Stand ${werte[u]} für ${u} über rest_command angekommen (Token aus secrets.yaml)`, da, da ? `am ${da.date}` : 'nicht angekommen');
+        const r = await api(ET, 'GET', `/utility/${u}/readings`, { headers: lesen });
+        const liste = Array.isArray(r.d) ? r.d : (Array.isArray(r.d?.readings) ? r.d.readings : []);
+        const da = liste.find((x) => (x.meter_id ?? m.meter_id) === m.meter_id && nahe(x.counter ?? x.value ?? null, werte[u])) ?? null;
+        check(`Schritt 3: Stand ${werte[u]} für ${u} nicht im Beispielhaushalt eingetragen`, r.status === 200 && !da,
+            da ? `eingetragen am ${da.date}` : `HTTP ${r.status}`);
     }
 
     // Schritt 6, Webhook: Ziel einrichten, Testnachricht, die Automation aus der Doku läuft

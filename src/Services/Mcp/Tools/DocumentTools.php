@@ -111,11 +111,12 @@ final class DocumentTools extends ToolGroup
      * sonst die Nummern dieses Dokuments und die, die der Haushalt schon kennt.
      *
      * @param array<string,mixed> $entry Eintrag des Posteingangs (mit Auslesung, sonst leer)
+     * @param bool $words v3.14.0 — Angaben für Briefe auch Wort für Wort (sonst nur ganze Zeilen: ToolGroup::maskedPerson)
      */
-    public function mask(array $entry): IdentifierMask
+    public function mask(array $entry, bool $words = true): IdentifierMask
     {
         // v3.12.0 (m4b) — die Angaben für Briefe (Absender, Lieferanschrift) immer, auch mit dem Schalter
-        $personal = $this->householdPersonal();
+        $personal = $this->householdPersonal($words);
         if ($this->services->get(Config::class)->shareIdentifiers()) return IdentifierMask::off($personal);
         return IdentifierMask::of([...self::identifierValues($entry), ...$this->householdIdentifiers()], $personal);
     }
@@ -125,14 +126,16 @@ final class DocumentTools extends ToolGroup
      * Die Anschrift des Anbieters am Vertrag gehört nicht dazu: Sie steht ohnehin auf jedem seiner Schreiben;
      * kein Werkzeug gibt das Feld heraus (ContractTools nennt Felder einzeln).
      *
+     * @param bool $words v3.14.0 — false: nur ganze Zeilen (IdentifierMask::personalLines)
      * @return list<string>
      */
-    private function householdPersonal(): array
+    private function householdPersonal(bool $words = true): array
     {
         $s = $this->services->get(SettingsService::class);
         $get = fn(string $k) => SettingsService::cleanLetterValue($k, $s->get($k, '')) ?? '';
         $name = $get('letter_sender_name');
         $lines = array_filter([...explode("\n", $get('letter_sender_address')), $get('letter_supply_address')], fn($l) => $l !== '');
+        if (!$words) return IdentifierMask::personalLines([$name, ...$lines]);
         return IdentifierMask::personal($name === '' ? [] : [$name], array_values($lines));
     }
 

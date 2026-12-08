@@ -86,6 +86,23 @@ t('für diese Version geschlossen: nicht wieder', !notice());
 latest = '3.8.0'; reset();
 await N.showReleaseNotices();
 t('nächste Version: wieder ein Hinweis', /3\.8\.0/.test(notice()?.textContent || ''));
+// v3.14.0 — in der App für Home Assistant aktualisiert Home Assistant: keine eigene Abfrage bei GitHub, auch wenn die
+// Einstellung aus früherer Zeit noch an ist (sie steht dort nicht mehr zum Abschalten da); „Aktualisiert auf …“ bleibt
+{
+  latest = '3.9.0';
+  const m = document.createElement('meta');
+  m.setAttribute('name', 'et-ingress-host'); m.setAttribute('content', 'local-energietracker');
+  document.head.appendChild(m);
+  reset();
+  await N.showReleaseNotices();
+  t('in der App für Home Assistant: keine Abfrage bei GitHub, kein Hinweis „erschienen“', !calls.includes('/api/update-check') && !notice());
+  localStorage.setItem('et-seen-version', '3.5.1'); reset();
+  await N.showReleaseNotices();
+  t('… „Aktualisiert auf 3.6.0“ kommt weiter', notice()?.dataset.notice === 'updated');
+  notice()?.querySelector('[data-act="close"]')?.click();
+  m.remove();
+  reset();
+}
 
 // v3.10.0 — Danke sagen (lib/thanks.js): in Nutzen-Momenten, höchstens einmal im Quartal je Gerät,
 // abschaltbar, nie in der Demo, nie als Dialog

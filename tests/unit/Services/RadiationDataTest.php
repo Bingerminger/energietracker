@@ -305,10 +305,18 @@ final class RadiationDataTest extends ServiceTestCase
             $old['rad_month_trend'], $old['rad_trend_factor'], $old['rad_trend_method']);
         $this->climate->save($old);
 
-        $r = $this->service()->syncOpenMeteo();
-        self::assertSame('fetched', $r['climate_normal']['status']);
+        // v3.14.0 (Paket C4b) — in Jahresstücken, verteilt über mehrere Abgleiche; bis dahin `in_progress`
+        $statuses = [];
+        for ($i = 0; $i < 5 && end($statuses) !== 'fetched'; $i++) {
+            $r = $this->service()->syncOpenMeteo();
+            $statuses[] = $r['climate_normal']['status'];
+        }
+        self::assertSame('fetched', end($statuses), implode(', ', $statuses));
+        self::assertSame('in_progress', $statuses[0], 'dreißig Jahre passen nicht in einen Abgleich');
         self::assertTrue($r['climate_normal']['radiation_only']);
-        self::assertSame([[$period['from'], $period['to']]], $this->weather->meanCalls, 'derselbe Zeitraum wie das Normal');
+        $years = [];
+        for ($y = (int)substr($period['from'], 0, 4); $y <= (int)substr($period['to'], 0, 4); $y++) $years[] = ["$y-01-01", "$y-12-31"];
+        self::assertSame($years, $this->weather->meanCalls, 'derselbe Zeitraum wie das Normal, je Jahr ein Abruf');
         $n = $this->climate->get();
         self::assertSame(json_encode($old['hdd']), json_encode($n['hdd']), 'Heizgradtage byte-gleich');
         self::assertSame($old['fetched_at'], $n['fetched_at']);
@@ -316,7 +324,7 @@ final class RadiationDataTest extends ServiceTestCase
 
         $r2 = $this->service()->syncOpenMeteo();
         self::assertSame('present', $r2['climate_normal']['status']);
-        self::assertCount(1, $this->weather->meanCalls, 'einmal, nicht bei jedem Abgleich');
+        self::assertCount(count($years), $this->weather->meanCalls, 'einmal, nicht bei jedem Abgleich');
     }
 
     public function testAFreshNormalComesWithRadiation(): void
@@ -350,18 +358,22 @@ final class RadiationDataTest extends ServiceTestCase
         self::assertSame([], $backup->import($dump, true)['problems']);
     }
 
+    /**
+     * Eine unmögliche Einstrahlung ist ein Fund. v3.14.0 — ein Hinweis: Der Bestand meldet sie und liest sie als nicht
+     * eingetragen, der Import übernimmt sie wie gesichert und zählt den Tag unter `outdated` (bis 3.13 abgewiesen).
+     */
     public function testAnImpossibleRadiationIsAProblem(): void
     {
         $backup = new BackupService($this->store, $this->i18n);
         foreach ([-0.5, 99.0, 'viel', true] as $bad) {
             $dump = $backup->export(false);
             $dump['temperatures'] = ['2025-06-01' => ['avg' => 18.0, 'min' => 12.0, 'max' => 24.0, 'rad' => $bad]];
-            try {
-                $backup->import($dump);
-                self::fail('eingespielt trotz rad = ' . json_encode($bad));
-            } catch (BackupInvalidException $e) {
-                self::assertContains('value:2025-06-01.rad', array_column($e->problems, 'problem'));
-            }
+            $report = $backup->import($dump);
+            self::assertSame([[], ['temperatures' => 1]], [$report['problems'], $report['outdated']], 'rad = ' . json_encode($bad));
+            // wie gesichert (JSON schreibt 99.0 als 99)
+            self::assertSame(json_encode($bad === 99.0 ? 99 : $bad), json_encode($this->store->read('temperatures.json', [])['2025-06-01']['rad']), 'wie gesichert');
+            $found = array_column((new \Energietracker\Services\DataIssues($this->store))->scan(), 'problems');
+            self::assertContains(['value:2025-06-01.rad'], $found, 'der Bestand meldet sie');
         }
     }
 }

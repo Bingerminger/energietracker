@@ -190,23 +190,32 @@ them; the dialog says so beforehand.
 
 | | Admin | Member |
 |---|---|---|
-| record and change meter readings, deliveries, contracts, bills, reminders | ✓ | ✓ |
-| see everything, annual report, CSV export, download a backup | ✓ | ✓ |
-| household settings (floor area, utilities, weather, calculation parameters …) | ✓ | ✓ |
+| record and change meter readings, deliveries, contracts, bills, reminders, temperatures | ✓ | ✓ |
+| see all data, annual report, CSV export, download a backup | ✓ | ✓ |
+| household settings (floor area, utilities, heating limit, calculation parameters …) | ✓ | ✓ |
 | own experience level, own language, own password | ✓ | ✓ |
 | tick off notices, undo, note in the history *(v3.4.0)* | ✓ | ✓ |
 | clear the history, retention of the history *(v3.4.0)* | ✓ | — |
 | add people, change roles, reset passwords, delete people | ✓ | — |
 | switch sign-in on and off, API keys, Home Assistant token | ✓ | — |
-| restore a backup, restore a snapshot, load a sample household | ✓ | — |
-| addresses in the network: embedding, text recognition, evcc | ✓ | — |
+| restore a backup, restore or delete a snapshot, load a sample household | ✓ | — |
+| move from another app (take over meters and readings from a file) | ✓ | — |
+| set up the household (one meter per chosen utility; the answers of the setup assistant), start over, leave the sample household, delete a meter with its data *(v3.14.0)* | ✓ | — |
+| addresses in the network: embedding, text recognition, evcc; allowed host names *(v3.4.0)* | ✓ | — |
+| reading documents in the inbox: local or in the cloud, watched folder *(v3.7.0)*; interface, models and time limits *(v3.13.0)* | ✓ | — |
+| notifications to Home Assistant: switch on, destination, test message *(v3.9.0)*; events and hour *(v3.13.0)* | ✓ | — |
+| security in the home network: own root certificate, do not check certificates *(v3.10.0)* | ✓ | — |
+| AI interface: switch on, give identifiers and originals, confirm changes in the app only, log and open proposals *(v3.12.0)* | ✓ | — |
 | the default for everyone: language, country, currency, time zone *(v3.12.0)* | ✓ | — |
-| notice of new versions, location and weather sync *(v3.12.0)* | ✓ | — |
+| notice of new versions, location and automatic weather sync *(v3.12.0)* | ✓ | — |
+| storage for receipts (upper limit) *(v3.13.0)* | ✓ | — |
 | details for letters (sender, supply address) under Household → Building | ✓ | ✓ (no longer once “Only admins change these details” is on, *v3.13.0*) |
 | the switch “Only admins change these details” *(v3.13.0)* | ✓ | — |
 
-Restoring and loading replace all data; the addresses make the server talk to
-other machines. That is why they are reserved for admins. If a member tries
+Restoring, loading and starting over replace all data; the addresses make the server talk to
+other machines. Reading in the cloud, notifications and the AI interface hand
+data to the outside; the default, the location and the storage apply to the
+whole household. That is why they are reserved for admins. If a member tries
 anyway, the app answers “Only someone who manages this installation may do
 that.” Under Settings → Access and security, members only see the note on who manages
 access. **Under Connections** *(v3.13.0)* members do not get the buttons for the Home
@@ -313,7 +322,7 @@ reminders and history entries belong to them again
 | “The role must be “Admin” or “Member” (API: admin, member).” | A different role was sent via the API. |
 | “This person no longer exists.” | Someone deleted them in the meantime. Reload the page. |
 | “Wrong password.” | Name or password is wrong — the app deliberately does not say which. |
-| “Too many failed attempts. Please wait 5 minutes.” | Five failed attempts within 15 minutes lock sign-in for 5 minutes — for the whole installation, not per person. |
+| “Too many failed attempts. Please wait 5 minutes.” | The lock applies **per device**: five failed attempts within 15 minutes lock sign-in from this device for 5 minutes. **Another device can sign in straight away.** Ten failed attempts for the same name lock that name, a hundred in total lock everyone. Behind a reverse proxy the device only counts if the proxy is listed in `ET_TRUSTED_PROXIES`; otherwise all devices share one lock ([troubleshooting](../betrieb/fehlersuche.md)). |
 | “When you sign in through the service in front of the app, change the password there.” | In proxy operation the app knows no password. |
 | “The password is set via the environment (ET_ADMIN_PASSWORD_HASH) and cannot be changed here.” | The password of “admin” is in the environment; change it there. “admin” cannot be deleted then either. |
 | “Without sign-in there are no personal settings. The level then applies to the whole installation.” | Personal settings via the API without a signed-in person (e.g. with an API key). |

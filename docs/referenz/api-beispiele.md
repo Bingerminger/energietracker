@@ -245,7 +245,7 @@ Woche die Vorhersage, beim ersten Mal zusätzlich das Klimanormal (30 Jahre).
 **Query (alle optional, seit v2.8.0):** `start`, `end` (ISO-Datum; ohne
 `start` ab der ersten Ablesung bzw. Lieferung), `reload=1` (vorhandene Werte
 durch Archivwerte ersetzen — außer eigenen aus CSV oder Handeingabe),
-`auto=1` (höchstens einmal am Tag; so ruft die Oberfläche beim Öffnen auf).
+`auto=1` (einmal am Tag nach einem Abgleich ohne Fehler; so ruft die Oberfläche beim Öffnen auf).
 **Body:** optional `{}`.
 
 **Response:**
@@ -279,6 +279,17 @@ oder `noDays`:
 "archive_error": "Open-Meteo hat mit HTTP 503 geantwortet. Später erneut versuchen.",
 "archive_error_code": "http"
 ```
+
+Meldet Open-Meteo zu viele Anfragen (HTTP 429, seit v3.14.0), ist der Code
+`rate_limited`, und `retry_at` nennt, ab wann wieder gefragt wird. Bis dahin
+antwortet der Abgleich ohne Anfrage nach außen, auch von Hand:
+
+```json
+{ "skipped": true, "reason": "rate_limited", "retry_at": "2026-11-20T14:00:00+01:00", "rate_limited": true }
+```
+
+Ob der Abgleich gerade wartet, sagt `GET /api/temperatures/sync-status`
+([API-Referenz](api.md#get-apitemperaturessync-status-v3140)).
 
 Jeder Tag in `GET /api/temperatures` trägt seit v2.8.0 `source`
 (`archive`, `forecast`, `csv`, `manual`); Vorhersagen werden durch
@@ -1552,11 +1563,11 @@ Startwert) und 40211,19 am 2. Januar.
 
 ---
 
-## Backup & Restore
+## Sicherung und Wiederherstellung
 
 ### `GET /api/backup/export`
 
-Vollständiges Backup im aktuellen Format. Frontend kann die Antwort
+Vollständige Sicherung im aktuellen Format. Frontend kann die Antwort
 direkt als JSON-Datei abspeichern.
 
 **Response (gekürzt):**
@@ -1582,7 +1593,7 @@ direkt als JSON-Datei abspeichern.
 }
 ```
 
-Seit v3.1.0 stehen die Belege im Backup: der Index unter `attachments`, die
+Seit v3.1.0 stehen die Belege in der Sicherung: der Index unter `attachments`, die
 Dateien base64-kodiert unter `attachment_files`. Das Format bleibt `3.0`.
 `?attachments=0` lässt die Dateien weg (der Index bleibt) — für eine schnelle
 Sicherung der Zahlen:
@@ -1593,7 +1604,7 @@ curl -o backup-ohne-fotos.json 'http://nas.local:8080/api.php/api/backup/export?
 
 ### `POST /api/backup/import`
 
-Spielt ein Backup zurück. Nur Formate `backup_version: "3.0"` oder
+Spielt eine Sicherung zurück. Nur Formate `backup_version: "3.0"` oder
 höher werden akzeptiert — für ältere Formate ist der Migrator (siehe
 unten) zuständig.
 
@@ -1633,10 +1644,10 @@ trotzdem. `?dry_run=1` endet nach der Prüfung.
 }
 ```
 
-`untouched` nennt Töpfe, die im Backup fehlen und deshalb unverändert
+`untouched` nennt Töpfe, die in der Sicherung fehlen und deshalb unverändert
 bleiben (Teil-Restore). Bei `dry_run` steht statt des Snapshots
 `"dry_run": true`. Seit v3.1.0 zählt `attachment_files` die Belegdateien des
-Backups; jede wird vorher gegen `sha256` und Inhaltstyp ihres Indexeintrags
+Sicherungen; jede wird vorher gegen `sha256` und Inhaltstyp ihres Indexeintrags
 geprüft (Probleme `sha256:<id>`, `mime:<id>`, `unknown:<id>`). Eine schon
 vorhandene Datei gleicher ID bleibt unberührt.
 
@@ -1673,7 +1684,7 @@ Alle Regeln, Kopfzeilen und Dateinamen:
 [API-Referenz → CSV-Formate](api.md#csv-formate-v310). Ein unbekanntes
 Format → 400 mit `"code": "errors.export.formatInvalid"`.
 
-Ergänzt das vollständige JSON-Backup — für eine wieder-importierbare
+Ergänzt die vollständige Sicherung (JSON) — für eine wieder einspielbare
 Sicherung weiterhin `GET /api/backup/export` verwenden.
 
 ### `GET /api/export/{utility}/monthly.csv`
@@ -1767,7 +1778,7 @@ genau — `null`, solange nichts angekommen ist.
 
 Erzeugt einen neuen Token (ersetzt einen vorhandenen). Der Klartext-Token wird
 **nur in dieser Antwort** zurückgegeben — danach ist nur noch sein SHA-256-Hash
-gespeichert (in `data/auth.json`, nicht in `settings.json`; vom Backup
+gespeichert (in `data/auth.json`, nicht in `settings.json`; von der Sicherung
 ausgenommen).
 
 ```json

@@ -59,6 +59,16 @@
 .btn--ghost:hover { background: var(--bg-2); }
 .btn--sm { min-height: 30px; padding: var(--sp-1) var(--sp-3); font-size: var(--fs-sm); }
 .btn--icon { padding: var(--sp-1h) var(--sp-2); }
+/* v3.14.0 — Einstieg: die nächste Aktion pulsiert einmal sanft, wenn ein Schritt oder Dialog öffnet (components/modal.js
+   pulseOnce); ein Durchlauf, ein Ring in der Farbe des Knopfs, der nach außen wandert und verblasst (Umriss statt
+   Schatten: Schatten gibt es nur zwei, tests/design-rules.test.mjs). Nie bei „Bewegung reduzieren“. */
+@keyframes et-pulse {
+  0%   { outline: 2px solid color-mix(in srgb, var(--pulse) 60%, transparent); outline-offset: 0; }
+  100% { outline: 2px solid color-mix(in srgb, var(--pulse) 0%, transparent); outline-offset: 8px; }
+}
+.btn--pulse { --pulse: var(--accent); animation: et-pulse 1s ease-out 1; }
+.btn--danger.btn--pulse { --pulse: var(--danger-strong); }
+@media (prefers-reduced-motion: reduce) { .btn--pulse { animation: none; } }
 
 /* ── Abzeichen: eine Form, Farbe nur als Zustand ──────────────────── */
 .tag, .badge, .status-pill, .chip {
@@ -492,6 +502,8 @@ fieldset.fgroup, .fgroup {
   border-top: 1px solid var(--border-1);
   /* v3.9.0 — Text neben den Knöpfen (etwa „Schritt 2 von 5“) mittig, nicht oben */
   display: flex; justify-content: flex-end; align-items: center; gap: var(--sp-2);
+  /* v3.14.0 — passt eine Reihe nicht, bricht sie um; bis dahin schob `flex-end` den ersten Knopf links aus dem Dialog */
+  flex-wrap: wrap;
 }
 
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
@@ -538,6 +550,11 @@ body:has(.modal-backdrop) .toast-stack { bottom: auto; top: 20px; }
 }
 .toast__close:hover { background: var(--bg-2); }
 .toast__close:hover { color: var(--text-1); }
+/* v3.14.0 — der Verweis in einer langen Meldung (etwa „Daten und Sicherung“ nach dem Verlassen des Beispielhaushalts) steht
+   unter dem Text: Neben ihm blieb dem Text auf dem Handy kaum Breite, die Meldung wurde so hoch wie der Bildschirm.
+   „Rückgängig“ in kurzen Meldungen bleibt daneben (toast.js, `action.below`) */
+.toast--below { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--sp-3); row-gap: var(--sp-2); }
+.toast--below > .toast__action { grid-column: 2; grid-row: 2; justify-self: start; }
 @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
 
 /* ── Chart container ────────────────────────────────────────────── */
@@ -873,6 +890,11 @@ a.icon-btn { display: inline-flex; align-items: center; justify-content: center;
   font-size: var(--fs-body); color: var(--text-2);
   margin: -6px 0 var(--sp-4); line-height: 1.5;
 }
+/* v3.14.0 — ein Satz direkt unter einer Knopfzeile (Hinweis der Karte, Feldhinweis, Infobox) hält Abstand zu den Knöpfen:
+   Der Hinweis einer Karte rückt mit seinem negativen Rand an den Titel heran und klebte deshalb unter Knöpfen an ihnen
+   (Nutzungsstufe: „Neu einrichten fragt …“, Home Assistant: Token, Vorlagen). Knopfzeilen im Raster eines Felds
+   (`.settings-field > div.section-actions`) haben ihren eigenen Abstand. Test: tests/knopfzeile-layout.test.mjs. */
+:not(.settings-field) > .section-actions + :is(p, .infobox, .settings-field__hint) { margin-top: var(--sp-3); }
 /* v3.6.0 — Abstände wie im Formularraster (.fgrid): 16 px von Feld zu Feld,
    4 px zwischen Beschriftung, Feld und Hinweis. Bis v3.5 standen Karten mit
    Raster (Passwort, Schlüssel) und ohne (Hostnamen) mit 16 bzw. 12 px nebeneinander. */
@@ -1052,7 +1074,9 @@ fieldset.settings-field > legend {
    dynamische Sidebar, generische Datentabelle)
    ===================================================================== */
 
-/* Sidebar-Badges (offene Empfehlungen / fällige Termine) */
+/* Sidebar-Badges (offene Empfehlungen / fällige Termine)
+   v3.14.0 — die Zahl in einem Textton je Thema (--accent-text, --danger-text), die Fläche bleibt: In der Farbe der
+   Fläche selbst erreichte sie 4,5:1 nicht (tests/contrast.test.mjs misst jetzt auch diese Klasse). */
 .sidebar__badge {
   margin-left: auto;
   min-width: 18px; height: 18px; padding: 0 var(--sp-1);
@@ -1060,11 +1084,11 @@ fieldset.settings-field > legend {
   font-size: var(--fs-xs); font-weight: 600;
   border-radius: var(--r-sm);
   background: color-mix(in srgb, var(--accent) 22%, transparent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .sidebar__badge--alert {
   background: color-mix(in srgb, var(--danger) 22%, transparent);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 /* v3.13.0 — eine Zahl ohne Handlungsbedarf (Frühere Verträge): ruhig, ohne Akzentfarbe */
 .sidebar__badge--neutral {
@@ -1473,6 +1497,10 @@ a.kpi__trend--check:hover, a.kpi__trend--check:focus-visible { text-decoration: 
     padding-bottom: calc(var(--sp-3) + env(safe-area-inset-bottom, 0px));
   }
   .modal__foot .btn { flex: 1 1 0; justify-content: center; }
+  /* v3.14.0 — ab drei Knöpfen (etwa „Bleiben“, „Jetzt mein Haus einrichten“, „Beispielhaushalt verlassen“) so breit wie
+     ihr Text: Wird es eng, bekommt ein Knopf eine eigene Reihe, statt dass sein Text in vier Zeilen bricht. `:where()`
+     hält die Gewichtung bei `.modal__foot .btn`: eigene Regeln (Einrichtungsassistent, Brief) gehen weiter vor */
+  .modal__foot:where(:has(> .btn:nth-of-type(3))) .btn { flex: 1 1 auto; }
   /* Ohne Fußleiste trägt der Inhalt den Abstand zum Home-Balken */
   .modal__body:last-child { padding-bottom: calc(var(--sp-4) + env(safe-area-inset-bottom, 0px)); }
 }
@@ -1558,6 +1586,14 @@ a.kpi__trend--check:hover, a.kpi__trend--check:focus-visible { text-decoration: 
 .dash-todo__item--check { display: flex; align-items: center; gap: var(--sp-2); }
 .dash-todo__item--check .dash-todo__link { flex: 1 1 auto; min-width: 0; }
 .dash-todo__done { flex: none; min-width: 44px; min-height: 44px; justify-content: center; }
+/* v3.14.0 (#69, E11) — Haken und Knöpfe zugleich (Nachholverbrauch): Zeile und Haken oben, die Knöpfe darunter */
+.dash-todo__item--check.dash-todo__item--actions { flex-wrap: wrap; }
+.dash-todo__item--actions .dash-todo__link { flex-basis: 0; }
+.dash-todo__item--actions .dash-todo__actions { flex-basis: 100%; }
+/* v3.14.0 (#69, E11) — über der Liste der Ablesungen: Lücken mit stehenden Ständen, je mit Knopf */
+.standing-note { margin: 0 var(--sp-1) var(--sp-2); }
+.standing-note__list { margin: 0; padding-left: var(--sp-4); }
+.standing-note__list li + li { margin-top: var(--sp-2); }
 /* v3.9.0 (#38) — Heizgrenze: zwei Knöpfe unter dem Eintrag, eingerückt wie der Text */
 .dash-todo__actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: 0 0 var(--sp-3) calc(24px + var(--sp-3)); }/* v3.9.0 (Skeptiker N4) — Einsteiger: die Fachzeilen aufklappbar unter den Knöpfen */
 .dash-todo__more { padding: 0 0 var(--sp-3) calc(24px + var(--sp-3)); }
@@ -1579,14 +1615,19 @@ a.kpi__trend--check:hover, a.kpi__trend--check:focus-visible { text-decoration: 
 .activity-item__title { font-weight: 600; overflow-wrap: anywhere; }
 .activity-item__note { white-space: pre-wrap; overflow-wrap: anywhere; }
 .activity-item__actions { flex: none; display: flex; gap: var(--sp-1); }
-.activity-item--undone .activity-item__title,
+/* v3.14.0 — der zurückgenommene Titel ist durchgestrichen und nur über die Farbe abgeblendet, ohne Deckkraft:
+   Deckkraft vererbt sich, das Abzeichen in der Titelzeile („geändert“) fiel mit ihr unter 4,5:1 (hell 3,6:1, dunkel
+   4,2:1), der Titel selbst lag bei 4,0 bzw. 4,3:1. Jetzt Titel 7,6 bzw. 6,6:1. Das Symbol (ohne eigene Aussage) bleibt
+   abgeblendet. */
+.activity-item--undone .activity-item__title { color: var(--text-2); }
 .activity-item--undone .activity-item__icon { color: var(--text-2); opacity: .75; }
 .contract-overview__history { margin-top: var(--sp-2); }
 
 /* v3.5.0 (F1028) — Zuständig: Namens-Chip und Filter in Terminen und „Zu tun" */
+/* v3.14.0 — ein langer Name bricht um (bis dahin mit „…“ abgeschnitten, schmal in „Was ist zu tun?“ samt „über den Vertrag“) */
 .chip--assignee {
   font-family: inherit; font-size: var(--fs-xs); border-radius: var(--r-sm); padding: var(--sp-0) var(--sp-2);
-  vertical-align: middle; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  vertical-align: middle; max-width: 100%; white-space: normal; overflow-wrap: break-word;
 }
 .chip--former { color: var(--text-2); font-style: italic; }
 .assignee-filter { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-3); }
@@ -1663,7 +1704,8 @@ a.kpi__trend--check:hover, a.kpi__trend--check:focus-visible { text-decoration: 
   display: inline-flex; align-items: center; justify-content: center;
   border: 1.5px solid var(--border-2); color: var(--text-2); font-size: var(--fs-sm); font-weight: 600;
 }
-.setup-list__item--done .setup-list__mark { background: var(--success); border-color: var(--success); color: var(--bg-1); }
+.setup-list__item--done .setup-list__mark { background: var(--success); border-color: var(--success); color: var(--bg-1);
+  --ico: currentColor; --ico-f: transparent; }   /* v3.14.0 (O7) — der Haken sichtbar auf dem Grün (nie nur Farbe) */
 .setup-list__body { display: flex; flex-direction: column; gap: var(--sp-0); min-width: 0; }
 .setup-list__item--done .setup-list__body a { color: var(--text-2); text-decoration: line-through; }
 
@@ -1853,6 +1895,12 @@ a.kpi__trend--check:hover, a.kpi__trend--check:focus-visible { text-decoration: 
 @media (max-width: 599.98px) {
   .demo-bar { padding: var(--sp-2) var(--sp-3); gap: var(--sp-1) var(--sp-2); }
   .demo-bar__text { flex-basis: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  /* v3.14.0 — Beispielhaushalt als Mitglied (kein „Verlassen“): der Text mit dem × daneben, ungekürzt (zwei Zeilen, mit
+     dem längsten Namen drei). Der Satz „Verlassen kann ihn eine Person mit Verwalterrechten“ stand darunter in eigener
+     Zeile und das × allein in der dritten; schmal sagt ihn die Karte des Hauszustands („Beispiel“ oben), breit bleibt er
+     in der Leiste */
+  .demo-bar--member .demo-bar__text { flex: 1 1 0; min-width: 0; display: block; -webkit-line-clamp: none; overflow: visible; }
+  .demo-bar--member [data-role="demo-leave-admin"] { display: none; }
 }
 /* v3.12.0 — „Was bringt dir das?“ auf der Karte KI-Assistenten */
 .mcp-value { margin: var(--sp-2) 0; display: grid; gap: var(--sp-3); }
@@ -2086,9 +2134,15 @@ a.kpi__trend--check:hover, a.kpi__trend--check:focus-visible { text-decoration: 
    Antippen stehen; der Fokusrahmen nur bei Tastatur (:focus-visible), sonst
    wirkten am iPad mehrere Karten ausgewählt. */
 @media (hover: hover) { .setup-choice:hover { border-color: var(--border-strong); } }
-.setup-choice--on { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 1px; }
+/* v3.14.0 — Auswahl und Tastaturfokus sehen verschieden aus (bis dahin beide ein Ring in der Akzentfarbe, 1 und 2 px
+   Abstand): gewählt = getönte Fläche und Rahmen in der Akzentfarbe, kein Ring; Fokus = Ring mit Abstand, keine Fläche.
+   Rahmen und Ring mindestens 3:1, Schrift auf der Fläche 4,5:1 (tests/onboarding-path-layout.test.mjs P6) */
+.setup-choice.setup-choice--on, .onb-choice.onb-choice--on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg-1));
+}
 .setup-choice input { position: absolute; opacity: 0; pointer-events: none; }
-.setup-choice:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.onb-choice:has(input:focus-visible), .setup-choice:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
 .setup-choice__icon { line-height: 0; }
 .setup-choice__body { display: flex; flex-direction: column; gap: var(--sp-0); }
 .setup-utilities { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--sp-2); }
@@ -2107,6 +2161,103 @@ a.kpi__trend--check:hover, a.kpi__trend--check:focus-visible { text-decoration: 
 .setup-profile__row dt { font-size: var(--fs-xs); color: var(--text-2); }
 .setup-profile__row dd { margin: 0; font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .setup-profile > :last-child { margin-bottom: 0; }
+/* v3.14.0 (Onboarding O2) — das Länderprofil aufklappbar (kompakt, offen nach einem Wechsel des Lands) */
+details.setup-profile > summary { cursor: pointer; }
+details.setup-profile:not([open]) > summary { margin-bottom: 0; }
+/* v3.14.0 (Onboarding O2) — Startbildschirm „Wie möchtest du anfangen?“: gleichrangige Karten nebeneinander
+   (schmal untereinander), darunter klein die Wege Sicherung und Umzug */
+.setup-start { display: grid; gap: var(--sp-2); }
+@media (min-width: 720px) { .setup-start { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); } }
+.setup-start__card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2);
+  padding: var(--sp-3); border: 1px solid var(--border-2); border-radius: var(--r-md);
+  background: var(--bg-1); color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+@media (hover: hover) { .setup-start__card:hover { border-color: var(--accent); } }
+.setup-start__card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.setup-start__art { width: 48px; height: 48px; line-height: 0; }
+.setup-start__art .ill { width: 48px; height: 48px; }
+.setup-start__body { display: flex; flex-direction: column; gap: var(--sp-1); }
+.setup-start__title { font-size: var(--fs-md); }
+.setup-start__body .badge { align-self: flex-start; }
+.setup-start__more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: 0; }
+.setup-start__lang { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.setup-start__lang .select { width: auto; max-width: 100%; }
+/* Schrittanzeige oben im Assistenten: Text und ein Balken je Schritt; „Abbrechen“ links in der Fußleiste */
+.setup-steps { display: flex; flex-direction: column; gap: var(--sp-1); margin: 0 0 var(--sp-3); }
+.setup-steps__text { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); }
+.setup-steps__bar { display: flex; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; }
+.setup-steps__seg { flex: 1; height: 4px; border-radius: var(--r-sm); background: var(--border-2); }
+.setup-steps__seg.is-done, .setup-steps__seg.is-now { background: var(--accent); }
+/* v3.14.0 (Onboarding O6, D8; O7) — Pfadleiste (components/path-bar.js), im Assistenten und über der Liste „Erste Schritte“:
+   je Station ein Strich oben, darunter Marke und Kurzname. Zustand nie nur als Farbe: Haken (erledigt), Merker (jetzt),
+   Zahl (kommt), Zahl mit gestricheltem Rand (offen); erledigte Stationen sind Knöpfe zurück. Gleich breit, solange alle
+   in eine Reihe passen; sonst bricht die Leiste um (nie schmaler als der Kurzname: nichts abgeschnitten, keine
+   Auslassungspunkte, in jeder Sprache). */
+.setup-path { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-1); }
+.setup-path .setup-path__station { flex: 1 1 0; min-width: max-content; height: auto; background: none; border-radius: 0;
+  border-top: 4px solid var(--border-2); padding-top: var(--sp-1h); font-size: var(--fs-sm); color: var(--text-2); }
+.setup-path .setup-path__station.is-done, .setup-path .setup-path__station.is-now { background: none; border-top-color: var(--accent); }
+.setup-path .setup-path__station.is-now { color: var(--text-1); font-weight: 600; }
+.setup-path__at, .setup-path__go { display: flex; align-items: center; gap: var(--sp-1h); min-width: 0; }
+.setup-path__go { width: 100%; margin: 0; padding: var(--sp-0) 0; border: 0; background: none; color: inherit; font: inherit;
+  text-align: left; cursor: pointer; }
+.setup-path__go:hover .setup-path__name { color: var(--accent-text); text-decoration: underline; }
+.setup-path__go:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.setup-path__mark { flex: none; display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%;
+  border: 1px solid currentColor; font-size: var(--fs-xs); line-height: 1; }
+.setup-path__mark .ico { width: 14px; height: 14px; }
+.setup-path__station.is-done .setup-path__mark { background: var(--accent); border-color: var(--accent); color: var(--accent-fg);
+  --ico: currentColor; --ico-f: transparent; }
+.setup-path__station.is-now .setup-path__mark { border: 2px solid var(--accent); color: var(--accent-text); --ico: currentColor; }
+.setup-path__station.is-open .setup-path__mark { border-style: dashed; }
+.setup-path__name { min-width: 0; white-space: nowrap; }
+@media (max-width: 560px) {
+  .setup-path .setup-path__station { font-size: var(--fs-xs); }
+}
+/* v3.14.0 (O7, D6) — Erklärung hinter ⓘ, aufklappbar am Ort (components/info-toggle.js); der Knopf wie .info-btn */
+.info-toggle { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1); width: 24px; height: 24px;
+  margin: -4px 0 -4px var(--sp-1); padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-2);
+  font: inherit; font-weight: 400; cursor: pointer; vertical-align: middle; --ico: var(--text-2); }
+.info-toggle .ico { --ico-f: transparent; }
+.info-toggle:hover, .info-toggle[aria-expanded="true"] { background: var(--bg-2); --ico: var(--accent); }
+.info-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.info-toggle--label { width: auto; height: auto; min-height: 30px; margin: 0; padding: var(--sp-1) var(--sp-2); border-radius: var(--r-sm);
+  font-size: var(--fs-sm); color: var(--text-2); text-align: left; }
+.info-toggle--label:hover, .info-toggle--label[aria-expanded="true"] { color: var(--text-1); }
+@media (pointer: coarse) { .info-toggle:not(.info-toggle--label) { width: 32px; height: 32px; margin: -8px -4px -8px 0; } }
+/* der Bereich ist eine Infobox (Ton „info“, einheitlich mit den übrigen Hinweisen); hier nur der Abstand am Ort */
+.info-toggle__body { margin: var(--sp-2) 0 var(--sp-3); }
+.info-toggle__body ul { margin: 0; padding-left: 1.2em; }
+/* v3.14.0 (O6) — je Antwort ein Satz, was sie bewirkt */
+.setup-effect { margin: var(--sp-2) 0 0; color: var(--text-2); }
+.setup-effect svg { vertical-align: -2px; margin-right: 2px; }
+.setup__skip { margin-right: auto; }
+/* v3.14.0 (O6) — vier Knöpfe (Abbrechen, Später weitermachen, Zurück, Weiter): schmal in zwei Reihen statt abgeschnitten */
+.modal__foot:has(> .setup__skip) { flex-wrap: wrap; }
+/* v3.14.0 (O7) — mit Grafik in jedem Knopf: „Abbrechen“ und „Zurück“ so breit wie nötig, „Später weitermachen“ und
+   „Weiter: …“ nehmen den Rest der Reihe (der lange Text bricht so seltener um als bei gleich breiten Knöpfen) */
+@media (max-width: 600px) {
+  .modal__foot:has(> .setup__skip) > .btn:not([hidden]) { flex: 0 1 auto; margin-right: 0; }
+  .modal__foot:has(> .setup__skip) > .btn[data-act="later"]:not([hidden]),
+  .modal__foot:has(> .setup__skip) > .btn[data-act="next"]:not([hidden]) { flex: 1 1 55%; }
+}
+/* Schritt „Womit?“: Gruppen ohne Rahmen, Heizung als eine Wahl, Tank mit Rahmen */
+.setup-group { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+.setup-group > legend { padding: 0; margin-bottom: var(--sp-1); font-weight: 600; font-size: var(--fs-sm); }
+.setup-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 0 var(--sp-3); }
+.setup-options .settings-field__check { align-items: flex-start; }
+.setup-options .settings-field__check .muted { display: block; }
+.setup-tank { padding: var(--sp-3); border: 1px solid var(--border-1); border-radius: var(--r-md); background: var(--bg-2); }
+.setup-tank > legend { padding: 0 var(--sp-1); }
+/* v3.14.0 — das letzte Wort einer Legende („(freiwillig)“) und ⓘ in einer Zeile: das ⓘ bricht nie allein um */
+.setup-legend__end { white-space: nowrap; }
+.setup-choice__arts { display: block; margin-top: var(--sp-1); font-size: var(--fs-xs); color: var(--text-2); }
+/* Schluss: was der Assistent einrichtet */
+.setup-summary { padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border-1); border-radius: var(--r-md); background: var(--bg-2); }
+.setup-summary__title { margin: 0 0 var(--sp-1); font-weight: 600; font-size: var(--fs-sm); }
+.setup-summary ul { margin: 0 0 var(--sp-2); padding-left: var(--sp-5); font-size: var(--fs-sm); display: grid; gap: var(--sp-1); }
+.setup-summary > :last-child { margin-bottom: 0; }
 /* v3.5.0 — Dialog „Jahresbericht“; Teilbericht in der Druckansicht kenntlich */
 .report-print__partial { margin: 0 0 var(--sp-3); font-weight: 600; }
 .settings-level-list { margin: var(--sp-2) 0 var(--sp-3); padding-left: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-sm); }
@@ -2185,6 +2336,14 @@ a.kpi__trend--check:hover, a.kpi__trend--check:focus-visible { text-decoration: 
 .ill .ill-flow-label { fill: var(--ill-line); font-family: var(--font-sans); stroke: none; }
 .ill .ill-zone-label { fill: var(--ill-ink); font-family: var(--font-sans); font-weight: 600; stroke: none; }
 .ill .ill-frame-label { fill: var(--ill-line); font-family: var(--font-sans); font-weight: 600; stroke: none; }
+/* v3.14.0 (O8) — Prozesskarte (lib/onboarding-map-svg.js): Nummer der Station, Pille „klein, immer erreichbar“, „Du bist hier“
+   (Fläche getönt, Rand im Blau, darunter die Zeile; nie nur Farbe). Je eine Zeile: tools/build-onboarding-map.mjs liest sie
+   (nur in die Bilder der Karte, die des Wegweisers bleiben, wie sie sind). */
+.ill--map .ill-num { fill: var(--ill-accent); stroke: none; }
+.ill--map .ill-num-text { fill: var(--bg-1); font-family: var(--font-sans); font-weight: 600; stroke: none; }
+.ill--map .ill-pill { fill: none; stroke: var(--ill-line); stroke-width: var(--ill-stroke); stroke-dasharray: 4 3; }
+.ill--map .ill-here { fill: var(--ill-fill); stroke: var(--ill-accent); stroke-width: var(--ill-stroke-strong); stroke-linejoin: round; }
+.ill--map .ill-here-label { fill: var(--ill-accent); font-family: var(--font-sans); font-weight: 600; stroke: none; }
 .ill--thumb { width: auto; height: 32px; }
 .guide-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-3); }
 .guide-hero > div { flex: 1 1 18rem; }
@@ -2221,6 +2380,26 @@ a.kpi__trend--check:hover, a.kpi__trend--check:focus-visible { text-decoration: 
   .guide-scene__wide { display: none; }
   .guide-scene__narrow { display: block; }
 }
+/* v3.14.0 (O8) — Hilfe „So richtest du ein“ (views/help-map.js): Bilder wie im Wegweiser, darunter die Stationen zum
+   Aufklappen (Frage mit ⓘ, Antworten mit Auswirkung), die Unterkarten verlinkt. */
+.map-section { display: grid; gap: var(--sp-3); min-width: 0; }
+.map-stations { display: grid; gap: var(--sp-2); }
+.map-station { border: 1px solid var(--border-2); border-radius: var(--r-sm); background: var(--bg-2); min-width: 0; }
+.map-station > summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); cursor: pointer; font-weight: 600; }
+.map-station__num { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--accent); color: var(--bg-1); font-size: var(--fs-sm); font-weight: 600; flex: none; }
+.map-station__body { display: grid; gap: var(--sp-3); padding: 0 var(--sp-3) var(--sp-3); }
+.map-step { display: grid; gap: var(--sp-1); min-width: 0; }
+.map-step__q { margin: 0; display: flex; align-items: flex-start; gap: var(--sp-1); }
+.map-step__text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.map-step__q .info-toggle { flex: none; margin: 0; }
+.map-step__answers { margin: 0; padding-left: 1.2em; display: grid; gap: var(--sp-1); font-size: var(--fs-body); overflow-wrap: anywhere; }
+.map-station__subs, .map-sub-links { margin: 0; display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
+.map-station__subs .guide-link { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.map-sub { display: grid; gap: var(--sp-2); padding-top: var(--sp-3); border-top: 1px solid var(--border-2); min-width: 0; scroll-margin-top: calc(var(--topbar-total) + var(--sp-3)); }
+.map-sub__title { margin: 0; font-size: var(--fs-base); }
+.map-sub p, .map-section > p { margin: 0; }
+.guide-link--on { font-weight: 600; }
+.map-stages__where { margin: 0; padding-left: 1.2em; display: grid; gap: var(--sp-1); }
 .guide-flows { font-size: var(--fs-sm); color: var(--text-2); }
 .guide-flows__title { margin: var(--sp-2) 0 var(--sp-0); font-size: var(--fs-sm); font-weight: 600; color: var(--text-1); }
 .guide-flows ul { margin: 0; padding-left: 1.2em; }
@@ -2281,8 +2460,8 @@ a.kpi__trend--check:hover, a.kpi__trend--check:focus-visible { text-decoration: 
 .concept-legend, .concept-actions { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sp-1); }
 .concept-actions { padding-left: var(--sp-4); list-style: disc; }
 
-/* „empfohlen“ als Abzeichen in Textbreite, nicht über die ganze Karte */
-.setup-choice__body .badge { align-self: flex-start; }
+/* „empfohlen“ als Abzeichen in Textbreite, nicht über die ganze Karte. v3.14.0 — schmal bricht es um */
+.setup-choice__body .badge { align-self: flex-start; white-space: normal; max-width: calc(100% - var(--sp-2)); }
 @media print { .setup__art { display: none; } }
 
 /* v3.4.0 (N1020) — Sicherheits-Check unter Einstellungen → Zugriff und System */
@@ -2372,6 +2551,8 @@ a.kpi__trend--check:hover, a.kpi__trend--check:focus-visible { text-decoration: 
 .fc-classic { margin-top: var(--sp-6); }
 .fc-classic > summary { font-weight: 600; font-size: var(--fs-lg); }
 .fc-classic[open] > summary { margin-bottom: var(--sp-4); }
+/* v3.14.0 (Paket D4b, W2-54) — Kasten „Saldo zur Abrechnung …“ vorläufig (Tage ohne Preis), Abstand wie der Kasten sonst */
+.fc-card-balance { margin-bottom: var(--sp-3); }
 .dash-whatif { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; justify-content: space-between; }
 .dash-whatif__text { margin: 0; }
 /* v3.6.0 (Paket flexplus) — Kachel „Dein Hebel“: große Zahl wie die Effizienzklasse, daneben wofür */
@@ -2572,6 +2753,8 @@ a.kpi__trend--check:hover, a.kpi__trend--check:focus-visible { text-decoration: 
 @media (max-width: 899.98px) {
   .zeile__werte { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-start; gap: var(--sp-2) var(--sp-4); margin-left: calc(20px + var(--sp-3)); text-align: left; }
   .zeile__wertspalte { align-items: flex-start; }
+  /* v3.14.0 — volle Breite der Zeile: ein langer Abschlag („alle 3 Monate“, Englisch) bricht um, statt quer zu ragen */
+  .zeile__wert { white-space: normal; }
   .zeile__aktionen { padding-left: var(--sp-4); }
   .zeile__aktionen .btn { flex: 1 1 auto; justify-content: center; }
   .zeile__aktionen--rechts { padding-left: 0; justify-content: flex-start; }
@@ -2619,3 +2802,252 @@ a.kpi__trend--check:hover, a.kpi__trend--check:focus-visible { text-decoration: 
 .contract-rows .contract-overview__meter { margin: 0; }
 .contract-rows .contract-overview__facts { margin: 0; }
 .contract-rows .zeile { padding-bottom: var(--sp-2); }
+
+/* ── v3.14.0 (Onboarding O3) — Erste Schritte, Kopf-Hinweis, Beispielhaushalt, Neu anfangen ─────────────
+   Liste nach Stufen (lib/onboarding.js), Dialoge (components/household-reset.js, demo-leave.js, meter-delete.js) */
+.onboarding { display: flex; flex-direction: column; gap: var(--sp-3); }
+.onb-group { border: 1px solid var(--border-1); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-4); background: var(--bg-1); }
+.onb-group--here { border-color: var(--accent); }
+.onb-group__title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); margin: 0 0 var(--sp-1); font-size: var(--fs-body); font-weight: 600; }
+details.onb-group > summary.onb-group__title { cursor: pointer; margin: 0; }
+details.onb-group[open] > summary.onb-group__title { margin-bottom: var(--sp-1); }
+.onb-group__count { font-weight: 400; }
+.onb-group__text { margin: 0 0 var(--sp-2); }
+.onb-here { display: inline-flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-2); border-radius: var(--r-sm);
+  background: var(--c-blue-soft); color: var(--accent-text); font-size: var(--fs-xs); font-weight: 600; }
+.onb-tag { display: inline-flex; align-items: center; margin-left: var(--sp-1); padding: 0 var(--sp-2); border-radius: var(--r-sm);
+  border: 1px solid var(--border-2); color: var(--text-2); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; }
+.onb-tag--next { border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+.onb-tag--blocked { border-color: var(--border-2); color: var(--text-2); }
+/* v3.14.0 (O7) — Grafik je Punkt vor dem Titel; „gehört zu Experte“ an Empfohlenem aus einer höheren Stufe (D10) */
+.onb-item__icon { margin-right: var(--sp-1h); vertical-align: -3px; }
+.onb-tag--from { border-style: dashed; }
+.onboarding > .setup-path { margin: 0 0 var(--sp-1); }
+.setup-list__item--next .setup-list__mark { border-color: var(--accent); color: var(--accent-text); }
+.setup-list__item--blocked .setup-list__mark, .setup-list__item--optional .setup-list__mark { border-style: dashed; }
+.setup-list__item--blocked .onb-title { color: var(--text-2); }
+/* v3.14.0 (Tor) — „wartet“: es fehlt nur noch Zeit; zählt wie geschafft, Haken-Rand statt Fläche, Uhr statt Zahl */
+.setup-list__item--waiting .setup-list__mark { border-color: var(--success); color: var(--success); --ico: currentColor; }
+.onb-wait { display: block; margin-top: var(--sp-1); }
+/* v3.14.0 (Tor) — „Erledigt“ in „Wieder in Betrieb“ sitzt wie die übrigen Knöpfe eines Punkts (bis dahin ohne Abstand
+   direkt am Satz) */
+.onb-byhand { display: block; margin-top: var(--sp-1); }
+.onb-reason { color: var(--text-2); }
+.onb-foot { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.onb-more { margin: var(--sp-3) 0 0; }
+.onb-card { margin-bottom: var(--sp-4); }
+.onb-card__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.onb-card__head .card__title { margin: 0; flex: 1 1 auto; }
+/* Wahl in den Dialogen: eine Karte je Weg */
+.onb-choices { border: 0; margin: 0 0 var(--sp-3); padding: 0; display: grid; gap: var(--sp-2); }
+.onb-choice { position: relative; display: flex; gap: var(--sp-2); align-items: flex-start; padding: var(--sp-3);
+  border: 1px solid var(--border-2); border-radius: var(--r-md); background: var(--bg-1); cursor: pointer; }
+.onb-choice input { margin-top: var(--sp-0); flex: none; }
+/* v3.14.0 — gewählt und Fokus: dieselben Regeln wie `.setup-choice` (oben bei den Wahlkarten des Assistenten) */
+.onb-choice--off { cursor: default; opacity: 0.7; }
+.onb-choice__body { display: flex; flex-direction: column; gap: var(--sp-0); min-width: 0; }
+.onb-effects { display: grid; gap: var(--sp-3); margin: 0 0 var(--sp-2); }
+@media (min-width: 560px) { .onb-effects { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.onb-effects__title { margin: 0 0 var(--sp-1); font-size: var(--fs-sm); font-weight: 600; }
+.onb-effects ul { margin: 0; padding-left: 1.2em; font-size: var(--fs-sm); }
+.onb-effects li { margin: var(--sp-0) 0; overflow-wrap: anywhere; }
+.onb-deps { margin: 0 0 var(--sp-3); }
+/* v3.14.0 (O7) — Einleitung eines Dialogs mit ⓘ dahinter (Erklärung klappt darunter auf) */
+.onb-intro { display: flex; align-items: flex-start; gap: var(--sp-1); margin: 0 0 var(--sp-3); }
+.onb-intro > p { margin: 0; flex: 1 1 auto; min-width: 0; }
+.onb-intro .info-toggle { margin-top: 0; }
+/* v3.14.0 (O7b) — Hauszustand oben (components/household-state.js), ersetzt Kopf-Hinweis und Kennzeichen am Logo: ein
+   Knopf mit Bild (Haus und Ring) und Text. In der Seitenleiste über der Navigation mit Namen, schmal (Tab-Leiste) in der
+   Kopfleiste neben dem Logo nur Bild und kurzer Text. Die Farbe zeigt nur die Menge; Form (gestrichelt, gestreift, Haken,
+   Pfeil zurück) und Text tragen den Zustand. Die Kopfleiste darf mit ihm nicht breiter werden (tests/onboarding-layout). */
+.hs {
+  display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; padding: var(--sp-1) var(--sp-2);
+  background: transparent; color: var(--text-1); border: 1px solid var(--border-2); border-radius: var(--r-md);
+  font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; transition: var(--transition);
+}
+.hs:hover { background: var(--bg-2); border-color: var(--border-strong); }
+.hs:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.hs__ring { flex: none; }
+.hs__text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.hs__label { font-weight: 600; overflow-wrap: anywhere; }
+.hs__sub { font-size: var(--fs-xs); color: var(--text-2); overflow-wrap: anywhere; }
+.hs__n { white-space: nowrap; }
+.hs__short { display: none; font-weight: 600; white-space: nowrap; }
+/* Leise: eingerichtet nur gedämpft; Liste auf der Übersicht ausgeblendet nur die kleine Zahl */
+.hs--done .hs__label { font-weight: 500; color: var(--text-2); }
+.hs--quiet .hs__text { display: none; }
+.hs--quiet .hs__short { display: inline; color: var(--text-2); }
+.hs--side { display: flex; margin: 0 var(--sp-3) var(--sp-2); }
+.hs--top { min-height: 32px; padding: 0 var(--sp-2); gap: var(--sp-1); border-radius: var(--r-sm); white-space: nowrap; flex-shrink: 0; }
+.hs--top .hs__ring { width: 24px; height: 24px; }
+.hs--top .hs__text { display: none; }
+.hs--top .hs__short { display: inline; }
+@media (max-width: 420px) {
+  .topbar:has(#household-state.hs--top:not([hidden])) .topbar__title { display: none; }
+  .topbar:has(#household-state.hs--top:not([hidden])) .topbar__brand,
+  .topbar:has(#household-state.hs--top:not([hidden])) .topbar__actions { gap: var(--sp-2); }
+}
+/* Ganz schmal (iPhone SE, 320 px, mit „Abmelden“ auf Französisch) reicht der Platz nur für das Bild: „Neu“ und „Beispiel“
+   erkennt man an der Form (gestrichelt, gestreift mit Punkt), den Namen sagt der Vorleser; Zahlen bleiben stehen */
+@media (max-width: 359.98px) {
+  .hs--top[data-state="new"] .hs__short, .hs--top[data-state="demo"] .hs__short { display: none; }
+}
+.hs__ring circle, .hs__ring path { fill: none; }
+.hs-track { stroke: var(--border-2); stroke-width: 3; }
+.hs-track--dash { stroke: var(--text-2); stroke-width: 2; stroke-dasharray: 3 4; }
+.hs-arc { stroke: var(--accent); stroke-width: 3.5; stroke-linecap: round; }
+.hs-stripe { stroke: var(--warning); stroke-width: 3.5; stroke-dasharray: 6 3.5; }
+.hs-full { stroke: var(--success); stroke-width: 3; }
+.hs-outer-track { stroke: var(--border-2); stroke-width: 2; }
+.hs-outer { stroke: var(--accent); stroke-width: 2; stroke-linecap: round; }
+.hs-house { stroke: var(--text-1); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.hs-house--dash { stroke: var(--text-2); stroke-dasharray: 2.5 2; }
+.hs-mark { stroke: var(--success); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.hs-back { stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.hs__ring .hs-dot { fill: var(--warning); stroke: var(--bg-1); stroke-width: 1.5; }
+.hs-card { display: flex; flex-direction: column; gap: var(--sp-3); }
+.hs-card p { margin: 0; }
+.hs-card__head { display: flex; align-items: center; gap: var(--sp-3); }
+.hs-card__name { display: flex; flex-direction: column; }
+.hs-card__actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+/* „Wo bin ich?“ springt zur Liste der Hilfe: nicht unter die klebende Kopfleiste */
+[aria-labelledby="help-setup"] { scroll-margin-top: calc(var(--topbar-total) + var(--sp-3)); }
+/* Neu anfangen: abgesetzter Gefahrenbereich am Ende von Daten und Sicherung */
+.settings-card--danger { border-color: color-mix(in srgb, var(--danger) 45%, var(--border-1)); }
+/* Beispielhaushalt-Leiste am unteren Rand: Was dort klebt (Speichern der Zählerstände, Speicherleiste der Einstellungen,
+   Übernehmen im Entwurf, schwebende Hinweise), rückt um ihre Höhe hoch, und die Seite bekommt unten Platz. Die Höhe misst
+   components/demo-banner.js (--household-bar-h, 0 ohne Leiste oder eingeklappt). */
+:root:has(#household-demo-bar:not([hidden])) .view { padding-bottom: calc(var(--sp-5) + var(--household-bar-h, 0px)); }
+:root:has(#household-demo-bar:not([hidden])) .readings-entry__sticky { bottom: var(--household-bar-h, 0px); }
+:root:has(#household-demo-bar:not([hidden])) .settings-savebar { bottom: var(--household-bar-h, 0px); }
+:root:has(#household-demo-bar:not([hidden])) .infobox--schwebend { bottom: calc(var(--sp-3) + var(--household-bar-h, 0px)); }
+:root:has(#household-demo-bar:not([hidden])) .draft-applybar { bottom: calc(var(--sp-3) + var(--household-bar-h, 0px)); }
+@media (max-width: 899.98px) {
+  :root:has(#household-demo-bar:not([hidden])) .view { padding-bottom: calc(var(--sp-6) + var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + var(--household-bar-h, 0px)); }
+  :root:has(#household-demo-bar:not([hidden])) .readings-entry__sticky { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + var(--household-bar-h, 0px)); }
+  :root:has(#household-demo-bar:not([hidden])) .settings-savebar { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + var(--sp-2) + var(--household-bar-h, 0px)); }
+  :root:has(#household-demo-bar:not([hidden])) .infobox--schwebend { bottom: calc(var(--tabbar-h, 0px) + env(safe-area-inset-bottom, 0px) + var(--sp-3) + var(--household-bar-h, 0px)); }
+  :root:has(#household-demo-bar:not([hidden])) .draft-applybar { bottom: calc(var(--tabbar-h, 0px) + env(safe-area-inset-bottom, 0px) + var(--household-bar-h, 0px)); }
+}
+
+/* v3.14.0 — Bausteine für Seiten mit viel Text (lib/blocks.js): Kachel mit Summe, Legende als Infobox, aufklappbarer
+   Abschnitt (Überschrift mit Knopf), Suchleiste oben mit Treffern. Hilfe und Handbuch nutzen sie; Druck in print.css. */
+/* Kacheln stehen im Raster der App (.raster, lib/fit-grid.js): volle Reihen, ein Rest füllt die letzte */
+.tiles { margin: 0 0 var(--sp-4); }
+.tile { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; padding: var(--sp-3) var(--sp-4); background: var(--bg-1);
+  border: 1px solid var(--border-1); border-radius: var(--r-md); color: inherit; font: inherit; text-align: left; text-decoration: none; }
+.tile--link { cursor: pointer; }
+.tile--link:hover { border-color: var(--ill-accent); }
+.tile__title { display: flex; align-items: flex-start; gap: var(--sp-2); font-size: var(--fs-sm); font-weight: 500; color: var(--text-2); overflow-wrap: anywhere; hyphens: auto; }
+.tile__title .ico { flex: none; }
+.tile__value { font-size: var(--fs-xl); font-weight: 600; line-height: 1.3; color: var(--text-1); }
+.tile__value small { font-size: var(--fs-body); font-weight: 500; color: var(--text-2); }
+.tile__note { margin-top: auto; font-size: var(--fs-sm); color: var(--text-2); overflow-wrap: anywhere; }
+/* Titel, Summe und Satz stehen über alle Kacheln einer Reihe auf gleicher Höhe, auch wenn ein Titel umbricht */
+@supports (grid-template-rows: subgrid) {
+  .tile { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: var(--sp-1); align-content: start; }
+  .tile__title { grid-row: 1; }
+  .tile__value { grid-row: 2; }
+  .tile__note { grid-row: 3; margin-top: 0; align-self: end; }
+}
+.legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: var(--sp-2) var(--sp-5); margin: 0; padding: 0; list-style: none; }
+.legend li { display: flex; align-items: flex-start; gap: var(--sp-2); }
+.legend__mark { display: inline-flex; flex: none; margin-top: var(--sp-0); }
+.fold { min-width: 0; margin: 0 0 var(--sp-3); background: var(--bg-1); border: 1px solid var(--border-1); border-radius: var(--r-md); }
+.fold--hit { border-color: var(--accent); }
+.fold__head { margin: 0; font-size: var(--fs-md); font-weight: 600; line-height: 1.3; }
+.fold__btn { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 48px; padding: var(--sp-2) var(--sp-4); background: none;
+  border: 0; border-radius: var(--r-md); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.fold__btn:hover { background: var(--bg-2); }
+.fold__btn:focus-visible { outline-offset: -2px; }
+.fold__arrow { display: inline-flex; flex: none; transition: transform var(--transition); }
+.fold--open > .fold__head .fold__arrow { transform: rotate(90deg); }
+.fold__icon { display: inline-flex; flex: none; --ico: var(--accent); }
+.fold__title { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.fold__count { flex: none; font-size: var(--fs-sm); font-weight: 400; color: var(--text-2); white-space: nowrap; }
+.fold__body { min-width: 0; padding: 0 var(--sp-4) var(--sp-4); }
+.fold__body > :first-child { margin-top: 0; }
+.fold__body > :last-child { margin-bottom: 0; }
+/* Zugeklappt, aber für die Suche des Browsers auffindbar (hidden="until-found"): Die allgemeine Regel [hidden] oben nähme
+   den Text ganz weg, deshalb setzt lib/blocks.js (setFold) die Anzeige am Element selbst. */
+.fold > .fold__body[hidden="until-found"] { content-visibility: hidden; padding-block: 0; }
+@media (prefers-reduced-motion: reduce) { .fold__arrow { transition: none; } }
+.page-search { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-2); }
+.page-search__field { position: relative; flex: 1 1 220px; min-width: 0; max-width: 360px; }
+.page-search__field .ico { position: absolute; left: var(--sp-3); top: 50%; transform: translateY(-50%); pointer-events: none; }
+.page-search__field .input { width: 100%; padding-left: calc(var(--sp-3) + 18px + var(--sp-2)); }
+.page-search__tools { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-left: auto; }
+.page-search__hits { margin: 0 0 var(--sp-3); font-size: var(--fs-sm); color: var(--text-2); }
+.page-search__hits:empty { margin-bottom: var(--sp-1); }
+/* Schrift der Fundstelle fest (in einem Link bliebe sie sonst blau: dunkel nur 4,05:1 auf der getönten Fläche) */
+.search-mark { padding: 0 var(--sp-0); background: var(--warning-soft); color: var(--text-1); border-radius: var(--r-sm); }
+.search-mark--current { outline: 2px solid var(--accent); }
+@media (max-width: 639.98px) {
+  .page-search__field { flex-basis: 100%; max-width: none; }
+  .page-search__tools { margin-left: 0; }
+}
+/* Handbuch: jede ##-Überschrift ist der Kopf eines Abschnitts (views/help-doc.js) */
+.doc-body h2.fold__head { margin: 0; padding: 0; border: 0; font-size: var(--fs-lg); }
+.doc-body .fold__body { padding-top: var(--sp-1); }
+.doc-body .fold__body > h3:first-child { margin-top: var(--sp-2); }
+/* Startseite der Hilfe: Fundstellen im Handbuch unter der Suche (views/help.js) */
+.help-hits { margin: 0 0 var(--sp-4); }
+.help-hits__title { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); }
+.help-hits__list { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.help-hits__item a { display: block; padding: var(--sp-2) var(--sp-3); background: var(--bg-1); border: 1px solid var(--border-1); border-radius: var(--r-sm); color: inherit; text-decoration: none; }
+.help-hits__item a:hover { border-color: var(--ill-accent); }
+.help-hits__where { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.help-hits__text { display: block; font-size: var(--fs-sm); color: var(--text-2); overflow-wrap: anywhere; }
+.help-fold-actions { margin-top: var(--sp-3); }
+/* v3.14.0 — Funktionsliste (views/help-functions.js): Zeilen einer Gruppe; schmal untereinander mit dem Namen der Spalte
+   davor, ab 880 px Breite der Liste als vier Spalten mit Kopfzeile. Jedes Zeichen lässt sich antippen. */
+.fn-filter { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0 0 var(--sp-3); }
+.fn-filter .btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.fn-filter .btn[aria-pressed="true"] .ico { --ico: currentColor; --ico-f: transparent; }
+.fn-list { container-type: inline-size; }
+.fn-group__text { margin: 0 0 var(--sp-3); font-size: var(--fs-body); color: var(--text-2); }
+.fn-group__sums { display: inline-flex; gap: var(--sp-1h); margin-left: var(--sp-2); vertical-align: middle; }
+.fn-tag { display: inline-flex; align-items: center; gap: var(--sp-1); margin: 0; }
+.fn-head { display: none; }
+.fn-row { display: grid; gap: var(--sp-2); min-width: 0; padding: var(--sp-3) 0; border-top: 1px solid var(--border-1); scroll-margin-top: calc(var(--topbar-total) + var(--sp-3)); }
+.fn-row--focus { background: var(--c-blue-soft); }
+.fn-row__main { min-width: 0; overflow-wrap: anywhere; }
+.fn-row__name { margin: 0; font-size: var(--fs-base); font-weight: 600; }
+.fn-row__text { margin: 0; max-width: 68ch; }
+.fn-row__meta { margin: var(--sp-1h) 0 0; font-size: var(--fs-sm); }
+.fn-row__meta .badge { margin-left: 0; }
+.fn-cell { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: var(--sp-2); align-items: start; min-width: 0; font-size: var(--fs-sm); }
+.fn-cell__col { padding-top: var(--sp-0); font-weight: 600; color: var(--text-2); }
+.fn-cell__more { min-width: 0; }
+.fn-cell__more > summary, .fn-cell__fixed { display: flex; align-items: flex-start; gap: var(--sp-2); min-height: 32px; list-style: none; }
+.fn-cell__more > summary { cursor: pointer; border-radius: var(--r-sm); }
+.fn-cell__more > summary::-webkit-details-marker { display: none; }
+.fn-cell__more > summary::after { content: ''; flex: none; width: 7px; height: 7px; margin: var(--sp-1h) var(--sp-0) 0 auto; border-right: 1.5px solid var(--text-3); border-bottom: 1.5px solid var(--text-3); transform: rotate(45deg); }
+.fn-cell__more[open] > summary::after { margin-top: var(--sp-2); transform: rotate(-135deg); }
+.fn-cell__body { min-width: 0; margin-top: var(--sp-2); padding: var(--sp-2) var(--sp-3); background: var(--bg-2); border-radius: var(--r-sm); line-height: 1.45; overflow-wrap: anywhere; }
+.fn-cell__body p { margin: 0 0 var(--sp-1h); }
+.fn-cell__body > :last-child { margin-bottom: 0; }
+.fn-cell__label { font-size: var(--fs-xs); color: var(--text-2); }
+.fn-codes { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.fn-codes code { padding: 0 var(--sp-1); font-family: var(--font-code); font-size: var(--fs-xs); background: var(--bg-1); border: 1px solid var(--border-1); border-radius: var(--r-sm); overflow-wrap: anywhere; }
+.fn-ways { margin: 0; padding-left: var(--sp-4); }
+.fn-ways li { margin-bottom: var(--sp-1); }
+.fn-word { padding-top: var(--sp-0); line-height: 1.45; overflow-wrap: anywhere; }
+.fn-word--quiet { color: var(--text-2); }
+.fn-mark { display: inline-flex; flex: none; }
+.fn-mark--full { --ico: var(--success); --ico-f: var(--success-soft); }
+.fn-mark--part { --ico: var(--warning); --ico-f: var(--warning); }
+.fn-mark--none { --ico: var(--text-3); }
+.fn-waylist { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--sp-3) var(--sp-5); margin: 0; font-size: var(--fs-body); }
+.fn-waylist dt { font-weight: 600; }
+.fn-waylist dd { margin: 0; color: var(--text-2); }
+/* Filter über Attribute: Zeilen ohne Haken in der gewählten Spalte fallen weg */
+.fn-list[data-filter="ai"] .fn-row[data-ai="0"], .fn-list[data-filter="ha"] .fn-row[data-ha="0"],
+.fn-list[data-filter="other"] .fn-row[data-other="0"], .fn-list[data-filter="aiOpen"] .fn-row[data-ai-open="0"] { display: none; }
+@container (min-width: 880px) {
+  .fn-head, .fn-row { display: grid; grid-template-columns: minmax(0, 1fr) 150px 170px 170px; gap: var(--sp-3); }
+  .fn-head { padding: var(--sp-2) 0; font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); }
+  .fn-head > span { display: inline-flex; align-items: center; gap: var(--sp-1h); }
+  .fn-cell { display: block; }
+  .fn-cell__col { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+}

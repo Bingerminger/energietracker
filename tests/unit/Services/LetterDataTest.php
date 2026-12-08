@@ -233,7 +233,9 @@ final class LetterDataTest extends ServiceTestCase
         self::assertSame(self::PROVIDER_ADDRESS, $this->contracts->get('strom', $this->stromContract)['provider_address']);
         self::assertSame('Musterstadt, 03.11.2026', $this->termination()['place_date'], 'der Brief liest die wiederhergestellten Angaben');
 
-        // Form geprüft: Text oder nichts
+        // Form geprüft: Text oder nichts. v3.14.0 — an den Einstellungen meldet der Bestand die falsche Form selbst (und liest
+        // die Vorgabe): Der Import übernimmt sie wie gesichert und zählt sie unter `outdated`. Am Vertrag prüft der Bestand die
+        // Angabe nicht, dort bleibt sie ein Problem.
         $bad = $export;
         $bad['settings']['letter_sender_name'] = ['Zora'];
         $bad['utilities']['strom']['contracts'][0]['provider_address'] = 42;
@@ -242,9 +244,10 @@ final class LetterDataTest extends ServiceTestCase
             self::fail('falsche Form');
         } catch (BackupInvalidException $e) {
             $what = array_column($e->problems, 'problem');
-            self::assertContains('personal:letter_sender_name', $what);
-            self::assertContains('personal:provider_address', $what);
+            self::assertSame(['personal:provider_address'], $what);
         }
+        unset($bad['utilities']['strom']['contracts'][0]['provider_address']);
+        self::assertSame(['settings' => 1], $backup->import($bad, true)['outdated']);
     }
 
     public function testTheCsvExportCarriesNoLetterData(): void

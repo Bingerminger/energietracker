@@ -26,7 +26,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildLargeHousehold } from '../tools/large-household.mjs';
-import { contextOf, measureEndpoints } from '../tools/measure-large-household.mjs';
+import { contextOf, endpointTables, measureEndpoints, measurePeaks } from '../tools/measure-large-household.mjs';
+import { createServer as createHttpServer } from 'node:http';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
@@ -80,6 +81,55 @@ function documented(doc, view, label) {
 }
 
 (async () => {
+  // ── v3.14.0 (Paket B2) — das Messwerkzeug selbst, ohne großen Haushalt ──
+  {
+    // Tabellen mit verschieden langen Listen (Beispieldaten mit Heizöltank, großer Haushalt ohne): bis v3.13 brach die
+    // Ausgabe dort ab, weil sie die Zeilen über die Stelle statt über Ansicht und Anfrage zuordnete
+    const e = (view, label, extra = {}) => ({ view, label, path: '/x', median: 12, max: 13, status: 200, bytes: 1, ...extra });
+    const md = endpointTables({ sets: [
+      { name: 'Beispieldaten', endpoints: [e('Übersicht', 'Zusammenfassung'), e('Verbrauchsart', 'Heizöl: Bestand (Tankbuch)')] },
+      { name: '20 Jahre', endpoints: [e('Übersicht', 'Zusammenfassung', { status: 500, peak_mb: 134, used_mb: 105.4 })] },
+    ] });
+    t('Messwerkzeug: Tabelle mit verschieden langen Listen', /\| Verbrauchsart \| Heizöl: Bestand \(Tankbuch\) \| 12 ms \| – \|/.test(md)
+      && /\| Übersicht \| Zusammenfassung \| 12 ms \| HTTP 500 \|/.test(md), md);
+    t('Messwerkzeug: Speicher je Anfrage, wo gemessen (genutzt, belegt)', /\| Übersicht \| Zusammenfassung \| \? \| 105\.4 \(134\) \|/.test(md), md);
+    // der schlechteste Status aller Abrufe, nicht der des letzten: Der eingebaute Server rechnet nacheinander in einem
+    // Prozess, ein Fehler 500 im Aufwärmlauf verschwand vorher hinter dem letzten Lauf
+    let calls = 0;
+    let requests = 0;   // v3.14.0 (B1) — alle Abrufe
+    const srv = createHttpServer((req, res) => {
+      requests++;
+      const fail = req.url === '/api/summary' && calls++ === 0;
+      res.writeHead(fail ? 500 : 200, { 'Content-Type': 'application/json' });
+      res.end('{"success":true,"data":{}}');
+    });
+    await new Promise(r => srv.listen(0, '127.0.0.1', r));
+    try {
+      const ctx = { year: 2025, qhYear: 2025, meters: { gas: 'm_gas', strom: 'm_strom', heizoel: null } };
+      const res = await measureEndpoints(`http://127.0.0.1:${srv.address().port}`, ctx, 2);
+      const summary = res.find(r => r.path === '/api/summary');
+      t('Messwerkzeug: ein Fehler im Aufwärmlauf bleibt sichtbar', summary?.status === 500 && res.filter(r => r.status !== 200).length === 1,
+        res.map(r => `${r.path} ${r.status}`).join(' | '));
+      // v3.14.0 (Paket B1) — `--cache kalt`: vor jedem Abruf (auch dem Aufwärmlauf) ein Haken, der den Cache leert
+      let hooks = 0;
+      const before = requests;
+      const cold = await measureEndpoints(`http://127.0.0.1:${srv.address().port}`, ctx, 2, { beforeEach: () => { hooks++; } });
+      t('Messwerkzeug: kalt leert vor jedem Abruf', hooks === requests - before && hooks === cold.length * 3, `${hooks} Haken, ${requests - before} Abrufe`);
+    } finally {
+      srv.close();
+    }
+    // Spitzenspeicher je Anfrage (--memory): je Endpunkt ein frischer Server, an einem leeren Haushalt (schnell)
+    const empty = mkdtempSync(join(tmpdir(), 'et-peak-test-'));
+    try {
+      const ctx = { year: 2025, qhYear: 2025, meters: { gas: null, strom: null, heizoel: null } };
+      const peaks = await measurePeaks(empty, ctx, { port: Number(process.env.ET_LARGE_PORT) + 1 || 0 });
+      t('Messwerkzeug: Speicher je Anfrage gemessen', peaks.length >= 15 && peaks.every(p => p.peak_mb > 0 && p.used_mb > 0 && p.used_mb <= p.peak_mb),
+        peaks.map(p => `${p.label} ${p.used_mb}/${p.peak_mb}`).join(' | '));
+    } finally {
+      rmSync(empty, { recursive: true, force: true });
+    }
+  }
+
   const dir = mkdtempSync(join(tmpdir(), 'et-large-'));
   let proc = null;
   try {
@@ -87,7 +137,7 @@ function documented(doc, view, label) {
     t('Haushalt: 10 Jahre Tageswerte, 2 Jahre Viertelstunden', info.readings >= 5 * 3650 && info.intervals > 200000 && info.qhYearsList.length === 2,
       `${info.readings} Ablesungen, ${info.intervals} Viertelstunden (${info.qhYearsList.join(', ')})`);
     const port = Number(process.env.ET_LARGE_PORT) || await freePort();
-    proc = spawn('php', ['-S', `127.0.0.1:${port}`, 'router.php'], { cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dir, ET_LOG_DEST: 'null' }, stdio: 'ignore' });
+    proc = spawn('php', ['-S', `127.0.0.1:${port}`, 'router.php'], { cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dir, ET_LOG_DEST: 'null', ET_WEATHER: 'off' }, stdio: 'ignore' });   // v3.14.0 (E6): ohne Open-Meteo
     const base = `http://127.0.0.1:${port}`;
     let up = false;
     for (let i = 0; i < 100 && !up; i++) { try { up = (await fetch(base + '/api/health')).ok; } catch { await sleep(100); } }

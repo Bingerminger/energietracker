@@ -92,6 +92,15 @@ final class TemperatureController
     }
 
     /**
+     * v3.14.0 (Paket C4a) — GET /api/temperatures/sync-status: Wartet der Abgleich nach „zu vielen Anfragen“ (429), und
+     * bis wann? Für die Seite Wetterdaten (Klasse C). Fragt Open-Meteo nicht.
+     */
+    public function syncStatus(Request $req): never
+    {
+        Response::json($this->temps->syncStatus());
+    }
+
+    /**
      * v2.12.0 — GET /api/geocode?q=… : Orte zu Name oder Postleitzahl
      * (Open-Meteo Geocoding). Klasse C (für die eigene Oberfläche).
      */
@@ -103,6 +112,11 @@ final class TemperatureController
             Response::error($this->i18n->t('errors.temperature.geocodeQuery'), 400, null, 'errors.temperature.geocodeQuery');
         }
         $res = $this->temps->geocode($q, $this->i18n->locale());
+        // v3.14.0 (Paket C5) — die Quelle ist gesperrt (ET_WEATHER=off, WeatherService::off): 403 mit eigenem Code wie
+        // bei ET_MCP, damit die Seite einen Hinweis statt „Kein Ort gefunden“ zeigt. Entschieden wird am Code.
+        if (!empty($res['skipped'])) {
+            Response::error($this->i18n->t('errors.weather.off'), 403, null, 'errors.weather.off');
+        }
         if ($res['error'] !== null) {
             Response::error($this->i18n->t('errors.temperature.geocodeFailed'), 502, null, 'errors.temperature.geocodeFailed');
         }

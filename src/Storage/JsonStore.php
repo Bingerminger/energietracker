@@ -184,7 +184,7 @@ final class JsonStore
             throw new StorageCorruptedException(
                 'Datei ist beschädigt (kein gültiges JSON): ' . $relative
                 . ($copy !== null ? ' — eine Kopie liegt unter ' . $copy : '')
-                . '. Bitte aus einem Backup wiederherstellen oder die Datei reparieren;'
+                . '. Bitte aus einer Sicherung wiederherstellen oder die Datei reparieren;'
                 . ' bis dahin wird sie nicht überschrieben.',
                 $copy !== null ? 'corruptedCopy' : 'corrupted', $relative, $copy
             );

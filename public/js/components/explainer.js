@@ -29,7 +29,7 @@ import { t, tp } from '../lib/i18n.js';
 import { fmt, escapeHtml, todayIso } from '../lib/format.js';
 import { lastMonths, yoyTrend, isPartial, daysInMonth } from '../lib/chart-data.js';
 import { energyFigureHtml, bindEnergyFigure, startEnergyFigure } from './energy-flow.js';
-import { balanceRangeEnds, bandText, expectedBalance, uncertainRangeText } from '../lib/semantics.js';   // v3.9.0 — Spanne in Lesereihenfolge
+import { balanceRangeEnds, bandText, expectedBalance, uncertainRangeText, balanceMissingDays } from '../lib/semantics.js';   // v3.9.0 — Spanne in Lesereihenfolge
 
 const esc = escapeHtml;
 const W = 320;
@@ -91,6 +91,23 @@ export function moneyHtml(row, { color, utilityLabel = null } = {}) {
   const base = Math.min(cost - energy, Math.max(0, (Number(row.base_to_date) || 0) - (Number(row.bonus_to_date) || 0)));
   const rest = Math.max(0, cost - energy - base);
   if (!(paid > 0 || cost > 0)) return '';
+  const title = utilityLabel ? `${t('explainer.money.title')} · ${utilityLabel}` : t('explainer.money.title');
+  // v3.14.0 (Korrektur vor dem Release) — dieselben Bedingungen wie die Saldo-Karte. Ganz ohne Arbeitspreis (`price_missing`)
+  // fehlen den Kosten die Verbrauchskosten: kein Betrag für Kosten und Ergebnis, sondern „Preis fehlt“; die Abschläge bleiben.
+  // Bis dahin stand hier ein Urteil mit einem Betrag, den die Karte bewusst nicht nennt (und der zu niedrig war).
+  if (row.price_missing) {
+    const body = `
+    ${label(0, 12, t('explainer.money.paid'), '')}
+    ${label(W, 12, fmt.eur(paid), 'ex-fade ex-value', 'end')}
+    <rect class="ex-grow ex-bar--paid" x="0" y="18" width="${paid > 0 ? W : 0}" height="18" rx="3"/>
+    ${label(0, 56, t('explainer.money.cost'), '')}
+    ${label(W, 56, t('priceMissing.short'), 'ex-fade ex-value', 'end')}`;
+    return figure('ex-money', title, { h: 62, body }, t('priceMissing.contract'));
+  }
+  // … mit Tagen ohne Arbeitspreis (balanceMissingDays) der Betrag vorläufig: ohne „Guthaben“ oder „Nachzahlung“, ohne Spanne und
+  // Breite in Worten, ohne die rote oder grüne Lücke im Bild, dazu der Satz der Karte, warum
+  const missingDays = balanceMissingDays(row);
+  const provisional = missingDays > 0;
   const max = Math.max(paid, cost, 1);
   // v3.4.0 (F1026) — Beschriftung und Betrag stehen über dem Balken, der Balken
   // nutzt die ganze Breite: „Advance payments“ lief vorher in den Balken, „0 €“
@@ -104,7 +121,10 @@ export function moneyHtml(row, { color, utilityLabel = null } = {}) {
   const balance = exp ? exp.value : Number(row.projected_end_balance);
   // positiv = Nachzahlung (Kosten über dem Bezahlten), negativ = Guthaben
   const credit = balance < 0;
-  const word = (v) => Math.abs(v) < 1 ? t('explainer.money.even')
+  // v3.14.0 — vorläufig der Betrag wie an der Karte, auf den Euro, wenn die Schätzung unsicher ist oder eine Breite hat
+  const rough = !!(exp?.unc || exp?.band);
+  const provAmount = (v) => t('utility.balance.provisionalAmount', { value: rough && Math.abs(v) >= 1 ? `≈ ${fmt.eur0(Math.abs(v))}` : fmt.eur(Math.abs(v)) });
+  const word = (v) => provisional ? provAmount(v) : Math.abs(v) < 1 ? t('explainer.money.even')
     : t(v < 0 ? 'explainer.money.credit' : 'explainer.money.due', { amount: fmt.eur0(Math.abs(v)) });   // v3.9.0 (L2) — „rund“ ohne Cent
   // v3.7.0 (wirklichkeit-2, Schritt 3) — unsichere Schätzung (projection_uncertain):
   // Kosten und Ergebnis als Spanne, keine Lücke, die einen Punktwert behauptet
@@ -112,12 +132,13 @@ export function moneyHtml(row, { color, utilityLabel = null } = {}) {
   const ends = range ? balanceRangeEnds(range) : null;
   // v3.10.0 (Skeptiker v3.9.0, R2-3) — sichere Schätzung mit Breite (`projection_band`): dazu der Zusatz der Karte
   const band = !range && exp?.band ? bandText(exp.band) : '';
-  const result = range ? t('explainer.money.uncertain', { low: word(ends[0]), high: word(ends[1]) })
+  // v3.14.0 — vorläufig weder Spanne noch Breite in Worten, die Kosten als ein Betrag
+  const result = provisional ? word(balance) : range ? t('explainer.money.uncertain', { low: word(ends[0]), high: word(ends[1]) })
     : band ? t('explainer.money.withBand', { result: word(balance), band }) : word(balance);
-  const costText = range
+  const costText = range && !provisional
     ? t('explainer.money.costRange', { low: fmt.eur0(Math.max(0, cost + Math.min(...range) - balance)), high: fmt.eur0(Math.max(0, cost + Math.max(...range) - balance)) })
     : fmt.eur(cost);
-  const gapX = x0 + Math.min(w(paid), w(cost)), gapW = range ? 0 : Math.abs(w(paid) - w(cost));
+  const gapX = x0 + Math.min(w(paid), w(cost)), gapW = range || provisional ? 0 : Math.abs(w(paid) - w(cost));
   const leg = legend([
     { text: t('explainer.money.energy'), swatch: `style="fill:${c}"` },
     { text: t('explainer.money.base'), swatch: `style="fill:${c}; opacity:.55"` },
@@ -140,9 +161,12 @@ export function moneyHtml(row, { color, utilityLabel = null } = {}) {
   const caption = t('explainer.money.text', {
     date: fmt.date(row.settle_on || `${end.ym}-${String(daysInMonth(end.ym)).padStart(2, '0')}`), paid: fmt.eur(paid), cost: costText, result,
   }) + others.map(p => ' ' + t('explainer.money.settledWith', { from: fmt.date(p.from), until: fmt.date(p.until),
-    balance: p.uncertain && Array.isArray(p.range) ? uncertainRangeText({ projected_range: p.range }) : word(Number(p.balance)) })).join('');
+    // v3.14.0 — vorläufig der Betrag des anderen Vertrags ohne Wort, wie an der Karte
+    balance: provisional ? (p.uncertain || Number(p.estimated_share) > 0.5 ? fmt.eur0 : fmt.eur)(Math.abs(Number(p.balance) || 0))
+      : p.uncertain && Array.isArray(p.range) ? uncertainRangeText({ projected_range: p.range }) : word(Number(p.balance)) })).join('')
+    + (provisional ? ' ' + tp('utility.balance.priceMissingDays', missingDays, { count: missingDays }) : '');
   // v3.9.0 (Skeptiker N10) — auf der Übersicht mit der Verbrauchsart (dort steht nur ein Vertrag)
-  return figure('ex-money', utilityLabel ? `${t('explainer.money.title')} · ${utilityLabel}` : t('explainer.money.title'), { h: 96 + leg.h + 4, body }, caption);
+  return figure('ex-money', title, { h: 96 + leg.h + 4, body }, caption);
 }
 
 // ── 2. Energiefluss im Haus ─────────────────────────────────────────────
@@ -233,6 +257,8 @@ export function weatherHtml(monthly, { quality } = {}) {
 //                      = switch_date − 1, kündigen bis cancel_by
 //   unbefristet        jederzeit kündbar, frühestens Ende = switch_date − 1
 //                      (mit Mindestlaufzeit deren Ende); ohne Frist kein Termin
+//   Grundversorgung    (v3.14.0) auch vor dem Ende und ohne Ende jederzeit mit zwei Wochen
+//                      Frist (`notice_basis: basic_supply`), frühestens Ende = switch_date − 1
 // Dazu Mindestlaufzeit, Preisgarantie (Band auf der Achse), Preiserhöhung und
 // der Folgevertrag (`successor`, sobald contract-status ihn liefert).
 // Die Achse zeigt ein Fenster um heute (gut ein Jahr zurück, gut zwei voraus);
@@ -256,6 +282,9 @@ function timelineKind(row) {
   // v3.11.0 (Nachprüfung) — Grundversorgung: jederzeit mit zwei Wochen Frist, frühestes Ende = switch_date − 1;
   // mit Folgevertrag (NP4) läuft er nur bis dahin weiter, ohne „bis du kündigst“
   if (row.renewed && basis === 'basic_supply' && earliest) return { kind: 'renewedBasic', earliest };
+  // v3.14.0 — Grundversorgung vor dem Ende und ohne Ende: ebenso jederzeit mit zwei Wochen Frist, egal was bei Frist,
+  // Art und Ende eingetragen ist (ein Bild wie „jederzeit kündbar“, eigener Text)
+  if (!row.renewed && basis === 'basic_supply' && earliest) return { kind: 'anytime', earliest, basic: true };
   if (row.renewed && row.successor && isDate(row.successor.start)) return { kind: 'renewedSuccessor', earliest: null };
   if (row.renewed || basis === 'renewed') return { kind: 'renewed', earliest: null };
   if (row.is_open_ended || basis === 'open_ended' || basis === 'min_term') {
@@ -277,7 +306,7 @@ function timelineKind(row) {
  */
 export function timelineHtml(row, today = todayIso()) {
   if (!isDate(row?.start) || !isDate(today)) return '';
-  const { kind, earliest } = timelineKind(row);
+  const { kind, earliest, basic } = timelineKind(row);
   const anytime = kind === 'anytime' || kind === 'minTerm' || kind === 'renewedBasic';
   const renewedKind = kind === 'renewed' || kind === 'renewedTerm' || kind === 'renewedBasic' || kind === 'renewedSuccessor';
   const end = anytime || kind === 'renewedTerm' ? earliest : (isDate(row.end) && kind !== 'running' && !renewedKind ? row.end : null);
@@ -374,7 +403,7 @@ export function timelineHtml(row, today = todayIso()) {
     renewedTerm: () => t('explainer.timeline.textRenewedHeat', { ...p, term: D(row.end) }),
     renewedBasic: () => t('explainer.timeline.textRenewedBasic', { ...p, term: D(row.end) }),
     renewedSuccessor: () => t('explainer.timeline.textRenewedSuccessor', { ...p, term: D(row.end) }),
-    anytime: () => t('explainer.timeline.textAnytime', p),
+    anytime: () => t(basic ? 'explainer.timeline.textBasic' : 'explainer.timeline.textAnytime', p),
     minTerm: () => t('explainer.timeline.textMinTerm', p),
     running: () => t('explainer.timeline.textRunning', p),
   }[kind]();

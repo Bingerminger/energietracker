@@ -46,7 +46,8 @@ const portFrei = async (p) => {
 if (!(await portFrei(port))) { console.log(`  ✗ Port ${port} ist schon belegt (fremder Server)`); process.exit(1); }
 const dataDir = mkdtempSync(join(tmpdir(), 'et-sicht-'));
 cpSync(join(ROOT, 'demo-data'), dataDir, { recursive: true });
-const proc = spawn('php', ['-S', `127.0.0.1:${port}`, 'router.php'], { cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null', ET_AUTH: 'off' }, stdio: 'ignore' });
+// v3.14.0 (E6) — ohne Open-Meteo: Der Auto-Abgleich von app.js fragte bis hier wirklich nach (Archiv und Vorhersage)
+const proc = spawn('php', ['-S', `127.0.0.1:${port}`, 'router.php'], { cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null', ET_AUTH: 'off', ET_WEATHER: 'off' }, stdio: 'ignore' });
 const BASE = `http://127.0.0.1:${port}/`;
 for (let i = 0; i < 40; i++) {
   if (await fetch(`${BASE}api.php/api/health`).then(r => r.status < 500).catch(() => false)) break;
@@ -552,7 +553,7 @@ try {
       const p = await freePort();
       if (await portBelegt(p)) throw new Error(`Erststart: Port ${p} ist schon belegt`);
       const dir = mkdtempSync(join(tmpdir(), 'et-erst-'));
-      const srv = spawn('php', ['-S', `127.0.0.1:${p}`, 'router.php'], { cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dir, ET_LOG_DEST: 'null', ET_AUTH: 'off' }, stdio: 'ignore' });
+      const srv = spawn('php', ['-S', `127.0.0.1:${p}`, 'router.php'], { cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dir, ET_LOG_DEST: 'null', ET_AUTH: 'off', ET_WEATHER: 'off' }, stdio: 'ignore' });
       const B = `http://127.0.0.1:${p}/`;
       // bereit, sobald er Dateien ausliefert: ohne API-Aufruf (der legte sonst an)
       for (let w = 0; w < 40; w++) { if (await fetch(`${B}public/locales/languages.json`).then(r => r.ok).catch(() => false)) break; await new Promise(r => setTimeout(r, 250)); }
@@ -577,14 +578,18 @@ try {
         let first = null;
         page.on('request', req => { if (!first && /api\.php\/api\//.test(req.url())) first = req.headers(); });
         await page.goto(app.B, { waitUntil: 'networkidle' });
+        // v3.14.0 (Onboarding O6) — der Assistent beginnt im neuen Haus gleich mit der Station „Sprache“ (Sprache und Land,
+        // D1); bis dahin stand davor ein Startbildschirm mit eigener Sprachwahl (#start-lang)
         await page.waitForSelector('#setup-lang', { timeout: 15000 });
+        const startLang = await page.evaluate(() => document.querySelector('#setup-lang')?.value);
         const wahl = await page.evaluate(() => {
           const c = document.querySelector('#setup-country');
           return { lang: document.querySelector('#setup-lang')?.value, country: c?.value || c?.dataset.country, html: document.documentElement.lang };
         });
         ok(`Erststart ${locale}: erste Anfrage mit der Sprache des Browsers, ohne eigene Wahl`,
           !!first && String(first['accept-language'] || '').startsWith(locale) && !first['x-et-language'], JSON.stringify(first && { al: first['accept-language'], xl: first['x-et-language'] }));
-        ok(`Erststart ${locale}: Assistent mit ${lang} und ${country}, Seite in ${lang}`, wahl.lang === lang && wahl.country === country && wahl.html === lang, JSON.stringify(wahl));
+        ok(`Erststart ${locale}: Startbildschirm und Assistent mit ${lang} und ${country}, Seite in ${lang}`, startLang === lang && wahl.lang === lang
+          && wahl.country === country && wahl.html === lang, JSON.stringify({ start: startLang, ...wahl }));
         const got = await kern(app.B);
         await fetch(`${ref.B}api.php/api/settings`, { headers: { 'Accept-Language': first?.['accept-language'] || locale } });
         const want = await kern(ref.B);

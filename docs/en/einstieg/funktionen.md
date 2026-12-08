@@ -4,6 +4,9 @@
 
 [← Compendium index](../README.md)
 
+**As a table:** [Feature list: What Energietracker can do](../referenz/funktionsliste.md) names every function in one row, with what an AI
+assistant, Home Assistant and other connections can use of it.
+
 The detailed feature overview. What the views look like is shown in the
 [view reference](../referenz/ansichten.md); how things are calculated is in
 [Basics & methodology](../verstehen/00-overview.md); which way suits you is shown in the
@@ -73,7 +76,7 @@ The detailed feature overview. What the views look like is shown in the
 - **Roles** for meters (v3.1.0): heat pump or wallbox for electricity, cold,
   hot or garden water, battery for PV, heat pump output for heat.
 - **Heating oil and pellets** through deliveries instead of readings, with a
-  **tank book**: initial stock, "filled to full" and dipstick readings are
+  **tank ledger**: initial stock, "filled to full" and dipstick readings are
   anchor points; in between consumption is calculated, afterwards estimated
   and marked as such.
 - **CSV import** of readings with a preview: every row shows its effect (new,
@@ -127,7 +130,7 @@ The detailed feature overview. What the views look like is shown in the
   **credit notes from the direct marketer** for the feed-in — see
   [Electricity](../verstehen/02-strom.md).
 - **Charging record** (v3.1.0) for a company car: per month the amount at the
-  wall box with the contract price or the flat electricity rate, as CSV and PDF
+  wallbox with the contract price or the flat electricity rate, as CSV and PDF
   with meter readings — a statement, not tax advice — see
   [Charging record](../anleitungen/ladestrom-nachweis.md).
 - **Bonuses** (sign-up, loyalty) and **special payments** (refund,
@@ -145,7 +148,7 @@ The detailed feature overview. What the views look like is shown in the
   ([#49](https://github.com/Bingerminger/energietracker/issues/49)).
 - **Notice periods** in months, weeks or days: reminders in three stages up to
   the last day to cancel, notes on missed deadlines and announced price
-  increases (with the special right to cancel in Germany).
+  increases (with the special right to terminate in Germany).
 - **Bill check** for gas, electricity, water and district heating (since
   v3.1.0, gas only before): recalculates the supplier's bill section by section
   — quantity, price, consumption and fixed costs, for gas m³ × volume correction
@@ -340,15 +343,25 @@ The detailed feature overview. What the views look like is shown in the
   most once per reason) — see
   [Setup and experience levels](einrichtung.md#3-experience-levels) and, every
   feature on its own, [What can I do at each level?](../referenz/stufen.md).
-- **Setup assistant** (v3.2.0) on the first start: four questions (since
-  v3.5.0 language and country first), then matching utilities and level; since
-  v3.9.0 with a small drawing per step. Start it again from the settings at any
-  time.
-- **Sample data** to try it out without losing your own (the app saves the
-  current state first); since v3.2.0 four sample households — rented flat,
+- **Assistant “Set up my home”** (since v3.14.0): six stations (Language, My
+  home, Look or set up, Data, Level, Done), then exactly the meters the
+  household needs, for heating oil and pellets with a tank; at the third
+  **“View a sample household”** or, small, **“Start empty”**. Later again via
+  **“Set up again”**, which only adds; your values stay. The map with every
+  question: [How to set up](so-richtest-du-ein.md).
+- **“Getting started” list** (since v3.14.0) on the overview, in the help and
+  as “Setup 3 of 7” in the home status at the top: basics, experienced, expert and ways to get
+  your values in, each item with its status; it ticks itself off from the data.
+  Plus a step-by-step guide for each case.
+- **Sample households to look at,** your data stays untouched (the app saves
+  the current state first, a bar says “not your data”, **“Leave”** goes back to
+  before or to an empty household): four sample households — rented flat,
   owner-occupied flat with district heating, classic and modern house — next
   to the showcase with almost every utility — see
   [Setup and experience levels](einrichtung.md#2-the-sample-households).
+- **Start over** (since v3.14.0): completely empty or keep meters and
+  contracts, plus “Delete meter with its data”, always with a backup first —
+  see [Start over](tutorial-neu-anfangen.md).
 
 ## Run
 

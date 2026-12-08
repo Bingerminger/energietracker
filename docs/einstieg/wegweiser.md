@@ -8,7 +8,7 @@
 
 Hier siehst du, wie die Teile zusammenhängen. **Die Wege sind Bausteine, keine Stufen:** Nimm einen, kombiniere mehrere oder bleib bei dem, der dir reicht. Home Assistant und KI sind Möglichkeiten, keine Voraussetzung.
 
-In der App steht derselbe Wegweiser unter **Hilfe → Wegweiser**, mit der Kurzauswahl zum Antippen. Der Einrichtungsassistent stellt dieselben drei Fragen. Die Schritte stehen in den verlinkten Anleitungen, hier steht nur der Weg.
+In der App steht derselbe Wegweiser unter **Hilfe → Wegweiser**, mit der Kurzauswahl zum Antippen; der Assistent „Mein Haus einrichten“ verlinkt an der Station „Daten“ (Frage „Wie kommen neue Werte dazu?“) hierher. Die Schritte stehen in den verlinkten Anleitungen, hier steht nur der Weg.
 
 ## Kurzauswahl
 
@@ -60,8 +60,8 @@ Du liest ab und trägst ein, im Browser oder am Handy.
 **Schritte**
 
 1. Energietracker starten. [Docker](../betrieb/docker.md) · [Webserver und PHP](../betrieb/installation.md)
-2. **Die Einrichtung durchgehen:** Sprache und Land, wer du bist, welche Energieträger du nutzt. [Einrichten, Beispielhaushalte und Stufen](einrichtung.md)
-3. Den ersten Stand eintragen. (in der App: **Zählerstände**)
+2. **„Mein Haus einrichten“:** sechs Stationen von der Sprache bis „Fertig“, je eine Frage. Danach legt die App genau die Zähler an, die dein Haus braucht. [Schritt für Schritt](tutorial-haus-einrichten.md) · [Einrichten, Beispielhaushalte und Stufen](einrichtung.md)
+3. Den ersten Stand eintragen und später einen zweiten: **Aus zwei Ständen entsteht der Verbrauch.** (in der App: **Zählerstände**)
 4. Den Vertrag anlegen, damit Kosten und Saldo stimmen. (in der App: **Verträge & Abschläge**)
 5. **Den Ort festlegen:** Für Heizgradtage und Prognose braucht die App das Wetter. (in der App: **Wetterdaten**)
 6. Das Handy dazunehmen, wenn du am Zähler eintragen willst. [Auf dem Handy nutzen](handy.md)
@@ -70,7 +70,7 @@ Du liest ab und trägst ein, im Browser oder am Handy.
 
 **Was es nicht kann**
 
-- **Zwischen zwei Ablesungen verteilt die App den Verbrauch gleichmäßig auf die Tage.** Sie misst nicht, und sie sagt dazu, welche Zahl verteilt ist.
+- **Zwischen zwei Ablesungen verteilt die App den Verbrauch auf die Tage,** bei Gas, Wärme und PV nach dem Wetter, sonst gleichmäßig. Sie misst nicht, und sie sagt dazu, welche Zahl verteilt ist.
 - **Keine Viertelstunden:** Wer Flexibilität und Speicher bewerten will, braucht Werte je Viertelstunde.
 - **Nichts kommt von selbst:** Ohne neuen Eintrag bleiben die Zahlen auf dem letzten Stand.
 
@@ -151,7 +151,7 @@ PDF in den Posteingang. Du prüfst, was ausgelesen wurde, und übernimmst es.
 3. Den Vorschlag neben dem Dokument prüfen und übernehmen. [Vorschau und Übernehmen](../anleitungen/posteingang.md#vorschau-und-übernehmen)
 4. Die Post auch anders hineinbringen, wenn du magst. [Andere Wege hinein](../anleitungen/posteingang.md#andere-wege-in-den-posteingang)
 
-**Wo deine Daten bleiben:** **Das PDF bleibt auf deinem Server und reist mit jedem Backup.** Lokal geht nur der Text an deinen Dienst im Heimnetz. In der Cloud geht jedes Dokument, das du auslesen lässt, an den gewählten Dienst, auch mit Name, Anschrift und Nummern; die App fragt vorher und schickt nichts ohne deine Zustimmung. Andere Daten deines Haushalts gehen dabei nicht hinaus. Der Wetterabgleich läuft wie auf jedem Weg.
+**Wo deine Daten bleiben:** **Das PDF bleibt auf deinem Server und reist mit jeder Sicherung.** Lokal geht nur der Text an deinen Dienst im Heimnetz. In der Cloud geht jedes Dokument, das du auslesen lässt, an den gewählten Dienst, auch mit Name, Anschrift und Nummern; die App fragt vorher und schickt nichts ohne deine Zustimmung. Andere Daten deines Haushalts gehen dabei nicht hinaus. Der Wetterabgleich läuft wie auf jedem Weg.
 
 **Was es nicht kann**
 
@@ -225,7 +225,7 @@ Home Assistant liefert die Stände, der Energietracker rechnet und meldet zurüc
 
 **Was du brauchst**
 
-- Software: **Home Assistant.** Den Energietracker als App in Home Assistant OS (experimentell) oder als eigenen Container. Für die Sensoren die Integration, ab Home Assistant 2026.3: im Marketplace, bis 2026.10 in HACS.
+- Software: **Home Assistant.** Den Energietracker als App in Home Assistant OS oder als eigenen Container. Für die Sensoren die Integration, ab Home Assistant 2026.3: im Marketplace, bis 2026.10 in HACS.
 - Hardware: **Was Home Assistant ohnehin braucht, dazu deine smarten Zähler oder Lesegeräte.** Als App braucht der Energietracker kein eigenes Gerät.
 
 **Aufwand:** **Token erzeugen, Zählern einen Alias geben, REST-Befehl und Automatisierung eintragen.** Das ist YAML; wer Home Assistant kennt, findet sich schnell zurecht. Der Rückweg über die Integration kommt ohne YAML aus.
@@ -233,7 +233,7 @@ Home Assistant liefert die Stände, der Energietracker rechnet und meldet zurüc
 **Schritte**
 
 1. **Den Energietracker starten:** als App in Home Assistant OS oder als eigener Container. [App in Home Assistant](../anleitungen/home-assistant.md#als-app-in-home-assistant-os) · [Docker](../betrieb/docker.md)
-2. Unter Verbindungen → Home Assistant den Token erzeugen und den Zählern einen Alias geben. (in der App: **Home Assistant**)
+2. Unter Verbindungen → Home Assistant den Token erzeugen und den Zählern einen Alias geben. (in der App: **Home Assistant**) · [Schritt für Schritt](tutorial-home-assistant.md)
 3. In Home Assistant REST-Befehl und Automatisierung eintragen. [Home Assistant anbinden](../anleitungen/home-assistant.md#schritt-3--rest-command-in-home-assistant)
 4. Für die Sensoren im Marketplace nach „Energietracker“ suchen und die Integration installieren. [Integration im Marketplace](../anleitungen/home-assistant.md#hacs-integration-v3120)
 5. **Wenn du magst:** Benachrichtigungen einschalten. [Benachrichtigungen](../anleitungen/home-assistant.md#schritt-6--benachrichtigungen-an-home-assistant-v390)

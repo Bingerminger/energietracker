@@ -21,6 +21,21 @@ export { isInterpolated };
 /** Zeichen für einen verteilten Monat in Tabellen. */
 export const MARK = '≈';
 
+/**
+ * v3.14.0 (Paket A1) — wonach die Monate verteilt sind: `heat` (Gradtage), `sun` (Einstrahlung) oder null (gleichmäßig).
+ * Der Server kennzeichnet jeden Monat, dessen Wert sich durch die Verteilung nach dem Wetter ändert (`distributed_by`).
+ */
+export function distributedBy(rows) {
+  for (const r of rows || []) if (r?.distributed_by === 'heat' || r?.distributed_by === 'sun') return r.distributed_by;
+  return null;
+}
+
+/** Legende „≈“ einer Tabelle: gleichmäßig, nach den Gradtagen oder nach der Einstrahlung verteilt. */
+export function interpolationLegend(rows) {
+  const by = distributedBy(rows);
+  return by === 'heat' ? t('interpolation.legendHeat') : by === 'sun' ? t('interpolation.legendSun') : t('interpolation.legend');
+}
+
 /** Klartext zum Monat: aus wie vielen Tagen zwischen zwei Ablesungen er verteilt ist. */
 export function markTitle(row) {
   // v3.7.0 (Nachlauf) — mit einer geschätzten Ablesung als Stütze gilt je Seite eine eigene Tagesrate
@@ -60,9 +75,12 @@ export function interpolationNote({ rows = [], info = null, year = null, heat = 
   } else if (info && info.readings != null && info.from && info.to) {
     readings = tp('interpolation.readingsRange', info.readings, { count: info.readings, from: fmt.month(info.from), to: fmt.month(info.to) });
   }
+  // v3.14.0 (Paket A1) — nach dem Wetter verteilt (`distributed_by`): nach den Gradtagen bzw. der Einstrahlung, nicht gleichmäßig
+  const by = distributedBy(rows);
+  const limit = info?.max_gap_days ?? 45;
   const parts = [
     (series ? `${series}: ` : '') + lead + (readings ? ` (${readings}).` : '.'),
-    t('interpolation.why', { limit: info?.max_gap_days ?? 45 }),
+    by === 'heat' ? t('interpolation.whyHeat', { limit }) : by === 'sun' ? t('interpolation.whySun', { limit }) : t('interpolation.why', { limit }),
     t(heat ? 'interpolation.skipHeat' : 'interpolation.skip'),
   ];
   // v3.7.0 (Nachlauf) — nicht überall „gleichmäßig“: an einer geschätzten Ablesung je Seite eine eigene Tagesrate

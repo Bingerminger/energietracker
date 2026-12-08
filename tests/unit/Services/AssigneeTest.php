@@ -12,6 +12,7 @@ use Energietracker\Services\InstanceService;
 use Energietracker\Services\RecommendationService;
 use Energietracker\Services\ReminderService;
 use Energietracker\Services\TenancyService;
+use Energietracker\Support\LocalizedException;
 use Energietracker\Tests\Support\ServiceTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 
@@ -111,10 +112,16 @@ final class AssigneeTest extends ServiceTestCase
         // Grenzen: 60 Zeichen gehen, 61 nicht; Steuerzeichen, Nicht-Text, unbekannte Person nicht
         self::assertSame(str_repeat('x', 60), $this->rem(['assignee' => str_repeat('x', 60)])['assignee']);
         self::assertSame(60, ReminderService::ASSIGNEE_MAX);
-        $tooLong = $this->i18n->t('errors.reminder.assigneeInvalid', ['max' => 60]);
-        self::assertSame($tooLong, $this->error(fn() => $this->rem(['assignee' => str_repeat('x', 61)])));
-        self::assertSame($tooLong, $this->error(fn() => $this->rem(['assignee' => "An\nna"])));
-        self::assertSame($tooLong, $this->error(fn() => $this->rem(['assignee' => ['Anna']])));
+        // v3.14.0 — zu lang wie jedes Textfeld: errors.common.tooLong mit Feld, Grenze und Länge (bis v3.13 assigneeInvalid)
+        try {
+            $this->rem(['assignee' => str_repeat('x', 61)]);
+            self::fail('61 Zeichen angenommen');
+        } catch (LocalizedException $e) {
+            self::assertSame(['errors.common.tooLong', ['field' => 'assignee', 'max' => '60', 'length' => '61']], [$e->key, array_filter($e->params, 'is_scalar')]);
+        }
+        $invalid = $this->i18n->t('errors.reminder.assigneeInvalid', ['max' => 60]);
+        self::assertSame($invalid, $this->error(fn() => $this->rem(['assignee' => "An\nna"])));
+        self::assertSame($invalid, $this->error(fn() => $this->rem(['assignee' => ['Anna']])));
         self::assertSame($this->i18n->t('errors.reminder.assigneeUnknown'), $this->error(fn() => $this->rem(['assignee_id' => 'u_gibtsnicht'])));
         self::assertSame($this->i18n->t('errors.reminder.assigneeUnknown'), $this->error(fn() => $this->reminderService->update($none['id'], ['assignee_id' => 42])));
 

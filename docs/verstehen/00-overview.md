@@ -47,9 +47,10 @@ Verbrauch energetisch bilanziert (siehe [Heizöl](05-heizoel.md)).
 ### Gemessen oder verteilt *(seit v3.7.0)*
 
 Liegen zwei Ablesungen weit auseinander, ist der Monatswert keine Messung,
-sondern die gleichmäßige Verteilung eines längeren Zeitraums: Bei Ablesungen
-Ende September und Ende Dezember haben Oktober, November und Dezember dieselbe
-Tagesrate. Jeder Monat trägt deshalb eine Kennung:
+sondern die Verteilung eines längeren Zeitraums: Bei Ablesungen Ende September
+und Ende Dezember teilt die App den Verbrauch auf Oktober, November und Dezember
+auf (seit v3.14.0 bei Gas, Wärme und PV nach dem Wetter, sonst gleichmäßig).
+Jeder Monat trägt deshalb eine Kennung:
 
 ```text
 gemessen          = Ablesungsabstand ≤ 45 Tage
@@ -81,20 +82,82 @@ Gradtagen modelliert.
 Saisonprofil der Prognose (Abschnitt 6) und Trends gegen das Vorjahr. Ihr Wert
 sagt nichts darüber, was in genau diesem Monat verbraucht wurde; als Messung
 behandelt, ergab er überzeugend wirkende Warnungen und ein verzerrtes
-Heizmodell. **Die Monatswerte selbst, Kosten, Abschläge und Saldo bleiben, wie
-sie sind** — die Summe zwischen zwei Ablesungen ist bekannt und stimmt.
-Verbrauchsart, Analyse und PV-Übersicht sagen, wenn Monatswerte verteilt sind,
-mit der Zahl der Ablesungen im Zeitraum; Tabellen zeigen „≈“, Diagramme
-schraffierte Säulen.
+Heizmodell. **Kosten, Abschläge und Saldo bleiben, wie sie sind** — die Summe
+zwischen zwei Ablesungen ist bekannt und stimmt. Die Kennung selbst ändert keinen
+Monatswert. Verbrauchsart, Analyse und PV-Übersicht sagen, wenn Monatswerte
+verteilt sind, mit der Zahl der Ablesungen im Zeitraum; Tabellen zeigen „≈“,
+Diagramme schraffierte Säulen.
 
-**Grenze (Stand v3.9.0):** Innerhalb eines Abstands verteilt die App
-gleichmäßig je Tag, nicht nach dem Wetter. Ein Abstand von September bis
-Dezember gibt dem Oktober deshalb zu viel Gas und dem Dezember zu wenig; bei
-der PV bekommt in einem Abstand von Februar bis Juli der März so viel Sonne wie
-der Juni. Nach dem Wetter verteilt sie nur
-über einen Stand „nur für die Abrechnung“ hinweg (unten). Verbrauch allgemein
-nach Wetter zu verteilen ist für eine spätere Version vorgemerkt. Bis dahin
-helfen kürzere Abstände: Jede Ablesung macht die Monate daneben genauer.
+**Bis v3.13** verteilte die App innerhalb eines Abstands gleichmäßig je Tag. Ein
+Abstand von September bis Dezember gab dem Oktober deshalb zu viel Gas und dem
+Dezember zu wenig; bei der PV bekam in einem Abstand von Februar bis Juli der
+März so viel Sonne wie der Juni. **Seit v3.14.0 verteilt sie nach dem Wetter**
+(nächster Abschnitt). Kürzere Abstände helfen weiter: Jede Ablesung macht die
+Monate daneben genauer.
+
+### Nach dem Wetter verteilt *(seit v3.14.0)*
+
+**Reicht ein Abstand über eine Monatsgrenze, verteilt die App seine Menge nach
+dem Wetter.** Die Summe des Abstands bleibt die gemessene.
+
+| Art | Gewicht je Tag |
+|---|---|
+| Gas, Fernwärme, Heizwärme | Grundlast `c` gleich je Tag, dazu `a × Gradtage` des Tages zur Heizgrenze des Zählers |
+| PV-Erzeugung | Einstrahlung des Tages × Faktor der Jahreszeit ([PV](12-pv.md#12-sonne-nach-dem-wetter-v3130)) |
+| Einspeisung | Einstrahlung des Tages |
+| Strom (auch der einer Wärmepumpe), Wasser, Heizöl, Pellets, Verbrauch je Zeitraum | gleichmäßig wie bisher |
+
+**Das ist ähnlich dem Gradtagzahlverfahren der Versorger, nicht identisch.** Die
+App nimmt dafür ihr eigenes Heizmodell (`a`, `c` aus den Ablesungsabständen,
+Abschnitt 5) und die Heizgrenze des Zählers, auch wenn du in der Analyse eine
+andere ausprobierst.
+
+**Nur die Monatswerte ändern sich:** Monatstabelle, Diagramme, Auswertung,
+PV-Übersicht, Werkstatt (Vorjahr, PV-Monate) und die CSV der Monate.
+**Abrechnungsjahr, Saldo, Kosten, Abschlagsvorschlag und Prognose rechnen weiter
+nach Tagen**, wie bis v3.13. Die Menge, mit der die Verträge eines Monats
+rechnen, steht als `billed_kwh` daneben; die Monatstabelle zeigt sie in der
+Spalte „Abgerechnet“. Auch der Heizgrenze-Vorschlag rechnet nach Tagen, denn die
+Verteilung setzt die eingestellte Heizgrenze voraus.
+
+**Gleichmäßig bleibt es,**
+
+- wenn der Abstand in einem Monat liegt (Ablesung am Ersten, tägliche Stände);
+- wenn das Heizmodell weniger als acht Abstände hat oder kein Heizsignal;
+- wenn der PV die Einstrahlung fehlt (mehr als ein Zehntel der Tage eines Abstands).
+
+**Grundlast:** Liegt `c` unter der Hälfte des gemessenen Sommers (Abstände mit
+weniger als 0,5 Gradtagen je Tag), nimmt die App die Sommerrate. Sonst häufte eine
+Sommerpause ihr Warmwasser auf die wenigen kühlen Tage.
+
+**Rechenbeispiel** (erfunden, `WeatherDistributionTest`): 7 kWh Grundlast, 3,5
+kWh je Gradtag, Heizgrenze 15 °C, November 4 °C, Dezember 1 °C, Januar 0 °C,
+abgelesen am 15. jedes Monats.
+
+<!-- doc-claim: weather-distribution (WeatherDistributionTest) -->
+```text
+15.11.–15.12.   16 × 45,5 + 14 × 56   = 1.512 kWh in 30 Tagen
+15.12.–15.01.   17 × 56   + 14 × 59,5 = 1.785 kWh in 31 Tagen
+Dezember gleichmäßig      14 × 1.512 ÷ 30 + 17 × 1.785 ÷ 31 = 1.684,5 kWh   (billed_kwh)
+Dezember nach dem Wetter  14 × 56 + 17 × 56                 = 1.736,0 kWh   (Monatswert)
+```
+
+**Geprüft an Haushalten mit eigener Physik**, nicht am Modell der App
+(`tools/rueckrechnung.php --block verteilung`, mittlerer Fehler je voller Monat
+gegen die Wahrheit, gleichmäßig → nach dem Wetter):
+
+| Haushalt | Art | Fehler je Monat |
+|---|---|---|
+| `tests/fixtures/edge-household` | Gas | 7,1 → 2,8 m³ |
+| `tests/fixtures/messy-household` | Gas | 129 → 59 kWh |
+| `tests/fixtures/heatpump-household`, V2 | PV-Erzeugung | 262 → 62 kWh |
+| `tests/fixtures/heatpump-household`, V2 | Einspeisung | 228 → 54 kWh |
+
+**Die Kennung „verteilt“ bleibt die der Ablesungen.** Ein Monat aus einem langen
+Abstand ist auch nach dem Wetter geschätzt; er geht weiter nicht als Messung in
+Heizmodell, Anomalien oder Prognose ein. Die Monatszeile trägt dazu
+`distributed_by` (`heat` oder `sun`), wenn sich ihr Wert durch die Verteilung
+ändert.
 
 ### Ablesung prüfen *(seit v3.9.0)*
 
@@ -1198,6 +1261,14 @@ spätesten Stand, und dem früher abgelesenen Mitglied fehlten die Tage dazwisch
 Ein als geschätzt erfasster Stand zählt in beiden nicht als gemessen. **Ablesen aller
 Mitglieder am selben Tag** macht die Schätzung überflüssig.
 
+*(v3.14.0)* Was das später abgelesene Mitglied nach dem frühesten Stand gemessen hat,
+ist die **Untergrenze** der Schätzung: Liegt die Schätzung der ganzen Gruppe für die
+Tage vom frühesten Stand bis heute darunter (etwa, weil das Mitglied seitdem mehr
+verbraucht), hebt die App diese Tage bis zum Gemessenen an. „Kosten bis heute“ liegen
+so nie unter den gemessenen Kosten, und Saldo, Erwartung und Spanne enthalten das
+Gemessene. Bis v3.13 konnte die Schätzung darunter liegen, auch bei Ständen bis
+62 Tage auseinander.
+
 Ohne Heizmodell (Strom, Wasser) gibt es weder Gütesperre noch einen Heizanteil,
 der über das Jahr fortgeschrieben wird; ein nie gemessener Kalendermonat nimmt die
 Tagesrate seines Ablesungsabstands. Ist nichts mehr zu schätzen (abgerechnet,
@@ -1436,8 +1507,12 @@ nennt die Karte keinen „danach angemessenen“ Abschlag aus seinen Preisen meh
 Geprüft und ohne Abweichung: Preisänderungen im Vertrag (Arbeitspreis,
 Grundpreis, Abschlag) und ein Preiswechsel zwischen zwei Ablesungen. Wie ein
 Versorger eine ungleichmäßige Menge auf Preisabschnitte verteilt (etwa nach
-Gradtagen), lässt sich ohne die Rechnung nicht prüfen; die App verteilt nach
-ihrem Tagesgewicht.
+Gradtagen), lässt sich ohne die Rechnung nicht prüfen. **Die App teilt Kosten,
+Saldo und Abrechnungsjahr nach Tagen auf, auch seit v3.14.0**, wo die
+Monatswerte nach dem Wetter verteilt sind ([Nach dem Wetter
+verteilt](#nach-dem-wetter-verteilt-seit-v3140)): ähnlich dem
+Gradtagzahlverfahren der Versorger, nicht identisch, und nur für die Anzeige der
+Monate.
 
 ### Tagesgenau wie die Rechnung (seit v2.9.0)
 
@@ -1486,6 +1561,46 @@ verlängerte Vertrag nur bis zu dessen Beginn (`switch_date`), ohne Ende einer
 Verlängerung. In der Grundversorgung (Strom, Gas) nennt die App nach dem Ende die
 zwei Wochen Frist aus § 20 StromGVV bzw. GasGVV (`notice_basis: basic_supply`,
 [Rechtsgrundlagen Nr. 26](../referenz/rechtsgrundlagen.md#preisänderung-und-kündigung)).
+
+<!-- doc-claim: basic-supply-notice -->
+**Kündigung in der Grundversorgung** *(v3.14.0)*: Seit v3.14.0 gilt die Regel
+**immer**, auch vor dem Ende und ohne Ende, egal was bei Frist, Art und Ende
+eingetragen ist. § 20 Abs. 1 Satz 1 StromGVV und GasGVV sagen wörtlich: „Der
+Grundversorgungsvertrag kann mit einer Frist von zwei Wochen gekündigt werden.“
+Ein Monatsende nennt § 20 nicht. Die Frist zählt nach §§ 187 Abs. 1, 188 Abs. 2
+BGB: Der Tag, an dem die Kündigung ankommt, zählt nicht mit. Die Frist endet mit
+dem gleichnamigen Wochentag zwei Wochen später.
+
+```text
+Kündigung kommt an   Fr 20.11.2026
+Frist endet          Fr 04.12.2026   (frühestes Ende)
+Wechsel              Sa 05.12.2026   (switch_date = heute + 15 Tage)
+```
+
+- **Wo es steht:** Vertragskarte (Zeitstrahl), Übersicht „Kosten & Verträge“,
+  „Wechsel prüfen“, der KI-Zugang (`notice_source: assumed`) und Home Assistant.
+  Es gibt **keinen Kündigungsstichtag** (`cancel_by` leer): kein „Kündigen
+  bis …“ in „Zu tun“, im Kalender und in den Erinnerungen, und keine verpasste
+  Frist. Ist ein Ende eingetragen, erinnert die App an das Ende, wie bei jedem
+  jederzeit kündbaren Vertrag.
+- **Die zwei Wochen sind die längste Wartezeit.** Liegt das eingetragene Ende
+  vor ihrem letzten Tag, ist der Wechsel der Tag nach dem Ende, auch wenn sich
+  der Vertrag sonst verlängern würde: Ende Mo 30.11.2026, Wechsel Di 01.12.2026.
+  Frühestes Ende und Wechsel liegen nie nach dem Ende, das Karte und „Zu tun“
+  nennen.
+- **Bis v3.13** galt vor dem Ende die eingetragene Frist (etwa zum Laufzeitende
+  31.12.2026, Wechsel 01.01.2027). Ohne Frist nannte die App keinen Termin, und
+  „Wechsel prüfen“ nahm den nächsten Monatsersten.
+- **Wie bisher** bleiben ein Vertrag, der heute nicht läuft (beginnt erst oder ist
+  vorbei), und einer, der sich nicht verlängert und vor Ablauf der zwei Wochen
+  endet. Er endet dann ohnehin zu seinem Ende. Ist der Vertrag schon verlängert
+  und ein Folgevertrag eingetragen, gilt weiter dessen Beginn.
+- Die zwei Wochen laufen ab dem Tag, an dem die Kündigung beim Versorger ankommt.
+  Den kennt die App nicht; sie rechnet mit heute. Im Kündigungsbrief bleibt der
+  Termin deshalb offen.
+
+> **Hinweis, keine Rechtsberatung.** Ob du in der Grundversorgung bist, steht auf
+> deiner Rechnung. Im Sondervertrag gilt, was im Vertrag steht.
 
 ### Kündigungsstichtag und Erinnerung (seit v2.9.0)
 

@@ -31,7 +31,9 @@ final class TextLimitsEndpointTest extends HttpServerTestCase
         $gas = (string)($this->json('GET', '/api/utility/gas/meters')[0]['id'] ?? '');
         $r = $this->call('POST', '/api/utility/gas/meters', ['name' => str_repeat('Z', TextLimits::NAME + 1), 'installed_on' => '2025-01-01']);
         self::assertSame([400, 'errors.common.tooLong'], [$r['status'], $r['code']], $r['error']);
-        self::assertSame('„name“ ist zu lang: 121 Zeichen, erlaubt sind höchstens 120.', $r['error']);
+        // v3.14.0 — die Bezeichnung aus dem Formular statt des Schlüssels; `detail.field` bleibt der Schlüssel
+        self::assertSame('„Name“ ist zu lang: 121 Zeichen, erlaubt sind höchstens 120.', $r['error']);
+        self::assertSame(['field' => 'name', 'max' => 120, 'length' => 121], $r['detail']);
         self::assertCount(1, $this->json('GET', '/api/utility/gas/meters'), 'nichts angelegt');
         foreach ([
             ['POST', '/api/utility/gas/readings', ['meter_id' => $gas, 'date' => '2025-01-01', 'counter' => 1, 'note' => str_repeat('n', 2001)]],

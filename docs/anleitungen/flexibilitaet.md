@@ -565,7 +565,7 @@ Datei wird kompakt geschrieben). Im Beispielhaushalt sind es acht Reihen für
 2025, zusammen rund 1,5 MB; beim Laden kommen die letzten zwei bis drei Monate
 bis gestern dazu (§ 9).
 
-**Backup.** Das Backup enthält alle Reihen, auch ein Backup ohne Belege. Bringt
+**Sicherung.** Die Sicherung enthält alle Reihen, auch eine Sicherung ohne Belege. Bringt
 es ein Verzeichnis der Reihen mit, fallen beim Einspielen Reihen weg, die darin
 nicht stehen — nach einem Wechsel des Beispielhaushalts bleiben keine Reihen
 des vorigen liegen.
@@ -588,23 +588,22 @@ die App die letzten zwei bis drei Monate bis gestern fort — Tag für Tag aus
 demselben Kalendertag des Vorjahres, auch die Börsenpreise; das zeigt der
 Tagesfilm. Der Verbrauch ist erfunden.
 
-So lädst du ihn: Einstellungen → Für dich → **„Einrichtungsassistent
-starten“**, „Eigenheim mit Wärmepumpe und PV“, eine Stufe wählen, am Ende „Mit
-Beispieldaten ansehen“
+So lädst du ihn: **„Beispielhaushalt ansehen“** (im Assistenten, leere Übersicht oder Einstellungen → Für dich → **„Neu einrichten“**), „Eigenheim mit
+Wärmepumpe und PV“, eine Stufe wählen, noch einmal „Beispielhaushalt ansehen“
 ([Beispielhaushalte](anwendungsfaelle.md#beispielhaushalte-zum-ansehen-v320)).
-Das ersetzt alle Daten der Installation; vorher legt die App einen Snapshot an.
-Dann **Auswertungen → Flexibilität**, Jahr 2025.
+Deine Daten bleiben unberührt: Vorher sichert die App den Stand, „Verlassen“
+führt zurück. Dann **Auswertungen → Flexibilität**, Jahr 2025.
 
 **Dein Hebel.** Die Ergebniskarte — und die Kachel auf der Übersicht — zeigt
-**86 €** im Jahr mit dem Vertrag, wie er ist, mit einem dynamischen Tarif bis
-zu **248 €**, beides inkl. USt (Börsenpreis mit den 19 % des Angebots „Strom
+**75 €** im Jahr mit dem Vertrag, wie er ist, mit einem dynamischen Tarif bis
+zu **237 €**, beides inkl. USt (Börsenpreis mit den 19 % des Angebots „Strom
 Dynamisch“):
 
 ```text
 Gerät                          Preissignal                              verschoben   im Jahr
 E-Auto (Wallbox)               Börsenpreis, mit dynamischem Tarif        2.316 kWh     140 €
-Wärmepumpe                     Börsenpreis, mit dynamischem Tarif          944 kWh      52 €
-Wärmepumpe                     Netzentgelt (Modul 3), mit deinem Tarif     878 kWh      40 €
+Wärmepumpe                     Börsenpreis, mit dynamischem Tarif          773 kWh      40 €
+Wärmepumpe                     Netzentgelt (Modul 3), mit deinem Tarif     711 kWh      29 €
 Spülmaschine (Beispielwert)    Sonnenstrom, mit deinem Tarif               101 kWh      22 €
 Speicher                       Börsenpreis, mit dynamischem Tarif          298 kWh      19 €
 Spülmaschine (Beispielwert)    Börsenpreis, mit dynamischem Tarif          261 kWh      16 €
@@ -612,8 +611,8 @@ Waschmaschine (Beispielwert)   Sonnenstrom, mit deinem Tarif                74 k
 Waschmaschine (Beispielwert)   Börsenpreis, mit dynamischem Tarif          188 kWh      12 €
 E-Auto (Wallbox)               Sonnenstrom, mit deinem Tarif                38 kWh       8 €
 
-mit deinem Tarif            40 € (Wärmepumpe, Modul 3) + 22 € + 16 € (Sonne) + 8 € (Auto, Sonne)  ≈ 86 €
-größter Hebel je Gerät     140 € (Auto) + 52 € (Wärmepumpe) + 22 € + 19 € (Speicher) + 16 €      ≈ 248 €
+mit deinem Tarif            29 € (Wärmepumpe, Modul 3) + 22 € + 16 € (Sonne) + 8 € (Auto, Sonne)  ≈ 75 €
+größter Hebel je Gerät     140 € (Auto) + 40 € (Wärmepumpe) + 22 € + 19 € (Speicher) + 16 €      ≈ 237 €
 ```
 
 Das Auto rechnet mit seinen **Steckzeiten aus evcc** (153 Ladevorgänge 2025,
@@ -630,7 +629,7 @@ Der größte Hebel mit dem Vertrag, wie er ist, ist deshalb die Wärmepumpe im
 Niedrigtarif. Die Sätze dazu lauten im Winterhalbjahr etwa „Lade das Auto
 02:00–05:00 Uhr: bis zu 140 € im Jahr.“ (mit dynamischem Tarif, Steckzeiten
 aus evcc) und „Lass die Wärmepumpe mehr im Niedrigtarif laufen, 00:00–06:00
-Uhr: bis zu 40 € im Jahr.“ Die Ampel zeigt 2025 sonntags 12 bis 15 Uhr als
+Uhr: bis zu 29 € im Jahr.“ Die Ampel zeigt 2025 sonntags 12 bis 15 Uhr als
 günstigstes Fenster der Woche, im Sommerhalbjahr sogar mit Preisen unter null;
 teuer ist es abends.
 
@@ -641,19 +640,19 @@ Sonnenstrom rund 213 kWh mehr (38 %), 46 € im Jahr.
 
 ```text
 Zähler                    mit Preis  günstig  negativ   eigener Ø  Börse Ø   Profilfaktor  Vorteil
-Wärmepumpe (steuerbar)    3.891 kWh    55 %   112 kWh    9,60 ct   10,08 ct      0,95      18,78 €
+Wärmepumpe (steuerbar)    3.466 kWh    56 %    83 kWh    9,73 ct   10,25 ct      0,95      17,78 €
 Wallbox (steuerbar)       2.618 kWh    48 %   469 kWh    9,41 ct    9,07 ct      1,04      −9,01 €
 Haushalt (Bezug)          2.995 kWh    40 %   284 kWh   10,89 ct    9,53 ct      1,14     −40,81 €
 
 Speicher       1.552 kWh geladen zu Ø 8,07 ct, 1.424 kWh entladen zu Ø 11,61 ct
                Wert = (1.424,16 × 11,609 − 1.551,64 × 8,071) ÷ 100 ≈ 40,09 €
 Modul 3 (Wärmepumpe)
-               1.512 kWh im Niedrigtarif, 129 kWh im Hochtarif, 2.250 kWh im Standardtarif
-               Ersparnis = (1.511,79 × (8,1 − 2,4) + 129,41 × (8,1 − 11,9)) ÷ 100 ≈ 81,25 €
+               1.347 kWh im Niedrigtarif, 120 kWh im Hochtarif, 1.999 kWh im Standardtarif
+               Ersparnis = (1.346,55 × (8,1 − 2,4) + 120,19 × (8,1 − 11,9)) ÷ 100 ≈ 72,19 €
 ```
 
 Die Wärmepumpe verbraucht dank der Steuerung zu rund 5 % unter dem
-Börsenmittel — 18,78 € beim Börsenanteil. Die Wallbox lädt viel bei negativen
+Börsenmittel — 17,78 € beim Börsenanteil. Die Wallbox lädt viel bei negativen
 Preisen und trotzdem über dem Mittel; der Haushalt bezieht, wie meist, abends
 Strom, wenn er teurer ist — mittags deckt ihn die Sonne. Der Speicher lädt
 mittags, wenn Strom an der Börse billig ist, und entlädt abends. Ein Test

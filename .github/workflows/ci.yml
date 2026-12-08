@@ -27,6 +27,10 @@ jobs:
   test:
     name: Tests (${{ matrix.titel }})
     runs-on: ubuntu-latest
+    # v3.14.0 (Paket E, E6) — kein Abruf bei Open-Meteo: Jeder Server dieses Jobs (Schritt mit router.php, Suiten
+    # mit eigenem php -S) erbt die Sperre
+    env:
+      ET_WEATHER: "off"
     strategy:
       fail-fast: false
       matrix:
@@ -101,6 +105,9 @@ jobs:
           # v3.12.0 (Paket wegweiser) — Wege, Bilder und Doku-Seite aus einer Quelle
           node tests/setup-guide.test.mjs
           node tools/build-setup-guide.mjs --check
+          # v3.14.0 (Onboarding O8) — Prozesskarte: eine Quelle für Assistent, Hilfe, Doku und Projektseite
+          node tests/onboarding-map.test.mjs
+          node tools/build-onboarding-map.mjs --check
           node tests/nav-threshold.test.mjs
           node tests/report-dialog.test.mjs
           # v3.6.0 — „Was ist neu“ und Hinweis auf neue Versionen
@@ -135,6 +142,41 @@ jobs:
           node tests/sprache-wahl.test.mjs
           # v3.12.0 — Härtung: Hinweis auf neue Versionen und Standort für Mitglieder gesperrt
           node tests/outbound-admin.test.mjs
+          # v3.14.0 (Paket C5) — Wetterabruf per ET_WEATHER=off gesperrt: Hinweis statt Fehler, Auto-Abgleich still
+          node tests/wetter-schalter.test.mjs
+          # v3.14.0 (Paket C4a) — nach 429: Knopf und Hinweis mit dem nächsten Versuch, Uhrzeit der Installation
+          node tests/wetterabruf.test.mjs
+          # v3.14.0 (Paket C1, #69) — Stand aus Home Assistant steht: Zeile unter „Zu tun“, abhakbar, Einstellung
+          node tests/stehender-stand.test.mjs
+          # v3.14.0 (Paket D1) — Abschläge: Planende nach einem Einzug, Betrag je Termin
+          node tests/abschlaege.test.mjs
+          # v3.14.0 (Paket C2, #69) — Nachholverbrauch: stehende Stände entfernen, erst die Liste, Rückgängig im Verlauf
+          node tests/nachholverbrauch.test.mjs
+          # v3.14.0 (Paket Z, W2-12) — Saldo-Karte nennt die geschätzte Lücke zwischen Zeiträumen (Zeilen aus EstimatedGapsTest)
+          node tests/saldo-luecke.test.mjs
+          # v3.14.0 (Paket C6) — Grenzen mit Home Assistant: Ordner ohne Schreibrecht, „Neue Adresse übernehmen“
+          node tests/ha-grenzen.test.mjs
+          # v3.14.0 (Paket B3) — Umzug aus einer anderen App: Dialog, Zuordnung, Vorschau, Einstiege nur für Verwalter
+          node tests/umzug.test.mjs
+          # v3.14.0 (Paket D4b, W2-31) — Saldo-Karte mit Tagen ohne Preis: vorläufig, ohne Urteil (Zeilen aus PriceMissingDaysBalanceTest)
+          node tests/saldo-tage-ohne-preis.test.mjs
+          # v3.14.0 (W2-51) — Zäsur: die Infobox nennt zu wenige gemessene Heizmonate vor der Maßnahme (Antwort aus BaselineStrengthTest)
+          node tests/baseline-grenzen.test.mjs
+          # v3.14.0 — Erinnerung an das Vertragsende in Stufe 3: Fehlerton mit Absicht, für den Durchklick der Demo keine kaputte Ansicht
+          node tests/vertragsende-erinnerung.test.mjs
+          # v3.14.0 (Onboarding O3) — Erste Schritte: Regeln der Liste je Anwendungsfall, Banner, Dialoge
+          # „Neu anfangen“, „Beispielhaushalt verlassen“, „Zähler samt Daten löschen“, leere Seite der Zählerstände
+          node tests/onboarding.test.mjs
+          # v3.14.0 (Onboarding O6b) — „Wieder in Betrieb“ nach dem Einspielen und Verbindungen als Punkte der Liste
+          node tests/onboarding-restore.test.mjs
+          # v3.14.0 (Onboarding O7b) — Hauszustand oben: je Zustand Bild, Text, Vorleser, Ring; Ort; Karte je Rolle; „restored“
+          node tests/household-state.test.mjs
+          # v3.14.0 — Hilfe im neuen Stil: Bausteine (Kachel, Abschnitt zum Aufklappen, Suche), Suche über das Handbuch,
+          # Ansichten der Hilfe (zugeklappt beim Öffnen, Sprung und Treffer öffnen, Druck)
+          node tests/help-blocks.test.mjs
+          # v3.14.0 — Funktionsliste: eine Quelle (docs/referenz/funktionen.json) für Handbuch, Hilfe und Projektseite
+          node tests/funktionsliste.test.mjs
+          node tools/build-funktionen.mjs --check
 
       - name: Demo-Daten vorbereiten
         if: matrix.gruppe == 'server'
@@ -252,6 +294,32 @@ jobs:
         if: matrix.gruppe == 'server'
         run: node tests/lists.test.mjs
 
+      # v3.14.0 (Onboarding O3) — leeres Haus einrichten mit dem echten Server und der echten App: die Liste hakt sich
+      # ab, Hauszustand oben, Zähler samt Daten löschen, Beispielhaushalt verlassen, neu anfangen. Eigener Server auf einem
+      # freien Port (ET_ONBOARDING_PORT).
+      - name: Erste Schritte (leeres Haus, Beispielhaushalt, neu anfangen)
+        if: matrix.gruppe == 'server'
+        run: node tests/onboarding-scenario.test.mjs
+
+      # v3.14.0 (Onboarding O5) — Szenario-Tests U1–U10 wie ein Nutzer: je ein echter Server mit leerem Datenordner (freier
+      # Port, ET_USECASE_PORT_BASE), die echte App in JSDOM, jedes Neuladen ein frischer Start der App
+      # (tests/usecase-app.mjs); je Anwendungsfall eine Suite, verteilt auf die Gruppen server und sprachen nach Dauer.
+      - name: Szenario U2 (erst Beispielhaushalt, dann eigenes Haus)
+        if: matrix.gruppe == 'server'
+        run: node tests/usecase-u2.test.mjs
+      - name: Szenario U3 (Mieterin mit Strom, Heizwärme, Wasser)
+        if: matrix.gruppe == 'server'
+        run: node tests/usecase-u3.test.mjs
+      - name: Szenario U4 (Wohnung mit Fernwärme)
+        if: matrix.gruppe == 'server'
+        run: node tests/usecase-u4.test.mjs
+      - name: Szenario U5 (Wärmepumpe, PV und Speicher; Miete mit Wärmepumpe)
+        if: matrix.gruppe == 'server'
+        run: node tests/usecase-u5.test.mjs
+      - name: Szenario U8 (Home Assistant)
+        if: matrix.gruppe == 'server'
+        run: node tests/usecase-u8.test.mjs
+
       # v3.7.0 (Haushalt aus Dokumenten) — der Entwurf über alle ausgelesenen
       # Dokumente mit einem erfundenen Stapel (Auslesungen wie gespeichert, ohne
       # Modell), Übernehmen, „Auslesen einrichten“ als Dialog, der Assistent mit
@@ -303,11 +371,52 @@ jobs:
         if: matrix.gruppe == 'sprachen'
         run: node tests/sichtung-layout.test.mjs
 
+      # v3.14.0 — Satz unter einer Knopfzeile mit Abstand (Nutzungsstufe, Home Assistant), 320 und 1440 px, hell und dunkel;
+      # ET_BROWSER=webkit von Hand (rund 30 s)
+      - name: Knopfzeile und Satz darunter (Layout im Browser)
+        if: matrix.gruppe == 'sprachen'
+        run: node tests/knopfzeile-layout.test.mjs
+
       # v3.12.0 (M5) — alle sieben Sprachen am iPhone, die längeren auch am Mac:
       # kein Text ragt aus Kachel, Knopf oder Zelle, kein Knopf über zwei Zeilen
       - name: Lange Sprachen (Layout im Browser)
         if: matrix.gruppe == 'sprachen'
         run: node tests/laengen.test.mjs
+
+      # v3.14.0 (Onboarding O5, O7b) — Hauszustand oben (Seitenleiste, schmal Kopfleiste, alle fünf Zustände) und Banner zugleich
+      # in fr, de, nl bei 320, 375 und 1280 px: kein Querscrollen, Speichern nicht unter dem Banner (aus der Probe O3)
+      - name: Erste Schritte, Hauszustand und Banner (Layout im Browser)
+        if: matrix.gruppe == 'sprachen'
+        run: node tests/onboarding-layout.test.mjs
+
+      # v3.14.0 (Onboarding O7, D8) — Pfadleiste des Assistenten (neu, ansehen, Ergänzen, Beispielhaushalt) und der Liste in fr,
+      # de, nl bei 320, 375 und 1280 px: jeder Kurzname ganz, nichts überlappt; ⓘ mit der Tastatur (rund 30 s)
+      - name: Pfadleiste und Erklärungen hinter ⓘ (Layout im Browser)
+        if: matrix.gruppe == 'sprachen'
+        run: node tests/onboarding-path-layout.test.mjs
+
+      # v3.14.0 — Hilfe und Handbuch bei 320, 390, 768 und 1280 px, hell und dunkel: zugeklappt beim Öffnen, kein
+      # Querscrollen, Tastatur und Baum für Hilfstechnik, Sprünge, Suche, Druck (rund 40 s)
+      - name: Hilfe mit Abschnitten zum Aufklappen und Suche (Layout im Browser)
+        if: matrix.gruppe == 'sprachen'
+        run: node tests/help-layout.test.mjs
+
+      # v3.14.0 (Onboarding O5) — die übrigen Szenario-Tests (JSDOM, ohne Chromium), s. Gruppe server
+      - name: Szenario U1 (leeres Haus mit Strom, Wasser, Pellets)
+        if: matrix.gruppe == 'sprachen'
+        run: node tests/usecase-u1.test.mjs
+      - name: Szenario U6 (Haushalt aus Dokumenten)
+        if: matrix.gruppe == 'sprachen'
+        run: node tests/usecase-u6.test.mjs
+      - name: Szenario U7 (Umzug aus einer anderen App)
+        if: matrix.gruppe == 'sprachen'
+        run: node tests/usecase-u7.test.mjs
+      - name: Szenario U9 (neu anfangen und zurück)
+        if: matrix.gruppe == 'sprachen'
+        run: node tests/usecase-u9.test.mjs
+      - name: Szenario U10 (Sicherung beim Erststart einspielen)
+        if: matrix.gruppe == 'sprachen'
+        run: node tests/usecase-u10.test.mjs
 
       # v3.12.0 (M4) — Kacheln, Sichten je Art (Chart.js in verdeckten Sichten), Zeilen, Frühere Verträge
       - name: Übersicht, Sichten und Verträge (im Browser)
@@ -347,6 +456,9 @@ jobs:
       matrix:
         php: ["8.4", "8.5"]
     needs: lint-php
+    # v3.14.0 (Paket E, E6) — kein Abruf bei Open-Meteo; Tests mit eigenem Transport setzen die Variable selbst zurück
+    env:
+      ET_WEATHER: "off"
 
     steps:
       - uses: actions/checkout@v7
@@ -464,6 +576,11 @@ jobs:
       # v3.4.0 (N1020) — das gehärtete Compose-Beispiel aus docs/betrieb/docker.md
       # (no-new-privileges, Capabilities, nur lesbares Dateisystem, Port nur
       # auf 127.0.0.1) startet, antwortet und kann schreiben.
+      # v3.14.0 (#95) — der tmpfs für /var/lib/nginx/tmp in der strengsten Form (0700, root): So legt Docker ihn je nach
+      # Fassung an (Docker 29 auch ohne mode), und der nginx-Worker kam nicht hinein. Antworten über den FastCGI-Puffern
+      # kamen dann abgeschnitten an. Der Start des Containers macht den Ordner betretbar; geprüft wird das unmittelbar
+      # (der Worker schreibt dort), denn eine große Antwort allein zeigt es nicht verlässlich: Der Kernel puffert sie,
+      # solange der Leser schnell ist (3.13.0 lieferte den Export mit 345 KB auch ohne Zugang ganz aus).
       - name: Gehärteter Betrieb (Beispiel aus der Doku)
         run: |
           set -euo pipefail
@@ -472,7 +589,7 @@ jobs:
             --security-opt no-new-privileges:true \
             --cap-drop ALL --cap-add CHOWN --cap-add SETUID --cap-add SETGID \
             --cap-add DAC_OVERRIDE --cap-add NET_BIND_SERVICE --cap-add KILL \
-            --read-only --tmpfs /run --tmpfs /tmp --tmpfs /var/lib/nginx/tmp \
+            --read-only --tmpfs /run --tmpfs /tmp --tmpfs /var/lib/nginx/tmp:mode=0700 \
             -v etdata-hardened:/data -p 127.0.0.1:8081:80 energietracker:ci
           for i in $(seq 1 30); do
             if curl -sf http://127.0.0.1:8081/api/health -o /tmp/health-hardened.json; then break; fi
@@ -483,6 +600,8 @@ jobs:
             http://127.0.0.1:8081/api/settings -o /tmp/settings-hardened.json
           grep -q '"wohnflaeche_m2":91' /tmp/settings-hardened.json
           curl -sf http://127.0.0.1:8081/public/js/app.js >/dev/null
+          docker exec -u nginx et-hardened sh -c 'echo x > /var/lib/nginx/tmp/fastcgi/probe' \
+            || { echo "nginx-Worker kommt nicht in /var/lib/nginx/tmp (#95)"; docker exec et-hardened ls -la /var/lib/nginx/tmp; exit 1; }
           echo "gehärteter Betrieb ok"
 
       # v3.5.0 (N1025) — wie als Home-Assistant-App: die Umgebung aus der

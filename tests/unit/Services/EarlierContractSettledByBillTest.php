@@ -28,6 +28,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
  * Tageskonvention: Eine Ablesung am Tag D zählt bis D − 1.
  *  - ohne Rechnung, ab der ersten Ablesung: 550 Tage × 6 = 3.300 kWh × 0,29 € = 957,00 € + 18 × 11 € − 18 × 70 € = −105,00 €
  *  - nur 2024: 366 Tage × 6 = 2.196 kWh × 0,29 € = 636,84 € + 132,00 € − 840,00 € = −71,16 €
+ * v3.14.0 (Paket D2, E19) — ohne Rechnung, die sein Ende deckt, rechnet A im Abrechnungsjahr seines Endes (2024, endet mit dem
+ * Wechsel): −71,16 € statt −105,00 €. Das Jahr davor gilt als abgerechnet, wie im Abrechnungsjahr; eine gebuchte Rechnung, die
+ * später endet als dessen Beginn, verschiebt den Beginn weiter (Tag danach).
  */
 #[CoversClass(ConsumptionService::class)]
 final class EarlierContractSettledByBillTest extends McpHouseholdTestCase
@@ -51,6 +54,30 @@ final class EarlierContractSettledByBillTest extends McpHouseholdTestCase
             'working_prices' => [['from' => $succStart, 'ct_per_kwh' => 31.0]], 'base_prices' => [['from' => $succStart, 'eur_per_month' => 12.0]],
             'advance_payments' => [['from' => $succStart, 'amount_eur' => 80.0]]]);
         return $this->meters->get('strom', 'm_alt');
+    }
+
+    /**
+     * v3.14.0 (Paket D2) — Derselbe Haushalt an einem Zähler mit Verbrauch je Zeitraum (Juli 2023 bis Dezember 2024, 6 kWh je
+     * Tag, keine Stände): Er hat kein Abrechnungsjahr, sein Saldo beginnt am ersten Zeitraum (01.07.2023) wie an der ersten
+     * Ablesung (Paket N), sonst wie bis v3.13.
+     */
+    private function portal(): array
+    {
+        $this->meters('strom', ['m_portal' => 'Laut Portal'], ['m_portal' => ['capture' => 'period']]);
+        $rows = [];
+        for ($d = new \DateTimeImmutable('2023-07-01'), $i = 0; $d->format('Y-m-d') <= '2024-12-01'; $d = $d->modify('first day of next month'), $i++) {
+            $rows[] = ['id' => sprintf('p_d2_%02d', $i), 'meter_id' => 'm_portal', 'from' => $d->format('Y-m-d'), 'to' => $d->format('Y-m-t'),
+                'value' => 6.0 * (int)$d->format('t'), 'value_unit' => 'consumption', 'is_estimated' => false, 'source' => 'manual', 'note' => ''];
+        }
+        $this->store->write('strom/periods.json', $rows);
+        $this->counters('strom', []);
+        $this->store->write('strom/contracts.json', []);
+        foreach ([['Stadtwerk Nord', '2023-01-01', '2024-12-31', 29.0, 11.0, 70.0], ['Stadtwerk Süd', '2025-01-01', null, 31.0, 12.0, 80.0]] as [$p, $s, $e, $wp, $bp, $ap]) {
+            $this->contracts->create('strom', ['meter_id' => 'm_portal', 'provider' => $p, 'start' => $s, 'end' => $e,
+                'working_prices' => [['from' => $s, 'ct_per_kwh' => $wp]], 'base_prices' => [['from' => $s, 'eur_per_month' => $bp]],
+                'advance_payments' => [['from' => $s, 'amount_eur' => $ap]]]);
+        }
+        return $this->meters->get('strom', 'm_portal');
     }
 
     /** ID des Vertrags mit diesem Beginn. */
@@ -191,8 +218,10 @@ final class EarlierContractSettledByBillTest extends McpHouseholdTestCase
      *  - Jahresrechnung 01.07. bis 31.12.2023, Guthaben 25,00 €: Rest 2024 = −71,16 € (bis dahin −105,00 + 25,00 = −80,00 €)
      *  - Rechnung ragt über die erste Ablesung, 01.01. bis 31.12.2023, Nachzahlung 15,00 €: Rest 2024 = −71,16 €
      *    (bis dahin −105,00 − 15,00 = −120,00 €)
-     *  - ganz vor der ersten Ablesung, 01.01. bis 30.04.2023, Nachzahlung 20,00 €: bleibt draußen, −105,00 € ab der ersten
-     *    Ablesung (hielt schon)
+     *  - ganz vor der ersten Ablesung, 01.01. bis 30.04.2023, Nachzahlung 20,00 €: bleibt draußen; v3.14.0 (Paket D2) im
+     *    Abrechnungsjahr des Endes −71,16 € ab 01.01.2024 (v3.13: −105,00 € ab der ersten Ablesung)
+     *  - v3.14.0 (Paket D2) Rechnung im letzten Jahr, 01.01. bis 30.06.2024, Guthaben 10,00 €: Rest ab dem Tag danach,
+     *    184 Tage × 6 = 1.104 kWh × 0,29 € = 320,16 € + 66,00 € − 420,00 € = −33,84 € (später als der Beginn des Jahres)
      *
      * @return array<string, array{string, string, float, string, float}>
      */
@@ -201,7 +230,8 @@ final class EarlierContractSettledByBillTest extends McpHouseholdTestCase
         return [
             'Jahresrechnung ab der ersten Ablesung'          => ['2023-07-01', '2023-12-31', -25.0, '2024-01-01', -71.16],
             'Rechnung ragt über die erste Ablesung, Teil'    => ['2023-01-01', '2023-12-31', 15.0, '2024-01-01', -71.16],
-            'Rechnung ganz vor der ersten Ablesung'          => ['2023-01-01', '2023-04-30', 20.0, '2023-07-01', -105.00],
+            'Rechnung ganz vor der ersten Ablesung'          => ['2023-01-01', '2023-04-30', 20.0, '2024-01-01', -71.16],
+            'Rechnung im letzten Abrechnungsjahr'            => ['2024-01-01', '2024-06-30', -10.0, '2024-07-01', -33.84],
         ];
     }
 
@@ -245,7 +275,8 @@ final class EarlierContractSettledByBillTest extends McpHouseholdTestCase
     /**
      * Nur die eigenen Rechnungen: Die Jahresrechnung des Folgevertrags bei einem anderen Versorger (Nachzahlung 40,00 €)
      * rechnet A nicht ab, obwohl sie für denselben Zähler später endet, auch nicht, wenn ihr Zeitraum in die letzten Tage von
-     * A hineinragt (am Folgevertrag gebucht). A bleibt bei −105,00 €.
+     * A hineinragt (am Folgevertrag gebucht). v3.14.0 (Paket D2): Sie ist auch nicht sein Abrechnungsjahr; A rechnet in 2024,
+     * dem Jahr nach dem Stichtag, in das sein Ende fällt: −71,16 € ab 01.01.2024 (v3.13: −105,00 € ab der ersten Ablesung).
      *
      * @return array<string, array{string, string}>
      */
@@ -264,9 +295,9 @@ final class EarlierContractSettledByBillTest extends McpHouseholdTestCase
         $this->bookedBill('m_alt', $from, $to, 40.0, $this->contractId('strom', '2025-01-01'));
         $c = $this->statusRow($m, '2023-01-01');
         self::assertArrayNotHasKey('settled_until', $c);
-        self::assertSame('2023-07-01', $c['balance_from']);
-        self::assertEqualsWithDelta(-105.00, $c['current_balance'], 0.005);
-        self::assertEqualsWithDelta(-105.00, (float)$this->kiStatus('2023-01-01')['balance_today']['value'], 0.005, 'KI = Karte');
+        self::assertSame('2024-01-01', $c['balance_from']);
+        self::assertEqualsWithDelta(-71.16, $c['current_balance'], 0.005);
+        self::assertEqualsWithDelta(-71.16, (float)$this->kiStatus('2023-01-01')['balance_today']['value'], 0.005, 'KI = Karte');
     }
 
     /**
@@ -295,7 +326,8 @@ final class EarlierContractSettledByBillTest extends McpHouseholdTestCase
             'advance_payments' => [['from' => '2022-01-01', 'amount_eur' => 70.0]]]);
         $this->bookedBill('m_alt', '2022-01-01', '2022-12-31', 12.0, $this->contractId('strom', '2022-01-01'));
         $this->assertSettled($this->statusRow($m, '2022-01-01'), $this->kiStatus('2022-01-01'), '2022-12-31', 'ganz vor der ersten Ablesung');
-        self::assertEqualsWithDelta(-105.00, $this->statusRow($m, '2023-01-01')['current_balance'], 0.005, 'der Vertrag danach bleibt');
+        // v3.14.0 (Paket D2) — im Abrechnungsjahr seines Endes (v3.13: −105,00 € ab der ersten Ablesung)
+        self::assertEqualsWithDelta(-71.16, $this->statusRow($m, '2023-01-01')['current_balance'], 0.005, 'der Vertrag danach bleibt');
     }
 
     /**
@@ -337,21 +369,55 @@ final class EarlierContractSettledByBillTest extends McpHouseholdTestCase
      * von 30,00 € am 10.02.2025, nach dem Ende und nach der letzten Ablesung im Vertrag (01.01.2025), zählt heute
      * (−105,00 − 30,00 = −135,00 €), am letzten Stand nicht (−105,00 €). Die beiden nennen dann verschiedene Tage: heute den
      * Tag der Zahlung, am letzten Stand die Ablesung. Bis dahin beide 01.01.2025.
+     *
+     * v3.14.0 (Paket D2) — An einem Zähler mit Ständen rechnet A im Abrechnungsjahr seines Endes und zählt die Sonderzahlungen
+     * wie in der laufenden Periode bis zu seinem Ende: Die Zahlung danach zählt dort nicht mehr (−71,16 €, beide am 01.01.2025;
+     * Frage D2-F2). Die Regel der KI gilt weiter, wo eine Zahlung nach dem Ende zählt: an einem Zähler mit Verbrauch je Zeitraum
+     * (kein Abrechnungsjahr, Saldo ab dem ersten Zeitraum 01.07.2023, dieselben −105,00 € und −135,00 €).
      */
     public function testBalanceTodayOfAnEarlierContractNamesTheDayOfALaterPayment(): void
     {
         $this->oldHome();
-        $all = $this->store->read('strom/contracts.json', []);
-        foreach ($all as &$c) {
-            if (($c['start'] ?? '') === '2023-01-01') $c['special_payments'] = [['id' => 'sp_extra', 'date' => '2025-02-10', 'kind' => 'abschlagszahlung', 'amount_eur' => 30.0]];
-        }
-        unset($c);
-        $this->store->write('strom/contracts.json', $all);
+        $pay = function (): void {
+            $all = $this->store->read('strom/contracts.json', []);
+            foreach ($all as &$c) {
+                if (($c['start'] ?? '') === '2023-01-01') $c['special_payments'] = [['id' => 'sp_extra', 'date' => '2025-02-10', 'kind' => 'abschlagszahlung', 'amount_eur' => 30.0]];
+            }
+            unset($c);
+            $this->store->write('strom/contracts.json', $all);
+        };
+        $pay();
         $ki = $this->kiStatus('2023-01-01');
+        self::assertEqualsWithDelta(-71.16, (float)$ki['balance_today']['value'], 0.005, 'Stände: die Zahlung nach dem Ende zählt nicht');
+        self::assertSame($ki['balance_measured']['as_of'], $ki['balance_today']['as_of'], 'Stände: derselbe Tag');
+
+        // derselbe Vertrag an einem Zähler mit Verbrauch je Zeitraum
+        $this->portal();
+        $pay();
+        $ki = $this->kiStatus('2023-01-01', 'm_portal');
         self::assertEqualsWithDelta(-135.00, (float)$ki['balance_today']['value'], 0.005, 'heute mit der Zahlung');
         self::assertEqualsWithDelta(-105.00, (float)$ki['balance_measured']['value'], 0.005, 'am letzten Stand ohne sie');
         self::assertSame('2025-02-10', $ki['balance_today']['as_of'], 'Tag der Zahlung');
         self::assertSame('2025-01-01', $ki['balance_measured']['as_of'], 'Tag der Ablesung');
+    }
+
+    /**
+     * v3.14.0 (Paket D2) — Ein Zähler mit Verbrauch je Zeitraum hat kein Abrechnungsjahr: Ein früherer Vertrag rechnet dort weiter
+     * ab dem Tag nach seiner letzten gebuchten Rechnung (Jahresrechnung 01.07. bis 31.12.2023, Guthaben 25,00 €, gebucht am
+     * 20.01.2024), ohne deren Ergebnis: 2024 = −71,16 €, wie mit Ständen im Abrechnungsjahr seines Endes. Ohne die Rechnung ab
+     * dem ersten Zeitraum über die ganze Laufzeit (−105,00 €), wie bis v3.13; ein Sprung am Ende entsteht so nicht.
+     */
+    public function testAPeriodMeterCountsFromTheDayAfterItsBookedBillWithoutItsResult(): void
+    {
+        $m = $this->portal();
+        $c = $this->statusRow($m, '2023-01-01');
+        self::assertSame(['2023-07-01', -105.0], [$c['balance_from'], (float)$c['current_balance']], 'ohne Rechnung ab dem ersten Zeitraum');
+        $this->bookedBill('m_portal', '2023-07-01', '2023-12-31', -25.0, $this->contractId('strom', '2023-01-01'));
+        $c = $this->statusRow($m, '2023-01-01');
+        self::assertSame('2024-01-01', $c['balance_from'], 'ab dem Tag nach der gebuchten Rechnung');
+        self::assertEqualsWithDelta(-71.16, $c['current_balance'], 0.005, 'ohne das Ergebnis der Rechnung');
+        self::assertSame(0.0, (float)$c['special_payment_net']);
+        self::assertArrayNotHasKey('settled_until', $c);
     }
 
     /**

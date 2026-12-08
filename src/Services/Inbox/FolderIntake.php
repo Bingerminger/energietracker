@@ -112,7 +112,15 @@ final class FolderIntake
      * Für die Oberfläche: Name des Ordners (relativ zum Datenverzeichnis), ob es
      * ihn gibt, und wie viele Dateien darin auf das Einlesen warten.
      *
-     * @return array{dir: string, present: bool, pending: int}
+     * v3.14.0 (Paket C6) — dazu `writable`: Darf die App im Ordner schreiben?
+     * Nach dem Einlesen verschiebt sie jede Datei nach `übernommen/` bzw.
+     * `fehler/`. Ohne Schreibrecht liest scan() nichts ein (W2-42, `blocked`):
+     * Sonst bliebe die Datei liegen, jeder Lauf läse sie wieder, und ein
+     * gelöschtes Dokument käme zurück. Eine vorhandene Ablage zählt mit, denn
+     * auch in sie schreibt das Verschieben. Fehlt der Ordner oder ist er ein
+     * symbolischer Link: false.
+     *
+     * @return array{dir: string, present: bool, pending: int, writable: bool}
      */
     public function status(): array
     {
@@ -125,14 +133,26 @@ final class FolderIntake
                 if (is_file("$root/$name") && !is_link("$root/$name")) $pending++;
             }
         }
-        return ['dir' => $this->label(), 'present' => $present, 'pending' => $pending];
+        return ['dir' => $this->label(), 'present' => $present, 'pending' => $pending, 'writable' => $present && self::canMove($root)];
+    }
+
+    /** v3.14.0 (Paket C6) — Schreibrecht im Ordner und in jeder vorhandenen Ablage (nötig für move()). */
+    private static function canMove(string $root): bool
+    {
+        if (!is_writable($root)) return false;
+        foreach ([self::DONE, self::FAILED] as $sub) {
+            $dir = "$root/$sub";
+            if (is_dir($dir) && !is_link($dir) && !is_writable($dir)) return false;
+        }
+        return true;
     }
 
     /**
      * Ordner einlesen. Fehlt er, wird er angelegt (damit man ihn in der Freigabe
-     * findet).
+     * findet). v3.14.0 (Paket C6) — darf die App dort nicht schreiben, liest sie
+     * nichts ein; nur dann trägt das Ergebnis `blocked` = `not_writable`.
      *
-     * @return array{dir: string, imported: list<array>, duplicates: list<array>, failed: list<array>, skipped: list<array>, waiting: int, more: bool}
+     * @return array{dir: string, imported: list<array>, duplicates: list<array>, failed: list<array>, skipped: list<array>, waiting: int, more: bool, blocked?: string}
      */
     public function scan(?int $now = null): array
     {
@@ -152,6 +172,9 @@ final class FolderIntake
         $real = realpath($root);
         // im Datenverzeichnis, außer der Betreiber hat einen eigenen Ordner gesetzt (ET_INBOX_DIR)
         if ($real === false || ($this->custom() === null && !str_starts_with($real . '/', $base . '/'))) return $out;
+        // v3.14.0 (Paket C6, W2-42) — ohne Schreibrecht nichts einlesen: Die Datei bliebe liegen, jeder Lauf läse sie
+        // wieder, ein gelöschtes Dokument käme zurück. Gilt für jeden Weg (Lauf nach einer Anfrage, POST /api/inbox/folder).
+        if (!self::canMove($real)) return $out + ['blocked' => 'not_writable'];
         $names = @scandir($real) ?: [];
         sort($names, SORT_STRING);
         $n = 0;

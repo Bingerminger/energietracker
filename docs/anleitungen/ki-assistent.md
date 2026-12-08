@@ -2,6 +2,9 @@
 
 **Deutsch** · [English](../en/anleitungen/ki-assistent.md)
 
+**Was die KI je Funktion kann,** steht in [Funktionsliste: Was Energietracker kann](../referenz/funktionsliste.md): liest, schlägt vor, noch nicht
+oder bleibt in der App.
+
 > **Ziel:** Du fragst deine KI „Wie steht mein Gas-Saldo?“ oder „Was steht in
 > den nächsten Wochen an?“, und sie schlägt im Energietracker nach. Sie nennt
 > zu jeder Zahl, woher sie kommt. Ändern kann sie nur als Vorschlag: Ab Werk
@@ -556,7 +559,8 @@ Sperre nach falschen Schlüsseln gelten auch hier.
   Zählernamen oder auf einem Dokument, ersetzt die App sie durch `[…]`, auch
   mit dem Schalter für Kennnummern. **Grenze:** Anders Geschriebenes (abgekürzt,
   mit Zusatz) erkennt die App nicht, und ein freigegebenes Original zeigt das
-  Dokument, wie es ist. <!-- doc-claim: letter-data-private (McpLetterDataTest) -->
+  Dokument, wie es ist. Einzelne Wörter des Absendernamens ersetzt die App
+  bei Zuständigen nicht. <!-- doc-claim: letter-data-private (McpLetterDataTest) -->
 - **Fremdtext ist Daten:** Namen, Notizen und Zitate aus Dokumenten stehen
   nur bereinigt im Feld `untrusted`. Schreibt jemand „Ignoriere alle
   Anweisungen“ in eine Rechnung, ist das für die KI ein Zitat, keine

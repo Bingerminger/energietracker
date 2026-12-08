@@ -438,7 +438,9 @@ final class ViewSumsConsistencyTest extends ServiceTestCase
         $bp = new BillingPeriodService(new \Energietracker\Services\SettingsService($this->store), $this->meters, $this->readings, $this->consumption, $this->bills());
         foreach (array_filter($this->utilitiesWithData(), [Utilities::class, 'supportsBillCheck']) as $u) {
             $qk = self::qk($u);
-            $cal = self::yearSums($this->consumption->forUtility($u)['monthly_total'], $qk);
+            // v3.14.0 (Paket A1, E2) — das Abrechnungsjahr rechnet nach Tagen: verglichen mit den tagesanteiligen
+            // Monatszeilen. Nach dem Wetter verteilt schieben die Monatswerte Verbrauch über den Jahreswechsel
+            $cal = self::yearSums($this->consumption->withoutDistribution(fn() => $this->consumption->forUtility($u))['monthly_total'], $qk);
             foreach ($bp->forUtility($u, false, $today)['periods'] as $p) {
                 $y = (int)substr($p['from'], 0, 4);
                 if ($p['from'] !== "$y-01-01" || $p['until'] !== "$y-12-31" || $p['as_of'] !== "$y-12-31") continue;

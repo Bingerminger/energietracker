@@ -100,8 +100,11 @@ export async function render(container, _params = [], ctx = {}) {
     container.querySelectorAll('[data-undo]').forEach(b => b.addEventListener('click', async () => {
       const e = entries.find(x => x.id === b.dataset.undo);
       // v3.13.0 (Paket F) — eine Übernahme der KI zurücknehmen stellt Daten zurück (nicht nur durchstreichen): erst fragen
-      if (revertsData(e) && !(await confirmModal({ title: t('activity.undoData.title'), message: t('activity.undoData.text', { title: entryTitle(e) }),
-        confirmLabel: t('activity.undoData.ok'), danger: true }))) return;
+      // v3.14.0 (#69, E11) — entfernte stehende Stände: eigener Text (die Stände kommen wieder)
+      const ask = e?.subject?.kind === 'reading_catchup'
+        ? { title: t('activity.undoStanding.title'), message: t('activity.undoStanding.text', { title: entryTitle(e) }), confirmLabel: t('activity.undoStanding.ok') }
+        : { title: t('activity.undoData.title'), message: t('activity.undoData.text', { title: entryTitle(e) }), confirmLabel: t('activity.undoData.ok') };
+      if (revertsData(e) && !(await confirmModal({ ...ask, danger: true }))) return;
       try {
         const res = await api.undoActivity(e.id);
         replace(res);

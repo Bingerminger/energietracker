@@ -40,7 +40,7 @@ const ok = (name, cond, detail = '') => {
 const ROUTES = ['/dashboard', '/zaehlerstaende', '/inbox', '/utility/gas', '/utility/gas?view=balance', '/utility/gas?view=months', '/utility/gas?view=readings', '/utility/strom', '/utility/wasser', '/utility/wasser?view=balance', '/utility/fernwaerme', '/utility/heizoel', '/utility/heizoel?view=readings', '/utility/pv_einspeisung', '/utility/gas/contracts', '/utility/gas/meters',
   '/contracts', '/contracts/past', '/figures', '/tariffs', '/bill-check', '/analysis', '/forecast', '/flexibility', '/report', '/todo', '/todo?art=rec', '/todo?art=rights', '/todo/dates', '/todo/history', '/todo/history/ai',
   '/settings', '/settings/region', '/settings/display', '/household', '/household/people', '/household/building', '/household/utilities', '/settings/data', '/connections', '/connections/reading', '/connections/homeassistant', '/connections/homeassistant/meters', '/connections/homeassistant/notifications', '/connections/homeassistant/templates', '/connections/weather', '/connections/evcc', '/connections/calendar', '/connections/ai', '/connections/ai/connect', '/connections/keys', '/connections/homenet', '/settings/access',
-  '/settings/calculation', '/settings/system', '/help', '/help/setups'];
+  '/settings/calculation', '/settings/system', '/help', '/help/setups', '/help/map', '/help/functions'];
 const LAEUFE = [['expert', 1440], ['expert', 390], ['advanced', 1440], ['beginner', 1440], ['beginner', 390]];
 
 /**
@@ -204,7 +204,7 @@ if (!(await portFrei(port))) {
 const dataDir = mkdtempSync(join(tmpdir(), 'et-box-'));
 cpSync(join(ROOT, 'demo-data'), dataDir, { recursive: true });
 const proc = spawn('php', ['-S', `127.0.0.1:${port}`, 'router.php'], {
-  cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null', ET_AUTH: 'off' }, stdio: 'ignore',
+  cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null', ET_AUTH: 'off', ET_WEATHER: 'off' }, stdio: 'ignore',   // v3.14.0 (E6): der Auto-Abgleich fragte bis hier Open-Meteo
 });
 const BASE = `http://127.0.0.1:${port}/`;
 for (let i = 0; i < 40; i++) {

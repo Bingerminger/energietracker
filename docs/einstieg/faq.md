@@ -46,9 +46,36 @@ App bewusst nicht — [Texterkennung im Heimnetz](../anleitungen/texterkennung.m
 
 ### Kann ich erst einmal ausprobieren, ohne etwas einzutragen?
 
-Ja: Auf der leeren Übersicht **„Mit Beispieldaten ausprobieren“**, später unter
-Einstellungen → Daten und Sicherung → „Demo-Daten laden“. Vorher sichert die App den jetzigen
-Stand; zurück geht es über Einstellungen → Daten und Sicherung → Gespeicherte Snapshots, dort **„Einspielen …“**.
+Ja: **„Beispielhaushalt ansehen“** im Assistenten (Station „Ansehen oder
+einrichten“, vorgewählt ist der Haushalt, der zu deinen Antworten passt), auf
+der leeren Übersicht oder in der Hilfe, dann einen der fünf Beispielhaushalte
+wählen. **Deine Daten bleiben
+unberührt:** Vorher sichert die App den jetzigen Stand. Solange er geladen ist,
+sagt eine Leiste auf jeder Seite „nicht deine Daten“; **„Verlassen“** führt
+**„Zum Stand davor“** oder in ein leeres Haus
+([Die Beispielhaushalte](einrichtung.md#ansehen-und-verlassen)). Ganz ohne
+Installation: die [öffentliche Demo](https://bingerminger.github.io/energietracker/demo/).
+
+### Wie fange ich neu an, ohne alles einzeln zu löschen?
+
+Einstellungen → **Daten und Sicherung** → **„Neu anfangen …“**: **„Ganz leer“**
+wie eine neue Installation, oder **„Zähler und Verträge behalten, Werte
+löschen“**. Einen einzelnen Zähler mit allem, was daran hängt, löscht
+**„Zähler samt Daten löschen“**. Vor jedem Weg legt die App eine Sicherung an
+([Neu anfangen](tutorial-neu-anfangen.md)). Haushalt, Verbrauchsarten oder Stufe
+ergänzen geht ohne Löschen: **„Neu einrichten“** (unten in der Liste „Erste
+Schritte“ oder Einstellungen → Für dich). In einem eingerichteten Haus fügt es
+nur hinzu und schaltet nichts ab; eine Art abschalten geht unter Haushalt →
+Verbrauchsarten.
+
+### Ich habe eine Sicherung eingespielt. Warum fehlen Zugänge und Token?
+
+Eine Sicherung nimmt Haushalt, Einstellungen und Personen mit, aber **bewusst
+keine Passwörter, Token und Schlüssel**. Danach zeigt die Liste „Erste
+Schritte“ zuerst **„Wieder in Betrieb“**: Zugänge neu vergeben, Token für Home
+Assistant und KI-Schlüssel neu, Verbindungen prüfen. Der Hauszustand oben zählt
+mit; **„Wo bin ich?“** zeigt die Stelle auf der Karte
+([So richtest du ein](so-richtest-du-ein.md#hauszustand)).
 
 ### Ich wohne zur Miete — hilft mir die App?
 
@@ -291,8 +318,8 @@ Die Druckansicht des Jahresberichts folgt der Sprache des Geräts.
 ### Wo liegen meine Daten, und wie sichere ich sie?
 
 Als JSON-Dateien im Datenverzeichnis (`data/`, im Docker-Container `/data`).
-Ein vollständiges Backup lädt Einstellungen → Daten und Sicherung → **JSON-Backup
-herunterladen**; vor jedem Import legt die App selbst einen Snapshot an.
+Eine vollständige Sicherung lädt Einstellungen → Daten und Sicherung → **Sicherung
+herunterladen**; vor jedem Einspielen legt die App selbst einen Snapshot an.
 
 ### Welche Daten verlassen meinen Server?
 
@@ -364,7 +391,7 @@ wieder importieren ([CSV-Formate](../referenz/api.md#csv-formate-v310)).
 
 Docker: das neue Image holen und den Container neu anlegen — das Datenvolume
 bleibt. Ohne Docker: `git pull` (oder die Dateien ersetzen). Datenformate hebt
-die App beim Start selbst an; ein Backup vorher schadet nie
+die App beim Start selbst an; eine Sicherung vorher schadet nie
 ([Installation](../betrieb/installation.md)).
 
 ### Kann ich die App aus dem Internet erreichbar machen?

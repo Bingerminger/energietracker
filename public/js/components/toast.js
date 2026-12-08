@@ -24,7 +24,8 @@ export function toast(message, variant = 'info', timeoutMs = 4000, action = null
   if (!stack) return;
 
   const el = document.createElement('div');
-  el.className = `toast toast--${variant}`;
+  // v3.14.0 — `action.below`: der Knopf unter dem Text (lange Meldung mit Verweis, etwa nach dem Verlassen des Beispiels)
+  el.className = `toast toast--${variant}${action?.below ? ' toast--below' : ''}`;
   // Fehler unterbrechen, alles andere reiht sich ein.
   el.setAttribute('role', variant === 'error' ? 'alert' : 'status');
   el.setAttribute('aria-live', variant === 'error' ? 'assertive' : 'polite');
@@ -41,9 +42,11 @@ export function toast(message, variant = 'info', timeoutMs = 4000, action = null
     if (timer) { clearTimeout(timer); timer = null; }
     el.style.transition = 'opacity 200ms';
     el.style.opacity = '0';
-    setTimeout(() => el.remove(), 220);
+    setTimeout(() => { el.remove(); placeToastStack(); }, 220);
   };
   const arm = (ms) => { timer = setTimeout(dismiss, ms); };
+
+  placeToastStack();
 
   el.querySelector('.toast__close').addEventListener('click', dismiss);
   el.querySelector('.toast__action')?.addEventListener('click', () => {
@@ -73,8 +76,14 @@ export const toastUndo  = (m, onUndo) => toast(m, 'success', 10000, { label: t('
 // (Seitenleiste, Sprache, Zwischenspeicher); die Erfolgsmeldung kommt danach.
 const FLASH_KEY = 'et-flash';
 
-export function toastAfterReload(message, variant = 'success') {
-  try { sessionStorage.setItem(FLASH_KEY, JSON.stringify({ message, variant })); } catch { /* ohne Speicher keine Meldung */ }
+/**
+ * @param {string} message
+ * @param {'success'|'error'} [variant]
+ * @param {{label: string, href: string}|null} [link]  v3.14.0 — Verweis als Knopf in der Meldung (nur Adressen der App, `#/…`)
+ */
+export function toastAfterReload(message, variant = 'success', link = null) {
+  const go = link && /^#\//.test(String(link.href || '')) ? { label: String(link.label || ''), href: String(link.href) } : null;
+  try { sessionStorage.setItem(FLASH_KEY, JSON.stringify({ message, variant, ...(go ? { link: go } : {}) })); } catch { /* ohne Speicher keine Meldung */ }
 }
 
 export function showPendingToast() {
@@ -83,5 +92,62 @@ export function showPendingToast() {
     item = JSON.parse(sessionStorage.getItem(FLASH_KEY) || 'null');
     sessionStorage.removeItem(FLASH_KEY);
   } catch { return; }
-  if (item?.message) toast(String(item.message), item.variant === 'error' ? 'error' : 'success', 6000);
+  if (!item?.message) return;
+  const link = item.link && /^#\//.test(String(item.link.href || '')) && item.link.label
+    ? { label: String(item.link.label), below: true, onClick: () => { location.hash = String(item.link.href); } } : null;
+  toast(String(item.message), item.variant === 'error' ? 'error' : 'success', link ? 10000 : 6000, link);
+}
+
+// ── v3.14.0 — Meldungen über einem Dialog ─────────────────────────────
+// Seit v2.6.0 steht der Stapel bei offenem Dialog oben (unten lag er über „Speichern“). Auf dem Handy ist ein Dialog
+// ein Blatt bis fast an den oberen Rand, auf dem Mac liegt der Stapel rechts oben über dem breiten Dialog: Die Meldung
+// deckte dann Titel und × zu (etwa der Assistent, der nach dem Verlassen des Beispielhaushalts aufgeht). Liegt der
+// Stapel auf dem Kopf des obersten Dialogs, rückt er unter ihn. Gemessen, nicht geschätzt: Kopf und Blatt ändern ihre
+// Lage mit dem Inhalt (Schritte des Assistenten) und beim Öffnen und Schließen.
+let observedRoot = null;
+let resize = null;
+let sized = [];
+let pending = false;
+
+/** Den Stapel unter den Kopf des obersten Dialogs rücken, wenn er sonst darauf läge (sonst wie im CSS). */
+export function placeToastStack() {
+  const stack = document.getElementById('toast-stack');
+  if (!stack) return;
+  stack.style.removeProperty('top');
+  watchModals(stack);
+  const heads = document.querySelectorAll('.modal-backdrop .modal__head');
+  const head = heads[heads.length - 1];
+  if (!head || !stack.children.length) return;
+  const h = head.getBoundingClientRect();
+  const s = stack.getBoundingClientRect();
+  if (s.top < h.bottom && h.top < s.bottom && s.left < h.right && h.left < s.right) stack.style.top = `${Math.ceil(h.bottom + 8)}px`;
+}
+
+/** Ein Bild später neu messen (mehrere Anlässe gebündelt). */
+function later() {
+  if (pending) return;
+  pending = true;
+  const run = () => { pending = false; placeToastStack(); };
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run); else setTimeout(run, 16);
+}
+
+/**
+ * Neu messen, wenn ein Dialog auf- oder zugeht (Kinder von #modal-root, Ende der Einblendung) oder, solange eine Meldung
+ * steht, seine Größe ändert. Beobachtet werden nur neue Dialoge (ein erneutes observe() meldet sich sofort und liefe sonst
+ * im Kreis).
+ */
+function watchModals(stack) {
+  const root = document.getElementById('modal-root');
+  if (root && observedRoot !== root && typeof MutationObserver === 'function') {
+    observedRoot = root;
+    new MutationObserver(later).observe(root, { childList: true });
+    root.addEventListener('animationend', later, true);
+  }
+  if (typeof ResizeObserver !== 'function') return;
+  const modals = stack.children.length ? [...document.querySelectorAll('.modal-backdrop .modal')] : [];
+  if (modals.length === sized.length && modals.every((m, i) => m === sized[i])) return;
+  resize ??= new ResizeObserver(later);
+  resize.disconnect();
+  sized = modals;
+  for (const m of modals) resize.observe(m);
 }

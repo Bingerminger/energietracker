@@ -101,7 +101,7 @@ From this follow two calculation paths (see [data model](../referenz/datenmodell
 
 - **cumulative** (gas, electricity, water, district heating): consumption =
   difference of successive meter readings, linearly interpolated over the days.
-- **delivery-based** (heating oil, pellets): a **tank log** (since v2.10.0) —
+- **delivery-based** (heating oil, pellets): a **tank ledger** (since v2.10.0) —
   initial stock, deliveries "filled to full" and tank readings are anchor
   points; in between, consumption is distributed HDD-weighted, after the last
   one it is estimated with the calibrated rate. Consumption, cost and the tank
@@ -126,7 +126,7 @@ HTTP**.
 | `OcrService` | **(v3.1.0)** text recognition through your own service in the home network (Ollama or OpenAI-compatible); checks on every call that every address is local and connects to exactly the checked one (`CURLOPT_RESOLVE`), without redirects |
 | `ContractService` | CRUD contracts, strict validation, effective-date lookup; since v2.9.0 day-exact segments (`segmentsBetween`), renewed contract (`resolveForDate`), cancellation deadline (`switchTiming`) |
 | `ConsumptionService` | monthly aggregation (cumulative **and** delivery-based), balance by calendar, heating model and weather adjustment (v2.8.0); contracts day-exact with `contract_parts` (v2.9.0); delegates the delivery daily distribution to `DeliveryConsumptionService`; since v2.6.0 plausibility (outliers, suspicion, rollover) with `warnings` |
-| `DeliveryConsumptionService` | **(since v1.4.4)** heating oil/pellets — extracted from `ConsumptionService`; since v2.10.0 the tank log (`tankModel()`): anchors, one calculation for consumption, costs and stock, climate normal for missing days |
+| `DeliveryConsumptionService` | **(since v1.4.4)** heating oil/pellets — extracted from `ConsumptionService`; since v2.10.0 the tank ledger (`tankModel()`): anchors, one calculation for consumption, costs and stock, climate normal for missing days |
 | `DeliveryService` | CRUD deliveries, tank stock curve |
 | `TemperatureService` | CSV import, Open-Meteo sync with a source per day, daily auto-sync (v2.8.0) |
 | `WeatherService` | Open-Meteo wrapper (archive, forecast, 30-year daily means, place search since v2.12.0) behind the `WeatherSource` interface |
@@ -162,10 +162,10 @@ HTTP**.
 | `Co2SplitService` | **(v3.1.0)** CO₂ costs between tenant and landlord (CO2KostAufG): calculate yourself (own boiler) or check the heating cost statement (central heating); letter as PDF |
 | `BillService` | **(v3.1.0)** supplier bills (`<utility>/bills.json`): record, compare with `billBreakdown()`, book the result as a special payment |
 | `MarketPriceService` | **(v3.1.0)** wholesale electricity prices as monthly averages (`market_prices.json`): file import, SMARD download only on request, translation of a dynamic shadow contract into monthly prices (`expand()`) |
-| `EvChargingReportService` | **(v3.1.0)** charging record of the wall box per month: contract price of the paying contract with a standing charge share, or the flat electricity rate (country profile); PDF via `Pdf\PdfWriter` |
+| `EvChargingReportService` | **(v3.1.0)** charging record of the wallbox per month: contract price of the paying contract with a standing charge share, or the flat electricity rate (country profile); PDF via `Pdf\PdfWriter` |
 | `HeatPumpService` | **(v3.1.0)** seasonal performance factor: heat of the meter with role `heat_pump_output` ÷ electricity of the linked meters, only months with both sides |
 | `SeriesImportService` | **(v3.1.0)** condense time series from portals into daily values with a column mapping — as readings (via `ReadingImportService`) or periods (via `PeriodService`) |
-| `ReferenceService` | **(v3.1.0)** benchmark against your own reference values: household electricity without heat pump and wall box, heating per m², links for checking yourself (Germany only); since v3.6.0 traffic light (`rating`), water per person against the benchmark and missing details (`missing`) |
+| `ReferenceService` | **(v3.1.0)** benchmark against your own reference values: household electricity without heat pump and wallbox, heating per m², links for checking yourself (Germany only); since v3.6.0 traffic light (`rating`), water per person against the benchmark and missing details (`missing`) |
 | `DocsService` | **(v3.4.0)** help on the server: allowlist of the docs built from the files (pages under `docs/` without redirects, PNG under `docs/ui/screenshots/`, a fixed list in the root directory as `root/…`), a pure lookup without joining paths, no symbolic links; language, mirror and the target of a redirect. Rendering happens in the browser (`public/js/lib/markdown.js`) |
 
 Since v3.1.0 `ConsumptionService` also knows the **group contract**

@@ -77,6 +77,8 @@ export const VIEW_LEVEL = {
   'help': 'beginner',
   'help-doc': 'beginner',
   'help-setups': 'beginner',   // v3.12.0 (Paket wegweiser)
+  'help-map': 'beginner',      // v3.14.0 (O8) — Prozesskarte
+  'help-functions': 'beginner', // v3.14.0 — Funktionsliste
   // v3.12.0 (M3) — Haushalt: Zähler ab Einsteiger (Freigabe), Karten darin tragen ihre Stufe
   'household': 'beginner',
   'household:meters': 'beginner',
@@ -113,6 +115,8 @@ export function setSession(s) { session = s || null; }
 export function sessionUser() { return session?.user || null; }
 /** admin | member — ohne Anmeldung darf jeder alles. */
 export function sessionRole() { return session?.role || 'admin'; }
+/** v3.14.0 (O6b) — Anmeldung: off | password | proxy (ohne Sitzung: off). */
+export function sessionMode() { return session?.mode || 'off'; }
 
 /** Stufe dieser Person (mit Anmeldung) oder der Installation. */
 export function resolveLevel(settings = getSettingsSync(), sess = session) {

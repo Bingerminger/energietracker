@@ -183,7 +183,9 @@ cases:
 - **The contract continues** (the same contract across the turn of the year):
   kind **“Refund (affecting advances)”**, amount 145.00 €, plus the **new
   advance** 140 € from 01.03.2026. The balance settles the credit, and from
-  March the app continues with 140 €.
+  March the app continues with 140 €. *(v3.14.0)* If the plan lists due dates
+  (about eleven a year), the new advance applies on the same dates: from March
+  on the remaining ones, **in the year after on all dates of the plan**.
 - **The contract ends with the bill** and a new one starts: in the old contract
   **“Refund (not affecting advances)”** of 145.00 € — its balance is then at
   zero —, and in the new contract the advance of 140 € from 01.03.2026 as an
@@ -249,6 +251,15 @@ before the first) counts as a boundary reading, as on the bill, not as an
 estimate, and a change of calorific value that the gas conversion knows just
 as the bill splits it is no reason. Recalculated means: consumption cost +
 fixed costs − bonus + other items; the classification does not change it.
+
+**Advance payments made *(v3.14.0)*.** The app counts the advance payments from
+the plan of the contract **from the start of the period**, like the standing
+charge, also before your first reading and after the last one. Up to v3.13 the
+sum only began with the first reading, and the additional payment looked too
+high. If the bill also names an advance payment **after the end of its period**
+but before the date of the bill, it only appears in the column “On the bill”.
+That is **no error** and no reason for a deviation: the app counts
+the advance payments of the period.
 
 **Book.** **“Book as special payment”** adds the result as a special payment in
 the contract — a back-payment or refund **“not affecting advances”**, amount
@@ -355,7 +366,11 @@ but keeps the bill date of the first version.
   the day on which several contracts begin. On this device the
   choice also applies to the overview and the analysis; the annual report has
   the appendix “Billing years” for it, the CSV export a table per period
-  (Settings → Data and backup).
+  (Settings → Data and backup). *(v3.14.0)* If the bill starts before your
+  first reading, the billing year counts the **advance payments over the same
+  days as the standing charge**, the months without a reading from the plan of
+  the contract, up to the last reading. “Check a bill” counts the whole period
+  of the bill.
 - **Changed supplier:** if another supplier’s contract begins in the middle
   of a period and no final bill is recorded yet, the period ends on the last
   day with the old supplier (“ends with the change of supplier”) and the next
@@ -372,6 +387,14 @@ but keeps the bill date of the first version.
   bills with the final bill, and the settlement date does not apply within it.
   If the settlement date does not match the last bill or the contracts, the hint
   also appears on the balance card and under “Costs & contracts”.
+- **After the end of a contract *(v3.14.0)*:** an ended contract without a
+  booked final bill shows its balance **in the billing year its end falls in**,
+  that is from the start of that year (or from the day after its last booked
+  bill) up to the end of the contract. That is how it appears under **Costs &
+  contracts → Past contracts** and for the AI assistant. It stays there, also after the
+  next settlement date. The years before count as settled. Up to 3.13 it then
+  counted the whole term and jumped without new data. With the booked final
+  bill it stands at €0.00.
 - **Current year in both views:** the calendar year counts the standing
   charge and advance payment of the month of the last reading in full, the
   billing year only the days up to the reading; the ⓘ next to “Advances up to

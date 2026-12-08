@@ -132,6 +132,12 @@ CSV-Monatsübersicht, Jahresbericht.
 - **Lücken bleiben Lücken.** Fehlt ein Monat, hat er keine Abdeckung. Ein
   teilweise abgedeckter Monat ist ein Teilmonat und geht — wie bei Ständen —
   nur ins Heizmodell, wenn er genug Tage hat (`min_days_period`).
+  <!-- doc-claim: period-gaps-saldo (PeriodGapBalanceTest) -->
+  *(v3.14.0)* **Im Saldo heute und im erwarteten Saldo schätzt die App eine
+  Lücke** wie die Zeit nach dem letzten Zeitraum, mit der Tagesrate ihres
+  Modells. Der gemessene Saldo („Saldo am …“) enthält sie nicht. Endet ein
+  Zeitraum am 31. März und beginnt der nächste am 1. April, ist das keine Lücke.
+  <!-- /doc-claim -->
 - **Keine Überschneidung.** Zwei Zeiträume desselben Zählers dürfen sich nicht
   überschneiden; der zweite wird abgewiesen.
 - **Gas:** Ein Zeitraum kann in kWh (Verbrauch) oder in m³ (Zählereinheit)
@@ -220,7 +226,13 @@ Das ist eine **Näherung**, denn gezählt wird die Wärme, nicht der Brennstoff:
   gelieferter kWh Wärme.
 - Bei **Strom aus einer Wärmepumpe** liegt der Wert deutlich zu hoch, denn aus
   1 kWh Strom werden je nach Anlage etwa 3 kWh Wärme. Wer die Wärmepumpe mit
-  ihrem Stromzähler erfasst, hat dort den richtigen Wert.
+  ihrem Stromzähler erfasst, hat dort den richtigen Wert. *(v3.14.0)* Der
+  Wärmemengenzähler einer Wärmepumpe (Rolle „Wärmemenge der Wärmepumpe“) zeigt
+  deshalb kein eigenes CO₂: Es steckt im Strom der Wärmepumpe.
+
+*(v3.14.0)* Wer im Einrichtungsassistenten „Heizwärme“ wählt, wird freiwillig
+gefragt, womit die Wärme erzeugt wird; die Antwort steht danach unter „Heizwärme
+kommt aus“, wenn dort nichts stand. Den Brennstoff nennt die Heizkostenabrechnung.
 
 Dieselbe Näherung nutzt die Karte „CO₂-Preis im Brennstoff“ (v3.1.0), wenn die
 Heizwärme aus Gas oder Heizöl kommt — dort mit den Standardfaktoren des BEHG

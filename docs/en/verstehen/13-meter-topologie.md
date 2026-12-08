@@ -43,7 +43,7 @@ contract bills depends on whether the submeter has a contract of its own:
 
 | Submeter | The parent meter’s contract bills | Example |
 |---|---|---|
-| **without its own contract** | everything it measures (gross); the submeter is a **breakdown** | private measurement at the wall box |
+| **without its own contract** | everything it measures (gross); the submeter is a **breakdown** | private measurement at the wallbox |
 | **with its own contract** *(since v3.9.0)* | only the **remainder**: measured minus submeter | heat pump with its own tariff (module 2), cascade |
 
 > **Example without its own contract.** Household electricity measures 300 kWh
@@ -112,6 +112,14 @@ Utility total                        500 kWh                                140 
   300 kWh − 100 kWh”, `rest_of.registers`). The group’s blended price for
   forecast, balance estimate and tariff comparison is weighted with the
   remainder per register, not with the measurement.
+- <!-- doc-claim: submeter-forecast-rate --> **Submeter without a forecast of its own**
+  *(v3.14.0)*: if the submeter does not yet have six months with values,
+  the parent meter’s forecast deducts it at its average consumption per day. Its
+  money counts in the expected costs of the annual report at the same rate and
+  in the same months, marked as **estimated** (“Of this, … for Workshop is
+  estimated”). So the total equals its parts again; up to v3.13 this money was
+  missing. The submeter’s own forecast stays empty (“too little data”), also in
+  Home Assistant and for the AI: a consumption per day knows no seasons. <!-- /doc-claim -->
 - **Not for water:** there the garden meter has been deducted through the waste
   water since v3.1.0 (basis “drinking water minus deduction meters”).
 
@@ -124,12 +132,12 @@ Utility total                        500 kWh                                140 
 
 ### Module 2: a separate meter with its own contract *(v3.1.0)*
 
-Under § 14a EnWG, module 2, a heat pump or wall box gets a meter of its own
+Under § 14a EnWG, module 2, a heat pump or wallbox gets a meter of its own
 from the grid operator, and its grid unit price drops to 40 %
 ([Electricity → Controllable consumers](02-strom.md#controllable-consumers-v310)).
 Two amounts are then billed at two prices. This is how you model it:
 
-1. Create the heat pump’s or wall box’s meter as an electricity meter of its
+1. Create the heat pump’s or wallbox’s meter as an electricity meter of its
    own, with the role “Heat pump (heating electricity)” or “Wallbox (EV
    charger)”.
 2. **If it sits behind the household meter** (the household meter measures
@@ -229,6 +237,18 @@ Example: peak 2,000 kWh × 30 ct + off-peak 1,000 kWh × 22 ct + 12 × €12 sta
   fixed costs, the others with their consumption. The whole group at once is
   recalculated by `GET …/meter-groups/{id}/bill-check`
   ([API](../referenz/api.md#group-contract-v310)).
+
+<!-- doc-claim: group-incomplete --> **A member is missing** *(v3.14.0)*. A month
+of the group is **incomplete** when a member should count in it and has no
+values: for instance because NT was last read earlier than HT, or a meter
+replacement was entered without a final reading. A member counts from its own
+first month; out of service only up to its last. The total keeps counting only
+the members with values, no number changes. The month then carries “incomplete,
+without NT”: in the monthly table of the group (on the page of the utility, pick
+“Group: …” in the meter selection), in the history of the forecast and for the
+AI. If a member does not
+yet have six months with values, the group forecast says so: it then uses months
+in which this meter is missing and may be too low. <!-- /doc-claim -->
 
 **Rules.**
 
