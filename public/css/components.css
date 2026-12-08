@@ -2891,6 +2891,11 @@ details.onb-group[open] > summary.onb-group__title { margin-bottom: var(--sp-1);
    erkennt man an der Form (gestrichelt, gestreift mit Punkt), den Namen sagt der Vorleser; Zahlen bleiben stehen */
 @media (max-width: 359.98px) {
   .hs--top[data-state="new"] .hs__short, .hs--top[data-state="demo"] .hs__short { display: none; }
+  /* v3.14.0 (CI unter Linux) — mit „10/12“ und „Déconnexion“ war die Kopfleiste dort 2 px zu breit (am Mac passend);
+     schmaler Innenabstand des Hauszustands gibt 8 px Luft */
+  .hs--top { padding: 0 var(--sp-1); }
+  /* dito: „Voorbeeldhuishouden ‘Huurwoning’ · niet jouw gegevens“ brach als Mitglied in drei statt zwei Zeilen */
+  .demo-bar--member { padding: var(--sp-2); gap: var(--sp-1); }
 }
 .hs__ring circle, .hs__ring path { fill: none; }
 .hs-track { stroke: var(--border-2); stroke-width: 3; }

@@ -3195,6 +3195,9 @@ async function renderView(modPath, params = [], ctx = {}) {
     const nap = (ms) => new Promise(r => setTimeout(r, ms));
     const until = async (cond, n = 100) => { for (let i = 0; i < n && !cond(); i++) await nap(50); return cond(); };
     const pv = await renderView(`${ROOT}/views/utility.js`, ['pv_einspeisung']);
+    // wie ein Nutzer: erst die Sicht „Saldo“ öffnen. In der Übersicht ist die Saldo-Karte ausgeblendet ([hidden]), und
+    // ein ausgeblendetes Feld bekommt keinen Fokus (Browser, und JSDOM ab 31: display:none an einem Vorfahren)
+    pv.view.querySelector('[data-sicht-btn="balance"]')?.click();
     const slot = () => pv.view.querySelector('[data-role="feed-in-payouts"]');
     const add = () => slot()?.querySelector('[data-role="fip-add"]');
     const form = () => slot()?.querySelector('[data-role="fip-form"]');
