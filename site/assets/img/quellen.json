@@ -1,5 +1,5 @@
 {
-  "commit": "9e40d717",
+  "commit": "6c404c58",
   "bilder": [
     {
       "datei": "assets/img/screens/uebersicht.de.webp",
@@ -516,6 +516,118 @@
       "ausschnitt": null,
       "breite": 780,
       "hoehe": 1688
+    },
+    {
+      "datei": "assets/img/screens/demohaus-start.de.webp",
+      "quelle": "tools/quellen/demohaus/ha-start.de.png",
+      "ausschnitt": null,
+      "breite": 1440,
+      "hoehe": 900
+    },
+    {
+      "datei": "assets/img/screens/demohaus-start-dunkel.de.webp",
+      "quelle": "tools/quellen/demohaus/ha-start-dunkel.de.png",
+      "ausschnitt": null,
+      "breite": 1440,
+      "hoehe": 900
+    },
+    {
+      "datei": "assets/img/screens/demohaus-start.en.webp",
+      "quelle": "tools/quellen/demohaus/ha-start.en.png",
+      "ausschnitt": null,
+      "breite": 1440,
+      "hoehe": 900
+    },
+    {
+      "datei": "assets/img/screens/demohaus-start-dunkel.en.webp",
+      "quelle": "tools/quellen/demohaus/ha-start-dunkel.en.png",
+      "ausschnitt": null,
+      "breite": 1440,
+      "hoehe": 900
+    },
+    {
+      "datei": "assets/img/screens/demohaus-seitenleiste.de.webp",
+      "quelle": "tools/quellen/demohaus/ha-energietracker.de.png",
+      "ausschnitt": null,
+      "breite": 1440,
+      "hoehe": 900
+    },
+    {
+      "datei": "assets/img/screens/demohaus-seitenleiste-dunkel.de.webp",
+      "quelle": "tools/quellen/demohaus/ha-energietracker-dunkel.de.png",
+      "ausschnitt": null,
+      "breite": 1440,
+      "hoehe": 900
+    },
+    {
+      "datei": "assets/img/screens/demohaus-seitenleiste.en.webp",
+      "quelle": "tools/quellen/demohaus/ha-energietracker.en.png",
+      "ausschnitt": null,
+      "breite": 1440,
+      "hoehe": 900
+    },
+    {
+      "datei": "assets/img/screens/demohaus-seitenleiste-dunkel.en.webp",
+      "quelle": "tools/quellen/demohaus/ha-energietracker-dunkel.en.png",
+      "ausschnitt": null,
+      "breite": 1440,
+      "hoehe": 900
+    },
+    {
+      "datei": "assets/img/screens/demohaus-energie.de.webp",
+      "quelle": "tools/quellen/demohaus/ha-energie.de.png",
+      "ausschnitt": null,
+      "breite": 1440,
+      "hoehe": 900
+    },
+    {
+      "datei": "assets/img/screens/demohaus-energie-dunkel.de.webp",
+      "quelle": "tools/quellen/demohaus/ha-energie-dunkel.de.png",
+      "ausschnitt": null,
+      "breite": 1440,
+      "hoehe": 900
+    },
+    {
+      "datei": "assets/img/screens/demohaus-energie.en.webp",
+      "quelle": "tools/quellen/demohaus/ha-energie.en.png",
+      "ausschnitt": null,
+      "breite": 1440,
+      "hoehe": 900
+    },
+    {
+      "datei": "assets/img/screens/demohaus-energie-dunkel.en.webp",
+      "quelle": "tools/quellen/demohaus/ha-energie-dunkel.en.png",
+      "ausschnitt": null,
+      "breite": 1440,
+      "hoehe": 900
+    },
+    {
+      "datei": "assets/img/screens/demohaus-evcc.de.webp",
+      "quelle": "tools/quellen/demohaus/evcc.de.png",
+      "ausschnitt": null,
+      "breite": 1440,
+      "hoehe": 900
+    },
+    {
+      "datei": "assets/img/screens/demohaus-evcc-dunkel.de.webp",
+      "quelle": "tools/quellen/demohaus/evcc-dunkel.de.png",
+      "ausschnitt": null,
+      "breite": 1440,
+      "hoehe": 900
+    },
+    {
+      "datei": "assets/img/screens/demohaus-evcc.en.webp",
+      "quelle": "tools/quellen/demohaus/evcc.en.png",
+      "ausschnitt": null,
+      "breite": 1440,
+      "hoehe": 900
+    },
+    {
+      "datei": "assets/img/screens/demohaus-evcc-dunkel.en.webp",
+      "quelle": "tools/quellen/demohaus/evcc-dunkel.en.png",
+      "ausschnitt": null,
+      "breite": 1440,
+      "hoehe": 900
     },
     {
       "datei": "assets/img/screens/fristen.de.webp",

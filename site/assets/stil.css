@@ -457,7 +457,8 @@ h1 { font-size: clamp(2.5rem, 1.5rem + 3.6vw, 4rem); line-height: 1.03; font-wei
 
 /* Vorhaben */
 .repos { list-style: none; margin: 0 0 40px; padding: 0; display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 900px) { .repos { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* seit dem Demohaus vier Repositories: zwei je Reihe */
+@media (min-width: 900px) { .repos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .repos a { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 4px 12px; height: 100%; padding: 18px 20px; text-decoration: none; color: var(--text-1); background: var(--bg-1); border: 1px solid var(--border-2); border-radius: var(--r-md); }
 .repos a:hover { border-color: var(--accent); color: var(--text-1); }
 .repos .ico { grid-row: 1 / span 3; }
@@ -529,3 +530,25 @@ h1 { font-size: clamp(2.5rem, 1.5rem + 3.6vw, 4rem); line-height: 1.03; font-wei
 .neu__bilder { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; margin-bottom: 32px; }
 .neu__knoepfe { margin-top: 20px; }
 #neu .infobox { margin-top: 20px; }
+
+/* ── Demohaus (eigene Seite, tools/film.mjs) ──────────────────── */
+.held--seite { padding-bottom: 56px; }
+.lead--breit { max-width: 62ch; margin-bottom: 12px; }
+/* Film: kein Autostart, lädt erst beim Klick; bei „Bewegung reduzieren“ nur das Poster mit Link auf die MP4 (R13) */
+.film { margin: 32px 0 0; max-width: 1040px; }
+.film__rahmen { position: relative; overflow: hidden; background: var(--bg-2); border: 1px solid var(--border-2); border-radius: var(--r-md); box-shadow: var(--shadow-2); }
+.film__video, .film__ruhig img { display: block; width: 100%; height: auto; }
+.film__ruhig { display: none; position: relative; color: var(--text-1); text-decoration: none; }
+.film__hinweis { position: absolute; left: 16px; bottom: 16px; display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; font-weight: 600; background: var(--bg-1); border: 1px solid var(--border-2); border-radius: var(--r-sm); }
+.film__ruhig:hover .film__hinweis { border-color: var(--border-strong); }
+.film figcaption { margin-top: 8px; font-size: 0.8125rem; line-height: 1.45; color: var(--text-2); max-width: 72ch; }
+@media (prefers-reduced-motion: reduce) { .film__video { display: none; } .film__ruhig { display: block; } }
+.demohaus__bilder { display: grid; gap: 32px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) { .demohaus__bilder { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.demohaus__start { display: grid; gap: 32px; margin-bottom: 24px; }
+@media (min-width: 1000px) { .demohaus__start { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 48px; } }
+.demohaus__code { max-width: 760px; margin-bottom: 24px; }
+.demohaus__code .code pre { font-size: 0.9375rem; }
+.demohaus__schritte { margin-top: 0; }
+#start .infobox { margin-bottom: 16px; }
+.demohaus__knoepfe { margin-top: 24px; }

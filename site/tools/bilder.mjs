@@ -62,6 +62,14 @@ const JOBS = [
 // Gleiche Fenstergröße wie die helle Aufnahme, damit derselbe Ausschnitt passt.
 const DUNKEL = 'tools/quellen/dunkel';
 
+// Demohaus (Seite demohaus/): Aufnahmen aus dem laufenden Demohaus (Repo energietracker-demo), 1440 × 900, hell und
+// dunkel, Deutsch und Englisch, aufgenommen mit `node tools/film.mjs bilder --sprache=de|en`; Quellen unter
+// tools/quellen/demohaus/<quelle>[-dunkel].<lang>.png, ohne Ausschnitt.
+for (const [name, quelle] of [['demohaus-start', 'ha-start'], ['demohaus-seitenleiste', 'ha-energietracker'], ['demohaus-energie', 'ha-energie'], ['demohaus-evcc', 'evcc']]) {
+  const q = (v, l) => `tools/quellen/demohaus/${quelle}${v}.${l}.png`;
+  JOBS.push({ name, de: q('', 'de'), en: q('', 'en'), local: true, dunkelDe: q('-dunkel', 'de'), dunkelEn: q('-dunkel', 'en') });
+}
+
 // Rückfallbilder der Animationen (v3.13.0): je Szene hell und dunkel, ohne Ausschnitt, volle Größe
 const ANIM = join(ROOT, 'assets/img/anim/quellen.json');
 if (existsSync(ANIM)) {

@@ -1,7 +1,7 @@
 // Baut die Projektseite und prüft ihre Regeln.
 //
 //   node tools/build.mjs           schreibt index.html, en/index.html, ueber/index.html,
-//                                  en/about/index.html, 404.html
+//                                  en/about/index.html, demohaus/index.html, en/demo-house/index.html, 404.html
 //   node tools/build.mjs --check   schreibt nichts, bricht ab, wenn eine Regel verletzt ist
 //                                  oder die Dateien nicht zum Quelltext passen
 //
@@ -22,6 +22,9 @@
 //  R12 Animationen (v3.13.0): jede ist ein animiertes WebP mit ihrem Rückfallbild (dieselbe Szene, gleiche Maße,
 //      hell und dunkel), gilt nur ohne „Bewegung reduzieren“, lädt erst beim Scrollen; jede Datei unter
 //      assets/img/anim/ ist benutzt und höchstens 1,5 MB groß; kein GIF (Entscheidung 2026-11-16)
+//  R13 Film (Demohaus): <video> mit Poster, Bedienelementen und Beschreibung, preload="none", ohne Autostart, nur MP4;
+//      bei „Bewegung reduzieren“ nur das Poster mit Link auf die MP4; jede Datei unter assets/film/ ist benutzt, steht
+//      in assets/film/quellen.json (tools/film.mjs pruefen) und ist höchstens 8 MB groß, ein Film 60 bis 90 s lang
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -122,6 +125,7 @@ for (const [file, html] of Object.entries(pages)) {
     if (!/\swidth="\d+"/.test(tag) || !/\sheight="\d+"/.test(tag)) bad('R6', `${file}: Bild ohne Maße: ${tag.slice(0, 80)}`);
   }
   for (const m of html.matchAll(/<source\b[^>]*>/g)) {
+    if (/\ssrc="/.test(m[0])) continue;   // Quelle eines Films (R13), keine Bildquelle
     if (!/\swidth="\d+"/.test(m[0]) || !/\sheight="\d+"/.test(m[0])) bad('R6', `${file}: Bildquelle ohne Maße: ${m[0].slice(0, 80)}`);
   }
   if (file !== '404.html') {
@@ -287,6 +291,55 @@ if (existsSync(ANIM_DIR)) {
   }
 }
 
+// ── R13: Film (Demohaus, tools/film.mjs) ───────────────────────────
+const FILM_DIR = join(ROOT, 'assets/film');
+const FILM_MAX = 8 * 1024 * 1024;
+const filmListe = existsSync(join(FILM_DIR, 'quellen.json')) ? JSON.parse(readFileSync(join(FILM_DIR, 'quellen.json'), 'utf8')).dateien : [];
+const filmGenutzt = new Set();
+let filme = 0;
+for (const [file, html] of Object.entries(pages)) {
+  if (/<video\b/.test(html) && (html.match(/<video\b/g) || []).length !== (html.match(/<figure class="film"/g) || []).length) bad('R13', `${file}: Film außerhalb von <figure class="film">`);
+  for (const m of html.matchAll(/<figure class="film"[\s\S]*?<\/figure>/g)) {
+    filme++;
+    const fig = m[0];
+    const video = (fig.match(/<video\b[^>]*>/) || [''])[0];
+    if (!video) { bad('R13', `${file}: Film ohne <video>`); continue; }
+    if (!/\spreload="none"/.test(video)) bad('R13', `${file}: Film lädt vor dem Klick (preload="none" fehlt)`);
+    if (/\sautoplay\b/.test(video)) bad('R13', `${file}: Film spielt von selbst (autoplay)`);
+    if (!/\scontrols\b/.test(video)) bad('R13', `${file}: Film ohne Bedienelemente`);
+    if (!/\saria-label="[^"]+"/.test(video)) bad('R13', `${file}: Film ohne Beschreibung (aria-label)`);
+    const poster = ohneBasis((video.match(/\sposter="([^"]+)"/) || [])[1] || '');
+    if (!poster) bad('R13', `${file}: Film ohne Poster`);
+    const quellen = [...fig.matchAll(/<source\b[^>]*\ssrc="([^"]+)"[^>]*\stype="([^"]+)"/g)].map(s => ({ src: ohneBasis(s[1]), type: s[2] }));
+    if (!quellen.length || quellen.some(q => q.type !== 'video/mp4')) bad('R13', `${file}: Film nur als MP4 (H.264), Entscheidung 2026-12-08`);
+    // „Bewegung reduzieren“: statt des Films das Poster als Bild, mit Link auf die MP4
+    const ruhig = fig.match(/<a class="film__ruhig" href="([^"]+)"><img\b[^>]*\ssrc="([^"]+)"/);
+    if (!ruhig || ohneBasis(ruhig[2]) !== poster || !quellen.some(q => q.src === ohneBasis(ruhig[1]))) bad('R13', `${file}: bei „Bewegung reduzieren“ fehlt das Poster mit Link auf den Film`);
+    for (const d of [poster, ...quellen.map(q => q.src)].filter(Boolean)) {
+      filmGenutzt.add(d);
+      const e = filmListe.find(x => x.datei === d);
+      if (!e) { bad('R13', `${d} fehlt in assets/film/quellen.json (node tools/film.mjs pruefen)`); continue; }
+      if (existsSync(join(ROOT, d)) && statSync(join(ROOT, d)).size !== e.groesse) bad('R13', `${d}: Größe passt nicht zu assets/film/quellen.json (node tools/film.mjs pruefen)`);
+      if (!e.typ.startsWith('video/')) continue;
+      const q = quellen.find(x => x.src === d);
+      if (q && q.type !== e.typ) bad('R13', `${file}: ${d} als ${q.type} angegeben, ist ${e.typ}`);
+      if (e.dauer < 60 || e.dauer > 90) bad('R13', `${d}: ${e.dauer} s, nicht 60 bis 90 s`);
+      if (e.codec !== 'h264') bad('R13', `${d}: Codec ${e.codec}, erwartet h264`);
+    }
+  }
+}
+if (filme && !/@media \(prefers-reduced-motion: reduce\) \{ \.film__video \{ display: none; \}/.test(css)) bad('R13', 'stil.css: Film bleibt bei „Bewegung reduzieren“ sichtbar');
+// Eine stärkere Regel für das Video (etwa „.film video“) höbe das „display: none“ oben wieder auf
+if (/\.film\s+video\b[^{]*\{[^}]*display\s*:/.test(css)) bad('R13', 'stil.css: „.film video“ setzt display und schlägt die Regel für „Bewegung reduzieren“');
+if (existsSync(FILM_DIR)) {
+  for (const f of readdirSync(FILM_DIR).sort()) {
+    if (f === 'quellen.json' || f.startsWith('.')) continue;
+    const rel = `assets/film/${f}`;
+    if (statSync(join(FILM_DIR, f)).size > FILM_MAX) bad('R13', `${rel}: mehr als 8 MB`);
+    if (!filmGenutzt.has(rel)) bad('R13', `${rel} benutzt keine Seite`);
+  }
+}
+
 // ── Schreiben oder vergleichen ─────────────────────────────────────
 if (CHECK) {
   for (const [file, html] of Object.entries(pages)) {
@@ -304,4 +357,4 @@ if (fail.length) {
   console.error(`${fail.length} Regelverstöße:\n  ${fail.join('\n  ')}`);
   process.exit(1);
 }
-console.log(`${CHECK ? 'geprüft' : 'gebaut'}: ${Object.keys(pages).join(', ')}; ${belegt.size} belegte Aussagen; ${animGenutzt.size} Animationen; Regeln R1 bis R12 eingehalten`);
+console.log(`${CHECK ? 'geprüft' : 'gebaut'}: ${Object.keys(pages).join(', ')}; ${belegt.size} belegte Aussagen; ${animGenutzt.size} Animationen; ${filme} Filme; Regeln R1 bis R13 eingehalten`);

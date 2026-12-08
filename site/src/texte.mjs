@@ -14,7 +14,9 @@
 export const REPO = 'https://github.com/Bingerminger/energietracker';
 export const REPO_HA = 'https://github.com/Bingerminger/energietracker-ha';
 export const REPO_INTEGRATION = 'https://github.com/Bingerminger/energietracker-integration';
-export const DEMO = 'https://bingerminger.github.io/energietracker/demo/';
+/** Demohaus: Home Assistant, Integration, Energietracker und evcc mit einem Befehl (eigenes Repo, Nummer = Release) */
+export const REPO_DEMO = 'https://github.com/Bingerminger/energietracker-demo';
+export const DEMO ='https://bingerminger.github.io/energietracker/demo/';
 export const HA_ADD = 'https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FBingerminger%2Fenergietracker-ha';
 // Öffnet die Integration in Home Assistant. Ab 2026.11 leitet diese Adresse in den Marketplace (ehemals HACS) um,
 // bis 2026.10 öffnet sie HACS; deshalb heißt der Weg in der Adresse noch hacs_repository.
@@ -44,12 +46,19 @@ export const META = {
     'Wer hinter dem Energietracker steht, wie du Kontakt aufnimmst und was diese Seite mit deinen Daten tut: nichts von außen, keine Cookies, kein Tracking.',
     'Who is behind Energietracker, how to get in touch and what this page does with your data: nothing from outside, no cookies, no tracking.',
     ['seite-selbst', 'kontakt-github']),
+  demohausTitle: T('Demohaus: Energietracker im Zusammenspiel', 'Demo house: Energietracker, all together', ['-']),
+  demohausDescription: T(
+    'Ein Befehl, ein fertig eingerichtetes Haus: der Energietracker mit Home Assistant und evcc, ein erfundener Haushalt mit denselben Zahlen überall. Auf deinem Rechner, nur mit Docker.',
+    'One command, a fully set-up house: Energietracker with Home Assistant and evcc, an invented household with the same figures everywhere. On your computer, with nothing but Docker.',
+    ['demohaus', 'demohaus-haushalt', 'demohaus-voraussetzungen']),
 };
 
+/** Navigation im Kopf: Sprungmarken der Startseite; `seite` führt auf eine eigene Seite (SEITEN in seiten.mjs) */
 export const NAV = [
   { href: '#funktionen', text: T('Funktionen', 'Features', ['-']) },
   { href: '#wege', text: T('Für wen', 'Who for', ['-']) },
   { href: '#home-assistant', text: T('Home Assistant', 'Home Assistant', ['-']) },
+  { seite: 'demohaus', text: T('Demohaus', 'Demo house', ['-']) },
   { href: '#vertrauen', text: T('Vertrauen', 'Trust', ['-']) },
   { href: '#fragen', text: T('Fragen', 'FAQ', ['-']) },
 ];
@@ -519,6 +528,108 @@ export const HA = {
   bildText: T('Aus dem Wegweiser der App, der sechs Wege zeigt, mit dem Energietracker zu arbeiten.', 'From the app’s setup guide, which shows six ways to work with Energietracker.', ['wegweiser']),
 };
 
+/**
+ * Demohaus (eigene Seite demohaus/ und en/demo-house/, Einstieg auf der Startseite unter #demohaus).
+ * Belege: Repo Bingerminger/energietracker-demo (main), Kennungen demohaus-* in aussagen.md. Bilder und Film nimmt
+ * tools/film.mjs aus dem laufenden Demohaus auf; Namen der Bilder unter assets/img/screens/ (tools/bilder.mjs).
+ */
+export const DEMOHAUS = {
+  // Einstieg auf der Startseite: der Unterschied zur Demo im Browser steht im ersten Absatz
+  teaser: {
+    h2: T('Alles zusammen ausprobieren: das Demohaus', 'Try it all together: the demo house', ['-']),
+    lead: T(
+      '**Ein Befehl, ein fertig eingerichtetes Haus:** Home Assistant mit der Integration, der Energietracker in der Seitenleiste und evcc an der Wallbox, alle mit demselben erfundenen Haushalt.',
+      '**One command, a fully set-up house:** Home Assistant with the integration, Energietracker in the sidebar and evcc at the wallbox, all with the same invented household.',
+      ['demohaus', 'demohaus-haushalt']),
+    unterschied: T(
+      'Die Demo im Browser zeigt den Energietracker allein. Das Demohaus läuft mit Docker auf deinem Rechner und zeigt ihn im Zusammenspiel.',
+      'The demo in the browser shows Energietracker on its own. The demo house runs with Docker on your computer and shows it all together.',
+      ['demo-browser', 'demohaus-voraussetzungen']),
+    knopf: T('Demohaus starten', 'Start the demo house', ['-']),
+    repo: T('Repository des Demohauses', 'Demo house repository', ['-']),
+  },
+  h1: T('Demohaus: Energietracker im Zusammenspiel', 'Demo house: Energietracker, all together', ['demohaus']),
+  lead: T(
+    '**Ein Befehl, ein fertig eingerichtetes Haus:** Energietracker im Zusammenspiel mit Home Assistant und evcc.',
+    '**One command, a fully set-up house:** Energietracker working together with Home Assistant and evcc.',
+    ['demohaus']),
+  haushalt: T(
+    'Ein erfundener Haushalt mit Wärmepumpe, PV mit Speicher, Wallbox mit E-Auto, Haushaltsstrom und Wasser, mit denselben Zahlen in jedem Teil. Ohne deine Daten, nur mit Docker, auf deinem Rechner.',
+    'An invented household with a heat pump, PV with a battery, a wallbox with an electric car, household electricity and water, with the same figures in every part. Without your data, with nothing but Docker, on your computer.',
+    ['demohaus-haushalt', 'demohaus-voraussetzungen']),
+  zumStart: T('So startest du es', 'How to start it', ['-']),
+  film: {
+    alt: T(
+      'Film ohne Ton, gut eine Minute: Morgens in Home Assistant mit Saldo, Zu tun und dem nächsten Termin. Das E-Auto lädt in evcc mit Sonne, im Energietracker steht jede Ladung mit Sonnenanteil und Kosten. Saldo und Prognose bis zur Abrechnung, die Wärmepumpe nach dem Wetter mit Jahresarbeitszahl, Sonne, Speicher und Netz, eine Frist mit Erinnerung und Kündigungsbrief. Zum Schluss der Befehl ./demohaus up.',
+      'Film without sound, just over a minute: mornings in Home Assistant with balance, to-dos and the next appointment. The car charges with sunshine in evcc, and Energietracker lists every charge with its solar share and cost. Balance and forecast up to the bill, the heat pump by the weather with its seasonal performance factor, sun, battery and grid, a deadline with a reminder and a cancellation letter. At the end the command ./demohaus up.',
+      ['film-demohaus']),
+    text: T(
+      '**Aufgenommen im laufenden Demohaus,** ohne Ton, mit kurzen Einblendungen. Alle Zahlen erfunden.',
+      '**Recorded in the running demo house,** without sound, with short captions. All figures invented.',
+      ['film-demohaus', 'bsp-erfunden']),
+    ruhig: T('Film ansehen (MP4)', 'Watch the film (MP4)', ['-']),
+    fallback: T('Film herunterladen (MP4)', 'Download the film (MP4)', ['-']),
+  },
+  sehen: {
+    h2: T('Was du siehst', 'What you see', ['-']),
+    lead: T(
+      '**Ein Haushalt, gleiche Zahlen überall:** Saldo, Monatsmengen und Ladevorgänge stimmen in Energietracker, Home Assistant und evcc überein, und `./demohaus check` prüft das.',
+      '**One household, the same figures everywhere:** balance, monthly amounts and charging sessions match in Energietracker, Home Assistant and evcc, and `./demohaus check` verifies it.',
+      ['demohaus-check']),
+    bilder: [
+      { name: 'demohaus-start',
+        alt: T('Home Assistant mit der Startseite „Demohaus“ aus der Dashboard-Vorlage der Integration: Zu tun, nächster Termin und je Verbrauchsart Saldo, Verbrauch und Prognose.',
+          'Home Assistant with the “Demo house” home page from the dashboard template of the integration: to-dos, next appointment and, per utility, balance, consumption and forecast.', ['demohaus-dashboard']),
+        text: T('**Startseite in Home Assistant,** gebaut aus der Dashboard-Vorlage der Integration.', '**Home page in Home Assistant,** built from the dashboard template of the integration.', ['demohaus-dashboard']) },
+      { name: 'demohaus-seitenleiste',
+        alt: T('Home Assistant mit dem Energietracker als Seite in der Seitenleiste: Übersicht mit „Was ist zu tun?“, „Bekomme ich Geld zurück?“ und „Mehr oder weniger als im Vorjahr?“.',
+          'Home Assistant with Energietracker as a page in the sidebar: overview with “What needs doing?”, “Will I get money back?” and “More or less than last year?”.', ['demohaus-seitenleiste', 'uebersicht']),
+        text: T('**Der Energietracker in der Seitenleiste** von Home Assistant, mit Verträgen, Abschlägen und Prognose.', '**Energietracker in the sidebar** of Home Assistant, with contracts, advance payments and forecast.', ['demohaus-seitenleiste']) },
+      { name: 'demohaus-energie',
+        alt: T('Energie-Dashboard von Home Assistant für die letzten 30 Tage: Energieverteilung zwischen Sonne, Speicher, Netz und Haus, Summen mit Kosten, Strom je Tag und Wasserverbrauch.',
+          'Home Assistant energy dashboard for the last 30 days: energy distribution between sun, battery, grid and home, totals with costs, electricity per day and water consumption.', ['demohaus-energie']),
+        text: T('**Energie-Dashboard** mit Statistik aus denselben Zählerständen, mit Kosten.', '**Energy dashboard** with statistics from the same meter readings, with costs.', ['demohaus-energie']) },
+      { name: 'demohaus-evcc',
+        alt: T('evcc mit dem Ladepunkt „Garage“: Der Dienstwagen lädt, oben fließt der Strom der Sonne zu Haus, Auto, Wärmepumpe und Speicher.',
+          'evcc with the “Garage” charging point: the company car is charging, and at the top the solar power flows to the home, the car, the heat pump and the battery.', ['demohaus-evcc']),
+        text: T('**evcc lädt mit Sonne,** der Energietracker holt die Ladevorgänge ab.', '**evcc charges with sunshine,** Energietracker collects the charging sessions.', ['demohaus-evcc']) },
+    ],
+  },
+  start: {
+    h2: T('In drei Befehlen gestartet', 'Started in three commands', ['-']),
+    lead: T('**Im Terminal, in einem Ordner deiner Wahl.** Der erste Start dauert wegen des Downloads einige Minuten, jeder weitere rund eine Minute.',
+      '**In a terminal, in a folder of your choice.** The first start takes a few minutes for the download, later ones about a minute.', ['demohaus-start']),
+    // wie im README des Demo-Repos: deutsch mit --sprache de, englisch ohne Option (Sprache des Systems, sonst Englisch)
+    code: {
+      de: 'git clone https://github.com/Bingerminger/energietracker-demo.git\ncd energietracker-demo\n./demohaus up --sprache de',
+      en: 'git clone https://github.com/Bingerminger/energietracker-demo.git\ncd energietracker-demo\n./demohaus up',
+    },
+    schritte: [
+      T('**Am Ende stehen Adressen und Zugänge im Terminal:** Home Assistant, Energietracker und evcc öffnest du im Browser auf diesem Rechner.',
+        '**At the end the terminal shows addresses and logins:** you open Home Assistant, Energietracker and evcc in the browser on this computer.', ['demohaus-start']),
+      T('`./demohaus check` vergleicht die Zahlen, `./demohaus down --alles` räumt alles wieder ab: Container, Daten, Netz und Zugänge.',
+        '`./demohaus check` compares the figures, `./demohaus down --alles` removes everything again: containers, data, network and logins.', ['demohaus-check', 'demohaus-abbau']),
+      T('Auf Englisch mit `--sprache en`; ohne die Option nimmt das Demohaus die Sprache deines Systems.', 'In German with `--sprache de`; without the option the demo house follows the language of your system.', ['demohaus-sprachen']),
+    ],
+    voraussetzungenH3: T('Was du brauchst', 'What you need', ['-']),
+    voraussetzungen: [
+      T('**Docker** mit Compose v2', '**Docker** with Compose v2', ['demohaus-voraussetzungen']),
+      T('Linux (x86_64 oder arm64) oder macOS mit Apple-Chip (Docker Desktop, OrbStack)', 'Linux (x86_64 or arm64) or macOS with Apple silicon (Docker Desktop, OrbStack)', ['demohaus-voraussetzungen', 'demohaus-ci']),
+      T('mindestens 2 GB Arbeitsspeicher für Docker (das Haus braucht rund 0,6 GB) und rund 5 GB Platz; der erste Start lädt rund 0,8 GB', 'at least 2 GB of memory for Docker (the house uses about 0.6 GB) and about 5 GB of disk space; the first start downloads about 0.8 GB', ['demohaus-voraussetzungen']),
+    ],
+    sicher: T(
+      '**Sicher gebaut:** Das Demohaus antwortet nur auf diesem Rechner (127.0.0.1), die Zugänge sind bei jedem Aufbau zufällig, Home Assistant und evcc haben keinen Weg ins Internet, und dein eigenes Home Assistant bleibt unberührt.',
+      '**Built to be safe:** the demo house only answers on this computer (127.0.0.1), the logins are random for every setup, Home Assistant and evcc have no way out to the internet, and your own Home Assistant stays untouched.',
+      ['demohaus-sicher']),
+    repo: T('Zum Repository', 'To the repository', ['-']),
+  },
+  grenzen: {
+    de: '**Gut zu wissen:** Home Assistant läuft im Demohaus als Container, also ohne Apps; der Energietracker steht dort als Seite in der Seitenleiste. In Home Assistant OS kommt er als App, siehe [Mit Home Assistant](/#home-assistant). Das Demohaus trägt die Nummer des Energietracker-Release.',
+    en: '**Good to know:** Home Assistant runs as a container in the demo house, so without apps; Energietracker sits there as a page in the sidebar. In Home Assistant OS it comes as an app, see [With Home Assistant](/en/#home-assistant). The demo house carries the number of the Energietracker release.',
+    c: ['demohaus-grenzen', 'demohaus-release'],
+  },
+};
+
 export const VERTRAUEN = {
   h2: T('Warum du dem Energietracker trauen kannst', 'Why you can trust Energietracker', ['-']),
   lead: T(
@@ -714,7 +825,7 @@ export const INSTALL = {
 };
 
 export const VORHABEN = {
-  h2: T('Ein Vorhaben, drei Repositories', 'One project, three repositories', ['-']),
+  h2: T('Ein Vorhaben, vier Repositories', 'One project, four repositories', ['-']),
   lead: T('**Alles ist öffentlich: Code, Handbuch, Roadmap und jede Änderung.**', '**Everything is public: code, handbook, roadmap and every change.**', ['offen']),
   repos: [
     { icon: 'home', name: T('Energietracker', 'Energietracker', ['-']), slug: 'Bingerminger/energietracker', href: REPO,
@@ -726,6 +837,9 @@ export const VORHABEN = {
     { icon: 'bausteine', name: T('Integration für Home Assistant', 'Home Assistant integration', ['-']), slug: 'Bingerminger/energietracker-integration', href: REPO_INTEGRATION,
       text: T('Sensoren in Home Assistant ohne YAML, aus dem Marketplace. Sie liest nur die stabilen Schnittstellen, ein neues Release des Energietrackers braucht kein neues der Integration.',
         'Sensors in Home Assistant without YAML, from the Marketplace. It reads only the stable interfaces, so a new Energietracker release needs no new integration release.', ['repo-integration', 'standardliste']) },
+    { icon: 'haushalt', name: T('Demohaus', 'Demo house', ['-']), slug: 'Bingerminger/energietracker-demo', href: REPO_DEMO,
+      text: T('Home Assistant mit der Integration, der Energietracker und evcc mit einem Befehl, an einem erfundenen Haushalt. Es trägt die Nummer des Energietracker-Release.',
+        'Home Assistant with the integration, Energietracker and evcc with one command, with an invented household. It carries the number of the Energietracker release.', ['repo-demo', 'demohaus-release']) },
   ],
   linksH3: T('Zum Nachlesen', 'To read on', ['-']),
   links: [

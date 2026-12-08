@@ -1,0 +1,57 @@
+{
+  "werkzeug": "site/tools/film.mjs",
+  "dateien": [
+    {
+      "datei": "assets/film/demohaus.de.mp4",
+      "sprache": "de",
+      "typ": "video/mp4",
+      "codec": "h264",
+      "breite": 1280,
+      "hoehe": 720,
+      "dauer": 63.72,
+      "groesse": 4336895,
+      "aufgenommen": "2026-12-08",
+      "demohaus": {
+        "demohaus": "3.14.0",
+        "energietracker": "3.14.0",
+        "home_assistant": "2026.12.1",
+        "integration": "v1.2.0",
+        "evcc": "0.319.0"
+      }
+    },
+    {
+      "datei": "assets/film/demohaus.de.webp",
+      "sprache": "de",
+      "typ": "image/webp",
+      "breite": 1280,
+      "hoehe": 720,
+      "groesse": 48874
+    },
+    {
+      "datei": "assets/film/demohaus.en.mp4",
+      "sprache": "en",
+      "typ": "video/mp4",
+      "codec": "h264",
+      "breite": 1280,
+      "hoehe": 720,
+      "dauer": 63.6,
+      "groesse": 4189856,
+      "aufgenommen": "2026-12-08",
+      "demohaus": {
+        "demohaus": "3.14.0",
+        "energietracker": "3.14.0",
+        "home_assistant": "2026.12.1",
+        "integration": "v1.2.0",
+        "evcc": "0.319.0"
+      }
+    },
+    {
+      "datei": "assets/film/demohaus.en.webp",
+      "sprache": "en",
+      "typ": "image/webp",
+      "breite": 1280,
+      "hoehe": 720,
+      "groesse": 47146
+    }
+  ]
+}

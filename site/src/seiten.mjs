@@ -20,7 +20,11 @@ const RING = ['#22d3ee', '#10b981', '#3b82f6', '#f43f5e', '#f59e0b'];
 export const SEITEN = {
   start: { de: '/', en: '/en/' },
   ueber: { de: '/ueber/', en: '/en/about/' },
+  // Demohaus: Home Assistant, Integration, Energietracker und evcc mit einem Befehl (Repo energietracker-demo)
+  demohaus: { de: '/demohaus/', en: '/en/demo-house/' },
 };
+/** Film des Demohauses (tools/film.mjs): MP4 (H.264) je Sprache, Poster als WebP, Maße in assets/film/quellen.json */
+export const FILM = 'assets/film';
 export const DATEI = (pfad) => (pfad === '/' ? 'index.html' : `${pfad.slice(1)}index.html`);
 const SCHMAL = '(max-width: 599.98px)';
 const DUNKEL = '(prefers-color-scheme: dark)';
@@ -171,7 +175,9 @@ export function rende(lang, art, root) {
 <div class="sprachhinweis" id="sprachhinweis" hidden lang="${other}"><div class="wrap"><div class="infobox infobox--info">${ico('globus', { size: 20 })}<p class="infobox__text">${E(X.UI.hinweis)} <a href="${dort}" data-sprache="${other}">${E(X.UI.hinweisLink)}</a></p><button type="button" class="knopf knopf--klein" data-zu>${E(X.UI.hinweisZu)}</button></div></div></div>
 <header class="kopf"><div class="wrap kopf__innen">
 <a class="marke" href="${start}">${logo()}<span>Energietracker</span></a>
-<nav class="nav" aria-label="${E(X.UI.inhalt)}">${X.NAV.map(n => `<a href="${anker(n.href)}">${E(n.text)}</a>`).join('')}</nav>
+<nav class="nav" aria-label="${E(X.UI.inhalt)}">${X.NAV.map(n => n.seite
+    ? `<a href="${SEITEN[n.seite][lang]}"${art === n.seite ? ' aria-current="page"' : ''}>${E(n.text)}</a>`
+    : `<a href="${anker(n.href)}">${E(n.text)}</a>`).join('')}</nav>
 <div class="kopf__rechts">${knopf(X.demo(lang), X.UI.demoStarten, 'knopf--haupt knopf--klein kopf__demo')}${sprachen}${thema}</div>
 </div></header>`;
 
@@ -187,7 +193,8 @@ ${sprachen}
 </div></footer>
 <div class="meldung" id="meldung" role="status" aria-live="polite"></div>`;
 
-  const main = art === 'start' ? startseite() : ueberseite();
+  const codeBlock = (text) => `<div class="code"><pre tabindex="0"><code>${esc(text)}</code></pre><button type="button" class="knopf knopf--klein kopier" hidden data-fertig="${E(X.UI.kopiert)}">${E(X.UI.kopieren)}</button></div>`;
+  const main = art === 'start' ? startseite() : art === 'demohaus' ? demohausseite() : ueberseite();
 
   function startseite() {
     const H = X.HELD;
@@ -295,8 +302,19 @@ ${figur('wegweiser:home-assistant', HA.bildAlt, HA.bildText)}
 </div>
 </div></section>`;
 
+    // Demohaus: Einstieg zur eigenen Seite, mit dem Unterschied zur Demo im Browser
+    const DT = X.DEMOHAUS.teaser, DB = X.DEMOHAUS.sehen.bilder.find(b => b.name === 'demohaus-seitenleiste');
+    const demohaus = `<section class="abschnitt abschnitt--flach" id="demohaus" aria-labelledby="demohaus-t"><div class="wrap">
+<h2 id="demohaus-t">${E(DT.h2)}</h2>
+<div class="ha">
+<div class="ha__text">${P(DT.lead, 'abschnitt__lead')}${P(DT.unterschied)}
+<p class="knoepfe">${knopf(SEITEN.demohaus[lang], DT.knopf, 'knopf--haupt')}<a href="${X.REPO_DEMO}">${E(DT.repo)}</a></p></div>
+${figur(DB.name, DB.alt, DB.text)}
+</div>
+</div></section>`;
+
     const V = X.VERTRAUEN;
-    const vertrauen = `<section class="abschnitt abschnitt--flach" id="vertrauen" aria-labelledby="vertrauen-t"><div class="wrap">
+    const vertrauen =`<section class="abschnitt abschnitt--flach" id="vertrauen" aria-labelledby="vertrauen-t"><div class="wrap">
 <h2 id="vertrauen-t">${E(V.h2)}</h2>${P(V.lead, 'abschnitt__lead')}
 ${figur('wegweiser:together', V.bildAlt, V.bildText, { cls: 'bild--breit' })}
 <ul class="zeilen zeilen--2 belege">${V.belege.map(b => `<li${dc(b.text)}>${ico(b.icon, { size: 20 })}<span>${R(b.text)} <a class="beleg" href="${esc(href(b.beleg.href))}">${E(b.beleg.text)}</a></span></li>`).join('')}</ul>
@@ -341,7 +359,6 @@ ${P(V.aussenNote, 'klein')}</div>
 </div></section>`;
 
     const IN = X.INSTALL;
-    const codeBlock = (text) => `<div class="code"><pre tabindex="0"><code>${esc(text)}</code></pre><button type="button" class="knopf knopf--klein kopier" hidden data-fertig="${E(X.UI.kopiert)}">${E(X.UI.kopieren)}</button></div>`;
     const install = `<section class="abschnitt abschnitt--flach" id="installieren" aria-labelledby="installieren-t"><div class="wrap">
 <h2 id="installieren-t">${E(IN.h2)}</h2>${P(IN.lead, 'abschnitt__lead')}
 <div class="installwege">${IN.wege.map(w => `<section class="install" aria-labelledby="iw-${w.icon}">
@@ -371,7 +388,51 @@ ${w.note ? P(w.note, 'klein') : ''}
     // Mitlaufender Knopf am Handy: Demo und Installieren immer greifbar
     const leiste = `<div class="leiste" data-leiste>${knopf(X.demo(lang), X.UI.demoStarten, 'knopf--haupt')}${knopf('#installieren', X.UI.installieren)}</div>`;
 
-    return `<main id="inhalt">\n${held}\n${neu}\n${schritte}\n${einstieg}\n${slider}\n${nutzen}\n${arten}\n${wege}\n${ha}\n${vertrauen}\n${alle}\n${fragen}\n${install}\n${vorhaben}\n${mitmachen}\n</main>\n${leiste}`;
+    return `<main id="inhalt">\n${held}\n${neu}\n${schritte}\n${einstieg}\n${slider}\n${nutzen}\n${arten}\n${wege}\n${ha}\n${demohaus}\n${vertrauen}\n${alle}\n${fragen}\n${install}\n${vorhaben}\n${mitmachen}\n</main>\n${leiste}`;
+  }
+
+  /**
+   * Seite „Demohaus“: Versprechen, Film, Bilder aus dem laufenden Demohaus, Start in drei Befehlen, Voraussetzungen,
+   * Sicherheit. Film als <video> mit Poster, preload="none", ohne Autostart; bei „Bewegung reduzieren“ nur das Poster
+   * mit Link auf die MP4 (stil.css, Regel R13 in tools/build.mjs).
+   */
+  function demohausseite() {
+    const D = X.DEMOHAUS, F = D.film, S = D.start;
+    const film = (() => {
+      const b = `${FILM}/demohaus.${lang}`;
+      const q = JSON.parse(readFileSync(join(root, FILM, 'quellen.json'), 'utf8')).dateien.find(x => x.datei === `${b}.webp`);
+      if (!q) throw new Error(`Poster nicht in ${FILM}/quellen.json: ${b}.webp (node tools/film.mjs pruefen)`);
+      return `<figure class="film"${dc(F.alt)}><div class="film__rahmen">`
+        + `<video class="film__video" controls preload="none" playsinline poster="/${b}.webp" width="${q.breite}" height="${q.hoehe}" aria-label="${E(F.alt)}">`
+        + `<source src="/${b}.mp4" type="video/mp4"><a href="/${b}.mp4">${E(F.fallback)}</a></video>`
+        + `<a class="film__ruhig" href="/${b}.mp4"><img src="/${b}.webp" width="${q.breite}" height="${q.hoehe}" alt="${esc(tx(F.alt))}" loading="lazy" decoding="async">`
+        + `<span class="film__hinweis">${ico('abspielen', { size: 20 })}<span>${E(F.ruhig)}</span></span></a>`
+        + `</div><figcaption${dc(F.text)}>${R(F.text)}</figcaption></figure>`;
+    })();
+    const held = `<section class="held held--seite" aria-labelledby="titel"><div class="wrap">
+<h1 id="titel"${dc(D.h1)}>${R(D.h1)}</h1>
+${P(D.lead, 'lead lead--breit')}
+${P(D.haushalt, 'abschnitt__lead')}
+<p class="knoepfe">${knopf('#start', D.zumStart, 'knopf--haupt knopf--gross')}${knopf(X.REPO_DEMO, S.repo, 'knopf--gross')}</p>
+${film}
+</div></section>`;
+    const sehen = `<section class="abschnitt abschnitt--flach" id="sehen" aria-labelledby="sehen-t"><div class="wrap">
+<h2 id="sehen-t">${E(D.sehen.h2)}</h2>${P(D.sehen.lead, 'abschnitt__lead')}
+<div class="demohaus__bilder">${D.sehen.bilder.map(b => figur(b.name, b.alt, b.text)).join('')}</div>
+</div></section>`;
+    const befehle = `<section class="abschnitt" id="start" aria-labelledby="start-t"><div class="wrap">
+<h2 id="start-t">${E(S.h2)}</h2>${P(S.lead, 'abschnitt__lead')}
+<div class="demohaus__code">${codeBlock(S.code[lang])}</div>
+<div class="demohaus__start">
+<div><ol class="nummern demohaus__schritte">${S.schritte.map(s => `<li${dc(s)}>${R(s)}</li>`).join('')}</ol></div>
+<div><h3>${E(S.voraussetzungenH3)}</h3>
+<ul class="liste">${S.voraussetzungen.map(v => `<li${dc(v)}>${R(v)}</li>`).join('')}</ul></div>
+</div>
+<div class="infobox infobox--info"${dc(S.sicher)}>${ico('schild', { size: 20 })}<p class="infobox__text">${R(S.sicher)}</p></div>
+<div class="infobox infobox--info"${dc(D.grenzen)}>${ico('info', { size: 20 })}<p class="infobox__text">${R(D.grenzen)}</p></div>
+<p class="knoepfe demohaus__knoepfe">${knopf(X.REPO_DEMO, S.repo, 'knopf--haupt')}<a href="${start}">${E(X.UI.start)}</a></p>
+</div></section>`;
+    return `<main id="inhalt">\n${held}\n${sehen}\n${befehle}\n</main>`;
   }
 
   function ueberseite() {
@@ -412,8 +473,8 @@ ${(a.absaetze || []).map(t => P(t)).join('')}${a.liste ? `<ul class="liste">${a.
   // Sprite zuletzt, damit es nur die benutzten Grafiken enthält
   const body = kopf + '\n' + main + '\n' + fuss;
   const sprite = `<svg class="sprite" aria-hidden="true" focusable="false"><defs>${[...used].sort().map(k => `<symbol id="i-${k}" viewBox="0 0 24 24">${ICONS[k]}</symbol>`).join('')}</defs></svg>`;
-  const title = art === 'start' ? tx(X.META.title) : tx(X.META.ueberTitle);
-  const desc = art === 'start' ? tx(X.META.description) : tx(X.META.ueberDescription);
+  const title = tx({ start: X.META.title, ueber: X.META.ueberTitle, demohaus: X.META.demohausTitle }[art]);
+  const desc = tx({ start: X.META.description, ueber: X.META.ueberDescription, demohaus: X.META.demohausDescription }[art]);
   const url = SITE + hier.slice(1);
   const html = `<!doctype html>
 <html lang="${lang}">
