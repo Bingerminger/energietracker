@@ -477,9 +477,11 @@ export function ausrichten(daten, heute, { sprache = 'de', strings = {} } = {}) 
     }
   }
 
-  // Texte wie DemoDataTranslator: Haushalt, Termine, Mietverhältnis, Verlauf
+  // Texte wie DemoDataTranslator: Haushalt, Termine, Mietverhältnis, Verlauf. Nachtrag E — dazu die Versorger
+  // (`provider`, `supplier`, im Verlauf der Baustein `provider`, aus dem die Oberfläche den Titel setzt): Die App lässt
+  // Firmennamen stehen, die Versorger des Demohauses sind erfunden („Beispiel-Energie“) und haben eine Übersetzung.
   if (sprache !== 'de') {
-    const FIELDS = ['name', 'notes', 'note', 'reason', 'label', 'tariff_name', 'shadow_label', 'title'];
+    const FIELDS = ['name', 'notes', 'note', 'reason', 'label', 'tariff_name', 'shadow_label', 'title', 'provider', 'supplier'];
     const trWalk = (n, k = '') => {
       if (Array.isArray(n)) return n.map(v => trWalk(v, k));
       if (n && typeof n === 'object') return Object.fromEntries(Object.entries(n).map(([kk, v]) => [kk, trWalk(v, kk)]));
@@ -489,7 +491,9 @@ export function ausrichten(daten, heute, { sprache = 'de', strings = {} } = {}) 
     e2.activity = e2.activity.map(e => {
       const x = { ...e };
       for (const f of ['title', 'note']) if (typeof x[f] === 'string') x[f] = tr(x[f]);
-      if (x.params) x.params = Object.fromEntries(Object.entries(x.params).map(([k, v]) => [k, ['title', 'label', 'meter'].includes(k) ? tr(v) : v]));
+      if (x.params) x.params = Object.fromEntries(Object.entries(x.params).map(([k, v]) => [k, ['title', 'label', 'meter', 'provider'].includes(k) ? tr(v) : v]));
+      // der Grund (etwa „Folgevertrag bei …“) setzt die Oberfläche ebenso aus Schlüssel und Bausteinen
+      if (x.reason?.params?.provider) x.reason = { ...x.reason, params: { ...x.reason.params, provider: tr(x.reason.params.provider) } };
       return x;
     });
   }

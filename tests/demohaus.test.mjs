@@ -409,6 +409,44 @@ for (const [heute, was] of TAGE) {
   eq(r.energietracker.settings.language, 'en', 'en: Sprache der Sicherung');
   eq(SRC.homeassistant.energy.device_consumption[0].name, 'Wärmepumpe', 'en: die Quelle bleibt deutsch');
   stimmig(r, 'en');
+  const hh = r.energietracker.utilities.strom.contracts.find(c => c.id === 'c_strom_online');
+  eq(hh.provider, 'Sample Energy', 'en: Versorger übersetzt');
+}
+
+/**
+ * Nachtrag E — die deutschen Texte des Demohaushalts: wie DemoDataTranslatorTest sie sammelt (Felder name, notes, note,
+ * reason, label, tariff_name, shadow_label, title; im Verlauf Notiz, Titel ohne Katalogschlüssel, Bausteine), dazu die
+ * erfundenen Versorger (auch im Verlauf), Ladepunkt und Fahrzeug, Namen der Statistik und der Geräte. Nicht dabei: Namen
+ * von Personen, der Ort, Titel mit Katalogschlüssel (die Oberfläche setzt sie aus Schlüssel und Bausteinen neu).
+ */
+function texte(d) {
+  const out = new Set();
+  const F = ['name', 'notes', 'note', 'reason', 'label', 'tariff_name', 'shadow_label', 'title', 'provider', 'supplier'];
+  const lauf = (n, k = '') => {
+    if (Array.isArray(n)) n.forEach(v => lauf(v, k));
+    else if (n && typeof n === 'object') for (const [kk, v] of Object.entries(n)) lauf(v, kk);
+    else if (typeof n === 'string' && F.includes(k)) out.add(n);
+  };
+  const et = d.energietracker;
+  for (const part of ['utilities', 'reminders', 'tenancies', 'tenancy_statements']) lauf(et[part]);
+  for (const e of et.activity ?? []) {
+    out.add(e.note);
+    if (!e.title_key) out.add(e.title);
+    for (const k of ['title', 'label', 'meter', 'provider']) out.add(e.params?.[k]);
+    out.add(e.reason?.params?.provider);
+  }
+  for (const s of [...(et.ev_sessions ?? []), d.evcc, ...d.evcc.sessions]) { out.add(s.loadpoint); out.add(s.vehicle); }
+  for (const s of d.homeassistant.statistics) out.add(s.name);
+  for (const x of d.homeassistant.energy?.device_consumption ?? []) out.add(x.name);
+  return new Set([...out].filter(t => typeof t === 'string' && t.trim() !== ''));
+}
+// Nach --sprache en bleibt keiner der bekannten deutschen Texte stehen (am 01.03.2027 mit nachgelegten Abrechnungen)
+{
+  const deTexte = texte(ausrichten(SRC, '2027-03-01'));
+  const enTexte = texte(ausrichten(SRC, '2027-03-01', { sprache: 'en', strings: STRINGS }));
+  eq([...deTexte].filter(t => !STRINGS[t]?.en), [], `en: jeder der ${deTexte.size} deutschen Texte hat eine englische Fassung`);
+  eq([...enTexte].filter(t => deTexte.has(t) && STRINGS[t]?.en !== t), [], 'en: kein deutscher Text bleibt stehen');
+  ok([...deTexte].some(t => t === 'Beispiel-Energie') && !enTexte.has('Beispiel-Energie'), 'en: „Beispiel-Energie“ geprüft und übersetzt');
 }
 
 console.log(`demohaus: ${passed} ok, ${failed} Fehler`);

@@ -3409,8 +3409,10 @@ for (const build of [mieterin, etwFernwaerme, eigenheimKlassisch, eigenheimModer
   // (Jahresabrechnungen immer mit neuem Abschlag, Schlussrechnungen ohne)
   const notizen = DEMOHAUS_REGELN.rechnungen.flatMap(x => ['Guthaben', 'Nachzahlung'].flatMap(k =>
     [`${x.notiz} — ${k}, Abschlag angepasst`, ...(x.schluss ? [`${x.schluss} — ${k}`] : [])]));
+  // Nachtrag E — und die erfundenen Versorger (übersetzt nur „ausrichten“; die App lässt Firmennamen stehen)
+  const versorger = Object.values(payload.utilities).flatMap(u => (u.contracts ?? []).map(c => c.provider)).filter(Boolean);
   const extra = [...Object.values(DEMOHAUS_METERS).map(m => m.name), ...demohausEnergyPrefs().device_consumption.map(x => x.name), DEMOHAUS_LOADPOINT, DEMOHAUS_VEHICLE,
-    ...new Set(notizen)];
+    ...new Set(notizen), ...new Set(versorger)];
   for (const t of [...texts({ utilities: payload.utilities, reminders: payload.reminders }), ...activityTexts(payload.activity), ...extra]) {
     if (!translations[t]) missing.add(t);
   }
