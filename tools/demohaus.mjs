@@ -850,7 +850,10 @@ export async function pruefen({ et, aus, ha, haToken, evcc, heute }) {
   if (evcc) {
     lade = await b.abschnitt('evcc', async () => {
       const s = await getJson(`${evcc.replace(/\/+$/, '')}/api/sessions`);
-      const list = (Array.isArray(s) ? s : s?.result ?? []).map(x => ({ created: x.created, kwh: x.chargedEnergy, loadpoint: x.loadpoint, vehicle: x.vehicle }));
+      const alle = (Array.isArray(s) ? s : s?.result ?? []).map(x => ({ created: x.created, kwh: x.chargedEnergy, loadpoint: x.loadpoint, vehicle: x.vehicle }));
+      // Die Daten enden gestern: Vorgänge, die evcc heute live anlegt (Demo-Betrieb, Neustart, Film), zählen nicht mit
+      const list = alle.filter(x => local(Date.parse(x.created)).date < heute);
+      if (alle.length > list.length) b.hinweis(`${alle.length - list.length} Vorgang/Vorgänge von heute aus dem Live-Betrieb von evcc nicht mitgezählt`);
       b.check('Ladevorgänge in evcc (/api/sessions)', list.length > 0, `${list.length} Vorgänge, Ladepunkte ${[...new Set(list.map(x => x.loadpoint))].join(', ')}`);
       if (files) b.check('evcc: so viele Vorgänge wie in evcc.json', list.length === files.evcc.sessions.length, `${list.length} / ${files.evcc.sessions.length}`);
       return list;
