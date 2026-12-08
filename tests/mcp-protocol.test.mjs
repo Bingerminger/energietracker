@@ -43,7 +43,7 @@ const freePort = () => new Promise((res, rej) => {
 const dataDir = mkdtempSync(join(tmpdir(), 'et-mcp-'));
 writeFileSync(join(dataDir, 'settings.json'), JSON.stringify({ language: 'de' }));
 const port = Number(process.env.ET_MCP_PORT) || await freePort();
-const env = { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null' };
+const env = { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null', ET_WEATHER: 'off' };   // v3.14.0 (E6): ohne Open-Meteo
 for (const k of ['ET_AUTH', 'ET_MCP', 'ET_ALLOWED_HOSTS', 'ET_DEBUG']) delete env[k];
 const proc = spawn('php', ['-S', `127.0.0.1:${port}`, 'router.php'], { cwd: ROOT, env, stdio: 'ignore' });
 const BASE = `http://127.0.0.1:${port}`;
@@ -84,6 +84,9 @@ try {
   const key = (await api('POST', '/api/auth/keys', { name: 'KI lesen', scope: 'mcp' })).key;
   const readKey = (await api('POST', '/api/auth/keys', { name: 'Anzeige', scope: 'read' })).key;
   t('Schlüssel angelegt (mcp, read)', /^etk_[0-9a-f]{48}$/.test(key) && /^etk_/.test(readKey));
+  // v3.14.0 (Onboarding O1) — der Erststart legt keine Zähler mehr an; ein Gaszähler wie nach der Einrichtung
+  const gasMeter = (await api('POST', '/api/utility/gas/meters', { name: 'Hauptzähler' }))?.id;
+  t('Haushalt: ein Gaszähler', /^m_gas_/.test(gasMeter || ''), String(gasMeter));
 
   // ── ab Werk aus ──
   const off = await mcp({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {} } }, { key });
@@ -110,7 +113,7 @@ try {
   const call = await mcp({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'list_meters', arguments: {} } }, { key, headers: { 'MCP-Protocol-Version': '2025-06-18' } });
   const sc = call.json?.result?.structuredContent;
   t('tools/call list_meters: Zähler, Text = JSON, Namen unter untrusted', call.status === 200 && call.json.result.isError === false
-    && sc?.meters?.[0]?.id === 'm_gas_default' && typeof sc.meters[0].untrusted?.name === 'string'
+    && sc?.meters?.[0]?.id === gasMeter && typeof sc.meters[0].untrusted?.name === 'string'
     && JSON.stringify(JSON.parse(call.json.result.content[0].text)) === JSON.stringify(sc), call.text.slice(0, 300));
   const badArg = await mcp({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'list_meters', arguments: { utility: 'kohle' } } }, { key });
   t('falsches Argument: Werkzeugfehler (isError) mit Code, damit das Modell korrigiert', badArg.status === 200
@@ -123,7 +126,7 @@ try {
     && disc.json.result._meta?.['io.modelcontextprotocol/serverInfo']?.name === 'energietracker' && disc.json.result.capabilities?.tools, disc.text.slice(0, 300));
   const mcall = await mcp({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'list_meters', arguments: { utility: 'gas' } } }, { key, modern: true });
   t('tools/call modern: resultType complete', mcall.status === 200 && mcall.json?.result?.resultType === 'complete'
-    && mcall.json.result.structuredContent?.meters?.every(m => m.utility === 'gas'), mcall.text.slice(0, 300));
+    && mcall.json.result.structuredContent?.meters?.length > 0 && mcall.json.result.structuredContent.meters.every(m => m.utility === 'gas'), mcall.text.slice(0, 300));
 
   // ── Fehlerfälle ──
   const vers = await mcp({ jsonrpc: '2.0', id: 6, method: 'tools/list', params: { _meta: { 'io.modelcontextprotocol/protocolVersion': '1900-01-01' } } },

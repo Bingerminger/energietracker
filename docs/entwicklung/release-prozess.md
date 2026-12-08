@@ -882,6 +882,13 @@ abgenommen ist.
 - **Ein Testprozess ist keine Anfrage (v3.5.0).** PHPUnit sammelt über rund
   1000 Tests Speicher an; das Limit dafür steht in `phpunit.xml.dist`. Ob eine
   Anfrage unter 128 MB bleibt, prüft eine Messung der Anfrage selbst.
+  **Seit v3.14.0 beginnt jeder Test wie eine eigene Anfrage**
+  (`tests/unit/Support/TestIsolationExtension.php`): Statische Merker der
+  Anwendung, Zwischenspeicher einer Testklasse und Zyklen zwischen Diensten
+  bleiben nicht mehr über die Runde liegen. Ein neuer statischer Merker (eine
+  statische Eigenschaft, die leer beginnt) gehört in die Liste dort;
+  `TestIsolationTest` findet ihn sonst, ebenso jedes `static $x` in einer
+  Funktion unter `src/`.
 - **Sichtprüfung nur in Chromium reicht nicht (v3.5.1).** Am iPad blieb das
   Hover nach dem Antippen stehen, Datumsfelder brachten ihre eigene Breite mit,
   und Passwortfelder ohne Formular verwirrten Safari — nichts davon zeigte
@@ -908,6 +915,38 @@ abgenommen ist.
   Messung mit einem großen erfundenen Haushalt
   ([Messung](messung-grosse-daten.md)) gehört vor jede Aussage über die
   Grenzen der Speicherung.
+- **Ein Urteil abstellen heißt, es an einer Stelle abzustellen (v3.14.0).**
+  Bei Tagen ohne Preis standen nach dem ersten Schritt in der Übersicht, im
+  Jahresbericht, in „Zu tun“ und in den Hinweisen noch „Nachzahlung“ oder
+  „Guthaben“. Erst eine Regel, die alle Stellen fragen, hielt das Urteil
+  überall zurück.
+- **„Alt“ heißt das letzte Release (v3.14.0).** Ein Vergleich alt gegen neu
+  misst gegen einen veröffentlichten Stand, nicht gegen einen Zwischenstand im
+  Bau; sonst stimmen die Beispiele im CHANGELOG nicht mit dem überein, was
+  Nutzer vorher gesehen haben.
+- **Eigene Physik zeigt, wie empfindlich eine Auswertung ist (v3.14.0).** Ein
+  Beispielhaushalt mit milderer Maßnahme zeigte, dass der Vorher-nachher-
+  Vergleich nur die Steigung je Heizgradtag misst und einen gesenkten
+  Grundbetrag übersieht.
+- **Glatte Testdaten verdecken einen Weg (v3.14.0).** Mit gleicher Temperatur
+  an jedem Tag eines Monats rechnen zwei Wege dasselbe; ein Test, der nur das
+  Ergebnis prüft, merkt nicht, welcher Weg gegangen wurde. Die Gegenprobe aus
+  v3.7.0 dazu blieb grün, bis der Test das Heizmodell selbst prüfte.
+- **Eine Testrunde ist auch ein Nutzer (v3.14.0).** Jeder Test, der die App im
+  Browser öffnete, rief beim Wetterdienst an, und Merker, die eine einzelne
+  Anfrage nie stören, füllten über tausende Tests den Speicher. Tests beginnen
+  jetzt wie eine eigene Anfrage, ohne Wetterabruf (`ET_WEATHER=off`,
+  `TestIsolationTest`).
+- **Wer die App baut, ist beim ersten Start auch nur ein neuer Nutzer
+  (v3.14.0).** Jeder Test begann mit Daten oder dem Beispielhaushalt; dass der
+  Weg zu einem leeren Haus fehlte, zeigte erst eine frische Installation
+  ([#94](https://github.com/Bingerminger/energietracker/issues/94)). Die
+  Anwendungsfälle beginnen jetzt bei null, je einer als Szenario-Test.
+- **Ein Name, vier Fassungen (v3.14.0).** Derselbe Knopf hieß in App, Hilfe,
+  README und Projektseite verschieden, und zwei Fassungen versprachen etwas
+  anderes als die App tat. `OnboardingNamesDocsTest` liest die Namen aus den
+  Katalogen und sucht sie in der Doku; eine Begriffsliste je Paket gehört vor
+  den ersten Text.
 
 ---
 

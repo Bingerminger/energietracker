@@ -94,7 +94,7 @@ year.
 <!-- doc-claim: co2-part-year-window -->
 *(v3.13.0)* **Emissions and costs over the same days:** in a part of the year,
 emissions and CO₂ costs **only count on the days of the tenancy**, day by day
-from your meter readings or the tank log (§ 5(1) sentence 5 with (3) sentence 4:
+from your meter readings or the tank ledger (§ 5(1) sentence 5 with (3) sentence 4:
 convert the emissions to the period). Readings before moving in or after moving
 out therefore change nothing. Emissions from a gas bill are converted by the
 quantity in both periods, without readings by days. Up to v3.12 emissions and

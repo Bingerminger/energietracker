@@ -75,7 +75,8 @@ final class TextLimitsTest extends ServiceTestCase
     {
         $mid = (string)$this->meters->list('gas')[0]['id'];
         $e = $this->tooLong(fn() => $this->meters->update('gas', $mid, ['notes' => str_repeat('a', TextLimits::NOTE + 1)]));
-        self::assertSame(['field' => 'notes', 'max' => '2000', 'length' => '2001'], $e->params);
+        // v3.14.0 — dazu `subject` (die Bezeichnung als Katalogtext, nicht in `detail`)
+        self::assertSame(['field' => 'notes', 'max' => '2000', 'length' => '2001'], array_filter($e->params, 'is_scalar'));
         self::assertSame('', (string)($this->meters->get('gas', $mid)['notes'] ?? ''), 'nichts gespeichert');
         // genau an der Grenze geht es; Leerraum am Rand zählt nicht (gespeichert wird getrimmt verglichen)
         $this->meters->update('gas', $mid, ['notes' => str_repeat('ä', TextLimits::NOTE)]);
@@ -145,7 +146,7 @@ final class TextLimitsTest extends ServiceTestCase
         self::assertSame('special_payments.note', $this->tooLong(fn() => $this->contracts->update('gas', (string)$c['id'], ['special_payments' => $sp]))->params['field']);
     }
 
-    public function testTheBackupImportReportsFieldAndLimitAndImportsNothing(): void
+    public function testTheBackupImportTakesTooLongTextsAsSavedAndTheStockReportsThem(): void
     {
         $backup = new BackupService($this->store, $this->i18n);
         $mid = (string)$this->meters->list('gas')[0]['id'];
@@ -156,17 +157,23 @@ final class TextLimitsTest extends ServiceTestCase
         $dump['reminders'] = [['id' => 'rem_1', 'title' => str_repeat('t', 301), 'next_due' => '2026-01-01']];
         $dump['settings']['location_name'] = str_repeat('o', 121);
         $dump['people'] = ['last_no' => 1, 'people' => [['id' => 'u_1', 'name' => str_repeat('p', 61)]]];
-        try {
-            $backup->import($dump, true);
-            self::fail('zu lange Texte eingespielt');
-        } catch (BackupInvalidException $e) {
-            $found = [];
-            foreach ($e->problems as $p) if (str_starts_with($p['problem'], 'too_long:')) $found[$p['pot'] . ' ' . $p['field']] = $p['max'];
-            ksort($found);
-            self::assertSame(['gas/meters notes' => 2000, 'gas/readings note' => 2000, 'people name' => 60,
-                              'reminders title' => 300, 'settings location_name' => 120], $found);
-        }
-        self::assertSame('', (string)$this->meters->get('gas', $mid)['notes']);
+        // v3.14.0 — „Was die App exportiert, spielt sie wieder ein“: Der Bestand meldet zu lange Texte und liest sie, wie sie
+        // sind; der Import übernimmt sie wie gesichert und zählt die Zeilen unter `outdated` (bis 3.13 abgewiesen, mit Feld
+        // und Grenze je Fund; die Grenze nennt jetzt die Diagnose)
+        $dry = $backup->import($dump, true);
+        $outdated = (array)$dry['outdated'];
+        ksort($outdated);
+        self::assertSame([[], ['gas/meters' => 1, 'gas/readings' => 1, 'people' => 1, 'reminders' => 1, 'settings' => 1]], [$dry['problems'], $outdated]);
+        self::assertSame('', (string)$this->meters->get('gas', $mid)['notes'], 'der Trockenlauf schreibt nichts');
+        $backup->import($dump);
+        self::assertSame(str_repeat('m', 2001), (string)$this->store->read('gas/meters.json', [])[0]['notes'], 'wie gesichert');
+        $found = [];
+        foreach ((new \Energietracker\Services\DataIssues($this->store))->scan() as $i) foreach ($i['problems'] as $p) if (str_starts_with($p, 'too_long:')) $found[] = $i['pot'] . ' ' . $p;
+        sort($found);
+        // das Personenverzeichnis gleicht der Import wie seit v3.6.0 ab (PeopleService::mergeForImport): Der Name kommt auf
+        // seine Grenze gekürzt an, danach ist dort kein Fund mehr
+        self::assertSame(['gas/meters too_long:notes', 'gas/readings too_long:note', 'reminders too_long:title', 'settings too_long:location_name'], $found);
+        self::assertSame(str_repeat('p', 60), $this->store->read(\Energietracker\Services\PeopleService::FILE, [])['people'][0]['name'] ?? null);
     }
 
     public function testTheSampleDataStaysWithinTheLimits(): void

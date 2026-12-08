@@ -11,7 +11,7 @@ stable: anything is removed only with a new major version and after notice — t
 deprecated ones are at the end.
 
 Since v3.2.0 a household can have several people with roles
-([Users in the household](../anleitungen/benutzer.md)). Thirty-nine keys can then
+([Users in the household](../anleitungen/benutzer.md)). Forty-four keys can then
 only be changed by admins, because they make the app talk to other addresses,
 let it be embedded, block names, shorten the history or hand data to the
 outside: `frame_ancestors`, `ocr_endpoint`, `evcc_endpoint`, (since v3.4.0)
@@ -23,7 +23,7 @@ v3.9.0) `ha_notify_enabled`, `ha_notify_target`, `ha_notify_url` and
 (since v3.10.0) `home_ca_pem` and `home_tls_insecure`, whom connections into
 the home network trust, (since v3.12.0) `mcp_enabled`,
 `mcp_share_identifiers`, `mcp_share_documents` and `mcp_apply_in_app`, whether and what an AI may
-read and who confirms a change, `language`, `country`, `currency` and `timezone`, the default for everyone, and `update_check`, `location_name`, `latitude`, `longitude` and `weather_auto_fill`, whether the app asks for new versions and which location it gives the weather service, and (since v3.13.0) `letters_admin_only`; while it is on, the details for letters join them (`letter_sender_name`, `letter_sender_address`, `letter_supply_address`). Since v3.13.0 also the remaining settings of text recognition and of reading documents, `ocr_api`, `ocr_model`, `ocr_timeout_s`, `inbox_model`, `inbox_timeout_s` and `inbox_cloud_timeout_s`, and of the Home Assistant notification, `ha_notify_events` and `ha_notify_hour`, and the storage for receipts, `attachments_max_mb` (they apply to everyone). A member who sends one of them **changed** gets `403` `errors.auth.adminOnly`; an unchanged value that a page sends along goes through. Members may
+read and who confirms a change, `language`, `country`, `currency` and `timezone`, the default for everyone, and `update_check`, `location_name`, `latitude`, `longitude` and `weather_auto_fill`, whether the app asks for new versions and which location it gives the weather service, and (since v3.13.0) `letters_admin_only`; while it is on, the details for letters join them (`letter_sender_name`, `letter_sender_address`, `letter_supply_address`). Since v3.13.0 also the remaining settings of text recognition and of reading documents, `ocr_api`, `ocr_model`, `ocr_timeout_s`, `inbox_model`, `inbox_timeout_s` and `inbox_cloud_timeout_s`, and of the Home Assistant notification, `ha_notify_events` and `ha_notify_hour`, and the storage for receipts, `attachments_max_mb` (they apply to everyone). Since v3.14.0 also the answers of the setup, `setup_pending`, `setup_persona`, `setup_way`, `setup_source` and `setup_equipment`: the admins set up the home; members still change the utilities (`active_utilities`). A member who sends one of them **changed** gets `403` `errors.auth.adminOnly`; an unchanged value that a page sends along goes through. Members may
 change every other key; a test assigns every key to one of the two roles. Without sign-in the restriction does not apply.
 
 The defaults apply to a new installation in Germany. Another country sets its
@@ -52,9 +52,12 @@ level stays reachable and shows a note whose one click raises the level. More:
 
 | Key | Default | In the app | Effect |
 |---|---|---|---|
-| `ui_level` | `expert` | Switch at the top next to day/night; card “Experience level and setup” | `beginner` (Beginner), `advanced` (Experienced) or `expert` (Expert). Beginner: see what you use, what it costs and whether the advance payment is enough; enter readings, let the app read supplier mail, deal with reminders. Experienced: plus compare and check (tariffs, bills, analyses, meter structure, tenancy, Home Assistant). Expert: see and connect everything (quarter hours, calculation parameters, access, system). Every feature: [What can I do at each level?](stufen.md). The default Expert means: an existing installation sees everything as before after the update; a new installation picks the level in the setup assistant. With sign-in every person has their own level (`PATCH /api/session/me`); this key then applies to people without a choice of their own. |
-| `setup_pending` | `false` | — | `true` means: the setup assistant appears the next time the app opens. It is only set on the very first start of a new installation, never after an update; the assistant resets it when it is finished or skipped, and so does loading an example household. The assistant can be started again at any time with “Start the setup assistant” on the card “Experience level and setup” — that does not need this key. |
-| `setup_persona` | empty (`null`) | Setup assistant, first question | The persona chosen last: `mieterin`, `etw-fernwaerme`, `eigenheim-klassisch`, `eigenheim-modern` or `showcase` (“Just look at everything first”); empty or `none` = none. The assistant suggests the answer from it; loading an example household sets the loaded persona. Calculates nothing. |
+| `ui_level` | `expert` | Switch at the top next to day/night; card “Experience level and setup” | `beginner` (Beginner), `advanced` (Experienced) or `expert` (Expert). Beginner: see what you use, what it costs and whether the advance payment is enough; enter readings, let the app read supplier mail, deal with reminders. Experienced: plus compare and check (tariffs, bills, analyses, meter structure, tenancy, Home Assistant). Expert: see and connect everything (quarter hours, calculation parameters, access, system). Every feature: [What can I do at each level?](stufen.md). The default Expert means: an existing installation sees everything as before after the update; a new installation picks the level in the setup assistant. While setup is open (`setup_pending`: first start, “Completely empty”), the home has no values yet (a meter on its own does not count) and no level is stored, Beginner applies (v3.14.0). With sign-in every person has their own level (`PATCH /api/session/me`); this key then applies to people without a choice of their own. |
+| `setup_pending` | `false` | — | `true` means: the setup assistant appears the next time the app opens. It is only set on the very first start of a new installation, never after an update; the assistant resets it when it is finished or skipped, and so does loading an example household. The assistant can be started again at any time with “Set up again” on the card “Experience level and setup” (changes settings, deletes nothing; deleting data is called “Start over” under Data and backup) — that does not need this key. |
+| `setup_persona` | empty (`null`) | “Set up my home” (from “Household” and “Energy”), sample household (step “Sample household”) | The persona chosen last: `mieterin`, `etw-fernwaerme`, `eigenheim-klassisch`, `eigenheim-modern` or `showcase` (“Showcase”); empty or `none` = none. The assistant suggests the answer from it; loading an example household sets the loaded persona. Calculates nothing. |
+| `setup_way` | empty (`null`) | Setup assistant, station “Data” | *(v3.14.0)* How new values keep coming in: `hand` (by hand), `homeassistant` (Home Assistant), `docs` (bills into the inbox) or `later` (decide later); empty = not chosen (started empty, existing installations). The “Getting started” list highlights the items of that way. Calculates nothing. A `move` stored here earlier counts as `setup_source`. |
+| `setup_source` | empty (`null`) | Setup assistant, station “Data” | *(v3.14.0)* Where the values come from once: `none` (no data yet), `move` (move from another app or a spreadsheet) or `docs` (bills into the inbox); empty = not chosen. A backup of this app is restored instead of chosen here. Calculates nothing. |
+| `setup_equipment` | empty (`[]`) | Setup assistant, step “Energy” | *(v3.14.0)* What else the household has: `heat_pump` (heat pump as heating), `battery` (battery), `ev` (electric car), `pv` (PV); empty = nothing chosen (started empty, existing installations). The assistant and the “Getting started” list recommend the metering concept by the same rule, also when renting and in a flat; the “Metering concept” assistant prefills its first step from it as long as the metering concept is not set up. Calculates nothing. |
 
 ## Settings → Region and language
 
@@ -80,12 +83,13 @@ Address `#/settings/display`.
 | `dashboard_months` | 12 | Months on dashboard | How many months the history on the overview shows (3–36). |
 | `forecast_months` | 12 | Forecast horizon | How many months the forecast looks ahead (1–24). Default of the forecast view. |
 | `alert_days_since_reading` | 45 | Warn after | If the last reading is older, the meter appears under “To do” and the consumption view reminds you. |
+| `alert_days_unchanged_ingest` *(v3.14.0)* | 3 | Home Assistant: note after … days without a change | **Reading from Home Assistant stands still:** if the last reading of a meter comes from Home Assistant (`source: ingest`) and has not changed for this many days, a note appears under “To do”, and with it in the “To do” sensor and in the notifications. Counted from the last change, also when no push arrives any more. **0 switches the note off.** Readings entered by hand, by CSV, from the inbox or by the AI are not checked. Can be ticked off once per gap ([Home Assistant](../anleitungen/home-assistant.md#reading-stands-still-v3140)). The same threshold applies to the note after the gap and the button “Remove unchanged readings”; 0 switches them off, too ([Removing unchanged readings](../anleitungen/home-assistant.md#removing-unchanged-readings-v3140)). Whole days from 0 to 3650. |
 
 ### New versions *(v3.6.0)*
 
 | Key | Default | In the app | Effect |
 |---|---|---|---|
-| `update_check` | off | Tell me about new versions | Once a day the server asks GitHub for the newest published version (`GET /api/update-check`); if it is newer, a note with a link to the release notes appears until you close it for that version. GitHub only sees the server’s address. When switched off, no request goes out. Setup suggests it; existing installations stay off until someone switches it on. **Admins only** *(v3.12.0)*. |
+| `update_check` | off | Tell me about new versions | Once a day the server asks GitHub for the newest published version (`GET /api/update-check`); if it is newer, a note with a link to the release notes appears until you close it for that version. GitHub only sees the server’s address. When switched off, no request goes out. Setup suggests it; existing installations stay off until someone switches it on. **Admins only** *(v3.12.0)*. *(v3.14.0)* **In the Home Assistant app** a note to switch on “Auto update” on the app’s info page, with a link there, replaces the setting; setup does not ask for it there, and the app does not ask GitHub. |
 
 Independently of this, every device shows “Updated to …” once after an update, with a link to the release notes — without any request going out.
 
@@ -201,7 +205,7 @@ Address `#/household/building`.
 | Key | Default | In the app | Effect |
 |---|---|---|---|
 | `wohnflaeche_m2` | 100 | Living area | Heated area. The efficiency figure is based on it. Since v3.1.0 also the area for the CO₂ stage ([CO₂ price](../verstehen/16-co2-preis.md)); when you rent, the floor area from the tenancy takes precedence. Since v3.6.0 the “Benchmark” card only rates heating once the area has been entered (see below). |
-| `gebaeudetyp` | `efh` | Building type | Multi-family means three or more flats. Values: `efh` detached/semi-detached, `rh` terraced house, `mfh` apartment building, `whg` flat. Determines the reference area of the certificate-style figure. |
+| `gebaeudetyp` | `efh` | Building type | Multi-family means three or more flats. Values: `efh` detached/semi-detached, `rh` terraced house, `mfh` apartment building, `whg` flat. Determines the reference area of the certificate-style figure; the comparison values name it as a feature of the electricity benchmark (`building`). If none is stored, the setup assistant sets it from “How do you live?” (owner-occupied flat → `whg`, own house → `efh`, v3.14.0). |
 | `beheizter_keller` | off | Heated basement | Residential building with up to two dwellings (detached/semi-detached, also terraced house) with heated basement: usable floor area = 1.35 × living area (otherwise 1.2; § 82(2) GModG, formerly GEG) — for the certificate-style figure. Only takes effect with `gebaeudetyp` `efh` or `rh`. |
 | `warmwasser_dezentral` | off | Decentralised hot water | Hot water from an instantaneous heater or boiler, not from the heating: the certificate-style figure gets a surcharge of 20 kWh/m²·yr, from 2027 of 16 kWh/m²·yr (§ 82 GModG). |
 
@@ -230,7 +234,7 @@ CO₂ value of the heat. Step by step for tenants:
 | Key | Default | In the app | Effect |
 |---|---|---|---|
 | `wohnverhaeltnis` | `eigentum` | I live | “in my own home” (`eigentum`) or “in a rented home” (`miete`). Rented: the “Tenancy” page appears under Costs & contracts (prepayment, estimate, service charge statements), and agenda and calendar know the two deadlines of the service charge statement. In Germany the app also splits the CO₂ costs between tenant and landlord ([Share CO₂ costs](../anleitungen/co2-aufteilung.md)). In your own home nothing changes. |
-| `waerme_energietraeger` | empty | Heat comes from | For the CO₂ value of the Heat utility. An approximation, since the heat is counted, not the fuel. Values: `gas`, `heizoel`, `pellets`, `fernwaerme`, `strom` (heat pump, instantaneous water heater) or empty (“not specified”) — then the CO₂ value is 0. The CO₂ factor of that energy source is used (electricity per year). |
+| `waerme_energietraeger` | empty | Heat comes from | For the CO₂ value of the Heat utility. An approximation, since the heat is counted, not the fuel. Values: `gas`, `heizoel`, `pellets`, `fernwaerme`, `strom` (heat pump, instantaneous water heater) or empty (“not specified”) — then the CO₂ value is 0. The CO₂ factor of that energy source is used (electricity per year). *(v3.14.0)* Not at the heat meter of a heat pump (role “Heat pump output”): its CO₂ is in the heat pump’s electricity, it shows 0. The setup assistant enters the answer on the heating (heat pump as `strom`) if nothing is set here; “none of your own” leaves it empty. With heat from a heat meter it asks, optionally, “What produces the heat?” (only while nothing is set here) and enters the answer; “I don’t know” (preselected) leaves it empty. |
 | `warmwasser_energietraeger` | empty | Hot water is heated by | What heats the hot water: the same values plus `waerme` (“Heat (central)”). For information only; the calculation does not change. |
 | `warmwasser_temp_c` | 60 | Hot water temperature | For the heat of the hot-water meters under HeizkostenV § 9 (2): 2.5 kWh per m³ and degree above 10 °C (30–90 °C). Unknown: 60 °C — then 1 m³ of hot water is 125 kWh. Only affects water meters with the role “Hot water”. |
 
@@ -246,7 +250,7 @@ field focused.
 
 | Key | Default | In the app | Effect |
 |---|---|---|---|
-| `reference_strom_kwh` | empty (`null`) | Reference household electricity | kWh per year (0–100000), without heat pump and wall box. The app sets the household electricity of a full year next to it — all electricity meters without the roles heat pump and wall box — and states the deviation in %. |
+| `reference_strom_kwh` | empty (`null`) | Reference household electricity | kWh per year (0–100000), without heat pump and wallbox. The app sets the household electricity of a full year next to it — all electricity meters without the roles heat pump and wallbox — and states the deviation in %. |
 | `reference_heat_kwh_m2` | empty (`null`) | Reference heating | kWh per m² living area and year (0–1000). Compared per heating type, weather-adjusted where the heating model exists. Heating benchmarks use the whole building; for a flat it is only a guide. |
 | `reference_source` | empty | Source | Text of up to 120 characters, e.g. title and year; shown below the benchmark. |
 | `warmwasser_elektrisch` | off | Hot water by electricity | Instantaneous electric heater or electric boiler. Electricity benchmarks distinguish by it; the app returns the setting with the benchmark but does not calculate with it. |
@@ -294,7 +298,7 @@ Address `#/household/utilities`.
 
 | Key | Default | In the app | Effect |
 |---|---|---|---|
-| `active_utilities` | `gas, strom, wasser` | Active utilities | Which utilities the menu and evaluations show. Deselected ones keep their data. Since v3.1.0 there are nine; the new Heat utility (`waerme`) is not active by default — choose it here if you need it. |
+| `active_utilities` | `gas, strom, wasser` | Active utilities | Which utilities the menu and evaluations show. Deselected ones keep their data. Since v3.1.0 there are nine; the new Heat utility (`waerme`) is not active by default — choose it here if you need it. *(v3.14.0)* One rule for server and interface: never stored, the default applies (gas, electricity, water), which `GET /api/settings` returns; *(O6)* **an empty list means “no utility chosen”** (“Start empty”), utilities with meters stay switched on (until then it meant “all utilities”). Up to v3.13 the metering concept assistant read an empty list as “none” and switched to the concept’s utilities when creating it. |
 
 ### Billing cycle
 
@@ -459,8 +463,8 @@ Address `#/connections/evcc`.
 
 ### evcc in your home network *(v3.2.0)*
 
-Fetches the wall box charging sessions straight from evcc when you tap “Fetch
-from evcc” in the wall box view. The CSV file from evcc always works, also
+Fetches the wallbox charging sessions straight from evcc when you tap “Fetch
+from evcc” in the wallbox view. The CSV file from evcc always works, also
 without this key. Setup:
 [Charging sessions from evcc](../anleitungen/evcc.md).
 
@@ -479,7 +483,29 @@ Address `#/connections/weather`.
 | `location_name` | `Leipzig Zentrum` | Place name | Name of the location, for display. Set under Connections → Weather data by place search. **Admins only** *(v3.12.0)*. At most 120 characters *(v3.13.0)*. |
 | `latitude` | 51.3397 | Latitude | Latitude for temperatures and climate normal (sent to Open-Meteo rounded to two decimals, about 1 km). **Admins only** *(v3.12.0)*. |
 | `longitude` | 12.3731 | Longitude | Longitude, like latitude. **Admins only** *(v3.12.0)*. |
-| `weather_auto_fill` | on | Fill weather automatically | Fetches temperatures from Open-Meteo at most once a day when the app opens (location rounded to about 1 km). **Admins only** *(v3.12.0)*. |
+| `weather_auto_fill` | on | Fill weather automatically | Fetches temperatures from Open-Meteo at most once a day when the app opens (location rounded to about 1 km). After an error the app asks again one hour later at the earliest, after too many requests only at the time shown. **Admins only** *(v3.12.0)*. |
+
+**Too many requests and yearly chunks** *(v3.14.0)*: Open-Meteo limits the requests per internet connection. Several
+installations behind one connection share the limit.
+- **If Open-Meteo reports too many requests** (HTTP 429), the sync waits until the time Open-Meteo names (at most 24
+  hours), otherwise until the next full hour. Until then the app does not ask, not even on “Sync Open-Meteo”. The
+  button then shows “Next attempt at …”, the time in the time zone of the installation; the same appears in the
+  Connections list under “Weather”.
+- **After another error** (network, HTTP error) only the automatic sync waits: one hour, twice as long after each
+  further error in a row, at most one day. The button asks right away.
+- **The archive comes in chunks per calendar year**, at most 20 yearly chunks per sync, only for days without a
+  measured value or without solar radiation. After an error the next sync continues with the next chunk. A day added
+  later by CSV gets its solar radiation at the next sync, with a request just for it.
+- **If a stored climate normal only lacks the solar radiation**, it is completed in yearly chunks over several syncs as
+  well. Until then the app calculates with the normal without solar radiation. A new normal stays one request.
+
+**Switching the weather requests off for good** *(v3.14.0)*: The environment variable `ET_WEATHER=off`
+([Docker](../betrieb/docker.md#configuration-via-environment-variables)) locks every request to Open-Meteo, even when
+“Fill weather automatically” is on.
+- “Sync Open-Meteo” then reports that the requests are switched off, without an error, and writes nothing.
+- The place search shows the note in grey
+  “Weather requests are switched off on this server (ET_WEATHER=off), and so is the place search. Enter latitude and longitude by hand.”
+- Temperatures only come from a CSV file or by hand.
 
 ## Connections → Home network security
 

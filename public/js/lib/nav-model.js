@@ -131,10 +131,11 @@ export function sidebarModel(utilities) {
     { key: 'inbox', section: 'inbox', href: '#/inbox', icon: 'eingang', label: t('nav.inbox'), badge: 'inbox' },
     {
       key: 'consumption', section: 'consumption', group: t('nav.group.consumption'),
-      children: utilities.map(u => ({
+      children: utilities.length ? utilities.map(u => ({
         key: 'utility:' + u.key, section: 'consumption', href: `#/utility/${u.key}`,
         label: u.label, utility: u.key, glyph: u.glyph,
-      })),
+      // v3.14.0 (O6, E3) — leer angefangen, keine Art gewählt: statt der Arten der Weg zur Wahl
+      })) : [{ key: 'utilities-choose', section: 'household', href: '#/household/utilities', icon: 'bausteine', label: t('household.utilities.choose') }],
     },
     { key: 'costs', section: 'costs', href: '#/contracts', icon: 'geld', label: t('nav.group.costs') },
     // v3.2.0 — Einsteiger sahen hier nur den Jahresbericht; v3.6.0 (F1031) — zuerst die Prognose-Werkstatt

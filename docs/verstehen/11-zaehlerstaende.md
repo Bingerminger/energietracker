@@ -169,7 +169,10 @@ Dialog und Karte fragen den Server nach der **erwarteten Menge zwischen dem vori
 1. **Heizmodell** (Grundlast plus Anteil je Gradtag) mit den Temperaturen der Tage seit dem vorigen Stand,
    wenn es so kaltes Wetter schon kennt: mindestens zwei seiner Stücke mit höchstens einem halben Gradtag je
    Tag weniger. Ein Modell aus Sommer und ungeheiztem Herbst kennt das Heizen noch nicht.
-2. **Dieselben Tage früherer Jahre** (Median).
+2. **Dieselben Tage früherer Jahre** (Median), seit v3.14.0 nur die Jahre mit ähnlichem Heizwetter: mindestens
+   so viele Gradtage je Tag (höchstens einen halben weniger) wie die Tage seit dem vorigen Stand. Bis v3.13
+   zählte jedes Jahr, und nach einem milden Vorjahr fragte eine Woche, die kälter ist als alles bisher, nach
+   einem Tippfehler.
 3. **Die Gradtage allein**, für eine kurze Vorgeschichte: die letzten bis zu zehn Abstände mit mindestens so
    viel Heizwetter je Tag (höchstens einem halben Gradtag weniger), Median, mindestens zwei. Gibt es sie
    nicht, weil die Tage kälter sind als alles bisher, weiß die App noch nicht, wie viel das Heizen braucht.

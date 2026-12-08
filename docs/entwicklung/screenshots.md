@@ -23,8 +23,8 @@ noch fünf SVG-Attrappen aus v1.0.2.
    ET_DATA_DIR=/tmp/etshots php -S 127.0.0.1:8910 router.php
    ```
 
-2. **Beispielhaushalt laden** — seit v3.4.0 so wie „Mit Beispieldaten
-   ausprobieren“: bis heute fortgeschrieben (Ablesungen, Termine, Wetter) und
+2. **Beispielhaushalt laden** — seit v3.4.0 so wie „Beispielhaushalt
+   ansehen“: bis heute fortgeschrieben (Ablesungen, Termine, Wetter) und
    mit Namen und Notizen in der Sprache der Anfrage. Danach die Stufe
    „Experte“, damit jede Karte erscheint:
 
@@ -83,7 +83,10 @@ brauchen eine eigene Instanz (siehe unten).
 Beispielhaushalt, stellt die Stufe Experte ein und nimmt jede Ansicht hell auf, am Mac und am iPhone. Dazu
 die Bilder für das README (hell und dunkel) unter `docs/assets/promo/screens/`. Danach
 `pngquant --quality=88-100 --strip`, **kein Bild über 150 KB**. **Die Bilder der Tabelle zeigen die Oberfläche
-von v3.12.0, die Bilder für das README die von v3.13.0, jedes auf Deutsch und Englisch.**
+von v3.12.0; die Vorschau des Umzugs, Hilfe, Handbuch, Einstellungen, Verbindungen, KI-Assistenten, Messkonzept,
+Willkommen und die beiden Bilder des Einrichtungsassistenten die von v3.14.0; die Bilder für das README die von
+v3.13.0, jedes auf
+Deutsch und Englisch.**
 
 **Drei Läufe je Sprache**, jeder gegen einen eigenen Server mit leerem Datenverzeichnis:
 
@@ -102,10 +105,13 @@ NODE_PATH=… node tools/build-screenshots.mjs http://127.0.0.1:8911 en /tmp/sho
 
 Ein vierter Wert nimmt nur einzelne Bilder auf (`prognose,werkstatt-pv`). **Was das Skript dazu tut:**
 
-- **Dialoge und Ausschnitte öffnet es selbst:** Brief, Vertrag, Messkonzept, CSV-Vorschau, Rückfrage,
-  Länderprofil, ⓘ-Erklärung.
+- **Dialoge und Ausschnitte öffnet es selbst:** Brief, Vertrag, Messkonzept, CSV-Vorschau, Vorschau des
+  Umzugs, Rückfrage, Länderprofil, ⓘ-Erklärung.
 - **Die CSV-Vorschau** baut ihre Zeilen von der letzten Ablesung des Hauptzählers Gas aus, damit jede Art
   Hinweis vorkommt (unverändert, Rückgang, Tippfehler, Datum doppelt, Zukunft). Importiert wird nichts.
+- **Die Vorschau des Umzugs** *(v3.14.0)* baut einen erfundenen Verlauf aus Home Assistant für Strom- und
+  Wasserzähler von deren letzten zwei Ständen aus: Eine Zeile ersetzt einen Stand, ein Tag mit ungewöhnlich
+  hohem Verbrauch bekommt eine Rückfrage. Übernommen wird nichts.
 - **„Ablesung prüfen“** senkt dafür einen Stand der Beispieldaten und stellt ihn danach wieder her. Die
   Rückfrage bei einem Sprung speichert nichts.
 - **Datumsfelder:** Englisch mit der Headless-Shell und `--lang=en-GB` („dd/mm/yyyy“), Deutsch mit dem
@@ -154,11 +160,12 @@ Ein vierter Wert nimmt nur einzelne Bilder auf (`prognose,werkstatt-pv`). **Was 
 | `ablesung-pruefen.png` | „Heizgrenze anpassen“ und „Ablesung prüfen“ | `#/todo`, ein Stand gesenkt | Ausschnitt |
 | `messkonzept.png` | Assistent „Messkonzept einrichten“, Schritt 2 | `#/household/meters?art=strom&concept=1` | 1440 × 900 |
 | `willkommen.png` | Übersicht ohne Daten | `#/dashboard`, `--leer` | 1440 × 900 |
-| `einrichtung.png` | Einrichtungsassistent, „Wer bist du?“ | `--leer` | 1440 × 900 |
-| `einrichtung-zaehler.png` | Einrichtungsassistent, Zähler | `--leer`, „Eigenheim mit Wärmepumpe und PV“ | 1440 × 900 |
+| `einrichtung.png` | Einrichtungsassistent, Station „Ansehen oder einrichten“ („Wie möchtest du anfangen?“) | `--leer` | 1440 × 900 |
+| `einrichtung-zaehler.png` | Einrichtungsassistent, Schritt „Womit?“ | `--leer`, eigenes Haus, Strom, Wasser, Balkonkraftwerk, Holzpellets mit Tank | 1440 × 900 |
 | `erklaerung-mac.png` | ⓘ-Erklärung am Mac | `#/utility/gas?view=months`, ⓘ am Abrechnungsjahr | Ausschnitt |
 | `erklaerung-iphone.png` | ⓘ-Erklärung als Blatt | wie oben | 375 × 812 |
 | `import-vorschau.png` | Vorschau des CSV-Imports | `#/household/meters?art=gas` → „CSV-Import“ | 1440 × 1500 |
+| `umzug-vorschau.png` | Umzug aus einer anderen App, Vorschau mit Rückfrage *(v3.14.0)* | `#/settings/data` → „Datei übernehmen …“ | 1440 × 900 |
 | `pruefung-zaehlerstand.png` | Rückfrage bei einem Sprung | `#/zaehlerstaende` | 1440 × 900 |
 | `laenderprofil.png` | Länderprofil übernehmen | `#/settings/region`, Land Schweiz | 1440 × 900 |
 | `einstellungen-sicherheit.png` | Zugang und Sicherheit | `#/settings/access`, `--anmeldung` | Ausschnitt |

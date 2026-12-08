@@ -2,7 +2,7 @@
 //
 // Nur für Bilder, die es im Haupt-Repo noch nicht gibt (heute: Mietverhältnis).
 // Die App läuft dafür mit einem eigenen, leeren Datenverzeichnis und dem
-// Beispielhaushalt „Ich wohne zur Miete“ (erfundene Daten):
+// Beispielhaushalt „Zur Miete“ (erfundene Daten):
 //
 //   ET_DATA_DIR=/tmp/et-miete php -S 127.0.0.1:19901 router.php      (im Haupt-Repo)
 //   A=http://127.0.0.1:19901/api.php/api

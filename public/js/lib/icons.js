@@ -45,6 +45,10 @@ export const ICONS = {
   herunter: '<path d="M12 3.5V15M7.5 10.5 12 15l4.5-4.5M4.5 20.5h15"/>',
   hoch: '<path d="M12 15V3.5M7.5 8 12 3.5 16.5 8M4.5 20.5h15"/>',
   extern: '<path d="M14 4.5h5.5V10M19.5 4.5 11 13M10 6H5v13h13v-5"/>',
+  // v3.14.0 (Onboarding O7, D7) — Einstieg: leer anfangen (leeres Blatt), neu einrichten (Kreis mit Pfeil), verlassen (Tür)
+  leer: '<path class="f" d="M6 3.5h8l4.5 4.5v12.5H6z"/><path d="M6 3.5h8l4.5 4.5v12.5H6zM14 3.5V8h4.5M12.25 11v6M9.25 14h6"/>',
+  neustart: '<path d="M20 12a8 8 0 1 1-8-8c2.2 0 4.3.9 5.9 2.4L20 8.5"/><path d="M20 4v4.5h-4.5"/>',
+  tuer: '<path class="f" d="M4.5 3.5h9v17h-9z"/><path d="M4.5 3.5h9v17h-9zM10.5 12h.01M13.5 12h7M17.5 9l3 3-3 3"/>',
   zurueck: '<path d="M9 7 4.5 11.5 9 16M4.5 11.5H15a4.5 4.5 0 0 1 0 9h-3"/>',
   sortieren: '<path d="M8 4v16M4.5 7.5 8 4l3.5 3.5M16 20V4M12.5 16.5 16 20l3.5-3.5"/>',
   links: '<path d="M14.5 5.5 8 12l6.5 6.5"/>',
@@ -94,6 +98,8 @@ export const ICONS = {
   personen: '<circle class="f" cx="9" cy="8.5" r="3.5"/><circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 20c.7-3.5 3.2-5.5 6.5-5.5s5.8 2 6.5 5.5M15.5 5.3a3.5 3.5 0 0 1 0 6.4M18 14.8c1.9.8 3.1 2.6 3.5 5.2"/>',
   brief: '<rect class="f" x="3.5" y="5.5" width="17" height="13" rx="2"/><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M4 7l8 6 8-6"/>',
   ki: '<rect class="f" x="4" y="7" width="16" height="12" rx="3"/><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 7V3.5M9 12.5h.01M15 12.5h.01M9.5 16h5M2 12v3M22 12v3"/>',
+  // v3.14.0 — „geht zum Teil“ (Funktionsliste): Kreis, die linke Hälfte gefüllt
+  teilweise: '<path class="f" d="M12 3.5a8.5 8.5 0 0 0 0 17z"/><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/>',
   ausgeblendet: '<path d="M3.5 3.5l17 17M10 5.3A10 10 0 0 1 21.5 12c-.6 1.2-1.4 2.3-2.3 3.2M6.5 7.2A11 11 0 0 0 2.5 12c2 3.8 5.5 6 9.5 6 1.3 0 2.5-.2 3.6-.7M10.2 10.2a2.5 2.5 0 0 0 3.6 3.6"/>',
   waage: '<path d="M12 3.5v17M7.5 20.5h9M5 7h14M5 7l-3 7a3.5 3.5 0 0 0 6 0zM19 7l-3 7a3.5 3.5 0 0 0 6 0z"/>',
   bild: '<rect class="f" x="3.5" y="5" width="17" height="14" rx="2"/><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 16l5-5 4 4 2.5-2.5 5.5 5.5M15.5 9.5h.01"/>',

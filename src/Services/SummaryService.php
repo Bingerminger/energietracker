@@ -113,6 +113,7 @@ final class SummaryService
         $isPeriod = (($row['capture'] ?? $m['capture'] ?? 'counter')) === 'period';
         $lastDate = $isPeriod ? ($row['last_period']['to'] ?? null) : ($last['date'] ?? null);
         $since = $lastDate !== null ? (int)round((strtotime($today) - strtotime((string)$lastDate)) / 86400) : null;
+        $change = !$isPeriod && Utilities::isCumulative($u) ? $this->readings->lastChange($u, (string)$m['id'], $today) : null;   // v3.14.0 (#69)
 
         $monthly = [];
         try { $monthly = $this->consumption->forMeter($u, $m); } catch (\Throwable) { /* ohne Verbrauch */ }
@@ -166,6 +167,10 @@ final class SummaryService
             // v3.13.0 (Paket vertrag, #40) — additiv: die Prognose der Gruppe mit Grundpreis und Abschlag
             // (`forecast_12m` des Zählwerks bleibt ohne beides)
             'group_forecast_12m' => $gc !== null ? $this->groupForecast($u, (string)$gc['group_id'], $vf, $today) : null,
+            // v3.14.0 (#69) — additiv: Tag der letzten Änderung des Stands und die Tage seitdem (ReadingService::lastChange,
+            // Stand am Stichtag), wie der Hinweis „Stand aus Home Assistant steht“ sie zählt; null ohne Zählerstände
+            'last_change_date'   => $change['changed_on'] ?? null,
+            'days_since_change'  => isset($change['changed_on']) ? (int)round((strtotime($today) - strtotime($change['changed_on'])) / 86400) : null,
         ];
     }
 
@@ -282,6 +287,11 @@ final class SummaryService
                 // v3.13.0 (additiv, nur wenn wahr) — der Vertrag hat keinen Arbeitspreis: `balance` und die Salden sind nur
                 // Grundpreis und Abschläge, keine Verbrauchskosten. Die Übersicht sagt dann „Preis fehlt“ statt „zurück“.
                 'price_missing'             => true,
+            ] : []) + (empty($c['price_missing']) && (int)($c['settle_price_missing_days'] ?? $c['price_missing_days'] ?? 0) > 0 ? [
+                // v3.14.0 (Paket D4b, W2-31, additiv, nur wenn größer 0) — Tage ohne Arbeitspreis in Teilmonaten dieses Saldos (bei
+                // einer Abrechnung über mehrere Verträge aller ihrer Teile, wie `projected_end_balance_total`): Die Salden zählen
+                // diese Tage ohne Verbrauchskosten, sind also zu günstig
+                'price_missing_days'        => (int)($c['settle_price_missing_days'] ?? $c['price_missing_days']),
             ] : []) + (is_string($c['projection_missing'] ?? null) ? [
                 // v3.13.0 (additiv, nur wenn gesetzt) — zu wenig Ablesungen für eine Erwartung (`too_few_readings`):
                 // `projected_end_balance`, `verdict` und `suggested_advance` sind dann null
@@ -311,7 +321,9 @@ final class SummaryService
             'high'  => $f['annual']['high'] ?? null,
         // v3.13.0 (additiv, nur wenn wahr) — in einem der zwölf Monate rechnet ein Vertrag ohne Arbeitspreis: `cost` sind
         // dann keine Verbrauchskosten
-        ] + (!Utilities::isGenerationOnly($u) && $this->consumption->priceMissingIn($u, $m, $months) !== [] ? ['price_missing' => true] : []);
+        ] + (!Utilities::isGenerationOnly($u) && $this->consumption->priceMissingIn($u, $m, $months) !== [] ? ['price_missing' => true] : [])
+        // v3.14.0 (Paket D4b, W2-31, additiv, nur wenn größer 0) — Teilmonate ohne Arbeitspreis in den zwölf Monaten: ihre Tage
+          + (!Utilities::isGenerationOnly($u) && ($pmd = (int)array_sum($this->consumption->priceMissingDaysIn($u, $m, $months))) > 0 ? ['price_missing_days' => $pmd] : []);
     }
 
     /** @return array<string,mixed>|null */
@@ -358,8 +370,6 @@ final class SummaryService
     /** @return list<string> */
     private function activeUtilities(): array
     {
-        $a = $this->settings->get('active_utilities', ['gas', 'strom', 'wasser']);
-        if (!is_array($a) || empty($a)) return Utilities::keys();
-        return array_values(array_filter($a, fn($k) => is_string($k) && Utilities::exists($k)));
+        return $this->settings->activeUtilities();   // v3.14.0 (O1) — eine Regel (SettingsService)
     }
 }

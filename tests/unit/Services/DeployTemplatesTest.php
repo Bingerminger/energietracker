@@ -121,6 +121,10 @@ final class DeployTemplatesTest extends TestCase
             // v3.12.0 (doku-vorlagen) — feste Sperre für Betreiber, die die KI-Schnittstelle nie wollen;
             // ab Werk ist sie ohnehin aus, die Vorlage bietet kein leeres Feld dafür an
             'ET_MCP'       => 'feste Sperre der KI-Schnittstelle, ab Werk ohnehin aus',
+            // v3.14.0 (Paket C5) — feste Sperre des Wetterabrufs für Tests und Betreiber ohne Abruf nach außen, wie ET_MCP
+            'ET_WEATHER'   => 'feste Sperre des Wetterabrufs, ab Werk läuft der Abgleich wie eingestellt',
+            // v3.14.0 (Paket B1, W2-5) — Schalter für Fehlersuche und Vergleiche, ab Werk merkt sich die App die Ergebnisse
+            'ET_CACHE'     => 'Schalter für Fehlersuche und Vergleiche, ab Werk an',
         ];
         preg_match_all('/^\| `(ET_[A-Z_]+)` \|/m', self::file('docs/betrieb/docker.md'), $doc);
         self::assertGreaterThanOrEqual(10, count($doc[1]));

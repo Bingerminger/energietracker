@@ -154,6 +154,15 @@ const side = C.suggestAssignments({ main: { utility: 'strom', role: 'household',
   dev: { utility: 'strom', role: 'heat_pump', parent: null, registers: { one: '1.8.0' } } },
 { strom: [{ id: 'h', name: 'Haushalt' }, { id: 'w', name: 'WP', role: 'heat_pump' }, { id: 'old', name: 'Alt', active: false }] });
 t('nebeneinander: Hauszähler und Zähler mit der Rolle des Geräts (inaktive zählen nicht)', side.main?.meter_id === 'h' && side.dev?.meter_id === 'w', JSON.stringify(side));
+// v3.14.0 (Onboarding O3, Bruchstelle 18) — HT/NT am Hauptzähler aus der Einrichtung: er wird das Zählwerk HT, statt dass
+// zwei neue danebenstehen (und er weiter in jeder Summe zählt)
+const touMain = { main: { utility: 'strom', role: 'household', parent: null, registers: { ht: '1.8.1', nt: '1.8.2' } } };
+const takeOver = C.suggestAssignments(touMain, { strom: [{ id: 'm1', name: 'Hauptzähler' }] });
+t('HT/NT: der einzige Stromzähler ohne Zählwerk wird HT (Bruchstelle 18)', JSON.stringify(takeOver) === JSON.stringify({ main: { meter_ids: { ht: 'm1' } } }), JSON.stringify(takeOver));
+const twoPlain = C.suggestAssignments(touMain, { strom: [{ id: 'm1', name: 'A' }, { id: 'm2', name: 'B' }] });
+t('HT/NT: zwei Zähler ohne Zählwerk → keine Vorauswahl (nicht eindeutig)', JSON.stringify(twoPlain) === '{}', JSON.stringify(twoPlain));
+const otherReg = C.suggestAssignments(touMain, { strom: [{ id: 'm1', name: 'Einspeisung', obis: '2.8.0' }] });
+t('HT/NT: ein Zähler mit anderem Zählwerk wird nicht HT', JSON.stringify(otherReg) === '{}', JSON.stringify(otherReg));
 
 const sig = (concept, setup) => C.slotSignature(Object.fromEntries(Object.entries(C.defaultRegisters(concept, setup)).map(([k, r]) => [k,
   { utility: k === 'feed' ? 'pv_einspeisung' : k === 'gen' || k.startsWith('bat_') ? 'pv_erzeugung' : 'strom', role: k === 'dev' ? setup.device : null, parent: concept === 'behind' && k === 'dev' ? 'main' : null, registers: r }])));
@@ -246,12 +255,60 @@ const wb = C.wizardPayload('single', { pv: true }, input, {}, { strom: [{ id: 'm
 t('Körper: die Einspeisung bekommt die Nummer des vorhandenen Z1', wb.slots.feed.serial === 'TEST-1' && wb.slots.main.meter_id === 'm1', JSON.stringify(wb.slots));
 const empty = W.setupFromHousehold({ active_utilities: ['strom'] }, { strom: [{ id: 'm', name: 'Hauptzähler' }] });
 t('… und ohne Anlage: nichts vorgewählt', !empty.pv && !empty.device && empty.tou === 'none');
+// v3.14.0 (Nacharbeit Merge O4+O5) — die Antworten aus „Womit?“ (setup_equipment) belegen vor, statt neu zu fragen;
+// die Zähler gehen vor, ein Gerät (Wärmepumpe vor Wallbox), und ist das Messkonzept eingerichtet, sprechen nur die Zähler
+{
+  const main = { strom: [{ id: 'm', name: 'Hauptzähler' }] };
+  const said = W.setupFromHousehold({ active_utilities: ['strom'], setup_equipment: ['heat_pump', 'battery', 'pv'] }, main);
+  t('Vorbelegung aus „Womit?“: Wärmepumpe als Gerät, PV, Speicher (ohne Zähler dafür)', said.device === 'heat_pump' && said.pv && said.battery
+    && said.tou === 'none', JSON.stringify(said));
+  t('… E-Auto ohne Wärmepumpe: Wallbox; mit beiden die Wärmepumpe; Speicher ohne PV bleibt aus (er hängt an der PV)',
+    W.setupFromHousehold({ setup_equipment: ['ev'] }, main).device === 'ev_charger'
+    && W.setupFromHousehold({ setup_equipment: ['heat_pump', 'ev'] }, main).device === 'heat_pump'
+    && !W.setupFromHousehold({ setup_equipment: ['battery'] }, main).battery);
+  t('… die Rolle eines Zählers geht vor (Wallbox eingerichtet, Antwort Wärmepumpe)',
+    W.setupFromHousehold({ setup_equipment: ['heat_pump'] }, { strom: [{ id: 'm', name: 'Haus' }, { id: 'e', name: 'Wallbox', role: 'ev_charger' }] }).device === 'ev_charger');
+  t('… eingerichtet (Zählwerk HT): die Antworten belegen nichts mehr vor, der Schritt sagt nichts dazu',
+    !W.setupFromHousehold({ setup_equipment: ['heat_pump', 'battery'] }, { strom: [{ id: 'm', name: 'Haus HT', obis: '1.8.1' }] }).device
+    && C.setupAnswers({ setup_equipment: ['heat_pump'] }, { strom: [{ id: 'm', name: 'Haus HT', obis: '1.8.1' }] }).length === 0
+    && C.setupAnswers({ setup_equipment: ['pv', 'heat_pump', 'x'] }, main).join() === 'heat_pump,pv');
+  t('… der Satz nennt nur, was der Schritt übernimmt: neben der Wärmepumpe kein E-Auto (ein Gerät), Speicher nur mit PV',
+    C.setupTakenOver({ setup_equipment: ['heat_pump', 'ev'] }, main).join() === 'heat_pump'
+    && C.setupTakenOver({ setup_equipment: ['battery', 'ev'] }, main).join() === 'ev'
+    && C.setupTakenOver({ setup_equipment: ['heat_pump', 'battery', 'pv'] }, main).join() === 'heat_pump,battery,pv');
+}
 const meters = read('public/js/views/meters.js'), settingsView = read('public/js/views/settings.js'), setup = read('public/js/components/setup-wizard.js');
 t('angeboten an Strom und PV, nicht an Gas, auch in der öffentlichen Demo (Vorschau vorberechnet)', W.conceptOffered('strom', false) && W.conceptOffered('pv_einspeisung', false)
   && !W.conceptOffered('gas', false) && W.conceptOffered('strom', true));
-t('Einstiege: Zählerseite, Einstellungen, Ersteinrichtung (alle über conceptOffered)',
+// v3.14.0 (Onboarding O2) — die Ersteinrichtung bietet das Messkonzept nicht mehr als Weg an (Bruchstelle 19): Es ist ein
+// Punkt der Liste „Erste Schritte“; die Regel, wann es empfohlen ist, bleibt im Assistenten (conceptStepFor)
+t('Einstiege: Zählerseite und Einstellungen (über conceptOffered); die Ersteinrichtung nicht mehr, nur die Regel',
   (meters.match(/conceptOffered\(u\.key\)/g) || []).length === 2 && /!conceptOffered\(\) \? '' : `<div class="card settings-card" id="concept-card" data-field="concept">/.test(settingsView)
-  && /choice\('concept'/.test(setup) && /&concept=1/.test(setup));
+  && !/concept=1/.test(setup) && /export function conceptStepFor/.test(setup));
+// v3.14.0 — die UI-Referenz (§12) nennt die Wege zum Assistenten wie der Code: den Punkt „Messkonzept“ der Liste „Erste
+// Schritte“ in seiner Gruppe (lib/onboarding-steps.js, Ziel mit concept=1) statt eines Wegs am Ende der Ersteinrichtung
+{
+  const S = await import(`${JS}/lib/onboarding-steps.js`);
+  const strom = [{ key: 'strom', label: 'Strom', reading_kind: 'cumulative', has_contracts: true, accounting_kind: 'consumption', has_advance_payment_contracts: true }];
+  const steps = S.deriveSteps({ utilities: strom, active: ['strom'], meters: { strom: [{ id: 's1' }] }, readings: {}, deliveries: {}, contracts: {}, settings: {} }, { level: 'expert' });
+  const concept = steps.items.find(i => i.id === 'concept');
+  t('Liste „Erste Schritte“: mit Strom der Punkt „Messkonzept“, er öffnet den Assistenten an der Zählerseite von Strom',
+    !!concept && /^#\/household\/meters\?/.test(concept.href) && /[?&]art=strom(&|$)/.test(concept.href) && /[?&]concept=1(&|$)/.test(concept.href),
+    JSON.stringify(concept ?? null));
+  for (const [lang, file, head, old, phrase] of [
+    ['de', 'docs/referenz/ansichten.md', '### Assistent „Messkonzept einrichten“', 'als Weg am Ende der Ersteinrichtung',
+      (c, g) => `über den Punkt „${c.onboarding.item.concept.title}“ der Liste „${c.help.setup.title}“ (Gruppe ${g})`],
+    ['en', 'docs/en/referenz/ansichten.md', '### Assistant “Set up metering concept”', 'as a way at the end of the setup assistant',
+      (c, g) => `through the item “${c.onboarding.item.concept.title}” of the “${c.help.setup.title}” list (group ${g})`]]) {
+    const doc = read(file).replace(/\*\*/g, '').replace(/\s+/g, ' ');
+    const at = doc.indexOf(head);
+    const sec = at < 0 ? '' : doc.slice(at, doc.indexOf(' ### ', at + head.length) > 0 ? doc.indexOf(' ### ', at + head.length) : undefined);
+    const c = JSON.parse(read(`public/locales/${lang}.json`));
+    const want = phrase(c, concept ? c.onboarding.group[concept.group]?.title : '?');
+    t(`${lang}: UI-Referenz §12 nennt den Punkt der Liste in seiner Gruppe als Weg, nicht mehr das Ende der Ersteinrichtung`,
+      sec.includes(want) && !doc.includes(old), `${want}${doc.includes(old) ? ` | alt: ${old}` : ''}`);
+  }
+}
 
 console.log('Doku nennt den Assistenten mit den Texten des Katalogs');
 for (const [lang, file] of [['de', 'docs/anleitungen/anwendungsfaelle.md'], ['en', 'docs/en/anleitungen/anwendungsfaelle.md']]) {
@@ -272,6 +329,78 @@ for (const [lang, file] of [['de', 'docs/referenz/ansichten.md'], ['en', 'docs/e
   // v3.9.0 (doku, Runde 4) — „Kosten & Verträge“: der Satz am Gruppenvertrag wie im Katalog
   const via = c.contractsOverview.viaGroup.replace('{name}', '…');
   t(`${lang}: UI-Referenz zitiert den Satz am Gruppenvertrag wie der Katalog`, doc.includes(via), via);
+}
+
+// v3.14.0 — Wärmepumpe oder E-Auto aus „Womit?“: das Gerät mit eigenem Zähler und Tarif ist ein sichtbarer Vorschlag. Der
+// Schritt nennt ihn, markiert die Wahl, und weiter geht es erst, wenn jemand ihn bestätigt oder abwählt (Regel 1: nichts
+// ungefragt). Gefragt hatte „Womit?“ nur, womit geheizt wird, nicht nach Tarif oder Zähler.
+console.log('Gerät aus „Womit?“: sichtbarer Vorschlag, abwählbar, erst nach Bestätigung');
+{
+  const tick = (ms = 30) => new Promise(r => setTimeout(r, ms));
+  const json = (data) => new Response(JSON.stringify({ success: true, data }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  let settingsData = { active_utilities: ['strom', 'pv_einspeisung', 'pv_erzeugung'], setup_equipment: ['heat_pump', 'battery', 'pv'] };
+  let meterData = { strom: [{ id: 'm', name: 'Hauptzähler' }], pv_einspeisung: [{ id: 'f', name: 'Einspeisung' }], pv_erzeugung: [{ id: 'g', name: 'Erzeugung' }] };
+  const before = global.fetch;
+  global.fetch = async (url) => {
+    const u = String(url);
+    const m = u.match(/public\/locales\/([a-z]+)\.json/);
+    if (m) return new Response(read(`public/locales/${m[1]}.json`), { status: 200 });
+    if (/\/api\/settings$/.test(u)) return json(settingsData);
+    const mm = u.match(/\/api\/utility\/([a-z_]+)\/meters$/);
+    if (mm) return json(meterData[mm[1]] || []);
+    if (/\/api\/utilities$/.test(u)) return json([{ key: 'strom', label: 'Strom' }, { key: 'pv_einspeisung', label: 'PV-Einspeisung' }, { key: 'pv_erzeugung', label: 'PV-Erzeugung' }]);
+    return json([]);
+  };
+  const S = await import(`${JS}/state.js`);
+  const q = (sel) => document.querySelector(`#modal-root .modal ${sel}`);
+  const open = async () => { S.invalidateSettings(); W.openConceptWizard(); for (let i = 0; i < 40 && !q('input[name="cw-device"]'); i++) await tick(); };
+  const shut = async () => { q('[data-act="cancel"]')?.click(); await tick(60); };
+  const device = () => q('input[name="cw-device"]:checked')?.value;
+  const said = (txt) => (txt || '').replace(/\s+/g, ' ').trim();
+
+  await open();
+  const box = q('[data-role="cw-suggest"]');
+  t('Wärmepumpe aus „Womit?“: Vorschlag sichtbar (Satz und Knöpfe), die Wahl daran markiert', !!box
+    && said(box.textContent).includes(i18n.t('concept.setup.deviceHeatPump')) && !!box.querySelector('[data-act="cw-suggest-yes"]')
+    && !!box.querySelector('[data-act="cw-suggest-no"]') && !!q('input[name="cw-device"][value="heat_pump"]')?.closest('label')?.querySelector('[data-role="cw-suggested"]'),
+    said(box?.textContent));
+  t('… ohne Bestätigung geht es nicht weiter (nichts entsteht ungefragt)', q('[data-act="next"]')?.disabled === true);
+  t('… der Satz „Vorbelegt aus …“ nennt das Gerät nicht als übernommen', !said(q('[data-role="cw-from-setup"]')?.textContent).includes(i18n.t('setup.heating.heatPump')),
+    said(q('[data-role="cw-from-setup"]')?.textContent));
+  q('[data-act="cw-suggest-no"]').click(); await tick();
+  t('Abgewählt: „Keins“, der Vorschlag weg, weiter frei', device() === '' && !q('[data-role="cw-suggest"]') && q('[data-act="next"]')?.disabled === false, device());
+  await shut();
+  await open();
+  q('[data-act="cw-suggest-yes"]').click(); await tick();
+  t('Bestätigt: Wärmepumpe mit eigenem Tarif, der Vorschlag weg, weiter frei', device() === 'heat_pump' && !q('[data-role="cw-suggest"]')
+    && q('[data-act="next"]')?.disabled === false, device());
+  await shut();
+  await open();
+  q('input[name="cw-device"][value="ev_charger"]').click(); await tick();
+  t('Selbst gewählt (Wallbox statt Wärmepumpe): gilt als Antwort, weiter frei', device() === 'ev_charger' && !q('[data-role="cw-suggest"]')
+    && q('[data-act="next"]')?.disabled === false, device());
+  await shut();
+  settingsData = { ...settingsData, setup_equipment: ['ev'] };
+  await open();
+  t('E-Auto aus „Womit?“: Wallbox als Vorschlag, ohne Bestätigung kein Weiter', said(q('[data-role="cw-suggest"]')?.textContent).includes(i18n.t('concept.setup.deviceEv'))
+    && q('[data-act="next"]')?.disabled === true);
+  await shut();
+  // ein Zähler mit der Rolle ist eine Tatsache, kein Vorschlag: vorgewählt wie bisher, ohne Rückfrage
+  meterData = { ...meterData, strom: [{ id: 'm', name: 'Hauptzähler' }, { id: 'w', name: 'Wärmepumpe', role: 'heat_pump' }] };
+  settingsData = { ...settingsData, setup_equipment: ['heat_pump'] };
+  await open();
+  t('Zähler der Wärmepumpe vorhanden: Gerät vorgewählt, kein Vorschlag, weiter frei', device() === 'heat_pump' && !q('[data-role="cw-suggest"]')
+    && q('[data-act="next"]')?.disabled === false, device());
+  await shut();
+  global.fetch = before;
+  // die Anleitung Wärmepumpe und PV nennt den Vorschlag mit den Knöpfen des Katalogs (DE und EN)
+  for (const [lang, file] of [['de', 'docs/einstieg/tutorial-waermepumpe-pv.md'], ['en', 'docs/en/einstieg/tutorial-waermepumpe-pv.md']]) {
+    const doc = read(file).replace(/\s+/g, ' ');
+    const c = JSON.parse(read(`public/locales/${lang}.json`));
+    const want = [c.concept.setup.deviceHeatPump, c.concept.setup.suggestYes, c.concept.setup.suggestNo];
+    t(`${lang}: Anleitung Wärmepumpe und PV nennt den Vorschlag mit „${c.concept.setup.suggestYes}“ und „${c.concept.setup.suggestNo}“`,
+      want.every(s => doc.includes(s)), want.filter(s => !doc.includes(s)).join(' | '));
+  }
 }
 
 console.log(`\n  metering-concepts: ${pass} bestanden, ${fail} fehlgeschlagen`);

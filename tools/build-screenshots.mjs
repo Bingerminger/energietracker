@@ -67,13 +67,22 @@ const explain = (id) => async (page) => {
   await page.waitForSelector('.info-pop', { state: 'visible' });
   await page.waitForTimeout(500);
 };
-/** Assistent „Einrichten“ bis zum Schritt mit diesem Feld (Persona vorher gewählt). */
-const wizardTo = (field, persona) => async (page) => {
+/**
+ * v3.14.0 (Onboarding O2) — Assistent „Einrichten“ bis „Womit?“: eigenes Haus, Strom und Wasser, Heizung mit Holzpellets
+ * und Tank. v3.14.0 (O6) — im neuen Haus beginnt der Assistent gleich bei der Station „Sprache“.
+ */
+const wizardToUtilities = async (page) => {
+  await page.waitForSelector('.modal #setup-lang'); await page.waitForTimeout(500);
   const next = page.locator('.modal [data-act="next"]');
   await next.click(); await page.waitForTimeout(500);
-  if (persona) { await page.locator(`input[name="setup-persona"][value="${persona}"]`).check({ force: true }); await page.waitForTimeout(300); }
-  for (let i = 0; i < 6 && !(await page.locator(`input[name="${field}"]`).count()); i++) { await next.click(); await page.waitForTimeout(500); }
-  if (!(await page.locator(`input[name="${field}"]`).count())) throw new Error(`Schritt mit ${field} nicht erreicht`);
+  await page.locator('input[name="setup-home"][value="house"]').check({ force: true }); await page.waitForTimeout(300);
+  await next.click(); await page.waitForTimeout(500);
+  await page.locator('input[name="setup-water"]').check({ force: true });
+  // v3.14.0 (Phase E) — „Was hast du außerdem?“ mit Balkonkraftwerk (#100)
+  await page.locator('input[name="setup-extra"][value="balcony"]').check({ force: true });
+  await page.locator('input[name="setup-heating"][value="pellets"]').check({ force: true }); await page.waitForTimeout(300);
+  await page.fill('#setup-tank-capacity-pellets', '6000');
+  await page.fill('#setup-tank-initial-pellets', '2000');
   await page.mouse.move(0, 0); await page.waitForTimeout(300);
 };
 /** CSV-Vorschau: Zeilen relativ zur letzten Ablesung des Hauptzählers Gas gebaut, damit jede Art Hinweis vorkommt. */
@@ -101,6 +110,71 @@ const csvPreview = async (page) => {
   await page.waitForSelector('#import-csv-input', { state: 'attached' });
   await page.setInputFiles('#import-csv-input', { name: 'gas.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
   await page.waitForSelector('#import-result table, #import-result [data-act="import"]');
+  await settle(page, 600);
+};
+/**
+ * v3.14.0 — Erfundener Verlauf aus Home Assistant (CSV-Download: entity_id,state,last_changed), gebaut von den letzten
+ * zwei gespeicherten Ständen eines Zählers aus, wie in tools/build-animations.mjs: Die Tage bis zum letzten Stand
+ * führen auf ihn zu (sein Tag liegt knapp darüber und ersetzt ihn), danach der übliche Tagesverbrauch; `sprung`: ein
+ * Tag mit dem 4,5-fachen Verbrauch (Rückfrage). Je Tag vier Zeilen, dazu ein Zustand ohne Zahl. Keine echten Daten.
+ */
+function haVerlauf(today, series, { tage = 20 } = {}) {
+  const day = (d, n) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const diff = (a, b) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 864e5);
+  const WOBBLE = [1.0, 0.92, 1.08, 0.95, 1.12, 0.88, 1.04, 0.97, 1.1, 0.9];
+  const lines = ['entity_id,state,last_changed'];
+  for (const [si, s] of series.entries()) {
+    const [p, l] = s.readings.filter(r => r.date < today).slice(-2);
+    if (!p || !l) throw new Error(`${s.key}: zu wenige Stände`);
+    const per = (Number(l.counter) - Number(p.counter)) / diff(p.date, l.date);
+    const start = diff(p.date, day(l.date, -tage)) > 0 ? day(l.date, -tage) : day(p.date, 1);
+    const days = [];
+    for (let d = start; d < today; d = day(d, 1)) days.push(d);
+    const pre = days.filter(d => d <= l.date), post = days.filter(d => d > l.date);
+    const jumpAt = s.sprung ? (post.length >= 4 ? post[Math.floor(post.length / 2)] : pre[Math.floor(pre.length / 2)]) : null;
+    const weight = (d, i) => (d === jumpAt ? 4.5 : WOBBLE[(i + si * 3) % WOBBLE.length]);
+    const startCounter = Number(p.counter) + per * diff(p.date, day(start, -1));
+    const w = pre.map(weight);
+    const scale = (Number(l.counter) + per * 0.06 - startCounter) / w.reduce((a, b) => a + b, 0);
+    const end = new Map();
+    let c = startCounter;
+    pre.forEach((d, i) => { c += w[i] * scale; end.set(d, c); });
+    post.forEach((d, i) => { c += weight(d, i + pre.length) * per; end.set(d, c); });
+    let prev = startCounter;
+    days.forEach((d, i) => {
+      const inc = end.get(d) - prev;
+      for (const [h, f] of [[5, 0.2], [11, 0.5], [17, 0.78], [22, 1]]) {
+        const at = `${d}T${String(h).padStart(2, '0')}:00:00.000Z`;   // 22 Uhr UTC: noch derselbe Tag in Europe/Berlin
+        lines.push(`${s.key},${i === 4 && h === 11 ? (si % 2 ? 'unknown' : 'unavailable') : (prev + inc * f).toFixed(3)},${at}`);
+      }
+      prev = end.get(d);
+    });
+  }
+  return lines.join('\n') + '\n';
+}
+/** v3.14.0 — Umzug aus einer anderen App bis zur Vorschau mit Rückfrage: Verlauf für Strom und Wasser, übernommen wird nichts. */
+const umzugVorschau = async (page) => {
+  const stand = async (u, m) => {
+    const list = (await call('GET', `/utility/${u}/readings?meter_id=${m}`)).data || [];
+    return (Array.isArray(list) ? list : []).filter(r => r.meter_id === m && !r.is_future).sort((a, b) => a.date.localeCompare(b.date));
+  };
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
+  const csv = haVerlauf(today, [
+    { key: LANG === 'de' ? 'sensor.stromzaehler' : 'sensor.electricity_meter', readings: await stand('strom', 'm_strom_main'), sprung: true },
+    { key: LANG === 'de' ? 'sensor.wasserzaehler' : 'sensor.water_meter', readings: await stand('wasser', 'm_wasser_haupt') },
+  ]);
+  await page.click('#btn-move');
+  await page.waitForSelector('.modal [data-role="move-file"]', { state: 'attached' });
+  await page.setInputFiles('.modal [data-role="move-file"]', { name: 'history.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await page.waitForFunction(() => !!document.querySelector('.modal [data-role="move-name"]')?.textContent);
+  await page.click('.modal [data-act="check"]');
+  await page.waitForSelector('.modal .move-series');
+  await page.selectOption('.modal .move-series[data-i="0"] [data-role="target"]', 'm|strom|m_strom_main');
+  await page.selectOption('.modal .move-series[data-i="1"] [data-role="target"]', 'm|wasser|m_wasser_haupt');
+  await page.click('.modal [data-act="preview"]');
+  await page.waitForSelector('.modal [data-role="move-preview"] .import-preview__row--warn');
+  await page.locator('.modal [data-role="move-preview"] .import-preview__row--warn').scrollIntoViewIfNeeded();
+  await page.mouse.move(0, 0);
   await settle(page, 600);
 };
 const READING = { id: 'r_gas_0028', low: 318, base: 418 };   // ein Stand der Beispieldaten, für das Bild zu niedrig
@@ -189,6 +263,7 @@ const SHOTS = [
   ['erklaerung-mac', '#/utility/gas?view=months', ...MAC, { act: explain('billingYear'), clip: around('.info-pop, [data-period-mode]', 20, 12) }],
   ['erklaerung-iphone', '#/utility/gas?view=months', 375, 812, { mobile: true, act: explain('billingYear') }],
   ['import-vorschau', '#/household/meters?art=gas', 1440, 1500, { act: csvPreview }],
+  ['umzug-vorschau', '#/settings/data', ...MAC, { act: umzugVorschau }],
   ['pruefung-zaehlerstand', '#/zaehlerstaende', ...MAC, { act: async (page) => {
     // Stand mit einer Stelle zu viel: die Rückfrage erscheint vor dem Speichern, gespeichert wird nichts
     const card = page.locator('.reading-card[data-meter-id="m_gas_main"]');
@@ -209,12 +284,15 @@ const SHOTS = [
   }],
 
   // ---- eigene Instanz mit leerem Datenverzeichnis (--leer) ----
+  // v3.14.0 (Onboarding O2) — der Startbildschirm „Wie möchtest du anfangen?“ und der Schritt „Womit?“
+  // v3.14.0 (O6) — „Wie möchtest du anfangen?“ ist Station 3 (nach „Sprache“ und „Mein Zuhause“)
   ['einrichtung', '#/dashboard', ...MAC, { mode: 'leer', act: async (page) => {
-    await page.waitForSelector('.modal [data-act="next"]'); await page.click('.modal [data-act="next"]'); await page.waitForTimeout(600);
+    await wizardToUtilities(page);
+    await page.click('.modal [data-act="next"]'); await page.waitForTimeout(600);
     await page.mouse.move(0, 0);
   } }],
   ['einrichtung-zaehler', '#/dashboard', ...MAC, { mode: 'leer', act: async (page) => {
-    await page.waitForSelector('.modal [data-act="next"]'); await wizardTo('setup-meters', 'eigenheim-modern')(page);
+    await wizardToUtilities(page);
   } }],
   ['willkommen', '#/dashboard', ...MAC, { mode: 'leer', act: async (page) => {
     await page.waitForSelector('.modal'); await page.keyboard.press('Escape'); await page.waitForTimeout(600);

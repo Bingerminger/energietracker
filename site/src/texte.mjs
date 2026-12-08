@@ -6,14 +6,17 @@
 // Regeln: keine Gedankenstriche, kein Mittelpunkt als Trenner, keine Beträge,
 // keine Download-, Nutzer- oder Sternzahlen. tools/build.mjs --check prüft das.
 //
-// Mit jedem Release mitziehen: HELD.neu und NEU (Kennungen neu-313 und folgende), „v3.14 erneut geprüft“,
-// „3.163 Testmethoden“, die Grenzen aus dem CHANGELOG (Kennungen grenze-*, tests), die Animationen
-// (NODE_PATH=… node tools/build-animations.mjs im Haupt-Repo, Stichtag mit --heute).
+// Mit jedem Release mitziehen: HELD.neu und NEU (Kennungen neu-314 und folgende; Animationen des vorigen
+// „Neu“ wandern in den Slider), „3.660 Testmethoden“, die Grenzen aus dem CHANGELOG (Kennungen grenze-*,
+// tests), softwareVersion in src/seiten.mjs, die Animationen (NODE_PATH=… node tools/build-animations.mjs im
+// Haupt-Repo, Stichtag mit --heute) und DEMO_NEWS in public/js/lib/demo-mode.js.
 
 export const REPO = 'https://github.com/Bingerminger/energietracker';
 export const REPO_HA = 'https://github.com/Bingerminger/energietracker-ha';
 export const REPO_INTEGRATION = 'https://github.com/Bingerminger/energietracker-integration';
-export const DEMO = 'https://bingerminger.github.io/energietracker/demo/';
+/** Demohaus: Home Assistant, Integration, Energietracker und evcc mit einem Befehl (eigenes Repo, Nummer = Release) */
+export const REPO_DEMO = 'https://github.com/Bingerminger/energietracker-demo';
+export const DEMO ='https://bingerminger.github.io/energietracker/demo/';
 export const HA_ADD = 'https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FBingerminger%2Fenergietracker-ha';
 // Öffnet die Integration in Home Assistant. Ab 2026.11 leitet diese Adresse in den Marketplace (ehemals HACS) um,
 // bis 2026.10 öffnet sie HACS; deshalb heißt der Weg in der Adresse noch hacs_repository.
@@ -43,12 +46,19 @@ export const META = {
     'Wer hinter dem Energietracker steht, wie du Kontakt aufnimmst und was diese Seite mit deinen Daten tut: nichts von außen, keine Cookies, kein Tracking.',
     'Who is behind Energietracker, how to get in touch and what this page does with your data: nothing from outside, no cookies, no tracking.',
     ['seite-selbst', 'kontakt-github']),
+  demohausTitle: T('Demohaus: Energietracker im Zusammenspiel', 'Demo house: Energietracker, all together', ['-']),
+  demohausDescription: T(
+    'Ein Befehl, ein fertig eingerichtetes Haus: der Energietracker mit Home Assistant und evcc, ein erfundener Haushalt mit denselben Zahlen überall. Auf deinem Rechner, nur mit Docker.',
+    'One command, a fully set-up house: Energietracker with Home Assistant and evcc, an invented household with the same figures everywhere. On your computer, with nothing but Docker.',
+    ['demohaus', 'demohaus-haushalt', 'demohaus-voraussetzungen']),
 };
 
+/** Navigation im Kopf: Sprungmarken der Startseite; `seite` führt auf eine eigene Seite (SEITEN in seiten.mjs) */
 export const NAV = [
   { href: '#funktionen', text: T('Funktionen', 'Features', ['-']) },
   { href: '#wege', text: T('Für wen', 'Who for', ['-']) },
   { href: '#home-assistant', text: T('Home Assistant', 'Home Assistant', ['-']) },
+  { seite: 'demohaus', text: T('Demohaus', 'Demo house', ['-']) },
   { href: '#vertrauen', text: T('Vertrauen', 'Trust', ['-']) },
   { href: '#fragen', text: T('Fragen', 'FAQ', ['-']) },
 ];
@@ -88,7 +98,7 @@ export const UI = {
 };
 
 export const HELD = {
-  neu: T('**Neu in 3.13.0:** Einspeisung nach der Sonne, HT und NT als ein Vertrag', '**New in 3.13.0:** feed-in by the sun, peak and off-peak as one contract', ['neu-313']),
+  neu: T('**Neu in 3.14.0:** Neuer Einstieg, Umzug aus anderen Apps, Monate nach dem Wetter', '**New in 3.14.0:** a new start, moving from other apps, months by the weather', ['neu-314']),
   frei: T('Kostenlos, offener Code (AGPL)', 'Free, open source (AGPL)', ['agpl-kostenlos']),
   h1: T('Deine Energiekosten im Griff.', 'Your energy costs under control.', ['wertversprechen']),
   lead: T(
@@ -114,51 +124,91 @@ export const HELD = {
 };
 
 /**
- * Neu in 3.13 (Kopf der Seite, Sprung vom Abzeichen): Hauptfunktionen laut CHANGELOG 3.13.0, ehrlich mit dem,
- * was gebaut und noch aus ist. `bilder`: Animationen (anim = Szene in tools/build-animations.mjs).
+ * Neu in 3.14 (Kopf der Seite, Sprung vom Abzeichen): Hauptfunktionen laut CHANGELOG 3.14.0, ehrlich mit dem,
+ * was noch aus ist. `bilder`: Animationen (anim = Szene in tools/build-animations.mjs). Die zwei Animationen aus
+ * 3.13 (rueckfrage, prognose-strom) stehen seitdem im Slider.
  */
 export const NEU = {
-  h2: T('Neu in 3.13', 'New in 3.13', ['-']),
+  h2: T('Neu in 3.14', 'New in 3.14', ['-']),
   lead: T(
-    '**Gebaut ist die Prognose nach dem Wetter, angezeigt wird nur, was seine Prüfung besteht.** Gemessen an einem Prüfhaushalt mit eigener Physik, gegen vorab festgelegte Schwellen.',
-    '**The weather-based forecast is built, and only what passes its check is shown.** Measured on a test household with physics of its own, against thresholds set in advance.',
-    ['pruefhaushalt']),
+    '**Der Einstieg beginnt bei null:** dein Haus einrichten, leer anfangen oder einen Beispielhaushalt ansehen und wieder verlassen. Wer aus einer anderen App kommt, bringt seine Zählerstände mit, und die Monate zwischen zwei Ablesungen folgen jetzt dem Wetter.',
+    '**Getting started begins at zero:** set up your home, start empty or view a sample household and leave it again. If you come from another app, your meter readings come with you, and the months between two readings now follow the weather.',
+    ['start-wege', 'beispiel-verlassen', 'umzug', 'monate-wetter']),
   bilder: [
-    { anim: 'rueckfrage',
-      alt: T('Animation: Unter Zählerstände wird beim Gaszähler ein Stand ohne Komma eingetippt. Schon unter dem Feld steht ein Hinweis, und beim Speichern fragt die App nach einem Tippfehler: Das wäre ein Vielfaches dessen, was nach dem Wetter seit der letzten Ablesung zu erwarten ist. Mit dem Komma an der richtigen Stelle wird gespeichert.',
-        'Animation: under Meter readings a gas reading is typed without its decimal point. A note appears below the field, and on saving the app asks about a typo: that would be many times what the weather since the last reading suggests. With the decimal point in the right place it is saved.',
-        ['rueckfrage-wetter']),
-      text: T('**Komma vergessen?** Die Rückfrage vergleicht mit dem, was das Wetter seit der letzten Ablesung erwarten lässt, und schlägt beim Heizbeginn nicht mehr falsch an.',
-        '**Forgot the decimal point?** The check compares with what the weather since the last reading suggests, and no longer raises a false alarm when the heating starts.',
-        ['rueckfrage-wetter']) },
-    { anim: 'prognose-strom',
-      alt: T('Animation in der Prognose-Werkstatt: beim Strom das Beispiel E-Auto, dann die Gruppe Wärmepumpe (HT/NT) als ein Ziel mit Kosten, Verbrauch und Abschlag. Zuletzt die PV-Einspeisung unter Saldo und Vertrag mit Vergütung, bereits ausgezahlt, noch offen und der erwarteten Auszahlung bei der Abrechnung.',
-        'Animation in the forecast workshop: for electricity the electric car example, then the group heat pump (peak/off-peak) as one target with cost, consumption and advance payment. Finally the PV feed-in under Balance and contract with remuneration, already paid out, still outstanding and the expected payout at billing.',
-        ['htnt-gruppe', 'auszahlungen']),
-      text: T('**HT und NT als ein Vertrag,** dazu die Einspeisung nach der Sonne mit dem, was schon ausgezahlt ist.',
-        '**Peak and off-peak as one contract,** plus the feed-in by the sun with what has already been paid out.',
-        ['htnt-gruppe', 'einspeisung-sonne', 'auszahlungen']) },
+    { anim: 'umzug',
+      alt: T('Animation: Unter Einstellungen › Daten und Sicherung öffnet „Umzug aus einer anderen App“. Eine Datei aus dem Verlauf von Home Assistant mit Strom- und Wasserzähler wird geprüft, jeder Reihe wird ein Zähler zugeordnet. Die Vorschau nennt Stände, Zeitraum und was ersetzt wird, und fragt bei einem Tag mit ungewöhnlich hohem Verbrauch nach. Dann werden die Stände übernommen, mit einer Sicherung davor.',
+        'Animation: under Settings › Data and backup, “Move from another app” opens. A file from the Home Assistant history with an electricity and a water meter is checked, and each series is assigned to a meter. The preview gives the readings, the period and what is replaced, and asks about a day with unusually high consumption. Then the readings are taken over, with a backup first.',
+        ['umzug', 'umzug-vorschau']),
+      text: T('**Umzug mit Vorschau:** Die Stände aus der Datei prüft die App wie beim Eintippen, und vorher legt sie eine Sicherung an.',
+        '**Moving in with a preview:** the app checks the readings from the file just as when you type them in, and makes a backup first.',
+        ['umzug-vorschau']) },
+    { anim: 'monate-wetter',
+      alt: T('Animation beim Gas, Hauptzähler: In der Sicht Monate steht neben dem Verbrauch nach dem Wetter die Spalte „Abgerechnet“ mit der Menge nach Tagen. Darunter sagt die Legende, dass die App zwischen zwei Ablesungen nach den Gradtagen verteilt und Kosten, Saldo und Abrechnungsjahr weiter nach Tagen rechnen.',
+        'Animation for gas, main meter: in the Months view the column “Billed” with the amount by days stands next to the consumption by the weather. Below, the legend says that between two readings the app spreads by degree days, while costs, balance and billing year still count by days.',
+        ['monate-wetter']),
+      text: T('**Monate nach dem Wetter:** Zwischen zwei Ablesungen bekommt ein kalter Monat mehr Gas als ein milder. Kosten, Saldo und Abrechnungsjahr rechnen weiter nach Tagen.',
+        '**Months by the weather:** between two readings a cold month gets more gas than a mild one. Costs, balance and billing year still count by days.',
+        ['monate-wetter']) },
   ],
   liste: [
-    { icon: 'art-pv_einspeisung', text: T('**Einspeisung nach der Sonne:** „Erwartet bei Abrechnung“ rechnet mit der Einstrahlung je Tag. Was der Netzbetreiber überwiesen hat, steht als bereits ausgezahlt und noch offen daneben.',
-      '**Feed-in by the sun:** “Expected at billing” is calculated with the daily solar radiation. What the grid operator has transferred appears next to it as already paid out and still outstanding.', ['einspeisung-sonne', 'auszahlungen']) },
-    { icon: 'art-strom', text: T('**HT und NT als ein Vertrag:** Die Prognose rechnet die Gruppe als Ganzes, jedes Zählwerk zu seinem Preis, mit Grundpreis.',
-      '**Peak and off-peak as one contract:** the forecast calculates the group as a whole, each register at its own price, with the standing charge.', ['htnt-gruppe']) },
-    { icon: 'auto', text: T('**Neuer Speicher, neue Wallbox:** Die Prognose der Einspeisung zieht die Ladung eines neuen Speichers von den Monaten davor ab. Eine neue Wallbox bekommt ihren ersten Winter aus den Ladevorgängen oder einer genannten Annahme.',
-      '**New battery, new wall box:** the feed-in forecast takes the charging of a new battery off the months before it. A new wall box gets its first winter from the charging sessions or from a stated assumption.', ['speicher-wallbox-neu']) },
-    { icon: 'abschlag', text: T('**Abschläge zählen wie beim Versorger:** tagesanteilig oder als ganze Rate am Fälligkeitstag, eine Einstellung für alle Verträge.',
-      '**Advance payments count as your supplier does:** pro rata by day or as a full payment on the due day, one setting for all contracts.', ['abschlag-rate']) },
-    { icon: 'eingang', text: T('**Listen im Posteingang je Eintrag:** Preise, Abschläge und Stände bestätigst, korrigierst oder verwirfst du einzeln. Übernahmen der KI nimmst du im Verlauf zurück.',
-      '**Inbox lists entry by entry:** prices, advance payments and readings you confirm, correct or discard one at a time. Changes made by the AI you undo in the history.', ['posteingang-je-eintrag', 'ki-rueckgaengig']) },
-    { icon: 'bausteine', text: T('**Für Home Assistant:** Die Integration 1.1.0 bringt den Füllstand von Öl und Pellets, die Prognose einer HT/NT-Gruppe und die Auszahlungen der Einspeisung.',
-      '**For Home Assistant:** integration 1.1.0 brings the fill level of oil and pellets, the forecast of a peak/off-peak group and the feed-in payouts.', ['integration-11']) },
+    { icon: 'home', text: T('**Neuer Einstieg:** sechs Stationen mit je einer Frage, danach nur die Zähler, die dein Haus braucht. Der Hauszustand oben zeigt, wo du stehst, die Liste „Erste Schritte“ führt vom ersten Stand bis zum Vertrag, und „Neu anfangen“ legt vorher eine Sicherung an.',
+      '**A new start:** six stations with one question each, then only the meters your home needs. The home status at the top shows where you stand, the “Getting started” list leads from the first reading to the contract, and “Start over” makes a backup first.', ['start-wege', 'hauszustand', 'erste-schritte-liste', 'neu-anfangen']) },
+    { icon: 'herunter', text: T('**Umzug aus einer anderen App:** Zähler und Stände kommen aus dem Verlauf von Home Assistant oder aus einer Tabelle, für mehrere Zähler auf einmal. Verträge legst du danach selbst an.',
+      '**Moving in from another app:** meters and readings come from the Home Assistant history or from a table, for several meters at once. You add the contracts yourself afterwards.', ['umzug']) },
+    { icon: 'verlaufskurve', text: T('**Lange Verläufe:** Die App merkt sich Ergebnisse zwischen zwei Anfragen und braucht weniger Speicher. So bleibt sie auch mit vielen Jahren Tageswerten schnell.',
+      '**Long histories:** the app keeps results between two requests and needs less memory, so it stays quick even with many years of daily values.', ['lange-verlaeufe']) },
+    { icon: 'art-gas', text: T('**Monate nach dem Wetter:** Liegt eine Monatsgrenze zwischen zwei Ablesungen, verteilen Gas, Fernwärme und Heizwärme nach den Gradtagen, die PV nach der Einstrahlung.',
+      '**Months by the weather:** when a month boundary lies between two readings, gas, district heating and heat are spread by degree days, PV by the solar radiation.', ['monate-wetter']) },
+    { icon: 'stecker', text: T('**Home Assistant:** Bleibt ein Stand drei Tage stehen, sagt es die App unter Zu tun und als Benachrichtigung. Zählt der Zähler wieder, entfernt ein Knopf die stehenden Stände.',
+      '**Home Assistant:** if a reading stands still for three days, the app says so under To do and as a notification. When the meter counts again, one button removes the unchanged readings.', ['ha-stehend']) },
+    { icon: 'abschlag', text: T('**Saldo und Abschläge wie auf der Rechnung:** Am Vertragsende ohne Schlussrechnung bleibt der Saldo stehen. Ein kurzer Abschlagsplan geht nach dem letzten Termin im Takt weiter, als „angenommen“.',
+      '**Balance and advance payments as on the bill:** at the end of a contract without a final bill the balance stays put. A short payment plan continues at its pace after the last due date, as “assumed”.', ['saldo-vertragsende', 'abschlag-angenommen']) },
+    { icon: 'etikett', text: T('**Tage ohne Preis:** Fehlt der Preis nur an einigen Tagen, nennt die App die Kosten der Tage mit Preis und einen vorläufigen Saldo, ohne „Nachzahlung“ oder „Guthaben“.',
+      '**Days without a price:** if the price is missing on only some days, the app shows the costs of the days with a price and a provisional balance, without “back payment” or “credit”.', ['tage-ohne-preis']) },
+    { icon: 'kalender', text: T('**Grundversorgung:** immer zwei Wochen Frist zu jedem Tag, auch vor dem Vertragsende und im Jahresbericht.',
+      '**Basic supply:** always two weeks’ notice to any day, also before the end of the contract and in the annual report.', ['grundversorgung']) },
   ],
   ehrlich: T(
-    '**Noch aus:** Die Wärmepumpe nach dem Wetter und die PV-Prognose sind gebaut, schaffen ihre Schwellen aber noch nicht. Sie rechnen weiter wie bisher, die App sagt es dort, und mit v3.14 kommen sie erneut auf den Prüfstand.',
-    '**Still off:** the heat pump by the weather and the PV forecast are built but do not meet their thresholds yet. They keep calculating as before, the app says so there, and with v3.14 they go back on the test bench.',
+    '**Noch aus:** Die Wärmepumpe nach dem Wetter und die PV-Prognose bleiben aus. Eine Vorstudie zeigte, dass keiner der Ansätze die vorab festgelegten Ziele sicher erreicht. Sie rechnen weiter wie bisher, und die App sagt es dort.',
+    '**Still off:** the heat pump by the weather and the PV forecast stay off. A preliminary study showed that none of the approaches reliably meets the targets set in advance. They keep calculating as before, and the app says so there.',
     ['grenze-wp-wetter']),
-  demo: { persona: 'showcase', route: '/forecast', text: T('Neues in der Demo ansehen', 'See what is new in the demo', ['demo-routen']) },
+  demo: { persona: 'showcase', route: '/utility/gas?view=months', text: T('Neues in der Demo ansehen', 'See what is new in the demo', ['demo-routen']) },
   changelog: { href: (l) => datei(l, 'CHANGELOG.md', 'CHANGELOG.en.md'), text: T('Alles im CHANGELOG', 'Everything in the CHANGELOG', ['-']) },
+};
+
+/**
+ * v3.14.0 (O8) — Einstieg: die Hauptkarte und die drei Stufen aus der Prozesskarte der App (public/js/lib/onboarding-map.js,
+ * Bilder von tools/build-onboarding-map.mjs unter assets/img/einstieg/, hell und dunkel). Namen wie in der App.
+ */
+export const EINSTIEG = {
+  h2: T('So richtest du ein', 'How to set up', ['-']),
+  lead: T(
+    '**Sechs Stationen, je eine Frage:** Sprache, Mein Zuhause, Ansehen oder einrichten, Daten, Stufe, Fertig. Unter jeder Wahl steht, was sie bewirkt, und angelegt wird erst am Schluss.',
+    '**Six stations, one question each:** Language, My home, Look or set up, Data, Level, Done. Below each choice it says what it does, and nothing is created until the end.',
+    ['einstieg-karte']),
+  bildAlt: T(
+    'Karte des Einstiegs: Erster Aufruf, dann die Stationen 1 Sprache mit Sicherung einspielen, 2 Mein Zuhause, 3 Ansehen oder einrichten mit Leer anfangen, 4 Daten, 5 Stufe und 6 Fertig. Von 3 führt ein Zweig zu Beispielhaushalt ansehen und mit Jetzt mein Haus einrichten zurück zu 4, nach 6 kommt die Liste Erste Schritte. Darunter, immer erreichbar: Neu einrichten oder neu anfangen, Messkonzept, Abbrechen oder später weitermachen, Verbindungen und Rollen.',
+    'Map of getting started: first visit, then the stations 1 Language with Restore a backup, 2 My home, 3 Look or set up with Start empty, 4 Data, 5 Level and 6 Done. From 3 a branch leads to View a sample household and with Set up my home now back to 4; after 6 comes the Getting started list. Below, always within reach: Set up again or start over, Metering concept, Cancel or continue later, Connections and Roles.',
+    ['einstieg-karte']),
+  bildText: T(
+    '**Dieselbe Karte wie in der App:** In der Hilfe unter „So richtest du ein“ markiert „Du bist hier“, wo dein Haus gerade steht.',
+    '**The same map as in the app:** in the help under “How to set up”, “You are here” marks where your home stands right now.',
+    ['einstieg-karte', 'du-bist-hier']),
+  stufenH3: T('Drei Stufen zum eigenen Haus', 'Three steps to your own home', ['-']),
+  stufenAlt: T(
+    'Drei Stufen nebeneinander: 1 Beispielhaushalt wählen, 2 Passend zu meinem Zuhause, 3 Mein Haus einrichten, je mit einem Satz.',
+    'Three steps side by side: 1 Choose a sample household, 2 Matching my home, 3 Set up my home, each with one sentence.',
+    ['drei-stufen']),
+  stufen: [
+    T('**„Beispielhaushalt wählen“:** fünf erfundene Haushalte, in der Demo ohne Installation.',
+      '**“Choose a sample household”:** five invented households, in the demo without installing anything.', ['drei-stufen', 'bsp-erfunden']),
+    T('**„Passend zu meinem Zuhause“:** zwei kurze Fragen, dann der Beispielhaushalt, der dazu passt.',
+      '**“Matching my home”:** two short questions, then the sample household that matches.', ['drei-stufen']),
+    T('**„Mein Haus einrichten“:** dein eigenes Haus, in deiner Installation.',
+      '**“Set up my home”:** your own home, in your installation.', ['drei-stufen', 'start-wege']),
+  ],
+  demo: T('Stufe 1 und 2 in der Demo', 'Steps 1 and 2 in the demo', ['drei-stufen']),
+  anleitung: { href: (l) => doc(l, 'einstieg/so-richtest-du-ein.md'), text: T('Die ganze Karte im Handbuch', 'The whole map in the handbook', ['-']) },
 };
 
 export const SCHRITTE = {
@@ -259,6 +309,15 @@ export const SLIDER = {
       alt: T('Prognose-Werkstatt beim Gas, Beispiel kalter Winter: Beispiele zum Anklicken, Stellschrauben für Winter, Sparen und Tarif, daneben das Ergebnis mit Kosten, Verbrauch, Abschlag und Saldo zur Abrechnung.',
         'Forecast workshop for gas, example cold winter: examples to click, controls for winter, saving and tariff, next to them the result with cost, consumption, advance payment and balance at the bill.',
         ['werkstatt']) },
+    // seit 3.14 im Slider: die Animation aus „Neu in 3.13“
+    { id: 'htnt', anim: 'prognose-strom', persona: 'showcase', route: '/forecast',
+      frage: T('Was kostet die Wärmepumpe?', 'What does the heat pump cost?', ['-']),
+      text: T('**HT und NT als ein Vertrag,** dazu die Einspeisung nach der Sonne mit dem, was schon ausgezahlt ist.',
+        '**Peak and off-peak as one contract,** plus the feed-in by the sun with what has already been paid out.',
+        ['htnt-gruppe', 'einspeisung-sonne', 'auszahlungen']),
+      alt: T('Animation in der Prognose-Werkstatt: beim Strom das Beispiel E-Auto, dann die Gruppe Wärmepumpe (HT/NT) als ein Ziel mit Kosten, Verbrauch und Abschlag. Zuletzt die PV-Einspeisung unter Saldo und Vertrag mit Vergütung, bereits ausgezahlt, noch offen und der erwarteten Auszahlung bei der Abrechnung.',
+        'Animation in the forecast workshop: for electricity the electric car example, then the group heat pump (peak/off-peak) as one target with cost, consumption and advance payment. Finally the PV feed-in under Balance and contract with remuneration, already paid out, still outstanding and the expected payout at billing.',
+        ['htnt-gruppe', 'auszahlungen']) },
     { id: 'jahr', bild: 'jahresbericht', persona: 'showcase', route: '/report',
       frage: T('Wie war mein Jahr?', 'How was my year?', ['-']),
       text: T('**Der Jahresbericht** fasst das Jahr für Leser ohne Technikhintergrund zusammen: das Wichtigste vorn, als PDF zum Drucken oder Weitergeben.',
@@ -299,6 +358,15 @@ export const SLIDER = {
       alt: T('Animation: Der Wegweiser „Mit KI lokal“ zeigt den Weg über Open WebUI und Ollama und was du bekommst, darunter zu jeder Zahl ihre Herkunft. Unter Verbindungen › KI-Assistenten wartet ein Vorschlag, unter Zu tun wird er nach einer Rückfrage übernommen.',
         'Animation: the setup guide “With local AI” shows the route through Open WebUI and Ollama and what you get, including the source of every figure. Under Connections › AI assistants a proposal is waiting, under To do it is taken over after a confirmation.',
         ['wegweiser', 'ki-herkunft', 'ki-vorschlag']) },
+    // seit 3.14 im Slider: die Animation aus „Neu in 3.13“
+    { id: 'tippfehler', anim: 'rueckfrage', persona: 'showcase', route: '/zaehlerstaende',
+      frage: T('Habe ich mich vertippt?', 'Did I mistype?', ['-']),
+      text: T('**Komma vergessen?** Die Rückfrage vergleicht mit dem, was das Wetter seit der letzten Ablesung erwarten lässt. So schlägt sie beim Heizbeginn nicht falsch an.',
+        '**Forgot the decimal point?** The check compares with what the weather since the last reading suggests, so it raises no false alarm when the heating starts.',
+        ['rueckfrage-wetter']),
+      alt: T('Animation: Unter Zählerstände wird beim Gaszähler ein Stand ohne Komma eingetippt. Schon unter dem Feld steht ein Hinweis, und beim Speichern fragt die App nach einem Tippfehler: Das wäre ein Vielfaches dessen, was nach dem Wetter seit der letzten Ablesung zu erwarten ist. Mit dem Komma an der richtigen Stelle wird gespeichert.',
+        'Animation: under Meter readings a gas reading is typed without its decimal point. A note appears below the field, and on saving the app asks about a typo: that would be many times what the weather since the last reading suggests. With the decimal point in the right place it is saved.',
+        ['rueckfrage-wetter']) },
     { id: 'handy', bild: 'erfassen', persona: 'showcase', route: '/zaehlerstaende', handy: true,
       frage: T('Geht das am Handy?', 'Does it work on my phone?', ['-']),
       text: T('**Am Handy:** Tab-Leiste in der Daumenzone, alle Zähler in einem Durchgang, als App auf dem Home-Bildschirm.',
@@ -343,7 +411,7 @@ export const ARTEN = {
     { key: 'strom', name: T('Strom', 'Electricity', ['arten']), text: T('HT/NT, Wärmepumpe und Wallbox, steuerbare Verbraucher, dynamische Tarife.', 'Peak/off-peak, heat pump and wallbox, controllable devices, dynamic tariffs.', ['art-strom']) },
     { key: 'wasser', name: T('Wasser', 'Water', ['arten']), text: T('Trinkwasser, Schmutzwasser und Niederschlag, Garten- und Warmwasserzähler.', 'Drinking water, waste water and rainwater, garden and hot water meters.', ['art-wasser']) },
     { key: 'fernwaerme', name: T('Fernwärme', 'District heating', ['arten']), text: T('Leistungs- und Messpreis wie auf der Rechnung, Rechnung prüfen.', 'Capacity and metering charge as on the bill, bill check.', ['art-fernwaerme']) },
-    { key: 'heizoel', name: T('Heizöl', 'Heating oil', ['arten']), text: T('Tankbuch aus Lieferungen und Peilständen, Bestand über das Jahr.', 'Tank log from deliveries and dipstick readings, stock over the year.', ['art-heizoel']) },
+    { key: 'heizoel', name: T('Heizöl', 'Heating oil', ['arten']), text: T('Tankbuch aus Lieferungen und Peilständen, Bestand über das Jahr.', 'Tank ledger from deliveries and dipstick readings, stock over the year.', ['art-heizoel']) },
     { key: 'pellets', name: T('Pellets', 'Pellets', ['arten']), text: T('Wie Heizöl, in Kilogramm, die Lieferrechnung ist der Vertrag.', 'Like heating oil, in kilograms, the delivery invoice is the contract.', ['art-pellets']) },
     { key: 'pv_einspeisung', name: T('PV-Einspeisung', 'PV feed-in', ['arten']), text: T('Vergütung je Abrechnungsjahr, Gutschriften des Direktvermarkters.', 'Remuneration per billing year, credits from the direct marketer.', ['art-pv-einspeisung']) },
     { key: 'pv_erzeugung', name: T('PV-Erzeugung', 'PV generation', ['arten']), text: T('Eigenverbrauch, Autarkie, Speicher, Balkonkraftwerk, Amortisation.', 'Self-consumption, self-sufficiency, battery, balcony plant, payback.', ['art-pv-erzeugung']) },
@@ -368,15 +436,15 @@ export const WEGE = {
         T('Eigenverbrauch, Autarkie, Speicher und Jahresarbeitszahl in Zahlen.', 'Self-consumption, self-sufficiency, battery and performance factor in figures.', ['pv', 'jaz']),
         T('Viertelstunden aus Home Assistant, Ladevorgänge aus evcc: Hat das Verschieben etwas gebracht?', 'Quarter hours from Home Assistant, charging sessions from evcc: did shifting pay off?', ['viertelstunden', 'flex', 'evcc']),
       ],
-      ehrlich: T('Die Prognose nach dem Wetter für Wärmepumpe und PV ist gebaut, bleibt aber aus, bis sie ihre vorab festgelegte Prüfung besteht. Mit v3.14 wird sie erneut geprüft.',
-        'The weather-based forecast for heat pump and PV is built but stays off until it passes its check, set in advance. It will be checked again with v3.14.', ['grenze-wp-wetter']) },
+      ehrlich: T('Die Prognose nach dem Wetter für Wärmepumpe und PV ist gebaut, bleibt aber aus, bis sie ihre vorab festgelegte Prüfung besteht.',
+        'The weather-based forecast for heat pump and PV is built but stays off until it passes its check, set in advance.', ['grenze-wp-wetter']) },
     { id: 'heizen', icon: 'art-gas', art: 'gas', persona: 'eigenheim-klassisch', route: '/',
       titel: T('Haus mit Gas, Öl oder Pellets', 'Home with gas, oil or pellets', ['-']),
       frage: T('**Reicht der Abschlag, und wann ist der Tank leer?**', '**Is the advance payment enough, and when does the tank run dry?**', ['-']),
       punkte: [
         T('Saldo und erwartete Abrechnung, dazu ein Vorschlag für den Abschlag.', 'Balance and expected bill, plus a suggested advance payment.', ['saldo', 'abschlag']),
         T('Mehr verbraucht oder nur kälter? Mit dem Wetter an deinem Ort.', 'Used more, or just colder? With the weather where you live.', ['heizgrenze']),
-        T('Tankbuch für Öl und Pellets, Heizungstausch in der Werkstatt.', 'Tank log for oil and pellets, a new heating in the workshop.', ['tank', 'heizungstausch']),
+        T('Tankbuch für Öl und Pellets, Heizungstausch in der Werkstatt.', 'Tank ledger for oil and pellets, a new heating in the workshop.', ['tank', 'heizungstausch']),
       ] },
     { id: 'fernwaerme', icon: 'art-fernwaerme', art: 'fernwaerme', persona: 'etw-fernwaerme', route: '/',
       titel: T('Wohnung mit Fernwärme', 'Flat with district heating', ['-']),
@@ -436,8 +504,8 @@ export const HA = {
   ],
   schritteH3: T('So kommt er in Home Assistant', 'How it gets into Home Assistant', ['-']),
   schritte: [
-    T('**App hinzufügen:** das Repository mit einem Klick eintragen, Energietracker installieren und starten.',
-      '**Add the app:** add the repository with one click, install and start Energietracker.', ['install-ha']),
+    T('**App hinzufügen:** das Repository mit einem Klick eintragen, Energietracker installieren und starten, auf der Info-Seite der App „In Seitenleiste anzeigen“ und „Automatische Updates“ einschalten.',
+      '**Add the app:** add the repository with one click, install and start Energietracker, then switch on “Show in sidebar” and “Auto update” on the app’s info page.', ['install-ha', 'ha-app-info']),
     T('**Sensoren dazu:** im Marketplace (ehemals HACS) nach „Energietracker“ suchen und die Integration installieren. In Home Assistant 2026.3 bis 2026.10 heißt der Weg HACS, ebenfalls über die Suche.',
       '**Add sensors:** search for “Energietracker” in the Marketplace (formerly HACS) and install the integration. On Home Assistant 2026.3 to 2026.10 use HACS instead and search the same way.', ['install-integration']),
     T('**Stände schicken:** Unter Verbindungen › Home Assistant stehen die Vorlagen zum Kopieren.',
@@ -450,14 +518,116 @@ export const HA = {
   logo: T('Logo der Energietracker-Integration', 'Logo of the Energietracker integration', ['integration-logo']),
   logoText: T('Integration für Home Assistant', 'Home Assistant integration', ['-']),
   ehrlich: T(
-    '**Noch jung:** Die App ist als experimentell markiert. Die Integration steht in der Standardliste des Marketplace und braucht den Energietracker ab 3.9.0 und Home Assistant ab 2026.3.',
-    '**Still young:** the app is marked experimental. The integration is in the default list of the Marketplace and needs Energietracker 3.9.0 or later and Home Assistant 2026.3 or later.',
-    ['ha-experimentell', 'standardliste', 'integration-voraussetzung']),
+    '**Gut zu wissen:** „In Seitenleiste anzeigen“ ist nach der Installation der App aus; mit „Automatische Updates“ kommt jede neue Version von selbst. Die Integration steht in der Standardliste des Marketplace und braucht den Energietracker ab 3.9.0 und Home Assistant ab 2026.3. Ein Stern für die [Integration auf GitHub](' + REPO_INTEGRATION + ') hilft anderen, sie zu finden, denn der Marketplace zeigt ihre Sterne.',
+    '**Good to know:** “Show in sidebar” is off after installing the app; with “Auto update” every new version arrives by itself. The integration is in the default list of the Marketplace and needs Energietracker 3.9.0 or later and Home Assistant 2026.3 or later. A star for the [integration on GitHub](' + REPO_INTEGRATION + ') helps others find it, because the Marketplace shows its stars.',
+    ['ha-app-info', 'standardliste', 'integration-voraussetzung', 'stern-integration']),
   bildAlt: T(
     'Schaubild Mit Home Assistant: Smarte Zähler, Home Assistant liest sie aus und schickt Stände täglich oder je Viertelstunde an den Energietracker, zurück gehen Sensoren, Hinweise und Termine. evcc liefert Ladevorgänge. Außerhalb steht nur der Wetterdienst mit gerundetem Standort, abschaltbar.',
     'Diagram With Home Assistant: smart meters, Home Assistant reads them and sends readings daily or per quarter hour to Energietracker, sensors, hints and appointments go back. evcc delivers charging sessions. Outside there is only the weather service with a rounded location, which can be switched off.',
     ['ha-ingest', 'integration-sensoren', 'daten-aussen']),
   bildText: T('Aus dem Wegweiser der App, der sechs Wege zeigt, mit dem Energietracker zu arbeiten.', 'From the app’s setup guide, which shows six ways to work with Energietracker.', ['wegweiser']),
+};
+
+/**
+ * Demohaus (eigene Seite demohaus/ und en/demo-house/, Einstieg auf der Startseite unter #demohaus).
+ * Belege: Repo Bingerminger/energietracker-demo (main), Kennungen demohaus-* in aussagen.md. Bilder und Film nimmt
+ * tools/film.mjs aus dem laufenden Demohaus auf; Namen der Bilder unter assets/img/screens/ (tools/bilder.mjs).
+ */
+export const DEMOHAUS = {
+  // Einstieg auf der Startseite: der Unterschied zur Demo im Browser steht im ersten Absatz
+  teaser: {
+    h2: T('Alles zusammen ausprobieren: das Demohaus', 'Try it all together: the demo house', ['-']),
+    lead: T(
+      '**Ein Befehl, ein fertig eingerichtetes Haus:** Home Assistant mit der Integration, der Energietracker in der Seitenleiste und evcc an der Wallbox, alle mit demselben erfundenen Haushalt.',
+      '**One command, a fully set-up house:** Home Assistant with the integration, Energietracker in the sidebar and evcc at the wallbox, all with the same invented household.',
+      ['demohaus', 'demohaus-haushalt']),
+    unterschied: T(
+      'Die Demo im Browser zeigt den Energietracker allein. Das Demohaus läuft mit Docker auf deinem Rechner und zeigt ihn im Zusammenspiel.',
+      'The demo in the browser shows Energietracker on its own. The demo house runs with Docker on your computer and shows it all together.',
+      ['demo-browser', 'demohaus-voraussetzungen']),
+    knopf: T('Demohaus starten', 'Start the demo house', ['-']),
+    repo: T('Repository des Demohauses', 'Demo house repository', ['-']),
+  },
+  h1: T('Demohaus: Energietracker im Zusammenspiel', 'Demo house: Energietracker, all together', ['demohaus']),
+  lead: T(
+    '**Ein Befehl, ein fertig eingerichtetes Haus:** Energietracker im Zusammenspiel mit Home Assistant und evcc.',
+    '**One command, a fully set-up house:** Energietracker working together with Home Assistant and evcc.',
+    ['demohaus']),
+  haushalt: T(
+    'Ein erfundener Haushalt mit Wärmepumpe, PV mit Speicher, Wallbox mit E-Auto, Haushaltsstrom und Wasser, mit denselben Zahlen in jedem Teil. Ohne deine Daten, nur mit Docker, auf deinem Rechner.',
+    'An invented household with a heat pump, PV with a battery, a wallbox with an electric car, household electricity and water, with the same figures in every part. Without your data, with nothing but Docker, on your computer.',
+    ['demohaus-haushalt', 'demohaus-voraussetzungen']),
+  zumStart: T('So startest du es', 'How to start it', ['-']),
+  film: {
+    alt: T(
+      'Film ohne Ton, gut eine Minute: Morgens in Home Assistant mit Saldo, Zu tun und dem nächsten Termin. Das E-Auto lädt in evcc mit Sonne, im Energietracker steht jede Ladung mit Sonnenanteil und Kosten. Saldo und Prognose bis zur Abrechnung, die Wärmepumpe nach dem Wetter mit Jahresarbeitszahl, Sonne, Speicher und Netz, eine Frist mit Erinnerung und Kündigungsbrief. Zum Schluss der Befehl ./demohaus up.',
+      'Film without sound, just over a minute: mornings in Home Assistant with balance, to-dos and the next appointment. The car charges with sunshine in evcc, and Energietracker lists every charge with its solar share and cost. Balance and forecast up to the bill, the heat pump by the weather with its seasonal performance factor, sun, battery and grid, a deadline with a reminder and a cancellation letter. At the end the command ./demohaus up.',
+      ['film-demohaus']),
+    text: T(
+      '**Aufgenommen im laufenden Demohaus,** ohne Ton, mit kurzen Einblendungen. Alle Zahlen erfunden.',
+      '**Recorded in the running demo house,** without sound, with short captions. All figures invented.',
+      ['film-demohaus', 'bsp-erfunden']),
+    ruhig: T('Film ansehen (MP4)', 'Watch the film (MP4)', ['-']),
+    fallback: T('Film herunterladen (MP4)', 'Download the film (MP4)', ['-']),
+  },
+  sehen: {
+    h2: T('Was du siehst', 'What you see', ['-']),
+    lead: T(
+      '**Ein Haushalt, gleiche Zahlen überall:** Saldo, Monatsmengen und Ladevorgänge stimmen in Energietracker, Home Assistant und evcc überein, und `./demohaus check` prüft das.',
+      '**One household, the same figures everywhere:** balance, monthly amounts and charging sessions match in Energietracker, Home Assistant and evcc, and `./demohaus check` verifies it.',
+      ['demohaus-check']),
+    bilder: [
+      { name: 'demohaus-start',
+        alt: T('Home Assistant mit der Startseite „Demohaus“ aus der Dashboard-Vorlage der Integration: Zu tun, nächster Termin und je Verbrauchsart Saldo, Verbrauch und Prognose.',
+          'Home Assistant with the “Demo house” home page from the dashboard template of the integration: to-dos, next appointment and, per utility, balance, consumption and forecast.', ['demohaus-dashboard']),
+        text: T('**Startseite in Home Assistant,** gebaut aus der Dashboard-Vorlage der Integration.', '**Home page in Home Assistant,** built from the dashboard template of the integration.', ['demohaus-dashboard']) },
+      { name: 'demohaus-seitenleiste',
+        alt: T('Home Assistant mit dem Energietracker als Seite in der Seitenleiste: Übersicht mit „Was ist zu tun?“, „Bekomme ich Geld zurück?“ und „Mehr oder weniger als im Vorjahr?“.',
+          'Home Assistant with Energietracker as a page in the sidebar: overview with “What needs doing?”, “Will I get money back?” and “More or less than last year?”.', ['demohaus-seitenleiste', 'uebersicht']),
+        text: T('**Der Energietracker in der Seitenleiste** von Home Assistant, mit Verträgen, Abschlägen und Prognose.', '**Energietracker in the sidebar** of Home Assistant, with contracts, advance payments and forecast.', ['demohaus-seitenleiste']) },
+      { name: 'demohaus-energie',
+        alt: T('Energie-Dashboard von Home Assistant für die letzten 30 Tage: Energieverteilung zwischen Sonne, Speicher, Netz und Haus, Summen mit Kosten, Strom je Tag und Wasserverbrauch.',
+          'Home Assistant energy dashboard for the last 30 days: energy distribution between sun, battery, grid and home, totals with costs, electricity per day and water consumption.', ['demohaus-energie']),
+        text: T('**Energie-Dashboard** mit Statistik aus denselben Zählerständen, mit Kosten.', '**Energy dashboard** with statistics from the same meter readings, with costs.', ['demohaus-energie']) },
+      { name: 'demohaus-evcc',
+        alt: T('evcc mit dem Ladepunkt „Garage“: Der Dienstwagen lädt, oben fließt der Strom der Sonne zu Haus, Auto, Wärmepumpe und Speicher.',
+          'evcc with the “Garage” charging point: the company car is charging, and at the top the solar power flows to the home, the car, the heat pump and the battery.', ['demohaus-evcc']),
+        text: T('**evcc lädt mit Sonne,** der Energietracker holt die Ladevorgänge ab.', '**evcc charges with sunshine,** Energietracker collects the charging sessions.', ['demohaus-evcc']) },
+    ],
+  },
+  start: {
+    h2: T('In drei Befehlen gestartet', 'Started in three commands', ['-']),
+    lead: T('**Im Terminal, in einem Ordner deiner Wahl.** Der erste Start dauert wegen des Downloads einige Minuten, jeder weitere rund eine Minute.',
+      '**In a terminal, in a folder of your choice.** The first start takes a few minutes for the download, later ones about a minute.', ['demohaus-start']),
+    // wie im README des Demo-Repos: deutsch mit --sprache de, englisch ohne Option (Sprache des Systems, sonst Englisch)
+    code: {
+      de: 'git clone https://github.com/Bingerminger/energietracker-demo.git\ncd energietracker-demo\n./demohaus up --sprache de',
+      en: 'git clone https://github.com/Bingerminger/energietracker-demo.git\ncd energietracker-demo\n./demohaus up',
+    },
+    schritte: [
+      T('**Am Ende stehen Adressen und Zugänge im Terminal:** Home Assistant, Energietracker und evcc öffnest du im Browser auf diesem Rechner.',
+        '**At the end the terminal shows addresses and logins:** you open Home Assistant, Energietracker and evcc in the browser on this computer.', ['demohaus-start']),
+      T('`./demohaus check` vergleicht die Zahlen, `./demohaus down --alles` räumt alles wieder ab: Container, Daten, Netz und Zugänge.',
+        '`./demohaus check` compares the figures, `./demohaus down --alles` removes everything again: containers, data, network and logins.', ['demohaus-check', 'demohaus-abbau']),
+      T('Auf Englisch mit `--sprache en`; ohne die Option nimmt das Demohaus die Sprache deines Systems.', 'In German with `--sprache de`; without the option the demo house follows the language of your system.', ['demohaus-sprachen']),
+    ],
+    voraussetzungenH3: T('Was du brauchst', 'What you need', ['-']),
+    voraussetzungen: [
+      T('**Docker** mit Compose v2', '**Docker** with Compose v2', ['demohaus-voraussetzungen']),
+      T('Linux (x86_64 oder arm64) oder macOS mit Apple-Chip (Docker Desktop, OrbStack)', 'Linux (x86_64 or arm64) or macOS with Apple silicon (Docker Desktop, OrbStack)', ['demohaus-voraussetzungen', 'demohaus-ci']),
+      T('mindestens 2 GB Arbeitsspeicher für Docker (das Haus braucht rund 0,6 GB) und rund 5 GB Platz; der erste Start lädt rund 0,8 GB', 'at least 2 GB of memory for Docker (the house uses about 0.6 GB) and about 5 GB of disk space; the first start downloads about 0.8 GB', ['demohaus-voraussetzungen']),
+    ],
+    sicher: T(
+      '**Sicher gebaut:** Das Demohaus antwortet nur auf diesem Rechner (127.0.0.1), die Zugänge sind bei jedem Aufbau zufällig, Home Assistant und evcc haben keinen Weg ins Internet, und dein eigenes Home Assistant bleibt unberührt.',
+      '**Built to be safe:** the demo house only answers on this computer (127.0.0.1), the logins are random for every setup, Home Assistant and evcc have no way out to the internet, and your own Home Assistant stays untouched.',
+      ['demohaus-sicher']),
+    repo: T('Zum Repository', 'To the repository', ['-']),
+  },
+  grenzen: {
+    de: '**Gut zu wissen:** Home Assistant läuft im Demohaus als Container, also ohne Apps; der Energietracker steht dort als Seite in der Seitenleiste. In Home Assistant OS kommt er als App, siehe [Mit Home Assistant](/#home-assistant). Das Demohaus trägt die Nummer des Energietracker-Release.',
+    en: '**Good to know:** Home Assistant runs as a container in the demo house, so without apps; Energietracker sits there as a page in the sidebar. In Home Assistant OS it comes as an app, see [With Home Assistant](/en/#home-assistant). The demo house carries the number of the Energietracker release.',
+    c: ['demohaus-grenzen', 'demohaus-release'],
+  },
 };
 
 export const VERTRAUEN = {
@@ -490,10 +660,10 @@ export const VERTRAUEN = {
     { icon: 'waage', text: T('**Rechtsquellen mit Stand.** Jede Vorschrift mit Link, dem Tag, an dem sie gelesen wurde, und wie sicher die Aussage ist. Unsichere Regeln nennt die App nie.',
       '**Legal sources with a date.** Every provision with a link, the day it was read and how certain the statement is. The app never states uncertain rules.', ['rechtsquellen']),
       beleg: { href: (l) => doc(l, 'referenz/rechtsgrundlagen.md'), text: T('Rechtsgrundlagen', 'Legal basis', ['-']) } },
-    { icon: 'erfolg', text: T('**3.163 Testmethoden in 3.13.0.** Jede neue Regel hat eine Gegenprobe, die sie bricht. Rechenwege sind von Hand nachgerechnet, jede Zahl im README hängt an einem Test.',
-      '**3,163 test methods in 3.13.0.** Every new rule has a counter-test that breaks it. Calculations are checked by hand, and every figure in the README is tied to a test.', ['tests']),
+    { icon: 'erfolg', text: T('**3.660 Testmethoden in 3.14.0.** Jede neue Regel hat eine Gegenprobe, die sie bricht. Rechenwege sind von Hand nachgerechnet, jede Zahl im README hängt an einem Test.',
+      '**3,660 test methods in 3.14.0.** Every new rule has a counter-test that breaks it. Calculations are checked by hand, and every figure in the README is tied to a test.', ['tests']),
       beleg: { href: (l) => datei(l, 'CHANGELOG.md', 'CHANGELOG.en.md'), text: T('CHANGELOG, Tests', 'CHANGELOG, Tests', ['-']) } },
-    { icon: 'zahnrad', text: T('**Verlässliche Schnittstellen.** API, CSV-Formate und Backup-Format ändern sich nur additiv. Entfernt wird erst mit einer neuen Hauptversion und nach Ankündigung.',
+    { icon: 'zahnrad', text: T('**Verlässliche Schnittstellen.** API, CSV-Formate und Sicherungsformat ändern sich nur additiv. Entfernt wird erst mit einer neuen Hauptversion und nach Ankündigung.',
       '**Dependable interfaces.** APIs, CSV formats and the backup format change only additively. Anything is removed only with a new major version and after notice.', ['stabil']),
       beleg: { href: (l) => datei(l, 'README.de.md#stand', 'README.md#status'), text: T('README, Stand', 'README, Status', ['-']) } },
     { icon: 'kalender', text: T('**Offene Roadmap mit Takt.** Ein Release hat ein Thema und erscheint, wenn es fertig und geprüft ist, in der Regel nach ein bis drei Wochen.',
@@ -509,7 +679,7 @@ export const VERTRAUEN = {
   aussenH3: T('Was das Haus verlässt', 'What leaves your home', ['-']),
   aussenKopf: [T('Verbindung', 'Connection', ['-']), T('Ab Werk', 'By default', ['-']), T('Was hinausgeht', 'What goes out', ['-'])],
   aussen: [
-    [T('Wetterabgleich mit Open-Meteo', 'Weather sync with Open-Meteo', ['aussen-wetter']), T('an, abschaltbar', 'on, can be switched off', ['aussen-wetter']), T('der Standort, auf rund 1 km gerundet, einmal am Tag', 'your location rounded to about 1 km, once a day', ['aussen-wetter'])],
+    [T('Wetterabgleich mit Open-Meteo', 'Weather sync with Open-Meteo', ['aussen-wetter']), T('an, abschaltbar', 'on, can be switched off', ['aussen-wetter']), T('der Standort, auf rund 1 km gerundet, einmal am Tag, nach einem Fehler mit neuem Versuch', 'your location rounded to about 1 km, once a day, retried after an error', ['aussen-wetter'])],
     [T('Ortssuche bei Open-Meteo', 'Place search at Open-Meteo', ['aussen-ort']), T('nur, wenn du sie benutzt', 'only when you use it', ['aussen-ort']), T('der Ort, den du suchst', 'the place you search for', ['aussen-ort'])],
     [T('Hinweis auf neue Versionen', 'Note about new versions', ['aussen-version']), T('aus, du schaltest ihn ein', 'off, you switch it on', ['aussen-version']), T('einmal am Tag die Frage an GitHub nach der neuesten Versionsnummer', 'once a day GitHub is asked for the newest version number', ['aussen-version'])],
     [T('Börsenstrompreise von SMARD', 'Wholesale prices from SMARD', ['aussen-smard']), T('nur auf Knopfdruck', 'only when you tap', ['aussen-smard']), T('nichts von dir', 'nothing of yours', ['aussen-smard'])],
@@ -521,22 +691,35 @@ export const VERTRAUEN = {
     'Fonts, Chart.js and PDF.js ship with the repository, nothing is loaded from a CDN at runtime.', ['vendored']),
   grenzenH3: T('Was der Energietracker noch nicht kann', 'What Energietracker cannot do yet', ['-']),
   grenzen: [
-    T('**Prognose nach dem Wetter für Wärmepumpe und PV:** gebaut, aber aus, bis sie ihre vorab festgelegte Prüfung besteht. Mit v3.14 wird sie erneut geprüft.',
-      '**Weather-based forecast for heat pump and PV:** built, but off until it passes its check, set in advance. It will be checked again with v3.14.', ['grenze-wp-wetter']),
+    T('**Prognose nach dem Wetter für Wärmepumpe und PV:** gebaut, aber aus, bis sie ihre vorab festgelegte Prüfung besteht. Eine Vorstudie zu 3.14 zeigte, dass das noch keiner der Ansätze sicher schafft.',
+      '**Weather-based forecast for heat pump and PV:** built, but off until it passes its check, set in advance. A preliminary study for 3.14 showed that none of the approaches reliably does so yet.', ['grenze-wp-wetter']),
+    T('**Monate nach dem Wetter** gibt es für Gas, Fernwärme, Heizwärme und PV. Strom, auch der einer Wärmepumpe, und Wasser verteilt die App zwischen zwei Ablesungen weiter gleichmäßig auf die Tage.',
+      '**Months by the weather** exist for gas, district heating, heat and PV. Electricity, including that of a heat pump, and water are still spread evenly over the days between two readings.', ['grenze-verteilung']),
     T('**KI:** geprüft nur mit Open WebUI und Ollama. Ob ein anderes Programm vor einer Übernahme nachfragt, ist nicht geprüft; deshalb bestätigst du ab Werk in der App.',
       '**AI:** tested only with Open WebUI and Ollama. Whether another program asks before applying a change is not tested; that is why by default you confirm in the app.', ['ki-geprueft', 'grenze-ki-nachfrage']),
     T('**Rechte nur nach deutschem Recht.** In anderen Ländern zeigt die App keine Hinweise zu Rechten.',
       '**Rights under German law only.** In other countries the app shows no notes on rights.', ['rechte-nur-de']),
     T('**Fachlich in Deutschland zu Hause:** Für acht weitere Länder setzen Länderprofile Währung, Formate und Wetter. Effizienzklassen gibt es dort nicht, Währungen rechnet die App nicht um.',
       '**At home in Germany in substance:** for eight more countries, profiles set currency, formats and weather. There are no efficiency classes there, and the app does not convert currencies.', ['laender']),
-    T('**Home Assistant:** Die App ist als experimentell markiert.',
-      '**Home Assistant:** the app is marked experimental.', ['ha-experimentell']),
     T('**iPhone und iPad** sind im Testbrowser mit WebKit geprüft, nicht auf einem echten Gerät.',
       '**iPhone and iPad** are tested in the WebKit test browser, not on a real device.', ['grenze-iphone']),
     T('**Rechtsgrundlagen:** Vor jedem Release liest ein Mensch jede Zeile gegen den geltenden Wortlaut. Für v3.11.0 steht das laut der Seite selbst noch aus.',
       '**Legal basis:** before each release a person reads every line against the wording in force. For v3.11.0 that is still pending, as the page itself says.', ['grenze-gegenlesen']),
   ],
   grenzenLink: { href: (l) => datei(l, 'CHANGELOG.md', 'CHANGELOG.en.md'), text: T('Alle bekannten Grenzen im CHANGELOG', 'All known limits in the CHANGELOG', ['grenzen-changelog']) },
+};
+
+// v3.14.0: Abschnitt „Alle Funktionen“. Die Zeilen kommen aus funktionen.mjs (erzeugt von tools/build-funktionen.mjs
+// im Haupt-Repo aus docs/referenz/funktionen.json); hier stehen nur Überschrift, Satz und die Sätze der Summen.
+export const ALLE = {
+  h2: T('Alle Funktionen', 'All functions', ['-']),
+  lead: T('Jede Funktion der App in den Gruppen des Menüs. Je Zeile steht da, was davon ein KI-Assistent, Home Assistant und weitere Anbindungen nutzen können.',
+    'Every function of the app in the groups of the menu. Each row says what an AI assistant, Home Assistant and other connections can use of it.', ['fl-liste']),
+  zeigen: T('Alle {n} Funktionen zeigen', 'Show all {n} functions', ['fl-liste']),
+  funktion: T('Funktion', 'Function', ['-']),
+  ki: T('{n} von {m} mit KI-Assistent', '{n} of {m} with an AI assistant', ['fl-ki']),
+  ha: T('{n} von {m} mit Home Assistant', '{n} of {m} with Home Assistant', ['fl-ha']),
+  an: T('{n} von {m} mit weiteren Anbindungen', '{n} of {m} with other connections', ['fl-anbindungen']),
 };
 
 export const FRAGEN = {
@@ -551,7 +734,7 @@ export const FRAGEN = {
         '**No.** Using, changing and passing it on is free, with no account and no fee. A coffee for the development is voluntary. Only if you connect a cloud AI may its provider charge you.',
         ['agpl-kostenlos', 'unterstuetzen', 'ki-cloud-kosten']) },
     { frage: T('Wo liegen meine Daten?', 'Where is my data?', ['-']),
-      antwort: T('**Auf deinem eigenen Server,** als JSON-Dateien, mit Backup als Datei. Hinaus geht ab Werk nur der Wetterabgleich, und den kannst du abschalten.',
+      antwort: T('**Auf deinem eigenen Server,** als JSON-Dateien, mit der Sicherung als Datei. Hinaus geht ab Werk nur der Wetterabgleich, und den kannst du abschalten.',
         '**On your own server,** as JSON files, with a backup as a file. By default only the weather sync goes out, and you can switch it off.',
         ['daten-bleiben', 'backup', 'daten-aussen']) },
     { frage: T('Geht das mit meinem Versorger?', 'Does it work with my supplier?', ['-']),
@@ -586,8 +769,8 @@ export const INSTALL = {
       schritte: [
         T('Container starten:', 'Start the container:', ['install-docker']),
         T('`http://localhost:8080` öffnen.', 'Open `http://localhost:8080`.', ['install-docker']),
-        T('**„Mit Beispieldaten ausprobieren“** zeigt sofort, wie alles aussieht; eigene Daten gehen dabei nicht verloren.',
-          '**“Try with sample data”** shows right away what everything looks like; your own data is not lost.', ['install-docker']),
+        T('**Einrichten oder ansehen:** Der Assistent fragt nach Sprache und deinem Zuhause. Dann legt „Mein Haus einrichten“ genau die Zähler an, die dein Haus braucht, und „Beispielhaushalt ansehen“ zeigt zuerst alles ausgefüllt; deine Daten bleiben unberührt, und „Verlassen“ führt zurück. „Leer anfangen“ geht ohne weitere Fragen.',
+          '**Set up or look first:** the assistant asks about your language and your home. Then “Set up my home” creates exactly the meters your home needs, and “View a sample household” shows everything filled in first; your data stays untouched, and “Leave” takes you back. “Start empty” works without further questions.', ['start-wege', 'beispiel-verlassen']),
       ],
       code: { nach: 0, text: 'docker run -d --name energietracker \\\n  --restart unless-stopped -p 8080:80 \\\n  -v energietracker-data:/data \\\n  ghcr.io/bingerminger/energietracker:3' },
       link: { href: (l) => doc(l, 'betrieb/docker.md'), text: T('Docker-Betrieb', 'Running with Docker', ['-']) },
@@ -599,6 +782,8 @@ export const INSTALL = {
         T('[Repository mit einem Klick hinzufügen](' + HA_ADD + ') oder unter Einstellungen › Apps › ⋮ › Repositories die Adresse eintragen:',
           '[Add the repository with one click](' + HA_ADD + ') or enter the address under Settings › Apps › ⋮ › Repositories:', ['install-ha']),
         T('**Energietracker** installieren und starten.', 'Install and start **Energietracker**.', ['install-ha']),
+        T('Auf der Info-Seite der App **„In Seitenleiste anzeigen“** einschalten (nach der Installation aus), dazu „Automatische Updates“.',
+          'On the app’s info page switch on **“Show in sidebar”** (off after installing), and “Auto update” as well.', ['ha-app-info']),
         T('In der Seitenleiste öffnen. Wer ihn zuerst öffnet, verwaltet die Installation.',
           'Open it in the sidebar. The first person to open it administers the installation.', ['install-ha']),
       ],
@@ -640,7 +825,7 @@ export const INSTALL = {
 };
 
 export const VORHABEN = {
-  h2: T('Ein Vorhaben, drei Repositories', 'One project, three repositories', ['-']),
+  h2: T('Ein Vorhaben, vier Repositories', 'One project, four repositories', ['-']),
   lead: T('**Alles ist öffentlich: Code, Handbuch, Roadmap und jede Änderung.**', '**Everything is public: code, handbook, roadmap and every change.**', ['offen']),
   repos: [
     { icon: 'home', name: T('Energietracker', 'Energietracker', ['-']), slug: 'Bingerminger/energietracker', href: REPO,
@@ -652,6 +837,9 @@ export const VORHABEN = {
     { icon: 'bausteine', name: T('Integration für Home Assistant', 'Home Assistant integration', ['-']), slug: 'Bingerminger/energietracker-integration', href: REPO_INTEGRATION,
       text: T('Sensoren in Home Assistant ohne YAML, aus dem Marketplace. Sie liest nur die stabilen Schnittstellen, ein neues Release des Energietrackers braucht kein neues der Integration.',
         'Sensors in Home Assistant without YAML, from the Marketplace. It reads only the stable interfaces, so a new Energietracker release needs no new integration release.', ['repo-integration', 'standardliste']) },
+    { icon: 'haushalt', name: T('Demohaus', 'Demo house', ['-']), slug: 'Bingerminger/energietracker-demo', href: REPO_DEMO,
+      text: T('Home Assistant mit der Integration, der Energietracker und evcc mit einem Befehl, an einem erfundenen Haushalt. Es trägt die Nummer des Energietracker-Release.',
+        'Home Assistant with the integration, Energietracker and evcc with one command, with an invented household. It carries the number of the Energietracker release.', ['repo-demo', 'demohaus-release']) },
   ],
   linksH3: T('Zum Nachlesen', 'To read on', ['-']),
   links: [
@@ -671,8 +859,8 @@ export const MITMACHEN = {
     '**Energietracker is independent: no company behind it, no advertising, no cloud account.** It is maintained in spare time.',
     ['unabhaengig', 'freizeit']),
   liste: [
-    { icon: 'stern', href: () => REPO, text: T('**Ein Stern auf GitHub** hilft, genauso wie Fehlermeldungen und Weitersagen.',
-      '**A star on GitHub** helps, just like bug reports and telling others.', ['stern']), linkText: T('Zum Projekt auf GitHub', 'To the project on GitHub', ['-']) },
+    { icon: 'stern', href: () => REPO, text: T('**Ein Stern auf GitHub** hilft, genauso wie Fehlermeldungen und Weitersagen. Für Home Assistant zählt ein Stern bei der [Integration](' + REPO_INTEGRATION + '), denn der Marketplace (ehemals HACS) zeigt deren Sterne.',
+      '**A star on GitHub** helps, just like bug reports and telling others. For Home Assistant, a star on the [integration](' + REPO_INTEGRATION + ') counts, because the Marketplace (formerly HACS) shows its stars.', ['stern', 'stern-integration']), linkText: T('Zum Projekt auf GitHub', 'To the project on GitHub', ['-']) },
     { icon: 'idee', href: () => `${REPO}/discussions/categories/ideas`, text: T('**Ideen einreichen** unter Discussions › Ideas. Gib bestehenden Ideen ein Daumen hoch, so zeigt sich, was vielen wichtig ist.',
       '**Suggest ideas** under Discussions › Ideas. Give existing ideas a thumbs up, so it shows what matters to many.', ['ideen']), linkText: T('Ideas', 'Ideas', ['-']) },
     { icon: 'achtung', href: () => `${REPO}/issues/new/choose`, text: T('**Fehler melden** als Issue, am besten mit Version, Schritten und einem erfundenen Beispiel statt echter Rechnungen.',

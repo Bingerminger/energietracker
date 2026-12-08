@@ -124,6 +124,16 @@ export function channelsHtml(folder) {
     <a href="${esc(docUrl('inbox', 'inbox-email'))}">${esc(t('inbox.channels.email'))}</a></p>`;
 }
 
+/**
+ * v3.14.0 (Paket C6) — Ordner da, aber ohne Schreibrecht (`folder.writable`): Die App liest dann nichts daraus
+ * ein (W2-42). Entschieden wird am Feld, der Text nennt Ordner und Weg zur Lösung.
+ */
+export function folderHintHtml(folder) {
+  if (DEMO || folder?.present !== true || folder?.writable !== false) return '';
+  return `<div class="infobox infobox--achtung" data-role="folder-readonly">${esc(t('inbox.folderReadOnly.text', { dir: folder.dir || 'posteingang' }))}
+    <a href="${esc(docUrl('inbox', 'inbox-folder-rights'))}">${esc(t('inbox.folderReadOnly.fix'))}</a></div>`;
+}
+
 export async function render(container, params = [], ctx = {}) {
   if (params[0]) return renderDetail(container, params[0], ctx);
   return renderList(container, ctx);
@@ -212,6 +222,7 @@ async function renderList(container, ctx = {}) {
         <span class="inbox-drop__hint">${esc(t('inbox.drop.hint'))}</span>
       </label>
       ${channelsHtml(data.folder)}
+      ${folderHintHtml(data.folder)}
       <div id="inbox-queue">${queueHtml(data)}</div>
       ${draftEntryHtml(data.entries)}
       <nav class="section-tabs inbox-tabs" aria-label="${esc(t('inbox.title'))}">

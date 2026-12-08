@@ -191,7 +191,7 @@ const dataDir = mkdtempSync(join(tmpdir(), 'et-lists-'));
 writeFileSync(join(dataDir, 'settings.json'), JSON.stringify({ language: 'de' }));
 const port = Number(process.env.ET_LISTS_PORT) || await freePort();
 const proc = spawn('php', ['-S', `127.0.0.1:${port}`, 'router.php'], {
-  cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null' }, stdio: 'ignore',
+  cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null', ET_WEATHER: 'off' }, stdio: 'ignore',   // v3.14.0 (E6): ohne Open-Meteo
 });
 const BASE = `http://127.0.0.1:${port}/`;
 const nativeFetch = globalThis.fetch;

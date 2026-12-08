@@ -85,7 +85,7 @@ const dataDir = mkdtempSync(join(tmpdir(), 'et-len-'));
 cpSync(join(ROOT, 'demo-data'), dataDir, { recursive: true });
 const port = Number(process.env.ET_LEN_PORT) || await freePort();
 const proc = spawn('php', ['-S', `127.0.0.1:${port}`, 'router.php'], {
-  cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null', ET_AUTH: 'off' }, stdio: 'ignore',
+  cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null', ET_AUTH: 'off', ET_WEATHER: 'off' }, stdio: 'ignore',   // v3.14.0 (E6): der Auto-Abgleich fragte bis hier Open-Meteo
 });
 const BASE = `http://127.0.0.1:${port}/`;
 for (let i = 0; i < 40; i++) {
@@ -118,6 +118,31 @@ try {
       seiten++;
       for (const b of await page.evaluate(pruefe)) { befunde++; ok(`${r} (${lang}, ${width} px)`, false, b); }
     }
+    await ctx.close();
+  }
+
+  // v3.14.0 — Ein Abschlag mit Rhythmus („alle 3 Monate“) ist die längste Zeile der Verträge; das Schaufenster hat
+  // keinen. Der laufende Stromvertrag bekommt einen über die API (Betrag erfunden), dann „Verträge & Abschläge“ in allen
+  // sieben Sprachen am iPhone.
+  const today = new Date().toISOString().slice(0, 10);
+  const list = (await (await api('GET', '/api/utility/strom/contracts')).json()).data || [];
+  const cur = list.filter(c => !c.is_shadow && c.start <= today).sort((a, b) => a.start.localeCompare(b.start)).at(-1);
+  const from = cur && cur.start > today.slice(0, 8) + '01' ? cur.start : today.slice(0, 8) + '01';
+  const patched = cur && (await api('PATCH', `/api/utility/strom/contracts/${encodeURIComponent(cur.id)}`,
+    { advance_payments: [...(cur.advance_payments || []).filter(a => a.from < from), { from, amount_eur: 1186.4, every_months: 3 }] })).status === 200;
+  ok('Abschlag mit Rhythmus angelegt', patched, cur ? cur.id : 'kein laufender Stromvertrag');
+  for (const lang of ['fr', 'nl', 'de', 'en', 'it', 'es', 'pt']) {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1, colorScheme: 'light', serviceWorkers: 'block' });
+    await ctx.addInitScript((l) => { try { localStorage.setItem('et-language', l); } catch { /* */ } }, lang);
+    const page = await ctx.newPage();
+    await page.goto(`${BASE}#/contracts`);
+    await page.waitForSelector('#view [data-role="overview-advance"]', { timeout: 20000 }).catch(() => {});
+    await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+    await page.waitForTimeout(400);
+    seiten++;
+    const rhythm = await page.evaluate(() => [...document.querySelectorAll('#view [data-role="overview-advance"]')].map(e => e.textContent.trim()).find(x => /1\D?186/.test(x)) || '');
+    ok(`/contracts mit Rhythmus (${lang}, 390 px): Zeile da`, rhythm !== '' && /3/.test(rhythm), rhythm || 'keine Zeile mit dem Abschlag');
+    for (const b of await page.evaluate(pruefe)) { befunde++; ok(`/contracts mit Rhythmus (${lang}, 390 px)`, false, b); }
     await ctx.close();
   }
 } finally {

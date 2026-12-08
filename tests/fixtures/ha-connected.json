@@ -1,0 +1,12 @@
+{
+  "_comment": "v3.14.0 — Home Assistant „verbunden“: ein Token ist angelegt oder Home Assistant hat in den letzten 7 Tagen gelesen (GET /api/summary bzw. /api/todo mit einer Kennung, die mit HomeAssistant/ beginnt). Dieselben Fälle für den Server (Services\\HomeAssistant\\ReadMarker::connected, GET /api/auth/token `connected`, HouseholdService::connections; tests/unit/Http/HomeAssistantReadTest.php) und die Oberfläche (Zeile „Home Assistant“ in Verbindungen und Punkt „Home Assistant verbinden“ der Liste „Erste Schritte“ lesen `connected`; tests/onboarding.test.mjs). Zeiten erfunden, `now` fest.",
+  "now": "2026-12-07T12:00:00+00:00",
+  "cases": [
+    { "name": "weder Token noch gelesen", "token": false, "read_at": null, "connected": false },
+    { "name": "Token angelegt, nie gelesen", "token": true, "read_at": null, "connected": true },
+    { "name": "ohne Token, gestern gelesen", "token": false, "read_at": "2026-12-06T12:00:00+00:00", "connected": true },
+    { "name": "ohne Token, vor genau 7 Tagen gelesen", "token": false, "read_at": "2026-11-30T12:00:00+00:00", "connected": true },
+    { "name": "ohne Token, vor 7 Tagen und einer Stunde gelesen", "token": false, "read_at": "2026-11-30T11:00:00+00:00", "connected": false },
+    { "name": "Token angelegt, zuletzt vor 30 Tagen gelesen", "token": true, "read_at": "2026-11-07T12:00:00+00:00", "connected": true }
+  ]
+}

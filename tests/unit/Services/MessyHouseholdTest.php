@@ -220,8 +220,10 @@ final class MessyHouseholdTest extends ServiceTestCase
             ->forTarget('gas', $this->meter('gas'));
         self::assertEqualsWithDelta($kwh, array_sum(array_column($bp['periods'], 'kwh')), 0.05 * $n, 'Abrechnungsjahre zusammen = Summe zwischen den Ablesungen');
         $c = $this->consumption->contractStatus('gas', $this->meter('gas'))['contracts'][0];
-        $inWindow = array_sum(array_map(fn($m) => (float)$m['kwh'], array_filter($gas, fn($m) => $m['ym'] >= substr((string)$c['balance_from'], 0, 7))));
-        self::assertEqualsWithDelta($inWindow, $c['actual_kwh'], 0.05, 'Karte = Monate der laufenden Periode');
+        // v3.14.0 (Paket A1) — die Karte rechnet die Menge der Verträge (`billed_kwh`, nach Tagen), nicht die nach dem
+        // Wetter verteilten Monatswerte
+        $inWindow = array_sum(array_map(fn($m) => (float)($m['billed_kwh'] ?? $m['kwh']), array_filter($gas, fn($m) => $m['ym'] >= substr((string)$c['balance_from'], 0, 7))));
+        self::assertEqualsWithDelta($inWindow, $c['actual_kwh'], 0.05, 'Karte = Menge der Verträge in den Monaten der laufenden Periode');
         self::assertEqualsWithDelta($c['cost_to_date'] - $c['advance_paid'], $c['current_balance'], 0.02);
 
         $s = array_column($this->h['utilities']['strom']['readings'], 'counter');

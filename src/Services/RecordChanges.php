@@ -22,6 +22,8 @@ use Energietracker\Storage\JsonStore;
  * restore() stellt dann jeden Datensatz auf den Stand davor (angelegt → gelöscht, geändert → wie vorher)
  * und schreibt jede Datei einmal (JsonStore::batch). Buchführung ohne eigenen Inhalt geht nachsichtig
  * zurück: am Dokument des Posteingangs Status, Übernommenes und Zuordnung, an einem Beleg die Verknüpfung.
+ * v3.14.0 — die gespeicherte Kurzfassung des Dokuments (`gist`) entfällt dabei; sie entsteht beim Lesen der Liste
+ * neu aus dem Dokument (bis v3.13 blieb die der Übernahme stehen).
  *
  * Datensätze vergleicht same() nach JSON-Form mit sortierten Schlüsseln (10 und 10.0 gleich, Reihenfolge
  * der Felder egal). Nur bekannte Töpfe (Liste wie das Backup): Ein Verlaufseintrag aus einem fremden Backup
@@ -263,6 +265,9 @@ final class RecordChanges
             foreach (self::INBOX_FIELDS as $f) {
                 if (array_key_exists($f, $before)) $list[$at][$f] = $before[$f]; else unset($list[$at][$f]);
             }
+            // v3.14.0 — die gespeicherte Kurzfassung beschrieb den Stand nach der Übernahme (eine Rechnung, die es nun
+            // nicht mehr gibt): weg damit, die Liste rechnet sie aus dem Dokument neu wie die Vorschau (InboxService::list)
+            unset($list[$at]['gist']);
             return $list;
         }
         if ($file === 'attachments.json') {

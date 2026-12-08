@@ -30,6 +30,12 @@ fi
 # v3.4.0 (N1020) — gehärteter Betrieb mit `read_only: true`: /run und
 # /var/lib/nginx/tmp sind dann leere tmpfs; nginx braucht sein PID-Verzeichnis.
 mkdir -p /run/nginx /var/lib/nginx/tmp 2>/dev/null || true
+# v3.14.0 (#95) — Docker legt einen tmpfs je nach Version als `drwx------ root root` an. Der nginx-Worker läuft nicht als
+# root und muss in den Ordner, sonst brechen Antworten ab, die nicht in die FastCGI-Puffer passen (Temp-Datei). Das
+# Betreten reicht (die Unterordner legt nginx selbst für den Worker an); chown gelingt nur mit CAP_CHOWN, chmod als
+# Besitzer root immer.
+chmod 0755 /var/lib/nginx/tmp 2>/dev/null || true
+chown nginx:nginx /var/lib/nginx/tmp 2>/dev/null || true
 
 # v2.6.0 — nur umstellen, wenn der Besitzer nicht stimmt. Ein `chown -R` bei
 # jedem Start dauerte auf großen Bind-Mounts lange und änderte bei jedem

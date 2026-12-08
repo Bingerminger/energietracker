@@ -60,6 +60,8 @@ final class Migrator
     // v2.2.0 — der I18nService ist optional: der Migrator wird im Bootstrap
     // sehr früh und in Tests ohne Container konstruiert. Fehlt er, greifen
     // die deutschen Default-Namen aus der Utilities-SSOT.
+    // v3.14.0 (O1) — seit der Erststart keine Standardzähler mehr anlegt, braucht der Migrator keine Namen; der
+    // Parameter bleibt für bestehende Aufrufer.
     public function __construct(
         private JsonStore $store,
         private ?\Energietracker\Services\I18nService $i18n = null,
@@ -105,9 +107,9 @@ final class Migrator
      * Wahr, wenn weder ein `meta.json`, noch eine v0.9.0-Altdatei
      * (`gas/strom/contracts.json`), noch irgendeine `<utility>/meters.json`
      * existiert. In diesem Fall soll `initFresh()` laufen (legt die
-     * Standard-Zähler für Gas/Strom/Wasser an) — NICHT `migrate()`, das ohne
-     * Altdaten keine Default-Zähler erzeugt und so einen leeren Tracker
-     * hinterließe (z. B. im frisch gestarteten Docker-Container).
+     * Grundtöpfe und meta.json an; bis v3.13 auch Standard-Zähler) — NICHT
+     * `migrate()`, das ohne Altdaten weder Töpfe noch Schema anlegte und so
+     * einen unfertigen Tracker hinterließe (z. B. im frisch gestarteten Docker-Container).
      */
     public function isPristine(): bool
     {
@@ -381,9 +383,9 @@ final class Migrator
      * der Fehler steht im Ergebnis.
      *
      * Die Reihenfolge ist Absicht: Ein komplett leeres Verzeichnis (echter
-     * Erststart, z. B. frischer Docker-Container) wird per initFresh() mit
-     * Standard-Zählern bestückt — NICHT per migrate(), das ohne Altdaten einen
-     * leeren Tracker hinterließe (Lektion 14).
+     * Erststart, z. B. frischer Docker-Container) wird per initFresh() angelegt
+     * (seit v3.14.0 ohne Standard-Zähler) — NICHT per migrate(), das ohne Altdaten
+     * keine Grundtöpfe anlegte (Lektion 14).
      *
      * v3.5.0 (N1024) — Ist das Datenverzeichnis nicht beschreibbar (etwa ein
      * Volume, das einer anderen UID gehört), wird nichts versucht:
@@ -845,48 +847,24 @@ final class Migrator
         return $log;
     }
 
-    /** Used on a fresh install — sets schema version without legacy data. */
+    /**
+     * Used on a fresh install — sets schema version without legacy data.
+     *
+     * v3.14.0 (Onboarding O1) — ohne Standardzähler: Jede Verbrauchsart bekommt ein leeres `meters.json`. Bis v3.13
+     * legte der Erststart je kumulativer Verbrauchsart einen „Hauptzähler“ `m_<art>_default` an (Strom, Gas, Wasser,
+     * Fernwärme, Heizwärme), auch für Arten, die das Haus nicht hat. Zähler entstehen jetzt nur auf Wunsch: über
+     * `POST /api/household/setup` (Einrichtung), von Hand, aus dem Messkonzept, dem Posteingang oder einem Umzug; ein
+     * Schreibvorgang ohne `meter_id` (API, Home Assistant) legt wie bisher einen an (MeterService::ensureDefault).
+     * Das leere `meters.json` bleibt nötig: Daran erkennt isPristine(), dass der Erststart gelaufen ist.
+     */
     public function initFresh(): void
     {
         foreach (Utilities::keys() as $key) {
             $u = Utilities::get($key);
             $isDelivery = ($u['reading_kind'] ?? 'cumulative') === 'delivery';
-            // v1.7.0 — F1005: PV-Utilities (Einspeisung/Erzeugung) bekommen
-            // wie Delivery-Utilities KEINEN Default-Meter. PV ist optional;
-            // wer keine Anlage hat, soll keine „Phantom-Zähler" angeboten
-            // bekommen.
-            $isOptional = $isDelivery || Utilities::accountingKind($key) !== 'consumption';
 
             if (!$this->store->exists($key . '/meters.json')) {
-                if ($isOptional) {
-                    $this->store->write($key . '/meters.json', []);
-                } else {
-                    $meterId = 'm_' . $key . '_default';
-                    $this->store->write($key . '/meters.json', [[
-                        'id' => $meterId,
-                        'name' => $this->i18n?->defaultMeterName($key) ?? $u['default_meter_name'],
-                        'icon' => $u['icon'],
-                        'created_at' => date('Y-m-d'),
-                        'active' => true,
-                        'notes' => '',
-                        // v1.2.0 — F1006 Meter-Topologie (Default: keine Beziehung)
-                        'parent_meter_id' => null,
-                        'meter_group_id'  => null,
-                        // v1.3.0 — F1009 HA-Alias (Default: keiner)
-                        'external_id'     => null,
-                        // v1.4.0 — F1011 Analyse-Zäsur (Default: keine)
-                        'baseline_events' => [],
-                        'devices' => [[
-                            'id' => 'd_' . $key . '_1',
-                            'serial' => null,
-                            'installed_on' => date('Y-m-d'),
-                            'initial_counter' => 0.0,
-                            'removed_on' => null,
-                            'final_counter' => null,
-                            'reason' => null,
-                        ]],
-                    ]]);
-                }
+                $this->store->write($key . '/meters.json', []);
             }
 
             // Cumulative → readings.json. Delivery → deliveries.json.

@@ -177,7 +177,7 @@ terminate with effect from the day the change takes effect:
 | Contract | Notice of the change | Termination |
 |---|---|---|
 | **Special contract** | no later than one month before, simple and clear, with reason, conditions and extent (§ 41 Abs. 5 Satz 1 bis 3 EnWG) | without notice period with effect from the change, without a charge (§ 41 Abs. 5 Satz 4 EnWG); the supplier confirms within one week in text form (§ 41b Abs. 1 Satz 2 EnWG) |
-| **Basic supply** | at the start of a month, publicly at least six weeks before, plus a letter (§ 5 Abs. 2 StromGVV, § 5 Abs. 2 GasGVV) | without notice with effect from the change (§ 5 Abs. 3 StromGVV, § 5 Abs. 3 GasGVV); also at any time with two weeks’ notice (§ 20 StromGVV; for the GasGVV to be checked) |
+| **Basic supply** | at the start of a month, publicly at least six weeks before, plus a letter (§ 5 Abs. 2 StromGVV, § 5 Abs. 2 GasGVV) | without notice with effect from the change (§ 5 Abs. 3 StromGVV, § 5 Abs. 3 GasGVV); also at any time with two weeks’ notice (§ 20 Abs. 1 Satz 1 StromGVV, § 20 Abs. 1 Satz 1 GasGVV; *v3.14.0* the app also counts them before the end, see the [overview](00-overview.md)) |
 
 The termination must reach the supplier before the change takes effect; the
 supplier may not set its own deadline for it, and a minimum term does not

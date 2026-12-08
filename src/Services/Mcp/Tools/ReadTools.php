@@ -113,7 +113,12 @@ final class ReadTools extends ToolGroup
             $meters[] = $m;
         }
         $next = $summary['agenda']['next'] ?? null;
-        return [
+        // v3.14.0 (Onboarding O1) — der Beispielhaushalt der App ist nicht der Haushalt der Person: Das erste, was die KI
+        // liest, sagt es (DemoService::MARKER), sonst nennt sie Zahlen des Beispiels als eigene. Nur wenn er geladen ist.
+        $demo = \Energietracker\Services\DemoService::markerOf($this->services->get(\Energietracker\Services\SettingsService::class)
+            ->get(\Energietracker\Services\DemoService::MARKER));
+        $note = fn(): string => $this->services->get(\Energietracker\Services\I18nService::class)->t('mcp.demoHousehold', [], $this->textLocale);
+        return ($demo === null ? [] : ['demo_household' => ['persona' => $demo['persona'], 'loaded_at' => $demo['loaded_at'], 'note' => $note()]]) + [
             'as_of'     => $ctx->today,
             'currency'  => $this->currency(),
             'meters'    => $meters,
@@ -181,6 +186,9 @@ final class ReadTools extends ToolGroup
             // v3.13.0 (Paket vertrag, #40) — additiv: die Prognose der Gruppe mit Grundpreis und Abschlag
             'group_forecast_12m' => is_array($row['group_forecast_12m'] ?? null) ? $this->overviewGroupForecast($row['group_forecast_12m'], $cu, $u) : null,
             'tank'               => $row['tank'] !== null ? $this->overviewTank($row['tank']) : null,
+            // v3.14.0 (#69) — additiv: letzte Änderung des Stands (wie /api/summary und der Hinweis „Stand steht“)
+            'last_change_date'   => $row['last_change_date'] ?? null,
+            'days_since_change'  => $row['days_since_change'] ?? null,
         ];
         return self::compact($out);
     }
@@ -207,6 +215,8 @@ final class ReadTools extends ToolGroup
             (string)($money ?? 'cost') => self::maybe($amount, fn($v) => Num::money($v, $this->currency(), 'estimated')),
             'no_contract' => $money !== null && $amount === null && !$noPrice ? true : null,
             'price_missing' => $noPrice ? true : null,
+            // v3.14.0 (Paket D4b, W2-31) — Teilmonate ohne Arbeitspreis in den zwölf Monaten (`/api/summary`): Betrag mit den Tagen
+            'price_missing_days' => $amount !== null && $money === 'cost' && (int)($f['price_missing_days'] ?? 0) > 0 ? (int)$f['price_missing_days'] : null,
         ]);
     }
 
@@ -303,7 +313,9 @@ final class ReadTools extends ToolGroup
                 'due_now'     => (bool)$e['due_now'],
                 'done'        => $done !== null ? true : null,
                 'ref'         => $ref,
-                'untrusted'   => Sanitize::untrusted(['title' => $this->maskedName((string)$e['title']), 'assignee' => is_string($e['assignee'] ?? null) ? $e['assignee'] : null]),
+                // v3.14.0 — „Zuständig“ ist ein Name wie der Titel daneben (freier Text oder eine Person): Kennnummern-Maske
+                'untrusted'   => Sanitize::untrusted(['title' => $this->maskedName((string)$e['title']),
+                    'assignee' => is_string($e['assignee'] ?? null) ? $this->maskedPerson($e['assignee']) : null]),
             ]);
         }
         // v3.12.0 (Abnahme Open WebUI) — die Zahl steht dabei, damit ein Modell nicht still Einträge weglassen muss
@@ -476,6 +488,8 @@ final class ReadTools extends ToolGroup
                 (string)($money ?? 'cost') => $money !== null && $priced && !$noPrice ? Provenance::money((float)$x['cost'], $cur, $this->windowParts($u, $members, $rows, $start, $end, 'cost', $cost, 'entered') ?: ['entered' => 1.0]) : null,
                 'no_contract' => $money !== null && !$priced ? true : null,
                 'price_missing' => $priced && $noPrice ? true : null,
+                // v3.14.0 (E22) — Teilmonate ohne Preis zählen mit: ihre Tage ohne Preis (additiv)
+                'price_missing_days' => $money === 'cost' && $priced && !$noPrice && ($pmd = self::priceMissingDaysOf(self::ofYear($rows, $year))) > 0 ? $pmd : null,
                 // CO₂ nur beim Verbrauch: Eine Summe über die Arten zählte sonst die Einspeisung als Ausstoß
                 'co2_kg'      => $money === 'cost' && (float)$x['co2_kg'] > 0 ? Provenance::num((float)$x['co2_kg'], 'kg',
                     $this->windowParts($u, $members, $rows, $start, $end, 'co2_kg', $co2, 'assumed') ?: ['assumed' => 1.0], ['decimals' => 1]) : null,
@@ -501,6 +515,9 @@ final class ReadTools extends ToolGroup
                     + ($money !== null && $priced && $monthNoPrice ? ['price_missing' => true] : [])
                     + ($money !== null && $priced && !$monthNoPrice ? [$money => (float)$mo['cost'],
                         'money_basis' => isset($byYm[$mo['ym']]) ? Provenance::weakest('entered', $cost($byYm[$mo['ym']])) : Provenance::weakest('entered', $basis)] : [])
+                    // v3.14.0 (E22) — Teilmonat ohne Preis: die Tage ohne (additiv)
+                    + ($money === 'cost' && $priced && !$monthNoPrice && (int)($byYm[$mo['ym']]['price_missing_days'] ?? 0) > 0
+                        ? ['price_missing_days' => (int)$byYm[$mo['ym']]['price_missing_days']] : [])
                     + ['basis' => $basis];
             }
             $outMeters[] = self::compact([
@@ -516,6 +533,7 @@ final class ReadTools extends ToolGroup
                     ($m !== null ? $this->windowParts($u, [$m], $rows, $start, $end, 'cost', $cost, 'entered') : []) ?: ['entered' => 1.0]) : null,
                 'no_contract' => $money !== null && !$priced ? true : null,
                 'price_missing' => $priced && $noPrice ? true : null,
+                'price_missing_days' => $money === 'cost' && $priced && !$noPrice && ($pmd = self::priceMissingDaysOf(self::ofYear($rows, $year))) > 0 ? $pmd : null,   // v3.14.0 (E22)
                 'included_in_parent' => $money !== null && !$priced && $m !== null && !empty($m['parent_meter_id']) ? true : null,
             ]);
         }
@@ -542,6 +560,12 @@ final class ReadTools extends ToolGroup
      *
      * @param list<array<string,mixed>> $rows Monatszeilen der Zähler
      */
+    /** v3.14.0 — die Monatszeilen eines Jahres. @param list<array<string,mixed>> $rows @return list<array<string,mixed>> */
+    private static function ofYear(array $rows, int $year): array
+    {
+        return array_values(array_filter($rows, fn($r) => (int)substr((string)($r['ym'] ?? ''), 0, 4) === $year));
+    }
+
     private function noPriceInYear(array $rows, int $year): bool
     {
         foreach ($rows as $r) if ((int)substr((string)($r['ym'] ?? ''), 0, 4) === $year && !empty($r['price_missing'])) return true;
@@ -569,6 +593,9 @@ final class ReadTools extends ToolGroup
         ], ['contract_id']);
         $count = self::obj(['count' => self::int()], ['count']);
         return self::obj([
+            // v3.14.0 (Onboarding O1) — nur, wenn der Beispielhaushalt geladen ist
+            'demo_household' => self::obj(['persona' => self::str(\Energietracker\Services\SettingsService::PERSONAS), 'loaded_at' => self::str(), 'note' => self::str()],
+                ['persona', 'note']),
             'as_of' => self::date(), 'currency' => self::str(),
             'meters' => self::arr(self::obj([
                 'utility' => self::utilityArg(), 'utility_label' => self::str(), 'accounting_kind' => self::str(ConsumptionTools::ACCOUNTING_KINDS), 'id' => self::str(),
@@ -577,13 +604,15 @@ final class ReadTools extends ToolGroup
                 'last_reading' => self::obj(['date' => self::date(), 'counter' => $num], ['date', 'counter']),
                 'last_period_until' => self::date(), 'days_since_reading' => ['type' => 'integer'], 'reading_due' => self::bool(),
                 'month_to_date' => $num, 'year_to_date' => $num,
-                'forecast_12m' => self::obj(['quantity' => $num, 'cost' => $num, 'revenue' => $num, 'no_contract' => self::bool(), 'price_missing' => self::bool()], ['quantity']),
+                'forecast_12m' => self::obj(['quantity' => $num, 'cost' => $num, 'revenue' => $num, 'no_contract' => self::bool(), 'price_missing' => self::bool(),
+                    'price_missing_days' => self::int(1)], ['quantity']),   // v3.14.0 (Paket D4b)
                 'contract' => $contract,
                 'group_contract' => self::obj(['group_id' => self::str(), 'untrusted' => self::untrustedSchema('name'), 'contract' => $contract, 'same_as' => self::str()],
                     ['group_id']),
                 'group_forecast_12m' => self::obj(['group_id' => self::str(), 'quantity' => $num, 'cost' => $num, 'revenue' => $num, 'no_contract' => self::bool(),
-                    'price_missing' => self::bool(), 'same_as' => self::str()], ['group_id']),
+                    'price_missing' => self::bool(), 'price_missing_days' => self::int(1), 'same_as' => self::str()], ['group_id']),   // v3.14.0 (Paket D4b)
                 'tank' => self::obj(['stock' => $num, 'capacity' => $num, 'percent' => $num, 'estimated_from' => self::date()], ['stock']),
+                'last_change_date' => self::date(), 'days_since_change' => ['type' => 'integer'],   // v3.14.0 (#69)
             ], ['utility', 'id', 'capture', 'reading_due'])),
             'deadlines' => self::obj(['due' => $count, 'overdue' => $count,
                 'next' => self::obj(['kind' => self::str(AgendaService::KINDS), 'date' => self::date(), 'untrusted' => self::untrustedSchema('title')],
@@ -641,14 +670,16 @@ final class ReadTools extends ToolGroup
         return self::obj([
             'year' => self::int(2000), 'currency' => self::str(),
             'utilities' => self::arr(self::obj(['utility' => self::utilityArg(), 'label' => self::str(), 'accounting_kind' => self::str(ConsumptionTools::ACCOUNTING_KINDS),
-                'consumption' => $num, 'cost' => $num, 'revenue' => $num, 'no_contract' => self::bool(), 'price_missing' => self::bool(), 'co2_kg' => $num], ['utility', 'consumption'])),
+                'consumption' => $num, 'cost' => $num, 'revenue' => $num, 'no_contract' => self::bool(), 'price_missing' => self::bool(),
+                'price_missing_days' => self::int(1), 'co2_kg' => $num], ['utility', 'consumption'])),   // v3.14.0 (E22)
             'meters' => self::arr(self::obj([
                 'utility' => self::utilityArg(), 'id' => self::str(), 'untrusted' => self::untrustedSchema('name'), 'unit' => self::str(),
                 'counts_in_totals' => self::bool(),
                 'months' => self::arr(self::obj(['ym' => ['type' => 'string', 'pattern' => '^\d{4}-\d{2}$'], 'value' => self::number(),
                     'cost' => self::number(), 'revenue' => self::number(), 'money_basis' => self::basisSchema(), 'price_missing' => self::bool(),
-                    'basis' => self::basisSchema()], ['ym', 'value', 'basis']), 12),
+                    'price_missing_days' => self::int(1), 'basis' => self::basisSchema()], ['ym', 'value', 'basis']), 12),
                 'sum' => $num, 'cost' => $num, 'revenue' => $num, 'no_contract' => self::bool(), 'included_in_parent' => self::bool(), 'price_missing' => self::bool(),
+                'price_missing_days' => self::int(1),   // v3.14.0 (E22)
             ], ['utility', 'id', 'months'])),
             'billing_periods' => self::arr(self::obj(['utility' => self::utilityArg(), 'unit' => self::str(),
                 'periods' => self::arr(self::billingRowSchema())], ['utility', 'periods'])),

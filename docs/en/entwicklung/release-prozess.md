@@ -540,7 +540,7 @@ accepted.
   a correct one: known stock levels as anchors, one calculation for consumption,
   costs and curve.
 - **A quantity that describes a year must be estimated from a year
-  (v2.10.0).** The daily shape of the tank log needs the degree days of a normal
+  (v2.10.0).** The daily shape of the tank ledger needs the degree days of a normal
   year. The first version took them from the tank's window — anyone who started
   in May had a "year" with hardly any degree days, and the rate calibrated in
   summer turned into 767 L a day in autumn. It came to light in a test with data
@@ -823,6 +823,12 @@ accepted.
 - **A test process is not a request (v3.5.0).** PHPUnit accumulates memory over
   about 1000 tests; the limit for that sits in `phpunit.xml.dist`. Whether a
   request stays below 128 MB is checked by measuring the request itself.
+  **Since v3.14.0 every test starts like a request of its own**
+  (`tests/unit/Support/TestIsolationExtension.php`): static memos of the app,
+  caches of a test class and cycles between services no longer stay around for
+  the whole run. A new static memo (a static property that starts empty)
+  belongs in the list there; `TestIsolationTest` finds it otherwise, and also
+  any `static $x` in a function under `src/`.
 - **A visual check in Chromium alone is not enough (v3.5.1).** On the iPad the
   hover stayed after a tap, date fields brought their own width, and password
   fields outside a form confused Safari — Chromium showed none of it. UI
@@ -848,6 +854,37 @@ accepted.
   measurement with a large invented household
   ([measurement](messung-grosse-daten.md)) belongs before any statement about
   the limits of the storage.
+- **Switching a verdict off means switching it off in one place (v3.14.0).**
+  With days without a price, the overview, the annual report, “To do” and the
+  notes still said “back payment” or “credit” after the first step. Only one
+  rule that every place asks held the verdict back everywhere.
+- **“Old” means the last release (v3.14.0).** A comparison of old against new
+  measures against a published state, not against an interim state of the
+  build; otherwise the examples in the CHANGELOG do not match what users saw
+  before.
+- **Physics of its own shows how sensitive an analysis is (v3.14.0).** A sample
+  household with a milder measure showed that the before-and-after comparison
+  only measures the slope per heating degree day and misses a lower base
+  amount.
+- **Smooth test data hide a path (v3.14.0).** With the same temperature on
+  every day of a month, two paths compute the same; a test that only checks
+  the result does not notice which path was taken. The counter-probe from
+  v3.7.0 for it stayed green until the test checked the heating model itself.
+- **A test run is a user too (v3.14.0).** Every test that opened the app in a
+  browser called the weather service, and memos that never bother a single
+  request filled the memory over thousands of tests. Tests now start like a
+  request of their own, without weather requests (`ET_WEATHER=off`,
+  `TestIsolationTest`).
+- **Whoever builds the app is just another new user on the first start
+  (v3.14.0).** Every test began with data or the sample household; only a
+  fresh installation showed that the way to an empty household was missing
+  ([#94](https://github.com/Bingerminger/energietracker/issues/94)). The use
+  cases now begin at zero, each as a scenario test.
+- **One name, four versions (v3.14.0).** The same button had different names
+  in the app, the help, the README and the project page, and two versions
+  promised something other than what the app did. `OnboardingNamesDocsTest`
+  reads the names from the catalogs and looks for them in the docs; a list of
+  terms per package belongs before the first text.
 
 ---
 

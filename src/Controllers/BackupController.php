@@ -50,10 +50,12 @@ final class BackupController
     public function import(Request $req): never
     {
         try {
+            // v3.14.0 (O6b) — eingespielt (nicht im Trockenlauf): Merker „Wieder in Betrieb“ (RestoreFollowup)
             $report = $this->backups->import(
                 (array)$req->body,
                 self::flag($req, 'dry_run'),
                 self::flag($req, 'allow_without_snapshot'),
+                followup: 'file',
             );
         } catch (BackupInvalidException $e) {
             // Die Problemliste ist fachlicher Inhalt, kein Debug-Detail.
@@ -91,7 +93,7 @@ final class BackupController
     public function restoreSnapshot(Request $req): never
     {
         try {
-            $report = $this->backups->restoreSnapshot((string)$req->param('name'), self::flag($req, 'allow_without_snapshot'));
+            $report = $this->backups->restoreSnapshot((string)$req->param('name'), self::flag($req, 'allow_without_snapshot'), 'snapshot');
         } catch (BackupInvalidException $e) {
             Response::error($e->getMessage(), 400, ['problems' => $e->problems], null, true);
         }
@@ -102,6 +104,22 @@ final class BackupController
     {
         $this->backups->deleteSnapshot((string)$req->param('name'));
         Response::json(['deleted' => true]);
+    }
+
+    /**
+     * v3.14.0 (O6b) — POST /api/backup/followup {done}: einen Punkt der Liste „Wieder in Betrieb“ von Hand erledigen
+     * (RestoreFollowup::ITEMS). Antwort: der Merker danach, ohne Merker null (nichts geändert).
+     */
+    public function followupDone(Request $req): never
+    {
+        Response::json(['restore_followup' => $this->backups->followup()->markDone(is_array($req->body) ? ($req->body['done'] ?? null) : null)]);
+    }
+
+    /** v3.14.0 (O6b) — DELETE /api/backup/followup: der Merker geht (alles erledigt oder ausgeblendet). */
+    public function followupClear(Request $req): never
+    {
+        $this->backups->followup()->clear();
+        Response::json(['restore_followup' => null]);
     }
 
     /**

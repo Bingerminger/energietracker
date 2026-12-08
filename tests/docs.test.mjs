@@ -47,7 +47,7 @@ t('Freigabeliste', Object.keys(pages).length > 50 && assets.size > 10 && allow.r
   `${Object.keys(pages).length} Seiten, ${assets.size} Bilder, Wurzel: ${allow.root_files.join(' ')}`);
 t('Freigabeliste: keine Weiterleitung, kein Promo-Bild',
   !Object.keys(pages).some(k => /^<!-- (umgezogen|moved):/.test(readFileSync(`${ROOT}/${pages[k].file}`, 'utf8').slice(0, 40)))
-  && ![...assets].some(a => !(a.startsWith('ui/screenshots/') && a.endsWith('.png')) && !(a.startsWith('ui/wegweiser/') && a.endsWith('.svg'))));
+  && ![...assets].some(a => !(a.startsWith('ui/screenshots/') && a.endsWith('.png')) && !(/^ui\/(wegweiser|einstieg)\//.test(a) && a.endsWith('.svg'))));
 
 // ── Prüfung der Ausgabe im DOM ──
 const { document } = new JSDOM('<!doctype html><body></body>').window;

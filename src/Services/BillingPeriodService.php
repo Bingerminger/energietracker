@@ -21,9 +21,13 @@ use Energietracker\Support\LocalizedException;
  *      an den Stichtagen geteilt; die laufende Periode beginnt am Tag nach
  *      der letzten Rechnung bzw. am letzten Stichtag und endet am Tag vor dem
  *      nächsten Stichtag;
- *   3. erst ab den Daten: die erste Ablesung bzw. eine wirksame Analyse-Zäsur
- *      (`pre_baseline`) — davor gibt es keine Periode, die Periode mit dem
- *      Beginn ist eine Teilperiode (`complete` = false);
+ *   3. erst ab den Daten: die erste Ablesung — davor gibt es keine Periode, die
+ *      Periode mit dem Beginn ist eine Teilperiode (`complete` = false).
+ *      v3.14.0 (Korrektur vor dem Release) — eine Analyse-Zäsur verschiebt den
+ *      Beginn nicht mehr (bis dahin begannen die Perioden an ihr): Sie trennt
+ *      Auswertung und Heizmodell (`pre_baseline` an den Monatszeilen), nicht das
+ *      Geld. Die Abrechnungsjahre rechnen wie die Saldo-Karte ab dem Stichtag,
+ *      die Jahre vor der Zäsur bleiben;
  *   4. v3.6.0 — ein Lieferantenwechsel ohne erfasste Rechnung
  *      (ContractService::supplierSwitchAfter) teilt die Stichtag-Periode: Sie
  *      endet am letzten Tag beim alten Versorger (`ends_at_switch`), die
@@ -206,6 +210,9 @@ final class BillingPeriodService
      * Quelle für Saldo-Karte, Kosten & Verträge, Übersicht, Jahresbericht und
      * Werkstatt, auch ohne erfasste Rechnung. Null für Arten ohne
      * Abrechnungsjahr und ohne Ablesung.
+     * v3.14.0 (Paket D2, W2-19) — das Geld ohne Analyse-Zäsur: Eine Zäsur im laufenden Jahr verschob bis v3.13 den Beginn des
+     * Saldos auf die Zäsur. v3.14.0 (Korrektur vor dem Release) — ebenso die Abrechnungsjahre (forTarget, forUtility): Keine
+     * Periode beginnt an einer Zäsur (dataSpan).
      *
      * @return array{from:string,until:string,source:string,bill_id:?string,complete:bool,running:bool,label:?string,ends_at_switch:bool}|null
      */
@@ -243,6 +250,51 @@ final class BillingPeriodService
             }
         }
         return null;
+    }
+
+    /**
+     * v3.14.0 (Paket D2, E19) — Alle Perioden eines Zählers oder einer Gruppe am Stichtag, ohne Summen, je mit `open_from`
+     * nach derselben Regel wie runningPeriodFor() (openFrom): dieselben Grenzen wie forTarget(). Der Vertragsstatus sucht
+     * darin das Abrechnungsjahr, in das das Ende eines früheren Vertrags fällt, und rechnet dessen Saldo dort, wie er ihn in
+     * der laufenden Periode gerechnet hat. Leer für Arten ohne Abrechnungsjahr, Zähler mit Verbrauch je Zeitraum und ohne
+     * Ablesung.
+     *
+     * Für das Geld: Eine Analyse-Zäsur trennt die Auswertung, nicht das Geld (wie firstReading); die Perioden beginnen an der
+     * ersten Ablesung (dataSpan). Eine Periode aus einer Rechnung trägt dazu den Vertrag der Rechnung (`bill_contract_id`, null
+     * ohne).
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function periodsWithOpenFrom(string $utility, array $target, ?string $today = null): array
+    {
+        if (!Utilities::supportsBillCheck($utility) || ($target['capture'] ?? null) === 'period') return [];
+        $today ??= date('Y-m-d');
+        $meters = !empty($target['is_group']) ? $this->meters->groupSumMembers($utility, (string)$target['id']) : [$target];
+        if ($meters === []) return [];
+        $periods = $this->structure($utility, $meters, $today, $target)['periods'];
+        $billContract = [];
+        foreach ($this->bills->list($utility) as $b) $billContract[(string)($b['id'] ?? '')] = ($b['contract_id'] ?? null) !== null ? (string)$b['contract_id'] : null;
+        $out = [];
+        foreach ($periods as $i => $p) {
+            $out[] = $p + ['open_from' => self::openFrom($periods, $i), 'bill_contract_id' => $billContract[(string)($p['bill_id'] ?? '')] ?? null];
+        }
+        return $out;
+    }
+
+    /**
+     * v3.14.0 (Paket D2) — offen seit, dieselbe Regel wie in runningPeriodFor(): Eine angeschnittene Stichtag-Periode direkt
+     * nach einer Rechnung gehört zur nächsten Rechnung, die Periode danach ist ab ihr offen; sonst ab dem eigenen Beginn.
+     *
+     * @param list<array<string,mixed>> $periods
+     */
+    private static function openFrom(array $periods, int $i): string
+    {
+        $p = $periods[$i];
+        $prev = $periods[$i - 1] ?? null;
+        $before = $periods[$i - 2] ?? null;
+        return $prev !== null && $prev['source'] === 'anchor' && !$prev['complete'] && $before !== null
+            && $before['source'] === 'bill' && self::addDays($before['until'], 1) === $prev['from'] && $p['source'] === 'anchor'
+            ? (string)$prev['from'] : (string)$p['from'];
     }
 
     /**
@@ -396,6 +448,11 @@ final class BillingPeriodService
      */
     private function compute(string $utility, array $meters, bool $withMonths, ?string $today, array $money = [], bool $measured = false, ?array $target = null): array
     {
+        // v3.14.0 (Paket A1, E2) — das Abrechnungsjahr nach Tagen: Monatszeilen (Abschläge, CO₂) ohne die Verteilung
+        // nach dem Wetter, wie Menge und Kosten der Perioden
+        if (!$this->consumption->distributionSuspended()) {
+            return $this->consumption->withoutDistribution(fn() => $this->compute($utility, $meters, $withMonths, $today, $money, $measured, $target));
+        }
         $today ??= date('Y-m-d');
         $outer = $this->target;
         $this->target = $target;   // v3.13.0 (Paket K2a) — Zähler oder Gruppe (Ende wie die Karte); null = Summe der Art
@@ -516,6 +573,11 @@ final class BillingPeriodService
                 // diese Monate trägt, zählt wie an den Monatszeilen
                 if (ConsumptionService::lacksWorkingPriceIn($utility, $c, $p['from'], $p['until'], $allMonths)) { $p['price_missing'] = true; break; }
             }
+            // v3.14.0 (Paket D4b, W2-31, additiv, nur wenn größer 0) — Tage ohne Arbeitspreis in Teilmonaten der gezählten Tage
+            // [from, as_of]: je Monat die meisten Tage eines Zählers, an Randmonaten nur die Tage in der Periode; auch an den
+            // Monatszeilen der Periode. Ganz ohne Preis bleibt es `price_missing`.
+            $missingDays = $this->priceMissingDays($utility, array_merge($meters, $money), $p['from'], $toExcl, $caps);
+            if (!$p['price_missing'] && $missingDays !== []) $p['price_missing_days'] = (int)array_sum($missingDays);
             $p['balance'] = round($p['cost'] - $p['advances'] - $sp['extra_advances'], 2);
             // v3.11.0 (D, #54) — „angenommen“: Abschnitte, in denen ein Vertrag nur durch Fortschreibung
             // über sein Ende rechnet, während ein anderer laut Eintrag diese Zeit beansprucht (additiv)
@@ -532,7 +594,7 @@ final class BillingPeriodService
                 $inv = (array)($billById[$p['bill_id']]['invoice'] ?? []);
                 $p['invoice'] = array_intersect_key($inv, array_flip(['energy_kwh', 'volume_m3', 'amount_eur', 'advances_paid_eur', 'result_eur']));
             }
-            if ($withMonths) $p['months'] = $this->months($utility, $meters, $monthly, $p['from'], $toExcl, $starts, $caps);
+            if ($withMonths) $p['months'] = $this->months($utility, $meters, $monthly, $p['from'], $toExcl, $starts, $caps, $missingDays);
         }
         unset($p);
         // v3.10.0 (GitHub #36) — die jüngste Periode mit Daten (die der Übersicht) gegen dieselbe
@@ -586,6 +648,7 @@ final class BillingPeriodService
     private static function advanceVsCost(array $p, string $today): ?array
     {
         if (empty($p['complete']) || !empty($p['running']) || (string)$p['until'] >= $today || !empty($p['price_missing'])) return null;
+        if (!empty($p['price_missing_days'])) return null;   // v3.14.0 (Paket D4b, W2-31) — auch mit Tagen ohne Preis kein Urteil
         $cost = (float)($p['cost'] ?? 0);
         $adv = (float)($p['advances'] ?? 0);
         if ($cost <= 0 || $adv < ContractService::ADVANCE_COST_FACTOR * $cost) return null;
@@ -862,8 +925,11 @@ final class BillingPeriodService
     }
 
     /**
-     * Daten von–bis: erste Ablesung, frühestens die wirksame Zäsur (die späteste
-     * der Zähler); letzte Ablesung bis heute. [null, null] ohne Ablesung.
+     * Daten von–bis: erste Ablesung; letzte Ablesung bis heute. [null, null] ohne Ablesung.
+     *
+     * v3.14.0 (Korrektur vor dem Release) — die erste Ablesung auch mit einer Analyse-Zäsur: Bis dahin begannen die Daten
+     * frühestens an der wirksamen Zäsur (der spätesten der Zähler), das Abrechnungsjahr also an ihr, und die Jahre davor
+     * fehlten. Die Zäsur trennt Auswertung und Heizmodell, nicht das Geld (wie der Vertragsstatus, runningPeriodFor).
      *
      * v3.13.0 (Paket K2a) — „bis“ ist gemessen: die letzte echte Ablesung, ein als geschätzt erfasster Stand zählt nicht
      * (wie „Saldo am …“ der Karte seit v3.12.0). Für einen Zähler oder eine Gruppe dieselbe Funktion wie die Karte
@@ -876,7 +942,7 @@ final class BillingPeriodService
      */
     private function dataSpan(string $utility, array $meters, string $today, ?array $target = null): array
     {
-        $first = null; $last = null; $baseline = null;
+        $first = null; $last = null;
         foreach ($meters as $m) {
             foreach ($this->readings->list($utility, (string)$m['id']) as $r) {
                 $d = (string)($r['date'] ?? '');
@@ -885,12 +951,10 @@ final class BillingPeriodService
                 if (!empty($r['is_estimated'])) continue;
                 if ($last === null || $d > $last) $last = $d;
             }
-            $b = MeterService::activeBaselineDate($m, $today);
-            if ($b !== null && ($baseline === null || $b > $baseline)) $baseline = $b;
         }
         if ($first === null) return [null, null];
         if ($target !== null) $last = $this->consumption->atDate($today, fn() => $this->consumption->measuredUntil($utility, $target));
-        return [$baseline !== null && $baseline > $first ? $baseline : $first, $last];
+        return [$first, $last];
     }
 
     /**
@@ -950,7 +1014,7 @@ final class BillingPeriodService
      * @param array<string,mixed>      $p
      * @param array<string,mixed>|null $prev
      * @param array<string,string>     $starts
-     * @param string|null              $dataFrom erster Tag mit Daten (nach einer Zäsur deren Tag)
+     * @param string|null              $dataFrom erster Tag mit Daten (die erste Ablesung; bis v3.13 nach einer Zäsur deren Tag)
      * @return array<string,mixed>|null von, bis (einschließlich), Tage, ganz?, Grundlage, Menge, Kosten, Bonus, Preis fehlt
      */
     private function sameSpan(string $utility, array $meters, array $monthly, array $p, ?array $prev, array $starts, ?string $dataFrom): ?array
@@ -1038,7 +1102,9 @@ final class BillingPeriodService
             $t['cost'] += (float)($bt['total'] ?? 0);
             $t['gaps'] += (int)($bt['gaps'] ?? 0);
             $t['price_missing'] = $t['price_missing'] || !empty($bt['price_missing']);
+            $covered = [];   // v3.14.0 (Paket D2, Bau-5) — Monate mit Monatszeile
             foreach ($monthly[(string)$m['id']] ?? [] as $row) {
+                $covered[(string)($row['ym'] ?? '')] = true;
                 $ms = (string)($row['ym'] ?? '') . '-01';
                 if (!Dates::isIsoDate($ms)) continue;
                 $me = date('Y-m-d', (int)strtotime("$ms +1 month"));
@@ -1048,6 +1114,10 @@ final class BillingPeriodService
                 $t['advances'] += ConsumptionService::advanceBetween($row, $from, $toExcl, $starts);
                 if (!$moneyOnly) $t['co2_kg'] += (float)($row['co2_kg'] ?? 0) * $share;
             }
+            // v3.14.0 (Paket D2, Bau-5) — Monate der Spanne ohne Monatszeile (etwa vor der ersten Ablesung in einer Rechnung, die
+            // früher beginnt) zählen die Abschläge aus dem Plan, wie „Rechnung prüfen“ (BillService::planAdvances): über dieselben
+            // Tage wie Grundpreis und Menge (bis `as_of`). Bis v3.13 fehlten sie, die Periode zählte dort Grundpreis ohne Abschlag.
+            if (self::uncoveredMonth($covered, $from, $toExcl)) $t['advances'] += (float)($this->bills->planAdvances($utility, $m, $from, $toExcl, $covered) ?? 0.0);
         }
         foreach (['energy_cost', 'fixed_cost', 'bonus', 'cost', 'advances'] as $k) $t[$k] = round($t[$k], 2);
         $t[$qk] = round($t[$qk], $qk === 'm3' ? 2 : 1);
@@ -1058,6 +1128,20 @@ final class BillingPeriodService
     }
 
     /**
+     * v3.14.0 (Paket D2, Bau-5) — Hat die Spanne [von, bis) einen Monat ohne Monatszeile? Nur dann liest sums() den Plan; sonst
+     * bleibt alles, wie es war (und schnell).
+     *
+     * @param array<string,true> $covered Monate (JJJJ-MM) mit Monatszeile
+     */
+    private static function uncoveredMonth(array $covered, string $from, string $toExcl): bool
+    {
+        for ($ms = substr($from, 0, 7) . '-01'; $ms < $toExcl; $ms = self::addDays(date('Y-m-t', (int)strtotime($ms)), 1)) {
+            if (!isset($covered[substr($ms, 0, 7)])) return true;
+        }
+        return false;
+    }
+
+    /**
      * Monatsreihe einer Periode: Kalendermonate, der erste und letzte als
      * Teilmonat ab bzw. bis zur Grenze. Felder wie die Monatszeilen der
      * Verbrauchsansicht (`kwh`/`m3`, `cost`, `kwh_cost`, `base_price_eur`,
@@ -1065,7 +1149,8 @@ final class BillingPeriodService
      *
      * @return list<array<string,mixed>>
      */
-    private function months(string $utility, array $meters, array $monthly, string $from, string $toExcl, array $starts = [], ?array $caps = null): array
+    private function months(string $utility, array $meters, array $monthly, string $from, string $toExcl, array $starts = [], ?array $caps = null,
+        array $missingDays = []): array
     {
         $out = [];
         for ($p = $from; $p < $toExcl;) {
@@ -1079,9 +1164,31 @@ final class BillingPeriodService
             if ($utility === 'wasser') $row['m3'] = $s['m3'];
             else { $row['kwh'] = $s['kwh']; $row['measured_kwh'] = $s['measured_kwh']; }
             if ($utility === 'gas') $row['m3'] = $s['m3'];
+            // v3.14.0 (Paket D4b, W2-31, additiv, nur wenn größer 0) — Tage ohne Arbeitspreis im Teil dieses Monats (priceMissingDays)
+            if (($missingDays[$ym] ?? 0) > 0) $row['price_missing_days'] = (int)$missingDays[$ym];
             $out[] = $row;
             $p = $next;
         }
+        return $out;
+    }
+
+    /**
+     * v3.14.0 (Paket D4b, W2-31) — Tage ohne Arbeitspreis in [from, toExcl) je Monat über die Zähler der Rechnung (je Zähler bis
+     * zu seiner Grenze `$caps`, wie sums()): je Monat die meisten Tage eines Zählers (dieselben Kalendertage, wie an
+     * `monthly_total`), gezählt nach ConsumptionService::priceMissingDaysWithin(). Leer ohne Teilmonat.
+     *
+     * @param list<array<string,mixed>> $meters
+     * @param array<string,string>|null $caps
+     * @return array<string,int> ym → Tage
+     */
+    private function priceMissingDays(string $utility, array $meters, string $from, string $toExcl, ?array $caps): array
+    {
+        $out = [];
+        foreach ($meters as $m) {
+            $to = $caps !== null ? min($toExcl, $caps[(string)($m['id'] ?? '')] ?? $from) : $toExcl;
+            foreach ($this->consumption->priceMissingDaysWithin($utility, $m, $from, $to) as $ym => $n) $out[$ym] = max($out[$ym] ?? 0, $n);
+        }
+        ksort($out);
         return $out;
     }
 

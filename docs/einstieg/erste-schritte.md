@@ -4,21 +4,14 @@
 
 [← Kompendium-Index](../README.md)
 
-Diese Anleitung führt dich **an einem durchgehenden Beispiel** von der
-Installation bis zur ersten Prognose. Wir richten einen Haushalt mit
-**Gas-Heizung und Stromanschluss** ein. Wenn du nur ausprobieren willst, kannst
-du auch direkt die [Demo-Daten laden](#abkürzung-demo-daten) und bei
-[Schritt 6](#6-auswerten) einsteigen.
-
-> **Zeitbedarf:** ~15 Minuten. Du brauchst: einen aktuellen Zählerstand und (für
-> die Kostenrechnung) deinen Liefervertrag.
+Vom Installieren bis zur ersten Auswertung. **Die App führt dich mit der Liste „Erste Schritte“;** diese Seite erklärt
+sie und führt zu den Anleitungen **Schritt für Schritt** je Fall. Alle Namen sind die der App.
 
 ---
 
-## 0. Installieren & öffnen
+## 0. Installieren und öffnen
 
-Energietracker läuft lokal — kein Cloud-Konto, keine Datenbank. Die schnellste
-Variante ist Docker:
+Der Energietracker läuft bei dir, ohne Cloud-Konto und ohne Datenbank. Am schnellsten mit Docker:
 
 ```bash
 docker run -d --name energietracker --restart unless-stopped -p 8080:80 \
@@ -26,169 +19,184 @@ docker run -d --name energietracker --restart unless-stopped -p 8080:80 \
   ghcr.io/bingerminger/energietracker:3
 ```
 
-Dann im Browser **http://localhost:8080** öffnen. (Andere Wege — PHP-Server,
-Apache, nginx — stehen in [Installation](../betrieb/installation.md) und
-[Docker](../betrieb/docker.md).)
-
-Beim ersten Start legt die App automatisch Standard-Zähler für Gas, Strom und
-Wasser an. Du kannst sie behalten, umbenennen oder löschen.
-
-> **Seit v3.2.0 begrüßt dich der Einrichtungsassistent:** zuerst Sprache und
-> Land (seit v3.5.0; vorgewählt aus deinem Browser, darunter steht, was das
-> Länderprofil setzt), dann drei Fragen — wer du bist, welche Energieträger du
-> nutzt, wie viel Erfahrung du hast —, danach stehen Verbrauchsarten und
-> Nutzungsstufe. Für dieses Beispiel „Eigenheim mit
-> Gas, Öl oder Pellets“ wählen und am Ende „Von Hand anlegen“; wer
-> lieber erst schaut, nimmt „Mit Beispieldaten ansehen“. Wer seine
-> Versorgerpost schon als PDF hat, nimmt *(seit v3.7.0)* „Aus Dokumenten“ und
-> spart sich das Abtippen: [Haushalt aus Dokumenten](../anleitungen/haushalt-aus-dokumenten.md).
-> Einzelheiten: [Einrichten und Nutzungsstufen](einrichtung.md).
+Dann im Browser **http://localhost:8080** öffnen. Andere Wege (Home Assistant OS, PHP-Server, Apache, nginx) stehen
+in [Installation](../betrieb/installation.md) und [Docker](../betrieb/docker.md).
 
 ---
 
-## 1. Verbrauchsarten wählen
+## 1. So richtest du ein
 
-Öffne **Einstellungen** (Zahnrad in der Sidebar) → **Verbrauchsarten &
-Abrechnung → Aktive Verbrauchsarten** und hake an, was du nutzt. Für unser
-Beispiel genügen **Gas** und **Strom**. Nicht aktivierte Arten verschwinden aus
-Sidebar und Dashboard (die Daten bleiben erhalten, falls du sie später wieder
-einschaltest).
+Beim ersten Öffnen beginnt der Assistent von selbst. **Sechs Stationen, je Bildschirm eine Frage;** die Pfadleiste oben
+zeigt, wo du bist, und unter jeder Wahl steht ein Satz, was sie bewirkt. Erklärungen stehen hinter **ⓘ**.
 
----
+| Station | Frage | Was deine Antwort bewirkt |
+|---|---|---|
+| **1. Sprache** | „Welche Sprache sprichst du?“ | gilt sofort; das Land setzt Vorgaben. Klein darunter: **„Sicherung einspielen“** |
+| **2. Mein Zuhause** | „Wie wohnst du?“, „Womit heizt du, und was hast du außerdem?“ | legt fest, welche Arten du siehst; Heizöl und Pellets mit Tank (Größe und Bestand freiwillig) |
+| **3. Ansehen oder einrichten** | „Wie möchtest du anfangen?“ | **„Mein Haus einrichten“** *(empfohlen)* oder **„Beispielhaushalt ansehen“**, der zu deinen Antworten passt; klein **„Leer anfangen“** |
+| **4. Daten** | „Hast du schon Daten?“, „Wie kommen neue Werte dazu?“ | einmalig (Sicherung, Umzug, Rechnungen) und laufend (von Hand, Home Assistant, Rechnungen) |
+| **5. Stufe** | „Wie viel Erfahrung hast du?“ | Einsteiger, Erfahren oder Experte, mit Vorschlag aus deinen Antworten |
+| **6. Fertig** | „Bereit zum Einrichten“ | **„Einrichten“** legt genau die Zähler an, die dein Haus braucht |
 
-## 2. Ersten Zähler einrichten
+**Die ganze Karte** mit jeder Antwort, den Abzweigen und dem Hauszustand: **[So richtest du ein](so-richtest-du-ein.md)**
+(in der App unter Hilfe → So richtest du ein).
 
-Gehe in der Sidebar auf **Gas** und dann oben rechts auf **Zähler**.
-
-1. Den vorhandenen *„Hauptzähler"* anklicken und ggf. umbenennen (z. B.
-   *„Gas-Therme Keller"*).
-2. Beim Anlegen/Bearbeiten gibst du den **Anfangsstand** und das **Einbaudatum**
-   des Geräts an — das ist der Startpunkt der Messung.
-
-> **Zählertausch später?** Kein Problem: Energietracker modelliert jeden Zähler
-> als Kette von Geräten. Beim Tausch trägst du Endstand alt + Anfangsstand neu
-> ein, der Verbrauch wird über die Tauschgrenze hinweg lückenlos gerechnet.
-
----
-
-## 3. Zählerstände erfassen
-
-Zwei Wege:
-
-- **Schnell für alle Zähler:** Sidebar → **Zählerstände** (am iPhone:
-  **＋ Erfassen** in der Tab-Leiste). Diese
-  Ansicht listet alle aktiven Zähler mit dem jeweils letzten Stand als
-  Orientierung — ideal fürs monatliche Ablesen am Handy.
-- **Pro Zähler:** in der Gas-Ansicht direkt in die Zählerstand-Tabelle.
-
-Trage mindestens **zwei** Stände mit zeitlichem Abstand ein (z. B. Jahresanfang
-und heute) — erst aus der **Differenz** entsteht ein Verbrauch.
-
-> **Viele Altdaten?** Du kannst eine CSV je Zähler importieren
-> (`datum;zaehlerstand;notiz;geschaetzt`). Format und Beispiel: in der
-> Zähler-Ansicht unter „CSV-Import".
+- **Unterbrechen:** **„Später weitermachen“** merkt die Antworten auf diesem Gerät, beim nächsten Öffnen fragt der
+  Assistent „Weitermachen bei Schritt …?“. **„Abbrechen“** speichert nichts.
+- **Angelegt wird nur, was du wählst.** Bis v3.13 legte der erste Start für Gas, Strom, Wasser, Fernwärme und Heizwärme
+  je einen leeren Zähler an, auch für Arten, die das Haus nicht hat. Seit v3.14 gibt es diese Zähler nicht mehr.
+- **Später:** **„Neu einrichten“** (unten in der Liste „Erste Schritte“ oder unter Einstellungen → Für dich) fragt noch
+  einmal und **ergänzt nur**, deine Werte bleiben. Löschen und von vorn beginnen heißt **„Neu anfangen“** und steht
+  unter Einstellungen → **Daten und Sicherung**.
+- **Ein eingerichtetes Haus** fragt nie mehr von selbst. Was von selbst erscheint, sagt der **Hauszustand** oben
+  ([Hauszustand](so-richtest-du-ein.md#hauszustand)).
 
 ---
 
-## 4. Vertrag hinterlegen (für die Kostenrechnung)
+## 2. Schritt für Schritt: dein Fall
 
-Unter **Kosten & Verträge → Verträge & Abschläge** bei Gas auf **Verträge
-verwalten → + Neuer Vertrag**:
+Jede Anleitung hat ein Ziel, die Schritte mit den Namen der App und das Ergebnis, das du danach siehst.
 
-- **Anbieter** und **Tarifname**, **Start/Ende**,
-- **Arbeitspreis** (ct/kWh) und **Grundpreis** (€/Monat) — beide mit Datum,
-  sodass Preiswechsel stichtagsgenau abgebildet werden,
-- optional **Abschlag** (€/Monat) für die Saldo-Rechnung und **Boni**.
+| Dein Fall | Anleitung | Zeit |
+|---|---|---|
+| **Ein Haus mit Strom, Wasser und Pellets,** noch leer | [Ein leeres Haus einrichten](tutorial-haus-einrichten.md) | 15 min |
+| **Zur Miete:** Strom mit Vertrag, Heizung und Wasser über die Nebenkosten | [Zur Miete](tutorial-zur-miete.md) | 10 min |
+| **Wärmepumpe, PV und Speicher** | [Wärmepumpe und PV bis zum Messkonzept](tutorial-waermepumpe-pv.md) | 20 min |
+| **Home Assistant** liefert die Stände | [Home Assistant](tutorial-home-assistant.md) | 20 min |
+| **Neu anfangen** oder den Beispielhaushalt verlassen | [Neu anfangen](tutorial-neu-anfangen.md) | 5 min |
 
-Ab jetzt rechnet die App nicht nur Verbrauch, sondern auch **Kosten** und den
-**Saldo** gegen deine Abschläge (Nachzahlung/Guthaben).
-
----
-
-## 5. Temperaturen holen (für Heizanalyse & Prognose)
-
-Damit „mehr verbraucht oder nur kälter?" beantwortet werden kann, braucht Gas
-(und Fernwärme) Außentemperaturen. Sidebar → **Verbindungen → Wetterdaten**:
-
-- **Open-Meteo** für den in den Einstellungen hinterlegten Standort
-  (Default: Leipzig — auf deinen Ort ändern!). Seit v2.8.0 holt die App die
-  Temperaturen beim Öffnen einmal am Tag selbst (*Verbindungen → Wetterdaten →
-  Wetter automatisch füllen*); übermittelt wird nur der auf rund 1 km gerundete
-  Standort. Der Knopf **Open-Meteo synchronisieren** stößt den Abgleich
-  sofort an. **Oder**
-- eine Temperatur-CSV importieren — eigene Werte überschreibt der Abgleich nie.
-
-Ohne Temperaturen funktionieren Verbrauch, Kosten und Saldo trotzdem — nur die
-wetterbereinigte Analyse und die HGT-Prognose brauchen sie.
+**Weitere Fälle:** Versorgerpost auslesen lassen statt abtippen ([Haushalt aus
+Dokumenten](../anleitungen/haushalt-aus-dokumenten.md)), Zähler und Stände aus einer anderen App
+([Umzug](../anleitungen/umzug.md)), Fernwärme, WG, Vermieter und Wallbox ([Anwendungsfälle](../anleitungen/anwendungsfaelle.md)).
+Welcher Weg für deine Werte passt, mit oder ohne Home Assistant und KI: [Wegweiser](wegweiser.md).
 
 ---
 
-## 6. Auswerten
+## 3. Die Liste „Erste Schritte“
 
-Jetzt zahlt sich die Eingabe aus:
+**Wo sie steht:**
 
-- **Übersicht (Dashboard):** 12-Monats-Kennzahlen, Effizienzklasse, fällige
-  Termine, kombinierter Verlauf.
-- **Gas-Ansicht:** Monatstabelle mit Verbrauch, Kosten, Saldo und gleitenden
-  Mitteln; Vertrags-/Saldo-Karte mit Nachzahlungs-Prognose.
-- **Auswertungen → Analyse:** Verbrauch gegen Heizgradtage (Heizsignatur), mit
-  Regressionsgerade und R²-Vergleich von fünf Modellen.
-- **Prognose:** 12-Monats-Vorschau (Verbrauch **und** Kosten) als
-  R²-gewichteter Blend aus Regression und Saisonprofil.
-- **Tarifvergleich:** „Soll ich wechseln?" Der prognostizierte Jahresverbrauch
-  steht kopierbar bereit — das ist die Zahl, die Vergleichsportale abfragen.
-  Das gefundene Angebot wird als Schattenvertrag eingetragen und über zwölf
-  Monate ab dem Wechseltermin gegen den laufenden Vertrag gerechnet, getrennt
-  nach erstem Jahr (mit Neukundenbonus) und dauerhaften Kosten. Darunter der
-  Rückblick: dieselben Tarife auf die tatsächlich gemessenen Monate gelegt.
+- **Auf der Übersicht** als Karte, bis die Grundlagen stehen. **„Ausblenden“** nimmt sie auf diesem Gerät weg.
+- **Im Hauszustand** oben in der Seitenleiste (am Handy in der Kopfleiste neben dem Logo) als **„Einrichtung 3 von 7“**: wie
+  viele Grundlagen geschafft sind. Ein Klick öffnet eine Karte mit dem nächsten Schritt und **„Wo bin ich?“**: die Karte
+  [So richtest du ein](so-richtest-du-ein.md) mit **„Du bist hier“**, von dort weiter zur ganzen Liste in der Hilfe. Stehen die Grundlagen, zeigt er **„Eingerichtet“**; ist die Liste ausgeblendet, nur die Zahl.
+- **In der Hilfe** immer, auch ausgeblendet und wenn alles geschafft ist.
+
+**Die Gruppen:**
+
+| Gruppe | Punkte |
+|---|---|
+| **Grundlagen** | „Verbrauchsarten und Zähler“, je Art „Erster Stand: …“, bei Heizöl und Pellets „Tank und erste Lieferung: …“, „Zweiter Stand“ (dann gibt es Verbrauch; bis die nächste Ablesung fällig ist, *wartet* er), je Art mit Verträgen „Preis oder Vertrag: …“ |
+| **Erfahren** | „Ort für Wetter und Prognose“, mit Balkonkraftwerk „Eigenverbrauch annehmen“ *(v3.14.0)*, „Abrechnungsjahr und Abschlag“, „Erinnerungen“, zur Miete „Mietverhältnis“ |
+| **Experte** | „Messkonzept“, „Home Assistant verbinden und Zähler zuordnen“, „Viertelstunden“, „KI verbinden“ (experimentell) |
+| **Wege für deine Werte** | freiwillig: „Auslesen einrichten“, „Erste Rechnung ablegen“, „Umzug aus einer anderen App“; Home Assistant, wenn du es als Weg gewählt hast |
+| **Wieder in Betrieb** | nur nach dem Einspielen einer Sicherung, für Verwalter, vor allen anderen: „Zugänge neu vergeben“, „Token für Home Assistant neu“, „KI-Schlüssel neu“, „Verbindungen prüfen“ |
+
+**Der Punkt „Messkonzept“** öffnet den Assistenten **„Messkonzept
+einrichten“** auf der Zählerseite von Strom.
+
+**Verbindungen** stehen nicht im Assistenten, sondern als Punkte der Liste, jeder mit seiner Voraussetzung: „Personen
+und Zugänge“ und „Benachrichtigungen an Home Assistant“ (Erfahren), „evcc anbinden“ (Experte).
+
+**Nach dem Einspielen einer Sicherung** zeigt die Liste Verwaltern zuerst **„Wieder in Betrieb“**: was eine Sicherung
+bewusst nicht mitbringt. **„Verbindungen prüfen“** erscheint nur, wenn eine Verbindung mit eigener Seite unter
+„Verbindungen“ eingerichtet ist: „Auslesen der Post“, „evcc“ oder „Benachrichtigungen“. **Schon das Öffnen** der Seite
+„Verbindungen“ oder einer ihrer Unterseiten hakt den Punkt ab, „Erledigt“ geht auch. Schaltest du diese Verbindungen ab,
+verschwindet der Punkt. **Der Wetter-Ort kommt unverändert mit** und löst keinen Punkt aus. Ist kein Punkt mehr offen,
+ist das Haus wieder „Eingerichtet“.
+
+**Der Stand je Punkt:** *geschafft*, **„Als Nächstes“** (höchstens ein Punkt, als gefüllter Knopf), *offen*,
+**„wartet“** (es fehlt nur noch Zeit; zählt wie geschafft), **„Kann noch nicht beginnen“** mit dem Grund (etwa „Braucht
+einen Stromzähler.“) und *optional*. **Ein Häkchen entsteht nur aus deinen Daten,** nie von Hand. Nur die Grundlagen
+zählen für den Hauszustand.
+
+**Nach dem ersten Stand:** Hat jede Art genau einen Stand, **wartet** „Zweiter Stand“, **bis die nächste Ablesung fällig
+ist**: Die Grundlagen stehen ab dem ersten Tag und bleiben stehen. Fällig ist sie, sobald seit dem Stand mehr Tage
+vergangen sind als unter „Warnung nach“ (Vorgabe 45). Der Punkt nennt diesen Tag und bietet eine eigene Erinnerung unter
+„Termine“ an. **Ab diesem Tag** erinnert „Zu tun“ an die Ablesung („Zählerstand ablesen“), und der zweite Stand steht
+wieder „Als Nächstes“ in der Liste. **Verbrauch sofort** bringt das freiwillige Feld **„Stand von der letzten
+Rechnung“** auf „Zählerstände“: Es steht an jedem Zähler ohne Stand, sein Datum muss vor dem neuen Stand liegen, und
+beide werden zusammen gespeichert.
+
+**Heizöl und Pellets:** Den Verbrauch eines Tanks rechnet die App zwischen zwei bekannten Beständen, mindestens 14 Tage
+auseinander. Beginnt der Tank heute, zählt eine Lieferung davor nicht: „Tank und erste Lieferung“ **wartet** dann auf
+den nächsten Peilstand, frühestens 14 Tage nach dem Start, und zählt schon. **Verbrauch sofort** bringt das freiwillige
+Feldpaar **„Bestand an einem früheren Tag“** (im Assistenten und im Dialog „Neuer Zähler“): Der Tank beginnt an diesem
+Tag mit diesem Bestand, der Anfangsbestand gilt als Peilstand von heute, und Lieferungen dazwischen zählen.
+
+**Nach Stufe:** Oben zeigt eine Pfadleiste die Stufen Grundlagen, Erfahren und Experte (erledigt, jetzt, kommt); die
+Gruppe deiner Stufe trägt **„Du bist hier“**; ein neues Haus ohne Werte, für das noch niemand eine Stufe gewählt hat, steht bei
+den Grundlagen. Gruppen darüber sind zugeklappt, nicht verschwunden. Was dein Haus
+braucht, deine Stufe aber noch nicht zeigt (etwa das Messkonzept bei PV), steht als *empfohlen* in deiner Gruppe, mit
+**„gehört zu Experte“**.
+Ist deine Gruppe fertig, fragt die Übersicht einmal **„Bereit für mehr?“**; gewechselt wird erst auf deinen Klick.
+
+**Wer was sieht:** Punkte, die nur Verwalter erledigen können (Ort, Home Assistant, KI, Auslesen einrichten, Umzug),
+sehen Mitglieder nicht. Unten in der Liste stehen **„Neu einrichten“** (Mitglieder: „Meine Einstellungen“, nur Sprache
+und Stufe) und **„Neu anfangen“** bzw., solange ein Beispielhaushalt geladen ist, **„Beispielhaushalt verlassen“**.
+In einem **neuen Haus** nennt die Liste einem Mitglied keinen Weg der Verwalter: Der erste Punkt zeigt, wo die
+Verbrauchsarten stehen, und sagt, dass eine Person mit Verwalterrechten das Haus mit Fragen einrichtet. Die Karte des
+Hauszustands sagt dasselbe, ohne Knopf „Als Nächstes“, und das Willkommen zeigt weder diesen Knopf noch einen
+Beispielhaushalt.
 
 ---
 
-## 7. Sichern
+## 4. Auswerten
 
-Sidebar → **Einstellungen → Daten und Sicherung → Backup & Wiederherstellung →
-JSON-Backup herunterladen**. Das ist ein vollständiger, portabler Snapshot
-(Format 3.0) für Umzug oder Sicherung. Im Docker-Betrieb liegen deine Daten
-ohnehin im gemounteten `data/`-Volume.
+Sobald zwei Stände und ein Vertrag da sind:
+
+- **Übersicht:** als Einsteiger drei Antworten (Bekomme ich Geld zurück? Mehr oder weniger als im Vorjahr? Was ist zu
+  tun?), ab „Erfahren“ dazu Kacheln je Verbrauchsart.
+- **Seite je Verbrauchsart:** Monatstabelle mit Verbrauch, Kosten und Saldo, die Vertrags- und Saldo-Karte mit der
+  erwarteten Abrechnung.
+- **Auswertungen → Analyse:** Verbrauch gegen Heizgradtage (Heizsignatur), mit dem Vergleich von fünf Modellen.
+- **Prognose:** Verbrauch und Kosten der nächsten zwölf Monate.
+- **Tarifvergleich:** „Soll ich wechseln?“ mit dem prognostizierten Jahresverbrauch, den Vergleichsportale abfragen,
+  und dem Angebot als Schattenvertrag gegen den laufenden Vertrag.
+
+**Gut zu wissen:**
+
+- **Zählertausch:** Jeder Zähler ist eine Kette von Geräten. Beim Tausch trägst du Endstand alt und Anfangsstand neu
+  ein; der Verbrauch läuft lückenlos weiter.
+- **Viele alte Stände:** je Zähler als CSV (`datum;zaehlerstand;notiz;geschaetzt`), Format in der Zähleransicht unter
+  „CSV-Import“; aus einer anderen App über den [Umzug](../anleitungen/umzug.md).
+- **Wetter:** Heizanalyse und Prognose brauchen den Ort; die App holt die Temperaturen einmal am Tag selbst
+  (Verbindungen → Wetterdaten). Übermittelt wird nur der auf rund 1 km gerundete Standort.
+
+---
+
+## 5. Sichern
+
+Einstellungen → **Daten und Sicherung** → Sicherung und Wiederherstellung → **Sicherung herunterladen**: ein
+vollständiger, portabler Stand (Format 3.0). Im Docker-Betrieb liegen deine Daten ohnehin im eingebundenen
+`data/`-Ordner. Vor Neu anfangen, dem Beispielhaushalt und dem Löschen eines Zählers samt Daten legt die App
+selbst einen Snapshot an ([Sicherung zurückholen](tutorial-neu-anfangen.md#5-sicherung-zurückholen)).
+
+---
+
+## Beispielhaushalt und Demo: drei Stufen zum eigenen Haus
+
+1. **„Beispielhaushalt wählen“:** fünf erfundene Haushalte, von der Mietwohnung bis zum Haus mit Wärmepumpe und PV
+   ([Die Beispielhaushalte](einrichtung.md#2-die-beispielhaushalte)).
+2. **„Passend zu meinem Zuhause“:** erst „Mein Zuhause“ beantworten, dann der Beispielhaushalt, der dazu passt. Im
+   Assistenten ist das **„Beispielhaushalt ansehen“** an der Station „Ansehen oder einrichten“.
+3. **„Mein Haus einrichten“:** dein eigenes Haus, immer durch jemanden, der die Installation verwaltet.
+
+- **In der App** gehen alle drei. Solange ein Beispielhaushalt geladen ist, sagt eine Leiste auf jeder Seite **„nicht
+  deine Daten“** und bietet **„Verlassen“** an; ein anderer kommt über den Hauszustand oben („Anderen Beispielhaushalt“).
+- **Ganz ohne Installation:** die [öffentliche Demo](https://bingerminger.github.io/energietracker/demo/) mit Stufe 1 und
+  2; gespeichert wird dort nichts, am Ende steht, wie du installierst.
 
 ---
 
 ## Wie geht es weiter?
 
 - **Welcher Weg passt zu dir, mit oder ohne Home Assistant und KI?** → [Wegweiser](wegweiser.md)
-- **Haupt- und Unterzähler, Zähler bündeln?** →
-  [Meter-Topologie](../verstehen/13-meter-topologie.md)
+- **Haupt- und Unterzähler, Zähler bündeln?** → [Meter-Topologie](../verstehen/13-meter-topologie.md)
 - **Werte automatisch aus Home Assistant?** → [Home Assistant](../anleitungen/home-assistant.md)
-- **Mein Fall ist spezieller (WG, PV, Vermieter)?** →
-  [Anwendungsbeispiele & Use-Cases](../anleitungen/anwendungsfaelle.md)
-- **Wie rechnet die Prognose genau?** →
-  [Grundlagen & Methodik](../verstehen/00-overview.md)
-- **Öl/Pellets statt Gas?** → [Heizöl](../verstehen/05-heizoel.md) ·
-  [Pellets](../verstehen/06-pellets.md)
-
----
-
-## Abkürzung: Demo-Daten
-
-Zum reinen Ausprobieren musst du nichts eintippen: **Einstellungen → Daten und Sicherung →
-Backup & Wiederherstellung → Demo-Daten laden** spielt einen vollständigen
-Beispieldatensatz über acht Verbrauchsarten ein — alle außer Heizwärme (mit
-Warnung + Auto-Snapshot, falls schon Daten vorhanden sind). Danach kannst du sofort bei
-[Schritt 6](#6-auswerten) weitermachen.
-
-Seit v3.2.0 gibt es dazu vier kleinere Beispielhaushalte — Mietwohnung,
-Eigentumswohnung mit Fernwärme, Eigenheim klassisch und modern. Du lädst sie
-über den Einrichtungsassistenten (Einstellungen → Für dich →
-„Einrichtungsassistent starten“), siehe
-[Die Beispielhaushalte](einrichtung.md#2-die-beispielhaushalte).
-
-Seit v3.0.0 reicht der Beispielhaushalt bis heute: Zählerstände, Lieferungen
-und Temperaturen werden beim Laden mit den Werten desselben Zeitraums im
-Vorjahr fortgeschrieben, Termine liegen relativ zu heute (einer ist fällig).
-
-Ganz ohne Installation geht es in der
-[öffentlichen Demo](https://bingerminger.github.io/energietracker/demo/) — derselbe
-Beispielhaushalt zum Ansehen; gespeichert wird dort nichts.
+- **Mein Fall ist spezieller (WG, PV, Vermieter)?** → [Anwendungsbeispiele](../anleitungen/anwendungsfaelle.md)
+- **Wie rechnet die Prognose genau?** → [Grundlagen & Methodik](../verstehen/00-overview.md)
+- **Öl oder Pellets statt Gas?** → [Heizöl](../verstehen/05-heizoel.md) · [Pellets](../verstehen/06-pellets.md)
 
 ---
 

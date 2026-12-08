@@ -104,24 +104,74 @@ final class DataIssuesImportParityTest extends ServiceTestCase
         }
     }
 
+    /**
+     * v3.14.0 — die Hinweise des Imports (Trockenlauf des eigenen Exports): `outdated` (Topf → Zeilen) und `unlinked` (als
+     * `<art>/<topf>` → Zeilen).
+     *
+     * @return array{outdated: array<string,int>, unlinked: array<string,int>}
+     */
+    private function hints(): array
+    {
+        $report = $this->backup->import($this->backup->export(false), true);
+        $unlinked = [];
+        foreach ((array)$report['unlinked'] as $u => $pots) foreach ($pots as $pot => $n) $unlinked["$u/$pot"] = $n;
+        $outdated = (array)$report['outdated'];
+        ksort($unlinked);
+        ksort($outdated);
+        return ['outdated' => $outdated, 'unlinked' => $unlinked];
+    }
+
+    /**
+     * v3.14.0 — dieselben Zeilen aus den Funden des Bestands: mit Verweis ins Leere (`unlinked`), mit einem anderen Fund
+     * außer dem Hinweis zur Tankgröße (`outdated`).
+     *
+     * @return array{outdated: array<string,int>, unlinked: array<string,int>}
+     */
+    private function stockRows(): array
+    {
+        $out = ['outdated' => [], 'unlinked' => []];
+        foreach ((new DataIssues($this->store))->scan() as $i) {
+            if (array_filter($i['problems'], fn($p) => str_starts_with($p, 'reference:')) !== []) $out['unlinked'][$i['pot']] = ($out['unlinked'][$i['pot']] ?? 0) + 1;
+            if (array_filter($i['problems'], fn($p) => !str_starts_with($p, 'reference:') && $p !== DataIssues::TANK_CAPACITY) !== []) {
+                $out['outdated'][$i['pot']] = ($out['outdated'][$i['pot']] ?? 0) + 1;
+            }
+        }
+        ksort($out['outdated']);
+        ksort($out['unlinked']);
+        return $out;
+    }
+
+    /**
+     * v3.14.0 — „Was die App exportiert, spielt sie wieder ein“: Der Import nennt dieselben Funde, aber als Hinweis, nicht als
+     * Problem. Er übernimmt die Einträge wie gesichert und zählt je Topf genau die Zeilen, die der Bestand nennt: mit Verweis
+     * ins Leere unter `unlinked`, mit einem anderen Fund unter `outdated`. Bis 3.13 wies er sie ab (mit denselben Funden).
+     */
     public function testAPoisonedFolderGivesTheSameFindingsInTheStockAndInTheImportOfItsOwnExport(): void
     {
         self::assertSame([], $this->bestand(), 'sauberer Haushalt ohne Fund');
         self::assertSame([], $this->import(), 'sauberer Haushalt: eigener Export geht durch');
+        self::assertSame(['outdated' => [], 'unlinked' => []], $this->hints(), 'sauberer Haushalt ohne Hinweis');
         $this->poison();
-        $expected = [
-            'settings | advance_due_day | advance_due_day',
-            'settings | location_name | location_name',
+        $references = [
             'strom/contracts | 0 | meter_group_id',
             'strom/meters | 1 | meter_group_id',
             'strom/meters | 1 | parent_meter_id',
+            'wasser/readings | 0 | meter_id',
+        ];
+        $findings = [
+            'settings | advance_due_day | advance_due_day',
+            'settings | location_name | location_name',
             'strom/readings | 0 | is_estimated',
             'strom/readings | 1 | counter',
             'strom/readings | 2 | note',
-            'wasser/readings | 0 | meter_id',
         ];
-        self::assertSame($expected, $this->bestand(), 'Bestand');
-        self::assertSame($expected, $this->import(), 'Import des eigenen Exports');
+        $all = [...$findings, ...$references];
+        sort($all);
+        self::assertSame($all, $this->bestand(), 'Bestand');
+        self::assertSame([], $this->import(), 'Import des eigenen Exports: kein Problem');
+        self::assertSame(['outdated' => ['settings' => 2, 'strom/readings' => 3], 'unlinked' => ['strom/contracts' => 1, 'strom/meters' => 1, 'wasser/readings' => 1]],
+            $this->stockRows(), 'Zeilen des Bestands');
+        self::assertSame($this->stockRows(), $this->hints(), 'Import: dieselben Zeilen je Topf als Hinweis');
     }
 
     /**
@@ -143,7 +193,8 @@ final class DataIssuesImportParityTest extends ServiceTestCase
             }
             self::assertSame([['pot' => 'settings', 'index' => null, 'id' => 'advance_due_day', 'problems' => ['setting:advance_due_day'],
                 'excluded' => false, 'effect' => 'kept']], $found, "Tag $day");
-            self::assertSame(['settings | advance_due_day | advance_due_day'], $this->import(), "Tag $day: Import des Exports");
+            // v3.14.0 — der Import des Exports nennt ihn als Hinweis (bis 3.13 als Problem)
+            self::assertSame([[], ['outdated' => ['settings' => 1], 'unlinked' => []]], [$this->import(), $this->hints()], "Tag $day: Import des Exports");
             self::assertSame($clamped, (new \Energietracker\Services\SettingsService($this->store))->advanceDueDay(), "Tag $day geklemmt gelesen");
         }
     }
@@ -164,10 +215,14 @@ final class DataIssuesImportParityTest extends ServiceTestCase
         $s['forecast_model'] = '';
         $this->store->write('settings.json', $s);
         self::assertSame(['settings | forecast_model | forecast_model'], $this->bestand());
-        self::assertSame(['settings | forecast_model | forecast_model'], $this->import());
+        // v3.14.0 — im Import als Hinweis (bis 3.13 als Problem)
+        self::assertSame([[], ['outdated' => ['settings' => 1], 'unlinked' => []]], [$this->import(), $this->hints()]);
     }
 
-    /** Wirkung je Fund in der Diagnose: Verweise und lange Texte bleiben, ein unbrauchbares Feld gilt als nicht eingetragen. */
+    /**
+     * Wirkung je Fund in der Diagnose: lange Texte bleiben, ein unbrauchbares Feld gilt als nicht eingetragen. v3.14.0 —
+     * Verweise ins Leere bleiben ebenso, als Hinweis (`notice`): Auch eine Sicherung davon spielt sich ein (bis 3.13 `kept`).
+     */
     public function testEachFindingNamesItsEffect(): void
     {
         $this->poison();
@@ -176,10 +231,16 @@ final class DataIssuesImportParityTest extends ServiceTestCase
         ksort($effects);
         self::assertSame([
             'settings#advance_due_day' => 'kept', 'settings#location_name' => 'kept',
-            'strom/contracts#0' => 'kept', 'strom/meters#1' => 'kept',
+            'strom/contracts#0' => 'notice', 'strom/meters#1' => 'notice',
             'strom/readings#0' => 'field', 'strom/readings#1' => 'excluded', 'strom/readings#2' => 'kept',
-            'wasser/readings#0' => 'kept',
+            'wasser/readings#0' => 'notice',
         ], $effects);
+        // ein Verweis ins Leere neben einem zu langen Text: `kept` (den langen Text weist der Import weiter ab)
+        $m = (array)$this->store->read('strom/meters.json', []);
+        $m[1]['notes'] = str_repeat('Zählerschrank im Flur. ', 120);
+        $this->store->write('strom/meters.json', $m);
+        $byPot = array_column(array_filter((new DataIssues($this->store))->scan(), fn($i) => $i['pot'] === 'strom/meters'), 'effect');
+        self::assertSame(['kept'], $byPot);
         // ein Feld, das der Bestand mit der Vorgabe liest
         $s = (array)$this->store->read('settings.json', []);
         $s['forecast_model'] = ['linear'];

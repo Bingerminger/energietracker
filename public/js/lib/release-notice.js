@@ -18,6 +18,7 @@ import { escapeHtml as esc } from './format.js';
 import { DEMO } from './demo-mode.js';
 import { getSettings } from '../state.js';
 import { icon } from './icons.js';
+import { ingressHost } from './ha-snippet.js';   // v3.14.0 — in der App für Home Assistant aktualisiert Home Assistant
 
 export const SUPPORT_URL = 'https://buymeacoffee.com/bingerminger';
 const SEEN = 'et-seen-version';
@@ -66,7 +67,9 @@ export async function showReleaseNotices() {
     show(noticeHtml('updated', current), () => put(SEEN, current));
     return;                                              // ein Hinweis zur Zeit
   }
-  if (DEMO) return;
+  // v3.14.0 — in der App für Home Assistant keine eigene Abfrage bei GitHub: Home Assistant aktualisiert die App
+  // („Automatische Updates“), und die Einstellung steht dort nicht mehr zum Abschalten da (settings-fields.js)
+  if (DEMO || ingressHost()) return;
   const settings = await getSettings().catch(() => ({}));
   if (!settings.update_check) return;
   const r = await api.updateCheck().catch(() => null);

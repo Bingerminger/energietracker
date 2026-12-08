@@ -51,7 +51,7 @@ final class InputDocsTest extends TestCase
     public function testEverySnapshotReasonIsDocumented(): void
     {
         $reasons = array_unique(array_map([BackupService::class, 'reasonOf'], ['backup_x', 'pre-restore-x', 'pre-migration-x',
-            'pre-demo-x', 'pre-v09-x', 'pre-inbox-x', 'concept_x', 'sonst-x']));
+            'pre-demo-x', 'pre-v09-x', 'pre-inbox-x', 'concept_x', 'pre-import-x', 'pre-reset-x', 'pre-delete-x', 'sonst-x']));
         foreach (['docs/referenz/api.md', 'docs/en/referenz/api.md'] as $f) {
             $doc = self::flat($f);
             $start = strpos($doc, '`reason` ∈ `manual`');

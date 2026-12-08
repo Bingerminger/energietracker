@@ -13,13 +13,15 @@
 import { api } from '../api.js';
 import { activeUtilities } from '../state.js';
 import { fmt, escapeHtml, todayIso } from '../lib/format.js';
+import { emptyHelpHtml } from '../lib/empty.js';   // v3.14.0 (Onboarding O3) — Hilfelink der leeren Seite
 import { addDays as addDaysIso, anchorHintText } from '../lib/billing-period.js';   // v3.9.0 (L13, Skeptiker M7)
 import { t, tp } from '../lib/i18n.js';
 // v3.4.0 (F1024) — Folgevertrag und Verlauf je Vertrag
 import { openModal } from '../components/modal.js';
 import { entryTitle, reasonText, whenWho } from '../lib/activity.js';
 import { uncertainRangeHtml, expectedBalance, bandText, balanceView, verdictKey, isFeedIn } from '../lib/semantics.js';   // v3.7.0 (Nachlauf)
-import { advanceAmountText } from '../lib/advance-rhythm.js';   // v3.9.0 (F1034) — Abschlag mit Rhythmus
+import { balanceMissingDays } from '../lib/semantics.js';   // v3.14.0 (Paket D4b, W2-50)
+import { advanceAmountText, isPerDate } from '../lib/advance-rhythm.js';   // v3.9.0 (F1034) — Abschlag mit Rhythmus
 import { restNoteText } from '../lib/rest-billing.js';   // v3.9.0 (Skeptiker N7) — Rest-Abrechnung am Elternvertrag
 // v3.7.0 — Zuständig: Vertrag, sonst Zähler; Filter wie in „Zu tun“ (je Gerät gemerkt)
 import { assigneeOf, assigneeNames, chipHtml, filterHtml, bindFilter, filterNoteHtml, matchesAssignee, storedFilter } from '../lib/assignee.js';
@@ -98,7 +100,8 @@ export async function render(container) {
   // der Link „Vertrag anlegen" führte auf eine Seite ohne Verträge
   const utilities = (await activeUtilities()).filter(u => u.has_contracts !== false && u.reading_kind !== 'delivery');
   if (!utilities.length) {
-    container.innerHTML = `${header}<div class="empty"><p>${escapeHtml(t('contractsOverview.noUtilities'))}</p></div>`;
+    container.innerHTML = `${header}<div class="empty"><p>${escapeHtml(t('contractsOverview.noUtilities'))}</p>
+      <a class="btn btn--primary" href="#/household/utilities">${escapeHtml(t('household.utilities.title'))}</a>${emptyHelpHtml('start')}</div>`;   // v3.14.0 (O3)
     return;
   }
 
@@ -287,6 +290,10 @@ export function meterBlock(u, meter, contracts, showMeter, who = {}, group = nul
     facts.push(`<span class="ton-fehler">${escapeHtml(c.renewal_term
       ? t('contractsOverview.cancelMissedHeat', { date: fmt.date(c.cancel_by), until: fmt.date(c.renewal_term.until) })
       : t('contractsOverview.cancelMissed', { date: fmt.date(c.cancel_by) }))}</span>`);
+  } else if (!c.renewed && c.notice_basis === 'basic_supply') {
+    // v3.14.0 — Grundversorgung auch vor dem Ende und ohne Ende: zwei Wochen Frist zu jedem Tag, kein Stichtag aus
+    // einer eingetragenen Frist (der Tag „heute + zwei Wochen“ wanderte täglich, die Übersicht nennt ihn nicht)
+    facts.push(escapeHtml(t('contractsOverview.renewedBasic')));
   } else if (c.is_open_ended && !c.renewed && c.notice_basis === 'unknown') {
     // v3.9.0 (L13) — unbefristet ohne eingetragene Frist: nicht „jederzeit kündbar“
     // (das behauptete die Kachel, während die Übersicht „nicht eingetragen“ sagte)
@@ -321,13 +328,19 @@ export function meterBlock(u, meter, contracts, showMeter, who = {}, group = nul
     facts.push(`<span class="ton-warn">${escapeHtml(tp('contractsOverview.successorGap', Number(next.gap_days), { date: fmt.date(next.start) }))}</span>`);
   }
   // v3.9.0 (F1034) — alle zwei oder drei Monate: Betrag je Termin, nicht „im Monat“
+  // v3.14.0 — ebenso genannte Termine ohne Rhythmus („je Termin“)
   const advanceHtml = c.current_advance_amount == null ? '' : escapeHtml(Number(c.current_advance_every_months) > 1
-    ? t('contractsOverview.advanceEvery', { amount: advanceAmountText(c.current_advance_amount, c.current_advance_every_months) })
+    || isPerDate(c.current_advance_every_months, c.current_advance_dates_per_year)
+    ? t('contractsOverview.advanceEvery', { amount: advanceAmountText(c.current_advance_amount, c.current_advance_every_months, c.current_advance_dates_per_year) })
     : t('contractsOverview.advance', { amount: fmt.eur(c.current_advance_amount) }));
 
   // v3.10.0 — dieselbe Quelle wie die Saldo-Karte (expectedBalance): Summe einer Abrechnung über
   // mehrere Verträge, Spanne bzw. Breite der Schätzung
-  const exp = expectedBalance(c);
+  // v3.14.0 (Korrektur vor dem Release) — ganz ohne Arbeitspreis (`price_missing`) wie Saldo-Karte und Übersicht: „Preis fehlt“
+  // mit Weg zum Vertrag (priceMissingHtml), ohne Betrag, Wort und Spanne (dem Saldo fehlen die Verbrauchskosten). Bis dahin
+  // „Nachzahlung ≈ …“ mit einem zu niedrigen Betrag. Dann gibt es hier keinen erwarteten Saldo.
+  const priceMissing = !!expectedBalance(c) && !!c.price_missing && !isFeedIn(u);
+  const exp = priceMissing ? null : expectedBalance(c);
   const verdict = c.settle_verdict || c.verdict;
   // v3.12.0 (Sichtung S1) — Farbe und Wort nach dem Vorzeichen, neutral nur bei genau 0
   const bv = exp ? balanceView(exp.value, u) : null;
@@ -344,6 +357,24 @@ export function meterBlock(u, meter, contracts, showMeter, who = {}, group = nul
         <strong class="${even ? '' : bv.cls}">${escapeHtml(t('utility.verdict.' + verdictKey(exp.value, u)))} ${
           even ? '' : exp.band && bv.amount >= 1 ? `≈ ${fmt.eur0(bv.amount)}` : fmt.eur(bv.amount)}</strong>
         ${exp.band ? `<span class="muted small" data-role="expected-band">${escapeHtml(bandText(exp.band))}</span>` : ''}
+      </div>`
+    : '';
+  // v3.14.0 (Paket D4b, W2-50) — Tage ohne Arbeitspreis im Saldo (balanceMissingDays, wie die Saldo-Karte): der Betrag
+  // „(vorläufig)“ ohne Wort, Farbe, Spanne und Breite, daneben „Preis fehlt für n Tage“; unsicher oder mit Breite auf den Euro
+  const missingDays = exp ? balanceMissingDays(c, u) : 0;
+  const provAmount = exp ? Math.abs(Number(exp.value) || 0) : 0;
+  const provisionalHtml = missingDays > 0
+    ? `<div class="contract-overview__expected" data-role="expected-provisional">
+        ${escapeHtml(t('contractsOverview.expected', { date: fmt.date(c.settle_on || c.effective_end) }))}
+        <strong>${escapeHtml(t('utility.balance.provisionalAmount', { value: (exp.unc || exp.band) && provAmount >= 1 ? `≈ ${fmt.eur0(provAmount)}` : fmt.eur(provAmount) }))}</strong>
+        <span class="muted small" data-role="expected-price-missing-days">${escapeHtml(tp('priceMissing.days', missingDays))}</span>
+      </div>`
+    : '';
+  const priceMissingHtml = priceMissing
+    ? `<div class="contract-overview__expected" data-role="expected-price-missing">
+        ${escapeHtml(t('contractsOverview.expected', { date: fmt.date(c.settle_on || c.effective_end) }))}
+        <strong>${escapeHtml(t('priceMissing.short'))}</strong>
+        <a class="small" href="#/utility/${escapeHtml(encodeURIComponent(u.key))}/contracts">${escapeHtml(t('priceMissing.add'))}</a>
       </div>`
     : '';
   // v3.9.0 (Skeptiker M7) — passt der Stichtag nicht zur letzten Rechnung: derselbe Hinweis wie an der Karte
@@ -385,7 +416,8 @@ export function meterBlock(u, meter, contracts, showMeter, who = {}, group = nul
             ${advanceHtml ? `<div class="zeile__wert" data-role="overview-advance">${advanceHtml}</div>` : ''}
             ${actions.trim() ? `<div class="zeile__aktionen zeile__aktionen--rechts">${actions}</div>` : ''}
           </div>
-          ${expected}
+          ${priceMissingHtml}
+          ${provisionalHtml || expected}
         </div>
       </div>
     </div>`;

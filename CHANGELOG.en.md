@@ -7,6 +7,1171 @@ and [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [3.14.0] — 2026-12-08 — A new start, moving from other apps, months by the weather
+
+MINOR release without a schema step (stays 1.8.0). The focus is **a new start, long histories and moving in from other
+apps:** **getting started begins at zero** ([#94]), with meters only for the chosen utilities, a sample household you
+can leave again and “Start over” with a backup first. The app **keeps results across
+requests** and needs less memory with many years of daily values, and **meters and readings
+move in from the Home Assistant history or from a table**, with a preview and a backup first. Alongside come **monthly
+values by the weather** for gas, heat and PV, **notes when a reading from Home Assistant stands still** ([#69]), a
+**balance that stays put at the end of a contract**, **days without a price without a verdict**, **advance payments
+after the last due date**, **basic supply with two weeks’ notice** and two sample households with physics of their own.
+**Heat pump and PV forecast by the weather stay off.** API, CSV format 1, backup format 3.0 and the Docker environment
+only grow additively.
+
+### Summary
+
+- **A new start** ([#94]): the assistant starts by itself and leads through **six stations** with one question each:
+  **Language → My home → Look or set up → Data → Level → Done**, below each choice one sentence on what it does,
+  explanations behind ⓘ. **“Set up”** then creates exactly the meters of the chosen utilities, for heating oil and
+  pellets with a tank; **the first start no longer creates meters.** Looking first works with the **sample household
+  that matches “My home” and the heating;** “Leave” goes back to the state before. A **home status** at the top always
+  shows where the home stands; a home that is set up never asks by itself again, and **“Set up again” only adds**. After
+  a backup, **“Back in service”** leads through access, tokens and connections. **“Start over”** empties the household
+  or only deletes the values, **“Delete meter with its data”** (administrators only) deletes one meter with everything
+  and the references to it, each with a backup first. The
+  **“Getting started”** list leads from the first reading to the contract, and **the same map of getting started** is
+  in the help (“How to set up”, with “You are here”), in the handbook and on the project page.
+- **Moving in from another app:** meters and readings come into the household from the **Home Assistant history**
+  (with the long-term statistics) or from a table. The preview asks **the same questions as when entering a reading**,
+  and the app makes a backup first.
+- **Long histories:** the app **keeps results between two requests;** with ten years of daily values the overview
+  answers about 40 % faster. Annual report and overview run with twenty years of daily values and 128 MB without an
+  error 500, and the diagnostics name the highest memory peak.
+- **Monthly values by the weather:** when a month boundary lies between two readings, **gas, district heating and heat
+  are spread by the degree days** and **PV by the solar radiation**. Costs, balance and billing year still count by
+  days.
+- **Home Assistant** ([#69]): a **note when a reading stands still for three days,** and **“Remove unchanged
+  readings”** when the meter counts again afterwards. Plus “Use the new address” on a redirect and a folder in `/share`
+  that the app only reads while it may write there.
+- **A balance that stays put:** at the **end of a contract without a final bill**, with a **baseline date in the
+  running year** and on meters with **consumption per period**, which so far counted measured months twice.
+- **Advance payments as on the bill:** a short plan **continues at its pace after the last due date, as “assumed”;**
+  “Check bill” counts the advance payments from the start of the period, and a special payment “with effect” applies
+  in the following year on all dates of the plan.
+- **Days without a price:** if the unit price is missing on only some days, the app shows the costs of the days with a
+  price and **“Price missing for n days”.** The balance is then **provisional, without “back payment” or “credit”**,
+  and without advice on the advance payment.
+- **Basic supply:** always **two weeks’ notice to any day**, also before the end of the contract and in the annual
+  report.
+- **Meter groups:** a month without one member is marked **“incomplete”**, the group has a view of its own on the page
+  of the utility, and the money of a young submeter is no longer missing from the expected costs.
+- **Weather:** backing off when Open-Meteo reports too many requests, the archive in yearly chunks, **`ET_WEATHER=off`**
+  switches every request off; the sample data bring a real climate normal.
+- **Sample households with physics of their own:** the two own houses heat by heat loss, sun and internal gains instead
+  of by the app’s model. **Their figures change** (under “Changed”).
+- **Not in 3.14: heat pump and PV forecast by the weather.** The new round on the test bench announced in 3.13 does not
+  take place: a preliminary study showed that none of the approaches reliably meets the accuracy targets set in advance.
+  The notes stay as in 3.13.
+
+### For existing installations
+
+- **A new start:** an existing installation counts as set up and does not see the assistant by itself; at the top the
+  home status shows “Set up” or “Setup n of m”. **“Set up again”** (at the bottom of the “Getting started” list or
+  Settings → For you) asks once more, **only adds** and **deletes nothing**; deleting is called **“Start over”** (Data
+  and backup). Empty “main meters” from the former first start stay until you delete them. ⚠ **A sample
+  household loaded before 3.14 is not marked:** no bar, no “Leave”. The way back is the snapshot from before the
+  sample household or “Start over”.
+- **New folder `cache/` in the data directory:** the app keeps results there as JSON files, at most 256 MB. **It does
+  not belong in the backup and may be deleted at any time.** `ET_CACHE=off` switches keeping off; the app still writes
+  the memory peak file (`cache/memory-peak.dat`).
+- **Monthly values change** for gas, district heating, heat and PV when a month boundary lies between two readings.
+  **Costs, balance and billing year stay.** Reading on the first of the month or daily changes nothing.
+- **Short advance payment plans** (such as the first one after moving in) continue at their pace after the last due
+  date, as “assumed”; balance, forecast and suggestion change because of this. **Enter the new plan from the bill** as
+  soon as you have it.
+- ⚠ **Basic supply:** switch day and earliest end move to two weeks from today; “Cancel by …” disappears from “To do”,
+  the calendar and Home Assistant.
+- **Home Assistant:** the note on readings that stand still comes by default after **3 days** without a change, also as
+  a notification; **0 switches it off** (setting “Home Assistant: note after … days without a change”). ⚠ A lower
+  reading on the same day is now a suspect at the ingest, as on an earlier day.
+- **Inbox:** if the app may not write in the watched folder, **it no longer reads anything from it** until it may; the
+  inbox says so.
+- **Many years of daily values:** with `memory_limit = 128M` the measurement fits about twenty years of daily values for
+  five meters; more needs a higher limit (the Docker image has 768 MB). The diagnostics name the highest memory peak of
+  the last seven days.
+- **Switching weather requests off** (optional): `ET_WEATHER=off` (also `0`, `false`, `no`) locks every request to
+  Open-Meteo, and the place search then answers `403`. Without the variable everything stays as it was.
+- ⚠ **A history note and “Responsible” on a reminder that are too long** answer `errors.common.tooLong` instead of
+  `errors.activity.noteInvalid` or `errors.reminder.assigneeInvalid`. If you use the API with scripts of your own, check
+  this.
+- ⚠ **Readings from Home Assistant while a sample household is loaded** answer `202` with `status: held` instead of
+  `201`/`200`; the app enters them on “Back to before”. Automations that read any `2xx` as success keep working.
+- ⚠ **`GET /api/summary`** answers with `Cache-Control: private, no-cache` and an `ETag` instead of `max-age=300`; a client
+  with `If-None-Match` gets `304` without a change.
+- ⚠ **Members** no longer change the answers of the setup (`setup_*`, `403`); they still change the utilities.
+- **Integration 1.2.0** for Home Assistant comes as a separate release; sensors and entity ids stay.
+- **Some figures change** (examples under “Changed”): the balance on meters with consumption per period, the balance at
+  the end of a contract and with a baseline date in the running year, advance payments in the billing year and in “Check
+  bill”, short advance payment plans and a special payment “with effect”, the feed-in balance after a new battery, the
+  expected costs with a young submeter, partial months without a price, basic supply, the CO₂ at the heat meter of a
+  heat pump and the sample households.
+
+### Added
+
+#### A new start ([#94])
+
+- **Assistant in six stations,** one question per screen, by itself only in a new home:
+  1. **“Language”** (“Which language do you speak?”, plus the country); small **“Restore a backup”**. In a new home a
+     **welcome** stands above it: what the app works out from the meter readings and that nothing is created until the
+     end (not when completing the setup and not for members).
+  2. **“My home”:** “How do you live?” and “How do you heat, and what else do you have?” (heating as one question,
+     electricity, water, solar, plug-in solar, battery, electric car). For heating oil and pellets tank size and stock, both optional;
+     without them the tank comes later via the list. A stock above the tank size (fields swapped, for example) shows as
+     an error at the field. In addition the optional **“Stock on an earlier day”** (quantity and day): the tank starts
+     on that day, today’s stock becomes a tank reading, deliveries in between count, and there is consumption right
+     away. The same pair of fields is in the “New meter” dialog.
+     With **heat from a heat meter** the assistant asks below, optionally, **“What produces the
+     heat?”** (gas, heating oil, wood pellets, district heating, electricity; preselected “I don’t know”). The heating or
+     this answer then stands under Household → Building as **“Heat comes from”** (heat pump as electricity) if nothing
+     was there; the CO₂ of the heat comes from it. On the first set-up, “How do you live?” also sets the **building
+     type** (owner-occupied flat → flat, own house → single- or two-family house, renting none) as long as none is stored
+     under Household → Building. Without a heated basement it changes no figure; with a heated basement the
+     certificate-style figure of a flat uses 1.2 instead of 1.35 × living area.
+     **Plug-in solar** ([#100]) is a choice of its own next to “Solar (PV)” (not both at once): it only creates the PV
+     generation meter, with the tick “Plug-in solar device (balcony system, no feed-in meter)” as in the meter dialog,
+     **no feed-in meter**. The “Getting started” list then leads to **“Assume self-consumption”** (Household → Utilities
+     → Photovoltaics) and names the baseline date “Plug-in solar in operation” on the electricity meter behind ⓘ; the
+     metering concept is not recommended for plug-in solar alone. “Set up again” preselects plug-in solar in a home with
+     this tick, not the solar system.
+  3. **“Look or set up”:** “How would you like to start?” with **“Set up my home”** (recommended) and **“View a sample
+     household”** (preselected: the household that matches “My home” and the heating, with heating oil, wood pellets or
+     district heating in a house the “Showcase”; if none matches both the type of home and the heating, it says
+     **“comes closest to your answers”**); small **“Start empty”**: no questions, no meters and no utility switched on,
+     the assistant ends, and the “Getting started” list first takes you to choosing the utilities.
+  4. **“Data”:** “Do you already have data?” (once: no, a backup of this app, moving from another app, from documents)
+     and “How do new values come in?” (ongoing: by hand, Home Assistant, bills as they come, decide later). In the Home
+     Assistant app, Home Assistant is preselected.
+  5. **“Level”:** last, suggested from the answers.
+  6. **“Done”:** the summary, then **“Set up”**. It also names **“Heat comes from: …”** when “Set up” enters that field
+     (from the heating or from the sub-question).
+  - **Path bar** with the named stations (done ones can be tapped), below each choice one sentence on what it does,
+    explanations behind **ⓘ**, every button with a graphic; **“Next: …”** names the next station like the path bar
+    (“Next: My home”). **One meter per chosen utility,** for heating oil and pellets with a tank; “At the end we create”
+    only names utilities without a meter.
+  - Nothing is saved until **“Set up”**. **“Continue later”** keeps the answers on this device, and next time the
+    assistant asks “Continue at step n?” with the name of the station; **“Cancel”** saves nothing.
+  - **Members** see **“My settings”**: language and level only. Only administrators change the answers of the setup;
+    a member changes the utilities like the other details of the household under Settings. In a new home the app shows
+    a member no administrator path: the home status card only offers “Where am I?”, the welcome shows neither the main
+    button “Next” nor a sample household, and the first item of the list says that a person with admin rights sets up
+    the home.
+- **One status of the home, one rule:** new, sample, setup, set up or back in service. A home counts as set up once the
+  assistant has finished or values exist; then **no assistant ever appears by itself again**. Further accounts (also
+  when a second person opens the Home Assistant app) and connections do not make an empty home set up; after
+  “Completely empty” the assistant comes as on the first start. **“Set up again”** only adds there: it switches off no
+  utility with data, and “Done” names what stays (people, reminders, connections); the button is called “Apply”. If it
+  adds a utility, the home stays set up, and the new utility appears under “To do”.
+- **Home status at the top** (sidebar, on a phone the top bar): picture, ring and text for **New**, **Sample**, **Setup
+  n of m**, **Set up** (with the ring towards the next level) and **Back in service n of m**. Tapping opens a card with
+  the status in one sentence, the next step and **“Where am I?”**. It counts along after every save, and the “Getting
+  started” card shows the same number.
+- **“Back in service”** after restoring a backup (administrators, before all other items): set up sign-ins again, a new
+  token for Home Assistant and a new key for the AI (on the same installation “check”), check connections. The preview
+  “Restore backup?” says beforehand what a backup deliberately does not bring along.
+  - **“Check connections”** names only connections with their own page (reading your mail, evcc, notifications).
+    **Opening the “Connections” page or one of its sub-pages ticks the item off.** If none of them is set up, the item
+    does not exist; your own weather location alone does not trigger it. Once nothing is open, the home is “Set up”
+    again.
+- **“Getting started” list** by level: **basics** (utilities and meters, first reading per utility, tank and first
+  delivery, second reading, price or contract), **experienced**, **expert** and **ways to get your values in**.
+  - Each item done, “Next”, open, “waiting”, “Cannot start yet” with a reason, or optional; **a tick only comes from the
+    data.** At the top a path bar of the levels; what your level does not show yet but the home needs (such as the
+    metering concept with solar) appears as *recommended* in your own group (“belongs to Expert”).
+  - **“Second reading” is waiting** after the first reading until the next reading is due, by the same rule as the
+    reading due under “To do” (more days since the reading than “Warn after”, default 45), and **counts for the basics
+    until then:** a home with first readings, contracts and deliveries is “Set up” on the first day already, and on the
+    days after. The item says from which day “To do” reminds you and offers “Add your own reminder”; from that day it is
+    open again. A first reading that is already due does not wait.
+  - **“Tank and first delivery” is waiting** while the tank has no consumption rate yet (for example it starts today
+    and the delivery was before), names the day from which a tank reading brings one, and already counts for the
+    basics. The sentence on the last delivery says it counts **only after the tank’s start**.
+  - **Level of a new home:** as long as the setup is open (first start, after “Completely empty”), the home has no
+    values yet and nobody has chosen a level, the home counts as **“Beginner”**: “You are here” stands at the basics,
+    also after “Cancel” and a meter added by hand. Otherwise the default stays “Expert”, also for an installation from
+    3.13 with data whose assistant was only closed.
+  - **Connections** are items with a prerequisite instead of questions in the assistant: people and sign-ins,
+    notifications to Home Assistant (experienced), evcc, set up reading (expert or after the chosen way).
+  - On the overview (hideable per device) and in the help; at the bottom **“Set up again”** and “Start over”. Once your
+    own group is done, “Ready for more?” suggests the next level; it only changes on a click.
+- **The next action is the one highlighted button:** in the assistant, in the dialogs of getting started (“Leave the
+  sample household”, “Start over”, the question “View a sample household?”, hiding “Back in service”), on the home
+  status card and in the “Getting started” list, each step or dialog has **exactly one highlighted button** (blue; red if
+  the next action is a confirmation that deletes). It **pulses once gently** when it opens (about one second), a disabled
+  one only when it turns on; not with “reduce motion” and not in the list. In the list the “Next” item is that button, in
+  the welcome of the overview the main button; with a draft in the assistant it is “Continue”.
+- **“Reading from your last bill”** on the “Meter readings” page: every meter without a reading offers an optional second
+  field with the reading and “Date on the bill”. It is saved with the first reading, and **you see consumption right
+  away.** The date must be before the new reading (error at the field), the questions are the same as between two
+  readings, “Undo” takes both back, and without a connection the app sends it along with the first reading. “First
+  reading” in the list, the reading due and the button of an empty utility page lead there; the assistant still takes no
+  reading.
+- **A sample household you can leave again:** one choice of five (assistant, empty overview, Data and backup, Help, home
+  status “Another sample household”), with a backup first. The question over your own data says that your state comes
+  back with “Back to before”; its buttons carry icons. Every sample household **has one name everywhere** (choice, bar,
+  home status, leave); with “Another sample household” the loaded one is marked **“loaded”** and not preselected. While
+  it is loaded, a bar on every page says **“Sample household “…” · not your data”**; on a phone a member sees the name
+  and “not your data” there with the × next to them, and the home status card says who can leave it.
+  - **“Leave”** goes back to the state before or to an empty household, **“Set up my home now”** follows the same
+    choice: with “Back to before” your own home comes back (if the basics are open, the assistant then adds to it),
+    empty leads into the assistant (with the earlier answers at “Data”). The sentence below the choice says where it
+    goes afterwards, also with “Set up my home now” (assistant, assistant to complete the setup or overview, depending
+    on the state of the home before).
+  - If **your own home with data** lay under the sample, “Start empty” names it under “This goes”, with the backup it
+    stays in (“before sample household”, time, under “Data and backup”). The **message afterwards** names the backup
+    with reason and time like the list under “Data and backup”, no file name, and takes you there with a button; with
+    your own home, the backup it lies in.
+  - “Start empty” keeps your own connections (AI, evcc, notifications, text recognition). **Readings from Home
+    Assistant** that arrive while the sample household is loaded are kept and entered into your own home on “Back to
+    before”; the bar says how many are waiting. The app does not clean up the state from before while the sample
+    household is loaded.
+  - The **public demo** offers **“Choose a sample household”** and **“Matching my home”** and says at the end how to
+    install. Nothing is created there, the answers only choose the sample household; so “Matching my home” neither asks
+    “What produces the heat?” nor about the tank for heating oil and wood pellets, and does not say “At the end we
+    create”.
+- **Process map “How to set up”** (Help, `#/help/map`): the way as a map with every station to expand (question,
+  answers with what they do, ⓘ), the branches, the home status and three steps to your own home. **“You are here”**
+  marks the point from the status of the home; “Where am I?” in the home status opens it. One source
+  (`public/js/lib/onboarding-map.js`) for the assistant, the help, the handbook ([How to set
+  up](docs/en/einstieg/so-richtest-du-ein.md), generated) and the project page.
+- **“Start over”** at the end of Settings → Data and backup: **“Completely empty”** or **“Keep meters and contracts,
+  delete values”**, with the list of what goes and what stays (for “Completely empty” also temperatures and wholesale
+  prices), a backup first and the word **NEW** to confirm (a word of its own per language). People with access,
+  sign-in, language and country stay; the assistant afterwards shows “Tell me about new versions” as stored. In a sample
+  household only “Completely empty” is offered, the way to your own home is “Leave”.
+- **One name for the backup:** the assistant (station “Language”), the card **“Backup and restore”**, the buttons “Download backup” and
+  “Restore a backup…”, the preview and the messages say the same (until 3.13 “Backup & restore”, “Import backup…”), as
+  do the question “View a sample household?” and the message afterwards (until 3.13 “snapshot”); every language has
+  one word and one verb for it.
+- **Metering concept with the answers from “Energy”:** the “Set up metering concept” assistant takes battery and solar
+  from “Energy” and says so in its first step. A heat pump or electric car from there is a **suggestion** for a device
+  with its own meter and tariff: the first step asks **“Yes, with its own tariff”** or **“No, part of the household”**;
+  you cannot go on before, nothing is created unasked. Changing works there as always, the roles of existing meters
+  come first.
+- **“Delete meter with its data”** (administrators only): the dialog counts readings, deliveries, contracts, periods and
+  bills and deletes them with the meter, with a backup first. If something else refers to the meter (deduction meter or
+  separate waste water meter in a water contract, group, heat pump, feed-in cascade, tenancy), the dialog names each
+  place and its consequence first, and the references go with the meter, also when deleting without data. Members see
+  what hangs on the meter and delete meters without data as before. A meter with sub-meters only once they are
+  detached.
+- **Empty pages** (meter readings, utility, contracts, reminders, to do, key figures, tenancy) say why they are empty,
+  with one next step and a link into the help.
+- **Help:** “Getting started” rewritten, plus a **step-by-step guide** for each case with goal, steps and result: an
+  empty house with electricity, water and pellets, renting, heat pump and solar up to the metering concept, Home
+  Assistant, starting over. They name steps and buttons with the same names as the app; the setup guide links to them.
+- **AI:** `get_overview` names a loaded sample household. Open proposals lapse after “Start over” → “Completely empty”,
+  when a sample household is loaded or left and when a meter is deleted with its data. The AI deliberately gets no tool
+  for starting over.
+
+#### Moving in from another app
+
+- **Take over meters and readings from a file,** for several meters at once, under Settings → Data and backup and in
+  the setup wizard. Admins only, at every level, not in the demo.
+  - **History from Home Assistant:** the CSV download of the history, with the long-term statistics for older days
+    (proven from Home Assistant 2024.2). The app converts UTC to the day of your time zone, leaves out `unavailable` and
+    `unknown` and asks for the unit per meter.
+  - **Another app or a table:** assign the columns, one row per reading or one column per meter.
+  - **Preview before taking over:** number of readings, period, what gets replaced and **questions as when entering a
+    reading**, each row as if the earlier ones were already stored, also for an empty meter and for long files. The
+    preview names the rows with a question; confirming stores them, as in the CSV import.
+  - **A backup first** (`pre-import-…`), the move shows in the history. No contracts are created.
+  - A reading on a day that already has one replaces it; its note stays. The same value stays as it is.
+  - **Rows the app does not take over** are named in the preview with the reason: a date outside 1900 to 2100, a
+    timestamp that does not exist in the calendar (30/02, 24:30; 24:00 is the end of the day), an invalid reading. A
+    meter without a valid row is not created.
+
+#### Long histories
+
+- **Results across requests:** the app keeps the monthly values of every meter between two requests, as JSON files in
+  the `cache/` folder of the data directory. Overview, deadlines, benchmark, annual report and Home Assistant no longer
+  compute them again each time. With ten years of daily values the overview summary answers about 40 % faster with a
+  filled cache, with twenty years in about half the time.
+  - **Never stale:** an entry only holds as long as neither a file of the data directory nor the code has changed, and
+    only for the same language and the same day. Every change in the app, a restored backup and also a file replaced by
+    hand make all entries invalid. After a change the app keeps nothing for two seconds.
+  - **May be deleted at any time** and does not belong in the backup. At most 256 MB.
+  - **Switch off** with the environment variable `ET_CACHE=off`.
+- **Diagnostics: memory per request.** The system diagnostics name the highest memory peak of a request in the last
+  seven days against PHP’s limit (`memory_limit`), as one row without a warning. It is measured at the end of every
+  request, also when the request runs out of memory.
+
+#### Monthly values by the weather (known limit of v3.13.0)
+
+- **Consumption between two readings by the weather:** when two readings fall in different months, the app no longer
+  spreads the consumption between them evenly over the days. **Gas, district heating and heat** follow the degree days:
+  the base load equal per day, heating by the day’s degree days at the meter’s heating limit, similar to the degree-day
+  method suppliers use, not identical. **PV** follows the solar radiation (generation with the factor of the season).
+  Electricity, water, heating oil, pellets and consumption per period stay even. On invented households with physics of
+  their own the error per month fell to about 40 % of the previous one for gas and about 25 % for PV.
+- **Costs, balance and billing year still count by days.** Where a month is spread by the weather, the monthly table
+  shows the **“Billed”** column with a legend.
+
+#### Home Assistant and inbox
+
+- **Auto update in the Home Assistant app:** when Energietracker runs as an app in Home Assistant, Settings → Display
+  and reminders shows a note to switch on **“Auto update”** on the app’s info page, with a link there, instead of “Tell
+  me about new versions” (without a recognisable app name, the way Settings → Apps → Energietracker). Setup does not ask
+  about the notice of new versions there, and the app does not ask GitHub; Home Assistant updates it. No access to the
+  Supervisor interface. The app is no longer marked experimental; the guide names “Show in sidebar” after installing
+  (off by default) and recommends “Auto update”. In all seven languages the switch and the way are named as Home
+  Assistant 2026.12 shows them.
+- **Home Assistant app no longer experimental, integration 1.2.0:** new README and docs for the app and the integration:
+  what they do at a glance, pictures, demo and the recommendation to switch on “Auto update” and “Show in sidebar”. The
+  **integration 1.2.0** comes as a separate release:
+  - a symbol for each utility (a flame for gas, a barrel for heating oil …) instead of a lightning bolt for every kWh;
+  - device names without the utility twice (“Hauptzähler Gas” instead of “Gas Hauptzähler Gas”), **entity ids stay
+    the same**;
+  - a dashboard template `examples/dashboard.yaml` with built-in cards only;
+  - `energietracker.zip` on every release, so the Marketplace shows the downloads.
+- **Note when a reading from Home Assistant stands still** ([#69]): when a sensor fails, Home Assistant often keeps
+  sending the last reading, and “take a meter reading” never fires.
+  - If the last reading of a meter comes from Home Assistant and has not changed for **3 days**, “To do” shows, for
+    example, “Water: reading from Home Assistant unchanged since ‹day› (‹meter›)”. Counted from the last change, also
+    when no push arrives at all.
+  - The note counts in the “To do” sensor and arrives as a notification, once per gap.
+  - If the meter really stands still (holidays, gas in summer), it can be ticked off; it then holds for this gap.
+  - Setting “Home Assistant: note after … days without a change”, 0 switches it off. Readings entered by hand, by CSV,
+    from the inbox or by the AI are not checked.
+- **Remove unchanged readings from Home Assistant** ([#69]): when the meter counts again after such a gap, the first new
+  reading carries the consumption of the whole gap; across a month end it lands in the later month.
+  - “To do” then shows, for example, “Water: reading from Home Assistant unchanged from ‹day› to ‹day› (‹meter›)”, also
+    in the “To do” sensor and as a notification.
+  - **Button “Remove unchanged readings”** on the note and above the list of readings: first the list of readings (day
+    and reading), then deleting on a click. Afterwards the app spreads the consumption over the whole gap, for gas, heat
+    and PV across a month end by the weather.
+  - Only readings from Home Assistant after the day of the last change are deleted. Readings entered by hand, by CSV,
+    from the inbox or by the AI are never deleted.
+  - **Undo in History** creates the readings again, as long as there is no other reading on these days.
+  - If the meter really stood still, the note can be ticked off. If “reading stands still” is already ticked off for
+    the gap, it does not come at all. The same setting as “reading stands still” (0 switches both off); under “To do” up
+    to 120 days after the day the meter counted again.
+- **Notifications: “Use the new address”:** if Home Assistant redirects the address you
+  entered, the button at the result enters the target and runs the test again. Energietracker still never follows a
+  redirect by itself.
+- **Inbox: a note when the app may not write in the watched folder,** with the folder and how to fix it.
+
+#### Weather requests
+
+- **Backing off when Open-Meteo reports too many requests** (HTTP 429): the weather sync waits until the time
+  Open-Meteo names (at most 24 hours), otherwise until the next full hour. Until then the app does not ask, not even on
+  “Sync Open-Meteo”. The button shows “Next attempt at …”, in the time zone of the installation, and so does the
+  “Weather” row under Connections.
+- **Archive in yearly chunks:** the sync only asks for the days that need values, one chunk per calendar year and at
+  most 20 per sync. After an error it continues with the next chunk instead of fetching everything again. If a stored
+  climate normal only lacks the solar radiation, it comes in yearly chunks over several syncs as well. The result is
+  the same as in one piece.
+- **Switching weather requests off for good** (environment variable `ET_WEATHER`): `off`, `0`, `false` or `no` (as with
+  `ET_MCP`) lock every request to Open-Meteo: archive, forecast, climate normal and place search. The sync answers
+  without an error and writes nothing, “Sync Open-Meteo” shows a neutral note. Meant for tests and for operators who
+  want no request to the outside. Without the variable everything works as before.
+- **Climate normal in the sample data:** Leipzig, 1996 to 2025, with solar radiation (source Open-Meteo, CC BY 4.0,
+  credited in `CREDITS.md`). “Try with sample data” and the public demo use it, without a request.
+
+#### Days without a price
+
+- **Partial month without a price:** if the unit price is missing on only part of the days of a month (say a price from
+  the 15th), the app shows the cost of the days with a price plus the standing charge and **“Price missing for n
+  days”**: in the monthly table, on the “Costs” tile, in the overview and in the annual report. Totals count partial
+  months.
+- **Provisional balance:** if the balance of a contract contains days without a unit price, the balance card shows the
+  amount as a provisional balance without “back payment” or “credit”, next to it “Price missing for n days” and a
+  sentence why. So does the “Advance payments” tile; the “Costs” tile in the billing year names the days.
+
+#### Meter groups and periods
+
+- **A group with a missing member is marked “incomplete”** (known limit of v3.13.0): if a month of a meter group lacks
+  the values of a member (for instance because off-peak was last read earlier than peak, or a meter replacement was
+  entered without a final reading), the forecast history shows “incomplete, without off-peak”, and so do the monthly
+  table of the group and the AI. A member counts from its own first month, out of service only up to its last. No
+  number changes.
+- **Note in the group forecast** (known limit of v3.13.0): if a member does not yet have six months with values, the
+  group forecast says that it uses months without this member and may be too low.
+- **Meter groups on the page of a utility:** the meter selection lists every group as “Group: …” before its first
+  meter. Selected, it shows the monthly table of the group (the sum of its meters) with “incomplete, without …”;
+  readings, contracts and balance stay with the meters. The address carries the group (`?meter=…`).
+- **The balance card names estimated gaps:** if a meter with consumption per period misses a period between two others,
+  the card says in a sentence of its own how much of it is estimated and for which days (invented example: “Included as
+  an estimate: €33.00 for 01/04 to 30/04, because no period covers these days.”). The line “Since …” counts only the
+  days after the last period.
+
+#### API and data (additive)
+
+- **Endpoints:** `POST /api/household/import-csv[?dry_run=1]` (admins only, the dry run too),
+  `GET /api/utility/{u}/meters/{id}/standing-readings`, `POST …/standing-readings/remove`,
+  `GET /api/temperatures/sync-status`, `POST`/`DELETE /api/backup/followup` (getting started); now 220 routes.
+- **Home Assistant:** `GET /api/auth/token` also reports `last_read_at` and `connected` (token or read within the last 7
+  days); new file `data/ha_read.json` (only the time, not in the backup).
+- **Getting started** ([#94], administrators only): `POST /api/household/setup` (`utilities`, `tanks`: one meter per
+  chosen utility without one, heating oil and pellets with a tank, optionally `tanks.<utility>.earlier` with `date` and
+  `stock` for the stock on an earlier day; optionally `plug_in` for plug-in solar: the new PV generation meter gets the
+  tick, only with PV generation chosen, otherwise `errors.household.plugInNotChosen`), `POST /api/household/reset` (`mode` `empty` or
+  `keep_structure`, `confirm` with the word of the language, snapshot `pre-reset-`),
+  `GET /api/utility/{u}/meters/{id}/dependents` and `DELETE …/meters/{id}?with_data=1` (snapshot `pre-delete-`),
+  `POST /api/demo/leave` (`to` `before` or `empty`). Settings `demo_household` (marker with persona, time and the
+  snapshot from before), `setup_way` and `setup_equipment` (heat pump, battery, electric car, solar from “My home”),
+  `setup_source` (once: `none`, `move`, `docs`; separate from the ongoing `setup_way`: `hand`, `homeassistant`,
+  `docs`, `later`) and the marker `restore_followup` (“Back in service”, read-only; `POST /api/backup/followup` with
+  `done`, `DELETE` removes it, administrators only); `GET /api/settings` also with `household_state` (`state` `new`,
+  `demo`, `setup`, `ready` or `restored`, `basics_done`, `basics_total`, for administrators `set_up` and
+  `connections`) and `default_keys` (choices nobody has saved, today `active_utilities`);
+  `GET /api/demo/status` with `household` (in it `before`, `backup` and `own_house`: status and data before the sample
+  household, the backup from before, whether your own home lies under it), `demo_household.before` in
+  `GET /api/settings`, `POST /api/demo/leave` with `backup` (with `empty` also `own_house`); snapshot reasons `reset` and
+  `delete`, the sample household saves under `demo` (`pre-demo-`); the AI’s `get_overview` with `demo_household`. Also
+  `references` in `…/dependents`, `household_state.held`, `held` in status and leave of the sample household, `202`
+  with `status: held` at the ingest (while a sample household is loaded), `409 errors.household.sampleKeep` and
+  `409 errors.ingest.heldFull`; pot `ingest_held` in the backup; `GET /api/settings` with `suggested_keys` (suggested
+  as long as not stored: `update_check`, `gebaeudetyp`) and `ui_level` `beginner` while the setup is open and no level
+  is stored; `400 errors.household.tankAboveCapacity` (`detail.above_capacity`) and
+  `400 errors.meter.initialStockAboveCapacity`. `household_state.today` names the day the list and the home status count
+  with (time zone of the installation).
+- **Reading from your last bill:** `POST /api/utility/{u}/readings` optionally takes `previous {date, counter}`, an
+  earlier reading of the same meter, and stores both in one step; the response carries it under `previous`. If the date
+  is not before the new reading, `400 errors.reading.previousNotEarlier`, without date or reading
+  `400 errors.reading.previousInvalid`.
+- **Restoring a backup:** the report of `POST /api/backup/import` (also `?dry_run=1`) and of restoring a snapshot carries
+  `unlinked` (utility → pot → number of entries without their meter or group) and `outdated` (pot → number of values by
+  older rules), `{}` each without such entries. `reference:<field>` and values the stock (`data_issues`) reports no
+  longer appear there as problems.
+- **Summary:** `GET /api/summary` answers with `Cache-Control: private, no-cache` and an `ETag` from the state of the
+  data, `304` without a change (body unchanged).
+- **Environment and settings:** `ET_CACHE=off`, `ET_WEATHER` (`off`, `0`, `false`, `no`), setting
+  `alert_days_unchanged_ingest` (default 3, 0 = off). Folder `cache/` in the data directory, not in the backup.
+- **Home Assistant, deadlines, history:** kinds `reading_stale`, `reading_catchup` and `advance_plan_end` (agenda,
+  calendar, notifications); `/api/summary` and `get_overview` per meter `last_change_date`, `days_since_change`;
+  snapshot reason `import`, history kind `household_import`.
+- **Weather:** error code `rate_limited`, in the sync `rate_limited` and `retry_at`, `{"skipped": true, "reason": …}`
+  with `rate_limited`, `after_error` or `weather_off`; `climate_normal.status` `in_progress`; `GET /api/geocode`
+  answers `403` with `errors.weather.off` when `ET_WEATHER=off`.
+- **Monthly values and analysis:** `distributed_by` (`heat`, `sun`) and `billed_kwh` on spread monthly rows,
+  `feed_in_billed_kwh` in `GET /api/pv-summary`; `members_missing` on monthly rows of a group; in the forecast
+  `warnings[]` with `member_no_forecast`; in the analysis `baseline.limits[]` with `regression_before`.
+- **Contracts and advance payments:** contract status `advance_plan_end`, `advance_assumed_from`,
+  `current_advance_dates_per_year` and `estimated_gaps` (`{from, until, days, energy_cost}`); contract list
+  `values_on.advance_plan_end`, `.advance_assumed_from`, `.advance_dates_per_year`; monthly rows and workshop
+  `advance_dates[].assumed`, workshop `billing.advance_dates_per_year` and `advance.dates_per_year`; annual report
+  `estimated_cost`, `estimated_meters`, `basic_supply` on the contract row, `notice_basis` and `renewed` on
+  `agenda.timelines[].explainer`.
+- **Days without a price:** `price_missing_days` on monthly rows, the utility total, groups, contract status (plus
+  `settle_price_missing_days` across one bill of several contracts), billing year with its months, `/api/summary`
+  (`contract`, `forecast_12m`), forecast (`forecast[]`), workshop (`billing`) and annual report (`money.balances[]`).
+  `settle_gaps` names the gaps of all contracts of one bill (same form as `estimated_gaps`); today the field does not
+  appear, because meters with consumption per period have no billing year.
+- **AI (MCP):** `price_missing_days` on the status of a contract, on billing years, in `get_forecast` and
+  `get_overview`; `status.estimated_gaps` and `status.settle_gaps` as estimated amounts; `members_missing` on month,
+  year and total of `get_consumption`; `get_contracts` with `prices.advance_dates_per_year` for due dates without a
+  rhythm; `payouts_open` and `payouts_open_at_settle` carry `meaning` and `text` like every balance.
+- **Diagnostics and stored data:** `GET /api/diagnostics` with `memory_peak`; `data_issues` with the pot `temperatures`
+  (one finding per day), the kind `tank_capacity` and the effect `notice` (a notice, the value stays, a backup of it
+  still imports); `GET /api/inbox` with `folder.writable`, `POST /api/inbox/folder` with `blocked: "not_writable"`;
+  `detail.changed` on `409 errors.activity.undoChanged`.
+- **List of functions “What Energietracker can do”:** one table names every function of the app in the groups of the
+  menu and says per row which of it an **AI assistant** (reads, proposes, not yet, stays in the app), **Home
+  Assistant** and **other connections** can use.
+  - **In the help** (`#/help/functions`): search at the top, filter, totals and groups that expand; every sign can be
+    tapped and then says what exactly works.
+  - **In the handbook** (`docs/referenz/funktionsliste.md`, German and English) and **on the project page**.
+  - **One source:** `docs/referenz/funktionen.json`; `node tools/build-funktionen.mjs --check` keeps the three outputs
+    current. A test holds the list against the code: every tool of the AI appears, every reference exists, every view
+    is named.
+
+### Changed
+
+#### Figures that change (examples old → new, invented households)
+
+- ⚠ **Billing years with an analysis baseline date:** the years before the baseline date are added, the year of the
+  baseline date starts at the settlement date. Sample data: showcase gas 2023 (−€574.34) and 2024 (−€340.12) instead of
+  only 01/08–31/12/2024 (−€137.32), classic home gas June 2023 and 2023/24.
+- **Groups whose member read later has measured more than the estimate assumed:** costs to date, balance and
+  expectation higher (sample data unchanged). Basic supply with an entered end soon: earlier switch day. Time series
+  import: values on a day that does not exist are left out instead of landing on another day.
+- ⚠ **Monthly values by the weather:** gas, district heating, heat, PV generation and feed-in when a month boundary lies
+  between two readings: table, charts, analysis, PV summary (self-consumption, self-sufficiency, savings), monthly CSV,
+  annual report (months and annual totals) and workshop (“previous year” model, PV months). Expectation, adjustment and
+  spread of the analysis follow the new monthly values. **Unchanged** stay costs, advance payments and balance per
+  month, the balance card with its estimate and advance suggestion, the billing year, the forecast and the
+  heating-limit suggestion. Reading on the first of the month or daily changes nothing.
+- ⚠ **Balance, expected balance and suggested advance of meters with consumption per period and a contract** (only
+  those): district heating, 3,040 kWh from January to October, 10 ct/kWh, €30 advance, on 20 Nov a balance of −€7.00
+  instead of €297.00, expected €5.00 (balanced) instead of €309.00 to pay. The card now also shows “measured until” and
+  the balance on that day. A gap between two periods counts as estimated (sentence on the card, under “Added”), a
+  contract that began before the first period counts from the first period. Meters with readings and the billing year
+  stay the same.
+- ⚠ **Balance of ended contracts without a booked final bill,** once their billing year is over, on a switch to another
+  supplier from the day after the end: costs, advance payments, quantity and balance count only that year. Contract
+  1 Jan 2025 to 30 Nov 2026, 150 kWh a month, 30 ct, €10 standing charge, €50 advance: **€115.00 → €55.00** to pay, as
+  expected on the last day of the contract.
+  - **Special payments of such contracts** count as in the running billing year: additional advance payments up to the
+    end of the contract, yes; refunds and back payments no, they settle an earlier bill; payments after the end no. You
+    settle a paid final bill via “Check bill” › “Book as special payment”.
+- ⚠ **Baseline date in the running year:** balance, expectation and suggestion of contracts with a baseline date in the
+  running billing year count from the start of the period. 150 kWh a month, baseline date 1 May: on 15 July balance
+  −€14.82 → €5.18, expected €41.55 → €61.55, suggestion €58 → €62.
+- ⚠ **Billing year with a bill that starts before the first reading, and the sum of the utility with a meter read
+  later:** advance payments and balance of the period and its months, also in the appendix “Billing years” of the
+  annual report and in the CSV export. Bill 2025, first reading 1 March, €50 a month: advance payments **€350 → €450**,
+  balance of the period **−€50 → −€150**. Second meter read from March, contract from January with a €25 advance:
+  advance payments of the utility **€850 → €900**.
+- ⚠ **Short advance payment plans,** existing ones too: expected balance, open advance payments, forecast, suggestion
+  and the ongoing advance payment count the assumed payments. Moving in in May, €118 on seven dates up to 15 Nov, bill
+  on 31 Dec: expected balance −€104.52 → −€222.52, ongoing advance payment €161 → €94.
+- ⚠ **“Check bill”** with a period before the first or after the last reading: “Advance payments” rise, with €50 a month
+  and the first reading in April from €450 to €600.
+- **Fixed dates without equal gaps:** the workshop shifts the ongoing advance payment more, with 10 % saving €180 →
+  €168 per due date.
+- ⚠ **Contracts with due dates and a special payment “with effect”,** from the year after the special payment, with an
+  effective date after the last date already from the effective date: payments, balance, expected balance, open advance
+  payments, suggestion, ongoing advance payment, forecast, workshop, billing year, “Check bill” (months without a
+  reading) and the check “advance payment too high”. Eleven dates from 15 Feb to 15 Dec, €40 costs a month, new advance
+  €95 from July; on 1 March of the following year paid €0 → €95, open advance payments €570 → €950, expected balance
+  −€90 → −€565, suggestion €80 → €39.
+- ⚠ **Basic supply (electricity, gas):** switch day and earliest end. Cancelling on 20 Nov 2026 means switching on
+  5 Dec 2026, so far on 1 Jan 2027 (contract end 31 Dec 2026) or no date at all (no notice period). There is no
+  cancellation deadline any more: “Cancel by …” disappears from “To do”, the calendar and Home Assistant, and no deadline
+  counts as missed. If a contract end is entered, the app reminds you of it.
+- **“Advance payment clearly too high”** can now appear for short plans: with five payments after moving in, the check
+  compares one payment with a twelfth of the annual cost instead of a fifth.
+- ⚠ **Feed-in balance** in households whose battery came after the PV, until about a year after the installation:
+  lower, closer to the forecast. Battery from 1 April 2024, as of 15 Aug 2024: “Expected at billing” €250.60 → €222.05
+  (true €218.50). Sample households and demo unchanged.
+- **Expected costs for the next twelve months** (annual report) in households with a submeter with its own contract and
+  fewer than six months: higher by that submeter’s money. House 10 kWh, workshop 3 kWh per day for four months at 25 ct
+  and €5 per month: €886.50 → €1,220.25.
+- ⚠ **Partial months without a price:** the costs of the days with a price instead of “Price missing” on month, year,
+  total, annual report and AI; forecast months with a price from mid-month show costs, and the expected costs in the
+  annual report count them. Balance card, billing year, overview, contracts overview and annual report show a
+  provisional amount with “Price missing for n days” instead of “Price missing”, without a verdict. In the annual report
+  additively `price_missing_days` on `money.balances[]`, there `advance_text`, `uncertain`, `band` and `explainer` are
+  `null`.
+- **Home Assistant:** only with readings through `/api/ingest` with a timestamp do the quarter hours change after a drop
+  on the same day or after a meter replacement with a higher start (test case 1,000, 990, 1,001 kWh: 11 → 1 kWh). If
+  the last reading of a day stays a suspect, it counts only after confirmation or the next push; until then the
+  consumption spreads over the days up to the next valid reading. “To do” and the “To do” sensor count one more entry
+  per reading that stands still and per gap of the last 120 days.
+- **Removing unchanged readings, only after the click:** the months of the gap. In the invented test household (water
+  submeter, gap from 26 Sep to 4 Oct): September 0.9 → 1.0 m³, October 1.1 → 1.0 m³; 5 of the 8 days now count towards
+  September.
+- **Temperatures and settings stored as text** (only households with such values from an older version or a backup): a
+  day such as “warm” no longer counts as 0 °C (in the messy test household January has 381.9 instead of 396.9 degree
+  days, which changes the adjustment and the forecast), “12,5” counts as 12.5 instead of 12, a heating limit of “15,5”
+  as 15.5 instead of 15. The sample households calculate unchanged.
+- `data_issues.count` in `/api/health` can rise: it counts every reported value, and a tank with no capacity at all is
+  now a finding.
+- **Effect in the diagnostics** (`data_issues[].effect`): an entry that only refers to a missing meter, parent meter or
+  group has `notice` instead of `kept` (“only a notice, a backup of it can still be restored”). The text of the effect
+  `kept` now only says “stays as stored”, without “a backup of it can only be imported once corrected”.
+- ⚠ **CO₂ at the heat meter of a heat pump** (role “Heat pump output”): 0, even if “Heat comes from” names an energy
+  source; it is in the heat pump’s electricity. A month with 228.4 kWh of heat and “electricity” (379 g/kWh): 86.6 kg →
+  0 kg. Totals, electricity and all other meters of the sample households unchanged.
+- **Heat tile of the overview** when only the heat meter of a heat pump measures (sample household “House with heat
+  pump and PV”): “Heat measured” with the last twelve months of that meter instead of “0 kWh, no contract on file”;
+  the total of the heat utility stays empty.
+- **“Heat comes from” after “Set up”:** heat counts CO₂ with the energy source of the answer as long as the setting was
+  empty before (until now 0). Renting, 500 kWh of heat in January, answer gas (182 g/kWh): 0 → 91.0 kg. With
+  “electricity” the only main electricity meter counts as heating power, as with a manual entry.
+- **AI interface:** `basis`, `parts` and `measured_share` of periods that start or end in the middle of a month, of
+  utility totals and of earlier contracts.
+- **Sample data** (only there, not in your own data): weather adjustment now uses the real climate normal instead of
+  the sample data’s temperature history, whose invented temperatures are colder than the Leipzig normal. **Adjusted
+  heating and heating forecasts drop by 4 to 15 %**, the forecast bands get wider. In the two own houses the physics of
+  their own comes on top (under “Sample data”):
+  - “House with gas heating”: gas forecast 19,600 → 17,670 kWh a year; the balance at the end of the
+    contract turns from “balanced” (+€4) into a **refund** (−€230), suggested advance €165 → €137. The invented reference
+    value for heating drops from 132 to 119 kWh/m², so the heating stays yellow in 2025 (adjusted 124.7 kWh/m²,
+    +4.8 %); 2024 is red.
+  - “House with heat pump and PV”: heat pump 3,896 → 3,470 kWh of electricity in 2025, seasonal performance
+    factor 3.3 → 3.2; flexibility lever €86 → €75 on the contract as it is, €248 → €237 with a dynamic tariff. PV,
+    battery and wall box unchanged.
+- **No figure changes** through moving in, keeping results, the lower memory, the weather requests in yearly chunks,
+  the folder in `/share`, accessibility and the messages for text that is too long. For the weather requests only the
+  number and timing of requests to Open-Meteo differ.
+
+#### Advance payments and contracts
+
+- **Advance payments after the last due date** (known limit of v3.13.0): if the dates of an advance payment plan do not
+  cover a whole year, for example the first plan after moving in, payments continue after the last date at the pace of
+  the plan. These payments are marked **“assumed”**.
+  - The contract, the balance card and “To do” say “Advance payment plan ends on …: enter the new plan from the bill.”
+  - Yearly plans stay as before (ten to twelve monthly, five two-monthly or four quarterly dates).
+  - Up to 3.13 the app repeated the dates yearly, so after moving in payments were missing until the next year.
+
+#### Days without a price
+
+- **“Price missing” without an amount** (`price_missing: true`) now only applies to months in which the unit price is
+  missing on all days with consumption. Totals count partial months. Otherwise contract status and billing year name a
+  balance, provisional and without a verdict.
+- **No verdict while the period contains days without a unit price:** no “Billing” light and no cost comparison with
+  the previous year in the annual report, no “advance payment too high” note, no advance suggestion and no range in
+  words on the balance card, no cost trend arrow in the overview (twelve months and billing year), no `verdict` in the AI
+  and no `advance_vs_cost`. The amount stays.
+- **Likewise the overview (“Will I get money back?”), “Where does my money go?”, the contracts overview and the annual
+  report:** they show the
+  amount as provisional with “Price missing for n days”, without “back”, “credit” or “back payment”, without colour and
+  range. The annual report then gives no advice on the advance payment, no “Advance payment adjustment” task and no note on
+  it, and leaves out “Where does my money go?”; the appendix “Billing years” has one sentence for each billing year with
+  such days. The overview links to the contract to add the price. So do the forecast box “Balance at the bill on …, as
+  on the balance card” (provisional, with the days, without colour) and, in the PDF of the annual report, the balance
+  path (grey instead of red and green).
+- **Forecast months check the price by days:** a price from a day in the middle of the month makes it a partial month
+  with an amount and `price_missing_days` instead of “Price missing”. The forecast prices the days without a price as
+  before at the last known unit price.
+
+#### Input and messages
+
+- ⚠ **Text that is too long is reported the same way everywhere** (known limit of v3.13.0): a history note above 500
+  characters (edited or given when ticking off) and “Responsible” on a reminder above 60 characters now answer like
+  every text field with `400 errors.common.tooLong` and `detail {field, max, length}`, so far with
+  `errors.activity.noteInvalid` or `errors.reminder.assigneeInvalid` without these details. The limits stay.
+  - **The message names the field by its label in the form,** in the language of the request (““Note” is too long:
+    501 characters, at most 500 are allowed.”); a field without a label without a name. Code, status and
+    `detail.field` stay.
+  - `errors.activity.noteInvalid` (“The note must be text.”) and `errors.reminder.assigneeInvalid` (““Responsible” must
+    be text on one line, without control characters.”) remain for values that are not text and for control characters,
+    and now name this occasion instead of a length.
+- ⚠ **A lower reading on the same day is a suspect at the ingest,** as for an earlier day. A downward correction by a
+  second push on the same day is therefore a suspect at first: without a timestamp it counts as soon as the same reading
+  arrives once more, with a timestamp it stays a suspect until the end of the day. After a single reading that is too
+  high with a timestamp, the other readings of the day are suspects; then confirm the last one.
+- **The preview of the move also checks the rows that the preview of the per-meter CSV import does not check** (empty
+  meter, more than 4,000 intervals). The CSV import preview itself stays as it is.
+- **“New delivery” before the tank’s start:** if the day is before the start, the form says at the date that the
+  delivery is part of the initial stock and does not count towards consumption. It is saved anyway.
+
+#### A new start ([#94])
+
+- **First start without meters:** up to v3.13 it created an empty “main meter” per cumulative utility (gas,
+  electricity, water, district heating, heat), even for utilities the household does not have. A write without
+  `meter_id` via the API still creates a meter of its utility.
+- **The assistant** asks in six stations instead of with persona cards; the quick choice of ways is in the help’s setup
+  guide, and the metering concept is an item of the “Getting started” list instead of a way at the end. “Own house with
+  gas, oil or pellets” is now called **“House with gas heating”**: it only ticked gas.
+- **The same names everywhere:** “View a sample household” instead of “Try with sample data”, “Look at it with sample
+  data” and “Load demo data”; **“Set up again”** (the assistant, the values stay) and **“Start over”** (deletes, with a
+  backup) have different names. The “Leave” dialog says per choice what comes next (such as “Then your home is back,
+  set up as before”). The choice of the sample household names every household like the bar and the home status, with
+  a sentence below: “Renting” instead of “I rent my home”, “Flat with district heating” instead of “Owner-occupied
+  flat with district heating”, “House with gas heating” and “House with heat pump and PV” instead of “Own house with
+  …”, “Showcase” instead of “Just look at everything first”.
+- **Sample household:** it saves first under a reason of its own (“before sample household”) instead of “before
+  import”, and cancelling the question saves nothing.
+- **One display instead of two:** the home status at the top replaces the top-bar hint “Setup n of m” and the “Sample
+  household” badge at the logo; the bar at the bottom stays.
+
+#### Interface and texts
+
+- **Spread, not measured:** the note and the legend say for gas, heat and PV what the spreading follows.
+- **Baseline date: the analysis says why the before-and-after comparison is missing.** The comparison needs at least
+  eight measured heating months before the measure; months spread from a long gap between readings do not count. If
+  they are missing, the info box “What cannot be computed right now” now names this limit too (for example “7 are
+  available”). Up to v3.13 the comparison was then missing without an explanation.
+- **Contract dialog:** when “basic supply” is selected, a note under the notice period says that two weeks to any day
+  always apply there and the entered notice period does not count. What is saved stays the same.
+- **Help text of the setting “Home Assistant: note after … days without a change”:** it now says that the same number
+  also applies to the note when the meter counts again afterwards.
+- **Past contracts:** the legend says “in the billing year of its end … The years before count as settled.”
+- **Stars on every path:** the star at the bottom of the sidebar now says what it is for (“Support on GitHub: a star
+  helps others find Energietracker”), in all seven languages. README and project page also name the integration
+  repository, because the Marketplace (formerly HACS) shows its stars. The star and the heart at the bottom of the
+  sidebar no longer pass on where you came from, in the demo too.
+- **Heating oil is called like the utility under Household → Building** (“Heat comes from”, “Hot water is heated by” and
+  the sub-question in the assistant): Dutch “Huisbrandolie” instead of “Stookolie”, Italian “Gasolio”, Spanish and
+  Portuguese “Gasóleo” without the long form. It is still stored as `heizoel`.
+- **English: one form per term.** The English texts of the feature list have been proofread and use the same terms as
+  the app. App, handbook and feature list now use one form per term: “special right to terminate”, “wallbox”, “tank
+  ledger”, “Handbook”, and “Take over” wherever data is taken over (inbox, draft, evcc, move, and now also the AI
+  proposals, which said “Apply” until now). Applying values or settings stays “Apply”.
+
+#### Sample data
+
+- **Two sample households with physics of their own:** “House with gas heating” and “House with heat
+  pump and PV” no longer heat by the app’s model (a constant × degree days at 15 °C) but by heat loss, sun and
+  internal gains. The heating limit follows from this and lies below 15 °C. The boiler loses efficiency in the cold, the
+  heat pump computes its coefficient of performance from flow temperature and outside air.
+  - This way the sample data test the evaluations instead of only confirming them. The other sample households stay.
+  - The hydraulic balancing in the gas house is now a change of the heating (lower heating curve, no overheated rooms),
+    not a fixed reduction.
+
+#### Operation and docs
+
+- **Memory in the installation guide:** at least 512 MB, better 1 GB, one processor core is enough; the first request
+  after a restart recalculates the kept results. For your own web server: limit the number of PHP processes (1–2 for
+  one household, examples for lighttpd and PHP-FPM), because `memory_limit` applies per process; Settings → System →
+  “Memory per request” shows what your own household needs.
+- **Less memory with many years of daily values:** overview, deadlines and annual report need about 14 % less memory
+  for twenty years of daily readings of five meters. **All figures stay the same.**
+- **Workshop with heating oil and pellets** reads the tank from the tank ledger like the other views since
+  v3.13; same values, less memory for long tanks.
+- **Web server docs** (known limit of v3.13.0): not only large backups need more than 128 MB, many years of daily values
+  do as well. The docs now give measured values instead of “about 75 years”; new entry in troubleshooting.
+- **Health check:** it does not read the `cache/` folder as a data pot.
+- **Weather sync after an error:** the automatic sync waits one hour, twice as long after further errors, at most one
+  day. Until now it only tried again the next day and then fetched everything again. “Already synced today” only
+  applies after a sync without errors.
+- **Place search with weather requests switched off:** with `ET_WEATHER=off`, `GET /api/geocode` answers `403` with the
+  code `errors.weather.off`, like the AI interface with `ET_MCP`. The page shows the note in grey instead of “No place
+  found”.
+- **Inbox: a folder without write access is no longer read.** The app moves every file it has read to `übernommen/` or
+  `fehler/`. If it may not, it reads nothing from the folder until it may write again. So far a file then arrived once,
+  stayed and came back after deleting.
+- **Home Assistant** (known limit of v3.13.0): the app’s `/share` folder is now tested with “Samba share”, also with the
+  Supervisor switches `app_drop_net_raw` and `app_reduced_capabilities` turned on. Guide: write access in the folder.
+- **Home Assistant integration 1.2.0** (separate release): category “Energy → Meters & monitoring” in the Marketplace,
+  device info the way Home Assistant 2026.11 introduced, one button in the README. Sensors and entity ids stay the same.
+- **Measuring tool:** `tools/measure-large-household.mjs` measures the memory per request with `--memory` (plus
+  `--memory-limit` and `--root`) and the cache with `--cache warm|kalt|aus`. Fixed: the output aborted when the
+  households had different numbers of endpoints, and an error 500 in an early call stayed hidden.
+- **Project page:** section “New in 3.14” with two animations from the app (moving in from another app with preview and
+  question, monthly values by the weather with the “Billed” column); all animations recorded anew, the two from 3.13 are
+  now in the slider. The limit “heat pump and PV forecast by the weather” no longer announces a new round.
+- **Demo:** the note “New in v3.14” leads to gas in the “Months” view.
+- **Docs:** picture of the preview in “Move from another app”; the views reference names the move under Settings → Data
+  and backup.
+- **README and project page** ([#94]): the quick start and Docker step 3 name the assistant with its stations and the
+  ways at “Look or set up” instead of “Try with sample data … your own data is not lost”; a getting-started section
+  shows the map and the three steps; “New in 3.14” shows the new start. The Home Assistant
+  guide uses an example key that does not assume a default meter.
+- **The help is easier to scan:** a **search across the page and the whole handbook** at the top, tiles with totals
+  below, the content as **sections that expand**.
+  - **On opening all of them are collapsed.** A jump (ⓘ, table of contents, a link from another page) and a match of
+    the search open their section.
+  - **In the handbook** every second-level heading is such a section, a long text before it sits under “Overview”.
+    Short pages stay open, on paper everything is open.
+  - **“In detail” in the setup guide** is collapsed on opening at every level (so far open for experts), as is the
+    table of contents of the handbook (so far open on a wide screen).
+
+### Fixed
+
+- **Hardened Docker setup cut off large responses** (#95): With `read_only` and a tmpfs for `/var/lib/nginx/tmp`,
+  Docker creates the folder for root only, depending on the version. The nginx worker could not enter it, and responses
+  that do not fit the FastCGI buffers (such as consumption with many readings) arrived truncated ("Unexpected response
+  from the server"). The container start now makes the folder accessible itself; the example in the docs names
+  `mode=0755`.
+- **Error 500 in the annual report and the overview with twenty years of daily values** and `memory_limit = 128M`: PHP
+  ran out of memory. In the measurement with five meters, twenty years now run without an error, with little margin to
+  the limit; more data needs more PHP memory.
+- **Feed-in balance after a new battery** (known limit of v3.13.0): “Expected at billing” now learns from the same
+  adjusted quantities as the forecast. The days before the installation count without the charging of the battery; if
+  the last reading is before the installation, the charging is added back for the estimated days before it. On the test
+  household the balance in the year after the installation was off by €34.92 on average, now €14.55 (three cases)
+  ([PV § 14](docs/en/verstehen/12-pv.md#14-a-new-battery-in-the-history-v3130)).
+- **Check at entry:** the same days of earlier years count only with similar heating weather. In a week colder than
+  anything so far, a mild previous year led to “typo?”, although 3.13.0 promises only “forgot the comma?” there.
+- **Solar radiation for days added later** (known limit of v3.13.0): a day that arrives without solar radiation after
+  the sync (CSV, by hand) gets it at the next sync, with a request just for it. Until now never, if its period had been
+  asked already.
+- **Without cURL** (requests via PHP streams) the sync recognises “too many requests” from the status line. Until now it
+  ended there with “unexpected format”.
+
+#### A new start ([#94])
+
+- **No way to an empty household:** a second run of the assistant changed nothing and did not say so, meters with
+  readings or contracts could only be deleted after removing every entry one by one, and only a snapshot removed the
+  sample household.
+- **“Own house with gas, oil or pellets” ticked gas,** not pellets; pellets and heating oil led neither to the tank nor
+  to the first delivery.
+- **“Create meter” on the empty meter readings** led to the first utility with meter readings (gas), even when it was
+  off.
+- **The overview’s button for sample data** was also shown to members (only administrators may load) and always loaded
+  the showcase.
+- **Cancelling the question before the sample household** had already saved the settings.
+- **A sample household came without a question** when only meters, bills or people were there.
+- **Metering concept with HT/NT:** the only electricity meter becomes the HT register instead of new meters appearing
+  next to it.
+- **Overview after the first readings:** with all first readings entered but no consumption yet, the welcome still
+  offered “Add first reading”. Once the basics are done (the second reading is waiting), there is no main button there
+  any more.
+
+#### Calculation
+
+- **Billing year with an analysis baseline date:** the billing years (utility page, appendix “Billing years” of the
+  annual report, CSV, AI) calculate costs, advance payments and balance like the balance card from the settlement date,
+  and the years before the baseline date remain. Until now the billing year started at the baseline date: the same
+  screen showed two balances, and earlier years disappeared. The baseline date still separates analysis and heating
+  model.
+- **Group with members read on different days** (known limit of v3.12.0): what a member read later has measured since
+  the earliest reading is the lower bound of the estimate. “Costs to date” never lie below the measured costs; balance,
+  expectation and range contain what is measured. Until now, with readings up to 62 days apart, it went into no range.
+- **“Where does my money go?” and contracts overview without any unit price:** if the price is missing for a whole
+  month, the costs say “Price missing” with the way to the contract, without an amount. Until now the chart named a back
+  payment without the consumption costs of that month, and the contracts overview “Back payment ≈ …”.
+- **Tile “Advance payments” for meters with consumption per period:** in the running year it names start and advance
+  payments of the balance card, also for months without a period. Until now it counted only months with a period.
+
+- **Balance of meters with consumption per period:** for a meter with consumption per period and a contract, the
+  balance, the expected balance at billing and the suggested advance estimated from the contract start. Every measured
+  month counted a second time, and the letter asking to adjust the advance asked for too much. The estimate now starts
+  the day after the last period, as it does after the last reading for meter readings. Applies to electricity, gas,
+  district heating, water with advances and feed-in with the weather model; since 3.12 (feed-in since 3.13).
+  - **Gaps between periods:** if a stretch is missing between two periods (for example April between March and May),
+    the balance estimates it like the time after the last period, with the daily rate of the model, as estimated. A
+    period up to 31 March and the next one from 1 April are no gap.
+  - **A contract that began before the first period** counts its balance from the first period, as from the first
+    reading with meter readings.
+  - **An ended contract** on such a meter shows a balance again; since 3.13 the card showed none.
+- **Balance at the end of a contract** (known limit of v3.13.0): an ended contract without a booked final bill shows its
+  balance in the billing year its end falls in. It counts from the start of that year (or from the day after the last
+  booked bill) up to the end of the contract. That is how it stood while the year was running, and that is where it
+  stays.
+  - Up to 3.13 the app then counted the whole term from the first reading. The balance jumped without new data, on a
+    switch to another supplier already the day after the end, with the same supplier at the turn of the year.
+  - Applies to “Past contracts”, the contract list and the AI.
+  - A bill of another supplier is not its billing year; a baseline date does not move the start.
+  - Basis: § 40b (1) EnWG (billing in periods that must not exceed one year; final bill when supply ends).
+- **Baseline date in the running billing year:** a baseline date no longer moves the balance. Balance, expected balance
+  and suggested advance count from the start of the billing period, as the API reference has promised since 3.13.
+  Analysis, adjustment and heating model stay separated at the baseline date. Up to 3.13 the balance started at the
+  baseline date.
+- **Advance payments in the billing year:** the billing year counts the advance payments over the same days as the
+  standing charge, the months without a reading from the plan of the contract. This applies when a recorded bill starts
+  before the first reading, and in the sum of the utility for a meter read later than the others. Up to 3.13 it counted
+  the standing charge there but no advance payment. “Check bill” still counts the whole period of the bill.
+- **“Check bill” counts the advance payments from the start of the period** (known limit of v3.13.0), like the standing
+  charge, also before the first and after the last reading. Up to 3.13 the sum only began with the first reading, and
+  the back payment looked too high. An advance payment after the end of the period that the bill names before its date
+  is no error.
+- **Advance payment on fixed dates without equal gaps** (about four a year, one moved by a weekend): the contract card,
+  “Costs & contracts”, the balance card and the annual report give the amount “per due date” instead of “a month”. The
+  workshop shifts the current advance payment per payment, with four dates by the costs of three months instead of one.
+- **Special payment “with effect” on an advance payment plan with due dates:** the new advance applies in the year after
+  on **all dates of the plan**, yearly on the same days. Up to 3.13 the payments before the effective date were missing
+  there: with a new advance from July the app counted no payments from February to June in the year after.
+  - If the effective date lies after the last date, the new advance applies on the dates of the plan. Up to 3.13 the
+    app then counted monthly from the effective date, with twelve instead of eleven payments a year.
+  - If the effective date lies before the last date, the year of the special payment stays as it was. Short plans (for
+    example the first one after moving in) and plans without due dates stay unchanged.
+- **Expected costs with a submeter without a forecast of its own** (known limit of v3.13.0): if a submeter with its own
+  contract has too few months, the annual report now counts its money at the same daily rate and in the same months in
+  which the meter before it deducts it, marked as estimated. Up to now it was missing, the total was smaller than its
+  parts. Its own forecast stays empty (“too little data”), also in `/api/summary`, in Home Assistant and for the AI.
+- **“Price missing” after a later price start** (known limit of v3.13.0): a month whose consumption only starts after
+  the unit price begins no longer says “Price missing”; if the price begins in the middle of the month, it is a partial
+  month (under “Added”).
+
+#### Deadlines and rights
+
+- **Cancelling basic supply:** for electricity and gas in basic supply the app now always names two weeks’ notice to any
+  day (§ 20(1) StromGVV and GasGVV), also before the end of the contract and without an end, whatever notice period is
+  entered. Up to now this applied only after the end; before it the app used the entered notice period, and without one
+  there was no date. Contract card, overview, “Check switch”, reminders, “To do”, the AI and Home Assistant show the same
+  day. If an earlier end is entered, that end applies: switch day and earliest end never lie after it.
+- **“Advance payment clearly too high” for short advance plans:** if a plan names only a few dates (for example five
+  after moving in), the check now compares one payment with the annual cost divided by twelve months or by the plan’s
+  interval. Up to now it divided by the number of dates, so an advance that was too high went unnoticed. Annual plans
+  with ten, eleven or twelve dates are calculated as before.
+- **Annual report in basic supply:** such a contract now reads as on the contract card: can be cancelled at any time
+  with two weeks’ notice, with the earliest end. Up to now the report named a cancellation deadline from the entered
+  notice period, or nothing.
+
+#### Input and data
+
+- **Backup with entries without their meter or with values from older versions** (since 3.13.0): if an entry referred to
+  a meter, parent meter or group that does not exist (for example deliveries to a tank replaced long ago), or carried a
+  value the app rejects today (for example a reading in the year 0150 or a note as an object), the app rejected the
+  backup as “incomplete or damaged”, even its own, as well as every snapshot of it and “Leave the sample household →
+  Back to before” (the home stayed the sample). Now it restores such entries **as saved**. The preview names them in two
+  notices (“Entries without their meter or group”, “Values by older rules”) with the number per utility and part of the
+  backup; afterwards they appear under “System” in the system diagnostics as before. Errors of form are still rejected
+  (an entry that is not an object, a missing mandatory part, a duplicate identifier).
+- **Contract without a meter:** a contract can no longer be moved to the meter `0`, `"0"` or `0.0`
+  (`400 errors.common.meterNotFound`, as for an empty meter). Until now it was left on no meter, dropped out of the
+  balance and the contracts overview, and your own export could no longer be imported.
+- **Restoring a backup:** the import reads temperatures and settings like the input does: “12,5” is 12.5 and is stored
+  as a number. Until now it rejected “12,5” as a temperature and stored “12.5” and settings with a decimal comma as
+  text. A day with an unusable temperature is restored as saved; the preview counts every such day under “Values by
+  older rules” (until now the check ended at the first such day).
+- **Settings from older versions:** a number stored as text (such as the heating limit “15,5”) counts as that number.
+  Until now some places calculated with 15. The file stays as it is.
+- **Temperatures as text or without a mean:** a day with a temperature such as “warm” appears in the diagnostics. It
+  counts in the calculation and in the “typo?” check like a day without an entry, and so does a day without a mean,
+  minimum or maximum (from a backup or edited by hand); “12,5” counts as 12.5. Until now “warm” counted as 0 °C, an
+  empty mean as well, and a missing field stopped the monthly values with an error 500.
+- **Tank without a capacity:** a backup with a tank capacity of 0 still imports. The diagnostics name a tank with
+  capacity 0 and one with no capacity at all with the same notice (“tank capacity is missing or 0”), because without a
+  capacity the fill level in per cent and the tank warning are missing.
+- **Number of findings:** `data_issues.count` in `/api/health` counts every reported value (the sum of the kinds), as
+  the API reference describes, and the notice on the “Diagnostics” page names the same number. Until now both counted
+  the records with a finding.
+- **Undo names what changed:** when undoing a change made by the AI fails because the data changed since
+  (`409 errors.activity.undoChanged`), the list of changed records is now in `detail.changed`, as the API reference
+  promises. So far it was missing; an unusable `changed` header came instead, and the server log got a PHP warning. The
+  data already stayed unchanged.
+- **Inbox after undo:** when a change applied from the inbox is undone, the list shows the same summary as the preview
+  again. So far the summary of the applied state stayed, such as “matches your data” for a bill that no longer existed.
+- **Time series import:** a timestamp that does not exist in the calendar (30/02, 31/04, 24:30) counts as a row without
+  a date, with a time zone too. Until now the value silently landed on another day. 24:00 stays the end of the day.
+- **Tank with a stock above its size:** when creating or changing a heating oil or pellets meter and during setup, the
+  app refuses an initial stock above the tank size (`400`, fields swapped, for example); up to 2 % above counts as
+  reading accuracy. Until now it also accepted 500 %. An older tank above its size can still be renamed.
+- **Preview “Restore backup?”:** every part of the backup has its name (bills, periods, tenancy, quarter-hour values …),
+  in all seven languages. Until now raw keys such as `settings.backup.pot.bills` stood there.
+
+#### Interface
+
+- **Readable count badges:** the number in the badges of the sidebar, the tabs and the bottom bar (open items, due
+  dates, mail, earlier contracts) now reaches at least 4.5 : 1 against its background in both themes. Shape and
+  background stay; the text uses a stronger tone.
+- **Undone entries readable in the history:** the title of an undone entry is struck through and dimmed only by its
+  colour, no longer faded. The title and the badge next to it (such as “changed”) reach 4.5 : 1.
+- **Feed-in payouts with the keyboard:** Escape closes the “Record payout” form. After cancel, Escape and save, focus
+  returns to “Record payout”; after deleting it moves to “Undo” in the message and then back to the card. Until now it
+  fell to the top of the page.
+- **Forecast workshop:** without a scenario that can be calculated, the note under “Measures” no longer speaks of
+  electricity, for gas say.
+- **Contracts & payments on the iPhone:** an advance payment with a rhythm (“every 3 months”) wraps instead of running
+  over the edge (English).
+- **Overview after the data change:** after “View a sample household”, “Restore a backup”, “Start over” or “Leave” the
+  overview shows the new state at once, also after a reload. Since v3.1.0 the browser kept the summary for up to five
+  minutes and said, for example, “No contract with advance payments yet” although contracts were there.
+- **Heat tile with only the heat meter of a heat pump:** it shows the measured heat and says it is not a consumption of
+  its own (it is in the heat pump’s electricity), instead of “0 kWh, no contract on file”.
+- **Changing the language in the assistant:** whoever changes the language in the first step also sees the page behind
+  the assistant and the bar at the bottom in the new language; the assistant stays open. Until now only the dialog and
+  the sidebar changed. The same in the public demo (bar and language choice) and under Settings (now including the
+  tabs).
+- **Dialogs on a phone:** if the buttons do not fit in one row they wrap instead of sticking out of the dialog (for
+  example in “Edit tenancy” or when changing the country); with three buttons or more each label stays on one line.
+- **Messages over a dialog** no longer cover its title and close button, also over the assistant on wide screens.
+- **“Responsible: …”** wraps long names instead of cutting them off with “…”.
+- **Choice cards** (setup, metering concept and the dialogs of the new start): the selection has a tinted surface,
+  keyboard focus a ring; until now both looked almost the same.
+- **Space below button rows:** a sentence right below buttons (Settings → For you → Experience level, Home Assistant:
+  token and templates) stuck to them; it now sits below with some space.
+
+#### Home Assistant
+
+- **Quarter hours after a drop on the same day:** the lower reading became the reference, and the next correct reading
+  spread too much. In the test case 1,000, 990 and 1,001 kWh turned into 11 kWh in one quarter hour instead of 1 kWh in
+  half an hour. A suspect now never becomes the reference.
+- **Quarter hours after a meter replacement** start anew, even if the new device starts higher than the old one. Up to
+  now the next reading spread the difference between the devices.
+- **Home Assistant showed “not set up” under Connections although the integration was reading:** only a token counted,
+  and in the Home Assistant app or in open mode the integration reads without one. Home Assistant now counts as set up
+  when a token exists **or** Home Assistant has read within the last 7 days (`/api/summary`, `/api/todo`). The same rule
+  applies to the “Getting started” list and the home status; the Home Assistant page says “Home Assistant last read: …”.
+  Only the time is kept, at most once an hour, outside the settings and not in the backup.
+
+#### AI interface
+
+- **Basis of totals:** if a total starts or ends in the middle of a month, that month counts with the share of its days
+  inside; an estimated rest after the end used to weigh like the whole month. The basis of the balance of an earlier
+  contract ends on its last day (so far up to the latest reading, also across months of the successor). The utility
+  total and the total over billing years go through the same lower limit as every total; a rounded share used to make
+  the total stronger than its rows.
+
+#### Docs
+
+- **Role table in “Users in the household” as in the code:** the household settings listed the weather for members;
+  location and automatic weather sync have been admin-only since v3.12.0. The table now also lists what else only
+  admins may do: allowed host names, reading documents in the inbox, notifications to Home Assistant, security in the
+  home network, the AI interface, storage for receipts and deleting snapshots. A test keeps table and code together.
+- **Sun by the weather:** it needs **at least 182 days (just over six months)** of reading intervals, not “six months”;
+  the docs and the forecast note say so.
+- **Lock after failed sign-ins in “Users in the household”:** since v3.4.0 it applies per device, not to the whole
+  installation; another device can sign in straight away. The other docs already said so, a test keeps the numbers
+  together.
+- **Jump from an ⓘ to a term in the help:** it landed at the top of the page instead of at the term.
+
+### Security
+
+- Identifier mask extended.
+- **Answers of the setup for administrators only:** a member no longer changes `setup_pending`, `setup_persona`,
+  `setup_way`, `setup_source` and `setup_equipment` (`403 errors.auth.adminOnly`); until now `setup_pending: false`
+  let a member switch off the assistant of an empty home. Members still change the utilities (`active_utilities`);
+  without sign-in there is no restriction.
+- **“Delete meter with its data”** (`DELETE …/meters/{id}?with_data=1`) for administrators only, like backups and
+  “Start over”; a member may not take the way back through the backup.
+
+### Known limits
+
+- **Getting started:**
+  - A sample household from a version before 3.14 is not marked; the way back is “Start over” or its snapshot.
+  - Installations with the empty “main meters” of the former first start do not count as empty: one more question
+    comes before the sample household.
+  - After “Completely empty” the AI’s log and the log of notifications to Home Assistant stay.
+  - “Continue later” keeps the answers on this device only (deliberately no draft on the server that several people
+    share); another device starts at “Language”.
+  - In a sample household the app keeps at most 2,000 readings from Home Assistant waiting (above that `409
+    errors.ingest.heldFull`); a reading that matches none of your own meters on “Back to before” is only in the backup
+    from before.
+  - The status “Set up” stays after a new utility only through “Set up again”; whoever switches it on under Settings and
+    creates a meter sees “Setup n of m” again.
+  - “Electricity” as the source of the heat acts like a manual entry: the only main electricity meter counts as heating
+    power, and the “Getting started” list recommends the metering concept, also when renting with a heat pump in the
+    building.
+  - The preview “Restore backup?” still lists, besides the data per utility, only settings, temperature days, reminders
+    and dismissed recommendations, plus, with their number, the entries without their meter or group and the values by
+    older rules; restoring a backup and moving in do not check a tank stock above the size.
+  - After “Start empty” the backup your own home lies in (“before sample household”) falls under the usual retention:
+    the three newest “before sample household” stay, older ones go after 30 days.
+  - Whoever opens the assistant via Settings → For you, changes the language and closes it with × finds the focus at
+    the start of the page afterwards instead of on the button.
+- **Heat pump and PV forecast by the weather stay off:** forecast, band and “Expected at billing” keep following the
+  seasonal profile there, the notes stay as in 3.13. The curved heating model from [#38] therefore does not come, the
+  heating model stays linear.
+- **Spread evenly as before:** meters with consumption per period, electricity (also that of a heat pump) and PV without
+  solar radiation (without the weather sync).
+- **Analysis from months by the weather:** expectation, adjustment and the detection of deviations learn from the spread
+  monthly values. The spread therefore comes out a little smaller than in truth, and the detection reports a little
+  earlier.
+- **PV self-consumption per month:** self-consumption and self-sufficiency per month in the PV summary become a little
+  less exact, although generation and feed-in each become more exact. The total between two readings stays the same.
+- **Billing year and calendar year:** in the billing year view the months are by days, in the calendar year by the
+  weather. The totals over the bill are the same.
+- **Wall box:** if a wall box charges from the sun at midday, that still counts as feed-in in the months before.
+- **Only the balance estimates gaps between periods.** Monthly values, charts, CSV, annual report and the forecast of
+  the coming months still show them as a gap; the measured balance (“Balance on …”) does not contain them. The balance
+  does not estimate a gap in a member of a group.
+- **Very long histories:** with 128 MB the measurement fits about twenty years of daily values for five meters; more
+  meters, years or long tank histories need a higher `memory_limit` (the Docker image has 768 MB). There is no warning:
+  the diagnostics name the highest memory peak without a rating, and the app’s log says “Allowed memory size …
+  exhausted”.
+- **Home Assistant:** the app cannot write in a folder you create through “Samba share” in
+  `/share/energietracker/posteingang` (also `übernommen/` or `fehler/`); **until it can, it reads nothing from it**, and
+  the inbox says so. Restarting the app gives it back only the folder itself. Energietracker still does not follow a
+  redirect by itself.
+- **Days without a price:**
+  - The workshop (balance figure and print) and the texts of the AI including its workshop still say “back payment” or
+    “credit” then; `verdict` in the REST API (contract status, `/api/summary`) stays set.
+  - The forecast prices the days without a price at the last known unit price; a submeter without a forecast of its own
+    counts them in the expected costs without unit-price costs.
+  - The EV charging statement (price per kWh = unit-price costs ÷ quantity) uses the unit-price costs of the days with
+    a price in a partial month without a price; the price per kWh is too low there (as it already was in a month
+    entirely without a price).
+- **Before-and-after comparison of a baseline date:** it only measures the slope per heating degree day. If a measure
+  also lowers the base amount, it shows too little: in the test case with 10.5 % less heating gas it shows −6.3 % and
+  “not yet proven”, and the advice “wait more months” hardly helps there. Read irregularly, it is often missing
+  altogether (the analysis now says why).
+- **Submeter without a forecast of its own:** its money counts in the expected costs at the daily rate, without seasons;
+  its own forecast stays “too little data”.
+- **Moving in:** prices do not come along, you add contracts afterwards. The per-meter CSV import does not yet have the
+  protection of stored readings (the same value stays untouched, the note stays when replacing), and its preview still
+  checks an empty meter and files with more than 4,000 intervals by the earlier rule.
+- **A change of the advance payment as a new row in the contract:** it does not take over the dates of the plan.
+- **Temperatures:** a day with only a mean or only solar radiation counts like a day without an entry.
+- **Manual weather sync:** a member can start the sync with Open-Meteo by hand, even when the automatic weather sync is
+  off.
+- **Group with readings more than 62 days apart:** if a member uses much more since the earliest reading, the range can
+  have zero width.
+- **Tile “Advance payments” for meters with consumption per period:** earlier calendar years, and the running one if the
+  balance card already starts in an earlier year, still count only months with a period.
+- **Restoring a backup:** only what the system diagnostics also report comes in as saved. Values they do not check (for
+  example amount or day of a feed-in payout, prices in the water block of a contract, the recurrence of a reminder) are
+  still rejected by the import.
+
+**v3.15.0 comes out when it is ready.** Focus: understandable for everyone. Guides in French, Italian, Spanish,
+Portuguese and Dutch, country profiles for Austria and Switzerland, and price changes in the middle of a billing year
+are split the way suppliers do it (gas by degree days).
+
+### Migration
+
+None. The schema stays 1.8.0, backup format 3.0, CSV format 1. New is the `cache/` folder in the data directory; it does
+not belong in the backup and may be deleted. All new fields are optional. Before a move the app makes a snapshot with
+the reason `import`, before “Start over” `reset`, before deleting a meter with its data `delete`. The first start no
+longer creates meters; existing meters stay as they are.
+
+### Tests
+
+- **Tests without Open-Meteo:** no test run asks the weather service any more. Running with `ET_WEATHER=off`: the
+  PHPUnit test servers, every browser and Node suite with a server of its own, the CI jobs `test` and `phpunit`, the
+  time travel and the test farm; the farm data switch the automatic sync off. Until now every suite that opens the app
+  in a real browser triggered its weather sync. Tests check the way to the weather service with a stand-in service
+  (`WeatherChunksTest`, `WeatherRetryTest`, `WeatherSwitchTest`, `TestServerWeatherOffTest`, `WeatherOffInTestsTest`;
+  Node suite `wetterabruf`).
+- **Faster time travel:** `tools/zeitreise.sh` runs PHPUnit for every date in one process per core
+  (`tools/phpunit-parallel.php`). The shifted clock holds in every process, and for every date as many tests run as
+  PHPUnit lists.
+- **Two rules had lost their test,** both are now tested directly: the lock for answers of `GET /api/summary` that
+  cannot be written as JSON (`SummaryEncodeLockTest`: an error with an ID instead of an empty answer), and the preview of
+  a reading when a stored reading lies after the chosen date (Node suite `plausibility`).
+- **Memory of the test run:** the PHPUnit run in one process needs about 150 MB instead of almost the whole 512 MB
+  limit. Every test starts like a request of its own: static memos of the app are emptied, cycles between services are
+  collected before the next test, caches of a test class end with the class. `TestIsolationTest` finds new static memos
+  under `src/` that are not reset.
+- **Sample households with physics of their own:** `PersonaPhysicsTest` (line through the origin, heating limit, docs).
+  `BaselineStrengthTest` uses test cases from the generator of the sample households (five strengths of a balancing,
+  read regularly and irregularly, the demo case equal to the sample) to measure how sensitive the before-and-after
+  comparison is, and holds the limit for the months before the measure (Node suite `baseline-grenzen`).
+- **Back-calculation:** `tools/rueckrechnung.php` with the block `verteilung` (monthly values against the truth of the
+  test households), `--thin` and `--gas`; plus `WeatherDistributionTest`.
+- **Cache:** `ResultCacheTest`, `ResultCacheEndpointTest`, `ResultCacheProcessTest`, `ResultCacheDocsTest`,
+  `ConsumptionResultCacheTest`, `MemoryPeakTest`, `MemoryPeakEndpointTest`; `LegacyValuesAfterUpdateTest` runs with and
+  without the cache. **Old against new byte-identical** at all endpoints of the large-data measurement and, per meter,
+  at the views of the utility, on the sample households and both messy test households, with cache, without cache and
+  after changes.
+- **Getting started** ([#94]): `FirstStartWithoutMetersTest`, `HouseholdSetupTest`, `HouseholdResetTest`,
+  `MeterDeleteWithDataTest`, `DemoLeaveTest`, `SetupWaySettingTest`, `OnboardingProposalsDiscardTest`,
+  `McpStartOverTest`, `HouseholdStateTest`, `RestoreFollowupTest`, `ActiveUtilitiesEmptyChoiceTest`, `DemoMarkerTest`,
+  `SetupEquipmentSettingTest`, `LevelOfANewHouseTest`, `ReadingFromLastBillTest`; Node suites `setup-wizard` (plus “Karte gleich Code”: stations,
+  questions, explanations and effects of the assistant as in the map), `onboarding` (rules of the list), `onboarding-restore` (“Back in
+  service”, connections), `household-state` (home status at the top), `onboarding-map` (map, pictures, help with “You
+  are here” per status), `onboarding-scenario` and the scenarios U1 to U10 with a real server, in the browser
+  `onboarding-layout` and `onboarding-path-layout` (path bar, ⓘ and map at 320, 375 and 1280 px in fr, de, nl; also
+  dialog footers, the member’s bar, “Responsible”, messages over the assistant, choice cards light and dark, the
+  badges of the sample household choice, exactly one highlighted button per screen with contrast and one pulse, none
+  with “reduce motion”, and the field “Reading from your last bill” in seven languages), plus the way from the empty
+  household in the browser render. When “Second reading” is waiting, the list and the server compute on the same cases
+  (`tests/fixtures/onboarding-basics.json`). `tools/build-onboarding-map.mjs --check` keeps the handbook,
+  the pictures and the project page in line with the map. `OnboardingNamesDocsTest` reads the names of stations,
+  questions and buttons from the app’s catalogs and finds them in the guides, the README and the project page; old
+  names trip it.
+- **Moving in:** `HouseholdImportTest`, `HouseholdImportEndpointTest`, `HouseholdImportDocsTest`, Node suite `umzug`,
+  with a file from the history of a running Home Assistant.
+- **Home Assistant:** `IngestSameDayDropTest`, `StaleIngestReadingTest`, `StaleIngestEdgeHouseholdTest`,
+  `StandingReadingsEdgeHouseholdTest`, `InboxFolderTest`, `InboxFolderRightsDocsTest`, Node suite `ha-grenzen`. The test
+  farm checks the `/share` folder through “Samba share” with `farm.sh vm-samba` and finds the sensors of the integration
+  by their entity ids instead of the display name.
+- **Advance payments, contracts, deadlines:** `AdvancePlanEndTest`, `BillAdvancesFromStartTest`,
+  `SpecialPaymentPlanDatesTest`, `McpInheritedDatesTest`, `EndedContractBillingYearTest`,
+  `BillingYearPlanAdvancesTest`, `BasicSupplyNoticeTest`, `RightsAdvanceShortPlanTest`; Node suite `abschlaege`.
+- **Periods, days without a price, groups:** `PeriodGapBalanceTest`, `EstimatedGapsTest`, `McpEstimatedGapsTest`,
+  `PriceMissingDaysBalanceTest`, `PriceMissingDaysBalanceCacheTest`, `PriceMissingDaysReportTest`,
+  `KennzeichenDocsTest`, `GroupMembersMissingTest`, `GroupMembersMissingCacheTest`, `SubmeterWithoutForecastTest`,
+  `McpGroupMembersMissingTest`, `GroupsDocsTest`; Node suites `saldo-luecke` and `saldo-tage-ohne-preis`.
+- **Input and stored data:** `BackupImportNumbersTest`, `ContractMeterIdEndpointTest`, `DataIssuesTemperatureTest`,
+  `TankWithoutSizeEndpointTest`, `TankWithoutCapacityTest`, `ErrorDetailEndpointTest`, `ErrorDetailDocsTest`,
+  `McpUndoGistTest`, `UnchangedIngestHintTest`; for restoring as saved `BackupUnlinkedEntriesTest`,
+  `BackupUnlinkedKindsTest` (one case per kind the stock reports), `BackupOutdatedValuesTest` (afterwards every read
+  route without an error 500), `BackupUnlinkedDocsTest`, `HouseholdStepsCleanStockTest` and scenario U10.
+- **Interface, docs, feed-in:** Node suite `contrast`, `RoleTableDocsTest`, `FeedInBatteryBasisTest`,
+  `PvWeatherMinDaysDocsTest`, `CoverageSpanSizeTest`, `ScenarioTankTodayTest`.
+- **Old against new:** every change to calculation, balance or forecast compares the outputs on all sample households
+  and both messy test households with the state before; outside its own building block they are byte-identical.
+- **An old counter-probe no longer checked anything:** the balance estimate is meant to use the same heating model as
+  the analysis and the forecast, with few measured months over the reading intervals. Its test hit the right January
+  day even without that model, because its temperatures are the same on every day of a month. `InterpolationTest` now
+  checks the model itself.
+- **3,660 test methods (+499).** Every new rule has a counter-probe that breaks it: 1,152 in 37 files, all red. In the
+  collections of earlier releases every pattern is still in its place; probes for rules that 3.14 changes on purpose are
+  removed with a reason.
+
+### Lessons learned
+
+- **Whoever builds the app is just another new user on the first start.** Every test began with data or the sample
+  household, so nobody noticed that the way to an empty household was missing; only a fresh installation showed it.
+  The use cases now begin at zero.
+- **One name, four versions.** The same button had different names in the app, the help, the README and the project
+  page, and two of them promised something else. Now a test reads the names from the app and looks for them in the docs.
+- **Switching a verdict off means switching it off in one place.** With days without a price, the overview, the annual
+  report, “To do” and the notes still said “back payment” or “credit” after the first step. Only one rule that every
+  place asks held the verdict back everywhere.
+- **“Old” means the last release.** A comparison of old against new measures against a published state, not against an
+  interim state of the build; otherwise the examples do not match what users saw before.
+- **Physics of its own shows how sensitive an analysis is.** A sample household with a milder measure showed that the
+  before-and-after comparison only measures the slope per heating degree day and misses a lower base amount.
+- **Smooth test data hide a path.** With the same temperature on every day of a month, two paths compute the same; a
+  test that only checks the result does not notice which path was taken.
+- **A test run is a user too.** Every test that opened the app in a browser called the weather service, and memos that
+  never bother a single request filled the memory over thousands of tests. Tests now start like a request of their own,
+  without weather requests.
+
+[#38]: https://github.com/Bingerminger/energietracker/issues/38
+[#69]: https://github.com/Bingerminger/energietracker/issues/69
+[#94]: https://github.com/Bingerminger/energietracker/issues/94
+[#100]: https://github.com/Bingerminger/energietracker/issues/100
+
+---
+
 ## [3.13.0] — 2026-11-17 — Battery, wall box and peak/off-peak in the forecast
 
 MINOR release without a schema step (stays 1.8.0). The plan was the forecast for heat pump, PV, battery and electric
@@ -132,7 +1297,7 @@ the fixes from [#64]. API, CSV format 1, backup format
   ([PV § 14](docs/en/verstehen/12-pv.md#14-a-new-battery-in-the-history-v3130)).
 - **New wall box:** calendar months without history come from the charging sessions in evcc or from a stated
   assumption with a source (about 1% more electricity per degree below 20 °C) instead of the average of all months
-  ([electricity](docs/en/verstehen/02-strom.md#a-new-wall-box-in-the-history-v3130)).
+  ([electricity](docs/en/verstehen/02-strom.md#a-new-wallbox-in-the-history-v3130)).
 - **Monthly rows, analysis and annual report stay measured;** only what the forecast learns from the months is
   adjusted. The sample households have battery and wall box from the start and therefore show none of this.
 
@@ -281,7 +1446,8 @@ the fixes from [#64]. API, CSV format 1, backup format
   instead of €278.38. Contract with €90 until 14 July without a successor: billing year and “Check bill” €580.65
   instead of €558.36.
 - ⚠ **Final reading on the last day of a contract** without an entered final bill (€90, contract until 15 July):
-  billing year €583.55 instead of €580.65, with a full payment on the 15th €630.00 instead of €540.00.
+  billing year €583.55 instead of €559.67, with a full payment on the 15th (new in 3.13.0) €630.00
+  (corrected in 3.14.0).
 - ⚠ **Meter group, members read on different days:** the billing year ends earlier and shows the card's balance
   (example €351.65 instead of €360.59). With different prices for peak and off-peak, the card's “Balance on …”
   changes by cents too.
@@ -774,7 +1940,7 @@ Backups without radiation import fine, backups with texts that are too long only
 - **The box grid measures the finished page:** the check waits until the new view stands instead of 250 ms after the
   change. It also makes wide tables wider than their frame, so a missing pinned column is always caught. The browser
   checks grid and views stop when their port is already in use.
-- **3,163 test methods (+496).** Every new rule has a counter-probe that breaks it: 892 in 30 files, all red. Those
+- **3,161 test methods (+496).** Every new rule has a counter-probe that breaks it: 892 in 30 files, all red. Those
   from v3.12 stay red except one, which is suspended: an earlier check now catches its case, and the later guard gets
   its own test in 3.14.
 

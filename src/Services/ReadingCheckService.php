@@ -375,11 +375,17 @@ final class ReadingCheckService
      * v3.13.0 (Paket K2e) — `$excludeId` auch als Liste: die Stände, die eine Datei überschreibt, zählen für keinen
      * Abstand (eine Regel mit dem bearbeiteten Stand, dem Stand am selben Tag im Dialog und dem Vorschlag einer KI).
      *
+     * v3.14.0 (Paket B3) — `$readings`: die Vorgeschichte als Liste statt aus dem Speicher (Umzug: Stände, als wären
+     * die früheren Zeilen der Datei schon gespeichert, auch für einen Zähler, den es noch nicht gibt). Ohne die Liste
+     * wie bisher.
+     *
      * @param list<array{0:string,1:string}> $pairs je Abstand [vorher, Datum]
      * @param string|list<string>|null $excludeId Stand oder Stände, die die Erwartung nicht mitbestimmen
+     * @param list<array<string,mixed>>|null $readings Stände des Zählers (nach Datum), sonst gelesen
      * @return list<array{basis:?string, reason:?string, from:string, to:string, days:int, expected:?float, spread:?float, high:?float, unit:string, hdd_per_day:?float}>
      */
-    public function expectationsFor(string $utility, array $meter, array $pairs, string|array|null $excludeId = null, ?string $today = null): array
+    public function expectationsFor(string $utility, array $meter, array $pairs, string|array|null $excludeId = null, ?string $today = null,
+                                    ?array $readings = null): array
     {
         $today ??= date('Y-m-d');
         $out = []; $one = [];
@@ -392,8 +398,8 @@ final class ReadingCheckService
         $base = $this->baseFor($utility, $meter);
         $this->addDegreeDays($one, $base);
         $hist = null;
-        $history = function () use (&$hist, $utility, $meter, $excludeId, $today, $base): array {
-            return $hist ??= $this->expectationHistory($utility, $meter, $excludeId, $today, $base);
+        $history = function () use (&$hist, $utility, $meter, $excludeId, $today, $base, $readings): array {
+            return $hist ??= $this->expectationHistory($utility, $meter, $excludeId, $today, $base, $readings);
         };
         foreach ($one as $i => $x) $out[$i] = $this->expectationOf($utility, $x, $out[$i], $history);
         return $out;
@@ -425,12 +431,14 @@ final class ReadingCheckService
      * `$today`), Heizmodell und Mindestmenge.
      *
      * @param string|list<string>|null $excludeId
+     * @param list<array<string,mixed>>|null $readings v3.14.0 (Paket B3) — Stände als Liste, sonst gelesen
      * @return array{ctx: ?array<string,mixed>, usable: list<array<string,mixed>>, min: float}
      */
-    private function expectationHistory(string $utility, array $meter, string|array|null $excludeId, string $today, float $base): array
+    private function expectationHistory(string $utility, array $meter, string|array|null $excludeId, string $today, float $base,
+                                        ?array $readings = null): array
     {
         $skip = array_flip(array_map('strval', (array)($excludeId ?? [])));
-        $all = array_values(array_filter($this->readings->list($utility, (string)$meter['id']),
+        $all = array_values(array_filter($readings ?? $this->readings->list($utility, (string)$meter['id']),
             fn($r) => !isset($skip[(string)($r['id'] ?? '')])));
         $points = $this->points($utility, $meter, $all, $today);
         $iv = $this->intervals($utility, $meter, $points);
@@ -472,8 +480,12 @@ final class ReadingCheckService
                 $basis = 'heat_model';
             }
         }
+        // v3.14.0 (Paket A1) — frühere Jahre nur bei ähnlichem Heizwetter: nur die Jahre, deren gleiche Tage
+        // mindestens so viel Heizwetter hatten (höchstens HEAT_SUPPORT_MARGIN Gradtage je Tag weniger), wie bei den
+        // beiden anderen Wegen. Bis v3.13 zählten alle Jahre: Eine Woche kälter als alles bisher hieß nach einem milden
+        // Vorjahr „Tippfehler?“, obwohl das Änderungsprotokoll 3.13.0 dort nur „Komma vergessen?“ zusagt
         if (($e === null || $e <= 0) && $ctx !== null) {
-            $oy = $this->otherYears($x, $ctx, []);
+            $oy = $this->otherYears($x, $ctx, [], $h - $margin);
             if ($oy !== null && $oy[0] > 0) { [$e, $sd] = [(float)$oy[0], (float)$oy[1]]; $basis = 'other_years'; }
         }
         if ($e === null || $e <= 0) {
@@ -773,6 +785,10 @@ final class ReadingCheckService
     {
         $temps = $this->store->read('temperatures.json', []);
         if (!is_array($temps)) $temps = [];
+        // v3.14.0 (Paket N) — dieselbe Regel wie die Rechnung (Support\TemperatureRules::usable, ConsumptionService::temperatures):
+        // Ein Tag mit unbrauchbarer Temperatur fehlt wie ein Tag ohne Eintrag (Normal seines Monats), „12,5“ ist 12,5. Bis
+        // dahin las die Rückfrage „Tippfehler?“ am Filter vorbei: `(float)"warm"` war 0 °C, also ein sehr kalter Tag.
+        $temps = \Energietracker\Support\TemperatureRules::usable($temps);
         $normals = $this->consumption->hddNormals($base);
         foreach ($iv as &$x) {
             $hdd = 0.0; $miss = 0; $n = 0;
@@ -938,9 +954,13 @@ final class ReadingCheckService
      * Tagesraten der Abstände, die diese Tage abdecken (mindestens neun Zehntel), Median.
      * Dazu die Streuung zwischen den Jahren (YEAR_SPREAD_MIN als Untergrenze).
      *
+     * v3.14.0 (Paket A1) — `$minHddPerDay`: nur Jahre, deren Tage mindestens so viele Gradtage je Tag hatten,
+     * gerechnet wie die Menge (Gradtage der Abstände anteilig nach Tagen; fehlen Temperaturen, sind es weniger, und
+     * das Jahr zählt nicht). Null: alle Jahre wie bisher (Prüfung der Zwischenablesungen).
+     *
      * @return array{0:float,1:float}|null [Erwartung, Streuung]
      */
-    private function otherYears(array $x, array $ctx, array $skip): ?array
+    private function otherYears(array $x, array $ctx, array $skip, ?float $minHddPerDay = null): ?array
     {
         $list = $ctx['list'];
         if ($list === []) return null;
@@ -950,7 +970,7 @@ final class ReadingCheckService
         foreach ([-3, -2, -1, 1, 2, 3] as $k) {
             $y = $y0 + $k;
             $start = self::dayNo(($md0 === '02-29' && !checkdate(2, 29, $y)) ? sprintf('%04d-02-28', $y) : sprintf('%04d-%s', $y, $md0));
-            $sum = 0.0; $cov = 0;
+            $sum = 0.0; $cov = 0; $hdd = 0.0;
             $pos = self::firstEndingAfter($list, $start);
             for ($d = $start, $end = $start + $x['days']; $d < $end && $pos < count($list);) {
                 $z = $list[$pos];
@@ -960,9 +980,11 @@ final class ReadingCheckService
                 if (!isset($skip[$z['j']])) {
                     $sum += $z['kwh'] / max(1, $z['days']) * ($upto - $d);
                     $cov += $upto - $d;
+                    $hdd += (float)($z['hdd'] ?? 0.0) / max(1, $z['days']) * ($upto - $d);
                 }
                 $d = $upto;
             }
+            if ($minHddPerDay !== null && ($cov <= 0 || $hdd / $cov < $minHddPerDay)) continue;
             if ($cov >= 0.9 * $x['days']) $sums[] = $sum * $x['days'] / $cov;
         }
         if ($sums === []) return null;
@@ -1302,8 +1324,6 @@ final class ReadingCheckService
     /** @return list<string> */
     private function activeUtilities(): array
     {
-        $a = $this->settings->get('active_utilities', ['gas', 'strom', 'wasser']);
-        if (!is_array($a) || empty($a)) return Utilities::keys();
-        return array_values(array_filter($a, fn($k) => is_string($k) && Utilities::exists($k)));
+        return $this->settings->activeUtilities();   // v3.14.0 (O1) — eine Regel (SettingsService)
     }
 }

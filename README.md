@@ -14,7 +14,7 @@ Self-hosted, no account and no database. And, if you like, with your own AI in y
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.en.md"><img src="https://img.shields.io/badge/version-3.13.0-blue.svg" alt="Version 3.13.0"></a>
+  <a href="CHANGELOG.en.md"><img src="https://img.shields.io/badge/version-3.14.0-blue.svg" alt="Version 3.14.0"></a>
   <a href="https://github.com/Bingerminger/energietracker/actions/workflows/ci.yml"><img src="https://github.com/Bingerminger/energietracker/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0--or--later-success.svg" alt="License: AGPL-3.0-or-later"></a>
   <a href="docs/en/betrieb/docker.md"><img src="https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ed.svg" alt="Docker: amd64 and arm64"></a>
@@ -34,7 +34,7 @@ Self-hosted, no account and no database. And, if you like, with your own AI in y
 | <img src="docs/assets/promo/icons/geld.svg" width="32" alt=""> | **Will I get money back?** Balance per contract: measured up to the last reading, estimated up to today, expected at the bill, with an honest range. As on the bill: “credit” or “additional payment”. [Balance](docs/en/verstehen/00-overview.md#balance-in-one-piece-since-v3100) |
 | <img src="docs/assets/promo/icons/kolben.svg" width="32" alt=""> | **What does a cold winter cost?** The forecast workshop runs winter, insulation, room temperature and tariff through your own data, with a ranking and the result as a PDF. [What if](docs/en/anleitungen/was-waere-wenn.md) |
 | <img src="docs/assets/promo/icons/beleg.svg" width="32" alt=""> | **Save where it can be shown.** Set the advance payment right, check a switch with notice period and break-even point, recalculate the annual bill section by section. No made-up savings: you see your own figures. [Annual bill](docs/en/anleitungen/jahresabrechnung.md) |
-| <img src="docs/assets/promo/icons/stecker.svg" width="32" alt=""> | **Home Assistant measures, Energietracker settles the bill.** Readings come from Home Assistant, deadlines and new mail go back as notifications. As an app for Home Assistant OS, sensors without YAML through the integration from the Marketplace (formerly HACS). [Home Assistant](docs/en/anleitungen/home-assistant.md) |
+| <img src="docs/assets/promo/icons/stecker.svg" width="32" alt=""> | **Home Assistant measures, Energietracker settles the bill.** Readings come from Home Assistant, when moving in from another app the whole history too ([Moving in](docs/en/anleitungen/umzug.md)), deadlines and new mail go back as notifications. As an app for Home Assistant OS, sensors without YAML through the integration from the Marketplace (formerly HACS). [Home Assistant](docs/en/anleitungen/home-assistant.md) |
 | <img src="docs/assets/promo/icons/schloss.svg" width="32" alt=""> | **Your data stays with you.** No accounts, no ads, no telemetry, no database, just files on your server. By default only the weather sync goes out, and it can be switched off; everything else you switch on yourself. [Your data](#your-data) |
 
 **Nine utilities:** gas, electricity, water, district heating, heating oil, pellets, PV feed-in, PV generation
@@ -53,8 +53,29 @@ docker run -d --name energietracker --restart unless-stopped -p 8080:80 \
   ghcr.io/bingerminger/energietracker:3
 ```
 
-Then open <http://localhost:8080>. **“Try with sample data”** shows right away what everything looks like;
-your own data is not lost.
+Then open <http://localhost:8080>. The assistant starts by itself: **Language → My home → Look or set up → Data →
+Level → Done**, one question per station. At the third it asks how you would like to start:
+
+1. **“Set up my home”:** on to data and level, then the app creates exactly the meters your home needs.
+2. **“View a sample household”:** the sample household that matches your answers. **Your data stays untouched,** and
+   “Leave” takes you back.
+3. **“Start empty”** (small, below): no further questions and no meters.
+
+Then the **“Getting started”** list on the overview guides you, with a
+[step-by-step](docs/en/einstieg/erste-schritte.md) guide for each case.
+
+### How setting up works
+
+<p align="center"><img src="docs/ui/einstieg/main.en.svg" alt="Map: The way in six stations" width="760"></p>
+
+**“How to set up”** shows the way as a map: in the app under Help with **“You are here”**, in the handbook with every
+question and what it does ([How to set up](docs/en/einstieg/so-richtest-du-ein.md)). Three steps lead to your own
+home:
+
+1. **“Choose a sample household”:** five invented households, also in the
+   [demo](https://bingerminger.github.io/energietracker/demo/) without installing anything.
+2. **“Matching my home”:** two short questions, then the sample household that matches (demo and app).
+3. **“Set up my home”:** your own home, in the app.
 
 - **Home Assistant OS:** install it as an app, with an entry in the sidebar and sign-in through Home
   Assistant ([step by step](docs/en/anleitungen/home-assistant.md#as-an-app-in-home-assistant-os)).
@@ -135,13 +156,13 @@ of its own. Fonts, Chart.js and PDF.js ship with the repository.
 Country profiles for Germany, Austria, Switzerland, France, Italy, Spain, Portugal, the Netherlands and the
 United Kingdom set currency, formats, time zone, weather location, heating limit, CO₂ factor and gas units.
 **In substance Energietracker is at home in Germany:** efficiency classes per the GModG (formerly GEG), CO₂
-factors from BAFA and the German Environment Agency, the special right to cancel under the EnWG, the rights
+factors from BAFA and the German Environment Agency, the special right to terminate under the EnWG, the rights
 checks under German law. Elsewhere it calculates without classes and says why; it does not convert currencies.
 [Country profiles](docs/en/verstehen/14-laenderprofile.md)
 
 ## Status
 
-**v3.13.0** is the current version; what changed is in the [CHANGELOG](CHANGELOG.en.md) (German version:
+**v3.14.0** is the current version; what changed is in the [CHANGELOG](CHANGELOG.en.md) (German version:
 [CHANGELOG.md](CHANGELOG.md)). **APIs, CSV formats and the backup format change only additively;** anything is
 removed only with a new major version and after notice. What comes next is in the [roadmap](roadmap.en.md).
 Coming from a private v0.9.0: since 3.4.0 no version reads its backups any more; install 3.3.0, migrate there,
@@ -158,8 +179,12 @@ plural rule and the country assignment ([Translating and languages](docs/en/entw
 
 Energietracker is independent: no company behind it, no advertising, no cloud account, no data collection. If
 it saves you money or time and you want to give something back, you can
-[buy me a coffee](https://buymeacoffee.com/bingerminger), entirely voluntary. **A star on GitHub, bug reports
-and telling others about it help just as much.** You reach both from the app too, at the bottom of the sidebar.
+[buy me a coffee](https://buymeacoffee.com/bingerminger), entirely voluntary. **A
+[star on GitHub](https://github.com/Bingerminger/energietracker), bug reports and telling others about it help just
+as much.** With Home Assistant, a star for the
+[integration](https://github.com/Bingerminger/energietracker-integration) helps too, because the Marketplace
+(formerly HACS) shows its stars. In the app, the star at the bottom of the sidebar next to Help leads to this
+repository, the heart next to it to the coffee (on the iPhone under “More”).
 
 ## Licence
 

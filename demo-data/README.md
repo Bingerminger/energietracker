@@ -22,6 +22,15 @@ Einrichtungsassistenten „Schaufenster“; daneben gibt es vier kleinere
 Dazu Tagestemperaturen für Leipzig vom 01.01.2023 bis 30.06.2026 und sechs
 Termine. Die Anbieter- und Namen sind Beispiele; es sind keine echten Verträge.
 
+Seit v3.14.0 außerdem das **Klimanormal** für Leipzig (`climate_normal.json`):
+dreißig Jahre Tagesmittel und Einstrahlung von [Open-Meteo](https://open-meteo.com/),
+1996 bis 2025, unter [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- „Beispielhaushalt ansehen“ übernimmt es, für jeden Beispielhaushalt.
+- Eine Kopie dieses Verzeichnisses als Datenordner liest es direkt.
+- So holt kein Wetterabgleich die dreißig Jahre selbst. Es wird jährlich erneuert.
+- Die erfundenen Temperaturen sind kälter als dieses Normal; witterungsbereinigt
+  liegt der Heizverbrauch der Beispieldaten deshalb unter dem gemessenen.
+
 Seit v3.5.0 (N1026) außerdem: drei Termine mit Zuständigkeit (Anna, Paul), zwei
 erfasste Versorgerrechnungen (Strom 2023 als Schlussrechnung, Fernwärme 2025),
 der Verlauf „Erledigt“ (`activity`) und ein Abrechnungsstichtag Strom relativ
@@ -55,10 +64,11 @@ Pages-Demo rechnet den ersten Entwurf jedes Briefs vor (`letters-<lang>.json`).
 
 ## Verwenden
 
-- **In der App:** auf der leeren Übersicht „Mit Beispieldaten ausprobieren“, sonst
-  Einstellungen → Daten → „Demo-Daten laden“. Vorher legt die App einen
-  Snapshot des jetzigen Stands an; zurück geht es über Einstellungen → Daten →
-  Gespeicherte Snapshots.
+- **In der App:** „Beispielhaushalt ansehen“ auf dem Startbildschirm oder der
+  leeren Übersicht, dann „Schaufenster“; sonst Einstellungen →
+  Daten und Sicherung → „Beispielhaushalt ansehen“. Vorher legt die App einen
+  Snapshot des jetzigen Stands an; zurück geht es über „Verlassen“ in der
+  Leiste unten.
 - **Als Backup-Datei:** [`energietracker-demo-backup.json`](energietracker-demo-backup.json)
   über Einstellungen → Daten → „Backup importieren…“.
 - **Nebenher, ohne die eigenen Daten anzufassen:** eine Kopie als eigenes
@@ -74,9 +84,8 @@ den aktuellen Stand — das ist Absicht und prüft nebenbei die Migration.
 
 ## Beispielhaushalte je Persona *(v3.2.0)*
 
-Unter [`personas/`](personas/) liegen vier Haushalte, wie sie der
-Einrichtungsassistent und die öffentliche Demo zeigen — je einer zu einer
-Antwort auf „Wer bist du?“
+Unter [`personas/`](personas/) liegen vier Haushalte, wie sie die Wahl
+„Beispielhaushalt ansehen“ und die öffentliche Demo zeigen
 ([Einrichten und Nutzungsstufen](../docs/einstieg/einrichtung.md#2-die-beispielhaushalte)):
 
 | Datei | Haushalt | Verbrauchsarten | Besonderes |
@@ -106,10 +115,10 @@ gestern dazu, Tag für Tag aus demselben Kalendertag des Vorjahres.
   Standort und Temperaturen teilen sich alle mit dem Schaufenster.
 - **Erfunden:** alle Namen und Anbieter; die Marktlokations-IDs sind
   synthetisch.
-- **Laden:** im Einrichtungsassistenten (Einstellungen → Allgemein →
-  „Einrichtungsassistent starten“) oder mit `POST /api/demo/import` und
-  `{"persona": "mieterin", "force": true}`. Das Docker-Image enthält die
-  Dateien.
+- **Laden:** über „Beispielhaushalt ansehen“ (Startbildschirm, leere Übersicht
+  oder Einstellungen → Für dich → „Neu einrichten“) oder mit
+  `POST /api/demo/import` und `{"persona": "mieterin", "force": true}`. Das
+  Docker-Image enthält die Dateien.
 
 Die Persona-Dateien pflegt niemand von Hand: [`tools/build-personas.mjs`](../tools/build-personas.mjs)
 erzeugt sie aus einem Tagesmodell mit festem Zufallsstartwert — Heizen nach
@@ -130,6 +139,23 @@ Neue Texte (Namen, Notizen, Termine, Verlauf) brauchen einen Eintrag in
 `PersonaDemoTest` spielt jede Datei wie ein Backup ein und prüft, dass jeder
 Zähler rechnet; `PersonaUseCasesTest` prüft die Anwendungsfälle von v3.5.0.
 
+## Demohaus
+
+Unter `demohaus/` liegt der Haushalt des Demohauses (Energietracker, Home
+Assistant und evcc mit denselben Zahlen). Er ist **kein Beispielhaushalt der
+App** und erscheint nicht in der Auswahl. Grundlage ist „Eigenheim modern“
+(eigene Zufallsreihen), dazu Wasser. `build-personas.mjs` schreibt fünf Dateien:
+`truth.json` (Tageswerte je Zähler), `energietracker.json` (Sicherung, Stände
+täglich wie ein Push aus Home Assistant), `homeassistant.json` (Statistik je
+Stunde, Energie-Einstellungen), `evcc.json` (Ladevorgänge) und
+`viertelstunden.json` (Viertelstunden ab dem 1. Januar des Vorjahrs,
+Börsenpreise 2025 von SMARD.de, CC BY 4.0). `node tools/demohaus.mjs ausrichten`
+legt alles auf heute: um ganze Jahre, dann bis gestern aus dem Vorjahrestag
+fortgeschrieben, so dass die Jahreszeit stimmt, mit Viertelstunden für das
+Vorjahr und die letzten Monate in der Sicherung;
+`node tools/demohaus.mjs pruefen` gleicht laufende Dienste ab;
+`tests/demohaus.test.mjs` prüft, dass alle drei Fassungen die Wahrheit tragen.
+
 ## Ändern
 
 Die Daten des Schaufensters entstehen mit einem Generator außerhalb dieses
@@ -148,19 +174,31 @@ eight utilities are active: gas (meter swap on 1 Oct 2024, baseline date
 "roof insulation" on 1 Aug 2024, four calorific-value periods, special
 payments), electricity (switch of provider, sign-up bonus), water (main and
 garden meter), district heating, heating oil and pellets (deliveries, tank
-book), PV feed-in and generation — readings from 01/2023 to 03/2026 (PV to
+ledger), PV feed-in and generation — readings from 01/2023 to 03/2026 (PV to
 05/2026), temperatures from 1 Jan 2023 to 30 Jun 2026, six reminders.
 
-Use it in the app ("Try with sample data" on the empty overview, otherwise
-Settings → Data → "Load demo data" — the app saves a snapshot first), import
+Use it in the app (“View a sample household” on the start screen or the empty
+overview, then “Showcase”, otherwise Settings → Data and
+backup → “View a sample household” — the app saves a snapshot first, and
+“Leave” in the bar at the bottom goes back), import
 [`energietracker-demo-backup.json`](energietracker-demo-backup.json) as a
 backup, or run a copy as a data directory of its own
 (`ET_DATA_DIR=/tmp/etdata php -S 127.0.0.1:8080 router.php`). The files carry
 schema 1.1.0 on purpose; the migrator upgrades them on the first start.
 
+Since v3.14.0 it also ships the **climate normal** for Leipzig
+(`climate_normal.json`): 30 years of daily means and solar radiation from
+[Open-Meteo](https://open-meteo.com/), 1996 to 2025, under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). “View a sample household”
+takes it over for every sample household, and a copy of this folder used as a
+data directory reads it directly, so no weather sync fetches the 30 years
+itself. It is renewed every year. The invented temperatures are colder than
+this normal, so the weather-adjusted heating of the sample data lies below the
+measured one.
+
 Since v3.2.0 this household is called the “showcase” in the setup assistant.
-Next to it, [`personas/`](personas/) holds four smaller sample households, one
-per answer to “Who are you?”
+Next to it, [`personas/`](personas/) holds four smaller sample households, as the
+choice “View a sample household” and the public demo show them
 ([Setup and experience levels](../docs/en/einstieg/einrichtung.md#2-the-sample-households)):
 a rented flat (electricity, heat from the monthly consumption information,
 cold and hot water, tenancy with two service charge statements), an
@@ -171,7 +209,7 @@ module 1, 9.8 kWp PV, 10 kWh battery, wallbox with sessions from evcc). They
 have the format of an export (backup format 3.0) with every pot of every
 utility, so an import replaces the whole household; three years up to the
 showcase’s export date, carried forward to today on loading. Load them through
-the setup assistant or with `POST /api/demo/import` and
+“View a sample household” or with `POST /api/demo/import` and
 `{"persona": "mieterin", "force": true}`. Nobody edits them by hand:
 [`tools/build-personas.mjs`](../tools/build-personas.mjs) generates them from a
 daily model with a fixed seed (`--check` only compares, exit 1 on a
@@ -188,7 +226,7 @@ period without a bill (“bill expected”). Entries about reminders move with t
 reminders when loading; in the owner-occupied flat, the classic house and the
 showcase `demo_align` places the billing anchor relative to today, so the note
 can always be seen. The modern house has quarter hours for all of 2025 (grid
-import, heat pump, wall box, generation, feed-in, battery and wholesale price,
+import, heat pump, wallbox, generation, feed-in, battery and wholesale price,
 consistent in every quarter hour) and gets the last two to three months up to
 yesterday when loading, day by day from the same calendar day a year earlier.
 The showcase deliberately has no quarter hours. `build-personas.mjs` also
@@ -200,3 +238,18 @@ behind the showcase’s main electricity meter (meter group “Heat pump (HT/NT)
 group contract with a price per register); from its contract start the main
 meter’s contract bills only the remainder. The demo precomputes the preview of
 the “metering concept” assistant for this layout (`concepts-<lang>.json`).
+
+`demohaus/` holds the household of the demo house (Energietracker, Home
+Assistant and evcc showing the same figures). It is **not a sample household
+of the app** and does not appear in its choice. Based on the modern house (own
+random series) plus water, `build-personas.mjs` writes five files: `truth.json`
+(daily values per meter), `energietracker.json` (backup, daily readings like a
+push from Home Assistant), `homeassistant.json` (hourly statistics, energy
+settings), `evcc.json` (charging sessions) and `viertelstunden.json` (quarter
+hours from 1 January of the previous year, 2025 wholesale prices from SMARD.de, CC BY 4.0).
+`node tools/demohaus.mjs ausrichten` moves everything to today: by whole years,
+then carried forward to yesterday from the same day a year earlier, so the
+season fits, with quarter hours of the previous year and the last months in the backup;
+`node tools/demohaus.mjs pruefen` compares
+running services; `tests/demohaus.test.mjs` checks that all three versions
+carry the truth.

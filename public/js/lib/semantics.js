@@ -210,3 +210,30 @@ export function costPriceMissing({ u, rows = [], billing = null }) {
   if (isFeedIn(u) || isGeneration(u)) return false;
   return billing ? !!billing.price_missing : (rows || []).some(r => r && r.price_missing);
 }
+
+/**
+ * v3.14.0 (E22) — Teilmonate ohne Preis: Tage ohne Arbeitspreis in Monaten, die ihre Kosten der Tage mit Preis nennen
+ * (`price_missing_days` vom Server), über die Zeilen summiert. Die Summe zählt diese Monate mit; der Hinweis „Preis fehlt
+ * für n Tage“ steht neben dem Betrag. Einspeisung und Erzeugung brauchen keinen Arbeitspreis.
+ * @param {{u: object, rows?: Array<object>}} o
+ * @returns {number}
+ */
+/**
+ * v3.14.0 (Paket D4b, W2-31, W2-50) — Tage ohne Arbeitspreis im erwarteten Saldo eines Vertrags: `price_missing_days`; zeigt die
+ * Zeile die Summe einer Abrechnung über mehrere Verträge (expectedBalance), die aller Teile (`settle_price_missing_days`). Der
+ * Saldo zählt sie ohne Verbrauchskosten und ist vorläufig: Saldo-Karte, Vertragsübersicht und Übersicht nennen dann kein Urteil.
+ * 0 bei der Einspeisung und ganz ohne Preis (`price_missing`). Eine Stelle für alle Ansichten (vorher `cardMissingDays`).
+ * @param {object} c  Zeile des Vertragsstatus (oder `contract` von /api/summary, dort sind es schon die Tage der Summe)
+ * @param {object} u  Verbrauchsart
+ * @returns {number}
+ */
+export function balanceMissingDays(c, u) {
+  if (!c || isFeedIn(u) || c.price_missing) return 0;
+  const settled = !!expectedBalance(c)?.settled && 'settle_measured' in c;
+  return Number(settled ? c.settle_price_missing_days : c.price_missing_days) || 0;
+}
+
+export function priceMissingDays({ u, rows = [] }) {
+  if (isFeedIn(u) || isGeneration(u)) return 0;
+  return (rows || []).reduce((s, r) => s + (r && !r.price_missing && Number(r.price_missing_days) > 0 ? Number(r.price_missing_days) : 0), 0);
+}

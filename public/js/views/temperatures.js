@@ -7,7 +7,7 @@ import { connectionCrumbHtml } from '../lib/connection-nav.js';
 import { api } from '../api.js';
 import { getSettings, getCountries, saveSettings } from '../state.js';
 import { fmt, escapeHtml, parseDecimal, formatForInput } from '../lib/format.js';
-import { toastOk, toastErr } from '../components/toast.js';
+import { toast, toastOk, toastErr } from '../components/toast.js';
 import { guardSubmit } from '../components/modal.js';
 import { showFieldError } from '../lib/form.js';
 import { makeChart, tokenColor, chartTableHtml } from '../components/chart.js';
@@ -16,12 +16,18 @@ import { exampleTemperaturesCsv, downloadExample } from '../lib/csv-example.js';
 import { icon } from '../lib/icons.js';
 import { maxAttr } from '../lib/text-limits.js';   // v3.13.0 (Paket F) — Höchstlängen
 import { sessionRole } from '../lib/levels.js';
+import { retryLabel, waitingLabel } from '../lib/weather-retry.js';   // v3.14.0 (Paket C4a) — dieselbe Stelle wie die Zeile unter Verbindungen
 
 export async function render(container, _params = [], ctx = {}) {
   container.innerHTML = `<div class="loading">${t('temperatures.loading')}</div>`;
-  const [rawTemps, settings, countries] = await Promise.all([
+  const [rawTemps, settings, countries, syncState] = await Promise.all([
     api.temperatures(), getSettings(), getCountries(),
+    // v3.14.0 (Paket C4a) — wartet der Abgleich nach 429? (in der Demo ohne Server: nichts)
+    api.temperatureSyncStatus().catch(() => null),
   ]);
+  // v3.14.0 (Paket C4a) — nach „zu vielen Anfragen“ zeigt der Knopf die Zeit des nächsten Versuchs; bis dahin fragt der
+  // Server nicht (W2-1). Entschieden an `rate_limited`, nie am Meldungstext
+  const waiting = waitingLabel(syncState, settings.timezone);
   // v2.7.0 — Steht der Standort noch auf der Voreinstellung des Landes
   // (Hauptstadt bzw. Leipzig), rechnen Gradtagzahlen und Prognosen mit dem
   // Wetter eines anderen Orts. Ein Hinweis unter den Koordinaten sagt das.
@@ -62,9 +68,10 @@ export async function render(container, _params = [], ctx = {}) {
         <div class="view-header__subtitle">${escapeHtml(t('temperatures.subtitle'))}</div>
       </div>
       <div class="view-header__actions">
-        <button type="button" class="btn btn--primary" id="btn-sync">${t('temperatures.sync')}</button>
+        <button type="button" class="btn btn--primary" id="btn-sync">${waiting ? escapeHtml(waiting) : t('temperatures.sync')}</button>
       </div>
     </div>
+    ${waiting ? `<p class="infobox infobox--achtung" data-role="weather-retry">${escapeHtml(t('temperatures.rateLimited', { next: waiting }))}</p>` : ''}
 
     <div class="grid grid-2">
       <div class="card">
@@ -207,7 +214,9 @@ export async function render(container, _params = [], ctx = {}) {
         try { await saveLocation(); } catch (e) { toastErr(e.message); }
       }));
     } catch (e) {
-      if (my === geoSeq) geoList.innerHTML = `<li class="ton-fehler">${escapeHtml(e.message)}</li>`;
+      // v3.14.0 (Paket C5) — per ET_WEATHER=off gesperrt: ein Hinweis in Grau, kein Fehler. Entschieden am Code, nie am Text
+      const tone = e.code === 'errors.weather.off' ? 'muted' : 'ton-fehler';
+      if (my === geoSeq) geoList.innerHTML = `<li class="${tone}">${escapeHtml(e.message)}</li>`;
     }
   };
   container.querySelector('#geo-go')?.addEventListener('click', searchPlaces);
@@ -229,13 +238,22 @@ export async function render(container, _params = [], ctx = {}) {
       // Werte von vor v2.8.0 durch Archivwerte
       const reload = container.querySelector('#sync-reload')?.checked;
       const result = await api.syncOpenMeteo(reload ? { reload: 1 } : {});
+      // v3.14.0 (Paket C5) — per ET_WEATHER=off gesperrt: ein neutraler Hinweis, kein „0 Tage übernommen“, nichts Rotes
+      if (result?.skipped && result.reason === 'weather_off') { toast(t('temperatures.weatherOff'), 'info', 8000); return; }
+      // v3.14.0 (Paket C4a) — zu viele Anfragen (429), jetzt oder schon vorher: ein Hinweis mit der Zeit des nächsten
+      // Versuchs statt roter Fehler; vor dieser Zeit fragt der Server nicht (W2-1). Entschieden an `rate_limited` und den
+      // Codes, nie am Meldungstext
+      const limited = result?.rate_limited && result.retry_at;
+      if (limited) toast(t('temperatures.rateLimited', { next: retryLabel(result.retry_at, (await getSettings()).timezone) }), 'warning', 10000);
+      if (result?.skipped) { render(container); return; }
+      const byLimit = (code) => limited && code === 'rate_limited';
       toastOk(tp('temperatures.syncToast', result.imported || 0, { imported: result.imported || 0, archive: result.archive_rows || 0, forecast: result.forecast_rows || 0 }));
-      if (result.archive_error)  toastErr(t('temperatures.archiveError', { err: result.archive_error }));
-      if (result.forecast_error) toastErr(t('temperatures.forecastError', { err: result.forecast_error }));
+      if (result.archive_error && !byLimit(result.archive_error_code))  toastErr(t('temperatures.archiveError', { err: result.archive_error }));
+      if (result.forecast_error && !byLimit(result.forecast_error_code)) toastErr(t('temperatures.forecastError', { err: result.forecast_error }));
       const cn = result.climate_normal;
       if (cn?.status === 'fetched' && cn.period) {
         toastOk(t('temperatures.climateFetched', { from: String(cn.period.from).slice(0, 4), to: String(cn.period.to).slice(0, 4) }));
-      } else if (cn?.status === 'failed') {
+      } else if (cn?.status === 'failed' && !byLimit(cn.error_code)) {
         toastErr(t('temperatures.climateFailed'));
       }
       render(container);

@@ -111,6 +111,18 @@ final class IdentifierMask
     }
 
     /**
+     * v3.14.0 — Angaben für Briefe nur als ganze Zeilen (Name, Anschrift, Lieferanschrift), ohne einzelne Wörter und ohne
+     * die Straße allein: für den Namen einer zuständigen Person (ToolGroup::maskedPerson).
+     *
+     * @param list<mixed> $lines
+     * @return list<string>
+     */
+    public static function personalLines(array $lines): array
+    {
+        return array_values(array_filter($lines, fn($l) => is_string($l) && $l !== ''));
+    }
+
+    /**
      * @param iterable<mixed> $values
      * @param bool $identifier v3.13.0 — Kennnummer (Gerät, Markt- und Messlokation, Vertrags- und Kundennummer):
      *        auch an Buchstaben (eine Bezeichnung oder ein Länderkürzel direkt davor) und mit weiteren Trennern; sonst (Angaben für Briefe) nie
@@ -160,15 +172,61 @@ final class IdentifierMask
     /** Bekannte Nummern und die Angaben für Briefe ersetzen. */
     public function known(string $text): string
     {
+        return (string)$this->twice($text, fn(string $t): string => $this->knownOnce($t));
+    }
+
+    private function knownOnce(string $text): string
+    {
         foreach ($this->patterns as $p) $text = (string)preg_replace($p, self::MASK, $text);
         return $text;
+    }
+
+    /**
+     * v3.14.0 — Jeder Schritt der Maske (known, quote, name, fileName) läuft zweimal: erst auf dem Text, wie er gespeichert
+     * ist (wie bisher, ein unsichtbares Zeichen zählt dort als Grenze), dann auf dem Text, wie ihn die Person sieht
+     * (visible). So ersetzt die Maske nie weniger als vorher, und unsichtbare Zeichen trennen keine Kennnummer und keinen
+     * Namen. Ohne solche Zeichen bleibt es beim ersten Durchgang. Ein Zitat, das der erste Durchgang verwirft, bleibt weg.
+     *
+     * @param \Closure(string):?string $step
+     */
+    private function twice(?string $text, \Closure $step): ?string
+    {
+        if ($text === null) return null;
+        $first = $step($text);
+        if ($first === null) return null;
+        $shown = self::visible($first);
+        return $shown === $first ? $first : $step($shown);
+    }
+
+    /**
+     * v3.14.0 — Der Text, wie ihn die Person sieht: Formatzeichen (Nullbreite, weicher Trennstrich, Wortverbinder,
+     * Richtungszeichen …) und Steuerzeichen außer Leerraum zeigt die App nicht an. Zeilenumbrüche und Tabulatoren
+     * bleiben. Ungültiges UTF-8 bleibt unverändert (Sanitize::text repariert es).
+     */
+    private static function visible(string $text): string
+    {
+        return preg_replace('/(?:\p{Cf}|(?!\s)\p{Cc})+/u', '', $text) ?? $text;
+    }
+
+    /**
+     * v3.14.0 — Satzzeichen am Rand eines Stücks weg, Zeichen für Zeichen. trim() zählt Bytes und nähme von „…“, „–“
+     * oder „ę“ nur einen Teil.
+     */
+    private static function edges(string $s, string $chars): string
+    {
+        $set = '[' . preg_quote($chars, '/') . ']+';
+        return preg_replace('/^' . $set . '|' . $set . '$/u', '', $s) ?? trim($s, $chars);
     }
 
     /** Zitat oder Textwert: bekannte Werte ersetzt; trägt er ohne den Schalter sonst noch eine Nummer, null. */
     public function quote(?string $text): ?string
     {
-        if ($text === null) return $text;
-        $clean = $this->known($text);
+        return $this->twice($text, fn(string $t): ?string => $this->quoteOnce($t));
+    }
+
+    private function quoteOnce(string $text): ?string
+    {
+        $clean = $this->knownOnce($text);
         return $this->active && self::looksLikeIdentifier($clean) ? null : $clean;
     }
 
@@ -180,7 +238,12 @@ final class IdentifierMask
      */
     public function name(string $text): string
     {
-        $clean = $this->known($text);
+        return (string)$this->twice($text, fn(string $t): string => $this->nameOnce($t));
+    }
+
+    private function nameOnce(string $text): string
+    {
+        $clean = $this->knownOnce($text);
         if (!$this->active || !self::looksLikeIdentifier(self::settled($clean))) return $clean;
         $clean = self::maskPieces($clean);
         return self::looksLikeIdentifier(self::settled($clean)) ? self::MASK : $clean;
@@ -209,13 +272,13 @@ final class IdentifierMask
         // Wert hinter einer strengen Bezeichnung (nur Tag, Jahr oder Betrag mit Währung sind harmlos)
         $text = (string)preg_replace_callback('/(?<![\p{L}\p{N}])(' . self::LABEL_STRICT . ')([\s:#.]*)(\S+)((?:\s*(?:€|eur\b|euro\b))?)/iu',
             function (array $x) use ($m, $punct): string {
-                $v = trim($x[3] . $x[4], $punct);
+                $v = self::edges($x[3] . $x[4], $punct);
                 if ($v === '' || str_contains($x[3], $m) || preg_match(self::STRICT_PLAIN, $v) || preg_match(self::STRICT_MONEY, $v)) return $x[0];
                 return $x[1] . $x[2] . $m;
             }, $text);
         $text = (string)preg_replace_callback('/(?<![\p{L}\p{N}])(' . self::LABEL_DIGITS . ')([\s:#]+)([^\s,;]+)/iu',
             function (array $x) use ($m, $punct): string {
-                $v = trim($x[3], $punct);
+                $v = self::edges($x[3], $punct);
                 return preg_match('/\p{N}/u', $v) && !preg_match(self::PLAIN_VALUE, $v) ? $x[1] . $x[2] . $m : $x[0];
             }, $text);
         $text = (string)preg_replace('/\d{' . self::LONG_DIGITS . ',}/u', $m, $text);
@@ -229,7 +292,7 @@ final class IdentifierMask
         $tokens = preg_split('/(\s+)/u', $text, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$text];
         foreach ($tokens as $i => $token) {
             if ($i % 2 === 1) continue;
-            $t = trim($token, $punct);
+            $t = self::edges($token, $punct);
             if ($t === '' || !preg_match('/\p{N}/u', $t) || !preg_match('/\p{L}/u', $t) || preg_match(self::WITH_UNIT, $t)) continue;
             foreach (preg_split('/[-_\/]/u', $t) ?: [] as $part) {
                 if (preg_match('/^(?:19|20)\d{2}$/', $part)) continue;
@@ -242,9 +305,13 @@ final class IdentifierMask
     /** Dateiname: bekannte Werte und (ohne den Schalter) was wie eine Nummer aussieht ersetzt, Endung bleibt. */
     public function fileName(?string $name): ?string
     {
-        if ($name === null) return $name;
-        if (!$this->active) return $this->known($name);
-        $clean = $this->known($name);
+        return $this->twice($name, fn(string $n): string => $this->fileNameOnce($n));
+    }
+
+    private function fileNameOnce(string $name): string
+    {
+        if (!$this->active) return $this->knownOnce($name);
+        $clean = $this->knownOnce($name);
         $parts = preg_split('/([\s_]+)/u', $clean, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$clean];
         foreach ($parts as $i => $part) {
             if ($i % 2 === 1) continue;
@@ -296,7 +363,7 @@ final class IdentifierMask
             }
         }
         foreach (preg_split('/\s+/u', $text) ?: [] as $token) {
-            $t = trim($token, ".,;:()[]\"'„“”‚‘’«»");
+            $t = self::edges($token, ".,;:()[]\"'„“”‚‘’«»");
             if ($t === '' || !preg_match('/\p{N}/u', $t) || !preg_match('/\p{L}/u', $t) || preg_match(self::WITH_UNIT, $t)) continue;
             foreach (preg_split('/[-_\/]/u', $t) ?: [] as $part) {
                 if (preg_match('/^(?:19|20)\d{2}$/', $part)) continue;
@@ -307,13 +374,13 @@ final class IdentifierMask
         // ein Jahr oder ein Betrag mit Währung harmlos, jede weitere Fundstelle zählt mit
         if (preg_match_all('/(?<![\p{L}\p{N}])' . self::LABEL_STRICT . '[\s:#.]*(\S+(?:\s*(?:€|eur\b|euro\b))?)/iu', $text, $all, PREG_SET_ORDER)) {
             foreach ($all as $m) {
-                $v = trim($m[1], ".,;:()[]\"'„“”‚‘’«»");
+                $v = self::edges($m[1], ".,;:()[]\"'„“”‚‘’«»");
                 if ($v !== '' && !preg_match(self::STRICT_PLAIN, $v) && !preg_match(self::STRICT_MONEY, $v)) return true;
             }
         }
         if (preg_match_all('/(?<![\p{L}\p{N}])' . self::LABEL_DIGITS . '[\s:#]+([^\s,;]+)/iu', $text, $m)) {
             foreach ($m[1] as $raw) {
-                $v = trim((string)$raw, ".,;:()[]\"'„“”‚‘’«»");
+                $v = self::edges((string)$raw, ".,;:()[]\"'„“”‚‘’«»");
                 if (preg_match('/\p{N}/u', $v) && !preg_match(self::PLAIN_VALUE, $v)) return true;
             }
         }

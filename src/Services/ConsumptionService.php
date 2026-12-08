@@ -242,6 +242,8 @@ final class ConsumptionService
                     }
                 }
                 // v3.13.0 — ein Zähler der Summe ohne Arbeitspreis in diesem Monat: die Summe auch (additiv)
+                // v3.14.0 (E22) — ein Teilmonat ohne Preis: die meisten Tage eines Zählers (additiv)
+                if (isset($m['price_missing_days'])) $totals[$ym]['price_missing_days'] = max((int)($totals[$ym]['price_missing_days'] ?? 0), (int)$m['price_missing_days']);
                 if (!empty($m['price_missing'])) $totals[$ym]['price_missing'] = true;
                 // v3.7.0 (#33) — Boni je Monat für die Kachel „Kosten“ der Übersicht (additiv)
                 if ((float)($m['bonus_eur'] ?? 0) != 0.0) {
@@ -301,6 +303,7 @@ final class ConsumptionService
                 $totals[$ym]['bonus_eur'] = round((float)($totals[$ym]['bonus_eur'] ?? 0.0) + (float)$m['bonus_eur'], 2);
                 $totals[$ym]['bonus_items'] = array_merge($totals[$ym]['bonus_items'] ?? [], (array)($m['bonus_items'] ?? []));
             }
+            if (isset($m['price_missing_days'])) $totals[$ym]['price_missing_days'] = max((int)($totals[$ym]['price_missing_days'] ?? 0), (int)$m['price_missing_days']);   // v3.14.0 (E22)
             if (!empty($m['price_missing'])) $totals[$ym]['price_missing'] = true;   // v3.13.0 (additiv)
         }
     }
@@ -328,6 +331,9 @@ final class ConsumptionService
         if ($today !== null && Dates::isIsoDate($today) && $today !== $this->asOf) {
             return $this->atDate($today, fn() => $this->contractStatus($utility, $meter, $today));
         }
+        // v3.14.0 (Paket A1, E2) — Saldo, Schätzung und Abschlagsvorschlag tagesanteilig: Monatszeilen, Modell und
+        // Kalibrierung ohne die Verteilung nach dem Wetter, wie bis v3.13
+        if (!$this->noDistribution) return $this->withoutDistribution(fn() => $this->contractStatus($utility, $meter, $today));
         $contracts = $this->contracts->list($utility, $meter['id']);
         // v1.3.0 — Schattenverträge tauchen im Vertragsstatus nicht auf
         // (rein hypothetisch; gehören in den Tarifvergleich).
@@ -385,6 +391,35 @@ final class ConsumptionService
         $firstReadingOf = function () use (&$firstMemo, $utility, $meter, $today): ?string {
             if ($firstMemo === false) $firstMemo = $this->billingPeriods()->firstReading($utility, $meter, $today);
             return $firstMemo;
+        };
+        // v3.14.0 (Paket N, K1-F3) — Zähler mit Verbrauch je Zeitraum: Der früheste Zeitraum gilt wie die erste Ablesung
+        // (periodStart). firstReading() kennt nur Stände; die Karte hielt einen beendeten Vertrag darum für „ganz vor der ersten
+        // Ablesung“ und zeigte seit v3.13 keinen Saldo. Ebenso (W2-10, Maintainer) ein laufender Vertrag, der vor dem ersten
+        // Zeitraum beginnt: Sein Saldo beginnt am ersten Zeitraum wie mit Ständen an der ersten Ablesung; bis dahin zählten seine
+        // Abschläge die Monate davor gegen einen Verbrauch von null.
+        $periodFirst = empty($meter['is_group']) && ($meter['capture'] ?? 'counter') === 'period' ? $this->periodStart($utility, $meter) : null;
+        // v3.14.0 (Paket D2, E19) — das Abrechnungsjahr, in das das Ende eines Vertrags fällt (BillingPeriodService::
+        // periodsWithOpenFrom), die Perioden je Anfrage einmal und nur, wenn ein früherer Vertrag außerhalb der laufenden Periode
+        // sie braucht. Die Rechnung eines anderen Versorgers ist nicht sein Abrechnungsjahr (wie settledBy): Ragt sie über sein
+        // Ende zurück, gilt das Jahr nach dem Stichtag, in das sein Ende fällt, frühestens ab der Periode davor.
+        $periodsMemo = null;
+        $endPeriodOf = function (array $c, string $day) use (&$periodsMemo, $utility, $meter, $today, $contracts): ?array {
+            if ($periodsMemo === null) {
+                try {
+                    $periodsMemo = $this->billingPeriods()->periodsWithOpenFrom($utility, $meter, $today);
+                } catch (\InvalidArgumentException) {
+                    $periodsMemo = [];
+                }
+            }
+            foreach ($periodsMemo as $i => $p) {
+                if ((string)$p['from'] > $day || $day > (string)$p['until']) continue;
+                $hid = $p['source'] === 'bill' ? $p['bill_contract_id'] : null;
+                $h = $hid !== null && $hid !== (string)($c['id'] ?? '') ? (array_values(array_filter($contracts, fn($o) => (string)($o['id'] ?? '') === $hid))[0] ?? null) : null;
+                if ($h === null || (ContractService::sameSupplier($c, $h) && (string)$p['until'] >= (string)($c['start'] ?? ''))) return $p;
+                $grid = BillingPeriodService::gridAround(BillingPeriodService::normalizeAnchor($this->settings->get('billing_cycle_anchor_' . $utility, '01-01')), $day)[0];
+                return ['open_from' => max($grid, (string)($periodsMemo[$i - 1]['open_from'] ?? $grid))] + $p;
+            }
+            return null;
         };
         foreach ($contracts as $c) {
             $cid     = $c['id'];
@@ -490,10 +525,11 @@ final class ConsumptionService
             // Bis dahin zählte ein früherer Vertrag Grundpreis und Abschläge der Monate davor gegen einen Verbrauch von null.
             // (In der laufenden Abrechnungsperiode beginnt die Periode ohnehin an der ersten Ablesung.)
             // (je Anfrage einmal gelesen: über alle Ablesungen, wie lastReadingDate)
-            $dataFrom = $period === null && !$windowed && $balanceFrom !== '' && !$isFeedIn ? $firstReadingOf() : null;
+            $firstOf = $periodFirst !== null ? static fn(): ?string => $periodFirst : $firstReadingOf;   // v3.14.0 (Paket N, W2-10)
+            $dataFrom = $period === null && !$windowed && $balanceFrom !== '' && !$isFeedIn ? $firstOf() : null;
             // Rand davor: ein beendeter Vertrag ganz vor der ersten Ablesung (oder ohne jede Ablesung) hat keinen gemessenen Tag
             $beforeData = $isPast && !$isFeedIn && $period === null && !$windowed && Utilities::supportsBillCheck($utility)
-                && ($firstReadingOf() === null || ($cEnd !== null && $firstReadingOf() > $cEnd));
+                && ($firstOf() === null || ($cEnd !== null && $firstOf() > $cEnd));
             if ($dataFrom !== null && ($dataFrom <= $balanceFrom || ($cEnd !== null && $dataFrom > $cEnd) || $dataFrom > $today)) $dataFrom = null;
             if ($dataFrom !== null) $windowed = true;
             // v3.13.0 — ein früherer Vertrag rechnet seinen Saldo wie ein laufender ab dem Tag nach seiner letzten gebuchten
@@ -511,6 +547,18 @@ final class ConsumptionService
                 $windowed = true;
             }
             if ($settledUntil !== null) $beforeData = false;
+            // v3.14.0 (Paket D2, E19) — beendet, außerhalb der laufenden Periode und ohne gebuchte Schlussrechnung: Der Saldo gilt
+            // im Abrechnungsjahr, in das sein Ende fällt, ab dessen `open_from` (bzw. ab dem Tag nach der letzten gebuchten
+            // Rechnung, wenn er später liegt), genau wie er in der laufenden Periode gerechnet war. Die Jahre davor gelten als
+            // abgerechnet wie im Abrechnungsjahr. Bis v3.13 rechnete er nach dem Ende der Periode die ganze Laufzeit ab der ersten
+            // Ablesung, und der Saldo sprang ohne neue Daten (beim Wechsel zu einem anderen Versorger schon am Tag danach).
+            // § 40b Abs. 1 EnWG: Abrechnung in Zeitabschnitten von höchstens einem Jahr, Abschlussrechnung bei Ende der Lieferung.
+            $endPeriod = $isPast && $period === null && !$isFeedIn && $cEnd !== null && $settledUntil === null && !$beforeData
+                ? $endPeriodOf($c, $cEnd) : null;
+            if ($endPeriod !== null && (string)$endPeriod['open_from'] > ($dataFrom ?? $balanceFrom)) {
+                $dataFrom = (string)$endPeriod['open_from'];
+                $windowed = true;
+            }
             if ($windowed) {
                 $balanceFrom = $period !== null ? $openFrom : ($dataFrom ?? $settledFrom);
                 // v3.12.0 — die Menge im angeschnittenen Monat nach den gemessenen Tagen ab dem Saldobeginn
@@ -526,6 +574,9 @@ final class ConsumptionService
                     ? self::periodPayments($c['special_payments'] ?? [], $balanceFrom, $ownEnd, $billPayments)
                     : self::paymentsFrom($c['special_payments'] ?? [], $balanceFrom, $billPayments)] + $c
                 : $c;
+            // v3.14.0 (Paket D2) — im Abrechnungsjahr seines Endes dieselben Sonderzahlungen wie in der laufenden Periode
+            // (periodPayments bis zum Ende): Rück- und Nachzahlungen gleichen eine frühere Abrechnung aus
+            if ($endPeriod !== null && $windowed) $cBalance = ['special_payments' => self::periodPayments($c['special_payments'] ?? [], $balanceFrom, $cEnd, $billPayments)] + $c;
             // v3.13.0 — abgerechnet (s. oben): nichts mehr offen, weder Tage noch Zahlungen
             if ($settledUntil !== null) {
                 $mList = [];
@@ -631,6 +682,14 @@ final class ConsumptionService
                    'next_advance_dates' => array_column(array_slice(ContractService::installments($plan, ContractService::ratesThrough($today),
                        $ratesTo), 0, 6), 'date')]
                 : [];
+            // v3.14.0 — genannte Termine ohne Rhythmus: Raten je Jahr (der Betrag gilt je Termin); ein kurzer Plan: sein
+            // letzter Termin und der erste angenommene danach, solange der Vertrag dann noch rechnet (beides additiv)
+            $perYear = $rhythm !== [] ? ContractService::datesPerYear($apRow) : null;
+            if ($perYear !== null) $rhythm['current_advance_dates_per_year'] = $perYear;
+            $planEnd = ContractService::planEnd($plan);
+            if ($planEnd !== null && (!is_string($c['runs_until'] ?? null) || $planEnd['assumed_from'] <= (string)$c['runs_until'])) {
+                $rhythm += ['advance_plan_end' => $planEnd['end'], 'advance_assumed_from' => $planEnd['assumed_from']];
+            }
 
             // Project balance to contract end:
             //   project remaining months at the current avg cost / monthly advance.
@@ -868,11 +927,20 @@ final class ConsumptionService
                     // nur beim laufenden Vertrag (additiv)
                     'balance_path'             => $projection['path'],
                 ];
+                // v3.14.0 (Paket Z, W2-12, additiv, nur wenn gesetzt) — Lücken zwischen Zeiträumen, die dieser Saldo schätzt:
+                // [{from, until, days, energy_cost}], `until` einschließlich; ihre Arbeitskosten stecken in `estimated_cost_to_date`
+                if ($projection['gaps'] !== [] && !$beforeData) $row['estimated_gaps'] = $projection['gaps'];
             } elseif ($laterPeriod) {
                 // v3.11.0 (basis, Nachtrag v3.10.0) — künftiger Folgevertrag einer späteren Periode: das Feld
                 // steht da (null) wie an jeder anderen Zeile, statt zu fehlen
                 $row['balance_measured'] = null;
             }
+            // v3.14.0 (Paket D4b, W2-31, additiv, nur wenn größer 0) — Tage ohne Arbeitspreis in Teilmonaten dieses Saldos (ab
+            // `balance_from`, nur die Tage dieses Vertrags): Der Saldo zählt sie mit den Kosten der Tage mit Preis, ist also zu
+            // günstig. Ganz ohne Preis bleibt es `price_missing`; abgerechnet und ganz vor der ersten Ablesung zählt nichts.
+            $missingDays = !$row['price_missing'] && $settledUntil === null && !$beforeData && $balanceFrom !== ''
+                ? array_sum($this->priceMissingDaysWithin($utility, $meter, $balanceFrom, date('Y-m-d', (int)strtotime("$today +1 day")), (string)$cid)) : 0;
+            if ($missingDays > 0) $row['price_missing_days'] = $missingDays;
             // v3.10.0 (Skeptiker N1) — endet der Vertrag spätestens zur Abrechnung und ist ein Folgevertrag
             // eingetragen, gilt danach dessen Preis und Abschlag: kein „Danach wären rund … angemessen“
             // aus den Preisen dieses Vertrags
@@ -964,6 +1032,14 @@ final class ConsumptionService
     }
 
     /**
+     * v3.14.0 (Paket D4b, W2-31, W2-43) — Felder je Teil, die eine Abrechnung über mehrere Verträge zusammenfasst
+     * (withSettleTotals): Feld der Zeile → Feld der Summe. Eine Liste (`estimated_gaps`) reiht die Einträge aller Teile nach
+     * `from` (`settle_gaps`), eine Zahl (`price_missing_days`) zählt die Teile zusammen (`settle_price_missing_days`). Gesetzt
+     * nur, wenn ein Teil etwas beiträgt; ein weiteres Feld dieser Art kommt als weiterer Eintrag hierher.
+     */
+    private const SETTLE_PART_FIELDS = ['estimated_gaps' => 'settle_gaps', 'price_missing_days' => 'settle_price_missing_days'];
+
+    /**
      * v3.10.0 (Wirklichkeitsabgleich 2026-10-27) — eine Abrechnung, mehrere Verträge: Wechselt
      * der Vertrag in der laufenden Abrechnungsperiode beim selben Versorger (neuer Tarif,
      * Preisstand als neuer Vertrag), rechnet die eine Rechnung zum Periodenende beide Teile ab
@@ -995,6 +1071,7 @@ final class ConsumptionService
             $sum = 0.0; $lo = 0.0; $hi = 0.0; $parts = []; $unc = null; $ranged = false;
             // v3.10.0 (Skeptiker H3) — gemessen bis zur letzten Ablesung und Stand heute über alle Teile
             $meas = null; $today = ['balance' => 0.0, 'cost' => 0.0, 'energy_estimated' => 0.0, 'base' => 0.0, 'bonus' => 0.0, 'advance' => 0.0, 'special_net' => 0.0];
+            $acc = [];   // v3.14.0 (Paket D4b, W2-43) — SETTLE_PART_FIELDS über alle Teile
             foreach ($idx as $i) {
                 $r = $rows[$i];
                 $p = (float)$r['projected_end_balance'];
@@ -1025,6 +1102,15 @@ final class ConsumptionService
                           'bonus' => 'bonus_to_date', 'advance' => 'advance_paid', 'special_net' => 'special_payment_net'] as $k => $f) {
                     $today[$k] += (float)($r[$f] ?? 0.0);
                 }
+                foreach (self::SETTLE_PART_FIELDS as $f => $k) {
+                    $v = $r[$f] ?? null;
+                    if (is_array($v)) foreach ($v as $e) { if (is_array($e)) $acc[$k][] = $e; }
+                    elseif (is_int($v) && $v > 0) $acc[$k] = (int)($acc[$k] ?? 0) + $v;
+                }
+            }
+            foreach ($acc as $k => $v) {
+                if (is_array($v)) usort($v, fn(array $a, array $b): int => strcmp((string)($a['from'] ?? ''), (string)($b['from'] ?? '')));
+                $acc[$k] = $v;
             }
             $sum = round($sum, 2);
             $range = $ranged ? [round($lo, 2), round($hi, 2)] : null;
@@ -1042,6 +1128,10 @@ final class ConsumptionService
                 $r['settle_parts'] = $parts;
                 $r['settle_measured'] = $meas;
                 $r['settle_today'] = $today;
+                // v3.14.0 (Paket D4b, W2-31, W2-43, additiv, nur wenn gesetzt) — `settle_gaps`: die geschätzten Lücken aller Teile
+                // (Form wie `estimated_gaps`, ihre Arbeitskosten stecken in `settle_today.energy_estimated`);
+                // `settle_price_missing_days`: die Tage ohne Arbeitspreis aller Teile
+                foreach ($acc as $k => $v) $r[$k] = $v;
                 // ist ein Teil unsicher, ist es die Summe (Gründe des laufenden Vertrags, sonst des ersten unsicheren)
                 $r['settle_uncertain'] = $unc !== null ? ['projected_range' => $range] + $unc : null;
                 // der Vorschlag aus der Summe (gleiche Formel wie balanceProjection); unsicher: nur die Spanne
@@ -1261,6 +1351,14 @@ final class ConsumptionService
         // Periode) ist sein Endstand, wie `$cap` im Abrechnungsjahr und „Saldo am …“ (measuredBalance): Danach ist nichts zu
         // schätzen. Bis dahin zählte „Saldo heute“ eines beendeten Vertrags einen geschätzten Tag Verbrauch dazu.
         if ($readingUntil !== null && date('Y-m-d', (int)strtotime($readingUntil . ' +1 day')) === $endExcl) $gapFrom = $endExcl;
+        // v3.14.0 (Paket N, K1-F2) — Lücken zwischen Zeiträumen (periodHoles), soweit sie in die Tage dieses Saldos vor dem Beginn
+        // der Schätzung fallen: geschätzt wie das Stück nach dem letzten Zeitraum (s. `$gapEnergy`)
+        $holes = [];
+        foreach ($this->periodHoles($utility, $meter) as [$h0, $h1]) {
+            $h0 = max($h0, $start);
+            $h1 = min($h1, $gapFrom, $asOf, $endExcl);
+            if ($h0 < $h1) $holes[] = [$h0, $h1];
+        }
 
         $u   = Utilities::get($utility);
         $vf  = ($u['consumption_unit'] ?? '') === 'kWh' ? 'kwh' : 'm3';
@@ -1300,7 +1398,8 @@ final class ConsumptionService
         // v3.11.0 (Skeptiker H1) — oder zu einem Preis, der nach dem Ende eingetragen ist (der letzte
         // Eintrag bis zu dem Tag, wie ContractService::priceDate); bis v3.10 fiel er weg
         $c = $this->contractView($utility, $meter, $c);   // v3.1.0 (H6) — HT/NT der Gruppe: Mischpreis
-        $energy = function (string $from, string $to, ?array $opt = null) use ($c, $est, $fallbackWp): float {
+        $lift = 1.0;   // v3.14.0 (W2-61) — Anhebung der Tage vom frühesten Stand bis heute, s. unten bei `$gapEnergy`
+        $energy = function (string $from, string $to, ?array $opt = null) use ($c, $est, $fallbackWp, &$lift, $gapFrom, $asOf): float {
             // v2.8.1 — ohne verwertbare Monate (noch keine zwei Ablesungen,
             // oder alle vor einer Zäsur) gibt es nichts hochzurechnen. In
             // v2.8.0 rief der Saldo hier null auf und brach mit HTTP 500 ab.
@@ -1308,6 +1407,7 @@ final class ConsumptionService
             $sum = 0.0;
             foreach ($est($from, $to, $opt) as $date => $vol) {
                 $wp = $this->contracts->valueOnDate($c['working_prices'] ?? [], 'ct_per_kwh', (string)$date) ?? $fallbackWp ?? 0.0;
+                if ($lift !== 1.0 && (string)$date >= $gapFrom && (string)$date < $asOf) $vol *= $lift;
                 $sum += $vol * (float)$wp / 100.0;
             }
             return $sum;
@@ -1319,9 +1419,27 @@ final class ConsumptionService
         // dem Verbrauch vergleichbarer Kunden an (StromGVV/GasGVV § 13 Abs. 1); diese Zahl hat die App nicht.
         $tooFew = $est === null && max($asOf, $gapFrom) < $endExcl;
         $gapEnergy       = $gapFrom < $asOf ? $energy($gapFrom, $asOf) : 0.0;
+        // v3.14.0 (Korrektur vor dem Release, W2-61) — Gruppe mit verschieden weit abgelesenen Mitgliedern: Was die später
+        // abgelesenen Mitglieder nach dem frühesten Stand schon gemessen haben (ihre Zeilen bis zu ihrem Stand, `$measuredEnergy`,
+        // minus die Zeilen bis zum frühesten, `$rowEnergy`), ist die Untergrenze der Schätzung für die Tage vom frühesten Stand bis
+        // heute. Liegt die Schätzung der ganzen Gruppe darunter (ein Mitglied verbraucht seitdem mehr), hebt die App ihre
+        // Tagesmengen in diesen Tagen an, bis sie das Gemessene erreicht (`$lift`). Kosten bis heute, Saldo, Erwartung,
+        // Saldo-Verlauf und Spanne rechnen damit; der Rest des Zeitraums und der Kalibrierfaktor bleiben. Bis dahin lagen
+        // „Kosten bis heute“ dann unter den gemessenen Kosten derselben Antwort, und die Spanne enthielt das Gemessene nicht.
+        // Ohne Gruppe und ohne Abstand der Stände ist `$rowEnergy` = `$measuredEnergy`, dann gibt es nichts anzuheben.
+        if ($gapEnergy > 0.0 && $measuredEnergy - $rowEnergy > $gapEnergy + 0.005) {
+            $lift = ($measuredEnergy - $rowEnergy) / $gapEnergy;
+            $gapEnergy = $energy($gapFrom, $asOf);
+        }
+        // v3.14.0 (Paket N, K1-F2) — die Lücken zwischen Zeiträumen schätzt die Karte wie das Stück nach dem letzten Zeitraum:
+        // Tagesrate des Modells, gezählt als geschätzt (`estimated_cost_to_date`). Bis dahin fehlten sie in Saldo und Erwartung,
+        // ihr Grundpreis und ihre Abschläge zählten aber mit.
+        $holeEnergy = fn(?array $opt = null): float => array_sum(array_map(fn(array $h): float => $energy($h[0], $h[1], $opt), $holes));
+        $gapEnergy += $holeEnergy();
         $remainingEnergy = $energy(max($asOf, $gapFrom), $endExcl);
         // v3.7.0 (Schritt 3) — dieselbe Energie mit anderen Annahmen (Spanne einer unsicheren Schätzung)
-        $energyWith = fn(?array $opt): float => ($gapFrom < $asOf ? $energy($gapFrom, $asOf, $opt) : 0.0) + $energy(max($asOf, $gapFrom), $endExcl, $opt);
+        $energyWith = fn(?array $opt): float => ($gapFrom < $asOf ? $energy($gapFrom, $asOf, $opt) : 0.0) + $energy(max($asOf, $gapFrom), $endExcl, $opt)
+            + $holeEnergy($opt);
         $uncalibrated = $est !== null ? $energyWith(['base' => 1.0, 'heat' => 1.0]) : 0.0;
         $effFactor = $uncalibrated > 0 ? ($gapEnergy + $remainingEnergy) / $uncalibrated : 1.0;
 
@@ -1371,8 +1489,9 @@ final class ConsumptionService
         // dann null, damit kein Verbraucher einen falschen sicheren Wert zeigt.
         $estVolume = 0.0;   // geschätzte Menge (Lücke und Rest), unabhängig vom Preis
         if ($est !== null) {
-            if ($gapFrom < $asOf) $estVolume += array_sum($est($gapFrom, $asOf));
+            if ($gapFrom < $asOf) $estVolume += array_sum($est($gapFrom, $asOf)) * $lift;   // v3.14.0 (W2-61) — angehoben wie die Kosten
             if (max($asOf, $gapFrom) < $endExcl) $estVolume += array_sum($est(max($asOf, $gapFrom), $endExcl));
+            foreach ($holes as [$h0, $h1]) $estVolume += array_sum($est($h0, $h1));   // v3.14.0 (Paket N) — Lücken
         }
         $uncertain = $est !== null
             ? $this->projectionUncertainty($utility, $estRows, $meter, $gapEnergy + $remainingEnergy, $estVolume, $energyWith, $projected,
@@ -1421,7 +1540,7 @@ final class ConsumptionService
         // jede Spanne, der Saldo stand auf den Cent da, auch mit neun geschätzten Monaten.
         // Kein „unsicher“, kein Wegfall des Vorschlags: eine Spanne neben dem Punktwert.
         // eigene Methode: ihre Hilfsvariablen dürfen die der Projektion (etwa `$from`) nicht überschreiben
-        $band = $this->projectionBand($meter, $est, $uncertain, $estVolume, $gapFrom, $asOf, $endExcl, $gapEnergy + $remainingEnergy, $projected);
+        $band = $this->projectionBand($meter, $est, $uncertain, $estVolume, $gapFrom, $asOf, $endExcl, $gapEnergy + $remainingEnergy, $projected, $holes);
 
         // v2.16.0 (Review FE-31) — dieselbe Rechnung als Monatsreihe für den
         // Saldo-Verlauf: je Monat die Kosten (gemessen, geschätzt, Grundpreis,
@@ -1469,6 +1588,13 @@ final class ConsumptionService
                 $cDays = max(0, (int)round((strtotime($cTo) - strtotime($cFrom)) / 86400));
                 if ($cDays === 0) continue;
                 $estimated = $cTo > $gapFrom ? $energy(max($cFrom, $gapFrom), $cTo) : 0.0;
+                // v3.14.0 (Paket N, K1-F2) — dazu die Tage einer Lücke zwischen Zeiträumen in diesem Monat
+                $inHole = false;
+                foreach ($holes as [$h0, $h1]) {
+                    if ($h0 >= $cTo || $h1 <= $cFrom) continue;
+                    $estimated += $energy(max($cFrom, $h0), min($cTo, $h1));
+                    $inHole = true;
+                }
                 $base = 0.0;
                 $segments = $this->contracts->segmentsBetween([$c], $cFrom, $cTo);
                 foreach ($segments as $seg) {
@@ -1488,12 +1614,21 @@ final class ConsumptionService
                     'cost'      => round($cumCost, 2),
                     'paid'      => round($cumPaid, 2),
                     'balance'   => round($cumCost - $cumPaid, 2),
-                    'estimated' => $cTo > $gapFrom,   // enthält geschätzte Tage
+                    'estimated' => $cTo > $gapFrom || $inHole,   // enthält geschätzte Tage (v3.14.0: auch einer Lücke)
                     'future'    => $ym > $asOfMonth,
                 ];
             }
         }
 
+        // v3.14.0 (Paket Z, W2-12) — dieselben Lücken einzeln für die Saldo-Karte und die KI: erster und letzter Tag (`until`
+        // einschließlich, wie `to` eines Zeitraums), Kalendertage, ihre geschätzten Arbeitskosten (wie in `$gapEnergy`). Ohne
+        // Schätzung (`$est` null: kein Betrag, auch bei zu wenig Ablesungen) keine.
+        $gaps = $est === null ? [] : array_map(fn(array $h): array => [
+            'from'        => $h[0],
+            'until'       => (new \DateTimeImmutable($h[1]))->modify('-1 day')->format('Y-m-d'),
+            'days'        => (int)(new \DateTimeImmutable($h[0]))->diff(new \DateTimeImmutable($h[1]))->days,
+            'energy_cost' => round($energy($h[0], $h[1]), 2),
+        ], $holes);
         // v3.13.0 — zu wenig Ablesungen für eine Erwartung (s. `$tooFew`): kein erwarteter Saldo, kein Vorschlag, kein Verlauf
         if ($tooFew) [$projected, $suggested, $withheld, $ongoing, $uncertain, $band, $path] = [null, null, null, null, null, null, null];
         return [
@@ -1528,6 +1663,7 @@ final class ConsumptionService
             'band'                     => $band,   // v3.9.0 (Skeptiker M6)
             'path'                     => $path,
             'measured'                 => $measured,   // v3.10.0 (#49)
+            'gaps'                     => $gaps,       // v3.14.0 (Paket Z, W2-12)
         ];
     }
 
@@ -1599,7 +1735,7 @@ final class ConsumptionService
      * @return array{low:float,high:float,half:float,level_pct:int,estimated_days:int,weather:float,model:float}|null
      */
     private function projectionBand(array $meter, ?callable $est, ?array $uncertain, float $estVolume, string $gapFrom, string $asOf,
-        string $endExcl, float $estEnergy, float $projected): ?array
+        string $endExcl, float $estEnergy, float $projected, array $holes = []): ?array
     {
         $band = null;
         $lp = $this->lastProjection;
@@ -1630,6 +1766,20 @@ final class ConsumptionService
                 $fut = $days($future, $endExcl);
                 $sd = $normals[(int)date('n', $t)]['sd'] ?? null;
                 if ($fut > 0 && is_numeric($sd)) $varW += ((float)$model['a'] * (float)($lp['heat'] ?? 1.0) * (float)$sd * $fut / $dim) ** 2;
+            }
+            // v3.14.0 (Paket N, K1-F2) — die Tage einer Lücke zwischen Zeiträumen: geschätzt wie die übrigen, je Monat der Lücke
+            // die Streuung des Modells für ihre Tage; ohne Wetterteil (vergangene Tage, ihr Wetter ist bekannt)
+            foreach ($holes as [$h0, $h1]) {
+                for ($t = strtotime(substr($h0, 0, 7) . '-01'); $t !== false && date('Y-m-d', $t) < $h1; $t = strtotime('+1 month', $t)) {
+                    $hs = max($h0, date('Y-m-d', $t));
+                    $he = min($h1, date('Y-m-d', (int)strtotime('+1 month', $t)));
+                    $n = max(0, (int)round((strtotime($he) - strtotime($hs)) / 86400));
+                    if ($n <= 0) continue;
+                    $estDays += $n;
+                    $sdH = (float)($model['resid_sd'] ?? 0.0) * $n / (int)date('t', $t);
+                    if (!$heatBand) $sdH = max($sdH, AnomalyService::noiseFloor((float)array_sum($est($hs, $he)), 0.0));
+                    $varN += $sdH ** 2;
+                }
             }
             $z = (float)$this->settings->get('confidence_band_sigma', 1.28);
             $price = $estEnergy / $estVolume;   // € je geschätzter Einheit
@@ -1922,14 +2072,19 @@ final class ConsumptionService
         $normal = array_map(fn(?float $v): float => (float)($v ?? 0.0), $this->radPerDayNormal());   // C2: Normal, sonst eigene Wetterdaten
         $this->lastProjection = ['base' => 1.0, 'heat' => 1.0, 'raw_base' => null, 'raw_heat' => null, 'model' => null,
             'split' => false, 'trusted' => false, 'rate_sd' => !empty($model['band']) ? (float)$model['resid_sd'] : null];
-        return function (string $from, string $to, ?array $opt = null) use ($model, $temps, $normal): array {
+        // v3.14.0 (Paket A3) — das Modell kennt den Haushalt mit Speicher (batteryFeedSpans); geschätzte Tage vor dem
+        // Einbau (letzte Ablesung davor) bekommen die Ladung wieder dazu
+        $bat = $this->batteryFeedSide($utility, $meter);
+        return function (string $from, string $to, ?array $opt = null) use ($model, $temps, $normal, $bat): array {
             $f = (float)($opt['base'] ?? 1.0);
             $out = [];
             for ($t = strtotime($from . ' 12:00:00'); $t !== false && date('Y-m-d', $t) < $to; $t += 86400) {
                 $d = date('Y-m-d', $t);
                 $mo = (int)date('n', $t);
                 $rad = TemperatureService::radValue(is_array($temps[$d] ?? null) ? ($temps[$d]['rad'] ?? null) : null) ?? $normal[$mo];
-                $out[$d] = PvWeatherModel::predict($model, $mo, $rad, 1.0) * $f;
+                $v = PvWeatherModel::predict($model, $mo, $rad, 1.0);
+                if ($bat !== null && $d < $bat['since']) $v += DeviceArrival::dayRate($bat['rates'], $mo);
+                $out[$d] = $v * $f;
             }
             return $out;
         };
@@ -1948,6 +2103,8 @@ final class ConsumptionService
      */
     public function estimatedMonths(string $utility, array $meter, array $yms): ?array
     {
+        // v3.14.0 (Paket A1) — wie die Saldo-Karte tagesanteilig (contractStatus)
+        if (!$this->noDistribution) return $this->withoutDistribution(fn() => $this->estimatedMonths($utility, $meter, $yms));
         $vf = ((Utilities::get($utility)['consumption_unit'] ?? '') === 'kWh') ? 'kwh' : 'm3';
         // v3.13.0 (Paket waermepumpe) — Strom nach dem Wetter wie die Saldo-Karte: Schätzung auf der Menge des Vertrags,
         // die Werkstatt rechnet mit der Menge am Zähler (dazu die Schätzung der Subzähler mit eigenem Vertrag)
@@ -2117,6 +2274,10 @@ final class ConsumptionService
      */
     public function heatLimitSuggestion(string $utility, array $meter): ?array
     {
+        // v3.14.0 (Paket A1) — auf den tagesanteiligen Monatszeilen: Die Verteilung nach dem Wetter rechnet mit der
+        // eingestellten Heizgrenze, der Vorschlag sucht eine andere. Nach dem Wetter verteilt rückte er im
+        // Beispielhaushalt von den wahren 15 auf 16,5 °C, im unordentlichen Haushalt von 11,5 auf 10,5 °C (wahr 12,5)
+        if (!$this->noDistribution) return $this->withoutDistribution(fn() => $this->heatLimitSuggestion($utility, $meter));
         // v3.13.0 (Paket waermepumpe) — auch für Strom nach dem Wetter (UtilityWeather), auf den Zeilen der Rechnung
         $weather = !Utilities::isHgtRelevant($utility) && (bool)($this->heatPumpWeather($utility, $meter, $this->forMeter($utility, $meter))['on'] ?? false);
         if ((!$weather && !Utilities::isHgtRelevant($utility)) || Utilities::isDelivery($utility)) return null;
@@ -2459,6 +2620,8 @@ final class ConsumptionService
             $dates = array_filter(array_map(fn($m) => $this->lastReadingDate($utility, $m), $this->meters->groupMembers($utility, (string)$meter['id'])));
             return $this->lastReadingMemo[$key] = $dates ? min($dates) : null;
         }
+        // v3.14.0 (Paket K1) — Zähler mit Verbrauch je Zeitraum: der Tag nach dem letzten Zeitraum (periodBoundary)
+        if (($meter['capture'] ?? 'counter') === 'period') return $this->lastReadingMemo[$key] = $this->periodBoundary($utility, $meter, false);
         [$kept] = $this->plausibleReadings($this->readings->list($utility, (string)($meter['id'] ?? '')), $meter);
         return $this->lastReadingMemo[$key] = $kept ? (string)end($kept)['date'] : null;
     }
@@ -2492,9 +2655,81 @@ final class ConsumptionService
             $dates = array_filter(array_map(fn($m) => $this->lastMeasuredDate($utility, $m), $this->meters->groupMembers($utility, (string)$meter['id'])));
             return $this->lastMeasuredMemo[$key] = $dates ? min($dates) : null;
         }
+        // v3.14.0 (Paket K1) — Zähler mit Verbrauch je Zeitraum: der Tag nach dem letzten echten Zeitraum (periodBoundary)
+        if (($meter['capture'] ?? 'counter') === 'period') return $this->lastMeasuredMemo[$key] = $this->periodBoundary($utility, $meter, true);
         [$kept] = $this->plausibleReadings($this->readings->list($utility, (string)($meter['id'] ?? '')), $meter);
         $real = array_values(array_filter($kept, fn($r) => empty($r['is_estimated'])));
         return $this->lastMeasuredMemo[$key] = $real ? (string)end($real)['date'] : null;
+    }
+
+    /**
+     * v3.14.0 (Paket K1) — Ende des Gemessenen eines Zählers mit Verbrauch je Zeitraum, als Grenze wie eine Ablesung: das
+     * späteste `to` der am Stichtag bekannten Zeiträume (knownPeriods, gültig wie in periodMonths), plus ein Tag. Das `to`
+     * eines Zeitraums ist inklusive (PeriodService), eine Ablesung am Tag D zählt bis D − 1: Ein Zeitraum bis zum 31.10.
+     * misst wie Stände bis zur Ablesung am 01.11. `$measuredOnly` lässt als geschätzt erfasste Zeiträume aus (wie
+     * lastMeasuredDate() geschätzte Stände). Null ohne gültigen Zeitraum.
+     * Bis v3.13 lasen lastReadingDate() und lastMeasuredDate() nur Ablesungen: Bei einem solchen Zähler begann die Schätzung
+     * des Saldos am Vertragsbeginn, und Saldo, erwarteter Saldo und Abschlagsvorschlag zählten jeden gemessenen Monat ein
+     * zweites Mal als Schätzung.
+     */
+    private function periodBoundary(string $utility, array $meter, bool $measuredOnly): ?string
+    {
+        $last = null;
+        foreach ($this->knownPeriods($utility, $meter) as $p) {
+            if ($measuredOnly && !empty($p['is_estimated'])) continue;
+            $from = (string)($p['from'] ?? ''); $to = (string)($p['to'] ?? '');
+            if (!Dates::isIsoDate($from) || !Dates::isIsoDate($to) || $from > $to) continue;
+            if ($last === null || $to > $last) $last = $to;
+        }
+        return $last === null ? null : date('Y-m-d', (int)strtotime($last . ' +1 day'));
+    }
+
+    /**
+     * v3.14.0 (Paket N, K1-F3) — Beginn der Daten eines Zählers mit Verbrauch je Zeitraum: das früheste `from` der am
+     * Stichtag bekannten Zeiträume (knownPeriods, gültig wie in periodMonths, auch ein als geschätzt erfasster), wie die erste
+     * Ablesung eines Zählers mit Ständen (BillingPeriodService::firstReading, die auch geschätzte Stände zählt). Null ohne
+     * gültigen Zeitraum. Gegenstück zu periodBoundary() am Anfang.
+     */
+    private function periodStart(string $utility, array $meter): ?string
+    {
+        $first = null;
+        foreach ($this->knownPeriods($utility, $meter) as $p) {
+            $a = (string)($p['from'] ?? '');
+            $b = (string)($p['to'] ?? '');
+            if (Dates::isIsoDate($a) && Dates::isIsoDate($b) && $a <= $b && ($first === null || $a < $first)) $first = $a;
+        }
+        return $first;
+    }
+
+    /**
+     * v3.14.0 (Paket N, K1-F2) — Lücken zwischen den Zeiträumen eines Zählers mit Verbrauch je Zeitraum: Tage nach dem Ende
+     * eines Zeitraums und vor dem Beginn des nächsten, die kein am Stichtag bekannter Zeitraum abdeckt (knownPeriods, gültig wie
+     * in periodMonths; auch ein als geschätzt erfasster deckt ab). `to` ist inklusive: Endet ein Zeitraum am Tag D und beginnt
+     * der nächste am Tag D + 1, ist das keine Lücke; überlappende Zeiträume zählen zusammen. Vor dem ersten und nach dem
+     * letzten Zeitraum gibt es keine Lücke (davor beginnt der Saldo erst, danach schätzt er ohnehin).
+     * Je Lücke [erster Tag, Tag danach]. Kein Zähler mit Verbrauch je Zeitraum (auch eine Gruppe): keine Lücken; bei Ständen
+     * verteilt die Rechnung jeden Abstand.
+     *
+     * @return list<array{0:string,1:string}>
+     */
+    private function periodHoles(string $utility, array $meter): array
+    {
+        if (!empty($meter['is_group']) || ($meter['capture'] ?? 'counter') !== 'period') return [];
+        $spans = [];
+        foreach ($this->knownPeriods($utility, $meter) as $p) {
+            $a = (string)($p['from'] ?? '');
+            $b = (string)($p['to'] ?? '');
+            if (!Dates::isIsoDate($a) || !Dates::isIsoDate($b) || $a > $b) continue;
+            $spans[] = [$a, (new \DateTimeImmutable($b))->modify('+1 day')->format('Y-m-d')];
+        }
+        usort($spans, fn(array $x, array $y): int => strcmp($x[0], $y[0]));
+        $holes = [];
+        $reach = null;   // Tag nach dem spätesten Ende bisher
+        foreach ($spans as [$a, $endExcl]) {
+            if ($reach !== null && $a > $reach) $holes[] = [$reach, $a];
+            if ($reach === null || $endExcl > $reach) $reach = $endExcl;
+        }
+        return $holes;
     }
 
     /**
@@ -2507,6 +2742,16 @@ final class ConsumptionService
      */
     public function measuredUntil(string $utility, array $target): ?string
     {
+        // v3.14.0 (Paket K1) — das Abrechnungsjahr rechnet nur mit Ständen (BillingPeriodService lässt Zähler mit Verbrauch je
+        // Zeitraum aus, auch ihre Menge in einer Gruppe): Sein Ende bestimmen weiter nur sie. Seit lastMeasuredDate() auch
+        // Zeiträume kennt (für den Saldo der Karte), endete das Abrechnungsjahr einer Gruppe sonst am Zeitraum-Mitglied, dessen
+        // Menge es gar nicht zählt.
+        if (($target['capture'] ?? 'counter') === 'period') return null;
+        if (!empty($target['is_group'])) {
+            $dates = array_filter(array_map(fn($m) => ($m['capture'] ?? 'counter') === 'period' ? null : $this->lastMeasuredDate($utility, $m),
+                $this->meters->groupMembers($utility, (string)$target['id'])));
+            return $dates ? min($dates) : null;
+        }
         return $this->lastMeasuredDate($utility, $target);
     }
 
@@ -2628,7 +2873,9 @@ final class ConsumptionService
         $gen = $this->store->generation();
         if ($this->tempsMemo === null || $this->tempsMemo[0] !== $gen) {
             $t = $this->store->read('temperatures.json', []);
-            $this->tempsMemo = [$gen, is_array($t) ? $t : []];
+            // v3.14.0 — ein Tag mit unbrauchbarer Temperatur („warm“, 10³⁰⁰) fehlt wie ein Tag ohne Eintrag, „12,5“ ist 12,5
+            // (Support\TemperatureRules). Bisher rechnete `(float)"warm"` als 0 °C, also als sehr kalter Tag.
+            $this->tempsMemo = [$gen, is_array($t) ? \Energietracker\Support\TemperatureRules::usable($t) : []];
         }
         return $this->tempsMemo[1];
     }
@@ -2947,6 +3194,7 @@ final class ConsumptionService
         }
         $meterId = (string)($meter['id'] ?? '');
         if ($meterId !== '' && in_array($meterId, $this->meterComputeStack, true)) {
+            $this->cycleBreaks++;   // v3.14.0 (B1) — was gerade rechnet, hängt an diesem Abbruch: nicht über Anfragen merken
             return []; // cycle detected — break it
         }
         // v2.6.0 — je Anfrage einmal rechnen (s. $forMeterMemo). Der Schlüssel
@@ -2954,7 +3202,13 @@ final class ConsumptionService
         // Zäsur-Vorschau) nie ein altes Ergebnis bekommt. v3.12.0 — und den Stichtag.
         $memoKey = $this->forMeterKey($utility, $meter, $hddBaseOverride);
         if (isset($this->forMeterMemo[$memoKey])) return $this->forMeterMemo[$memoKey];
+        // v3.14.0 (N1006, Paket B1) — über Anfragen gemerkt (data/cache/): derselbe Zustand wie nach der Rechnung
+        $resultKey = $this->resultKey($utility, $meter, $hddBaseOverride);
+        if ($resultKey !== null && ($hit = $this->results->load($resultKey)) !== null && ($rows = $this->restoreResult($utility, $meter, $hddBaseOverride, $memoKey, $hit)) !== null) {
+            return $rows;
+        }
         $this->meterComputeStack[] = $meterId;
+        $breaks = $this->cycleBreaks;
         try {
             // v1.3.0 — bei Delivery-Utilities (Heizöl, Pellets) Lieferungs-basierten Pfad
             // v3.1.0 (H6, #17) — eine Zählergruppe als Summe ihrer Mitglieder
@@ -2973,6 +3227,15 @@ final class ConsumptionService
             }
             unset($r);
             $this->hddGridMemo[$memoKey] = $grid;
+            // v3.14.0 (Paket A1) — ändert die Verteilung nach dem Wetter an diesem Zähler nichts (kein Abstand über eine
+            // Monatsgrenze, etwa tägliche Stände), gilt die Rechnung für beide Läufe: nicht zweimal rechnen
+            if (!empty($this->distributionNeutral[$utility . '|' . $meterId]) && empty($meter['is_group'])) {
+                $other = $this->forMeterKey($utility, $meter, $hddBaseOverride, !$this->noDistribution);
+                $this->hddGridMemo[$other] = $grid;
+                $this->forMeterMemo[$other] = $rows;
+            }
+            // v3.14.0 (B1) — merken, außer die Rechnung hat einen Zyklus abgebrochen (dann hängt sie am Aufrufer)
+            if ($resultKey !== null && $this->cycleBreaks === $breaks) $this->results->save($resultKey, $this->resultEntry($utility, $meter, $rows, $grid));
             return $this->forMeterMemo[$memoKey] = $rows;
         } finally {
             array_pop($this->meterComputeStack);
@@ -2983,9 +3246,93 @@ final class ConsumptionService
     private array $hddGridMemo = [];
 
     /** v3.12.0 — Schlüssel von forMeter() (Zähler, Heizgrenze, Schreibgeneration, Stichtag), auch für hddGridMemo */
-    private function forMeterKey(string $utility, array $meter, ?float $hddBaseOverride): string
+    private function forMeterKey(string $utility, array $meter, ?float $hddBaseOverride, ?bool $byDays = null): string
     {
-        return $utility . '|' . md5(serialize($meter)) . '|' . ($hddBaseOverride ?? '') . '|' . $this->memoGen();
+        // v3.14.0 (Paket A1) — tagesanteilig (withoutDistribution) mit eigenem Schlüssel, wo die Verteilung etwas ändern kann
+        $byDays = ($byDays ?? $this->noDistribution) && $this->distributionRelevant($utility, $meter);
+        return $utility . '|' . md5(serialize($meter)) . '|' . ($hddBaseOverride ?? '') . '|' . $this->memoGen() . ($byDays ? '|u' : '');
+    }
+
+    /** v3.14.0 (N1006, Paket B1) — Ergebnisse über Anfragen (data/cache/); ohne: jede Anfrage rechnet neu (Tests, Werkzeuge) */
+    private ?\Energietracker\Storage\ResultCache $results = null;
+
+    /** v3.14.0 (B1) — abgebrochene Zyklen (forMeter); eine Rechnung, in der einer brach, wird nicht über Anfragen gemerkt */
+    private int $cycleBreaks = 0;
+
+    /** v3.14.0 (N1006, Paket B1) — vom App-Container gesetzt (außer bei ET_CACHE=off). */
+    public function attachResultCache(?\Energietracker\Storage\ResultCache $results): void
+    {
+        $this->results = $results;
+    }
+
+    /**
+     * v3.14.0 (N1006, Paket B1) — Schlüssel von forMeter() über Anfragen, sonst null (kein Cache, schon geschrieben).
+     *
+     * Wie forMeterKey() (Zähler, Heizgrenze, Stichtag, Lauf `|u`), statt der Schreibgeneration, die nur im Prozess gilt:
+     * Sprache und alle Einstellungen, wie die Anfrage sie sieht. Daten, Code und das echte Heute (einige Rechnungen
+     * fragen date(), nicht den Stichtag) ergänzt der Cache. Nicht über Anfragen:
+     * - nach dem ersten Schreiben der Anfrage (Schreibgeneration > 0): Im Stapel (JsonStore::batch) liest die Rechnung
+     *   gepufferte Daten, die Signatur sähe die Platte; danach ohnehin eine neue Signatur;
+     * - mit übersteuerten Schaltern (Rückrechnung, Tests).
+     */
+    private function resultKey(string $utility, array $meter, ?float $hddBaseOverride): ?string
+    {
+        if ($this->results === null || $this->store->generation() !== 0) return null;
+        if ($this->distributionOverride !== [] || $this->hpWeatherOverride !== [] || $this->pvWeatherOverride !== [] || $this->deviceOverride !== []) return null;
+        $byDays = $this->noDistribution && $this->distributionRelevant($utility, $meter);
+        return implode('|', ['forMeter', $utility, md5(serialize($meter)), (string)($hddBaseOverride ?? ''), $this->asOf(), $byDays ? 'u' : 'w',
+            $this->i18n->locale(), md5(serialize($this->settings->all()))]);
+    }
+
+    /**
+     * v3.14.0 (B1) — Was forMeter() außer den Zeilen herstellt und andere später lesen: das Raster der Heizgrenze
+     * (hddGridMemo), die Tagesabschnitte (coverageMemo: amountBetween, Rest-Abrechnung), die Warnungen der Ablesungen
+     * und den Merker „Verteilung ändert nichts“ (beide nur, wo computeForMeter rechnet: keine Gruppe, kein Tank).
+     *
+     * @return array{rows:array,grid:array,coverage:?array,warnings:?array,neutral:?bool}
+     */
+    private function resultEntry(string $utility, array $meter, array $rows, array $grid): array
+    {
+        $id = (string)($meter['id'] ?? '');
+        $own = empty($meter['is_group']) && !Utilities::isDelivery($utility);
+        return [
+            'rows'     => \Energietracker\Storage\ResultCache::packRows($rows),   // Schlüssel je Form einmal (Speicher)
+            'grid'     => $grid,
+            'coverage' => $this->coverageMemo[$this->coverageKey($utility, $meter)] ?? null,
+            'warnings' => $own ? ($this->readingWarnings[$utility . '|' . $id . '|' . $this->asOf()] ?? null) : null,
+            'neutral'  => $own ? ($this->distributionNeutral[$utility . '|' . $id] ?? null) : null,
+        ];
+    }
+
+    /**
+     * v3.14.0 (B1) — Ein Treffer ergibt denselben Zustand wie die Rechnung (resultEntry, Ablage unter dem zweiten
+     * Schlüssel wie in forMeter()). Null bei einem Eintrag in anderer Form: dann wird gerechnet.
+     *
+     * @param array<string,mixed> $e
+     */
+    private function restoreResult(string $utility, array $meter, ?float $hddBaseOverride, string $memoKey, array $e): ?array
+    {
+        foreach (['coverage', 'warnings', 'neutral'] as $k) if (!array_key_exists($k, $e)) return null;
+        $rows = is_array($e['rows'] ?? null) ? \Energietracker\Storage\ResultCache::unpackRows($e['rows']) : null;
+        if ($rows === null || !is_array($e['grid'] ?? null)) return null;
+        $id = (string)($meter['id'] ?? '');
+        if (is_array($e['coverage'])) $this->coverageMemo[$this->coverageKey($utility, $meter)] = $e['coverage'];
+        if (empty($meter['is_group']) && !Utilities::isDelivery($utility)) {
+            $warnKey = $utility . '|' . $id . '|' . $this->asOf();
+            if (is_array($e['warnings'])) {
+                $this->readingWarnings[$warnKey] = $e['warnings'];
+                $this->readingWarningsGen[$warnKey] = $this->store->generation();
+            }
+            if ($e['neutral'] === null) unset($this->distributionNeutral[$utility . '|' . $id]);
+            else $this->distributionNeutral[$utility . '|' . $id] = $e['neutral'];
+        }
+        $this->hddGridMemo[$memoKey] = $e['grid'];
+        if (!empty($this->distributionNeutral[$utility . '|' . $id]) && empty($meter['is_group'])) {
+            $other = $this->forMeterKey($utility, $meter, $hddBaseOverride, !$this->noDistribution);
+            $this->hddGridMemo[$other] = $e['grid'];
+            $this->forMeterMemo[$other] = $rows;
+        }
+        return $this->forMeterMemo[$memoKey] = $rows;
     }
 
     /**
@@ -3156,6 +3503,7 @@ final class ConsumptionService
     private function computeForMeter(string $utility, array $meter, ?float $hddBaseOverride = null): array
     {
         $u = Utilities::get($utility);
+        unset($this->distributionNeutral[$utility . '|' . ($meter['id'] ?? '')]);   // v3.14.0 (A1), s. distributionWeights
         $readings = $this->readings->list($utility, $meter['id']);
         $temps    = $this->temperatures();
         $hddBase  = $hddBaseOverride ?? $this->hddBaseFor($meter);   // v3.7.0 — je Zähler
@@ -3215,22 +3563,49 @@ final class ConsumptionService
         // davor bis zur nächsten ohne Merker wird nach dem Wetter verteilt; die Monatszeile
         // trägt dann `bridged` und für die Verträge `_bill_kwh` (s. finishMonthly).
         $bridges = $this->billingOnlyBridges($actual, $devicesById, $meter);
+        $analysis = $bridges['skip'] === [] ? $actual
+            : array_values(array_filter($actual, fn($r, $i) => !isset($bridges['skip'][$i]), ARRAY_FILTER_USE_BOTH));
+        $exclusionMemo = null;
+        $excluded = function () use (&$exclusionMemo, $monthly, $meter): array {
+            return $exclusionMemo ??= $this->markBaselineMonths(array_map(fn($ym) => ['ym' => $ym], array_keys($monthly)), $meter);
+        };
+        // v3.14.0 (Paket A1, E2) — die Monatswerte nach dem Wetter (WeatherDistribution): Gewichte je Abstand über
+        // eine Monatsgrenze; Abrechnungsjahr, Saldo und Kosten bleiben tagesanteilig (`_bill_kwh`, wie oben). Immer mit
+        // der Heizgrenze des Zählers: Eine andere zum Ausprobieren (Analyse, Gruppe) ändert die Gradtage der Zeilen,
+        // nicht ihre Mengen
+        [$distKind, $weights, $neutral] = $this->distributionWeights($utility, $meter, $analysis, $this->hddBaseFor($meter), $excluded);
+        $this->distributionNeutral[$utility . '|' . ($meter['id'] ?? '')] = $neutral;
+        $bridgedYms = [];
         if ($bridges['skip'] !== []) {
-            $analysis = array_values(array_filter($actual, fn($r, $i) => !isset($bridges['skip'][$i]), ARRAY_FILTER_USE_BOTH));
-            $weights = [];
             $model = null;
-            $exclusion = $this->markBaselineMonths(array_map(fn($ym) => ['ym' => $ym], array_keys($monthly)), $meter);
+            $exclusion = $excluded();
             foreach ($bridges['spans'] as [$from, $to]) {
                 $weights["$from|$to"] = $this->bridgeDayWeights($utility, $meter, $from, $to, $hddBase, $model, $exclusion);
+                foreach (array_keys($this->distributeToMonths($from, $to, 0.0, 0.0, static fn(string $d): float => 1.0)) as $ym) $bridgedYms[$ym] = true;
             }
+        }
+        if ($weights !== []) {
             [$aMonthly] = $this->readingMonths($analysis, $prices, $devicesById, $meter, $factorOn, $factorBoundaries, null, $weights);
             foreach ($monthly as $ym => &$row) {
                 $a = $aMonthly[$ym] ?? null;
                 if ($a === null || empty($a['_bridged'])) continue;
-                $row['_bill_kwh'] = $row['kwh'];
-                foreach (['kwh', 'raw', '_measured_kwh', '_measured_days', '_gap_days'] as $k) $row[$k] = $a[$k] ?? 0;
-                if (!empty($a['_gap_est'])) $row['_gap_est'] = true; else unset($row['_gap_est']);
-                $row['bridged'] = true;
+                if (isset($bridgedYms[$ym])) {
+                    $row['_bill_kwh'] = $row['kwh'];
+                    foreach (['kwh', 'raw', '_measured_kwh', '_measured_days', '_gap_days'] as $k) $row[$k] = $a[$k] ?? 0;
+                    if (!empty($a['_gap_est'])) $row['_gap_est'] = true; else unset($row['_gap_est']);
+                    $row['bridged'] = true;
+                    continue;
+                }
+                // v3.14.0 (A1) — nach dem Wetter verteilt; ändert sich gerundet nichts, bleibt die Zeile, wie sie war
+                if (round((float)$a['kwh'], 1) === round((float)$row['kwh'], 1) && round((float)$a['raw'], 1) === round((float)$row['raw'], 1)) continue;
+                // die Kennung „gemessen“ bleibt die der Ablesungen: derselbe Anteil am neuen Monatswert
+                $share = abs((float)$row['kwh']) > 1e-9 ? (float)($row['_measured_kwh'] ?? 0.0) / (float)$row['kwh'] : null;
+                // die Menge der Verträge (Kosten, Saldo) nach Tagen; ohne Verträge (PV-Erzeugung) gibt es keine
+                if (Utilities::hasContracts($utility)) $row['_bill_kwh'] = $row['kwh'];
+                $row['kwh'] = (float)$a['kwh'];
+                $row['raw'] = (float)$a['raw'];
+                if ($share !== null) $row['_measured_kwh'] = $share * $row['kwh'];
+                $row['distributed_by'] = $distKind;
             }
             unset($row);
         }
@@ -3389,6 +3764,129 @@ final class ConsumptionService
         return $w;
     }
 
+    /** @var array{heat?:bool,sun?:bool,feed?:bool} v3.14.0 (Paket A1) — Schalter aus WeatherDistribution übersteuert */
+    private array $distributionOverride = [];
+
+    /**
+     * v3.14.0 (Paket A1, E2) — innerhalb von withoutDistribution(): Monatszeilen ohne die Verteilung nach dem Wetter
+     * (tagesanteilig wie bis v3.13). Saldo-Karte und Werkstatt-Ausgangsfall rechnen so, eigener Schlüssel in
+     * forMeterKey().
+     */
+    private bool $noDistribution = false;
+
+    /**
+     * v3.14.0 (Paket A1) — `$fn` mit tagesanteiligen Monatszeilen rechnen (Saldo, Schätzung, Abschlagsvorschlag):
+     * Abrechnungsjahr, Saldo und Kosten bleiben nach Tagen (Entscheidung E2), auch Modell und Kalibrierung der
+     * Schätzung, die aus den Monatszeilen lernen.
+     *
+     * @template T
+     * @param callable():T $fn
+     * @return T
+     */
+    public function withoutDistribution(callable $fn): mixed
+    {
+        if ($this->noDistribution) return $fn();
+        $this->noDistribution = true;
+        try {
+            return $fn();
+        } finally {
+            $this->noDistribution = false;
+        }
+    }
+
+    /** v3.14.0 (Paket A1) — rechnet gerade withoutDistribution() (Prognose, Werkstatt: nicht noch einmal einschließen)? */
+    public function distributionSuspended(): bool
+    {
+        return $this->noDistribution;
+    }
+
+    /**
+     * v3.14.0 (Paket A1) — die Schalter WeatherDistribution::HEAT_ENABLED / SUN_ENABLED / FEED_ENABLED für diese Instanz
+     * übersteuern (null = wie eingebaut): Die Rückrechnung misst so verteilt gegen gleichmäßig mit demselben Code.
+     */
+    public function setWeatherDistribution(?bool $heat, ?bool $sun = null, ?bool $feed = null): void
+    {
+        $this->distributionOverride = array_filter(['heat' => $heat, 'sun' => $sun, 'feed' => $feed], fn($v) => $v !== null);
+        $this->forMeterMemo = [];
+        $this->hddGridMemo = [];
+    }
+
+    /**
+     * v3.14.0 (Paket A1, E2) — Gewichte je Ablesungsabstand für die Monatswerte nach dem Wetter (WeatherDistribution),
+     * Schlüssel „von|bis“ wie bei den überbrückten Abständen, nur Abstände über eine Monatsgrenze:
+     *   Gas und Wärme  das Heizmodell aus den Ablesungsabständen (heatIntervalPoints, ohne die Zeit vor der Zäsur),
+     *                  je Tag a × Gradtage + c (bridgeDayWeights), c nach WeatherDistribution::heatBase
+     *   PV             Einstrahlung des Tages, bei der Erzeugung × k je Jahreszeit aus den Ablesungsabständen
+     *                  (PvWeatherModel, WeatherDistribution::seasonal)
+     * Leer: gleichmäßig wie bis v3.13 (andere Art, Schalter aus, kein tragendes Modell, keine Einstrahlung).
+     * `neutral`: Die Verteilung ändert an diesem Zähler nichts (keine Gewichte; im tagesanteiligen Lauf: andere Art oder
+     * kein Abstand über eine Monatsgrenze), forMeter() rechnet ihn dann für beide Läufe nur einmal.
+     *
+     * @param list<array<string,mixed>> $analysis Ablesungen der Monatswerte (ohne die Stände „nur für die Abrechnung“)
+     * @param callable():list<array<string,mixed>> $excluded Monatszeilen mit `pre_baseline`
+     * @return array{0:?string,1:array<string,array<string,float>>,2:bool} [Art, Gewichte je Abstand, neutral]
+     */
+    private function distributionWeights(string $utility, array $meter, array $analysis, float $hddBase, callable $excluded): array
+    {
+        if (!$this->distributionRelevant($utility, $meter)) return [null, [], true];
+        $kind = WeatherDistribution::kind($utility, $meter);
+        $spans = [];
+        for ($i = 1; $i < count($analysis); $i++) {
+            $from = (string)$analysis[$i - 1]['date'];
+            $to = (string)$analysis[$i]['date'];
+            if (WeatherDistribution::crossesMonth($from, $to)) $spans[] = [$from, $to];
+        }
+        if ($spans === []) return [$kind, [], true];
+        if ($this->noDistribution) return [null, [], false];
+        $out = [];
+        if ($kind === 'heat') {
+            $pts = $this->heatIntervalPoints($utility, $meter, $excluded(), $hddBase);
+            if (count($pts) < self::MIN_POINTS_REGRESSION) return [$kind, [], true];
+            $fit = self::fitHeatPoints($pts);
+            $c = WeatherDistribution::heatBase($fit, $pts);
+            if ($c === null) return [$kind, [], true];
+            $model = ['a' => (float)$fit['a'], 'c' => $c];
+            foreach ($spans as [$from, $to]) {
+                $w = $this->bridgeDayWeights($utility, $meter, $from, $to, $hddBase, $model, $excluded());
+                if ($w !== null) $out["$from|$to"] = $w;
+            }
+            return [$kind, $out, $out === []];
+        }
+        $temps = $this->temperatures();
+        $perDay = $this->radPerDayNormal();
+        $model = null;
+        if (WeatherDistribution::seasonal($utility)) {
+            $excl = [];
+            foreach ($excluded() as $m) if (!empty($m['pre_baseline'])) $excl[(string)$m['ym']] = true;
+            $points = PvWeatherModel::points($this->measuringSpans($utility, $meter), $temps, fn(int $mo): ?float => $perDay[$mo] ?? null,
+                $excl, date('Y-m-d', (int)strtotime($this->asOf() . ' +1 day')));
+            $model = array_sum(array_column($points, 'd')) >= PvWeatherModel::MIN_DAYS ? PvWeatherModel::fit($points) : null;
+        }
+        foreach ($spans as [$from, $to]) {
+            $w = WeatherDistribution::sunWeights($model, $from, $to, $temps, $perDay);
+            if ($w !== null) $out["$from|$to"] = $w;
+        }
+        return [$kind, $out, $out === []];
+    }
+
+    /**
+     * v3.14.0 (Paket A1) — Kann die Verteilung nach dem Wetter die Monatszeilen dieses Zählers ändern (Art mit
+     * Verteilung, Schalter an)? Eine Gruppe, wenn ihre Art verteilt wird (die Mitglieder rechnen je für sich). Sonst
+     * sind beide Läufe dieselbe Rechnung (ein Schlüssel in forMeterKey).
+     */
+    private function distributionRelevant(string $utility, array $meter): bool
+    {
+        if (!empty($meter['is_group'])) {
+            if (!Utilities::exists($utility) || !Utilities::isCumulative($utility) || Utilities::isDelivery($utility)) return false;
+            return Utilities::isHgtRelevant($utility) || Utilities::isFeedIn($utility) || Utilities::isGenerationOnly($utility);
+        }
+        $kind = WeatherDistribution::kind($utility, $meter);
+        return $kind !== null && ($this->distributionOverride[WeatherDistribution::switchKey($utility, $kind)] ?? WeatherDistribution::enabled($utility, $kind));
+    }
+
+    /** @var array<string,bool> v3.14.0 (Paket A1) — „Art|Zähler“ → die Verteilung ändert nichts (distributionWeights) */
+    private array $distributionNeutral = [];
+
     /**
      * v3.7.0 (#37) — Länge des Ablesungsabstands je Ablesepaar (Index des
      * späteren Stands): von der letzten echten Ablesung am oder vor dem Paar
@@ -3532,9 +4030,11 @@ final class ConsumptionService
         $billed = [];   // v3.9.0 (F1032) — ym → Menge der Verträge (nur mit Rest-Abrechnung)
         $restOf = [];   // ym → zusammengezählter Hinweis
         $spanOf = [];   // v3.13.0 (Paket K2a) — ym → Vertragstage [von, bis] im angeschnittenen Monat
+        $present = [];  // v3.14.0 (Paket D3, E20) — Mitglied → ym → hat eine Zeile
         foreach ($sumMembers as $member) {
             foreach ($this->forMeter($utility, $member, $memberBase) as $r) {
                 $ym = (string)$r['ym'];
+                $present[(string)($member['id'] ?? '')][$ym] = true;
                 if (array_key_exists('billed_kwh', $r)) $billed[$ym] = true;
                 // v3.10.0 (#40) — je Zählwerk (HT, NT) eine Zeile im Hinweis, gerechnet wird ohnehin je Mitglied
                 if (isset($r['rest_of'])) $restOf[$ym] = SubmeterRest::mergeRestOf($restOf[$ym] ?? null, SubmeterRest::asRegister($r['rest_of'], $member));
@@ -3554,6 +4054,8 @@ final class ConsumptionService
                 $rows[$ym]['pre_baseline'] = !empty($rows[$ym]['pre_baseline']) || !empty($r['pre_baseline']);
                 // v3.13.0 (Paket K2a) — Vertragstage im angeschnittenen Monat (Gruppenvertrag: bei allen Mitgliedern dieselben)
                 if (isset($r['contract_from'], $r['contract_until'])) $spanOf[$ym] ??= [$r['contract_from'], $r['contract_until']];
+                // v3.14.0 (E22) — ein Teilmonat ohne Preis: die meisten Tage eines Mitglieds (additiv)
+                if (isset($r['price_missing_days'])) $rows[$ym]['price_missing_days'] = max((int)($rows[$ym]['price_missing_days'] ?? 0), (int)$r['price_missing_days']);
                 if (!empty($r['price_missing'])) $rows[$ym]['price_missing'] = true;   // v3.13.0 — ein Mitglied ohne Arbeitspreis (additiv)
                 $list = !empty($r['contract_parts']) ? $r['contract_parts']
                     : (!empty($r['contract_id']) ? [[
@@ -3573,6 +4075,7 @@ final class ConsumptionService
                 foreach (['cost', 'kwh_cost', 'grid_reduction_eur'] as $k) if (isset($r[$k]) && is_numeric($r[$k])) $rows[$ym][$k] = (float)($rows[$ym][$k] ?? 0.0) + (float)$r[$k];
                 foreach (['cost', 'kwh_cost'] as $k) $rows[$ym][$k] = (float)($rows[$ym][$k] ?? 0.0) - (float)($r['uncontracted_cost'] ?? 0.0);
                 foreach ($nullable as $k) if (isset($r[$k]) && $r[$k] !== null) $rows[$ym][$k] = (float)($rows[$ym][$k] ?? 0.0) + (float)$r[$k];
+                if (isset($r['price_missing_days'])) $rows[$ym]['price_missing_days'] = max((int)($rows[$ym]['price_missing_days'] ?? 0), (int)$r['price_missing_days']);   // v3.14.0 (E22)
                 if (!empty($r['price_missing'])) $rows[$ym]['price_missing'] = true;   // v3.13.0 (additiv)
                 $billed[$ym] = true;
                 self::addGroupParts($parts, $ym, !empty($r['contract_parts']) ? $r['contract_parts'] : [[
@@ -3584,6 +4087,15 @@ final class ConsumptionService
             }
         }
         ksort($rows);
+        // v3.14.0 (Paket D3, E20) — wann ein Mitglied in einem Monat zählen sollte: ab seinem ersten eigenen Monat, außer
+        // Betrieb (MeterService::inService) nur bis zu seinem letzten. Ein solcher Monat ohne seine Zeile heißt
+        // „unvollständig“ (`members_missing`, additiv): Die Summe bleibt die der Mitglieder mit Zeile, keine Zahl ändert
+        // sich. Ein Mitglied ganz ohne Zeilen hat keinen Beginn und fehlt nirgends (die Prognose der Gruppe warnt)
+        $memberSpan = [];   // Mitglied → [erster Monat, letzter Monat oder null in Betrieb]
+        foreach ($sumMembers as $member) {
+            $yms = array_keys($present[(string)($member['id'] ?? '')] ?? []);
+            if ($yms !== []) $memberSpan[(string)($member['id'] ?? '')] = [min($yms), MeterService::inService($member) ? null : max($yms)];
+        }
         $running = [];
         foreach ($rows as $ym => &$row) {
             $ps = $parts[$ym] ?? [];
@@ -3608,6 +4120,11 @@ final class ConsumptionService
                 if (isset($row[$k])) $row[$k] = round((float)$row[$k], 2);
             }
             $row = array_merge($row, self::sharedMarker($markers[$ym]));
+            $missing = [];   // v3.14.0 (Paket D3, E20) — s. $memberSpan
+            foreach ($memberSpan as $mid => [$first, $last]) {
+                if ((string)$ym >= $first && ($last === null || (string)$ym <= $last) && !isset($present[$mid][(string)$ym])) $missing[] = (string)$mid;
+            }
+            if ($missing !== []) $row['members_missing'] = $missing;
             // v3.9.0 (F1032) — Rest-Abrechnung: Menge der Verträge und Hinweis der Mitglieder
             unset($row['billed_kwh'], $row['rest_of']);
             if (isset($billed[$ym])) {
@@ -4907,7 +5424,8 @@ final class ConsumptionService
         if ($enabled === false || !PvWeatherModel::applies($utility, $meter)) return null;
         $on = $enabled ?? ($this->pvWeatherOverride[Utilities::isFeedIn($utility) ? 'feed' : 'gen'] ?? PvWeatherModel::enabled($utility));
         if (!$on) return ['model' => null, 'reason' => 'not_validated'];
-        $key = $utility . '|' . (string)($meter['id'] ?? '') . '|' . $this->memoGen() . '|' . md5(json_encode(array_column($monthly, 'ym')) ?: '');
+        $key = $utility . '|' . (string)($meter['id'] ?? '') . '|' . $this->memoGen() . '|' . md5(json_encode(array_column($monthly, 'ym')) ?: '')
+            . '|' . (int)$this->deviceSwitch('battery_feed');   // v3.14.0 (Paket A3) — der Schalter wirkt auf die Abstände
         if (isset($this->pvWeatherMemo[$key])) return $this->pvWeatherMemo[$key];
         $temps = $this->temperatures();
         $hasRad = false;
@@ -4918,8 +5436,9 @@ final class ConsumptionService
         if ($reason === null) {
             $excluded = [];
             foreach ($monthly as $m) if (!empty($m['pre_baseline'])) $excluded[(string)$m['ym']] = true;
-            $points = PvWeatherModel::points($this->measuringSpans($utility, $meter), $temps, fn(int $mo): ?float => $perDay[$mo],
-                $excluded, date('Y-m-d', (int)strtotime($this->asOf() . ' +1 day')));
+            // v3.14.0 (Paket A3) — Einspeisung vor einem neuen Speicher um seine Ladung bereinigt, wie die Prognose
+            $points = PvWeatherModel::points($this->batteryFeedSpans($utility, $meter, $this->measuringSpans($utility, $meter)), $temps,
+                fn(int $mo): ?float => $perDay[$mo], $excluded, date('Y-m-d', (int)strtotime($this->asOf() . ' +1 day')));
             if (Utilities::isFeedIn($utility) && PvWeatherModel::FEED_RECENT_DAYS > 0) {
                 $points = PvWeatherModel::recent($points, date('Y-m-d', (int)strtotime($this->asOf() . ' -' . PvWeatherModel::FEED_RECENT_DAYS . ' days')));
             }
@@ -5312,7 +5831,8 @@ final class ConsumptionService
      * v1.4.0 — F1011: Zustandsbericht zur Zäsur eines Zählers.
      *
      * Liefert die wirksame Zäsur, alle gespeicherten Ereignisse (auch künftig
-     * datierte) und für jede der drei Untergrenzen, ob sie erfüllt ist. Die
+     * datierte) und für jede Untergrenze, ob sie erfüllt ist (seit v3.14.0 mit
+     * Zäsur dazu die gemessenen Heizmonate davor, `regression_before`). Die
      * Oberfläche macht daraus einen Klartext-Hinweis, statt eine Auswertung
      * wortlos verschwinden zu lassen.
      *
@@ -5358,6 +5878,18 @@ final class ConsumptionService
                 'have' => $pointsAfter,
                 'ok'   => $pointsAfter >= self::MIN_POINTS_REGRESSION,
             ];
+            // v3.14.0 (W2-51) — Der Vorher-nachher-Vergleich (baselineComparison) braucht dieselbe Zahl gemessener
+            // Heizmonate auch VOR der Zäsur. Bis v3.13 fehlte er dann ohne Erklärung, etwa bei unregelmäßigem Ablesen:
+            // Monate aus einem langen Ableseabstand sind verteilt und zählen nicht (isRegressionCandidate).
+            if ($event !== null) {
+                $pointsBefore = $this->regressionPoints($monthly, $utility, true, $minHdd)['n'];
+                $limits[] = [
+                    'key'  => 'regression_before',
+                    'need' => self::MIN_POINTS_REGRESSION,
+                    'have' => $pointsBefore,
+                    'ok'   => $pointsBefore >= self::MIN_POINTS_REGRESSION,
+                ];
+            }
         }
         $limits[] = [
             'key'  => 'anomalies',
@@ -5812,7 +6344,13 @@ final class ConsumptionService
                 $out[$ym]['cost'] += $kwh * $priceCents / 100.0;
                 // v2.9.0 — mit den kWh des Abschnitts: Die Vertragsrechnung
                 // teilt sie an Vertrags- und Preisstichtagen (CALC-10)
-                $out[$ym]['spans'][] = [$cur->format('Y-m-d'), $seg->format('Y-m-d'), $kwh];
+                // v3.14.0 (Paket B2) — die Tage verkettet statt direkt: format() liefert eine Zeichenkette mit Vorrat
+                // (unter PHP 8.5 rund 250 Byte), verkettet hat sie genau ihre zehn Zeichen (wie das Tankbuch seit
+                // v3.13). Die Anfrage merkt sich die Abschnitte je Zähler (coverageMemo); bei täglichen Ständen ist das
+                // ein Abschnitt je Tag, rund 320 statt 750 Byte.
+                $fromDay = $cur->format('Y-m-d');
+                $toDay = $seg->format('Y-m-d');
+                $out[$ym]['spans'][] = [substr($fromDay, 0, 5) . substr($fromDay, 5), substr($toDay, 0, 5) . substr($toDay, 5), $kwh];
             }
             $cur = $seg;
         }
@@ -5890,6 +6428,10 @@ final class ConsumptionService
         $u = Utilities::get($utility);
         // v3.1.0 (H3, B8) — Heizwärme: CO₂ über den Energieträger der Heizung
         $co2Setting = Utilities::co2Setting($utility, $this->settings->get('waerme_energietraeger'));
+        // v3.14.0 — die Wärmemenge einer Wärmepumpe (Rolle heat_pump_output) hat kein eigenes CO₂: Es steckt im Strom der
+        // Wärmepumpe (wie bei den Summen, MeterService::ROLES_OUTSIDE_TOTALS). Mit „Heizwärme kommt aus: Strom“ stand hier
+        // sonst Wärme × Strom-Faktor, rund das Dreifache des Stroms, den die Wärmepumpe dafür brauchte
+        if (Utilities::roleOf($utility, $meter) === 'heat_pump_output') $co2Setting = null;
         // v3.1.0 (H3, CALC-28) — Warmwasserzähler: Wärme als Rechenwert nach
         // HeizkostenV § 9 Abs. 2 (Q = 2,5 kWh/(m³·K) × V × (t_w − 10 °C))
         $dhwTemp = $utility === 'wasser' && Utilities::roleOf($utility, $meter) === 'warm'
@@ -5972,6 +6514,8 @@ final class ConsumptionService
             : $this->applyStandardContracts($monthly, $contracts, $coverage, $ctx);
         // v3.13.0 — Monate, in denen ein Vertrag ohne Arbeitspreis rechnet (additiv `price_missing`)
         $monthly = self::markPriceMissing($monthly, $contracts, $utility, $ctx['member'] ?? null, $readingCost);
+        // v3.14.0 (E22) — davon ein Teilmonat: Kosten der Tage mit Preis, die Tage ohne als `price_missing_days` (additiv)
+        $monthly = $this->countPriceMissingDays($monthly, $contracts, $utility, $ctx['member'] ?? null, $coverage);
         // v3.1.0 (H7, MKT-16) — Einspeisung: Gutschriften des Direktvermarkters ersetzen kWh × ct im Zeitraum
         return Utilities::isFeedIn($utility) ? $this->applyRevenueStatements($monthly, $contracts) : $monthly;
     }
@@ -6009,13 +6553,165 @@ final class ConsumptionService
     }
 
     /**
+     * v3.14.0 (E22) — Teilmonat ohne Preis. In einem Monat, den markPriceMissing() kennzeichnet, zählen die Tage mit
+     * Verbrauch, an denen der Vertrag keinen Arbeitspreis hat: dieselben Tagesabschnitte (`$coverage`), Schnitttage und
+     * Preise (auch je Mitglied) wie applyStandardContracts() bzw. applyWaterContracts(); Tage ohne Vertrag zählen nicht.
+     *  - Fehlt der Preis an allen Tagen mit Verbrauch: wie bisher `price_missing: true` (kein Kostenbetrag).
+     *  - Fehlt er an einem Teil: `cost` sind die Kosten der Tage mit Preis samt Grundpreis (so rechnen die Verträge schon).
+     *    `price_missing` fällt weg, dafür steht `price_missing_days: n` an der Zeile (additiv). Summen zählen den Monat mit.
+     *  - Fehlt er an keinem Tag mit Verbrauch (der Preis beginnt vor der ersten Ablesung im Monat): kein Kennzeichen.
+     * Bis dahin hieß ein Monat schon „Preis fehlt“, wenn nur sein erster Vertragstag keinen Arbeitspreis hatte.
+     *
+     * @param list<array<string,mixed>> $monthly
+     * @param list<array<string,mixed>> $contracts Verträge, nach denen der Zähler rechnet
+     * @param array<string,list<array{0:string,1:string,2?:float}>> $coverage Tagesabschnitte je Monat (wie applyContracts)
+     * @return list<array<string,mixed>>
+     */
+    private function countPriceMissingDays(array $monthly, array $contracts, string $utility, ?string $member, array $coverage): array
+    {
+        if (array_filter($monthly, fn($m) => !empty($m['price_missing'])) === []) return $monthly;
+        $cuts = $this->contracts->cutDates($contracts);
+        $vf = (Utilities::get($utility)['consumption_unit'] ?? 'kWh') === 'kWh' ? 'kwh' : 'm3';
+        foreach ($monthly as $k => &$m) {
+            if (empty($m['price_missing'])) continue;
+            $ms = sprintf('%04d-%02d-01', (int)$m['year'], (int)$m['month']);
+            $dim = (int)date('t', (int)strtotime($ms));
+            // ohne Abschnitte wie in applyStandardContracts: ab dem Monatsersten über `days` Tage
+            $spans = $coverage[$k] ?? $coverage[(string)($m['ym'] ?? '')] ?? [[$ms,
+                date('Y-m-d', (int)strtotime($ms . ' +' . max(1, min($dim, (int)($m['days'] ?? $dim))) . ' days')), (float)($m['_bill_kwh'] ?? $m[$vf] ?? 0.0)]];
+            $used = []; $missing = [];
+            foreach ($spans as $span) {
+                if ((float)($span[2] ?? 0.0) <= 0.0) continue;   // ohne Verbrauch fehlt kein Betrag
+                foreach ($this->contracts->segmentsWithin($contracts, $cuts, (string)$span[0], (string)$span[1]) as $seg) {
+                    if ($seg['contract'] === null) continue;   // ohne Vertrag (Preis je Ablesung): kein „Preis fehlt“
+                    $lacks = self::lacksWorkingPriceOn($utility, $seg['contract'], ContractService::priceDate($seg), $member);
+                    for ($d = (string)$seg['from']; $d < (string)$seg['to']; $d = date('Y-m-d', (int)strtotime("$d +1 day"))) {
+                        $used[$d] = true;
+                        if ($lacks) $missing[$d] = true;
+                    }
+                }
+            }
+            if ($used === [] || count($missing) >= count($used)) continue;   // ganz ohne Preis: wie bisher
+            unset($m['price_missing']);
+            if ($missing !== []) $m['price_missing_days'] = count($missing);
+        }
+        unset($m);
+        return $monthly;
+    }
+
+    /**
+     * v3.14.0 (Paket D4b, W2-31) — Tage ohne Arbeitspreis in den Tagen [from, toExcl), je Monat: dieselbe Regel wie
+     * countPriceMissingDays() (Tagesabschnitte mit Verbrauch nach dem Abzug der Subzähler, Vertragsabschnitte und der Preis des
+     * Abschnitts, je Mitglied), nur die Tage im Fenster und mit `$contractId` nur die Tage, an denen dieser Vertrag rechnet.
+     * Gezählt wird nur in Teilmonaten (Zeilen mit `price_missing_days`); ein Monat ganz ohne Preis bleibt `price_missing`. Ein
+     * Fenster aus ganzen Monaten ergibt die Tage der Zeilen. Eine Gruppe: je Monat die meisten Tage eines Mitglieds, wie
+     * computeForGroup(). Vertragsstatus, Abrechnungsjahr und Summen lesen die Tage hier; ohne Teilmonat bleibt alles, wie es war.
+     *
+     * @return array<string,int> ym → Tage (nur > 0), aufsteigend
+     */
+    public function priceMissingDaysWithin(string $utility, array $meter, string $from, string $toExcl, ?string $contractId = null): array
+    {
+        if ($toExcl <= $from) return [];
+        if (empty($meter['is_group'])) return $this->priceMissingDaysOfMeter($utility, $meter, $from, $toExcl, $contractId, null);
+        // wie computeForGroup: die Mitglieder der Summe, dazu Subzähler eines Mitglieds, die nach dem Gruppenvertrag rechnen
+        $base = is_numeric($meter['hdd_base_temp'] ?? null) ? (float)$meter['hdd_base_temp'] : null;
+        $sum = $this->meters->groupSumMembers($utility, (string)$meter['id']);
+        $sumIds = array_map(fn($m) => (string)($m['id'] ?? ''), $sum);
+        $members = array_merge($sum, array_values(array_filter($this->meters->groupMembers($utility, (string)$meter['id']),
+            fn($m) => !in_array((string)($m['id'] ?? ''), $sumIds, true) && $this->isDeductingSubmeter($utility, $m))));
+        $out = [];
+        foreach ($members as $m) {
+            foreach ($this->priceMissingDaysOfMeter($utility, $m, $from, $toExcl, $contractId, $base) as $ym => $n) $out[$ym] = max($out[$ym] ?? 0, $n);
+        }
+        ksort($out);
+        return $out;
+    }
+
+    /**
+     * v3.14.0 (Paket D4b) — priceMissingDaysWithin() für einen Zähler. Liest nur, wenn eine Zeile im Fenster ein Teilmonat ist.
+     *
+     * @return array<string,int>
+     */
+    private function priceMissingDaysOfMeter(string $utility, array $meter, string $from, string $toExcl, ?string $contractId, ?float $hddBase): array
+    {
+        $partial = [];
+        foreach ($this->forMeter($utility, $meter, $hddBase) as $r) {
+            $ym = (string)($r['ym'] ?? '');
+            if (!empty($r['price_missing']) || (int)($r['price_missing_days'] ?? 0) <= 0 || !preg_match('/^\d{4}-\d{2}$/', $ym)) continue;
+            if ("$ym-01" >= $toExcl || date('Y-m-d', (int)strtotime("$ym-01 +1 month")) <= $from) continue;
+            $partial[$ym] = $r;
+        }
+        if ($partial === []) return [];
+        // wie applyContracts: Verträge mit ihrem letzten Tag, Abschnitte nach dem Abzug der Subzähler
+        [$scope, $ctx] = $this->contractScope($utility, $meter);
+        $contracts = $this->contracts->withRunsUntil($scope);
+        $cuts = $this->contracts->cutDates($contracts);
+        $coverage = $this->meterCoverage($utility, $meter);
+        $subs = $this->deductingSubmeters($utility, $meter);
+        if ($subs !== []) [, $coverage] = $this->deductSubmeters($partial, $coverage, $subs);
+        $vf = (Utilities::get($utility)['consumption_unit'] ?? 'kWh') === 'kWh' ? 'kwh' : 'm3';
+        $out = [];
+        foreach ($partial as $ym => $r) {
+            $ms = "$ym-01";
+            $dim = (int)date('t', (int)strtotime($ms));
+            // ohne Abschnitte wie countPriceMissingDays: ab dem Monatsersten über `days` Tage
+            $pieces = $coverage[$ym] ?? [[$ms, date('Y-m-d', (int)strtotime($ms . ' +' . max(1, min($dim, (int)($r['days'] ?? $dim))) . ' days')),
+                (float)($r['billed_kwh'] ?? $r['billed_m3'] ?? $r[$vf] ?? 0.0)]];
+            $n = 0;
+            foreach ($pieces as $piece) {
+                $a = max((string)$piece[0], $from);
+                $b = min((string)$piece[1], $toExcl);
+                if ((float)($piece[2] ?? 0.0) <= 0.0 || $a >= $b) continue;   // Tage ohne Verbrauch oder außerhalb des Fensters
+                // die Schnitttage enthalten jeden Preisbeginn: Innerhalb eines Abschnitts gilt derselbe Vertrag und Preis
+                foreach ($this->contracts->segmentsWithin($contracts, $cuts, $a, $b) as $part) {
+                    $c = $part['contract'];
+                    if ($c === null || ($contractId !== null && (string)($c['id'] ?? '') !== $contractId)) continue;
+                    if (self::lacksWorkingPriceOn($utility, $c, ContractService::priceDate($part), $ctx['member'] ?? null)) $n += (int)$part['days'];
+                }
+            }
+            if ($n > 0) $out[$ym] = $n;
+        }
+        return $out;
+    }
+
+    /**
      * v3.13.0 — Monate von Zeilen mit `contract_id` und `ym` (etwa der Prognose), in denen der Vertrag keinen
      * Arbeitspreis hat: dieselbe Regel wie markPriceMissing() für die gemessenen Monate.
+     * v3.14.0 (Paket D4b, W2-31) — nach den Tagen des Monats wie countPriceMissingDays(): nur noch Monate, in denen der
+     * Preis an allen Vertragstagen fehlt. Ein Preis ab einem Tag mitten im Monat macht ihn zum Teilmonat
+     * (priceMissingDaysIn()). Bis dahin entschied der erste Vertragstag den ganzen Monat.
      *
      * @param list<array<string,mixed>> $rows
      * @return array<string,true> ym → true
      */
     public function priceMissingIn(string $utility, array $meter, array $rows): array
+    {
+        return array_map(fn() => true, array_filter($this->forecastPriceGaps($utility, $meter, $rows), fn($v) => $v === true));
+    }
+
+    /**
+     * v3.14.0 (Paket D4b, W2-31) — Teilmonate dieser Zeilen (etwa der Prognose): Tage ohne Arbeitspreis, an den übrigen
+     * Vertragstagen gilt einer. Je Monat die meisten Tage eines Zählwerks (eine Gruppe über ihre Mitglieder).
+     *
+     * @param list<array<string,mixed>> $rows
+     * @return array<string,int> ym → Tage
+     */
+    public function priceMissingDaysIn(string $utility, array $meter, array $rows): array
+    {
+        return array_filter($this->forecastPriceGaps($utility, $meter, $rows), fn($v) => is_int($v));
+    }
+
+    /**
+     * v3.14.0 (Paket D4b) — Tage ohne Arbeitspreis in Monaten mit `contract_id` und `ym`: die Vertragsabschnitte des Monats
+     * (ContractService::segmentsBetween, wie die Kosten eines Prognosemonats in ForecastService::projectStandardMonth), je
+     * Abschnitt der Preis an seinem ersten Tag, je Zählwerk (Preise je Zählwerk). `true`: an allen Vertragstagen eines Zählwerks
+     * fehlt der Preis; eine Zahl: ein Teilmonat (die meisten Tage eines Zählwerks). Tage ohne Vertrag zählen nicht; ein Preis je
+     * Ablesung trägt sein Zählwerk.
+     *
+     * @param list<array<string,mixed>> $rows
+     * @return array<string,true|int>
+     */
+    private function forecastPriceGaps(string $utility, array $meter, array $rows): array
     {
         [$contracts] = $this->contractScope($utility, $meter);
         $byId = [];
@@ -6026,13 +6722,24 @@ final class ConsumptionService
         $lacking = array_values(array_filter($members, fn(string $mid) =>
             array_filter($this->readings->list($utility, $mid), fn($r) => is_numeric($r['price_cents'] ?? null)) === []));
         if ($lacking === []) return [];
+        $cuts = $this->contracts->cutDates($contracts);
         $out = [];
         foreach ($rows as $r) {
-            $c = is_string($r['contract_id'] ?? null) ? ($byId[$r['contract_id']] ?? null) : null;
+            $row = is_string($r['contract_id'] ?? null) ? ($byId[$r['contract_id']] ?? null) : null;
             $ym = (string)($r['ym'] ?? '');
-            if ($c === null || !preg_match('/^\d{4}-\d{2}$/', $ym)) continue;
-            $day = max("$ym-01", (string)($c['start'] ?? "$ym-01"));
-            foreach ($lacking as $mid) if (self::lacksWorkingPriceOn($utility, $c, $day, $mid)) { $out[$ym] = true; break; }
+            if ($row === null || !preg_match('/^\d{4}-\d{2}$/', $ym)) continue;
+            $miss = []; $have = [];   // Zählwerk → Vertragstage ohne bzw. mit Preis
+            foreach ($this->contracts->segmentsWithin($contracts, $cuts, "$ym-01", date('Y-m-d', (int)strtotime("$ym-01 +1 month"))) as $seg) {
+                $c = $seg['contract'];
+                if ($c === null) continue;
+                $day = ContractService::priceDate($seg);
+                foreach ($lacking as $mid) if (self::lacksWorkingPriceOn($utility, $c, $day, $mid)) { $miss[$mid] = ($miss[$mid] ?? 0) + (int)$seg['days']; }
+                    else { $have[$mid] = ($have[$mid] ?? 0) + (int)$seg['days']; }
+            }
+            foreach ($miss as $mid => $n) {
+                if (($have[$mid] ?? 0) === 0) { $out[$ym] = true; break; }
+                $out[$ym] = max((int)($out[$ym] ?? 0), $n);
+            }
         }
         return $out;
     }
@@ -7761,6 +8468,44 @@ final class ConsumptionService
         unset($r);
         $out['adjusted'] = true;
         return $out;
+    }
+
+    /**
+     * v3.14.0 (Paket A3) — der Speicher, um dessen Ladung die Einspeisung dieses Zählers vor dem Einbau bereinigt wird:
+     * Einbau und Tagesraten der Ladung, unter denselben Bedingungen wie die Monatszeilen der Prognose (deviceArrival):
+     * Zähler am Speicher, Ladezähler mit mindestens DeviceArrival::MIN_MONTHS gemessenen Monaten, Schalter
+     * `battery_feed`. Sonst null (dann bleibt alles wie bisher).
+     *
+     * @return array{since:string, rates:array<string,mixed>}|null
+     */
+    private function batteryFeedSide(string $utility, array $meter): ?array
+    {
+        if (!Utilities::isFeedIn($utility) || !$this->deviceSwitch('battery_feed') || !$this->batteryTarget($utility, $meter)) return null;
+        $bat = $this->batteryDevices();
+        $side = $bat['battery_charge'] ?? null;
+        return $side !== null && $side['n'] >= DeviceArrival::MIN_MONTHS ? ['since' => (string)$bat['since'], 'rates' => $side] : null;
+    }
+
+    /**
+     * v3.14.0 (Paket A3) — die Ablesungsabstände der Einspeisung für das PV-Modell nach dem Wetter, die Tage vor einem
+     * neuen Speicher um seine Ladung bereinigt (DeviceArrival::batterySpanAmount), nie unter null. Bis v3.13 lernte der
+     * Saldo der Einspeisung („Erwartet bei Abrechnung“) aus den ungekürzten Abständen, die Prognose aus den bereinigten
+     * Monaten: Im Jahr nach dem Einbau lagen beide im Niveau auseinander. Abstände in Monaten vor einer Zäsur lässt das
+     * Modell ohnehin aus (PvWeatherModel::points). Andere Zähler und ohne Speicher (batteryFeedSide) unverändert.
+     *
+     * @param list<array{0:string,1:string,2:float}> $spans [von, bis (ohne), Menge]
+     * @return list<array{0:string,1:string,2:float}>
+     */
+    private function batteryFeedSpans(string $utility, array $meter, array $spans): array
+    {
+        $bat = $spans === [] ? null : $this->batteryFeedSide($utility, $meter);
+        if ($bat === null) return $spans;
+        foreach ($spans as &$s) {
+            if ((string)$s[0] >= $bat['since']) continue;
+            $s[2] = max(0.0, (float)$s[2] - DeviceArrival::batterySpanAmount($bat['rates'], (string)$s[0], (string)$s[1], $bat['since']));
+        }
+        unset($s);
+        return $spans;
     }
 
     /**

@@ -66,6 +66,16 @@ function stateOf(s) {
   return { cls: 'infobox--info', text: t('settings.haNotify.state.off') };
 }
 
+/**
+ * v3.14.0 (Paket C6, E13) — Ziel für „Neue Adresse übernehmen“ am Ergebnis einer Umleitung, sonst ''. Nur mit
+ * `location` vom Server (Schema, Host, Port), nur für Webhook und Adresse mit Token, nur für Verwalter und nicht,
+ * wenn die Adresse schon gilt. Die App folgt der Umleitung nie selbst: Erst der Klick trägt das Ziel ein.
+ */
+export function takeLocation(s, isAdmin = true) {
+  const to = s?.last?.error === 'redirect' && typeof s.last.location === 'string' ? s.last.location : '';
+  return isAdmin && to !== '' && (s.target === 'webhook' || s.target === 'token') && to !== s.url ? to : '';
+}
+
 function lastText(s) {
   const l = s.last;
   if (!l) return '';
@@ -145,6 +155,7 @@ export function renderHaNotifyCard(status, isAdmin = true) {
         <button type="button" class="btn btn--sm" id="han-test"${dis}>${escapeHtml(t('settings.haNotify.test'))}</button>
       </div>
       <p class="settings-field__hint" data-role="han-last">${escapeHtml(lastText(s))}</p>
+      ${takeLocation(s, isAdmin) ? `<div class="section-actions"><button type="button" class="btn btn--sm" data-role="han-take-location">${escapeHtml(t('settings.haNotify.takeLocation'))}</button></div>` : ''}
       <div data-role="han-yaml-block">
         <h4 class="settings-subhead">${escapeHtml(t('settings.haNotify.yamlTitle'))}</h4>
         <p class="muted" style="font-size:var(--fs-xs);margin:0 0 var(--sp-2)">${escapeHtml(t('settings.haNotify.yamlHint'))}</p>
@@ -208,14 +219,27 @@ export function wireHaNotifyCard(container, status, isAdmin, rerender) {
     try { await save(); toastOk(t('settings.haNotify.saved')); rerender(); }
     catch (e) { toastErr(e.message); }
   });
+  const runTest = async () => {
+    const r = await api.testHaNotify();
+    if (r.ok) toastOk(t('settings.haNotify.testOk'));
+    else toastErr(t('settings.haNotify.testFailed', { reason: reasonText(r) }));
+    rerender();
+  };
   $('#han-test')?.addEventListener('click', async () => {
     try {
       // erst speichern: geprüft wird, was auf dem Server steht
       await save({ enabled: status.enabled });
-      const r = await api.testHaNotify();
-      if (r.ok) toastOk(t('settings.haNotify.testOk'));
-      else toastErr(t('settings.haNotify.testFailed', { reason: reasonText(r) }));
-      rerender();
+      await runTest();
+    } catch (e) { toastErr(e.message); }
+  });
+  // v3.14.0 (Paket C6, E13) — nur das Ziel der Umleitung in die Adresse (derselbe Weg wie beim Eintragen),
+  // dann einmal der Test; leitet auch die neue Adresse um, braucht es einen neuen Klick
+  $('[data-role="han-take-location"]')?.addEventListener('click', async () => {
+    const to = takeLocation(status, isAdmin);
+    if (!to) return;
+    try {
+      Object.assign(status, await api.updateHaNotify({ url: to }));
+      await runTest();
     } catch (e) { toastErr(e.message); }
   });
   for (const [role, flag] of [['han-clear-webhook', 'clear_webhook'], ['han-clear-token', 'clear_token']]) {

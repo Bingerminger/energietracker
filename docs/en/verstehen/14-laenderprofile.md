@@ -51,8 +51,9 @@ profiles via `GET /api/countries`.
 **On first start.** If the data directory is empty, the app reads the
 browser's language preferences (`Accept-Language`): "fr-CH" gives French and
 Switzerland, "de-AT" German and Austria. If the browser names no region, the
-language decides (English → United Kingdom). The default meters are then named
-in the right language straight away ("Compteur principal").
+language decides (English → United Kingdom). Meters that “Set up my home”
+creates afterwards are named in the right language straight away ("Compteur
+principal").
 
 **The interface sends the browser's language *(v3.13.0)*.** Until the app knows
 its language (the device's own choice or the installation default), its

@@ -233,4 +233,31 @@ final class ScenarioDelivery
         }
         return ['empty_on' => $empty, 'refill_on' => $refill];
     }
+
+    /**
+     * v3.14.0 (Paket B2) — Der Stand des Tanks am letzten Tag seines Tankbuchs, aus den Spalten von
+     * {@see DeliveryConsumptionService::tankSeries()}: der Tag, der Bestand, ob er geschätzt ist, und der mittlere
+     * Tagesverbrauch des laufenden Monats bis zu diesem Tag. Genau die Werte der Tageszeilen
+     * ({@see DeliveryConsumptionService::dayRow()}, `draw` auf sechs Stellen, aufsteigend summiert), ohne die Zeilen
+     * aller Tage zu bauen: Bis v3.13 rechnete die Werkstatt dafür das ganze Tankbuch als Zeilen
+     * (`tankModel()`), obwohl sie nur den letzten Monat braucht.
+     *
+     * @param array<string,mixed> $series Spalten aus tankSeries()
+     * @return array{as_of:string, stock:float, estimated:bool, rest:float}|null null ohne einen Tag
+     */
+    public static function tankToday(array $series): ?array
+    {
+        $dates = $series['dates'] ?? [];
+        $last = count($dates) - 1;
+        if ($last < 0) return null;
+        $asOf = (string)$dates[$last];
+        $ym = substr($asOf, 0, 7);
+        $first = $last;
+        while ($first > 0 && str_starts_with((string)$dates[$first - 1], $ym)) $first--;
+        $sum = 0.0;
+        for ($i = $first; $i <= $last; $i++) $sum += DeliveryConsumptionService::dayRow($series, $i)['draw'];
+        $row = DeliveryConsumptionService::dayRow($series, $last);
+        return ['as_of' => $asOf, 'stock' => (float)$row['stock'], 'estimated' => !empty($row['estimated']),
+                'rest' => $sum / ($last - $first + 1)];
+    }
 }

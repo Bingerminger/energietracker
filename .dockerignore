@@ -12,6 +12,8 @@ demo-data
 !demo-data/energietracker-demo-backup.json
 !demo-data/translations.json
 !demo-data/personas/
+# v3.14.0 (Paket C5) — Klimanormal der Beispieldaten (DemoService::import übernimmt es)
+!demo-data/climate_normal.json
 tests
 # Nur das Composer-Verzeichnis im Wurzelpfad — public/vendor/ (Schriften und
 # Chart.js, seit v2.2.0 selbst gehostet) muss ins Image.

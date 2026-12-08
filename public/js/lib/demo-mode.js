@@ -27,7 +27,7 @@
 // =====================================================================
 
 import { demoKey, demoFileName, demoBodyKey } from './demo-key.js';
-import { t } from './i18n.js';
+import { t, getLocale } from './i18n.js';
 
 export const DEMO = typeof document !== 'undefined'
   && !!document.documentElement?.hasAttribute?.('data-demo');
@@ -211,7 +211,10 @@ export async function demoFreshStart() {
  * v3.12.0 — Hauptfunktion des laufenden Release für die Hinweisleiste (Text `demo.news`).
  * Beim Release mitziehen. Passt die Version nicht mehr, schweigt die Zeile, statt Altes als neu zu nennen.
  */
-export const DEMO_NEWS = { version: '3.13', href: '#/forecast' };   // v3.13.0 — Speicher, Wallbox und HT/NT in der Prognose
+// v3.14.0 — Monatswerte nach dem Wetter: Gas in der Sicht „Monate“ mit der Spalte „Abgerechnet“ (der Umzug ist in der
+// Demo gesperrt). Gas haben das Schaufenster und das „Eigenheim mit Gasheizung“; die drei übrigen Haushalte
+// zeigen dort die Seite Gas ohne Zähler.
+export const DEMO_NEWS = { version: '3.14', href: '#/utility/gas?view=months' };
 
 /** Zeile „Neu in vX.Y“ für diese Version oder null. */
 export function demoNews(version, news = DEMO_NEWS) {
@@ -344,30 +347,25 @@ export function mountEnvBadge(name, demo = DEMO) {
 export async function mountDemoUi({ languages, locale, formatDate }) {
   if (!DEMO || document.getElementById('demo-bar')) return;
   const meta = await demoMeta();
-  const install = locale === 'de' ? `${REPO}/blob/main/README.de.md#schnellstart` : `${REPO}#quick-start`;
 
   const bar = document.createElement('div');
   bar.id = 'demo-bar';
   bar.className = 'demo-bar';
   bar.setAttribute('role', 'note');
-  bar.setAttribute('aria-label', t('demo.chip'));
   const text = document.createElement('p');
   text.className = 'demo-bar__text';
-  text.textContent = t('demo.text', { date: meta.today ? formatDate(meta.today) : '' });
   // v3.12.0 — „Neu in vX.Y“: führt von der Leiste zur Hauptfunktion des Release
   const fresh = demoNews(meta.version);
   const news = fresh ? document.createElement('p') : null;
+  const newsLink = news ? document.createElement('a') : null;
   if (news) {
     news.className = 'demo-bar__news';
     news.dataset.role = 'demo-news';
-    const a = document.createElement('a');
-    a.href = fresh.href;
-    a.textContent = t('demo.news', { version: fresh.version });
-    news.append(a);
+    newsLink.href = fresh.href;
+    news.append(newsLink);
   }
   const select = document.createElement('select');
   select.className = 'demo-bar__lang';
-  select.setAttribute('aria-label', t('demo.language'));
   for (const l of languages) {
     const o = document.createElement('option');
     o.value = l.code;
@@ -382,14 +380,11 @@ export async function mountDemoUi({ languages, locale, formatDate }) {
   });
   const link = document.createElement('a');
   link.className = 'btn btn--primary btn--sm';
-  link.href = install;
   link.target = '_blank';
   link.rel = 'noopener';
-  link.textContent = t('demo.install');
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'demo-bar__close';
-  close.setAttribute('aria-label', t('demo.close'));
   close.textContent = '×';
   bar.append(text, select, link, close);
   if (news) bar.prepend(news);
@@ -398,10 +393,25 @@ export async function mountDemoUi({ languages, locale, formatDate }) {
   const chip = document.createElement('button');
   chip.type = 'button';
   chip.className = 'demo-chip';
-  chip.textContent = t('demo.chip');
   chip.setAttribute('aria-expanded', 'true');
   chip.setAttribute('aria-controls', 'demo-bar');
   document.querySelector('.topbar__brand')?.append(chip);
+
+  // v3.14.0 — die Texte der Leiste in der aktiven Sprache; nach einem Sprachwechsel ohne Neuladen (Startbildschirm des
+  // Einrichtungsassistenten) noch einmal, sonst blieb die Leiste in der alten Sprache und die Sprachwahl zeigte sie
+  const label = (lang) => {
+    bar.setAttribute('aria-label', t('demo.chip'));
+    text.textContent = t('demo.text', { date: meta.today ? formatDate(meta.today) : '' });
+    if (newsLink) newsLink.textContent = t('demo.news', { version: fresh.version });
+    select.setAttribute('aria-label', t('demo.language'));
+    if ([...select.options].some(o => o.value === lang)) select.value = lang;
+    link.href = lang === 'de' ? `${REPO}/blob/main/README.de.md#schnellstart` : `${REPO}#quick-start`;
+    link.textContent = t('demo.install');
+    close.setAttribute('aria-label', t('demo.close'));
+    chip.textContent = t('demo.chip');
+  };
+  label(locale);
+  window.addEventListener('et:languagechange', () => label(getLocale()));
 
   const show = (on) => { bar.hidden = !on; chip.setAttribute('aria-expanded', String(on)); };
   close.addEventListener('click', () => show(false));

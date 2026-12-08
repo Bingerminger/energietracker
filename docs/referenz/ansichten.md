@@ -12,7 +12,7 @@
 > v2.13.0, Analyse v2.15.0, Übersicht, Gas, PV und Temperaturen v2.16.0; neu
 > aufgenommen mit v3.9.0: Übersicht, Gas, Einstellungen, Willkommen und die
 > neuen Ansichten). Wer sie
-> selbst neu erzeugen will: Demo-Daten laden und die Views nacheinander
+> selbst neu erzeugen will: den Beispielhaushalt laden und die Views nacheinander
 > aufnehmen — die App braucht dafür keinen Build-Schritt
 > ([Screenshots](../entwicklung/screenshots.md)). Ältere Bilder stammen
 > aus der Zeit vor den Nutzungsstufen (v3.2.0): Sie zeigen, was heute die
@@ -68,7 +68,7 @@ Sichtbares. Bis v3.3 zeigte das Symbol den Modus (einen Bildschirm für „wie d
 **Experte** — am Mac ein Menü, am iPhone das Rad des Systems; dort zeigt die
 Kopfleiste nur die Grafik der Stufe (Keimling, Zweig, Baum). Die Stufe gilt sofort: Seitenleiste, Tabs und die
 offene Ansicht bauen sich neu auf. Sie bestimmt, was die Oberfläche zeigt,
-nicht was die App rechnet — API, CSV-Export, Backup und Home Assistant
+nicht was die App rechnet — API, CSV-Export, Sicherung und Home Assistant
 liefern in jeder Stufe dasselbe. Ausgeblendete Formularfelder bleiben im
 Formular: Ein Vertrag, den ein Einsteiger speichert, behält seine
 Kündigungsfrist. Ohne Anmeldung gilt die Stufe für die Installation
@@ -118,8 +118,10 @@ Zu tun, **＋ Erfassen**, Verbrauch, Mehr (seit v3.12.0; Kosten steht unter „M
 
 **Fußzeile der Seitenleiste (v3.12.0):** `Version · Hilfe · Stern · Herz`. Der **Stern** führt auf die
 Projektseite bei GitHub, das **Herz** zum Unterstützen über Buy Me a Coffee; beide sind eigene Grafiken,
-öffnen einen neuen Tab und nennen den Dienst beim Überfahren und für Vorleser. Am iPhone steht die Fußzeile
-unten unter „Mehr“. **Logo und Name oben links führen zur Übersicht.**
+öffnen einen neuen Tab und nennen den Dienst beim Überfahren und für Vorleser. Seit v3.14.0 sagt der Stern
+dabei, wofür er gut ist: „Auf GitHub unterstützen: Ein Stern hilft anderen, den Energietracker zu finden“.
+Beide Links geben keine Herkunft weiter. Am iPhone steht die Fußzeile unten unter „Mehr“. **Logo und Name
+oben links führen zur Übersicht.**
 
 **Erklärungen zum Antippen (v2.13.0):** Neben Fachbegriffen steht ein **ⓘ** —
 Heizgradtage, R², gleitendes Mittel, Saldo, Zäsur, Gewinnschwelle,
@@ -168,6 +170,10 @@ Kacheln je Art im festen Raster, darunter Zahlen, „Was wäre wenn“ und Energ
 Einordnung, Tanks, Strom-Saldo und Schaubilder stehen unter **Auswertungen › Kennzahlen** (`#/figures`), Empfehlungen und
 Zuständig-Filter unter **Zu tun**. Eine Verbrauchsart zeigt Sichten (`?view=balance`, `months`, `readings`), Kosten &
 Verträge hat die Ansicht **Frühere Verträge** (`#/contracts/past`). Bilder und Einzelheiten unten folgen in einem späteren Schritt.
+*(v3.14.0)* Misst die Heizwärme nur die Wärme der Wärmepumpe (Zähler mit Rolle Wärmemenge der Wärmepumpe, nicht in der
+Summe der Art, weil dieselbe Energie im Strom der Wärmepumpe steckt), zeigt ihre Kachel **„Wärme gemessen“** mit den
+zwölf Monaten dieses Zählers und dem Satz „kein eigener Verbrauch: Die Wärme kommt aus dem Strom der Wärmepumpe“, bei den
+Kosten „stecken im Strom der Wärmepumpe“; bis dahin stand „0 kWh, kein Vertrag hinterlegt“.
 
 Einstieg. 12-Monats-Kennzahlen je Art (seit v3.6.0 im **Abrechnungsjahr**:
 je Art mit Rechnungsprüfung die laufende Abrechnungsperiode mit eigenem
@@ -318,13 +324,16 @@ Analyse-Zäsur vor: **„Zäsur hier setzen“** (Dialog mit vorbelegtem Tag) od
 
 ![„Zu tun“ mit „Heizgrenze anpassen“ und „Ablesung vom … prüfen“ (ein Stand der Beispieldaten absichtlich zu niedrig)](../ui/screenshots/ablesung-pruefen.png)
 
-**Ohne Daten (v2.13.0)** steht statt leerer Kacheln ein Willkommen: was der
-Energietracker tut, die ersten Schritte mit Häkchen aus den Daten (Standort,
-erster und zweiter Stand, Vertrag, optional Home Assistant) und
-**„Mit Beispieldaten ausprobieren“**. Vorher sichert die App den
-jetzigen Stand; zurück geht es über Einstellungen → Daten und Sicherung → Snapshots. Seit
-v3.9.0 steht rechts daneben eine kleine Zeichnung (Haus, Zähler, Blatt), ab
-1200 px Fensterbreite.
+**Ohne Daten (v2.13.0, seit v3.14.0 neu gefasst)** steht statt leerer Kacheln
+ein Willkommen: was der Energietracker tut, die Liste **„Erste Schritte“** mit
+ihren Gruppen und dem Knopf **„Als Nächstes: …“** zum nächsten Punkt, für
+Verwalter dazu **„Beispielhaushalt ansehen“** (die Wahl aus fünf
+Beispielhaushalten; deine Daten bleiben unberührt, „Verlassen“ führt zurück).
+Mit Daten steht die Liste als Karte „Erste Schritte“ oben auf der Übersicht,
+bis die Grundlagen stehen, mit **„Ausblenden“** je Gerät
+([Die Liste „Erste Schritte“](../einstieg/erste-schritte.md#3-die-liste-erste-schritte)).
+Seit v3.9.0 steht rechts neben dem Willkommen eine kleine Zeichnung (Haus,
+Zähler, Blatt), ab 1200 px Fensterbreite.
 
 ![Willkommen ohne Daten](../ui/screenshots/willkommen.png)
 
@@ -372,7 +381,7 @@ Wohnfläche (Standard 100 m²) und Personen im Haushalt (Standard 2) ordnen erst
 ein, wenn jemand sie eingetragen hat — auch derselbe Wert wie der Standard.
 Bis dahin gibt es für Heizung bzw. Wasser keine Ampel, sondern die Einladung.
 Wer die Werte schon einmal gespeichert hat (oder einen Beispielhaushalt oder
-ein Backup mit ihnen geladen hat), behält seine Ampel. Effizienzklasse,
+eine Sicherung mit ihnen geladen hat), behält seine Ampel. Effizienzklasse,
 CO₂-Stufe und Wasser-Spar-Index rechnen bis zum Eintrag weiter mit dem
 Standard; die Effizienzkarte sagt es dann mit **„Angenommene Wohnfläche 100 m²
 – bitte eintragen“** und dem Link „Wohnfläche eintragen“, die Effizienzseite
@@ -457,7 +466,7 @@ beantworten je eine Frage, statt eine Reihe zu zeigen:
 
 | Schaubild | Was es zeigt | Leer, wenn … |
 |---|---|---|
-| **„Wohin geht mein Geld?“** | zwei Balken bis zum Ende des Abrechnungszeitraums: „Abschläge“ gegen „Kosten“, die Kosten geteilt in „Verbrauch“, „Grundpreis“ (abzüglich Boni) und „noch geschätzt“; der Abstand als Guthaben oder Nachzahlung. Text: „Bis zur Abrechnung am … zahlst du … Abschläge; Verbrauch und Grundpreis kosten voraussichtlich …. Das ergibt rund … Guthaben.“ | kein laufender Vertrag mit Saldo-Verlauf da ist |
+| **„Wohin geht mein Geld?“** | zwei Balken bis zum Ende des Abrechnungszeitraums: „Abschläge“ gegen „Kosten“, die Kosten geteilt in „Verbrauch“, „Grundpreis“ (abzüglich Boni) und „noch geschätzt“; der Abstand als Guthaben oder Nachzahlung. Text: „Bis zur Abrechnung am … zahlst du … Abschläge; Verbrauch und Grundpreis kosten voraussichtlich …. Das ergibt rund … Guthaben.“ *(v3.14.0)* Wie die Saldo-Karte: Mit Tagen ohne Arbeitspreis ist das Ergebnis vorläufig („Das ergibt ≈ … (vorläufig).“, ohne Guthaben oder Nachzahlung, ohne Spanne und ohne Abstand im Bild), dazu „Preis fehlt für n Tage“; ganz ohne Arbeitspreis steht bei den Kosten „Preis fehlt“, und das Bild nennt keinen Betrag für Kosten und Ergebnis | kein laufender Vertrag mit Saldo-Verlauf da ist |
 | **„Energiefluss im Haus“** | Sonne, Netz, Speicher, Haus und bis zu drei Verbraucher (Wärmepumpe, Wallbox, Übriges) mit Flüssen dazwischen, Jahr oder Monat — Einzelheiten unten. Text: „{Zeitraum}: Die Sonne lieferte …, davon gingen … ins Netz. Das Haus brauchte …; … davon kamen aus dem Netz. Autarkie: ….“, mit Speicher dazu „Der Speicher nahm … auf und gab … ab.“ | das Jahr keine Erzeugung hat |
 | **„Kälter oder mehr verbraucht?“** | „Verbrauch“ und „Heizgradtage“, je „dieselben Monate im Vorjahr“ gegen „zuletzt“ mit der Abweichung in %, darunter die Plakette „witterungsbereinigt …“. Der Text sagt „Du hast wirklich weniger verbraucht“, „Du hast wirklich mehr verbraucht — nicht nur das Wetter“ oder „etwa gleich — der Unterschied kommt vom Wetter“ (Grenze ±2 %) | weniger als sechs ganze Monate mit witterungsbereinigtem Wert (`heat_adjusted`) aus den letzten zwölf ein Vorjahr haben |
 | **„Vertrag auf einen Blick“** | ein Zeitstrahl mit „Beginn“, „heute“ und je nach Vertrag „Kündigen bis“ bzw. „Frist verpasst“, „Ende“ bzw. „Frühestes Ende“, „Laufzeitende“, „Mindestlaufzeit endet“, „Preisgarantie bis“ (als Band auf der Achse), „Preiserhöhung“ und „Folgevertrag“ — Einzelheiten unten | der Vertrag keinen Beginn hat |
@@ -661,6 +670,16 @@ Kachel „abgerechnet … (Rest)“, und die Monatstabelle hat die Spalte
 „Abgerechnet“. Preis und Kosten gehören zu dieser Menge, der Verbrauch bleibt
 die Messung ([Rest-Abrechnung](../verstehen/13-meter-topologie.md#rest-abrechnung-v390)).
 
+<!-- doc-claim: group-view --> **Zählergruppe (v3.14.0):** Die Zähler-Auswahl führt
+jede Gruppe mit Mitgliedern als „Gruppe: …“ direkt vor ihrem ersten Zähler; die
+Adresse trägt sie wie einen Zähler (`?meter=<Gruppe>`). Vorgewählt bleibt der
+erste Zähler. Für eine Gruppe zeigt die Seite die Jahreswahl und die
+Monatstabelle der Gruppe, die Summe ihrer Zähler, wie sie die API liefert. Fehlt
+in einem Monat ein Zähler, steht dort „unvollständig, ohne …“ mit seinem Namen
+und darunter eine Legende. Ablesungen, Verträge, Saldo, Kacheln und Diagramm
+stehen bei den einzelnen Zählern; die Gruppe hat keine Sichten und nur das
+Kalenderjahr ([Meter-Topologie](../verstehen/13-meter-topologie.md#gruppenvertrag-v310)). <!-- /doc-claim -->
+
 **Kosten ohne Bonus (v3.7.0, GitHub #33):** Die Kachel „Kosten“ — hier wie in
 der Übersicht, im Kalender- wie im Abrechnungsjahr — zeigt die Kosten ohne
 Bonus, der Bonus steht als eigene Zeile darunter („Bonus −50,00 € am
@@ -788,7 +807,13 @@ Satz nennt Zeitraum und Saldo (mit „≈“, wenn er überwiegend geschätzt is
 Spanne, wenn er unsicher ist); gemessen und bis heute rechnet die Karte dann
 über beide Verträge. Beginnt der Saldo der Karte erst innerhalb der Kachel des
 Kalenderjahres (Stichtag, Vertragswechsel), steht dort statt eines zweiten
-Saldos „Saldo: siehe Saldo-Karte, sie rechnet ab …“. Das Monatsmittel der Kachel
+Saldos „Saldo: siehe Saldo-Karte, sie rechnet ab …“. *(v3.14.0)* Bei einem Zähler
+mit Verbrauch je Zeitraum nennt die Kachel im laufenden Jahr Beginn und Abschläge
+der Karte, wenn die Karte in diesem Jahr beginnt: alle Abschläge vom Beginn des
+Saldos bis zum Tag nach dem letzten Zeitraum, auch für Monate davor und dazwischen
+ohne Zeitraum (bis dahin zählte sie nur Monate mit Zeitraum); den Saldo nennt dann
+die Karte. In früheren Jahren und wenn die Karte schon in einem früheren Jahr
+beginnt, zählt die Kachel weiter nur Monate mit Zeitraum. Das Monatsmittel der Kachel
 „Kosten“ zählt einen angebrochenen Monat nach seinen Tagen und fehlt unter vier
 Wochen. Die Breite einer sicheren
 Schätzung steht seit v3.10.0 auch bei Strom und Wasser („Je nach Schätzung …“)
@@ -1201,7 +1226,7 @@ selbst). Der Einleitungstext sagt das und verlinkt die **Anleitung**
   „In günstigen Viertelstunden“ (Anteil), „Bei negativem Preis“, „Eigener Ø /
   Börse Ø (netto)“, **„Profilfaktor“** mit ⓘ und „Vorteil (Börsenanteil,
   netto)“. Darunter
-  ein Satz, etwa „Günstiger als der Durchschnitt: 18,78 € gespart beim
+  ein Satz, etwa „Günstiger als der Durchschnitt: 17,78 € gespart beim
   Börsenanteil ohne USt (Profilfaktor 0,95).“ oder „Teurer als der Durchschnitt: … — es
   wird eher zu teuren Zeiten verbraucht.“ Aufklappbar **„Je Monat“**: Monat,
   kWh, günstig, negativ, eigener Ø, Börse Ø, Vorteil, Abdeckung. Ohne
@@ -1832,7 +1857,7 @@ Bereiche, die Einstellungen haben sieben Seiten. Die Stufe je Seite prüft ein T
 | Einstellungen → Übersicht | Suche, „Für dich“: Nutzungsstufe und Einrichtung, eigene Sprache, Darstellung, mit Anmeldung „Mein Konto“; korrigierte Standardwerte | Einsteiger |
 | Einstellungen → Region und Sprache | Vorgabe der Sprache, Land, Währung, Zeitzone | Einsteiger |
 | Einstellungen → Anzeige und Erinnerungen | Hinweis auf neue Versionen, Unterstützen, Umgebung; Anzeige (Monate, Prognosehorizont, Warnung nach Tagen ohne Ablesung), Vertragserinnerungen | Einsteiger; die Gruppen „Anzeige“ und „Erinnerungen“ ab Erfahren |
-| Einstellungen → Daten und Sicherung | CSV-Export (Tabelle in der Standardsprache oder Format 1), Backup & Wiederherstellung mit Snapshots, Beispieldaten, Belege (Speichergrenze); Verweis zum Jahresbericht | Einsteiger; Belege ab Experte |
+| Einstellungen → Daten und Sicherung | *(v3.14.0)* „Umzug aus einer anderen App“: Zähler und Stände aus einer Datei übernehmen, mit Vorschau und Sicherung davor, nur für Verwalter und nicht in der Demo ([Umzug aus einer anderen App](../anleitungen/umzug.md)); CSV-Export (Tabelle in der Standardsprache oder Format 1), Sicherung und Wiederherstellung mit Snapshots, Beispieldaten, Belege (Speichergrenze); Verweis zum Jahresbericht | Einsteiger; Umzug auf jeder Stufe, nur Verwalter; Belege ab Experte |
 | Einstellungen → Zugang und Sicherheit | „Sicherheits-Check“ (liefert der Webserver `data/` aus?, Proxy-Kopfzeile, offener Betrieb ohne Hostliste), Anmeldung mit „Überall abmelden“, „Benutzer und Rechte“, Einbetten, „Hostnamen“ | Experte |
 | Einstellungen → Rechnen | mit Warnung: Regression, Prognosemodell, Anomalie- und Empfehlungsschwellen, CO₂-Faktoren (seit v3.1.0 mit „CO₂ vermieden durch PV“), CO₂-Preis, korrigierte Standardwerte | Experte |
 | Einstellungen → System | Version, Lizenz, „Energietracker unterstützen“, System-Diagnose | Experte |
@@ -1857,7 +1882,7 @@ die erst bei einer Änderung erscheint. Wer die Seite mit ungespeicherten
 am Mac drei Spalten, am iPad zwei oder eine, am iPhone eine. Schmale Karten
 (etwa „Aktive Verbrauchsarten“ mit den Kästchen in zwei Spalten, „Sprache &
 Land“, „Anmeldung & Zugriff“) stehen nebeneinander und oben bündig; breite
-Karten mit Tabellen (Physikalische Konstanten, Datenexport, Backup,
+Karten mit Tabellen (Physikalische Konstanten, Datenexport, Sicherung,
 API-Schlüssel, Benutzer und Rechte, System-Diagnose, „Zähler und Vorlagen für
 Home Assistant“) stehen über die ganze Breite am Ende der Seite. Die
 Home-Assistant-Anbindung ist dafür geteilt: Status und Token in einer
@@ -1907,7 +1932,7 @@ Termin („nächster Termin: …“) wie bei einem Abschlag mit Rhythmus
 ([Einstellungen](einstellungen.md#abschläge-zählen-v3130)).
 
 Der PDF-Jahresbericht steht seit v2.11.0
-unter Auswertungen. Nach Demo-Daten, Backup-Import oder Wiederherstellung
+unter Auswertungen. Nach Demo-Daten, dem Einspielen einer Sicherung oder Wiederherstellung
 startet die App neu, damit Seitenleiste, Sprache und Zwischenspeicher zum
 neuen Stand passen.
 
@@ -1923,7 +1948,7 @@ Versorgerpost auslesen lassen, Termine erledigen.“, Erfahren „Dazu vergleich
 und prüfen: Tarife und Wechsel, Rechnungen, Analysen mit Wetter, Zähler-Aufbau,
 Mietverhältnis, Home Assistant.“, Experte „Alles sehen und anbinden:
 Viertelstunden und Nachrechnung je Zähler, Rechenparameter, Zugriff,
-API-Schlüssel, System.“ Die Knöpfe **„Einrichtungsassistent starten“** (§16),
+API-Schlüssel, System.“ Die Knöpfe **„Neu einrichten“** (§16; deine Werte bleiben),
 **„Anleitung“** ([Einrichten und Nutzungsstufen](../einstieg/einrichtung.md))
 und seit v3.7.0 **„Was kann ich auf welcher Stufe?“**
 ([Funktionstabelle](stufen.md)) schließen die Karte ab.
@@ -1989,6 +2014,10 @@ Bereich „Lesen“. Läuft die App unter Home-Assistant-Ingress, nennen die
 Vorlagen `http://<Hostname des Containers>` als Adresse statt der
 Ingress-Adresse aus der Adresszeile
 ([Home Assistant, Schritt 5](../anleitungen/home-assistant.md)).
+*(v3.14.0)* Unter dem Token steht **„Home Assistant hat zuletzt gelesen: …“** (oder dass es noch nichts gelesen hat).
+Die Zeile „Home Assistant“ in Verbindungen zeigt „aktiv“, wenn ein Token angelegt ist **oder** Home Assistant in den
+letzten 7 Tagen gelesen hat; eine Integration ohne Token gilt so als eingerichtet
+([API: Token](api.md#getpostdelete-apiauthtoken-f1009)).
 Zahlenfelder und Abrechnungsstichtage werden vor dem Speichern geprüft;
 Fehler stehen rot am Feld.
 
@@ -2001,14 +2030,30 @@ importieren. Exportiert werden Monatsübersicht, Zählerstände bzw. Lieferungen
 je Verbrauchsart und die Temperaturreihe
 ([CSV-Formate](api.md#csv-formate-v310)).
 
-**Backup & Restore (v2.6.0):** Ein Import wird erst vollständig geprüft und als
-Vorschau gezeigt (was eingespielt wird, was mangels Inhalt unverändert bleibt);
-ein fehlerhaftes Backup ändert nichts und nennt die Fundstellen. Darunter die
+**Sicherung und Wiederherstellung (v2.6.0):** Knöpfe **„Sicherung herunterladen“**,
+**„Snapshot speichern“** und, nur für Verwalter, **„Sicherung einspielen …“** und
+**„Beispielhaushalt ansehen“** (öffnet die Wahl des Beispielhaushalts).
+*(v3.14.0)* **Mitglieder** sehen statt der beiden den Satz, wer es kann: „Eine
+Sicherung einspielen, einen Snapshot zurückholen oder löschen und den
+Beispielhaushalt ansehen kann, wer die Installation verwaltet. Die Sicherung
+herunterladen und einen Snapshot speichern kannst du selbst.“ Eine Sicherung
+wird vor dem Einspielen vollständig geprüft und als
+Vorschau „Sicherung einspielen?“ gezeigt (was eingespielt wird, was mangels Inhalt unverändert bleibt);
+eine fehlerhafte Sicherung ändert nichts und nennt die Fundstellen. *(v3.14.0)* **Einträge ohne Zähler oder
+Gruppe** (etwa Lieferungen an einem Tank, den es nicht mehr gibt, aus einer älteren Version) sind kein Fehler: Die
+Vorschau nennt sie in einem Hinweis je Verbrauchsart und Art des Eintrags („Heizöl – Lieferungen: 2“), eingespielt
+werden sie unverändert, und danach nennt sie die Seite „System“ unter „System-Diagnose“. Ebenso **Werte nach älteren
+Regeln** (etwa ein Stand im Jahr 0150 oder eine Notiz als Objekt): Ein zweiter Hinweis nennt sie je Verbrauchsart und
+Art des Eintrags („Strom – Ablesungen: 1“, „Einstellungen: 1“); sie werden wie gesichert übernommen. Bis v3.13 wies die
+App eine solche Sicherung ab, auch ihre eigene. Ein Snapshot geht denselben Weg, ohne Vorschau. *(v3.14.0)* Nach dem
+Einspielen zeigt die Liste „Erste Schritte“ Verwaltern zuerst **„Wieder in Betrieb“** (Zugänge, Token, Verbindungen;
+[Erste Schritte](../einstieg/erste-schritte.md)). „Verbindungen prüfen“ hakt sich ab, sobald ein Verwalter die Seite
+„Verbindungen“ oder eine ihrer Unterseiten öffnet; der Wetter-Ort kommt unverändert mit und löst keinen Punkt aus. Darunter die
 **gespeicherten Snapshots** mit Zeitpunkt, Anlass und Größe — **„Herunterladen“**,
 **„Einspielen …“** (vorher sichert die App den jetzigen Stand) oder **„Löschen“**.
 Scheitert der Sicherungs-Snapshot, fragt die App, ob trotzdem eingespielt
 werden soll. Seit v3.1.0 steht über den Knöpfen, sobald es Belege gibt, die
-Zeile „Belege im Backup: 12 Dateien, 3,4 MB von 500 MB.“; ab
+Zeile „Belege in der Sicherung: 12 Dateien, 3,4 MB von 500 MB.“; ab
 80 % der Grenze in Warnfarbe mit „Der Speicher für Belege ist fast voll.“
 
 **Wohnen und Warmwasser (v3.1.0, Haushalt → Gebäude):** Die Karte steht
@@ -2120,7 +2165,7 @@ Hinweis, dass eigene Zugänge erst mit der Anmeldung entstehen, und den Knopf
 Die Seite Zugang und Sicherheit zeigt einem **Mitglied** nur „Den Zugriff verwaltet, wer
 die Installation verwaltet. Dein eigenes Passwort änderst du unter
 Einstellungen → Für dich.“ Was nur Verwalter dürfen — Personen,
-API-Schlüssel und Anmeldung, Backup oder Snapshot einspielen, Beispieldaten
+API-Schlüssel und Anmeldung, Sicherung oder Snapshot einspielen, Beispieldaten
 laden, die Adressen für Einbetten, Texterkennung und evcc, seit v3.9.0 die
 Benachrichtigungen an Home Assistant —, lehnt der Server
 für Mitglieder mit „Das darf nur, wer die Installation verwaltet.“ ab
@@ -2362,8 +2407,12 @@ am Elternzähler ändert.
 **Abschlag im Rhythmus (v3.9.0):** Jede Zeile des Abschlagsplans hat die
 Auswahl **„Rhythmus“** (jeden Monat, alle 2 Monate, alle 3 Monate); der Betrag
 heißt dann „€ je Termin“. Kam der Plan aus einer Rechnung, steht darunter
-„Termine laut Rechnung: …, danach jährlich zu denselben Tagen“; ein anderer
-Rhythmus nimmt die Termine weg. Der Wasservertrag hat dazu das Feld
+„Termine laut Rechnung: …, danach jährlich zu denselben Tagen“
+(*v3.14.0*: decken die Termine kein ganzes Jahr, „…, danach im Takt des Plans
+(angenommen), bis du den neuen Plan einträgst“; die Vertragskarte sagt dann
+„Abschlagsplan endet am …: Trag den neuen Plan aus der Rechnung ein.“); ein
+anderer Rhythmus nimmt die Termine weg. *(v3.14.0)* Termine ohne Rhythmus
+(ungleiche Abstände) zeigen den Betrag „je Termin“ statt „/Monat“. Der Wasservertrag hat dazu das Feld
 **„Grundpreis Schmutzwasser (€/Monat)“**, und sein Abschlagsplan zählt ebenfalls
 je Termin ([Wasser](../verstehen/03-wasser.md#abschläge-alle-zwei-oder-drei-monate-v390)).
 
@@ -2492,13 +2541,22 @@ Einspeisezähler „Leistung der Anlage (kW)“. Beides braucht der Hinweis
 
 Erreichbar über **„Messkonzept einrichten“** auf der Zählerseite von Strom und
 den PV-Arten, über die Karte „Messkonzept“ unter Haushalt →
-Verbrauchsarten und als Weg am Ende der Ersteinrichtung (§16). Er
+Verbrauchsarten und über den Punkt **„Messkonzept“** der Liste „Erste
+Schritte“ (Gruppe Experte); die Ersteinrichtung (§16) führt seit v3.14.0 nicht
+mehr dorthin. Er
 fragt nach dem Aufbau, nicht nach dem Namen des Messkonzepts, denn die Namen
 wechseln je Netzbetreiber. Fünf Schritte, „Schritt 2 von 5“ in der Fußleiste:
 
 1. **Was hängt an deinem Stromanschluss?** PV-Anlage, Batteriespeicher, ein
    Gerät mit eigenem Tarif (Wärmepumpe oder Wallbox) und „Zwei Tarifzeiten
    (HT/NT)?“ (nein, an jedem Bezugszähler, nur am Zähler des Geräts).
+   *(v3.14.0)* Solange das Messkonzept nicht eingerichtet ist, sind die Antworten
+   aus „Womit?“ vorbelegt (`setup_equipment`: PV, Speicher), mit dem Satz
+   „Vorbelegt aus deinen Antworten unter „Womit?“: …“; die Rollen vorhandener
+   Zähler gehen vor. Wärmepumpe (vor E-Auto als Wallbox) mit eigenem Tarif ist
+   ein **Vorschlag**: markiert, mit „Ja, mit eigenem Tarif“ und „Nein, gehört zum
+   Haushalt“; weiter geht es erst nach einer Antwort (auch einer eigenen Wahl).
+   „Womit?“ fragt nicht nach Tarif oder Zähler, angelegt wird nichts ungefragt.
 2. **Wie hängen die Zähler?** Karten mit Schaltbild: mit einem Gerät mit
    eigenem Tarif „Zwei Zähler nebeneinander“, „Subzähler dahinter“ und
    „Kaskade“, ohne ein solches Gerät nur „Ein Zähler für alles“. Jede Karte sagt
@@ -2618,11 +2676,19 @@ meldet die App als „Nicht gespeichert. Keine Verbindung zum Energietracker."
 ## 15. Hilfe (v2.13.0)
 
 Erreichbar über die Fußzeile der Seitenleiste, am iPhone unter „Mehr“
-(`#/help`). Ganz oben seit v3.12.0 der Link zum [Wegweiser](../einstieg/wegweiser.md) (`#/help/setups`).
+(`#/help`). Ganz oben seit v3.12.0 der Link zum [Wegweiser](../einstieg/wegweiser.md) (`#/help/setups`), darunter seit
+v3.14.0 **„So richtest du ein“** (`#/help/map`, Knopf **„Karte öffnen“**): die Prozesskarte des Einstiegs mit allen Stationen
+zum Aufklappen (Frage, Antworten mit ihrer Auswirkung, ⓘ), den Abzweigen (`#/help/map/u-d` springt zur Unterkarte),
+dem Hauszustand und den drei Stufen. **„Du bist hier“** markiert die Stelle aus dem Zustand des Hauses; **„Wo bin ich?“**
+im Hauszustand öffnet sie (`#/help/map?at=<Zustand>`), und von dort führt **„Zur Liste …“** zur Liste unten. Dieselbe Karte
+steht in der Doku ([So richtest du ein](../einstieg/so-richtest-du-ein.md)).
 Vier Karten, seit v3.2.0 die Anwendungsfälle und das Glossar:
 
-- **Erste Schritte:** dieselbe Liste wie im Willkommen, mit Häkchen aus den
-  Daten; sind alle Schritte erledigt, steht das da.
+- **Erste Schritte:** *(seit v3.14.0 neu gefasst)* dieselbe Liste wie im
+  Willkommen, nach Gruppen (Grundlagen, Erfahren, Experte, Wege für deine
+  Werte), mit Häkchen aus den Daten; hier immer, auch wenn sie auf der
+  Übersicht ausgeblendet ist. Stehen die Grundlagen, sagt sie „Die Grundlagen
+  stehen.“
 - **Dokumentation:** seit v3.4.0 oben **„Handbuch öffnen“** (der Index dieses
   Handbuchs), darunter Einstieg, häufige Fragen, Glossar, „Einrichten,
   Beispielhaushalte und Stufen“
@@ -2657,8 +2723,8 @@ Vier Karten, seit v3.2.0 die Anwendungsfälle und das Glossar:
   **„Erst einfach, später alles“** (die Nutzungsstufen), je mit Titel, kurzer
   Erklärung und **„Im Handbuch weiterlesen“** — der Sprung führt genau in den
   Abschnitt, auf Deutsch oder Englisch. Darunter **„Beispielhaushalt
-  ausprobieren“** — führt zu Einstellungen → Für dich mit
-  „Einrichtungsassistent starten“ — und „Anwendungsfälle“ zur ganzen Anleitung.
+  ansehen“** — führt zu den Einstellungen mit „Neu einrichten“ unter Für dich —
+  und „Anwendungsfälle“ zur ganzen Anleitung.
 - **Begriffe:** seit v3.1.0 43 Einträge (in v2.13.0 33) in allen sieben Sprachen mit Suche. Dieselben
   Texte öffnet das ⓘ in der App; `#/help?term=hdd` springt zu einem Begriff.
   Seit v3.1.0 steht unter Rechnungsbegriffen, wie die Rechnung des
@@ -2669,6 +2735,24 @@ Vier Karten, seit v3.2.0 die Anwendungsfälle und das Glossar:
 
 Seit v3.11.0 führt die Liste der Doku-Links auch zu
 [Deine Rechte als Kunde](../verstehen/17-rechte.md).
+
+<!-- doc-claim: help-folds -->
+**Seit v3.14.0 ist die Hilfe anders aufgebaut** (das Bild oben zeigt noch den Stand davor):
+
+- **Suche oben:** Sie sucht ab zwei Zeichen: auf dieser Seite sofort (Begriffe, Anwendungsfälle, Erste Schritte),
+  kurz danach im ganzen Handbuch in der Sprache der Seite. Die Fundstellen im Handbuch stehen unter dem Suchfeld, je mit Seite,
+  Abschnitt und einem Ausschnitt. **Ein Tipp führt in den Abschnitt, der Begriff ist dort markiert.**
+- **Kacheln mit Summen:** Erste Schritte (so viele Grundlagen sind geschafft), Was Energietracker kann, Wegweiser,
+  So richtest du ein, Handbuch, Anwendungsfälle und Begriffe.
+- **Was Energietracker kann** (`#/help/functions`): jede Funktion der App in den Gruppen des Menüs, je Zeile mit dem,
+  was davon ein KI-Assistent, Home Assistant und weitere Anbindungen können. Suche oben, Filter je Spalte, Summen und
+  Gruppen zum Aufklappen; ein Zeichen antippen zeigt, was genau geht. Dieselbe Liste steht als
+  [Seite im Handbuch](funktionsliste.md).
+- **Abschnitte zum Aufklappen:** Erste Schritte, Dokumentation, Anwendungsfälle, Begriffe, Fragen und Fehler, Deine
+  Daten. **Beim Öffnen der Seite sind alle zugeklappt.** Ein Sprung (`#/help?term=hdd`, „Wo bin ich?“ zur Liste) und
+  ein Treffer der Suche öffnen ihren Abschnitt. „Alle aufklappen“ und „Alle zuklappen“ stehen neben der Suche.
+- Auch im Wegweiser ist „Im Detail“ beim Öffnen in jeder Stufe zugeklappt. Wegweiser und „So richtest du ein“ haben
+  die Suche oben; ein Treffer öffnet „Im Detail“ oder seine Station.
 
 ### Handbuch in der App (v3.4.0)
 
@@ -2685,6 +2769,15 @@ offen waren, auch ohne Verbindung zum Server (Service Worker).
   die englische Fassung.
 - **Inhalt:** ein aufklappbares Inhaltsverzeichnis der Überschriften (ab drei
   Abschnitten); ein Tipp springt zum Abschnitt, ohne die Seite neu zu laden.
+  Seit v3.14.0 ist es beim Öffnen der Seite zugeklappt.
+- **Abschnitte zum Aufklappen (v3.14.0):** Jede Überschrift der zweiten Ebene ist der Kopf eines Abschnitts.
+  **Beim Öffnen der Seite sind alle zugeklappt,** der Text davor bleibt offen. Ein Sprung auf eine Stelle
+  (Inhaltsverzeichnis, Verweis aus einer anderen Seite, ⓘ in der App) öffnet ihren Abschnitt. Seiten mit weniger als
+  zwei Abschnitten oder weniger als 1500 Zeichen Text in den Abschnitten bleiben offen. Folgen vor der ersten
+  Überschrift auf den ersten Absatz noch 1500 Zeichen Text oder mehr, stehen sie in einem eigenen Abschnitt
+  „Überblick“, ebenfalls zugeklappt. **Auf Papier steht alles offen.**
+- **Suche (v3.14.0):** oben auf der Seite. Fundstellen sind markiert, ihre Abschnitte offen, Enter springt zur
+  nächsten Stelle. Daneben „Alle aufklappen“ und „Alle zuklappen“.
 - **Text:** Überschriften, Listen, Tabellen, Code, Zitate und Bilder wie auf
   GitHub. Breite Tabellen und Codeblöcke scrollen in sich, die Seite bleibt am
   iPhone so breit wie der Bildschirm.
@@ -2706,95 +2799,114 @@ Version unter Einstellungen → System. Technik: [Doku in der App](api.md#doku-i
 
 ## 16. Einrichtungsassistent (v3.2.0)
 
-Der Dialog **„Einrichten“** stellt vier Fragen (seit v3.5.0 zuerst Sprache und
-Land) und richtet danach
-Verbrauchsarten, Wohnverhältnis und Nutzungsstufe ein; zum Schluss zeigt er
-einen passenden Beispielhaushalt oder führt zu den eigenen Daten. Seit v3.12.0 kommen davor drei freiwillige
-Fragen aus dem [Wegweiser](../einstieg/wegweiser.md). Erklärt in
-[Einrichten und Nutzungsstufen](../einstieg/einrichtung.md).
+Der Dialog **„Einrichten“** geht seit v3.14.0 (O6) die Stationen **„Sprache“ →
+„Mein Zuhause“ → „Ansehen oder einrichten“ → „Daten“ → „Stufe“ → „Fertig“**
+und richtet danach Verbrauchsarten, Zähler, Wohnverhältnis und Nutzungsstufe
+ein oder lädt einen Beispielhaushalt. Angelegt wird nur, was jemand wählt, und
+erst am Schluss. Erklärt in [Einrichten und Nutzungsstufen](../einstieg/einrichtung.md).
 
-**Wann er erscheint:**
+**Wann er erscheint** — nach dem Zustand des Hauses (`household_state` in
+`GET /api/settings`, eine Regel auf dem Server):
 
-- beim **allerersten Start** einer neuen Installation — die Einstellung
-  `setup_pending` setzt nur der Erststart, nie ein Update. Er kommt bei jedem
-  Öffnen der App wieder, bis er abgeschlossen oder übersprungen ist;
-- auf Wunsch über Einstellungen → Für dich → **„Einrichtungsassistent
-  starten“** (§11) — dann sind die aktiven Verbrauchsarten und die Stufe
-  vorgewählt;
+- von selbst **nur im Zustand „neu“** (nichts eingerichtet: `setup_pending`,
+  keine Daten, nicht mehr als ein Zugang, keine Verbindung) und nur für
+  Verwalter; nie mit Beispielhaushalt, nie eingerichtet, nie nach dem
+  Einspielen einer Sicherung, nie nach einem Update;
+- auf Wunsch über Einstellungen → Für dich → **„Neu einrichten“** (§11);
+  Mitglieder öffnen dort **„Meine Einstellungen“** (nur Sprache und Stufe);
 - in der **öffentlichen Demo**, solange dieser Browser keinen
-  Beispielhaushalt gewählt hat.
+  Beispielhaushalt gewählt hat: Startbildschirm „Wie möchtest du anfangen?“
+  mit „Beispielhaushalt wählen“ und „Passend zu meinem Zuhause“.
 
-**Die Schritte** — die Fußzeile zeigt „Schritt 1 von 6“ (mit Strom und PV
-„Schritt 1 von 7“), „Zurück“, „Weiter“ und „Überspringen“. Seit v3.9.0 steht
-neben jeder Frage eine kleine Strichzeichnung (Weltkugel mit Sprechblase, Häuser, drei Zähler, Stufen mit
-Keimling, Blatt in die Ablage), als Schmuck ohne eigene Aussage; am Telefon
-steht der Fortschritt über den Knöpfen:
+**Haus mit Daten** — zuerst **„Du hast schon Daten“** mit der Zählung („Im
+Haushalt: 3 Zähler, 120 Ablesungen, 2 Verträge.“) und den Karten **„Weiter mit
+deinen Daten“** (Ergänzen: fünf Stationen ohne „Ansehen oder einrichten“, fügt
+nur hinzu, schaltet nichts ab, nennt vor dem Übernehmen, was bleibt: Personen,
+Termine, Verbindungen), **„Neu anfangen“** (`#/settings/data?reset=1`) und,
+wenn ein Beispielhaushalt geladen ist, **„Beispielhaushalt verlassen“**
+(`#/settings/data?leave=1`); klein „Beispielhaushalt ansehen“.
 
-1. **„Sprache und Land“** *(seit v3.5.0)* — Sprache und Land mit dem, was das
-   Länderprofil setzt ([Einrichten](../einstieg/einrichtung.md#die-schritte)).
-   Bis v3.7 fehlte dieser Schritt hier, und die Fußzeile stand mit „Schritt 1
-   von 4“ da.
-2. **„Wer bist du?“** — fünf Antworten mit einem Satz, seit v3.9.0 mit einem
-   kleinen Haus-Bild statt des Emojis. Die Antwort
-   hakt im nächsten Schritt ihre Verbrauchsarten an; beim ersten Start schlägt sie
-   auch die Stufe vor.
-3. **„Welche Energieträger nutzt du?“** — alle Verbrauchsarten zum Ankreuzen,
-   „Vorgeschlagen nach deiner Antwort. Frei kombinierbar.“; ohne Haken geht
-   es nicht weiter. Darunter der Hinweis „Fernwärme oder Heizwärme? …“.
-   Mit Strom und PV (oder „Eigenheim modern“) folgt seit v3.9.0 **„Wie hängen
-   deine Zähler?“**: „Ein Zähler je Art“ (vorgewählt) oder „Anderer Aufbau“ mit
-   je einem Schaltbild; der andere Aufbau wählt in Schritt „So geht es weiter“
-   „Messkonzept einrichten“ vor.
-4. **„Wie viel Erfahrung hast du?“** — die drei Stufen mit denselben Zeilen
-   wie in den Einstellungen und „Die Stufe lässt sich jederzeit oben neben
-   Tag/Nacht umstellen. Braucht dein Haushalt mehr, schlägt die App es dir
-   einmal vor.“; seit v3.7.0 dahinter der Link **„Was kann ich auf welcher
-   Stufe?“** ([Funktionstabelle](stufen.md)), der in einem neuen Tab öffnet —
-   der Assistent bleibt offen.
-5. **„Wie willst du arbeiten?“** *(seit v3.12.0)* — drei Fragen zum Antippen (smarte Zähler oder Home Assistant,
-   Versorgerpost, KI), alle ohne Pflicht; darunter „Dazu passt: …“. Nichts wird eingerichtet und nichts gespeichert.
-   Der Schluss nennt den passenden Weg im [Wegweiser](../einstieg/wegweiser.md) als Link; der Link speichert wie
-   „Los geht’s“ und öffnet dann den Weg.
-6. **„So geht es weiter“** — „{Antwort} · Stufe „…““ und die Wahl
-   *(seit v3.7.0 drei Wege)* **„Aus Dokumenten“** (*empfohlen*; darunter,
-   welche Dokumente helfen, und ohne eingerichtetes Auslesen der Knopf
-   „Auslesen einrichten“ mit der Karte „Auslesen“ als Dialog; danach geht es
-   in den Posteingang), **„Von Hand
-   anlegen“** („Als Nächstes: Zähler prüfen und den ersten Stand erfassen.“),
-   mit Strom seit v3.9.0 **„Messkonzept einrichten“** (öffnet die Zählerseite
-   von Strom mit dem Assistenten aus §12)
-   oder — nur Verwalter — **„Mit Beispieldaten ansehen“** („Lädt den passenden
-   Beispielhaushalt. Vorher sichert die App den jetzigen Stand.“). Der Knopf
-   heißt hier **„Los geht’s“**.
+**Die Schritte** — oben eine Pfadleiste mit den Stationen und ihren Namen
+(„Schritt 1 von 6 · Sprache“; erledigt mit Haken, jetzt mit `aria-current`),
+unter jeder Antwort ein Satz Auswirkung. Die Fußleiste hat „Abbrechen“
+(speichert nichts), **„Später weitermachen“** (merkt die Antworten auf diesem
+Gerät; beim nächsten Öffnen „Weitermachen bei Schritt n?“), „Zurück“ (behält
+jede Antwort) und einen Knopf mit dem Namen der nächsten Station wie in der
+Pfadleiste („Weiter: Mein Zuhause“; innerhalb einer Station der nächste
+Schritt, „Weiter: Womit?“):
 
-![Einrichtungsassistent mit Zeichnung](../ui/screenshots/einrichtung.png)
+1. **„Sprache“** — „Welche Sprache sprichst du?“, dazu das Land; was das Land
+   setzt, steht aufklappbar darunter ([Einrichten](../einstieg/einrichtung.md#die-schritte));
+   klein „Sicherung einspielen“ (`#/settings/data?field=backup`).
+2. **„Mein Zuhause“** — „Wie wohnst du?“ („Zur Miete“, „Eigentumswohnung“,
+   „Eigenes Haus“) und „Womit?“ (Heizung mit sieben Antworten, Strom fest an
+   mit Wärmepumpe, PV oder E-Auto, Wasser, Photovoltaik, Balkonkraftwerk, Speicher,
+   E-Auto; Balkonkraftwerk: nur PV-Erzeugung mit Haken `plug_in`, schließt Photovoltaik aus). Bei
+   Heizöl und Holzpellets ohne Zähler Tank-Kapazität und Anfangsbestand,
+   freiwillig (beide leer: der Tank kommt später über die Liste). *(v3.14.0)*
+   Bei Heizwärme vom Wärmezähler freiwillig „Womit wird die Wärme erzeugt?“
+   (vorgewählt „Weiß ich nicht“; nur, solange „Heizwärme kommt aus“ leer ist).
+3. **„Ansehen oder einrichten“** — „Wie möchtest du anfangen?“: **„Mein Haus
+   einrichten“** (*empfohlen*) oder **„Beispielhaushalt ansehen“** (vorgewählt
+   der Haushalt, der zu „Mein Zuhause“ und zur Heizung passt; trifft keiner
+   beides, „kommt deinen Antworten am nächsten“); klein **„Leer anfangen“**
+   (keine Art eingeschaltet, gespeicherte leere Wahl).
+4. **„Daten“** — „Hast du schon Daten?“ (nein, Sicherung dieser App, „Aus
+   einer anderen App umziehen“, „Aus Dokumenten“; einmalig, `setup_source`)
+   und „Wie kommen neue Werte dazu?“ („Von Hand“, „Home Assistant“ — in der
+   Home-Assistant-App vorgewählt —, „Rechnungen laufend“, „Später
+   entscheiden“; laufend, `setup_way`).
+5. **„Stufe“** — die drei Stufen mit denselben Zeilen wie in den Einstellungen,
+   der Vorschlag aus „Mein Zuhause“ und „Daten“ ist markiert; dahinter der Link
+   **„Was kann ich auf welcher Stufe?“** ([Funktionstabelle](stufen.md)).
+6. **„Fertig“** — „Das richtet der Assistent ein:“ (Haushalt, Stufe, neue
+   Zähler, ein Tank für später; beim Ergänzen die Arten, die bleiben, und die
+   Folgen) und der Hinweis auf neue Versionen.
 
-![Schritt „Wie hängen deine Zähler?“ mit „Ein Zähler je Art“ und „Anderer Aufbau“](../ui/screenshots/einrichtung-zaehler.png)
+![Einrichtungsassistent: Station „Ansehen oder einrichten“, „Wie möchtest du anfangen?“](../ui/screenshots/einrichtung.png)
 
-| Antwort in Schritt 2 | Beispielhaushalt | vorgeschlagene Verbrauchsarten | Stufe |
-|---|---|---|---|
-| „Ich wohne zur Miete“ | `mieterin` | Strom, Heizwärme, Wasser | Einsteiger |
-| „Eigentumswohnung mit Fernwärme“ | `etw-fernwaerme` | Strom, Fernwärme | Einsteiger |
-| „Eigenheim mit Gas, Öl oder Pellets“ | `eigenheim-klassisch` | Gas, Strom, Wasser | Erfahren |
-| „Eigenheim mit Wärmepumpe und PV“ | `eigenheim-modern` | Strom, Heizwärme, Wasser, PV-Erzeugung, PV-Einspeisung | Erfahren |
-| „Erst einmal alles ansehen“ | `showcase` (Schaufenster) | alle | Experte |
+![Schritt „Womit?“ mit Strom, Wasser und Holzpellets samt Tank](../ui/screenshots/einrichtung-zaehler.png)
 
-Erst „Los geht’s“ speichert: die aktiven Verbrauchsarten, „Ich wohne“ („zur
-Miete“ bei „Ich wohne zur Miete“, sonst „im Eigentum“), die Antwort
-(`setup_persona`) und die Stufe. Danach lädt die App den Beispielhaushalt —
-sind schon Daten da, fragt sie vorher wie bei „Demo-Daten laden“ — und
-startet neu, oder sie öffnet die Zählerstand-Erfassung. Ein Beispielhaushalt
-ersetzt den ganzen Haushalt und behält die Stufe; einen laden darf nur, wer
-die Installation verwaltet (§11). „Überspringen“ ändert nichts und beendet
-den Erststart.
+Erst der Knopf am Schluss speichert — **„Einrichten“**, mit Daten
+**„Übernehmen“**: zuerst `POST /api/household/setup` (je gewählter Art ohne
+Zähler einer, Heizöl und Holzpellets mit Tank, wenn Größe und Bestand da sind;
+eingeschaltete Arten mit Zählern bleiben; nur Verwalter), dann das Land, die
+Einstellungen (`active_utilities`, `wohnverhaeltnis`, `setup_persona`,
+`setup_way`, `setup_source`, `setup_pending`, Hinweis auf neue Versionen) und
+die Stufe. Danach geht es zum einmaligen Weg (Daten und Sicherung mit dem
+Umzug, Posteingang), sonst zum laufenden (Verbindungen → Home Assistant) oder
+zur Übersicht.
+
+
+| Antwort | `setup_persona` | Stufe (Vorschlag) |
+|---|---|---|
+| „Zur Miete“ | `mieterin` | Einsteiger |
+| „Eigentumswohnung“ | `etw-fernwaerme` | Einsteiger |
+| „Eigenes Haus“ | `eigenheim-klassisch` | Erfahren |
+| „Eigenes Haus“ mit Wärmepumpe, PV, Speicher oder E-Auto | `eigenheim-modern` | Erfahren (mit Wärmepumpe, PV und Speicher der Hinweis auf „Experte“) |
+
+**Beispielhaushalt ansehen** — zwei Schritte: **„Beispielhaushalt“** (fünf
+Karten mit Zeichnung, jede nennt die Arten des Haushalts; „Der
+Beispielhaushalt bringt seine Arten mit“) und **„Stufe“** (der Vorschlag des
+Haushalts). Der Knopf heißt **„Beispielhaushalt ansehen“**. Sind schon Daten
+da, fragt die App vorher; erst danach speichert sie Sprache und Stufe und lädt
+den Haushalt, ein Abbruch speichert nichts.
+
+| Beispielhaushalt | Verbrauchsarten | Stufe |
+|---|---|---|
+| „Zur Miete“ (`mieterin`) | Strom, Wasser, Heizwärme | Einsteiger |
+| „Eigentumswohnung mit Fernwärme“ (`etw-fernwaerme`) | Strom, Fernwärme | Einsteiger |
+| „Eigenheim mit Gasheizung“ (`eigenheim-klassisch`) | Gas, Strom, Wasser | Erfahren |
+| „Eigenheim mit Wärmepumpe und PV“ (`eigenheim-modern`) | Strom, PV-Einspeisung, PV-Erzeugung, Heizwärme | Erfahren |
+| „Schaufenster“ (`showcase`) | alle außer Heizwärme | Experte |
 
 **Öffentliche Demo** ([bingerminger.github.io/energietracker](https://bingerminger.github.io/energietracker/demo/)):
-fünf Schritte, ohne „Welche Energieträger nutzt du?“ (bis v3.7 stand hier „drei“;
-„Sprache und Land“ gibt es auch dort seit v3.5.0). Am Ende steht „Die Demo
-zeigt jetzt den Beispielhaushalt „…“. Einen anderen wählst du über
-Einstellungen → Für dich → „Einrichtungsassistent starten“.“; „Los geht’s“ lädt die
-Seite mit diesem Haushalt neu. Beispielhaushalt und Stufe merkt sich der
-Browser, „Überspringen“ zeigt das Schaufenster.
+Der Startbildschirm hat die Sprache, **„Beispielhaushalt wählen“** (dann
+dieselben zwei Schritte) und **„Passend zu meinem Zuhause“** (vier Schritte:
+erst „Mein Zuhause“, dann der passende Beispielhaushalt, vorgewählt wie in
+Station 3, und „Stufe“); der letzte Knopf lädt die Seite mit diesem Haushalt
+neu. Beispielhaushalt, Sprache und Stufe merkt sich der Browser, „Später“
+zeigt das Schaufenster.
 
 ---
 

@@ -230,6 +230,26 @@ final class InboxListItemsTest extends ServiceTestCase
         self::assertArrayNotHasKey('supplier', (array)$raw['edits']);
     }
 
+    /** v3.14.0 — die Meldung nennt das korrigierte Feld mit seiner Bezeichnung im Posteingang; `detail.field` bleibt. */
+    public function testTheTooLongMessageNamesTheFieldOfTheInbox(): void
+    {
+        $id = (string)$this->invoice()['entry']['id'];
+        try {
+            $this->inbox->update($id, ['edits' => ['supplier' => str_repeat('s', 201)]]);
+            self::fail('zu lang angenommen');
+        } catch (LocalizedException $e) {
+            self::assertSame('„Versorger“ ist zu lang: 201 Zeichen, erlaubt sind höchstens 200.', $this->i18n->t($e->key, $e->params, 'de'));
+            self::assertSame(['field' => 'supplier', 'max' => 200, 'length' => 201], \Energietracker\Http\ErrorHandler::fieldDetail($e));
+        }
+        // ein Textfeld in einem Eintrag einer Liste (Zählernummer je Zähler in einer Rechnung), Inbox\ItemEdits
+        try {
+            (new \ReflectionMethod(\Energietracker\Services\Inbox\ItemEdits::class, 'subValue'))->invoke(null, ['kind' => 'text'], 'meter_number', str_repeat('7', 201));
+            self::fail('zu lang angenommen');
+        } catch (LocalizedException $e) {
+            self::assertSame('„Zählernummer“ ist zu lang: 201 Zeichen, erlaubt sind höchstens 200.', $this->i18n->t($e->key, $e->params, 'de'));
+        }
+    }
+
     public function testDecisionsTravelWithTheBackup(): void
     {
         $pv = $this->invoice();

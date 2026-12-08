@@ -61,8 +61,12 @@ final class ActivityService
      * Agenda-Arten, die man von Hand abhaken kann (`can_mark_done`); v3.5.0 (F1029) `bill_expected`;
      * v3.9.0 (ablesung-pruefen) `level_shift`: „Nicht jetzt“ beim Hinweis auf die Analyse-Zäsur.
      * v3.11.0 (F1035) `rights`: Befunde „Deine Rechte als Kunde“ (Grundsatz 6: abhakbar).
+     * v3.14.0 (#69) `reading_stale`: Stand aus Home Assistant steht, abgehakt für diese Lücke (Urlaub, Gas im Sommer).
+     * v3.14.0 (#69, E11) `reading_catchup`: Nachholverbrauch nach der Lücke, abgehakt heißt: die Stände bleiben.
      */
     public const MANUAL_KINDS = ['reminder', 'cancel_by', 'term_end', 'price_increase', 'tank_reorder', 'bill_expected',
+                                 'reading_stale',
+                                 'reading_catchup',
                                  'objection_deadline', 'co2_claim_deadline', 'level_shift', 'rights'];
     public const ID = '/^act_[0-9a-f]{12}$/';
     public const NOTE_MAX = \Energietracker\Support\TextLimits::SHORT_NOTE;   // v3.13.0 — aus der Liste der Grenzen
@@ -338,6 +342,8 @@ final class ActivityService
         $all = $this->all();
         $i = $this->indexOf($all, $id);
         if (!empty($all[$i]['undone'])) return $all[$i] + ['reverted' => false];
+        // v3.14.0 (#69, E11) — entfernte stehende Stände zurück nur, wenn an ihren Tagen kein anderer Stand steht
+        if (($all[$i]['subject']['kind'] ?? null) === StandingReadingService::KIND && !empty($all[$i]['revert'])) StandingReadingService::assertRestorable($this->store, $all[$i], $this->i18n);
         // v3.13.0 (Paket F) — eine Übernahme der KI mit Rückweg (RecordChanges): zurück auf den Stand davor
         if (($all[$i]['revert']['type'] ?? null) === 'records') return $this->undoRecords($all, $i);
         // v3.12.0 (Skeptiker M9) — eine Übernahme der KI hat Daten geschrieben, die das Durchstreichen nicht
@@ -415,8 +421,10 @@ final class ActivityService
         $changes = array_values(array_filter((array)($rev['changes'] ?? []), 'is_array'));
         $conflicts = RecordChanges::conflicts($this->store, $changes);
         if ($conflicts !== []) {
-            throw new HttpStatusException(409, 'errors.activity.undoChanged', ['n' => (string)count($conflicts)],
-                ['changed' => array_slice($conflicts, 0, 20)], 'activity: data changed since the apply');
+            // v3.14.0 — die geänderten Datensätze im Körper (`detail.changed`, wie api.md es zusagt); bis v3.13 standen
+            // sie als Kopfzeile `changed: Array` da (mit „Array to string conversion“ im Protokoll)
+            throw new HttpStatusException(409, 'errors.activity.undoChanged', ['n' => (string)count($conflicts)], [],
+                'activity: data changed since the apply', ['changed' => array_slice($conflicts, 0, 20)]);
         }
         RecordChanges::restore($this->store, $changes);
         $by = $this->actor();
@@ -961,7 +969,9 @@ final class ActivityService
         if ($note === null) return '';
         if (!is_scalar($note)) throw new HttpStatusException(400, 'errors.activity.noteInvalid', ['max' => self::NOTE_MAX]);
         $note = trim(preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', (string)$note) ?? '');
-        if (mb_strlen($note) > self::NOTE_MAX) throw new HttpStatusException(400, 'errors.activity.noteInvalid', ['max' => self::NOTE_MAX]);
+        // v3.14.0 — zu lang wie jedes Textfeld (TextLimits): `errors.common.tooLong` mit Feld, Grenze und Länge; bis
+        // v3.13 `errors.activity.noteInvalid` ohne diese Angaben. Gezählt wird ohne Steuerzeichen, wie gespeichert wird.
+        \Energietracker\Support\TextLimits::assert(['note' => $note], 'activity');
         return $note;
     }
 
@@ -1014,8 +1024,7 @@ final class ActivityService
 
     private function utilityActive(string $utility): bool
     {
-        $a = $this->settings->get('active_utilities', ['gas', 'strom', 'wasser']);
-        return !is_array($a) || $a === [] || in_array($utility, $a, true);
+        return in_array($utility, $this->settings->activeUtilities(), true);   // v3.14.0 (O1) — eine Regel (SettingsService)
     }
 
     /** @param array<string,mixed>|null $revert */

@@ -85,8 +85,9 @@ final class FirstStartProfileTest extends TestCase
             self::assertArrayNotHasKey($k, $stored, "$k entspricht dem Default und darf nicht festgeschrieben werden");
         }
 
-        $meters = $this->get('/api/utility/gas/meters', 'de-DE');
-        self::assertSame('Compteur principal', $meters[0]['name'] ?? null, 'Standardzähler in der Sprache des Erststarts');
+        // v3.14.0 (O1) — der Erststart legt keine Zähler mehr an (bis v3.13: „Compteur principal“ in der Sprache des
+        // Erststarts); einen Zähler benennt die Einrichtung in der Sprache ihrer Anfrage (HouseholdSetupTest)
+        self::assertSame([], $this->get('/api/utility/gas/meters', 'de-DE'), 'keine ungefragten Zähler');
 
         $countries = $this->get('/api/countries', 'fr-FR');
         self::assertSame(['DE', 'AT', 'CH', 'FR', 'IT', 'ES', 'PT', 'NL', 'GB'], array_column($countries, 'code'));
@@ -155,7 +156,8 @@ final class FirstStartProfileTest extends TestCase
         $this->start('de-DE');
         $s = $this->get('/api/settings', 'de-DE');
         self::assertTrue($s['setup_pending']);
-        self::assertSame('expert', $s['ui_level']);
+        // v3.14.0 — ein neues Haus ohne gewählte Stufe gilt als „Einsteiger“, bis eine Stufe gewählt ist (bis dahin „Experte“)
+        self::assertSame('beginner', $s['ui_level']);
     }
 
     /** … nicht nach einem Update: Bestand bleibt bei „Experte“ und ohne Assistent. */

@@ -162,7 +162,7 @@ jobs:
       - name: Scan (Grype)
         id: scan
         if: matrix.variant == 'standard' || needs.rebuild.outputs.rootless == 'true'
-        uses: anchore/scan-action@27805bf3b4e84b4a5c980df22ed233c00390a439 # v7.4.2
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
           image: ghcr.io/bingerminger/energietracker:${{ needs.rebuild.outputs.version }}${{ matrix.suffix }}
           # v3.10.0 — nur Befunde mit verfügbarem Fix (sonst verdecken Lücken

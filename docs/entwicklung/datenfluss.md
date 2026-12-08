@@ -185,8 +185,11 @@ v0.9.0-Altbestand), legt `Storage\Migrator::initFresh()` an — statt zu migrier
 
 - je Verbrauchsart `meters.json`, `readings.json` bzw. `deliveries.json`,
   `contracts.json` und `meter_groups.json`;
-- für Gas, Strom, Wasser und Fernwärme je einen **Standardzähler**; Heizöl,
-  Pellets und die PV-Arten bleiben leer, bis jemand einen Zähler bzw. Tank anlegt;
+- **keine Zähler** (seit v3.14.0; bis v3.13 je kumulativer Art einen leeren
+  „Hauptzähler“): Zähler entstehen erst, wenn jemand sie wählt
+  (`POST /api/household/setup` aus „Mein Haus einrichten“, Haushalt → Zähler)
+  oder ein Schreibvorgang ohne `meter_id` über die API kommt
+  (`MeterService::ensureDefault`);
 - `temperatures.json`, `reminders.json` und ein leeres `settings.json` —
   die Standardwerte kommen aus `SettingsService::DEFAULTS`, gespeichert wird
   nur, was abweicht (etwa das Länderprofil beim ersten Start);

@@ -63,7 +63,8 @@ function localToday() {
 async function startServer(port, dataDir) {
   const proc = spawn('php', ['-S', `127.0.0.1:${port}`, 'router.php'], {
     cwd: ROOT,
-    env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_LEVEL: 'error', ET_LOG_DEST: 'stderr' },
+    // v3.14.0 (Paket E, E6) — der Bau fragt nie nach dem Wetter; die Sperre hält es so (keine Antwort ändert sich)
+    env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_LEVEL: 'error', ET_LOG_DEST: 'stderr', ET_WEATHER: 'off' },
     stdio: ['ignore', 'ignore', 'pipe'],
   });
   let stderr = '';
@@ -93,6 +94,7 @@ async function enumerate(get, post = null) {
   const add = (...paths) => paths.forEach(p => keys.add(demoKey(p)));
   add('/api/utilities', '/api/settings', '/api/countries', '/api/settings/default-updates',
     '/api/readings-overview', '/api/temperatures', '/api/strom-saldo', '/api/pv-summary',
+    '/api/temperatures/sync-status',          // v3.14.0 (Paket C4a) — Seite Wetterdaten: wartet der Abgleich?
     '/api/health', '/api/diagnostics', '/api/backup/snapshots', '/api/session',
     '/api/auth/keys', '/api/auth/token', '/api/demo/status', '/api/reminders',
     '/api/recommendations', '/api/recommendations?include_dismissed=1',

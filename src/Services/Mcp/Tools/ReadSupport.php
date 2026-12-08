@@ -46,8 +46,7 @@ trait ReadSupport
     /** @return list<string> eingeschaltete Verbrauchsarten in der Reihenfolge der SSOT */
     private function activeUtilities(): array
     {
-        $a = $this->services->get(SettingsService::class)->get('active_utilities', []);
-        if (!is_array($a) || $a === []) return Utilities::keys();
+        $a = $this->services->get(SettingsService::class)->activeUtilities();   // v3.14.0 (O1) — eine Regel
         return array_values(array_filter(Utilities::keys(), fn($k) => in_array($k, $a, true)));
     }
 
@@ -193,6 +192,10 @@ trait ReadSupport
             'advance'       => self::maybe($c['current_advance_amount'] ?? null, fn($v) => Num::money($v, $cur, $advance)),
             // Abschlag alle n Monate (v3.9.0, F1034); ohne Rhythmus monatlich
             'advance_every_months' => $every > 1 ? Num::of($every, 'months', $advance) : null,
+            // v3.14.0 (additiv) — genannte Termine ohne Rhythmus (ungleiche Abstände): Raten je Jahr wie der Vertragsstatus
+            // (`current_advance_dates_per_year`); der Abschlag gilt dann je Termin, nicht je Monat
+            'advance_dates_per_year' => is_numeric($c['current_advance_dates_per_year'] ?? null)
+                ? Num::of((int)$c['current_advance_dates_per_year'], 'dates/year', $advance) : null,
             // v3.12.0 (Skeptiker N7) — Gruppenvertrag HT/NT: der Preis je Zähler (Zähler-ID und Wert), der gemeinsame Eintrag allein führt in die Irre
             'working_price_by_meter' => $this->pricesByMeter($utility, $raw, $day, $basis),
         ]);
@@ -392,8 +395,55 @@ trait ReadSupport
         $from = substr($start, 0, 7);
         $to = substr(date('Y-m-d', (int)strtotime($endExcl . ' -1 day')), 0, 7);
         $in = array_values(array_filter($rows, fn($r) => (string)($r['ym'] ?? '') >= $from && (string)($r['ym'] ?? '') <= $to));
+        // v3.14.0 — nach Tagen: Der erste und der letzte Monat zählen mit dem Anteil ihrer Tage im Fenster
+        $in = self::rowsInWindow($in, $rows, $start, $endExcl, $field ?? self::valueField($utility));
         $parts = Provenance::partsOf($in, $field ?? self::valueField($utility), $basisOf);
         return $parts !== [] && $this->alignedWindow($utility, $members, $start, $endExcl) ? Provenance::aligned($parts, $alignedTo) : $parts;
+    }
+
+    /**
+     * v3.14.0 — Monatszeilen eines Fensters [start, endExcl) nach Tagen: Eine Zeile, deren Tage nur zum Teil im Fenster
+     * liegen (erster oder letzter Monat), zählt mit diesem Anteil (`$field` und `days` anteilig), eine ohne Tag im
+     * Fenster gar nicht. Der Anteil bezieht sich auf die Tage der Zeile, nicht auf den Kalendermonat: Eine angebrochene
+     * Zeile liegt am Ende ihrer Reihe vom Monatsersten an, am Anfang bis zum Monatsende (je Zähler, `meter_id`).
+     * Zeilen ganz im Fenster bleiben, wie sie sind. Bis dahin zählte jede Zeile eines angeschnittenen Monats ganz: Ein
+     * geschätzter Rest nach dem Ende des Fensters wog wie der ganze Monat.
+     *
+     * @param list<array<string,mixed>> $in Zeilen der Monate des Fensters
+     * @param list<array<string,mixed>> $all alle Zeilen (wo eine Reihe endet)
+     * @return list<array<string,mixed>>
+     */
+    private static function rowsInWindow(array $in, array $all, string $start, string $endExcl, string $field): array
+    {
+        $lastOf = [];
+        foreach ($all as $r) {
+            $id = (string)($r['meter_id'] ?? '');
+            $lastOf[$id] = max($lastOf[$id] ?? '', (string)($r['ym'] ?? ''));
+        }
+        $out = [];
+        foreach ($in as $r) {
+            $ym = (string)($r['ym'] ?? '');
+            $ms = "$ym-01";
+            if (!Dates::isIsoDate($ms)) { $out[] = $r; continue; }
+            $me = self::afterMonth($ym);
+            if ($start <= $ms && $endExcl >= $me) { $out[] = $r; continue; }
+            $dim = (int)date('t', (int)strtotime($ms));
+            $days = (int)($r['days'] ?? $dim);
+            if ($days <= 0 || $days > $dim) $days = $dim;
+            // die Tage der Zeile: der ganze Monat; angebrochen am Ende der Reihe ab dem Ersten, sonst bis zum Monatsende
+            [$a, $b] = $days >= $dim ? [$ms, $me]
+                : ($ym === $lastOf[(string)($r['meter_id'] ?? '')] ? [$ms, date('Y-m-d', (int)strtotime("$ms +$days days"))]
+                    : [date('Y-m-d', (int)strtotime("$me -$days days")), $me]);
+            $lo = max($a, $start);
+            $hi = min($b, $endExcl);
+            $in = $lo < $hi ? (int)round((strtotime($hi) - strtotime($lo)) / 86400) : 0;
+            if ($in >= $days) { $out[] = $r; continue; }
+            if ($in <= 0) continue;
+            if (is_numeric($r[$field] ?? null)) $r[$field] = (float)$r[$field] * $in / $days;
+            $r['days'] = $in;
+            $out[] = $r;
+        }
+        return $out;
     }
 
     /**
@@ -421,7 +471,9 @@ trait ReadSupport
             if ($parts === []) continue;
             $last = substr(date('Y-m-d', (int)strtotime($own . ' -1 day')), 0, 7);
             $w = 0.0;
-            foreach ($mine as $r) if ((string)($r['ym'] ?? '') >= substr($start, 0, 7) && (string)($r['ym'] ?? '') <= $last) $w += abs((float)($r[$f] ?? 0.0));
+            // v3.14.0 — das Gewicht des Zählers nach Tagen wie seine Anteile (rowsInWindow)
+            $months = array_values(array_filter($mine, fn($r) => (string)($r['ym'] ?? '') >= substr($start, 0, 7) && (string)($r['ym'] ?? '') <= $last));
+            foreach (self::rowsInWindow($months, $mine, $start, $own, $f) as $r) $w += abs((float)($r[$f] ?? 0.0));
             $acc[] = [$parts, $w];
             $weights += $w;
             $count++;
@@ -432,7 +484,25 @@ trait ReadSupport
             $share = $weights > 1e-9 ? $w / $weights : 1.0 / $count;
             foreach ($parts as $b => $s) $out[$b] = ($out[$b] ?? 0.0) + (float)$s * $share;
         }
-        return array_filter($out, fn($s) => $s > 0.0);
+        // v3.14.0 — wie jede Summe über Provenance::normalize: winzige Anteile fallen weg, die schwächste Herkunft bleibt
+        return Provenance::normalize($out);
+    }
+
+    /**
+     * v3.14.0 (E22) — Tage ohne Arbeitspreis in Teilmonaten (`price_missing_days` der Monatszeilen): je Monat die meisten
+     * eines Zählers, über die Monate summiert. Ein Monat ganz ohne Preis trägt das Feld nicht (dort fehlt der Betrag).
+     *
+     * @param list<array<string,mixed>> $rows Monatszeilen (mit `ym`)
+     */
+    private static function priceMissingDaysOf(array $rows): int
+    {
+        $byYm = [];
+        foreach ($rows as $r) {
+            $n = (int)($r['price_missing_days'] ?? 0);
+            $ym = (string)($r['ym'] ?? '');
+            if ($n > 0) $byYm[$ym] = max($byYm[$ym] ?? 0, $n);
+        }
+        return (int)array_sum($byYm);
     }
 
     /** @var array<string,\Closure> Herkunft des Preises je Art (einmal je Anfrage) */
@@ -592,7 +662,16 @@ trait ReadSupport
         // v3.13.0 — Herkunft folgt der schwächsten Eingabe: Arbeitskosten aus Menge und Preis ihrer Monate, Grundpreis
         // und Abschläge mit der Herkunft ihres Preises (Provenance::balanceParts); bis dahin nur die Menge
         $energy = $this->energyBasisOf($utility);
-        $monthParts = $measuredUntil !== null && $from !== '' ? $this->windowParts($utility, $members, $rows, $from, $measuredUntil, null, $energy) : [];
+        // v3.14.0 — ein früherer Vertrag: Das Fenster der Herkunft endet an seinem letzten Tag (Grenze Ende + 1, das Ende
+        // zählt mit), wie sein Saldo (Abrechnungsjahr des Endes bis zum Ende). Bis dahin reichte es bis zur letzten
+        // Ablesung danach und hieß über ganze Ablesungsabstände gemessen, auch wenn der Vertrag mitten in einem endete.
+        // Die Grenze ist die des Saldos (`balance_as_of` der Hochrechnung: auch weitergelaufen oder abgelöst), ohne
+        // Hochrechnung das Ende der Zeile + 1.
+        $lastDay = !empty($c['is_past']) ? ($c['effective_end'] ?? $c['end'] ?? null) : null;
+        $lastExcl = !empty($c['is_past']) && $projected && Dates::isIsoDate($c['balance_as_of'] ?? null) ? (string)$c['balance_as_of']
+            : (Dates::isIsoDate($lastDay) ? date('Y-m-d', (int)strtotime($lastDay . ' +1 day')) : null);
+        $windowEnd = $measuredUntil !== null && $lastExcl !== null ? min($measuredUntil, $lastExcl) : $measuredUntil;
+        $monthParts = $windowEnd !== null && $from !== '' ? $this->windowParts($utility, $members, $rows, $from, $windowEnd, null, $energy) : [];
         $asOf = (string)($c['balance_as_of'] ?? '');
         $priceParts = $from !== '' && $asOf !== '' ? $this->contractPriceParts($utility, $c, $from, $asOf) : [];
         $unc = is_array($c['projection_uncertain'] ?? null) ? $c['projection_uncertain'] : null;
@@ -615,6 +694,10 @@ trait ReadSupport
         // v3.12.0 (Skeptiker M5) — ohne Arbeitspreis sind das nur die Abschläge: keine Bewertung, kein „Rückzahlung“
         $noPrice = !empty($c['price_missing']);
         $priceFlag = $noPrice ? ['price_missing'] : [];
+        // v3.14.0 (Paket D4b, W2-31) — Tage ohne Arbeitspreis in Teilmonaten (bei einer Abrechnung über mehrere Verträge aller
+        // Teile): Der Betrag bleibt, unsicher, und wie ohne Preis kein Urteil (`verdict`)
+        $missingDays = $noPrice ? 0 : (int)($c['settle_price_missing_days'] ?? $c['price_missing_days'] ?? 0);
+        if ($missingDays > 0) { $priceFlag = ['price_missing_days']; $c['verdict'] = null; }
         $payouts = is_array($c['payouts'] ?? null) && (int)($c['payouts']['count'] ?? 0) > 0 ? $c['payouts'] : null;   // v3.13.0
 
         // v3.13.0 — noch zu wenig Ablesungen (`projection_missing`): „Saldo heute“ rechnet die Tage seit dem letzten Stand mit
@@ -648,20 +731,50 @@ trait ReadSupport
             'advance_ongoing'   => self::maybe($c['advance_ongoing'] ?? null, fn($v) => Num::money($v, $cur, 'estimated', array_filter(['uncertain' => $reasons]))),
             // v3.11.0 (#56) — der Bonus in diesem Saldo: nach dem Tag der Gutschrift, nicht je Kalendermonat
             'bonus_to_date'     => (float)($c['bonus_to_date'] ?? 0.0) !== 0.0 ? Num::money((float)$c['bonus_to_date'], $cur, 'entered') : null,
+            // v3.14.0 (Paket Z, W2-12, additiv) — Lücken zwischen Zeiträumen, die der Saldo schätzt (Vertragsstatus `estimated_gaps`):
+            // erster und letzter Tag (einschließlich), Tage, Arbeitskosten geschätzt; nur, wenn es eine gibt
+            'estimated_gaps'    => array_values(array_map(fn(array $g): array => ['from' => (string)$g['from'], 'until' => (string)$g['until'],
+                'days' => (int)$g['days'], 'energy_cost' => Num::money((float)$g['energy_cost'], $cur, 'estimated')],
+                array_filter((array)($c['estimated_gaps'] ?? []), 'is_array'))),
+            // v3.14.0 (Paket D4b, W2-43, additiv) — die Lücken aller Verträge einer Abrechnung (Vertragsstatus `settle_gaps`),
+            // dieselbe Form; nur, wenn es eine gibt
+            'settle_gaps'       => self::settleGapNums((array)($c['settle_gaps'] ?? []), $cur),
             // v3.13.0 (Paket vertrag, additiv) — Einspeisung mit erfassten Auszahlungen: im Abrechnungsjahr erhalten
             // (eingetragen) und was offen ist (Anspruch bis heute bzw. zur Abrechnung minus erhalten)
             'payouts_received'  => $payouts !== null ? Num::money((float)$payouts['received'], $cur, 'entered',
                 Dates::isIsoDate($c['balance_as_of'] ?? null) ? ['as_of' => (string)$c['balance_as_of']] : []) : null,
+            // v3.14.0 — die offenen Beträge in Worten wie die übrigen Beträge des Saldos (withMeaning, additiv)
             'payouts_open'      => $payouts !== null && is_numeric($payouts['open'] ?? null)
-                ? Num::money((float)$payouts['open'], $cur, 'estimated', ['derived' => true, 'sign' => $sign]) : null,
+                ? $this->withMeaning(Num::money((float)$payouts['open'], $cur, 'estimated', ['derived' => true, 'sign' => $sign]), $utility) : null,
             'payouts_open_at_settle' => $payouts !== null && is_numeric($payouts['open_at_settle'] ?? null)
-                ? Num::money((float)$payouts['open_at_settle'], $cur, 'estimated', ['derived' => true, 'sign' => $sign]) : null,
+                ? $this->withMeaning(Num::money((float)$payouts['open_at_settle'], $cur, 'estimated', ['derived' => true, 'sign' => $sign]), $utility) : null,
             'measured_until'    => $measuredUntil,
             'balance_from'      => $c['balance_from'] ?? null,
             'months_left'       => isset($c['months_left']) && is_numeric($c['months_left']) ? (int)$c['months_left'] : null,
             'suggestion_withheld' => is_string($c['suggestion_withheld'] ?? null) ? $c['suggestion_withheld'] : null,
             'verdict'           => !$noPrice && is_string($c['verdict'] ?? null) ? $c['verdict'] : null,
+            // v3.14.0 (Paket D4b, W2-31, additiv, nur wenn größer 0) — Tage ohne Arbeitspreis in diesem Saldo (Vertragsstatus
+            // `price_missing_days`, über eine Abrechnung mehrerer Verträge `settle_price_missing_days`)
+            'price_missing_days' => $missingDays > 0 ? $missingDays : null,
         ]);
+    }
+
+    /**
+     * v3.14.0 (Paket D4b, W2-43) — `settle_gaps` als Zahlen: dieselbe Form wie `estimated_gaps` in contractStatusNums()
+     * (erster und letzter Tag einschließlich, Tage, Arbeitskosten geschätzt).
+     *
+     * @param array<mixed> $list
+     * @return list<array<string,mixed>>
+     */
+    private static function settleGapNums(array $list, string $cur): array
+    {
+        $out = [];
+        foreach ($list as $e) {
+            if (!is_array($e)) continue;
+            $out[] = ['from' => (string)$e['from'], 'until' => (string)$e['until'], 'days' => (int)$e['days'],
+                'energy_cost' => Num::money((float)$e['energy_cost'], $cur, 'estimated')];
+        }
+        return $out;
     }
 
     /**
@@ -704,12 +817,15 @@ trait ReadSupport
      * (windowParts). Die schwächste Herkunft je Zeile, dazu der gemessene Anteil.
      * Zeiträume ohne Ablesung fehlen.
      *
+     * v3.14.0 — `$withShare`: dazu der gemessene Anteil ungerundet (`_measured_share`, nur intern für die Summe über die
+     * Zeilen, ConsumptionTools::partsOfRows; nie in der Ausgabe). Gerundet wird erst `measured_share` der Zeile.
+     *
      * @param list<array<string,mixed>> $periods
      * @param list<array<string,mixed>> $members
      * @param list<array<string,mixed>> $rows Monatszeilen der Zähler (memberRows)
      * @return list<array<string,mixed>>
      */
-    private function billingRows(string $utility, array $periods, array $members, array $rows): array
+    private function billingRows(string $utility, array $periods, array $members, array $rows, bool $withShare = false): array
     {
         $vf = self::valueField($utility);
         $sign = Provenance::signFor(Utilities::isFeedIn($utility));
@@ -762,10 +878,13 @@ trait ReadSupport
                 'complete'       => !empty($p['complete']),
                 'source'         => (string)($p['source'] ?? ''),
                 'price_missing'  => !empty($p['price_missing']) ? true : null,
+                // v3.14.0 (Paket D4b, W2-31, additiv) — Tage ohne Arbeitspreis in Teilmonaten der Periode (Abrechnungsjahr
+                // `price_missing_days`): Kosten und Saldo zählen sie ohne Verbrauchskosten
+                'price_missing_days' => !$noPrice && (int)($p['price_missing_days'] ?? 0) > 0 ? (int)$p['price_missing_days'] : null,
                 // v3.11.0 (#54) — Abschläge mindestens das Doppelte der Kosten, mit dem Vertrag, der die meisten Tage abrechnet
                 'advance_vs_cost' => $avc !== null ? self::compact(['factor' => (float)$avc['factor'], 'basis' => $basis,
                     'contract_id' => is_string($avc['contract_id'] ?? null) ? $avc['contract_id'] : null]) : null,
-            ]);
+            ]) + ($withShare ? ['_measured_share' => (float)($parts['measured'] ?? 0.0)] : []);
         }
         return $out;
     }
@@ -781,7 +900,7 @@ trait ReadSupport
             'no_contract' => self::bool(), 'included_in_parent' => self::bool(),
             'days' => self::int(), 'basis' => self::basisSchema(),
             'measured_share' => ['type' => 'number', 'minimum' => 0, 'maximum' => 1], 'running' => self::bool(), 'complete' => self::bool(),
-            'source' => self::str(), 'price_missing' => self::bool(),
+            'source' => self::str(), 'price_missing' => self::bool(), 'price_missing_days' => self::int(1),   // v3.14.0 (Paket D4b)
             'advance_vs_cost' => self::obj(['factor' => self::number(), 'basis' => self::basisSchema(), 'contract_id' => self::str()], ['factor', 'basis']),
         ], ['period', 'from', 'until', 'value', 'basis']);
     }
@@ -850,7 +969,8 @@ trait ReadSupport
     /** Schema der Preise (contractPrices). */
     private static function pricesSchema(): array
     {
-        return ['type' => 'object', 'properties' => array_fill_keys(['working_price', 'base_price', 'advance', 'advance_every_months'], Num::schema())
+        return ['type' => 'object', 'properties' => array_fill_keys(['working_price', 'base_price', 'advance', 'advance_every_months',
+                    'advance_dates_per_year'], Num::schema())   // v3.14.0
                 + ['working_price_by_meter' => self::arr(self::obj(['meter_id' => self::str(), 'price' => Num::schema()], ['meter_id', 'price']))],
                 'additionalProperties' => false];
     }
@@ -859,13 +979,19 @@ trait ReadSupport
     private static function statusSchema(): array
     {
         $num = Num::schema();
-        return ['type' => 'object', 'properties' => [
+        $s = ['type' => 'object', 'properties' => [
             'balance_today' => $num, 'balance_measured' => $num, 'expected_balance' => $num, 'settle_balance' => $num,
             'suggested_advance' => $num, 'suggested_advance_range' => $num, 'advance_ongoing' => $num, 'bonus_to_date' => $num,
             'payouts_received' => $num, 'payouts_open' => $num, 'payouts_open_at_settle' => $num,   // v3.13.0 (Paket vertrag)
+            'estimated_gaps' => self::arr(self::obj(['from' => self::date(), 'until' => self::date(), 'days' => self::int(1), 'energy_cost' => $num],
+                ['from', 'until', 'days', 'energy_cost'])),   // v3.14.0 (Paket Z, W2-12)
             'measured_until' => ['type' => 'string', 'format' => 'date'], 'balance_from' => ['type' => 'string', 'format' => 'date'],
             'settled_until' => ['type' => 'string', 'format' => 'date'],   // v3.13.0 — abgerechnet mit der Rechnung bis
             'months_left' => ['type' => 'integer', 'minimum' => 0], 'suggestion_withheld' => ['type' => 'string'], 'verdict' => ['type' => 'string'],
+            'price_missing_days' => self::int(1),   // v3.14.0 (Paket D4b, W2-31)
         ], 'additionalProperties' => false];
+        // v3.14.0 (Paket D4b, W2-43) — die Lücken aller Teile einer Abrechnung, dieselbe Form wie `estimated_gaps`
+        $s['properties']['settle_gaps'] = $s['properties']['estimated_gaps'];
+        return $s;
     }
 }

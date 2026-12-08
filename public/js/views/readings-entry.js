@@ -28,7 +28,9 @@
 //   ohne Klick).
 // =====================================================================
 import { api } from '../api.js';
-import { getUtilities, getSettings } from '../state.js';
+import { getSettings, activeUtilities } from '../state.js';
+import { emptyHelpHtml } from '../lib/empty.js';   // v3.14.0 (Onboarding O3) — Hilfelink der leeren Seite
+import { rich } from '../lib/rich.js';
 import { toastOk, toastErr, toastUndo } from '../components/toast.js';
 import { guardSubmit } from '../components/modal.js';
 import { t, tp } from '../lib/i18n.js';
@@ -98,15 +100,26 @@ export async function render(container, _params = [], ctx = {}) {
     return;
   }
 
+  // v3.14.0 (Onboarding O3, Bruchstellen 11 und 12) — Lieferarten (Heizöl, Pellets) stehen hier nie: ein Weg zu ihren
+  // Lieferungen, auf der leeren wie auf der vollen Seite
+  const active = await activeUtilities().catch(() => []);
+  const deliveryKinds = active.filter(u => u.reading_kind === 'delivery');
+  const deliveryHint = deliveryKinds.length
+    ? `<p class="infobox infobox--info" data-role="delivery-hint">${rich('readingsEntry.deliveryHint', { list: deliveryKinds.map(u => u.label).join(', ') })}
+        ${deliveryKinds.map(u => `<a class="btn btn--ghost btn--sm" href="#/utility/${esc(u.key)}" data-role="to-deliveries">${esc(t('readingsEntry.toDeliveries', { utility: u.label }))}</a>`).join(' ')}</p>`
+    : '';
+
   if (rows.length === 0) {
-    // D — CTA zum Zähler-Anlegen (erste kumulative Verbrauchsart).
-    const cumUtil = (await getUtilities().catch(() => [])).find(u => u.reading_kind === 'cumulative');
-    const ctaHref = cumUtil ? `#/household/meters?art=${cumUtil.key}` : '#/settings';
-    listEl.innerHTML = `<div class="empty" style="padding:32px">
+    // D — Grund, ein Schritt, ein Hilfelink. v3.14.0 (O3, Bruchstelle 12) — der Knopf führt zur ersten AKTIVEN Art mit
+    // Zählerstand (bis v3.13 zur ersten der Liste, Gas, auch wenn sie abgeschaltet war); nur Lieferarten: keine Zähler hier
+    const cumUtil = active.find(u => u.reading_kind === 'cumulative');
+    const ctaHref = cumUtil ? `#/household/meters?art=${cumUtil.key}` : '';
+    listEl.innerHTML = `${deliveryHint}<div class="empty" style="padding:32px" data-role="readings-empty">
       <div class="empty-icon" aria-hidden="true">${icon('klemmbrett', { size: 48 })}</div>
       <h2>${t('readingsEntry.empty.title')}</h2>
-      <p class="muted">${t('readingsEntry.empty.text')}</p>
-      <a class="btn btn--primary" href="${ctaHref}">${t('readingsEntry.empty.cta')}</a>
+      <p class="muted">${esc(cumUtil ? t('readingsEntry.empty.reason', { utility: cumUtil.label }) : t('readingsEntry.empty.onlyDeliveries'))}</p>
+      ${ctaHref ? `<a class="btn btn--primary" href="${ctaHref}" data-role="readings-empty-cta">${esc(t('readingsEntry.empty.ctaFor', { utility: cumUtil.label }))}</a>` : ''}
+      ${emptyHelpHtml('start')}
     </div>`;
     stickyEl.hidden = true;
     return;
@@ -115,6 +128,7 @@ export async function render(container, _params = [], ctx = {}) {
   // B — globales Ablesedatum oben + alle Zähler-Karten.
   // v3.1.0 — darüber: was noch nicht beim Server angekommen ist
   listEl.innerHTML = `
+    ${deliveryHint}
     <div class="readings-entry__outbox card" data-role="outbox" hidden></div>
     <div class="readings-entry__toolbar">
       <label class="field field--date">
@@ -199,6 +213,7 @@ export async function render(container, _params = [], ctx = {}) {
       if (res.status === 'ok') {
         ok++;
         if (res.createdId) created.push({ utility: r.utility, id: res.createdId, kind: res.kind || 'reading' });
+        for (const id of res.alsoCreated || []) created.push({ utility: r.utility, id, kind: 'reading' });
         if (res.delta) summary.push(res.delta);
       }
       else if (res.status === 'skip') skipped++;
@@ -280,6 +295,7 @@ function renderRow(r, today) {
         </label>
       </div>
       <div class="field-error" data-role="error" id="rc-err-${escIdx(r)}" role="alert" hidden></div>
+      ${billHtml(r, today)}
 
       <!-- v2.12.0 — Datum je Karte eingeklappt: fast immer gilt das Datum oben -->
       <div class="reading-card__date" data-role="date-wrap" id="rc-date-${escIdx(r)}" hidden>
@@ -334,6 +350,53 @@ function renderRow(r, today) {
       <div class="infobox infobox--achtung reading-card__hint" data-role="hint" role="status" aria-live="polite" hidden></div>
     </article>
   `;
+}
+
+/**
+ * v3.14.0 (Tor) — „Stand von der letzten Rechnung“: an einem Zähler ohne Stand freiwillig ein früherer Stand mit Datum,
+ * gespeichert mit dem ersten (POST …/readings `previous`, beide oder keiner). Dann gibt es am ersten Tag Verbrauch, statt
+ * auf die nächste Ablesung zu warten. Dorthin führen „Erster Stand“ in der Liste „Erste Schritte“ und „Ablesung fällig“.
+ * @param {object} r  Zeile aus GET /api/readings-overview
+ */
+export const billOffered = (r) => !r.last_reading && !r.last_period && !(Number(r.reading_count) > 0);
+function billHtml(r, today) {
+  if (!billOffered(r)) return '';
+  const i = escIdx(r);
+  return `<fieldset class="reading-card__bill" data-role="bill">
+        <legend class="reading-card__bill-title">${esc(t('readingsEntry.bill.legend'))}</legend>
+        <div class="reading-card__bill-fields">
+          <label class="field field--counter">
+            <span class="field__label">${esc(t('readingsEntry.bill.counter', { unit: r.unit }))}</span>
+            <input class="input" data-role="bill-counter" type="text" inputmode="decimal" autocomplete="off" aria-describedby="rc-bill-hint-${i} rc-bill-err-${i}" />
+          </label>
+          <label class="field field--date">
+            <span class="field__label">${esc(t('readingsEntry.bill.date'))}</span>
+            <input class="input" data-role="bill-date" type="date" min="1900-01-01" max="${esc(today)}" aria-describedby="rc-bill-err-${i}" />
+          </label>
+        </div>
+        <p class="settings-field__hint" id="rc-bill-hint-${i}" data-role="bill-hint">${rich('readingsEntry.bill.hint')}</p>
+        <div class="field-error" data-role="bill-error" id="rc-bill-err-${i}" role="alert" hidden></div>
+      </fieldset>`;
+}
+
+/**
+ * v3.14.0 (Tor) — die Felder „Stand von der letzten Rechnung“ einer Karte: beide leer → nichts; sonst beide nötig, der
+ * Stand eine Zahl ab 0, das Datum vor dem Stand (dieselbe Regel prüft der Server, ReadingService::previousOf).
+ * @returns {{previous: {date: string, counter: number}|null, error: string|null, field: Element|null}}
+ */
+export function billOf(card, date) {
+  const cEl = card.querySelector('[data-role="bill-counter"]');
+  const dEl = card.querySelector('[data-role="bill-date"]');
+  if (!cEl || !dEl) return { previous: null, error: null, field: null };
+  const raw = cEl.value.trim();
+  const day = dEl.value;
+  if (raw === '' && day === '') return { previous: null, error: null, field: null };
+  if (raw === '') return { previous: null, error: t('readingsEntry.bill.counterMissing'), field: cEl };
+  const counter = parseDecimal(raw);
+  if (counter == null || counter < 0) return { previous: null, error: t('readingsEntry.error.invalidNumber'), field: cEl };
+  if (!day) return { previous: null, error: t('readingsEntry.bill.dateMissing'), field: dEl };
+  if (day >= date) return { previous: null, error: t('readingsEntry.bill.notEarlier', { date: fmt.date(date) }), field: dEl };
+  return { previous: { date: day, counter }, error: null, field: null };
 }
 
 // Stabiler Index-Schlüssel pro Row (utility+meter), damit DOM-Re-Renders
@@ -431,6 +494,10 @@ function bindRow(card, r) {
   });
   const errorEl = card.querySelector('[data-role="error"]');
   counterEl?.addEventListener('input', () => { if (errorEl && !errorEl.hidden) showFieldError(counterEl, errorEl, null); });
+  // v3.14.0 (Tor) — „Stand von der letzten Rechnung“: der Fehler am Feld geht, sobald jemand dort etwas ändert
+  const billErr = card.querySelector('[data-role="bill-error"]');
+  const billFields = [...card.querySelectorAll('[data-role="bill-counter"], [data-role="bill-date"]')];
+  billFields.forEach(el => el.addEventListener('input', () => { if (billErr && !billErr.hidden) billFields.forEach(f => showFieldError(f, billErr, null)); }));
 
   const noteBtn = card.querySelector('[data-action="toggle-note"]');
   noteBtn?.addEventListener('click', () => {
@@ -714,14 +781,25 @@ async function trySaveCard(card, r, today = todayIso()) {
     return { status: 'fail' };
   }
   const date = dateEl?.value || today;
+  // v3.14.0 (Tor) — „Stand von der letzten Rechnung“ (nur an einem Zähler ohne Stand): beide Felder oder keins, früher
+  const bill = billOf(card, date);
+  if (bill.error) {
+    setCardStatus(statusEl, 'invalid');
+    showFieldError(bill.field, card.querySelector('[data-role="bill-error"]'), bill.error);
+    return { status: 'fail' };
+  }
+  const previous = bill.previous;
 
   // v2.6.0 — Rückfrage je auffälliger Karte, mit Zählername im Titel. Wer
   // ablehnt, behält die Eingabe; die Karte ist markiert und wird nachgemeldet.
+  // v3.14.0 (Tor) — mit dem Stand von der Rechnung als vorigem Stand (dieselben Rückfragen wie zwischen zwei Ständen)
   const history = needsHistory(r, date) ? (r.__historyValue || await historyOf(r)) : null;
   if (history && !r.__historyValue) r.__historyValue = history;   // v3.13.0 (Paket K2e) — auch für den Ausschluss in weatherOf
-  const prevR = rowPrev(r, date, history);
+  const prevR = previous || rowPrev(r, date, history);
   const expected = prevR ? await weatherOf(r).load(prevR.date, date) : null;   // v3.13.0 (#65)
-  const issues = rowIssues(r, counter, date, today, history, expected);
+  const issues = previous
+    ? checkReading({ value: counter, date, today, prev: previous, typical: r.typical_per_day ?? null, sameDay: null, expected })
+    : rowIssues(r, counter, date, today, history, expected);
   if (issues.length) {
     const ok = await confirmIssues(issues, {
       unit: r.unit, date, utility: r.utility,
@@ -729,7 +807,7 @@ async function trySaveCard(card, r, today = todayIso()) {
     });
     if (!ok) { setCardStatus(statusEl, 'held'); return { status: 'held' }; }
   }
-  const last = r.last_reading;
+  const last = previous || r.last_reading;
   const delta = last && last.counter != null && (!last.date || last.date < date)
     ? `${r.utility_label} ${counter - Number(last.counter) < 0 ? '−' : '+'}${fmt.num(Math.abs(counter - Number(last.counter)), 3)} ${r.unit}`
     : null;
@@ -746,6 +824,7 @@ async function trySaveCard(card, r, today = todayIso()) {
     is_estimated: !!estimatedEl?.checked,
     // v3.11.0 (Paket rechnung) — „an den Versorger gemeldet“: heute (der Tag der Meldung, nicht der Ablesung)
     ...(reportedEl?.checked ? { reported_on: today } : {}),
+    ...(previous ? { previous } : {}),   // v3.14.0 (Tor) — Stand von der letzten Rechnung, mit dem ersten gespeichert
   };
   // v3.1.0 (FE-32) — eine Kennung je Erfassung: Kommt die Antwort nicht an
   // (Zeitlimit) und der Stand wird erneut gesendet, legt der Server keinen
@@ -762,6 +841,9 @@ async function trySaveCard(card, r, today = todayIso()) {
     if (reportedEl) reportedEl.checked = false;
     card.__clientRef = null;
     card.__clearPhoto?.();
+    // v3.14.0 (Tor) — Felder „Stand von der letzten Rechnung“ leeren (wartet der Stand in der Warteschlange, bleibt das Feld
+    // für „Bearbeiten“; gespeichert, geht es unten)
+    card.querySelectorAll('[data-role="bill-counter"], [data-role="bill-date"]').forEach(el => { el.value = ''; });
     // Vorschau/Hinweis dieser Karte zurücksetzen.
     card.__update?.();
   };
@@ -769,11 +851,18 @@ async function trySaveCard(card, r, today = todayIso()) {
     if (photo && !photo.attachment_id) photo.attachment_id = (await api.uploadAttachment(photo.blob, 'reading_photo'))?.id ?? null;
     if (photo?.attachment_id) data.attachment_id = photo.attachment_id;
     let createdId = null;
+    const alsoCreated = [];   // v3.14.0 (Tor) — der Stand von der Rechnung geht mit „Rückgängig“ mit
     if (replace) await api.updateReading(r.utility, replace.id, data);   // ersetzen statt doppeln
-    else         createdId = (await api.createReading(r.utility, { ...data, client_ref: card.__clientRef }))?.id ?? null;
+    else {
+      const res = await api.createReading(r.utility, { ...data, client_ref: card.__clientRef });
+      createdId = res?.id ?? null;
+      if (res?.previous?.id) alsoCreated.push(res.previous.id);
+    }
     setCardStatus(statusEl, 'saved');
     resetCard();
-    return { status: 'ok', createdId, delta };
+    // v3.14.0 (Tor) — der Zähler hat jetzt einen Stand: das Feld „Stand von der letzten Rechnung“ geht
+    card.querySelector('[data-role="bill"]')?.remove();
+    return { status: 'ok', createdId, alsoCreated, delta };
   } catch (e) {
     // v3.1.0 — keine Verbindung (oder keine Antwort): einreihen statt verlieren
     if (e.code === 'network' || e.code === 'timeout') {
@@ -850,6 +939,10 @@ async function renderOutbox(el, rows, listEl, today) {
         card.querySelector('[data-role="estimated"]').checked = !!item.is_estimated;
         const rep = card.querySelector('[data-role="reported"]');   // v3.11.0 (Paket rechnung)
         if (rep) rep.checked = !!item.reported_on;
+        // v3.14.0 (Tor) — der Stand von der letzten Rechnung geht mit zurück (das Feld bleibt, solange nichts gespeichert ist)
+        const bc = card.querySelector('[data-role="bill-counter"]');
+        const bd = card.querySelector('[data-role="bill-date"]');
+        if (bc && bd) { bc.value = item.previous ? formatForInput(item.previous.counter) : ''; bd.value = item.previous?.date || ''; }
         for (const [k, v] of Object.entries(item.reference || {})) {
           const el = card.querySelector(`[data-ref="${k}"]`);
           if (el) el.value = formatForInput(v);

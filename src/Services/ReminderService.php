@@ -253,7 +253,10 @@ final class ReminderService
             throw new \InvalidArgumentException($this->i18n->t('errors.reminder.assigneeInvalid', ['max' => self::ASSIGNEE_MAX]));
         }
         $name = trim((string)$raw);
-        if (mb_strlen($name) > self::ASSIGNEE_MAX || preg_match('/[\x00-\x1F\x7F]/u', $name)) {
+        // v3.14.0 — zu lang wie jedes Textfeld (TextLimits): `errors.common.tooLong` mit Feld, Grenze und Länge; bis
+        // v3.13 `errors.reminder.assigneeInvalid` ohne diese Angaben. Steuerzeichen bleiben ein eigener Fehler.
+        \Energietracker\Support\TextLimits::assert(['assignee' => $name], 'reminders');
+        if (preg_match('/[\x00-\x1F\x7F]/u', $name)) {
             throw new \InvalidArgumentException($this->i18n->t('errors.reminder.assigneeInvalid', ['max' => self::ASSIGNEE_MAX]));
         }
         $rawId = $input['assignee_id'] ?? null;

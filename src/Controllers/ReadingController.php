@@ -77,8 +77,7 @@ final class ReadingController
      */
     public function overview(Request $req): never
     {
-        $active = $this->settings->get('active_utilities', []);
-        if (!is_array($active)) $active = [];
-        Response::json(['rows' => $this->readings->overview($active)]);
+        // v3.14.0 (O1) — eine Regel (SettingsService::activeUtilities)
+        Response::json(['rows' => $this->readings->overview($this->settings->activeUtilities())]);
     }
 }

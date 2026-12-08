@@ -300,11 +300,14 @@ export function wrapText(text, maxWidth, size = 11, { bold = false } = {}) {
 
 // ── Bilder der Ersteinrichtung (Zier: die Frage daneben sagt alles) ──────
 
+// v3.14.0 (Onboarding O2) — Schritte des neuen Assistenten: Haushalt (bis v3.13 „Wer bist du?“), Werte (bis v3.13 der
+// Schluss „So geht es weiter“) und die Wahl des Beispielhaushalts. Die Schritte „Wie hängen deine Zähler?“ und „Wie willst
+// du arbeiten?“ gibt es im Assistenten nicht mehr (Messkonzept: Liste „Erste Schritte“; Kurzauswahl: Hilfe).
 const SETUP = {
   /** Sprache und Land: Weltkugel mit Sprechblase. */
   region: () => shapes.globe(44, 44, 24) + shapes.bubble(64, 10, 34, 20),
-  /** Wer bist du: Mehrfamilienhaus und Einfamilienhaus. */
-  persona: () => shapes.ground(6, 114, 72) + shapes.block(14, 26, 34, 46) + shapes.house(60, 30, 44, 42, { chimney: true }),
+  /** Wie wohnst du: Mehrfamilienhaus und Einfamilienhaus. */
+  home: () => shapes.ground(6, 114, 72) + shapes.block(14, 26, 34, 46) + shapes.house(60, 30, 44, 42, { chimney: true }),
   /** Energieträger: drei ruhige Zähler, darüber Blitz, Flamme und Tropfen in der Farbe der Art. */
   utilities: () => shapes.ground(6, 114, 72) + ['bolt', 'flame', 'drop'].map((icon, i) => {
     const x = 9 + i * 37;
@@ -312,15 +315,46 @@ const SETUP = {
   }).join(''),
   /** Erfahrung: Stufen mit einem Keimling oben. */
   level: () => shapes.ground(6, 114, 72) + shapes.steps(22, 36, 72, 36) + shapes.sprout(83, 34, 1.1),
-  /** v3.9.0 (F1032) — Wie hängen deine Zähler: Netz, Zähler, Abzweig zu Haus und Wärmepumpe. */
-  concept: () => shapes.grid(12, 60) + shapes.wire([[20, 43], [30, 43]], { strong: true }) + shapes.meter(30, 30, { w: 22, h: 26 })
-    + shapes.wire([[52, 43], [64, 43]]) + shapes.bus(64, 22, 64, { nodes: [43] }) + shapes.wire([[64, 22], [80, 22]])
-    + shapes.house(80, 2, 32, 30) + shapes.wire([[64, 64], [84, 64]]) + shapes.heatpump(84, 54, { w: 26, h: 20 }),
-  /** v3.12.0 (Paket wegweiser) — Wie willst du arbeiten: ein Wegweiser. */
-  ways: () => shapes.ground(6, 114, 72) + shapes.signpost(60, 72),
-  /** Los geht's: Dokument fällt in den Posteingang. */
-  finish: () => shapes.doc(46, 6, { check: true }) + shapes.arrow(82, 16, 82, 44) + shapes.tray(36, 50, 56, 18) + shapes.ground(6, 114, 74),
+  /** Wie kommen die Werte: Dokument fällt in den Posteingang. */
+  values: () => shapes.doc(46, 6, { check: true }) + shapes.arrow(82, 16, 82, 44) + shapes.tray(36, 50, 56, 18) + shapes.ground(6, 114, 74),
+  /** Beispielhaushalt: Haus unter der Lupe. */
+  household: () => shapes.ground(6, 114, 72) + shapes.house(26, 28, 46, 44, { chimney: true }) + shapes.magnifier(84, 30, 13),
+  // v3.14.0 (O6) — die neuen Schritte: ansehen oder einrichten, schon Daten, fertig („Wie kommen neue Werte dazu?“ ist der
+  // Schritt `values` oben; das Bild `flow` gehörte zu keinem Schritt und ist weg)
+  /** Erst ansehen oder einrichten: Haus unter der Lupe (wie der Beispielhaushalt). */
+  look: () => SETUP.household(),
+  /** Hast du schon Daten: Dokument fällt in den Posteingang. */
+  source: () => SETUP.values(),
+  /** Fertig: das Haus. */
+  done: () => shapes.ground(6, 114, 72) + shapes.house(38, 28, 46, 44, { chimney: true }),
 };
+
+// v3.14.0 (O2) — Karten des Startbildschirms „Wie möchtest du anfangen?“ und der Frage „Wie wohnst du?“ (Zier)
+const START = {
+  /** Mein Haus einrichten: Haus mit Zähler. */
+  setup: () => shapes.house(2, 9, 25, 27, { chimney: true }) + shapes.meter(27, 18, { w: 11, h: 15 }) + shapes.ground(1, 39, 36),
+  /** Leer anfangen: nur der Umriss. */
+  empty: () => shapes.house(7, 8, 26, 28, { fill: false }) + shapes.ground(3, 37, 36),
+  /** Beispielhaushalt ansehen: Haus unter der Lupe. */
+  demo: () => shapes.house(3, 12, 23, 24) + shapes.magnifier(27, 14, 7) + shapes.ground(1, 39, 36),
+};
+const HOME = {
+  rent: () => shapes.block(9, 6, 22, 30, { rows: 3, cols: 2 }) + shapes.ground(3, 37, 36),
+  flat: () => shapes.block(10, 3, 20, 33, { rows: 4, cols: 2 }) + shapes.ground(3, 37, 36),
+  house: () => shapes.house(5, 7, 30, 29, { chimney: true }) + shapes.ground(3, 37, 36),
+};
+
+/** v3.14.0 (O2) — Bild einer Karte des Startbildschirms (aria-hidden). */
+export function startArt(id) {
+  const draw = START[id];
+  return draw ? svg(draw(), { viewBox: '0 0 40 40', className: 'ill--persona' }) : '';
+}
+
+/** v3.14.0 (O2) — Bild je Antwort auf „Wie wohnst du?“ (aria-hidden). */
+export function homeArt(id) {
+  const draw = HOME[id];
+  return draw ? svg(draw(), { viewBox: '0 0 40 40', className: 'ill--persona' }) : '';
+}
 
 /** Kleines Bild für einen Schritt der Ersteinrichtung (aria-hidden). */
 export function setupArt(step) {
@@ -336,7 +370,7 @@ const PERSONA = {
   showcase: () => shapes.magnifier(17, 17, 9),
 };
 
-/** Kleines Bild je Beispielhaushalt in der Auswahl „Wer bist du?“ (aria-hidden). */
+/** Kleines Bild je Beispielhaushalt in der Wahl „Beispielhaushalt“ (aria-hidden). */
 export function personaArt(id) {
   const draw = PERSONA[id];
   return draw ? svg(draw(), { viewBox: '0 0 40 40', className: 'ill--persona' }) : '';
@@ -358,3 +392,5 @@ export function welcomeArt() {
 /** Für Tests: welche Schritte und Haushalte ein Bild haben. */
 export const SETUP_ART_STEPS = Object.keys(SETUP);
 export const PERSONA_ART_IDS = Object.keys(PERSONA);
+export const START_ART_IDS = Object.keys(START);
+export const HOME_ART_IDS = Object.keys(HOME);

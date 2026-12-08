@@ -119,6 +119,16 @@ jede Verbrauchsart, nicht nur für Wasser.
 - Mit Terminen: an den genannten Tagen, danach jährlich zu denselben Tagen. Die
   Rechnung nennt oft fünf Termine, weil die sechste Rate in die nächste Rechnung
   fällt; ohne neuen Plan geht es im selben Takt weiter.
+- *(v3.14.0)* **Kurzer Plan**, etwa der erste nach einem Einzug: Decken die
+  Termine kein ganzes Jahr, rechnet die App nach dem letzten Termin im Takt des
+  Plans weiter (Abstand der letzten zwei Termine, ein bis drei Monate, alle
+  Abstände gleich). Diese Raten sind **angenommen**. Ein Jahresplan sind zehn
+  bis zwölf monatliche, fünf zweimonatliche oder vier vierteljährliche Termine;
+  er bleibt wie oben. Am Vertrag, an der Saldo-Karte und in „Zu tun“ steht dann
+  „Abschlagsplan endet am …: Trag den neuen Plan aus der Rechnung ein.“
+- *(v3.14.0)* **Termine ohne Rhythmus** (ungleiche Abstände, etwa vier im Jahr,
+  einer am Wochenende verschoben): Der Betrag heißt „je Termin“, nicht „im
+  Monat“; die Werkstatt verschiebt ihn je Rate.
 - Eine neue Zeile beendet den Rhythmus der alten.
 - Monatlich bleibt alles wie bisher; es wird kein neues Feld gespeichert.
 

@@ -10,6 +10,7 @@ use Energietracker\Services\CalendarService;
 use Energietracker\Services\I18nService;
 use Energietracker\Services\PeopleService;
 use Energietracker\Services\SummaryService;
+use Energietracker\Storage\ResultCache;
 
 /**
  * v3.1.0 (Paket H1) — Fristen und Kennzahlen für außen:
@@ -26,6 +27,11 @@ final class AgendaController
         private CalendarService $calendar,
         private SummaryService $summary,
         private ?I18nService $i18n = null,   // v3.7.0 — Meldung zum Filter `person`
+        // v3.14.0 (Paket E) — Naht für die Kodierung, nur für Tests: liefert statt SummaryService::build (die Klasse
+        // ist final) die Daten der Antwort. So erreicht ein Wert, den JSON nicht kennt, die Sperre in summary().
+        private ?\Closure $summaryData = null,
+        // v3.14.0 — Stand der Daten und des Codes (ETag der Zusammenfassung); null mit ET_CACHE=off
+        private ?ResultCache $results = null,
     ) {}
 
     public function agenda(Request $req): never
@@ -62,17 +68,55 @@ final class AgendaController
     {
         $utility = $req->queryParam('utility');
         $meter = $req->queryParam('meter');
-        $data = $this->summary->build($utility !== '' ? $utility : null, $meter !== '' ? $meter : null);
+        // v3.14.0 — `private, no-cache` mit ETag statt `max-age=300` (v3.1.0, für Home Assistant): Der Browser nahm nach
+        // „Beispielhaushalt laden“, „Sicherung einspielen“, „Neu anfangen“ oder „Verlassen“ bis zu fünf Minuten die Antwort
+        // von vorher, auch nach dem Neuladen. Jetzt fragt er vor jeder Anzeige nach; ohne Änderung 304 ohne Rechnung.
+        $etag = $this->summaryTag($utility !== '' ? $utility : null, $meter !== '' ? $meter : null);
+        if ($etag !== null && self::matches($etag)) {
+            while (ob_get_level() > 0) ob_end_clean();
+            http_response_code(304);
+            self::summaryHeaders($etag);
+            exit;
+        }
+        $build = $this->summaryData ?? $this->summary->build(...);
+        $data = $build($utility !== '' ? $utility : null, $meter !== '' ? $meter : null);
         // v3.12.0 — wie Response::json: eine Zahl, die JSON nicht kennt (INF, NaN), ergab hier bisher 200 mit
         // leerem Körper und fünf Minuten Zwischenspeicher. Jetzt 500 mit Fehler-ID, ohne Cache-Kopfzeile.
         $body = json_encode(['success' => true, 'data' => $data], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
         if ($body === false) throw new \RuntimeException('summary not encodable: ' . json_last_error_msg());
         while (ob_get_level() > 0) ob_end_clean();
-        // Home Assistant fragt periodisch; fünf Minuten genügen und schonen die Rechnung
         header('Content-Type: application/json; charset=utf-8');
-        header('Cache-Control: private, max-age=300');
-        header('Vary: X-ET-Language, Accept-Language');
+        self::summaryHeaders($etag);
         echo $body;
         exit;
+    }
+
+    /**
+     * v3.14.0 — ETag der Zusammenfassung: der Stand der Daten und des Codes (ResultCache::stand, mit Tag und Zeitzone), die
+     * Sprache der Anfrage und die Auswahl (`utility`, `meter`). Null ohne nutzbaren Stand (eben geändert, ET_CACHE=off):
+     * dann kein ETag, jede Anfrage rechnet. Nicht mit der Naht für Tests (deren Daten kennt der Stand nicht).
+     */
+    private function summaryTag(?string $utility, ?string $meter): ?string
+    {
+        if ($this->summaryData !== null) return null;
+        $stand = $this->results?->stand();
+        if ($stand === null) return null;
+        $parts = [$stand, (string)SummaryService::VERSION, $this->i18n?->locale() ?? '', $utility ?? '', $meter ?? ''];
+        return '"s-' . substr(hash('sha256', implode("\n", $parts)), 0, 32) . '"';
+    }
+
+    /** Passt der ETag zu `If-None-Match` (Liste, auch schwach `W/…`, wie ein Proxy ihn nach dem Komprimieren schreibt)? */
+    private static function matches(string $etag): bool
+    {
+        $sent = array_map(fn(string $t): string => preg_replace('#^W/#', '', trim($t)) ?? '', explode(',', (string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')));
+        return in_array($etag, $sent, true);
+    }
+
+    /** Kopfzeilen der Zusammenfassung, mit und ohne Körper (200 und 304). */
+    private static function summaryHeaders(?string $etag): void
+    {
+        header('Cache-Control: private, no-cache');
+        if ($etag !== null) header('ETag: ' . $etag);
+        header('Vary: X-ET-Language, Accept-Language');
     }
 }

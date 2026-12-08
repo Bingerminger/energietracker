@@ -128,6 +128,12 @@ contracts), CSV monthly overview, annual report.
 - **Gaps stay gaps.** A missing month has no coverage. A partly covered month is
   a partial month and — as with readings — only goes into the heating model if
   it has enough days (`min_days_period`).
+  <!-- doc-claim: period-gaps-saldo (PeriodGapBalanceTest) -->
+  *(v3.14.0)* **In the balance today and the expected balance the app estimates
+  a gap** like the time after the last period, with the daily rate of its model.
+  The measured balance (“Balance on …”) does not contain it. A period ending on
+  31 March followed by one starting on 1 April is no gap.
+  <!-- /doc-claim -->
 - **No overlap.** Two periods of the same meter must not overlap; the second is
   rejected.
 - **Gas:** a period can be given in kWh (consumption) or in m³ (meter unit). The
@@ -156,7 +162,7 @@ checkbox “Heating electricity (heat pump)”.
 
 | Utility | Roles (first = default) | Effect |
 |---|---|---|
-| Electricity | Household · **Heat pump (heating electricity)** · **Wallbox (EV charger)** | Heat pump counts as heating energy in the efficiency figure; the wall box gets the [charging record](../anleitungen/ladestrom-nachweis.md); neither is part of household electricity in the benchmark |
+| Electricity | Household · **Heat pump (heating electricity)** · **Wallbox (EV charger)** | Heat pump counts as heating energy in the efficiency figure; the wallbox gets the [charging record](../anleitungen/ladestrom-nachweis.md); neither is part of household electricity in the benchmark |
 | Water | Cold water · **Hot water** · Garden | Hot water: the heat for it as a calculated value ([Water](03-wasser.md#heat-for-the-hot-water-v310)) |
 | PV generation | Generation · **Battery (charging)** · **Battery (discharging)** | batteries count neither as generation nor in sums, only in the card “Battery” ([PV §7](12-pv.md#7-battery-v310)) |
 | Heat | **Home consumption** · **Heat pump output** | home consumption counts as heating energy; heat pump output counts neither in sums nor in the efficiency figure, but gives the seasonal performance factor together with the electricity ([§7](#7-seasonal-performance-factor-of-the-heat-pump-v310)) |
@@ -168,7 +174,7 @@ checkbox “Heating electricity (heat pump)”.
   still recognise the heat pump.
 - **Sums:** the battery roles and the heat pump output measure energy that is
   already counted elsewhere; they therefore do not count in the sums of their
-  utility. All other roles count like any meter — a wall box with its own meter
+  utility. All other roles count like any meter — a wallbox with its own meter
   appears in electricity. If such a meter sits behind another one, it belongs
   underneath as a sub-meter ([meter topology](13-meter-topologie.md)).
 
@@ -214,7 +220,12 @@ This is an **approximation**, because the heat is counted, not the fuel:
 - For **electricity from a heat pump** the value is clearly too high, because
   1 kWh of electricity becomes about 3 kWh of heat, depending on the system. If
   you record the heat pump with its electricity meter, that is where the right
-  value is.
+  value is. *(v3.14.0)* The heat meter of a heat pump (role “Heat pump output”)
+  therefore shows no CO₂ of its own: it is in the heat pump’s electricity.
+
+*(v3.14.0)* If you choose “Heat” in the setup assistant, it asks, optionally,
+what produces the heat; the answer then stands under “Heat comes from” if nothing
+was there. The heating cost statement names the fuel.
 
 The card “CO₂ price in the fuel” (v3.1.0) uses the same approximation when the
 heat comes from gas or heating oil — there with the BEHG standard factors

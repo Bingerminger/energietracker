@@ -51,7 +51,7 @@ report and tile therefore say “incl. VAT”.
 - **Consumption per quarter hour** for at least one electricity meter (§ 2):
   with it the page checks what your shifting achieved, and “Your lever” works
   with measured values. It tells the most for a meter of its own for the heat
-  pump or the wall box (role on the meter).
+  pump or the wallbox (role on the meter).
 - For **“Using solar power at home”** generation and feed-in per quarter hour
   (PV generation, PV feed-in).
 - For the **battery**, two meters under PV generation with the roles
@@ -60,7 +60,7 @@ report and tile therefore say “incl. VAT”.
 - For **§ 14a module 3**, the time windows on the electricity contract (§ 6).
   Module 3 does not need wholesale prices.
 - For the **car’s charging windows**, the charging sessions from evcc on the
-  wall box meter ([evcc](evcc.md)): a session runs from plugging in to
+  wallbox meter ([evcc](evcc.md)): a session runs from plugging in to
   unplugging. Without them the page assumes the car is available all day on
   charging days and marks this as a sample value (§ 4, “Your lever”).
 
@@ -102,10 +102,10 @@ REST command template contains the line
 The Energietracker spreads the difference to the previous reading over the
 quarter hours in between, by share of time. To get quarter hours out of it, a
 second automation sends every 15 minutes; the daily one from step 4 stays as it
-is. For a heat pump and a wall box:
+is. For a heat pump and a wallbox:
 
 ```yaml
-alias: "Energy: heat pump and wall box per quarter hour"
+alias: "Energy: heat pump and wallbox per quarter hour"
 description: "Sends the meter readings with a timestamp every 15 minutes"
 triggers:
   - trigger: time_pattern
@@ -300,7 +300,7 @@ hours are known the day before (day-ahead), and the appliance must then be
 ready. Levers below €1 a year do not appear.
 
 **The car only charges while it is plugged in.** With charging sessions from
-evcc on the wall box meter, each session from plugging in to unplugging is a
+evcc on the wallbox meter, each session from plugging in to unplugging is a
 **charging window** — plugged in in the evening, also across midnight until the
 next morning. The charge only moves within its window; charging outside a
 window stays where it is. On days without any session (evcc was not running
@@ -325,7 +325,7 @@ washer / dishwasher    lever = Σ days kWh per day × (average of all start time
 VAT                    = rate of the dynamic offer (Check a switch), without an offer 19 %
 ```
 
-- **Measured:** the wall box and the heat pump (roles of the electricity
+- **Measured:** the wallbox and the heat pump (roles of the electricity
   meters) and the battery. **Solar power** only reaches the house connection
   and its sub-meters — not a heat pump with its own meter and tariff. A day’s
   feed-in is used once: first by the car, then by washing machine and
@@ -384,8 +384,8 @@ All sums run over the quarter hours with consumption and price.
   consumption per month. So what counts is when you consume within a month —
   that a heat pump runs more in winter, when electricity is usually more
   expensive, does not enter.
-- **House connection and wall box.** If the wall box is a sub-meter of the
-  house connection, its grid import is also in that card. The wall box’s card
+- **House connection and wallbox.** If the wallbox is a sub-meter of the
+  house connection, its grid import is also in that card. The wallbox’s card
   counts everything it charges, including solar power at midday — as the
   appliance’s consumption profile, not as a bill.
 
@@ -569,10 +569,9 @@ behind.
 
 ## 9. To look at: the sample household
 
-The sample household **“Own house with heat pump and solar”** has quarter
+The sample household **“House with heat pump and PV”** has quarter
 hours for 2025: the household (grid import), the controlled heat pump (it
-prefers to run between 0 and 6 o’clock and avoids 17 to 20 o’clock), the wall
-box from its charging sessions (since v3.6.0 with plug-in times: in the winter
+prefers to run between 0 and 6 o’clock and avoids 17 to 20 o’clock), the wallbox from its charging sessions (since v3.6.0 with plug-in times: in the winter
 half-year plugged in in the evening until the next morning, in the summer
 half-year at noon until late afternoon; charging starts right after plugging
 in), since v3.5.0 also the solar generation and
@@ -585,22 +584,22 @@ months up to yesterday forward — day by day from the same calendar day a year
 earlier, the wholesale prices too; the day film shows them. The consumption is
 made up.
 
-To load it: Settings → For you → **“Start the setup assistant”**, “Own house
-with heat pump and solar”, choose a level, at the end “Look at it with sample
-data”
+To load it: **“View a sample household”** (in the assistant, empty overview or
+Settings → For you → **“Set up again”**), “House with heat pump and PV”,
+choose a level, “View a sample household” once more
 ([sample households](anwendungsfaelle.md#sample-households-to-look-at-v320)).
-This replaces all data of the installation; the app takes a snapshot first.
-Then **Insights → Flexibility**, year 2025.
+Your data stays untouched: the app saves the state first, “Leave” takes you
+back. Then **Insights → Flexibility**, year 2025.
 
-**Your lever.** The result card — and the tile on the overview — shows **€86**
-a year on the contract as it is, with a dynamic tariff up to **€248**, both
+**Your lever.** The result card — and the tile on the overview — shows **€75**
+a year on the contract as it is, with a dynamic tariff up to **€237**, both
 incl. VAT (wholesale price with the 19 % of the offer “Strom Dynamisch”):
 
 ```text
 Appliance                       Price signal                              shifted   per year
 Electric car (Wallbox)          Wholesale price, with a dynamic tariff   2,316 kWh     €140
-Heat pump                       Wholesale price, with a dynamic tariff     944 kWh      €52
-Heat pump                       Grid fee (module 3), on your tariff        878 kWh      €40
+Heat pump                       Wholesale price, with a dynamic tariff     773 kWh      €40
+Heat pump                       Grid fee (module 3), on your tariff        711 kWh      €29
 Dishwasher (sample value)       Solar power, on your tariff                101 kWh      €22
 Battery                         Wholesale price, with a dynamic tariff     298 kWh      €19
 Dishwasher (sample value)       Wholesale price, with a dynamic tariff     261 kWh      €16
@@ -608,8 +607,8 @@ Washing machine (sample value)  Solar power, on your tariff                 74 k
 Washing machine (sample value)  Wholesale price, with a dynamic tariff     188 kWh      €12
 Electric car (Wallbox)          Solar power, on your tariff                 38 kWh       €8
 
-on your tariff                €40 (heat pump, module 3) + €22 + €16 (sun) + €8 (car, sun)  ≈ €86
-biggest lever per appliance   €140 (car) + €52 (heat pump) + €22 + €19 (battery) + €16      ≈ €248
+on your tariff                €29 (heat pump, module 3) + €22 + €16 (sun) + €8 (car, sun)  ≈ €75
+biggest lever per appliance   €140 (car) + €40 (heat pump) + €22 + €19 (battery) + €16      ≈ €237
 ```
 
 The car uses its **plug-in times from evcc** (153 charging sessions in 2025,
@@ -626,7 +625,7 @@ The biggest lever on the contract as it is is therefore the heat pump in the
 low grid tariff. In the winter half-year the sentences read, for example,
 “Charge the car 02:00–05:00: up to €140 a year.” (with a dynamic tariff,
 plug-in times from evcc) and “Run the heat pump more in the low grid tariff,
-00:00–06:00: up to €40 a year.” In 2025 the traffic light shows Sundays 12 to
+00:00–06:00: up to €29 a year.” In 2025 the traffic light shows Sundays 12 to
 15 o’clock as the cheapest window of the week, in the summer half-year even
 with prices below zero; the evening is expensive.
 
@@ -637,19 +636,19 @@ levers about 213 kWh more (38 %), €46 a year.
 
 ```text
 Meter                       with price  cheap  negative  own avg.  market avg.  profile factor  advantage
-Heat pump (controllable)     3,891 kWh   55 %   112 kWh   9.60 ct    10.08 ct        0.95          €18.78
+Heat pump (controllable)     3,466 kWh   56 %    83 kWh   9.73 ct    10.25 ct        0.95          €17.78
 Wallbox (controllable)       2,618 kWh   48 %   469 kWh   9.41 ct     9.07 ct        1.04          −€9.01
 Household (grid import)      2,995 kWh   40 %   284 kWh  10.89 ct     9.53 ct        1.14         −€40.81
 
 Battery      1,552 kWh charged at avg. 8.07 ct, 1,424 kWh discharged at avg. 11.61 ct
              value = (1,424.16 × 11.609 − 1,551.64 × 8.071) ÷ 100 ≈ €40.09
 Module 3 (heat pump)
-             1,512 kWh in the low tariff, 129 kWh in the high tariff, 2,250 kWh in the standard tariff
-             saving = (1,511.79 × (8.1 − 2.4) + 129.41 × (8.1 − 11.9)) ÷ 100 ≈ €81.25
+             1,347 kWh in the low tariff, 120 kWh in the high tariff, 1,999 kWh in the standard tariff
+             saving = (1,346.55 × (8.1 − 2.4) + 120.19 × (8.1 − 11.9)) ÷ 100 ≈ €72.19
 ```
 
 Thanks to its control the heat pump consumes at about 5 % below the market
-average — €18.78 on the wholesale share. The wall box charges a lot at negative
+average — €17.78 on the wholesale share. The wallbox charges a lot at negative
 prices and still above the average; the household draws from the grid, as
 usual, in the evening, when electricity is more expensive — at midday the sun
 covers it. The battery charges at midday, when wholesale power is cheap, and

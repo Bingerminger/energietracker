@@ -72,6 +72,18 @@ const entry = (over = {}) => ({ utility: 'gas', meter_id: 'm1', date: '2026-01-0
   ok(db.gas.every(x => typeof x.client_ref === 'string' && x.client_ref.length >= 8), 'client_ref mitgeschickt');
 }
 
+// 1b. v3.14.0 (Tor) — „Stand von der letzten Rechnung“ reist mit dem ersten Stand: nachgesendet mit `previous`
+{
+  useStore(memoryStore());
+  const { api } = fakeApi();
+  await enqueue(entry({ day: 5, counter: 1300, previous: { date: '2025-12-05', counter: 1000 } }));
+  await enqueue(entry({ day: 6, counter: 1310 }));
+  await flush(api);
+  const posts = api.calls.filter(c => c[0] === 'POST');
+  ok(posts.length === 2 && posts[0][2].previous?.date === '2025-12-05' && posts[0][2].previous?.counter === 1000 && !('previous' in posts[1][2]),
+    'nachgesendet: der frühere Stand mit dem ersten, nicht mit dem nächsten');
+}
+
 // 2. Zwei Tabs senden gleichzeitig: kein doppelter Stand
 {
   useStore(memoryStore());

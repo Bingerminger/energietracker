@@ -42,9 +42,8 @@ Brennwertperiode, so wie die Rechnung sie ausweist:
 | 01.01.2025 | 0,9600 | 11,650 | 11,1840 |
 | 01.10.2025 | 0,9600 | 11,520 | 11,0592 |
 
-(Das sind die Werte der Demo-Daten — *Einstellungen → Daten und Sicherung → Backup &
-Wiederherstellung → Demo-Daten laden* zeigt die Liste samt Rechnungsprüfung
-sofort.)
+(Das sind die Werte des Schaufensters — *„Beispielhaushalt ansehen“* mit dem
+Schaufenster zeigt die Liste samt Rechnungsprüfung sofort.)
 
 Wichtig zu wissen:
 

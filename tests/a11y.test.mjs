@@ -409,7 +409,7 @@ const freePort = () => new Promise((res, rej) => {
   const started = Date.now();
   const dataDir = mkdtempSync(join(tmpdir(), 'et-a11y-'));
   for (const entry of readdirSync(join(ROOT, 'demo-data'))) {
-    if (['personas', 'sources', 'translations.json', 'energietracker-demo-backup.json', 'README.md'].includes(entry)) continue;
+    if (['personas', 'demohaus', 'sources', 'translations.json', 'energietracker-demo-backup.json', 'README.md'].includes(entry)) continue;
     cpSync(join(ROOT, 'demo-data', entry), join(dataDir, entry), { recursive: true });
   }
   const settingsFile = join(dataDir, 'settings.json');
@@ -420,7 +420,7 @@ const freePort = () => new Promise((res, rej) => {
 
   const port = Number(process.env.ET_A11Y_PORT) || await freePort();
   const proc = spawn('php', ['-S', `127.0.0.1:${port}`, 'router.php'], {
-    cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null' }, stdio: 'ignore',
+    cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null', ET_WEATHER: 'off' }, stdio: 'ignore',   // v3.14.0 (E6): ohne Open-Meteo
   });
   const BASE = `http://127.0.0.1:${port}/`;
   const watchdog = setTimeout(() => { console.log('  ✗ Zeitlimit (15 min) überschritten'); proc.kill(); process.exit(1); }, 15 * 60 * 1000);

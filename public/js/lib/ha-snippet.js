@@ -37,6 +37,27 @@ export function ingressHost() {
 }
 
 /**
+ * v3.14.0 — Slug der App für Home Assistant aus dem Hostnamen des Containers: Der Supervisor gibt dem Container den Slug
+ * mit „-“ statt „_“ als Hostnamen (`18370069-energietracker` aus dem App-Repository, `local-energietracker` lokal). Der
+ * erste Bindestrich wird wieder ein Unterstrich; eine andere Form ergibt keinen Slug (null). Kein Zugriff auf die
+ * Supervisor-API.
+ * @param {string|null} [host]  ohne Angabe der Hostname aus dem Meta-Tag (ingressHost)
+ */
+export function haAppSlug(host = ingressHost()) {
+  const h = String(host ?? '');
+  return /^[a-z0-9]+-[a-z0-9_]+$/.test(h) ? h.replace('-', '_') : null;
+}
+
+/**
+ * v3.14.0 — Info-Seite der App in Home Assistant (Schalter „Automatische Updates“), relativ zu Home Assistant: über die
+ * eingebaute Weiterleitung „My“ des Frontends, die auf die Seite der App führt, wo auch immer Home Assistant sie gerade
+ * führt (2026.12: `/config/app/<slug>/info`; `/hassio/addon/<slug>/info` gibt es dort nicht mehr). Null ohne Slug.
+ */
+export function haAppInfoUrl(slug = haAppSlug()) {
+  return slug ? `/_my_redirect/supervisor_addon?addon=${encodeURIComponent(slug)}` : null;
+}
+
+/**
  * Adresse dieser Installation, wie Home Assistant sie aufrufen soll.
  * v3.1.0 (Ökosystem G3) — Unter Ingress zeigt die Adresszeile
  * https://ha…/api/hassio_ingress/<token>/: Das braucht eine HA-Sitzung, und das
@@ -94,7 +115,7 @@ export function haRestCommandYaml(baseUrl) {
  * @param {{key: string, name: string, unit: string, hasContract: boolean}[]} meters
  */
 export function haRestSensorYaml(baseUrl, meters) {
-  const list = meters.length ? meters : [{ key: 'strom.m_strom_default', name: 'Strom', unit: 'kWh', hasContract: true }];
+  const list = meters.length ? meters : [{ key: 'strom.m_strom_1a2b3c4d', name: 'Strom', unit: 'kWh', hasContract: true }];
   const pick = (k, path) => `{{ value_json.data.meters | selectattr('key', 'eq', '${key(k)}')`
     + ` | map(attribute='${path}', default=none) | first }}`;
   const deviceClass = (unit) => (unit === 'kWh' ? 'energy' : 'water');

@@ -23,6 +23,14 @@ abstract class HttpServerTestCase extends TestCase
     protected array $serverIni = [];
     /** v3.13.0 — Wartezeit von request() in Sekunden (der Selbsttest der Diagnose wartet kürzer) */
     protected int $requestTimeout = 20;
+    /** @var array<string,string> v3.14.0 (Paket E) — Umgebung, mit der der Testserver gestartet ist (für Tests der Vorgaben) */
+    protected array $serverEnv = [];
+    /**
+     * v3.14.0 (Onboarding O1) — Der Erststart legt keine Zähler mehr an. Die Tests über HTTP laufen weiter gegen den
+     * Haushalt, den er bis v3.13 anlegte (je kumulativer Art ein Hauptzähler `m_<art>_default`, DefaultMeters): nach dem
+     * ersten Aufruf ausdrücklich angelegt. Tests der Einrichtung und des Erststarts schalten das ab.
+     */
+    protected bool $defaultMeters = true;
 
     /**
      * @param array<string,mixed> $settings Inhalt von settings.json
@@ -35,17 +43,23 @@ abstract class HttpServerTestCase extends TestCase
      */
     protected function startServer(array $settings = ['language' => 'de'], array $env = [], bool $firstCall = true): void
     {
+        // v3.14.0 — ein zweiter Start im selben Test (etwa über einen Helfer „neues Haus“) beendet zuerst den Server davor
+        $this->stopServer();
         $root = dirname(__DIR__, 3);
         $this->dataDir = sys_get_temp_dir() . '/et-http-' . bin2hex(random_bytes(4));
         mkdir($this->dataDir, 0755, true);
         file_put_contents($this->dataDir . '/settings.json', json_encode($settings));
         $port = TestPorts::free();
         $this->base = "http://127.0.0.1:$port";
-        $all = array_merge(getenv(), ['ET_DATA_DIR' => $this->dataDir, 'ET_LOG_DEST' => 'null'], $env);
+        // v3.14.0 (Paket E, E6) — ab Werk ohne Wetterabruf: Kein Testserver fragt Open-Meteo, auch wenn die Runde ohne
+        // die Variable läuft. Ein Test kann sie über $env anders setzen; den Weg nach außen prüfen Tests im eigenen
+        // Prozess mit einem Transport (new WeatherService($transport)).
+        $all = array_merge(getenv(), ['ET_DATA_DIR' => $this->dataDir, 'ET_LOG_DEST' => 'null', 'ET_WEATHER' => 'off'], $env);
         foreach (['ET_AUTH', 'ET_ADMIN_PASSWORD_HASH', 'ET_ALLOWED_HOSTS', 'ET_DEBUG', 'ET_TRUSTED_PROXIES',
-                  'ET_PROXY_USER_HEADER', 'ET_LOCK_WAIT_S', 'ET_CA_FILE', 'ET_MCP'] as $k) {
+                  'ET_PROXY_USER_HEADER', 'ET_LOCK_WAIT_S', 'ET_CA_FILE', 'ET_MCP', 'ET_CACHE'] as $k) {   // v3.14.0 (B1): ET_CACHE
             if (!array_key_exists($k, $env)) unset($all[$k]);
         }
+        $this->serverEnv = $all;
         // v3.4.0 — Größengrenzen wie im Docker-Image (docker/php.ini), damit die
         // Grenzen der App greifen und nicht die des Entwicklungs-PHP (8 MB)
         // v3.13.0 — Diagnose für eine ausbleibende Antwort: Eine Rechenschleife bricht nach 12 s Rechenzeit
@@ -61,14 +75,84 @@ abstract class HttpServerTestCase extends TestCase
             [0 => ['pipe', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', $this->serverLog = $this->dataDir . '.log', 'a']],
             $pipes, $root, $all
         );
+        self::watch($this->proc, $this->dataDir, $this->serverLog);
         for ($i = 0; $i < 100; $i++) {
             if (@file_get_contents($this->base . '/api/health') !== false) {
                 if ($firstCall) @file_get_contents($this->base . '/api/settings', false, stream_context_create(['http' => ['ignore_errors' => true]]));
+                // v3.14.0 (O1) — erst nach dem Erststart (sonst gälte das Verzeichnis nicht mehr als neu)
+                if ($firstCall && $this->defaultMeters && is_file($this->dataDir . '/meta.json')) DefaultMeters::seedDir($this->dataDir);
                 return;
             }
             usleep(50_000);
         }
         self::fail('Testserver startet nicht');
+    }
+
+    /**
+     * v3.14.0 — Beendet den laufenden Testserver und räumt Datenordner und Protokoll weg, auch mitten im Test.
+     * startServer() ruft es zuerst: Bis dahin überschrieb ein zweiter Start im selben Test nur die Merker, der erste
+     * Server lief nach dem Ende von PHPUnit weiter. Er hielt dabei offen, was er geerbt hatte: die Ausgabe des Laufs
+     * (ein `phpunit | tail` endete nie) und die Sperrdatei von tools/phpunit-parallel.php.
+     */
+    protected function stopServer(): void
+    {
+        if (is_resource($this->proc)) { proc_terminate($this->proc); proc_close($this->proc); }
+        $this->proc = null;
+        if ($this->dataDir !== '') exec('rm -rf ' . escapeshellarg($this->dataDir));
+        if ($this->serverLog !== '') @unlink($this->serverLog);
+    }
+
+    /** v3.14.0 — Prozessnummer des laufenden Testservers, 0 ohne Server */
+    protected function serverPid(): int
+    {
+        return is_resource($this->proc) ? (int)(proc_get_status($this->proc)['pid'] ?? 0) : 0;
+    }
+
+    /** @var list<array{0:resource, 1:string, 2:string}> v3.14.0 — gestartete Testserver dieses Prozesses mit Datenordner und Protokoll */
+    private static array $started = [];
+    /** v3.14.0 — der Prozess, der die Wache eingerichtet hat (ein abgespaltener Prozess beendet keine fremden Server) */
+    private static int $watcher = 0;
+
+    /**
+     * v3.14.0 — Wache für das Ende ohne tearDown(): Bricht der Lauf ab (SIGTERM, SIGINT, SIGHUP, ein fataler Fehler,
+     * exit), beendet der Prozess seine noch laufenden Testserver selbst. Ein Signal, das der Lauf ignoriert geerbt hat
+     * (Start im Hintergrund, nohup), bleibt ignoriert. Gegen SIGKILL hilft nichts: Dann bleibt der Server stehen.
+     *
+     * @param resource $proc
+     */
+    private static function watch($proc, string $dataDir, string $log): void
+    {
+        self::$started = array_values(array_filter(self::$started, static fn(array $s): bool => is_resource($s[0])));
+        self::$started[] = [$proc, $dataDir, $log];
+        if (self::$watcher === getmypid()) return;
+        self::$watcher = (int)getmypid();
+        register_shutdown_function(static fn() => self::stopStartedServers());
+        if (!function_exists('pcntl_async_signals') || !function_exists('pcntl_signal') || !function_exists('pcntl_signal_get_handler')) return;
+        pcntl_async_signals(true);
+        foreach ([SIGINT, SIGTERM, SIGHUP] as $signal) {
+            if (pcntl_signal_get_handler($signal) !== SIG_DFL) continue;
+            // restart_syscalls = false: Sonst liefe eine wartende Anfrage erst zu Ende (bis zu requestTimeout)
+            pcntl_signal($signal, static function (int $signal): void {
+                self::stopStartedServers();
+                // danach endet der Prozess, wie er ohne die Wache geendet wäre: am Signal
+                pcntl_signal($signal, SIG_DFL);
+                if (function_exists('posix_kill')) posix_kill((int)getmypid(), $signal);
+                exit(128 + $signal);
+            }, false);
+        }
+    }
+
+    private static function stopStartedServers(): void
+    {
+        if (self::$watcher !== getmypid()) return;
+        foreach (self::$started as [$proc, $dataDir, $log]) {
+            if (!is_resource($proc)) continue;
+            proc_terminate($proc);
+            proc_close($proc);
+            if ($dataDir !== '') exec('rm -rf ' . escapeshellarg($dataDir));
+            if ($log !== '') @unlink($log);
+        }
+        self::$started = [];
     }
 
     protected function tearDown(): void

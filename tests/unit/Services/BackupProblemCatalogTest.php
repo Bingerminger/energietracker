@@ -157,9 +157,36 @@ final class BackupProblemCatalogTest extends TestCase
         }
     }
 
-    /** Jede Art im Modul des Dialogs gibt es auch am Server (keine verwaiste Ausnahme). */
+    /**
+     * Jede Art im Modul des Dialogs gibt es auch am Server (keine verwaiste Ausnahme). v3.14.0 — „am Server“: der Import
+     * oder der Bestand (die Diagnose nutzt dasselbe Modul); `reference` meldet seit v3.14.0 nur noch der Bestand.
+     */
     public function testTheDialogListsOnlyKindsTheServerReports(): void
     {
-        self::assertSame([], array_values(array_diff(self::argInText(), array_keys(self::kindsFromSource()))));
+        self::assertSame([], array_values(array_diff(self::argInText(), array_keys(self::kindsFromSource()), \Energietracker\Services\DataIssues::KINDS_WITH_FIELD)));
+    }
+
+    /**
+     * v3.14.0 — Arten mit Feld, die nur noch der Bestand meldet (DataIssues::KINDS_WITH_FIELD, Verweise ins Leere): Der
+     * Import meldet sie nicht als Problem (er zählt sie unter `unlinked`), der Bestand meldet sie, und die Diagnose zeigt
+     * sie mit dem Feld im Text, in sieben Sprachen.
+     */
+    public function testKindsOnlyTheStockReportsWithAFieldHaveATextWithTheField(): void
+    {
+        $import = self::kindsFromSource();
+        $stock = (string)file_get_contents(self::root() . '/src/Services/DataIssues.php');
+        $arg = self::argInText();
+        self::assertNotEmpty(\Energietracker\Services\DataIssues::KINDS_WITH_FIELD);
+        foreach (\Energietracker\Services\DataIssues::KINDS_WITH_FIELD as $kind) {
+            self::assertArrayNotHasKey($kind, $import, "$kind meldet der Import nicht mehr als Problem");
+            self::assertStringContainsString("'$kind:'", $stock, "der Bestand meldet $kind mit Feld");
+            self::assertContains($kind, $arg, "$kind steht in PROBLEM_ARG_IN_TEXT (der Text nennt das Feld)");
+            foreach (self::LANGS as $l) {
+                $cat = json_decode((string)file_get_contents(self::root() . "/public/locales/$l.json"), true, 512, JSON_THROW_ON_ERROR);
+                $text = $cat['settings']['backup']['problem'][$kind] ?? null;
+                self::assertIsString($text, "$l: settings.backup.problem.$kind fehlt");
+                self::assertStringContainsString('{field}', $text, "$l: $kind nennt das Feld");
+            }
+        }
     }
 }

@@ -15,9 +15,11 @@ doubtful and take it over with one click.
 
 ## 1. How it works
 
-1. **Set up** — at the end the setup assistant asks “What comes next” and offers
-   **“From documents”** (recommended), **“Enter by hand”** and (for
-   administrators) **“Look at it with sample data”**
+1. **Set up** — at the station “Data” the setup assistant asks “Do you
+   already have data?” (including **“From documents”** and, for administrators, “Move
+   from another app”) and “How do new values come in?” (**“By hand”**, “Home Assistant”,
+   “Bills as they come”); to look around, the station “Look or set up” offers
+   **“View a sample household”**
    ([Setup](../einstieg/einrichtung.md)). “From documents” takes you to the
    inbox. If no service for reading is set up yet, **“Set up reading”** opens
    the “Reading documents” card (Local | Cloud) right away as a dialog — in the
@@ -73,9 +75,10 @@ advertising are recognised by the inbox and only filed.
 - **Meters from meter number and market location.** New numbers become a new
   meter. Numbers of the same metering point — same market location, a meter
   change letter, or a seamless following bill with another number — are a
-  **meter swap** on the same meter, not a second meter. The empty default
-  meter of the first start (no number, no data) gets the number and the
-  installation date instead of a second meter being created. A meter is only
+  **meter swap** on the same meter, not a second meter. If the only meter of
+  a utility is still empty (no number, no data, for instance from “Set up my
+  home”), it gets the number and the installation date instead of a second
+  meter being created. A meter is only
   created if something hangs on it (meter reading, contract, bill) — a past
   request to report the reading alone holds no meter.
 - **Existing household, meters without a number** *(3.9.0)*. If you keep your

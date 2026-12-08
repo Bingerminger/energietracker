@@ -5,7 +5,7 @@ offenen Punkte, sortiert nach dem Release, in das sie geplant sind. Konzepte und
 früherer Releases stehen unverändert im [Archiv](roadmap-archiv.md); was ausgeliefert ist, im
 [CHANGELOG](CHANGELOG.md).
 
-**Stand:** 2026-11-17 · **Baseline:** v3.13.0 · **Schema:** 1.8.0
+**Stand:** 2026-12-08 · **Baseline:** v3.14.0 · **Schema:** 1.8.0
 
 ---
 
@@ -129,7 +129,7 @@ Entschieden am 2026-11-10. Dazu kommen die Punkte, die v3.12.0 unter „Bekannte
 | — | **Integration 1.1.0** (Marketplace, ehemals HACS): Sensor für den Füllstand von Öl und Pellets | S | F1038 | Entscheidung 2026-11-10 |
 | — | **Rückfrage beim Eintragen eines Zählerstands nach dem Wetter** statt nach dem Median der letzten Abstände (dieselbe Erwartung wie „Zwischenablesung prüfen“), damit der Heizbeginn keine falsche Rückfrage auslöst | S–M | v3.9.0 Zwischenablesung prüfen | GitHub #65 |
 
-### v3.14.0 — Lange Verläufe und Umzug (im Bau seit 2026-11-20)
+### v3.14.0 — Neuer Einstieg, Umzug aus anderen Apps, Monate nach dem Wetter (erschienen am 08.12.2026)
 
 Planung abgeschlossen am 2026-11-20, kein fester Termin. Jede Zeile kommt mit Test und Gegenprobe. Was am
 Prüfhaushalt seine vorab festgelegte Schwelle nicht schafft, bleibt beim alten Weg und steht als Bekannte Grenze im
@@ -184,11 +184,11 @@ CHANGELOG.
 | — | Strompreispauschale 2028 nach der Destatis-Veröffentlichung Ende September 2027 eintragen (jährlicher Punkt „Jahreswerte“ in der Release-Prüfliste) | S | — | Patch-Pool v3.5.0 |
 | — | Verzeichnisse und App-Stores (awesome-selfhosted, Unraid Community Apps, Umbrel, CasaOS, YunoHost), Vergleichsseite, Beiträge in Foren; jeweils Entwurf zur Freigabe | S je Eintrag | — | Planung 2026-10-28 |
 | — | **Bezug nach einem neuen Speicher, Zähler vor einer neuen Wallbox:** in v3.13 gebaut, Schalter aus (`DeviceArrival`), bis dahin Hinweis mit Zäsur-Vorschlag; offene Wege: die Ladung in der Kaskade zwischen Wärmepumpe und Netz teilen, das Laden der Wallbox aus der Sonne | M | v3.13 Speicher und Wallbox | Prüfung in v3.13 nicht bestanden (2026-11-12); Ziel-Release offen |
-| — | **Prognose der Wärmepumpe und der PV nach dem Wetter, Heizmodell für gekrümmte Heizkurven (#38):** in v3.13 gebaut, Schalter aus (`HeatPumpWeather`, `PvWeatherModel`). Vorstudie 2026-11-18 am Prüfhaushalt gegen `schwellen.json`, auch mit einer zweiten Gradtagzahl ab 6 °C und der Grundlast aus den Sommermonaten: kein Baustein an seiner Schwelle. Ein neuer Anlauf braucht einen neuen Ansatz oder mehr echte Daten | L | v3.13 Prüfhaushalt, F1013 Heizmodell | Vorstudie 2026-11-18; Ziel-Release offen |
+| — | **Prognose der Wärmepumpe und der PV nach dem Wetter, Heizmodell für gekrümmte Heizkurven (#38):** in v3.13 gebaut, Schalter aus (`HeatPumpWeather`, `PvWeatherModel`). Vorstudie 2026-11-18 am Prüfhaushalt gegen `schwellen.json`, auch mit einer zweiten Gradtagzahl ab 6 °C und der Grundlast aus den Sommermonaten: kein Baustein an seiner Schwelle. Ein neuer Anlauf braucht einen neuen Ansatz oder mehr echte Daten. **Stand 2026-11-20:** In #38 kam eine Monatsreihe eines Hauses mit gekrümmter Heizkurve, dazu drei Hinweise (Heizgrenze statt zweitem Term, nicht stationäre Grundlast, Schwelle für den größten Monatsfehler); Eingang für die Planung von v3.15 | L | v3.13 Prüfhaushalt, F1013 Heizmodell | Vorstudie 2026-11-18, Daten aus #38; Planung v3.15 |
 | N1030 | **Sicherheit laufend:** Image-Scan auswerten, `cosign verify` als Prüfschritt, Abhängigkeiten der Images | S je Runde | — | Ideenrunde 2026-11-18 |
 | N1031 | **Abhängigkeiten gegenprüfen:** Home Assistant erscheint jeden Monat. Je Release die Hinweise für Integrationen und Apps lesen, die Farm gegen die aktuelle Version, die nächste Beta und die Mindestversion (heute 2026.3) laufen lassen, Mindestversion und Doku nachziehen; dazu PHP, Basis-Images, evcc, Open-Meteo und Marketplace. Ab v3.14 (HA 2026.11 und Beta 2026.12) | S je Monat | Farm, HA-App, Integration | Maintainer 2026-11-18 |
 
-### Ohne Release (Ideenrunde 2026-11-20)
+### Ohne Release (Ideenrunde 2026-11-20 und später)
 
 | Code (vorläufig) | Thema | Größe | Abhängigkeit | Auslöser |
 |---|---|---|---|---|
@@ -204,6 +204,12 @@ CHANGELOG.
 | N1032 | **Diagnose und Reparaturen in Home Assistant:** „Diagnose herunterladen“ ohne Schlüssel, Reparaturmeldungen bei ungültigem Schlüssel oder zu alter Version | S | Integration | Ideenrunde 2026-11-20 |
 | F1050 | **Lohnt sich ein dynamischer Tarif?** Die eigenen Viertelstunden gegen freie Börsenpreise (Quelle, Lizenz und Kosten vorher prüfen) | M–L | F1021 Viertelstunden | Ideenrunde 2026-11-20 |
 | F1051 | **§ 14a EnWG Modul 1 oder 2** für Wärmepumpe und Wallbox, mit den eigenen Daten gerechnet | M | v3.9 Messkonzepte, N1027 | Ideenrunde 2026-11-20 |
+| — | **Vergleichsjahr im Monatsdiagramm wählen, auch witterungsbereinigt** ([#92](https://github.com/Bingerminger/energietracker/issues/92)) | S | F1016 Auswertungen | Rückmeldung im Forum 2026-11-24, Board „Angenommen“ |
+| — | **Foto nachträglich an einen gespeicherten Zählerstand hängen** ([#93](https://github.com/Bingerminger/energietracker/issues/93)) | S | Belege | Discussion #91, 2026-11-24, Board „Angenommen“ |
+| — | **Balkonkraftwerk als eigener Fall** ([#100](https://github.com/Bingerminger/energietracker/issues/100)): Beispielhaushalt „Wohnung mit Balkonkraftwerk“, Ersparnis und Amortisation vorn, Erzeugung aus einer Steckdose mit Messung in Home Assistant, Speicher am Balkonkraftwerk | M | Balkonkraftwerk seit v3.1, Assistent v3.14 | Rückmeldung im Forum 2026-12-07, Board „Angenommen“ |
+| — | **Kleine Installationen:** Messung auf einem Gerät mit einem Kern nach einem Neustart (kleiner und großer Haushalt), Startseite mit weniger gleichzeitigen Anfragen, Zahl der PHP-Prozesse im Docker-Image einstellbar | S–M | Ergebnisse über Anfragen (v3.14) | Discussion #99, 2026-12-07 |
+| — | **Gaszähler nur für Warmwasser ohne Witterungsbereinigung** ([#102](https://github.com/Bingerminger/energietracker/issues/102)) | S | F1013 Heizmodell | Discussion #101, 2026-12-07, Board „Angenommen“ |
+| — | **Technik und Nutzungsstufe trennen** ([#104](https://github.com/Bingerminger/energietracker/issues/104)): eigener Schalter „Technik und Anbindungen zeigen“ (System, Zugriff, Schlüssel, Verbindungen) unabhängig von der Stufe, Beschreibungen der Stufen überarbeiten | M | Nutzungsstufen (v3.12) | Discussion #103, 2026-12-07, Board „Angenommen“, ohne Release |
 | — | **Verweise ins Leere und doppelte Kennungen:** Felder, die auf Gelöschtes zeigen, verwaiste Rechnungen nach dem Löschen eines Vertrags, doppelte Kennungen in der Datenprüfung; heikel, weil der Import sonst eigene Exporte abweisen könnte | M | — | Vorklärung 2026-11-18 |
 
 ### Seit dem letzten Eingang ausgeliefert (Abgleich 2026-10-28)

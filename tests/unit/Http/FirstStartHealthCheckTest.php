@@ -13,6 +13,10 @@ use PHPUnit\Framework\Attributes\CoversNothing;
  * Assistant beobachtet der Supervisor genau diesen), ohne Accept-Language. Kam er vor
  * dem ersten Browser, legte er den Erststart auf Deutsch fest: Sprache, Land, Wetterort
  * und die Namen der ersten Zähler. Jetzt entscheidet der erste andere Aufruf.
+ *
+ * v3.14.0 (Onboarding O1) — Der Erststart legt keine Zähler mehr an. Wo die Tests bis dahin den Namen des ersten
+ * Gaszählers prüften („Compteur principal“, „Hauptzähler“), prüfen sie jetzt, dass keiner da ist, und den Namen an dem
+ * Zähler, den ein Schreibvorgang ohne `meter_id` anlegt (ein Skript, Home Assistant): in der Sprache der Installation.
  */
 #[CoversNothing]
 final class FirstStartHealthCheckTest extends HttpServerTestCase
@@ -29,8 +33,11 @@ final class FirstStartHealthCheckTest extends HttpServerTestCase
         // der Browser: Sprache und Land aus Accept-Language, Zählername in seiner Sprache
         $s = $this->json('GET', '/api/settings', null, ['Accept-Language: fr-CH,fr;q=0.9']);
         self::assertSame(['fr', 'CH', 'CHF', 'Europe/Zurich'], [$s['language'] ?? null, $s['country'] ?? null, $s['currency'] ?? null, $s['timezone'] ?? null]);
-        self::assertSame('Compteur principal', $this->json('GET', '/api/utility/gas/meters')[0]['name'] ?? null);
+        self::assertSame([], $this->json('GET', '/api/utility/gas/meters'), 'keine ungefragten Zähler');
         self::assertTrue($s['setup_pending'] ?? null, 'der Einrichtungsassistent beginnt trotzdem');
+        // ein Stand ohne Zähler (Skript ohne Sprachangabe): Der Zähler, der dafür entsteht, heißt französisch
+        $r = $this->json('POST', '/api/utility/gas/readings', ['date' => '2026-01-02', 'counter' => 10], ["Origin: {$this->base}"]);
+        self::assertSame('Compteur principal', $this->json('GET', '/api/utility/gas/meters')[0]['name'] ?? null, json_encode($r));
     }
 
     /**
@@ -88,9 +95,10 @@ final class FirstStartHealthCheckTest extends HttpServerTestCase
     {
         // ein Skript ohne Accept-Language bekommt wie bisher die deutschen Vorgaben
         $this->startServer([], [], false);
-        $meters = $this->json('GET', '/api/utility/gas/meters');
-        self::assertSame('Hauptzähler', $meters[0]['name'] ?? null);
+        self::assertSame([], $this->json('GET', '/api/utility/gas/meters'), 'keine ungefragten Zähler');
         self::assertFileExists("$this->dataDir/meta.json");
+        $this->json('POST', '/api/utility/gas/readings', ['date' => '2026-01-02', 'counter' => 10], ["Origin: {$this->base}"]);
+        self::assertSame('Hauptzähler', $this->json('GET', '/api/utility/gas/meters')[0]['name'] ?? null, 'der Zähler eines Schreibvorgangs ohne meter_id');
         // danach ändert die Kopfzeile nichts mehr
         self::assertSame('de', $this->json('GET', '/api/settings', null, ['Accept-Language: fr-CH'])['language'] ?? null);
     }

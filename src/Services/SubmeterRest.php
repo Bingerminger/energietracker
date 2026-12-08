@@ -187,6 +187,20 @@ final class SubmeterRest
         return $regs === [] ? $out : $out + ['registers' => array_values($regs)];
     }
 
+    /**
+     * v3.14.0 (Paket D3, E21) — mittlere Tagesrate eines Subzählers aus seinen letzten zwölf Monatszeilen (Menge ÷ Tage),
+     * 0 ohne Tage. Eine Rechnung, zwei Abnehmer: der Abzug am Zähler davor, wenn die eigene Prognose des Subzählers fehlt
+     * (ForecastService::deductionForecast), und sein Geld zur selben Rate (ForecastService::atDailyRate).
+     *
+     * @param list<array<string,mixed>> $rows Monatszeilen (ConsumptionService::forMeter), aufsteigend
+     */
+    public static function dailyRate(array $rows, string $vf): float
+    {
+        $recent = array_slice($rows, -12);
+        $days = array_sum(array_map(fn($r) => (int)($r['days'] ?? 0), $recent));
+        return $days > 0 ? array_sum(array_map(fn($r) => (float)($r[$vf] ?? 0.0), $recent)) / $days : 0.0;
+    }
+
     /** v3.12.0 — abgerechnete Menge aus Rest (mit Vorzeichen) und Rest unter null: nie unter null. */
     public static function billedOf(float $rest, float $short): float
     {

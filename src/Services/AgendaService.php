@@ -50,12 +50,30 @@ use Energietracker\Support\Dates;
  *   level_shift          v3.9.0 — Verbrauch über mindestens ein Jahr gleichbleibend
  *                        anders als heute: Hinweis auf die Analyse-Zäsur (abhakbar,
  *                        oder Zäsur setzen)
+ *   advance_plan_end     v3.14.0 — ein Abschlagsplan, dessen Termine kein ganzes Jahr
+ *                        decken (etwa nach einem Einzug), endet: Datum = sein letzter
+ *                        Termin, fällig danach; die App nimmt die Raten im Takt an, bis
+ *                        der neue Plan aus der Rechnung eingetragen ist (aus den Daten)
  *   rights               v3.11.0 (F1035) — Befund „Deine Rechte als Kunde“
  *                        (RightsService, Prüfung in `ref.check`), nur im Fenster (`todo`).
  *                        Ohne Frist: heute, fällig, solange die Empfehlung (Kategorie
  *                        `recht`) steht. Mit Frist (A3, A7): Datum = Frist, fällig ab
  *                        `remind_on` (14 Tage vorher), ausgeblendet weiter als Termin.
  *                        Abhakbar; Zuständigkeit vom Vertrag, sonst vom Zähler.
+ *   reading_stale        v3.14.0 (#69) — Stand aus Home Assistant steht: Der letzte echte
+ *                        Stand eines Zählers kommt vom Ingest (`source: ingest`) und ist seit
+ *                        `alert_days_unchanged_ingest` Tagen (Vorgabe 3, 0 = aus) unverändert,
+ *                        gezählt ab der letzten Änderung (ReadingService::lastChangeIn). Datum
+ *                        heute, fällig; abhakbar je Lücke (Vorkommen am Tag der letzten
+ *                        Änderung). Von Hand, per CSV, aus dem Posteingang oder von der KI
+ *                        eingetragene Stände bleiben außen vor.
+ *   reading_catchup      v3.14.0 (#69, E11) — Nachholverbrauch: Der Zähler zählt nach einer
+ *                        Lücke mit stehenden Ständen aus dem Ingest wieder, und am Tag vor dem
+ *                        Sprung war `reading_stale` fällig (StandingReadingService). Je Lücke,
+ *                        solange der Sprung höchstens WINDOW_DAYS zurückliegt; nicht, wenn
+ *                        `reading_stale` für diese Lücke abgehakt ist. Datum heute, fällig;
+ *                        abhakbar je Lücke (Vorkommen am Tag der letzten Änderung), erledigt aus
+ *                        den Daten mit „Stehende Stände entfernen“.
  *
  * v3.5.0 (F1028) — Jedes Ereignis trägt `assignee`, `assignee_id` und
  * `assignee_former` (bei Terminen die Zuständigkeit, sonst null/false);
@@ -97,11 +115,37 @@ final class AgendaService
                           'price_increase', 'tank_reorder', 'tenancy_statement_due', 'objection_deadline',
                           'co2_claim_deadline', 'bill_expected', 'heat_limit',
                           'reading_check', 'reading_duplicate', 'level_shift',
+                          'reading_stale',       // v3.14.0 (#69) — Stand aus Home Assistant unverändert
+                          'reading_catchup',     // v3.14.0 (#69, E11) — zählt wieder nach stehendem Stand
                           'rights',              // v3.11.0 (F1035) — Unterart in `ref.check`
-                          'contract_conflict'];  // v3.11.0 (D, #54) — Unterart in `ref.conflict`
+                          'contract_conflict',   // v3.11.0 (D, #54) — Unterart in `ref.conflict`
+                          'advance_plan_end'];   // v3.14.0 — kurzer Abschlagsplan endet
 
     /** v3.11.0 (F1035) — Rechte als Kunde (optional; ohne den Dienst keine Art `rights`). */
     private ?RightsService $rights = null;
+
+    /**
+     * v3.14.0 (Tor) — „Ablesung fällig“, **eine** Regel für „Zu tun“ (events, `reading_due`) und die Liste „Erste
+     * Schritte“: „Zweiter Stand“ wartet, bis sie greift (HouseholdService::basicsFrom; lib/onboarding-steps.js
+     * readingDueOn rechnet dasselbe im Browser, tests/fixtures/onboarding-basics.json hält beide gleich). Die Tage aus
+     * `alert_days_since_reading`, mindestens 1, ohne Wert die Vorgabe der Einstellungen.
+     */
+    public static function readingAlertDays(mixed $value): int
+    {
+        return max(1, (int)($value ?? SettingsService::defaultFor('alert_days_since_reading')));
+    }
+
+    /**
+     * v3.14.0 (Tor) — Tage seit dem letzten Stand (ohne Stand null) und ob die Ablesung fällig ist: ohne Stand sofort,
+     * sonst wenn mehr Tage vergangen sind als `$alertDays` (readingAlertDays), also ab Stand + Tage + 1.
+     * @return array{0: int|null, 1: bool}
+     */
+    public static function readingDue(?string $last, string $today, int $alertDays): array
+    {
+        $since = $last !== null ? (int)round((strtotime($today) - strtotime($last)) / 86400) : null;
+        $due = $since === null || $since > $alertDays;
+        return [$since, $due];
+    }
 
     public function attachRights(RightsService $rights): void
     {
@@ -239,15 +283,14 @@ final class AgendaService
         }
 
         // ── fällige Ablesungen (kumulative Zähler in Betrieb) ──
-        $alertDays = max(1, (int)$this->settings->get('alert_days_since_reading', 45));
+        $alertDays = self::readingAlertDays($this->settings->get('alert_days_since_reading'));   // v3.14.0 (Tor) — eine Regel
         foreach ($this->readings->overview($this->activeUtilities()) as $row) {
             // v3.1.0 (H3) — Zähler mit Verbrauch je Zeitraum: Ende des letzten Zeitraums
             $last = ($row['capture'] ?? 'counter') === 'period'
                 ? ($row['last_period']['to'] ?? null)
                 : ($row['last_reading']['date'] ?? null);
             $date = $last !== null ? date('Y-m-d', (int)strtotime("$last +$alertDays days")) : $today;
-            $since = $last !== null ? (int)round((strtotime($today) - strtotime($last)) / 86400) : null;
-            $due = $since === null || $since > $alertDays;
+            [$since, $due] = self::readingDue($last, $today, $alertDays);
             if (!$due && $date > $until) continue;
             $events[] = $this->event('reading_due', "reading-{$row['utility']}-{$row['meter_id']}", $due ? $today : $date,
                 'calendar.event.readingDue', ['label' => $row['utility_label'], 'meter' => $row['meter_name']],
@@ -255,6 +298,66 @@ final class AgendaService
                 ['utility' => $row['utility'], 'meter_id' => $row['meter_id'], 'last_reading' => $last,
                  'days_since_reading' => $since, 'icon' => (string)($row['utility_icon'] ?? '')], $last ?? 'none',
                 null, $this->who(null, null, $this->meterOf((string)$row['utility'], (string)$row['meter_id'])));   // v3.7.0
+        }
+
+        // ── v3.14.0 (#69, E12) — Stand aus Home Assistant steht ──
+        // Fällt ein Sensor aus, schickt Home Assistant weiter jeden Tag den letzten Stand; „Ablesung fällig“ schlägt dann
+        // nie an. Nur Zähler, deren letzter echter Stand vom Ingest kommt; ein gleicher Stand von Hand (Urlaub, Gas im
+        // Sommer) ist fast immer echt. Gezählt ab der letzten Änderung am Stichtag, das deckt auch einen ausbleibenden
+        // Push ab. Vorkommen am Tag der letzten Änderung: abgehakt gilt es für diese Lücke, eine neue bringt den Hinweis
+        // wieder; derselbe Anker hält die Benachrichtigung bei einer Nachricht je Lücke.
+        $staleDays = (int)$this->settings->get('alert_days_unchanged_ingest', 3);
+        foreach ($staleDays > 0 ? $this->activeUtilities() : [] as $u) {
+            if (!Utilities::isCumulative($u)) continue;
+            foreach ($this->meters->list($u) as $m) {
+                if (!MeterService::inService($m) || ($m['capture'] ?? 'counter') === 'period') continue;
+                $mid = (string)$m['id'];
+                $change = $this->readings->lastChange($u, $mid, $today);
+                if ($change === null || $change['source'] !== 'ingest') continue;
+                $days = (int)round((strtotime($today) - strtotime($change['changed_on'])) / 86400);
+                if ($days < $staleDays) continue;
+                $params = ['label' => $this->i18n->utilityLabel($u), 'meter' => (string)($m['name'] ?? $mid), 'date' => $change['changed_on']];
+                $ev = $this->event('reading_stale', self::uid('reading_stale', $u, $mid), $today, 'calendar.event.readingStale', $params,
+                    'due', true, '#/utility/' . rawurlencode($u) . '?meter=' . rawurlencode($mid),
+                    ['utility' => $u, 'meter_id' => $mid, 'changed_on' => $change['changed_on'], 'last_reading' => $change['last_date'],
+                     'days_unchanged' => $days, 'counter' => $change['counter'], 'unit' => (string)(Utilities::get($u)['unit'] ?? ''),
+                     'icon' => (string)(Utilities::get($u)['icon'] ?? '')],
+                    $change['changed_on'], null, $this->who(null, null, $m));
+                // Tag im Titel in der Schreibweise der Sprache (params bleiben JJJJ-MM-TT)
+                $ev['title'] = $this->i18n->t('calendar.event.readingStale', ['date' => $this->i18n->date($change['changed_on'])] + $params);
+                $events[] = $ev;
+            }
+        }
+
+        // ── v3.14.0 (#69, E11) — Nachholverbrauch: Der Zähler zählt nach stehenden Ständen aus Home Assistant wieder ──
+        // Der erste neue Stand trägt den Verbrauch der ganzen Lücke; über ein Monatsende landet er im späteren Monat.
+        // Je Lücke ein Hinweis mit dem Knopf „Stehende Stände entfernen“ (die App korrigiert nie selbst), dieselbe
+        // Schwelle wie oben. Nicht, wenn „Stand steht“ für diese Lücke abgehakt ist (Urlaub, Gas im Sommer: echter
+        // Stillstand); nicht rückwirkend für alte Jahre (Fenster nach dem Sprung).
+        $catchUp = StandingReadingService::threshold($this->settings);
+        $windowFrom = date('Y-m-d', (int)strtotime("$today -" . StandingReadingService::WINDOW_DAYS . ' days'));
+        foreach ($catchUp > 0 ? $this->activeUtilities() : [] as $u) {
+            if (!Utilities::isCumulative($u)) continue;
+            foreach ($this->meters->list($u) as $m) {
+                if (($m['capture'] ?? 'counter') === 'period' || !MeterService::inService($m)) continue;
+                $mid = (string)$m['id'];
+                foreach (StandingReadingService::gapsIn($this->readings->list($u, $mid), $catchUp, $today) as $gap) {
+                    if ($gap['resumed_on'] < $windowFrom) continue;
+                    if ($this->doneOf(StandingReadingService::staleOccurrence($u, $mid, $gap['changed_on'])) !== null) continue;
+                    $params = ['label' => $this->i18n->utilityLabel($u), 'meter' => (string)($m['name'] ?? $mid),
+                               'date' => $gap['changed_on'], 'until' => $gap['last_standing']];
+                    $ev = $this->event(StandingReadingService::KIND, StandingReadingService::uid($u, $mid, $gap['changed_on']), $today,
+                        'calendar.event.readingCatchUp', $params, 'due', true, '#/utility/' . rawurlencode($u) . '?meter=' . rawurlencode($mid),
+                        ['utility' => $u, 'meter_id' => $mid, 'changed_on' => $gap['changed_on'], 'last_standing' => $gap['last_standing'],
+                         'resumed_on' => $gap['resumed_on'], 'days_unchanged' => $gap['days_unchanged'], 'standing' => count($gap['readings']),
+                         'counter' => $gap['counter'], 'unit' => (string)(Utilities::get($u)['unit'] ?? ''), 'icon' => (string)(Utilities::get($u)['icon'] ?? '')],
+                        $gap['changed_on'], null, $this->who(null, null, $m));
+                    // Tage im Titel in der Schreibweise der Sprache (params bleiben JJJJ-MM-TT)
+                    $ev['title'] = $this->i18n->t('calendar.event.readingCatchUp',
+                        ['date' => $this->i18n->date($gap['changed_on']), 'until' => $this->i18n->date($gap['last_standing'])] + $params);
+                    $events[] = $ev;
+                }
+            }
         }
 
         // ── Verträge: Kündigungsstichtag, Vertragsende, Preisgarantie, Preiserhöhung ──
@@ -332,6 +435,19 @@ final class AgendaService
                         $events[] = $this->event('price_increase', self::uid('price_increase', $cid, $increase), $increase,
                             'calendar.event.priceIncrease', $params, $incDue ? 'due' : 'upcoming', $incDue, $href,
                             $ref + ($incDue ? ['recommendation_id' => $incId] : []), $anchor, $auto, $who);
+                    }
+                    // v3.14.0 — ein kurzer Abschlagsplan endet (Vertragsstatus `advance_plan_end`): Datum = sein letzter
+                    // Termin, fällig danach (ab dann nimmt die App die Raten im Takt an); erledigt aus den Daten, sobald
+                    // der neue Plan aus der Rechnung eingetragen ist
+                    $planEnd = is_string($c['advance_plan_end'] ?? null) ? (string)$c['advance_plan_end'] : null;
+                    if ($planEnd !== null && ($planEnd < $today || $planEnd <= $until)) {
+                        $endDue = $planEnd < $today;
+                        $endParams = $params + ['date' => $planEnd];
+                        $ev = $this->event('advance_plan_end', self::uid('advance_plan_end', $cid, $planEnd), $planEnd,
+                            'calendar.event.advancePlanEnd', $endParams, $endDue ? 'due' : 'upcoming', $endDue, $href,
+                            $ref + ['plan_end' => $planEnd, 'assumed_from' => (string)($c['advance_assumed_from'] ?? '')], $planEnd, null, $who);
+                        $ev['title'] = $this->i18n->t('calendar.event.advancePlanEnd', ['date' => $this->i18n->date($planEnd)] + $params);
+                        $events[] = $ev;
                     }
                 }
             }
@@ -726,8 +842,6 @@ final class AgendaService
     /** @return list<string> */
     private function activeUtilities(): array
     {
-        $a = $this->settings->get('active_utilities', ['gas', 'strom', 'wasser']);
-        if (!is_array($a) || empty($a)) return Utilities::keys();
-        return array_values(array_filter($a, fn($k) => is_string($k) && Utilities::exists($k)));
+        return $this->settings->activeUtilities();   // v3.14.0 (O1) — eine Regel (SettingsService)
     }
 }

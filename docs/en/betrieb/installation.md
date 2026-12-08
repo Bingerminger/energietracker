@@ -32,6 +32,41 @@ missing, the report stays functional and umlauts are then simplified.
 Existing data comes in as CSV through the app (§6). Energietracker does not
 need Python, not even in the Docker image (since v3.10.0).
 
+### Memory and processor *(v3.14.0)*
+
+<!-- doc-claim: ram -->
+- **Memory: at least 512 MB, better 1 GB** for the device or the container.
+  **One processor core is enough.** With a sample household one PHP process
+  needs about 50 MB; households with many years of values need more.
+- **The first request after a restart takes longer:** the app keeps
+  calculation results in `data/cache/` and recalculates them after a restart
+  or a change to the data. After that the pages answer quickly again.
+- The Docker image allows one PHP process at most **768 MB**
+  (`memory_limit`, [Docker](docker.md)).
+
+**Your own web server: limit the PHP processes.** Every simultaneous request
+takes a PHP process of its own, and `memory_limit` is the **limit per
+process**, not for all of them together. On a small device, limit the number
+of processes. **1–2 are enough for one household.**
+
+lighttpd with FastCGI (in the `fastcgi.server` block):
+
+```text
+"max-procs" => 1,
+"bin-environment" => ( "PHP_FCGI_CHILDREN" => "1" ),
+```
+
+PHP-FPM (in the pool, for example `www.conf`):
+
+```ini
+pm = ondemand
+pm.max_children = 2
+```
+
+What your household really needs per request is shown under **Settings →
+System → “Memory per request”** (from level Expert). If the value is close to
+`memory_limit`, raise the limit or give the device more memory.
+
 ---
 
 ## 2. Quick start (local test)
@@ -54,16 +89,19 @@ php -S 127.0.0.1:8080 router.php
 On first access the **migrator** automatically creates the data structure under
 `data/` and raises it to the current schema (**1.8.0**). No manual step is
 needed. A completely empty directory has been recognised as a first start since
-v1.9.1 and initialised with default meters (gas/electricity/water).
+v1.9.1; since v3.14.0 **without meters** (up to v3.13 with empty meters for gas,
+electricity, water, district heating and heat). In the browser the assistant then starts; at the station “Look or set up”
+it asks **“How would you like to start?”**
+([Getting started](../einstieg/erste-schritte.md)).
 
-### Load demo data
+### Load a sample household
 
 Under `demo-data/` the repository contains a complete example dataset for **all
 eight** utilities (gas, electricity, water, district heating, heating oil,
 pellets, PV feed-in, PV generation), including realistic tank sizes and delivery
-cadence. The most convenient way to load it is directly in the app via
-**Settings → Data and backup → Backup & restore → Load demo data** (F1007). Alternatively
-via the file system:
+cadence. The most convenient way to load it is in the app via **“View a sample
+household”** in the assistant (F1007, with a backup first and “Leave” to go
+back). Alternatively via the file system into an **empty** data directory:
 
 ```bash
 # Replace the data directory with the demo data (caution: overwrites!)
@@ -126,7 +164,7 @@ chosen directory.
 
 There are three complementary mechanisms:
 
-1. **Full JSON backup** (`Settings → Data and backup → Backup & restore`): a single JSON
+1. **Full JSON backup** (`Settings → Data and backup → Backup and restore`): a single JSON
    file in format `3.0` that contains *all* utilities, meters, contracts,
    deliveries, temperatures and settings and is re-importable. This is the
    authoritative backup format.
@@ -145,7 +183,7 @@ Simply copying the entire `data/` directory is also a complete backup.
 
 ## 5. Updating to a new version
 
-1. **Export a backup** (*Settings → Data and backup → Backup & restore → Download JSON
+1. **Download a backup** (*Settings → Data and backup → Backup and restore → Download
    backup*) or copy the `data/` directory. This is the only way back: a schema
    migration cannot be undone.
 2. **Read the CHANGELOG** — whatever is listed under “Migration” applies to you.
@@ -210,6 +248,9 @@ files under `deploy/`).
 Since **v3.5.0** Energietracker is available as an app for Home Assistant OS
 (formerly “add-on”, repository `https://github.com/Bingerminger/energietracker-ha`):
 the same image, opened from the Home Assistant sidebar, sign-in with its users,
-data in its backups — no Docker host of your own. The app is new and marked
-experimental for now. Installation, differences from Docker and moving over:
+data in its backups — no Docker host of your own. Since v3.14.0 the app is no
+longer marked experimental. **Recommendation:** on the app’s info page switch
+on **“Auto update”**, then every new version arrives by itself; after
+installing, switch on **“Show in sidebar”** there as well (off by default).
+Installation, differences from Docker and moving over:
 **[As an app in Home Assistant OS](../anleitungen/home-assistant.md#as-an-app-in-home-assistant-os)**.

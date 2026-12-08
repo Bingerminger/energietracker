@@ -93,12 +93,12 @@ function commit(result, keys) {
  * Dashboard und Seitenleiste filterten danach, Prognose und Analyse nicht —
  * dort tauchten abgeschaltete Arten weiter in der Auswahl auf und führten auf
  * leere Ansichten. Eine leere `active_utilities`-Liste bedeutet „alle".
+ * v3.14.0 (O6, E3) — GET /api/settings liefert die Liste aufgelöst (SettingsService::activeUtilities); leer heißt seitdem
+ * „keine Art gewählt“ (leer angefangen). Nur ohne Liste (Einstellungen nicht geladen) alle.
  */
 export async function activeUtilities() {
   const [utilities, settings] = await Promise.all([getUtilities(), getSettings()]);
-  const active = Array.isArray(settings?.active_utilities) && settings.active_utilities.length
-    ? settings.active_utilities
-    : utilities.map(u => u.key);
+  const active = Array.isArray(settings?.active_utilities) ? settings.active_utilities : utilities.map(u => u.key);
   return utilities.filter(u => active.includes(u.key));
 }
 
@@ -114,6 +114,14 @@ export async function getCountries() {
 }
 
 export function invalidateSettings() { state.settings = null; state.settingsP = null; }
+
+/**
+ * v3.14.0 — der nächste getSettings() fragt neu, der zuletzt geladene Stand bleibt für getSettingsSync(). Für
+ * `household_state` (Hauszustand, Zahl der Grundlagen): Es hängt an den Daten, die sich auch ohne diese Seite ändern
+ * (andere Person, Home Assistant). Nach jedem Schreiben (api.js `et:data-written`) und vor der Karte „Erste Schritte“.
+ */
+export function markSettingsStale() { state.settingsP = null; }
+if (typeof window !== 'undefined') window.addEventListener('et:data-written', () => { markSettingsStale(); });
 
 // Bei Sprachwechsel: die Utility-Labels kommen lokalisiert vom Backend,
 // daher den Cache verwerfen, damit getUtilities() neu lädt.

@@ -56,8 +56,8 @@ v3.1.0 the app shows it in the help and at every ⓘ.
 | **Efficiency class** | The kWh/m²·a classification of heating energy (A+…H), per source since v1.4.0. |
 | **Base load** | The weather-independent base (hot water, standby). |
 | **Anomaly** | A month that deviates from the expectation for exactly this month by more than the threshold (heating model or the same calendar month in other years); robust spread with a floor, since v2.8.0. |
-| **Tank stock curve** | The remaining stock of oil/pellets per day — since v2.10.0 from the same calculation as the consumption (tank log), calculated between anchors, estimated afterwards. |
-| **Tank log** | v2.10.0: one calculation for consumption, costs and stock of oil/pellets, based on known stock levels (initial stock, delivery "filled to full", tank reading). |
+| **Tank stock curve** | The remaining stock of oil/pellets per day — since v2.10.0 from the same calculation as the consumption (tank ledger), calculated between anchors, estimated afterwards. |
+| **Tank ledger** | v2.10.0: one calculation for consumption, costs and stock of oil/pellets, based on known stock levels (initial stock, delivery "filled to full", tank reading). |
 | **Anchor (known stock level)** | A day with a known tank stock. Between two anchors the consumption is calculated, not estimated. |
 | **Tank reading** | A tank stock read off (gauge, dipstick, sensor), stored on the tank under `tank_levels`. |
 | **Certificate-style figure** | v2.10.0: the second efficiency figure — weather-adjusted, per m² of usable floor area, with a hot-water surcharge for decentralised hot water. Since v3.5.0 with the procedure in force on the day of calculation: up to 31 Dec 2026 net calorific value and a 20 kWh/m²·a surcharge, from 1 Jan 2027 gross calorific value and 16 kWh/m²·a (§ 82 GModG as amended). Not a consumption certificate (that requires 36 months, from 2027 two years). |
@@ -65,7 +65,7 @@ v3.1.0 the app shows it in the help and at every ⓘ.
 | **Gross / net calorific value** | Gas is billed by gross calorific value (kWh including the heat of condensation); the BAFA CO₂ factors refer to the net calorific value: net kWh = gross kWh × 0.906. The consumption certificate uses the net calorific value up to 31 Dec 2026 and the gross calorific value from 1 Jan 2027 (§ 82(2) GModG as amended). |
 | **Self-consumption savings** | v2.10.0: self-used PV electricity × working price of the grid import — the electricity costs that self-consumption avoids. |
 | **Recurrence** | The repeat rule of an appointment (annual, …). |
-| **Baseline date** | F1011 (v2.4.0): a dated structural change on the meter (new heating, insulation, windows). From that day heating model, weather adjustment, anomalies and forecast start afresh; the months before stay visible but grey. The card "Effect of the measure" compares before and after per degree day. |
+| **Baseline date** | F1011 (v2.4.0): a dated structural change on the meter (new heating, insulation, windows). From that day heating model, weather adjustment, anomalies and forecast start afresh; the months before stay visible but grey. The card "Effect of the measure" compares before and after per degree day. The money is calculated without the baseline date: balance and billing years start at the settlement date, earlier billing years remain *(v3.14.0)*. |
 | **Volume correction factor** | Converts the measured gas volume to standard conditions (pressure, temperature at the installation site); on the gas bill, typically 0.93–0.97 (German: Zustandszahl). |
 | **Gas conversion factor** | v2.5.0 (F1012): volume correction factor × calorific value per period, with the day from which it applies ("Valid from"). A reading interval across a change is split to the day. |
 | **Billing date** | Day of the annual bill per utility (`billing_cycle_anchor_*`, default 1 January); the balance card projects the expected bill up to it. Since v3.6.0 it also cuts the billing years where no bill is recorded. |
@@ -83,7 +83,7 @@ v3.1.0 the app shows it in the help and at every ⓘ.
 | **Fee assessment** | v3.11.0: If the municipality bills water or sewage under public law, you receive an assessment notice (Gebührenbescheid). It can be challenged within one month of notification (§ 70 Abs. 1 VwGO); whether by objection or action is stated in the instructions on legal remedies. It does not defer payment (§ 80 Abs. 2 Satz 1 Nr. 1, Abs. 4 Satz 3 VwGO). The app sets the deadline as a date ([Your rights as a customer](17-rechte.md#7-deadline-for-a-fee-assessment)). |
 | **Energy arbitration board** | v3.11.0: The Schlichtungsstelle Energie is the place to turn to in a dispute with your electricity or gas supplier. First you complain to the supplier; it answers within four weeks and, if it refuses, points to the arbitration board (§ 111a EnWG). The app names it in the footer of every note on electricity and gas. |
 | **Group contract** | v3.1.0: a contract for a meter group instead of a meter — e.g. peak and off-peak of a dual-rate meter with a unit price of their own per register. Standing charge, advance payments and bonuses count once ([Meter topology](13-meter-topologie.md#group-contract-v310)). |
-| **§ 14a EnWG (controllable consumers)** | v3.1.0: The grid operator may throttle heat pumps, wall boxes, air conditioners and storage above 4.2 kW that went into operation from 1 Jan 2024 during bottlenecks – to at least 4.2 kW, not to zero; in return the grid fee drops. Module 1: a fixed amount per year. Module 2: a separate meter with 40% of the grid unit price. Module 3: time-variable grid fees on top of module 1 ([Electricity](02-strom.md#controllable-consumers-v310)). |
+| **§ 14a EnWG (controllable consumers)** | v3.1.0: The grid operator may throttle heat pumps, wallboxes, air conditioners and storage above 4.2 kW that went into operation from 1 Jan 2024 during bottlenecks – to at least 4.2 kW, not to zero; in return the grid fee drops. Module 1: a fixed amount per year. Module 2: a separate meter with 40% of the grid unit price. Module 3: time-variable grid fees on top of module 1 ([Electricity](02-strom.md#controllable-consumers-v310)). |
 | **Dynamic tariff** | v3.1.0: An electricity tariff whose unit price follows the wholesale price (§ 41a EnWG). It is billed per quarter hour with a smart metering system. The app estimates it with the monthly wholesale average plus a mark-up — an approximation, not a substitute for the bill ([Electricity](02-strom.md#dynamic-tariffs-v310)). |
 | **Seasonal performance factor (SPF)** | v3.1.0: How much heat a heat pump makes from one kWh of electricity, measured over a year: heat ÷ electricity. Needs a heat meter on the heat pump. In a field test, air/water units reached about 3.4, brine/water 4.3 ([Heat](15-waerme.md#7-seasonal-performance-factor-of-the-heat-pump-v310)). |
 | **Flat electricity rate** | v3.1.0: a flat price per kWh with which an employer in Germany can reimburse the electricity used to charge a company car at home (BMF letter of 11 Nov 2025, para. 30; 2026: 34 ct/kWh, 2027: 32 ct/kWh; each from the Destatis electricity price for the first half of the previous year) — an alternative to the contract price ([Charging record](../anleitungen/ladestrom-nachweis.md)). |
@@ -155,7 +155,7 @@ metric = Σ adjusted kWh / AN  (+ surcharge with decentralised hot water)
          from 1 Jan 2027:   gas × 1 (gross calorific value), surcharge 16
 ```
 
-**Tank log (oil/pellets, since v2.10.0):**
+**Tank ledger (oil/pellets, since v2.10.0):**
 
 ```text
 consumption between anchors = stock_before + Σ deliveries − stock_after
@@ -269,7 +269,7 @@ unit price [ct/kWh] = wholesale monthly average [ct/kWh] × (1 + VAT) + mark-up 
 **Charging record (since v3.1.0):**
 
 ```text
-contract price: amount = kWh × energy cost/kWh of the paying meter + standing charge × kWh wall box / kWh parent meter
+contract price: amount = kWh × energy cost/kWh of the paying meter + standing charge × kWh wallbox / kWh parent meter
 flat rate:      amount = kWh × flat rate          3,000 kWh × €0.34 = €1,020
 ```
 

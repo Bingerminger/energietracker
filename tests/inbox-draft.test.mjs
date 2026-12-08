@@ -54,7 +54,7 @@ writeFileSync(join(dataDir, 'settings.json'), JSON.stringify({ language: 'de', u
   active_utilities: ['gas', 'strom', 'wasser'] }));
 const port = Number(process.env.ET_DRAFT_PORT) || await freePort();
 const proc = spawn('php', ['-S', `127.0.0.1:${port}`, 'router.php'], {
-  cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null' }, stdio: 'ignore',
+  cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null', ET_WEATHER: 'off' }, stdio: 'ignore',   // v3.14.0 (E6): ohne Open-Meteo
 });
 const BASE = `http://127.0.0.1:${port}/`;
 const nativeFetch = globalThis.fetch;
@@ -116,6 +116,10 @@ try {
   // ── Teil A: Bausteine (Katalog geladen über die App) ──
   await import(JS('app.js'));
   await settle();
+  // v3.14.0 (Onboarding O1) — der Erststart legt keine Zähler mehr an (bis v3.13 je Art einen „Hauptzähler“). Der Entwurf
+  // trifft hier auf einen Haushalt mit einem Stromzähler ohne Nummer, wie ihn die Einrichtung anlegt, und übernimmt ihn.
+  const mainMeter = (await call('POST', '/api/utility/strom/meters', { name: 'Hauptzähler' }))?.id;
+  t('Haushalt: ein Stromzähler ohne Nummer', /^m_strom_/.test(mainMeter || ''), String(mainMeter));
   const L = await import(JS('lib/inbox-draft.js'));
   const W = await import(JS('components/setup-wizard.js'));
   console.log('Texte und Auswahl');
@@ -140,9 +144,9 @@ try {
     JSON.stringify(L.applyPayload(sel)));
   t('„Rechnung prüfen“ mit Zähler und Zeitraum', L.billCheckHref({ utility: 'strom', meter_id: 'm1', period_from: '2025-04-01', period_to: '2025-12-31' })
     === '#/bill-check?utility=strom&meter=m1&from=2025-04-01&until=2025-12-31');
-  t('Assistent: zur Miete Rechnung und Bestätigung', W.docsHelp('mieterin', ['strom']).join() === 'setup.finish.docsHelp.tenant');
+  t('Assistent: zur Miete Rechnung und Bestätigung', W.docsHelp('mieterin', ['strom']).join() === 'setup.values.docsHelp.tenant');
   t('Assistent: Eigenheim mit PV und Wärmepumpe', W.docsHelp('eigenheim-modern', ['strom', 'pv_einspeisung']).join()
-    === 'setup.finish.docsHelp.house,setup.finish.docsHelp.pv,setup.finish.docsHelp.heatPump');
+    === 'setup.values.docsHelp.house,setup.values.docsHelp.pv,setup.values.docsHelp.heatPump');
   t('Missing: Verbrauchsart vorn, Versorger im Satz', L.missingText({ kind: 'advance', params: { provider: 'Nordlicht' } }, 'Strom') === 'Strom: Abschlag für Nordlicht steht in keinem Dokument.');
   const openText = L.missingText({ kind: 'open', params: { name: 'a.pdf' }, open: [{ field: 'notice_period', reason: 'missing' }, { field: 'tariff_name', reason: 'unsure' }] }, 'Strom');
   t('Missing: offene Punkte eines Dokuments mit den Sätzen des Posteingangs (fehlt / unsicher)',
@@ -263,7 +267,7 @@ try {
     && /3 Dokumente erledigt/.test(text(res)), text(res).slice(0, 200));
   const bc = res.querySelector('a[href^="#/bill-check"]');
   t('Übernommen: „Rechnung prüfen“ für die Rechnung', /Strom: Rechnung 01\.04\.2025 bis 31\.12\.2025 prüfen/.test(text(bc))
-    && /utility=strom&meter=m_strom_default&from=2025-04-01&until=2025-12-31/.test(bc?.getAttribute('href') || ''), bc?.getAttribute('href'));
+    && (bc?.getAttribute('href') || '') === `#/bill-check?utility=strom&meter=${mainMeter}&from=2025-04-01&until=2025-12-31`, bc?.getAttribute('href'));
   t('Übernommen: was noch fehlt, mit Sprung', /Abschlag für Nordlicht Energie GmbH/.test(text(res)));
   t('Übernommen: Hinweis auf die Sicherung', !!res.querySelector('a[href="#/settings/data"]'));
   const bills = await call('GET', '/api/utility/strom/bills');
@@ -329,23 +333,34 @@ try {
     await nativeFetch(`${BASE}api/inbox/${e.id}`, { method: 'DELETE' });
   }
 
-  // ── Einrichtungsassistent: drei Wege ──
+  // ── Einrichtungsassistent: die Wege im Schritt „Werte“ ──
+  // v3.14.0 (Onboarding O2) — Der Haushalt hat einen Stromzähler, also zuerst „Du hast schon Daten“ → „Weiter mit deinen
+  // Daten“; die Wege stehen im fünften Schritt „Wie kommen die Werte in die App?“, „Von Hand“ vorgewählt. Messkonzept und
+  // Beispielhaushalt sind keine Wege des Schlusses mehr (Liste „Erste Schritte“, Startbildschirm).
+  // v3.14.0 (O6) — Ergänzen: nach „Womit?“ gleich „Wie kommen neue Werte dazu?“ (laufend: von Hand, Home Assistant,
+  // Rechnungen, später); der Umzug ist ein einmaliger Weg und steht nur beim Einrichten unter „Hast du schon Daten?“.
   console.log('Einrichtungsassistent');
   const state = await import(JS('state.js'));
   state.invalidateSettings();
   const modal = () => w.document.querySelector('#modal-root .modal');
+  const nextBtn = async () => { modal()?.querySelector('[data-act="next"]')?.click(); await sleep(40); };
   W.openSetupWizard({ firstRun: false });
-  for (let i = 0; i < 60 && !modal(); i++) await sleep(25);
-  modal()?.querySelector('[data-act="next"]')?.click(); await sleep(40);   // Sprache und Land
-  modal()?.querySelector('input[name="setup-persona"][value="mieterin"]')?.click(); await sleep(40);
-  for (let s = 0; s < 4; s++) { modal()?.querySelector('[data-act="next"]')?.click(); await sleep(40); }   // Energieträger, Stufe, Wie arbeiten → So geht es weiter
+  for (let i = 0; i < 80 && !modal()?.querySelector('[data-act="path-setup"]'); i++) await sleep(25);
+  t('Haus mit Zähler: „Du hast schon Daten“, Weiter mit deinen Daten', /1 Zähler/.test(text(modal()?.querySelector('[data-role="existing-counts"]'))),
+    text(modal()?.querySelector('[data-role="existing-counts"]')));
+  modal()?.querySelector('[data-act="path-setup"]')?.click(); await sleep(40);
+  await nextBtn();   // Sprache und Land
+  modal()?.querySelector('input[name="setup-home"][value="rent"]')?.click(); await sleep(40);
+  await nextBtn();   // Haushalt
+  modal()?.querySelector('input[name="setup-heating"][value="none"]')?.click(); await sleep(40);
+  await nextBtn();   // Womit?
   const m = modal();
-  const starts = [...(m?.querySelectorAll('input[name="setup-start"]') || [])].map(r => r.value);
-  // v3.9.0 (F1032) — dazu „Messkonzept einrichten“ (Haushalt mit Strom), vor dem Beispielhaushalt
-  t('Wege: aus Dokumenten, von Hand, Messkonzept, Beispielhaushalt', starts.join() === 'docs,own,concept,demo', starts.join());
-  t('„Aus Dokumenten“ vorgewählt und empfohlen', m?.querySelector('input[name="setup-start"]:checked')?.value === 'docs' && /empfohlen/.test(text(m.querySelector('.setup-choice'))));
-  t('welche Dokumente helfen (je Haushalt)', m?.querySelectorAll('[data-role="setup-docs"] li').length >= 1);
-  const hint = m?.querySelector('[data-role="setup-reader"]');
+  const starts = [...(m?.querySelectorAll('input[name="setup-values"]') || [])].map(r => r.value);
+  t('Wege (laufend): von Hand, Home Assistant, Rechnungen, später', starts.join() === 'hand,ha,docs,later', starts.join());
+  t('„Von Hand“ vorgewählt (Standard)', m?.querySelector('input[name="setup-values"]:checked')?.value === 'hand' && /Standard/.test(text(m.querySelector('.setup-choice'))));
+  m?.querySelector('input[name="setup-values"][value="docs"]')?.click(); await sleep(40);
+  t('welche Dokumente helfen (je Haushalt)', modal()?.querySelectorAll('[data-role="setup-docs"] li').length >= 1);
+  const hint = modal()?.querySelector('[data-role="setup-reader"]');
   t('ohne Dienst: Hinweis und Knopf „Auslesen einrichten“', /Richte ihn gleich hier ein/.test(text(hint)) && text(hint.querySelector('button[data-act="reading-setup"]')) === 'Auslesen einrichten',
     text(hint));
   hint?.querySelector('button[data-act="reading-setup"]')?.click();
@@ -356,11 +371,14 @@ try {
   top()?.querySelector('[data-act="reading-setup-done"]')?.click();
   for (let i = 0; i < 40 && w.document.querySelectorAll('#modal-root .modal').length > 1; i++) await sleep(30);
   t('… „Fertig“ schließt nur den Dialog, der Assistent bleibt', w.document.querySelectorAll('#modal-root .modal').length === 1
-    && !!modal()?.querySelector('input[name="setup-start"][value="docs"]:checked'));
+    && !!modal()?.querySelector('input[name="setup-values"][value="docs"]:checked'));
+  await nextBtn(); await nextBtn();   // Stufe, Fertig
+  t('mit Daten heißt der Knopf „Übernehmen“', text(modal()?.querySelector('[data-act="next"]')) === 'Übernehmen');
   modal()?.querySelector('[data-act="next"]')?.click();
   for (let i = 0; i < 60 && modal(); i++) await sleep(30);
   await settle();
-  t('„Los geht’s“ mit „Aus Dokumenten“: in den Posteingang', w.location.hash === '#/inbox', w.location.hash);
+  t('„Übernehmen“ mit „Rechnungen laufend“: in den Posteingang', w.location.hash === '#/inbox', w.location.hash);
+  t('… kein zweiter Stromzähler (die Einrichtung legt nur fehlende an)', (await call('GET', '/api/utility/strom/meters')).length === 1);
 
   // ── „Auslesen einrichten“ im Posteingang ──
   console.log('Auslesen einrichten (Dialog)');
@@ -397,8 +415,9 @@ try {
   for (const [lang, file] of [['de', 'docs/anleitungen/haushalt-aus-dokumenten.md'], ['en', 'docs/en/anleitungen/haushalt-aus-dokumenten.md']]) {
     const d = read(file);
     const c = cat(lang);
-    const f = c.setup.finish;
-    t(`${lang}: Anleitung nennt die drei Wege wie im Assistenten`, [f.docs, f.own, f.demo].every(s => d.includes(s)), [f.docs, f.own, f.demo].filter(s => !d.includes(s)).join(' | '));
+    // v3.14.0 (O2) — die Wege des letzten Schritts und „Beispielhaushalt ansehen“ vom Startbildschirm
+    const f = [c.setup.values.docs, c.setup.values.hand, c.start.demo.title];
+    t(`${lang}: Anleitung nennt die Wege wie der Assistent`, f.every(s => d.includes(s)), f.filter(s => !d.includes(s)).join(' | '));
     t(`${lang}: Anleitung nennt den Knopf im Posteingang wie im Katalog`, d.includes(c.inboxDraft.entry.other.replace('{count}', '…')), c.inboxDraft.entry.other);
     t(`${lang}: Anleitung nennt die Karte „Auslesen“ und den Knopf „Auslesen einrichten“`, d.includes(c.settings.reading.title) && d.includes(c.inboxDraft.setup.button));
     t(`${lang}: Route der Ansicht`, d.includes('#/inbox/draft'));

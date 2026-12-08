@@ -4,6 +4,9 @@
 
 [← Kompendium-Index](../README.md)
 
+**Als Tabelle:** [Funktionsliste: Was Energietracker kann](../referenz/funktionsliste.md) nennt jede Funktion in einer Zeile, mit dem, was davon ein
+KI-Assistent, Home Assistant und weitere Anbindungen nutzen können.
+
 Die ausführliche Funktionsübersicht. Wie die Ansichten aussehen, zeigt die
 [Referenz der Ansichten](../referenz/ansichten.md); wie gerechnet wird, steht
 unter [Grundlagen & Methodik](../verstehen/00-overview.md); welcher Weg zu dir passt, zeigt der
@@ -338,15 +341,25 @@ unter [Grundlagen & Methodik](../verstehen/00-overview.md); welcher Weg zu dir p
   Anlass höchstens einmal) — siehe
   [Einrichten und Nutzungsstufen](einrichtung.md#3-nutzungsstufen) und, jede
   Funktion einzeln, [Was kann ich auf welcher Stufe?](../referenz/stufen.md).
-- **Einrichtungsassistent** (v3.2.0) beim ersten Start: vier Fragen (seit
-  v3.5.0 zuerst Sprache und Land), danach passende Verbrauchsarten und Stufe;
-  seit v3.9.0 mit einer kleinen Zeichnung je Schritt. Jederzeit erneut aus den
-  Einstellungen.
-- **Beispieldaten** zum Ausprobieren, ohne die eigenen zu verlieren (vorher
-  sichert die App den jetzigen Stand); seit v3.2.0 vier Beispielhaushalte —
-  Mietwohnung, Eigentumswohnung mit Fernwärme, Eigenheim klassisch und
-  modern — neben dem Schaufenster mit fast allen Verbrauchsarten — siehe
-  [Einrichten und Nutzungsstufen](einrichtung.md#2-die-beispielhaushalte).
+- **Assistent „Mein Haus einrichten“** (seit v3.14.0): sechs Stationen (Sprache,
+  Mein Zuhause, Ansehen oder einrichten, Daten, Stufe, Fertig), danach genau die
+  Zähler, die das Haus braucht, bei Heizöl und Pellets mit Tank; an der dritten
+  **„Beispielhaushalt ansehen“** oder klein **„Leer anfangen“**. Später erneut
+  über **„Neu einrichten“**, das nur ergänzt; deine Werte bleiben. Die Karte mit
+  jeder Frage: [So richtest du ein](so-richtest-du-ein.md).
+- **Liste „Erste Schritte“** (seit v3.14.0) auf der Übersicht, in der Hilfe und
+  als „Einrichtung 3 von 7“ im Hauszustand oben: Grundlagen, Erfahren, Experte
+  und Wege für deine Werte, je Punkt mit Stand; sie hakt sich aus den Daten
+  selbst ab. Dazu je Fall eine Anleitung Schritt für Schritt.
+- **Beispielhaushalte zum Ansehen,** deine Daten bleiben unberührt (vorher
+  sichert die App den jetzigen Stand, eine Leiste sagt „nicht deine Daten“,
+  **„Verlassen“** führt zum Stand davor oder in ein leeres Haus): vier
+  Beispielhaushalte — Mietwohnung, Eigentumswohnung mit Fernwärme, Eigenheim
+  klassisch und modern — neben dem Schaufenster mit fast allen Verbrauchsarten
+  — siehe [Einrichten und Nutzungsstufen](einrichtung.md#2-die-beispielhaushalte).
+- **Neu anfangen** (seit v3.14.0): ganz leer oder Zähler und Verträge behalten,
+  dazu „Zähler samt Daten löschen“, immer mit Sicherung davor — siehe
+  [Neu anfangen](tutorial-neu-anfangen.md).
 
 ## Betreiben
 
@@ -357,8 +370,8 @@ unter [Grundlagen & Methodik](../verstehen/00-overview.md); welcher Weg zu dir p
   Unraid, CasaOS und Umbrel unter [Docker-Betrieb](../betrieb/docker.md). Seit
   v3.10.0 ist jedes Image signiert, ohne Python und nach jedem Release auf
   bekannte Lücken geprüft.
-- **Backup** als eine JSON-Datei (Format 3.0), vor dem Einspielen geprüft und
-  als Vorschau gezeigt; automatische Snapshots vor jedem Import. Seit v3.1.0
+- **Sicherung** als eine JSON-Datei (Format 3.0), vor dem Einspielen geprüft und
+  als Vorschau gezeigt; automatische Snapshots vor jedem Einspielen. Seit v3.1.0
   mit den Fotos.
 - **CSV-Export** für Monatsübersicht, Zählerstände, Lieferungen, Zeiträume
   (v3.1.0) und Temperaturen — als Tabelle in der Standardsprache für Excel und LibreOffice

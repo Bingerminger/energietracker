@@ -12,9 +12,15 @@ use PHPUnit\Framework\TestCase;
  * v1.9.1 — Frisch-Install-Erkennung.
  *
  * Ein komplett leeres Datenverzeichnis (echter Erststart, z. B. frischer
- * Docker-Container) muss per `initFresh()` mit Standard-Zählern bestückt
- * werden, NICHT per `migrate()` (das ohne Altdaten einen leeren Tracker
- * hinterließe). `isPristine()` unterscheidet die Fälle.
+ * Docker-Container) muss per `initFresh()` angelegt werden, NICHT per
+ * `migrate()` (das ohne Altdaten keine Grundtöpfe anlegte). `isPristine()`
+ * unterscheidet die Fälle.
+ *
+ * v3.14.0 (Onboarding O1) — `initFresh()` legt keine Standard-Zähler mehr an (bis v3.13 je kumulativer Art einen
+ * „Hauptzähler“, auch für Arten, die das Haus nicht hat). Der Test hieß bis dahin
+ * `testInitFreshCreatesDefaultMetersAndIsNoLongerPristine` und verlangte je einen Zähler für Gas, Strom und Wasser;
+ * er verlangt jetzt leere Zählertöpfe für jede Art. Dass die Töpfe da sind, bleibt wichtig: Daran erkennt
+ * isPristine(), dass der Erststart gelaufen ist.
  *
  * Eigener Temp-Store statt ServiceTestCase, weil hier gerade der
  * uninitialisierte Zustand getestet wird.
@@ -35,7 +41,7 @@ final class PristineInitTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (['gas', 'strom', 'wasser', 'fernwaerme', 'heizoel', 'pellets', 'pv_einspeisung', 'pv_erzeugung'] as $u) {
+        foreach (\Energietracker\Config\Utilities::keys() as $u) {
             @array_map('unlink', glob("$this->dir/$u/*") ?: []);
             @rmdir("$this->dir/$u");
         }
@@ -67,7 +73,7 @@ final class PristineInitTest extends TestCase
         self::assertFalse((new Migrator($this->store))->isPristine());
     }
 
-    public function testInitFreshCreatesDefaultMetersAndIsNoLongerPristine(): void
+    public function testInitFreshCreatesEmptyMeterPotsAndIsNoLongerPristine(): void
     {
         $m = new Migrator($this->store);
         self::assertTrue($m->isPristine());
@@ -75,11 +81,10 @@ final class PristineInitTest extends TestCase
 
         self::assertFalse($m->isPristine());
         self::assertTrue($m->isAlreadyMigrated());
-        // Gas/Strom/Wasser sind Verbrauchs-Utilities → je ein Default-Zähler.
-        foreach (['gas', 'strom', 'wasser'] as $u) {
-            $meters = $this->store->read("$u/meters.json", []);
-            self::assertCount(1, $meters, "$u sollte genau einen Default-Zähler haben");
-            self::assertArrayHasKey('external_id', $meters[0], 'Default-Meter trägt das v1.3.0-Feld');
+        // v3.14.0 — jede Art mit leerem Zählertopf, keine ungefragten Zähler
+        foreach (\Energietracker\Config\Utilities::keys() as $u) {
+            self::assertTrue($this->store->exists("$u/meters.json"), "$u: Zählertopf fehlt");
+            self::assertSame([], $this->store->read("$u/meters.json", null), "$u: kein Zähler nach dem Erststart");
         }
     }
 }

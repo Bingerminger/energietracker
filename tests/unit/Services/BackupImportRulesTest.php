@@ -17,6 +17,11 @@ use PHPUnit\Framework\Attributes\DataProvider;
  * Zählernamen und einen Termintitel als Liste (danach 500 auf Übersicht und Agenda), einen Tankbestand von 10³⁰⁰
  * (danach 500 auf Übersicht und Jahresbericht) und Wahrheitswerte als Text (`"false"`), die die Leser mit `empty()`
  * als ja nahmen: Ein Vertrag mit `is_shadow: "false"` fiel aus dem Saldo.
+ *
+ * v3.14.0 — „Was die App exportiert, spielt sie wieder ein“: Einträge an einem Zähler oder einer Gruppe, die es nach dem
+ * Einspielen nicht gibt, übernimmt der Import wie gesichert und zählt sie unter `unlinked` (unlinkedRows()); 3.13 wies sie
+ * ab, auch die eigene Sicherung eines Bestands mit solchen Einträgen. Ebenso Werte, die der Bestand meldet (outdatedRows(),
+ * Bericht `outdated`); abgewiesen bleiben Fehler der Form (poisoned()).
  */
 #[CoversClass(BackupService::class)]
 #[CoversClass(FieldRules::class)]
@@ -43,42 +48,63 @@ final class BackupImportRulesTest extends ServiceTestCase
         $this->store->write('reminders.json', [['id' => 'rem_k2d', 'title' => 'Schornsteinfeger', 'next_due' => '2027-02-01']]);
     }
 
-    /** @return array<string, array{0: callable(array): array, 1: string}> */
+    /**
+     * Was der Import weiter abweist: Fehler der Form (doppelte Kennung, Kennung mit unzulässigen Zeichen, fehlender
+     * Pflichtteil). v3.14.0 — die Werte, die bis 3.13 hier standen, meldet auch der Bestand: outdatedRows().
+     *
+     * @return array<string, array{0: callable(array): array, 1: string}>
+     */
     public static function poisoned(): array
+    {
+        return [
+            'zweimal dieselbe Kennung'            => [function (array $d): array { $d['utilities']['strom']['readings'][1]['id'] = $d['utilities']['strom']['readings'][0]['id']; return $d; }, 'duplicate_id'],
+            'Geräte-Kennung mit spitzer Klammer'  => [function (array $d): array { $d['utilities']['strom']['readings'][0]['device_id'] = 'd<1>'; return $d; }, 'unsafe_id:device_id'],
+            'Lieferung ohne Menge'                => [fn(array $d) => self::delivery($d, ['quantity' => null]), 'missing:quantity'],
+        ];
+    }
+
+    /**
+     * v3.14.0 — Werte, die die Schreibwege abweisen und die auch der Bestand meldet (FieldRules, DataIssues): bis 3.13 unter
+     * poisoned() abgewiesen, jetzt wie gesichert eingespielt und unter `outdated` gezählt (Topf → Zeilen).
+     *
+     * @return array<string, array{0: callable(array): array, 1: string}>
+     */
+    public static function outdatedRows(): array
     {
         $at = fn(string $u, string $pot, int $i, array $patch) => function (array $d) use ($u, $pot, $i, $patch): array {
             $d['utilities'][$u][$pot][$i] = array_merge($d['utilities'][$u][$pot][$i], $patch);
             return $d;
         };
         return [
-            'Ablesung an unbekanntem Zähler'      => [$at('strom', 'readings', 0, ['meter_id' => 'm_strom_unbekannt']), 'reference:meter_id'],
-            'Wasser-Ablesung am Stromzähler'      => [fn(array $d) => self::wasserAmStrom($d), 'reference:meter_id'],
-            'Preis als Wort'                      => [$at('strom', 'readings', 0, ['price_cents' => 'billig']), 'number:price_cents'],
-            'Preis negativ'                       => [$at('strom', 'readings', 0, ['price_cents' => -3]), 'number:price_cents'],
-            'Notiz als Objekt'                    => [$at('strom', 'readings', 1, ['note' => ['x' => 2]]), 'text:note'],
-            'zweimal dieselbe Kennung'            => [function (array $d): array { $d['utilities']['strom']['readings'][1]['id'] = $d['utilities']['strom']['readings'][0]['id']; return $d; }, 'duplicate_id'],
-            'Zählername als Liste'                => [$at('strom', 'meters', 0, ['name' => ['Haus']]), 'text:name'],
-            'Tankbestand 10^306'                  => [fn(array $d) => self::tank($d, ['initial_stock' => 5e306]), 'number:initial_stock'],
-            'Tankgröße als Wort'                  => [fn(array $d) => self::tank($d, ['capacity' => 'groß']), 'number:capacity'],
-            'Preis des Anfangsbestands negativ'   => [fn(array $d) => self::tank($d, ['initial_stock_price_ct' => -3]), 'number:initial_stock_price_ct'],
-            'Peilstand im Jahr 0099'              => [fn(array $d) => self::tank($d, ['tank_levels' => [['date' => '0099-03-01', 'level' => 900]]]), 'date_range:tank_levels.date'],
-            'Anfangsstand des Geräts über 10^12'  => [function (array $d): array { $d['utilities']['strom']['meters'][0]['devices'][0]['initial_counter'] = 4e12; return $d; }, 'counter:devices.initial_counter'],
-            'Termintitel als Liste'               => [function (array $d): array { $d['reminders'][0]['title'] = ['Kamin']; return $d; }, 'text:title'],
-            'Vertrag: Schatten als Wort'          => [$at('strom', 'contracts', 0, ['is_shadow' => 'kaum']), 'bool:is_shadow'],
-            'Lieferung mit negativem Betrag'      => [fn(array $d) => self::delivery($d, ['total_eur' => -7.5]), 'number:total_eur'],
-            // v3.13.0 — Verweise am Zähler nach derselben Regel wie der Bestand (FieldRules::references)
-            'Elternzähler ins Leere'              => [$at('strom', 'meters', 0, ['parent_meter_id' => 'm_strom_abgebaut']), 'reference:parent_meter_id'],
-            'Gruppe am Zähler ins Leere'          => [$at('strom', 'meters', 0, ['meter_group_id' => 'g_strom_aufgeloest']), 'reference:meter_group_id'],
-            'Gruppe einer anderen Art am Zähler'  => [function (array $d): array {
-                $d['utilities']['gas']['meter_groups'] = [['id' => 'g_gas_k4b', 'name' => 'Gas oben']];
-                $d['utilities']['strom']['meters'][0]['meter_group_id'] = 'g_gas_k4b';
-                return $d; }, 'reference:meter_group_id'],
-            'Vertrag an einer Gruppe ins Leere'   => [$at('strom', 'contracts', 0, ['meter_group_id' => 'g_strom_frueher']), 'reference:meter_group_id'],
+            'Preis als Wort'                      => [$at('strom', 'readings', 0, ['price_cents' => 'billig']), 'strom/readings'],
+            'Preis negativ'                       => [$at('strom', 'readings', 0, ['price_cents' => -3]), 'strom/readings'],
+            'Notiz als Objekt'                    => [$at('strom', 'readings', 1, ['note' => ['x' => 2]]), 'strom/readings'],
+            'Zählername als Liste'                => [$at('strom', 'meters', 0, ['name' => ['Haus']]), 'strom/meters'],
+            'Tankbestand 10^306'                  => [fn(array $d) => self::tank($d, ['initial_stock' => 5e306]), 'heizoel/meters'],
+            'Tankgröße als Wort'                  => [fn(array $d) => self::tank($d, ['capacity' => 'groß']), 'heizoel/meters'],
+            'Preis des Anfangsbestands negativ'   => [fn(array $d) => self::tank($d, ['initial_stock_price_ct' => -3]), 'heizoel/meters'],
+            'Peilstand im Jahr 0099'              => [fn(array $d) => self::tank($d, ['tank_levels' => [['date' => '0099-03-01', 'level' => 900]]]), 'heizoel/meters'],
+            'Anfangsstand des Geräts über 10^12'  => [function (array $d): array { $d['utilities']['strom']['meters'][0]['devices'][0]['initial_counter'] = 4e12; return $d; }, 'strom/meters'],
+            'Termintitel als Liste'               => [function (array $d): array { $d['reminders'][0]['title'] = ['Kamin']; return $d; }, 'reminders'],
+            'Vertrag: Schatten als Wort'          => [$at('strom', 'contracts', 0, ['is_shadow' => 'kaum']), 'strom/contracts'],
+            'Lieferung mit negativem Betrag'      => [fn(array $d) => self::delivery($d, ['total_eur' => -7.5]), 'heizoel/deliveries'],
             'Brennwert-Abschnitt bis 2101'        => [function (array $d): array {
                 $d['utilities']['gas']['bills'] = [['id' => 'b_k2d', 'meter_id' => (string)$d['utilities']['gas']['meters'][0]['id'], 'period_from' => '2023-01-01',
                     'period_to' => '2023-12-31', 'factors' => [['from' => '2023-01-01', 'to' => '2101-03-15', 'zustandszahl' => 0.97, 'brennwert' => 11.3]]]];
-                return $d; }, 'date_range:factors.to'],
+                return $d; }, 'gas/bills'],
         ];
+    }
+
+    #[DataProvider('outdatedRows')]
+    public function testWhatTheStockAlsoReportsImportsAsSaved(callable $poison, string $pot): void
+    {
+        $dump = $poison($this->backup->export(false));
+        $dry = $this->backup->import($dump, true);
+        self::assertSame([[], [$pot => 1]], [$dry['problems'], $dry['outdated']], 'Hinweis in der Vorschau');
+        $this->backup->import($dump);
+        $saved = str_contains($pot, '/') ? $dump['utilities'][explode('/', $pot)[0]][explode('/', $pot)[1]] : $dump[$pot];
+        // wie gesichert, so wie JSON es schreibt (4e12 kommt als ganze Zahl zurück)
+        self::assertSame(json_decode((string)json_encode($saved), true), $this->store->read("$pot.json", []), "$pot wie gesichert");
     }
 
     private static function wasserAmStrom(array $d): array
@@ -98,6 +124,47 @@ final class BackupImportRulesTest extends ServiceTestCase
         $d['utilities']['heizoel']['deliveries'] = [array_merge(['id' => 'del_k2d', 'meter_id' => (string)$d['utilities']['heizoel']['meters'][0]['id'],
             'date' => '2023-05-04', 'quantity' => 800], $patch)];
         return $d;
+    }
+
+    /**
+     * v3.14.0 — Verweise ins Leere (FieldRules::references): bis 3.13 hier unter poisoned() als `reference:<feld>`
+     * abgewiesen, jetzt wie gesichert eingespielt und unter `unlinked` gezählt (Verbrauchsart → Topf → Anzahl).
+     *
+     * @return array<string, array{0: callable(array): array, 1: array<string,array<string,int>>}>
+     */
+    public static function unlinkedRows(): array
+    {
+        $at = fn(string $u, string $pot, int $i, array $patch) => function (array $d) use ($u, $pot, $i, $patch): array {
+            $d['utilities'][$u][$pot][$i] = array_merge($d['utilities'][$u][$pot][$i], $patch);
+            return $d;
+        };
+        return [
+            'Ablesung an unbekanntem Zähler'      => [$at('strom', 'readings', 0, ['meter_id' => 'm_strom_unbekannt']), ['strom' => ['readings' => 1]]],
+            'Wasser-Ablesung am Stromzähler'      => [fn(array $d) => self::wasserAmStrom($d), ['wasser' => ['readings' => 1]]],
+            'Elternzähler ins Leere'              => [$at('strom', 'meters', 0, ['parent_meter_id' => 'm_strom_abgebaut']), ['strom' => ['meters' => 1]]],
+            'Gruppe am Zähler ins Leere'          => [$at('strom', 'meters', 0, ['meter_group_id' => 'g_strom_aufgeloest']), ['strom' => ['meters' => 1]]],
+            'Gruppe einer anderen Art am Zähler'  => [function (array $d): array {
+                $d['utilities']['gas']['meter_groups'] = [['id' => 'g_gas_k4b', 'name' => 'Gas oben']];
+                $d['utilities']['strom']['meters'][0]['meter_group_id'] = 'g_gas_k4b';
+                return $d; }, ['strom' => ['meters' => 1]]],
+            'Vertrag an einer Gruppe ins Leere'   => [$at('strom', 'contracts', 0, ['meter_group_id' => 'g_strom_frueher']), ['strom' => ['contracts' => 1]]],
+            'Lieferung ohne Tank'                 => [fn(array $d) => self::delivery($d, ['meter_id' => 'm_heizoel_frueher']), ['heizoel' => ['deliveries' => 1]]],
+        ];
+    }
+
+    #[DataProvider('unlinkedRows')]
+    public function testEntriesWithoutTheirTargetImportAsSaved(callable $poison, array $expected): void
+    {
+        $dump = $poison($this->backup->export(false));
+        $dry = $this->backup->import($dump, true);
+        self::assertSame([], $dry['problems']);
+        self::assertEquals($expected, (array)$dry['unlinked'], 'Hinweis in der Vorschau');
+        $this->backup->import($dump);
+        foreach ($expected as $u => $pots) {
+            foreach (array_keys($pots) as $pot) {
+                self::assertSame($dump['utilities'][$u][$pot], $this->store->read("$u/$pot.json", []), "$u/$pot wie gesichert");
+            }
+        }
     }
 
     #[DataProvider('poisoned')]
@@ -126,6 +193,8 @@ final class BackupImportRulesTest extends ServiceTestCase
         $dump['utilities']['strom']['readings'][0]['price_cents'] = '31,5';
         $dump['utilities']['strom']['meters'][0]['active'] = 'Ja';
         $dump['reminders'][0]['active'] = 'off';
+        // v3.14.0 — ein zweiter Termin mit einem Wert nach älteren Regeln (wie gesichert): Der erste wird trotzdem einheitlich
+        $dump['reminders'][] = ['id' => 'rem_alt', 'title' => ['Kamin'], 'next_due' => '2027-03-01'];
         $this->backup->import($dump);
 
         $c = $this->contracts->list('strom')[0];
@@ -144,18 +213,26 @@ final class BackupImportRulesTest extends ServiceTestCase
     /**
      * v3.13.0 — Der Bericht nennt jeden Fund, auch mehrere in derselben Datei und derselben Zeile (bisher endete die
      * Prüfung am ersten: Ein Stand „abc“ verdeckte einen Wahrheitswert „eventuell“ dahinter), jedes Feld einer Zeile einmal.
+     * v3.14.0 — Probleme sind nur noch, was der Bestand nicht meldet (Form, Kennung, Rhythmus); die Werte, die er meldet,
+     * stehen hier, damit sie keinen Fund verdecken, und zählen als Hinweis.
      */
     public function testTheReportNamesEveryFindingNotOnlyTheFirstOfAFile(): void
     {
         $dump = $this->backup->export(false);
-        $dump['utilities']['strom']['readings'][0]['counter'] = 'achtzehntausend';
+        unset($dump['utilities']['strom']['readings'][0]['counter']);
+        $dump['utilities']['strom']['readings'][0]['device_id'] = 'd<1>';
         $dump['utilities']['strom']['readings'][0]['is_billing_only'] = 'eventuell';
+        $dump['utilities']['strom']['readings'][1]['id'] = $dump['utilities']['strom']['readings'][0]['id'];
         $dump['utilities']['strom']['readings'][1]['is_estimated'] = 'womöglich';
         $dump['utilities']['strom']['meters'][0]['parent_meter_id'] = 'm_strom_abgebaut';
         $dump['reminders'][0]['recurrence'] = 'irgendwann';
         $dump['reminders'][0]['title'] = ['Kamin'];
-        // zwei kaputte Felder in den Einträgen derselben Liste einer Zeile: zwei Funde
+        // nach dem Fund am Rhythmus laufen die gemeinsamen Regeln für Termine weiter: die doppelte Kennung im zweiten Termin
+        $dump['reminders'][] = ['id' => $dump['reminders'][0]['id'], 'title' => 'Zweiter Termin', 'next_due' => '2027-04-01'];
         $dump['utilities']['heizoel']['meters'][0]['tank_levels'] = [['date' => '0098-03-01', 'level' => -6]];
+        // zwei kaputte Listen im selben Block einer Zeile (die Preise im Wasserblock prüft nur der Import): zwei Funde
+        $dump['utilities']['strom']['contracts'][0]['trinkwasser'] = ['working_prices' => [['from' => '2023-01-01', 'ct_per_m3' => 'teuer']],
+            'base_prices' => [['from' => '2023-01-01', 'eur_per_month' => -4]]];
         try {
             $this->backup->import($dump, true);
             self::fail('eingespielt');
@@ -163,28 +240,29 @@ final class BackupImportRulesTest extends ServiceTestCase
             $found = array_map(fn($p) => $p['pot'] . '#' . $p['index'] . ' ' . $p['problem'], $e->problems);
             sort($found);
             self::assertSame([
-                'heizoel/meters#0 date_range:tank_levels.date', 'heizoel/meters#0 number:tank_levels.level',
-                'reminders#0 recurrence', 'reminders#0 text:title',
-                'strom/meters#0 reference:parent_meter_id',
-                'strom/readings#0 bool:is_billing_only', 'strom/readings#0 counter',
-                'strom/readings#1 bool:is_estimated',
+                'reminders#0 recurrence', 'reminders#1 duplicate_id',
+                'strom/contracts#0 amount:trinkwasser.base_prices', 'strom/contracts#0 amount:trinkwasser.working_prices',
+                'strom/readings#0 missing:counter', 'strom/readings#0 unsafe_id:device_id',
+                'strom/readings#1 duplicate_id',
             ], $found);
         }
     }
 
-    /** v3.13.0 — Eine Rechnung ohne Zähler zählt für die CO₂-Kosten der Art (Bestand); der Import nimmt sie ebenso an. */
+    /**
+     * v3.13.0 — Eine Rechnung ohne Zähler zählt für die CO₂-Kosten der Art (Bestand); der Import nimmt sie ebenso an.
+     * v3.14.0 — eine Rechnung an einem Zähler, den es nicht gibt, auch (bis 3.13 abgewiesen): wie gesichert, als Hinweis.
+     */
     public function testABillWithoutAMeterImportsLikeTheStockReadsIt(): void
     {
         $dump = $this->backup->export(false);
         $dump['utilities']['gas']['bills'] = [['id' => 'b_k4b', 'meter_id' => null, 'period_from' => '2023-01-01', 'period_to' => '2023-12-31']];
-        self::assertSame([], $this->backup->import($dump, true)['problems']);
+        $dry = $this->backup->import($dump, true);
+        self::assertSame([], $dry['problems']);
+        self::assertEquals(new \stdClass(), $dry['unlinked'], 'ohne Zähler ist kein Verweis ins Leere');
         $dump['utilities']['gas']['bills'][0]['meter_id'] = 'm_gas_abgebaut';
-        try {
-            $this->backup->import($dump, true);
-            self::fail('Rechnung an unbekanntem Zähler eingespielt');
-        } catch (BackupInvalidException $e) {
-            self::assertContains('reference:meter_id', array_column($e->problems, 'problem'));
-        }
+        $dry = $this->backup->import($dump, true);
+        self::assertSame([], $dry['problems']);
+        self::assertSame(['gas' => ['bills' => 1]], $dry['unlinked']);
     }
 
     public function testTheOwnExportOfEveryUtilityStillImports(): void

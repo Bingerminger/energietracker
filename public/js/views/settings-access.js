@@ -10,8 +10,14 @@ import { confirmModal, openModal } from '../components/modal.js';
 import { logout } from '../components/login.js';
 import { t } from '../lib/i18n.js';
 import { docUrl } from '../lib/docs.js';
-import { LEVELS, LEVEL_ICONS, currentLevel, saveLevel } from '../lib/levels.js';
+import { LEVELS, LEVEL_ICONS, currentLevel, saveLevel, sessionRole } from '../lib/levels.js';
+/** v3.14.0 (O6) — Mitglieder öffnen „Meine Einstellungen“ (Sprache, Stufe) statt „Neu einrichten“. */
+const isAdminRole = () => sessionRole() === 'admin';
 import { openSetupWizard } from '../components/setup-wizard.js';
+// v3.14.0 (O2+O3) — „Neu einrichten“ (Assistent, löscht nichts) und „Neu anfangen“ (Daten löschen) klar getrennt
+import { householdResetOffered } from '../components/household-reset.js';
+import { DEMO } from '../lib/demo-mode.js';
+import { rich } from '../lib/rich.js';
 import { confirmPersonDelete } from '../components/person-delete.js';
 import { icon } from '../lib/icons.js';
 import { copyText } from './settings-integrations.js';
@@ -164,11 +170,14 @@ export function renderLevelCard(session) {
         ${LEVELS.map(l => `<li><strong>${icon(LEVEL_ICONS[l], { size: 16 })} ${escapeHtml(t('level.' + l))}</strong> — ${escapeHtml(t('settings.level.describe.' + l))}</li>`).join('')}
       </ul>
       <div class="section-actions">
-        <button type="button" class="btn btn--ghost" id="btn-setup-wizard" data-field="setup">${escapeHtml(t('setup.restart'))}</button>
+        <button type="button" class="btn btn--ghost" id="btn-setup-wizard" data-field="setup">${icon('neustart', { size: 16 })}<span>${escapeHtml(t(isAdminRole() ? 'setup.restart' : 'setup.member.title'))}</span></button>
         <a class="btn btn--ghost" href="${escapeHtml(docUrl('setup'))}">${escapeHtml(t('common.guide'))}</a>
         <!-- v3.7.0 (Paket reifegrad) — die Funktionstabelle nach Stufe im Handbuch -->
         <a class="btn btn--ghost" data-role="level-table" href="${escapeHtml(docUrl('levels'))}">${escapeHtml(t('level.table'))}</a>
       </div>
+      ${DEMO ? '' /* in der öffentlichen Demo wählt „Neu einrichten“ nur einen Beispielhaushalt */
+        : `<p class="settings-card__hint" data-role="setup-restart-hint">${rich('setup.restartHint')}${householdResetOffered()
+        ? ` ${rich('setup.restartHintReset', { place: `${t('settings.page.data.title')} → ${t('household.reset.cardTitle')}` })}` : ''}</p>`}
     </div>`;
 }
 

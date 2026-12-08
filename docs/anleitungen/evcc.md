@@ -242,7 +242,7 @@ GET  /api/ev-sessions?meter_id=m_wallbox&year=2026          → {sessions, month
 
 `counters` ist `auto` (Standard), `energy` oder `none` (§ 5). Antwortet evcc
 beim Abruf nicht oder unbrauchbar, kommt `502`. Die Ladevorgänge stehen in
-`data/ev_sessions.json` und gehören zum Backup. Felder und Fehlercodes:
+`data/ev_sessions.json` und gehören zur Sicherung. Felder und Fehlercodes:
 [API-Referenz](../referenz/api.md).
 
 > evcc-Begriffe geprüft am 09.10.2026 an der

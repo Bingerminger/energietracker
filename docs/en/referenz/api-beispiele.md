@@ -245,8 +245,9 @@ location is transmitted, rounded to two decimal places.
 
 **Query (all optional, since v2.8.0):** `start`, `end` (ISO date; without
 `start` from the first reading or delivery), `reload=1` (replace existing values
-with archive values — except your own from CSV or manual entry), `auto=1` (at
-most once a day; this is how the interface calls it when opened).
+with archive values — except your own from CSV or manual entry), `auto=1` (once
+a day after a sync without errors; this is how the interface calls it when
+opened).
 **Body:** optional `{}`.
 
 **Response:**
@@ -280,6 +281,18 @@ v3.1.0) in `archive_error_code` or `forecast_error_code` — such as `network`,
 "archive_error": "Open-Meteo replied with HTTP 503. Try again later.",
 "archive_error_code": "http"
 ```
+
+If Open-Meteo reports too many requests (HTTP 429, since v3.14.0), the code is
+`rate_limited`, and `retry_at` says from when the sync asks again. Until then
+the sync answers without a request to the outside, also by hand:
+
+```json
+{ "skipped": true, "reason": "rate_limited", "retry_at": "2026-11-20T14:00:00+01:00", "rate_limited": true }
+```
+
+Whether the sync is waiting right now is shown by
+`GET /api/temperatures/sync-status`
+([API reference](api.md#get-apitemperaturessync-status-v3140)).
 
 Since v2.8.0 every day in `GET /api/temperatures` carries `source`
 (`archive`, `forecast`, `csv`, `manual`); forecasts are replaced by archive
@@ -1485,7 +1498,7 @@ is missing and the response carries `"dynamic_missing_market": true`.
 
 ## Charging record *(v3.1.0)*
 
-For the wall box `m_wallbox` (role `ev_charger`, sub-meter of the household
+For the wallbox `m_wallbox` (role `ev_charger`, sub-meter of the household
 meter). Fields: [API reference → Charging record](api.md#charging-record-v310).
 
 ```bash
@@ -1545,7 +1558,7 @@ start value) and 40211.19 on 2 January.
 
 ---
 
-## Backup & restore
+## Backup and restore
 
 ### `GET /api/backup/export`
 

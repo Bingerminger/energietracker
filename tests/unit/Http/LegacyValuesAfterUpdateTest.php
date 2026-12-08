@@ -66,9 +66,41 @@ final class LegacyValuesAfterUpdateTest extends HttpServerTestCase
         return array_values(array_unique($out));
     }
 
+    /**
+     * v3.14.0 (Paket B1) — ohne Cache (`ET_CACHE=off`): Die Prüfung „nichts geschrieben“ umfasst wie bisher jede
+     * JSON-Datei des Datenordners, unabhängig davon, ob gemerkte Ergebnisse entstehen (sie entstehen erst, wenn die Daten
+     * zwei Sekunden alt sind). Die Speicherspitze (`cache/memory-peak.dat`) ist keine JSON-Datei.
+     */
     public function testValuesFromOlderVersionsBreakNoReadPathAndAreReported(): void
     {
-        $this->startServer();
+        $this->legacySequence(false);
+    }
+
+    /**
+     * v3.14.0 (Paket B1) — dieselbe Folge mit Cache: Außerhalb von `cache/` ändert sie keine Datei (jede Endung, alle
+     * Ebenen) und legt keine an; gemerkt wird nur unter `cache/`, und dort liegen nur Dateien des Caches.
+     */
+    public function testWithTheCacheTheSameReadsWriteOnlyIntoTheCache(): void
+    {
+        $this->legacySequence(true);
+    }
+
+    /** @return array<string,string> Pfad → Prüfsumme jeder Datei außer unter `cache/` (jede Endung, alle Ebenen) */
+    private function filesOutsideCache(): array
+    {
+        $out = [];
+        $cache = $this->dataDir . '/' . \Energietracker\Storage\ResultCache::DIR . '/';
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->dataDir, \FilesystemIterator::SKIP_DOTS)) as $f) {
+            $p = (string)$f->getPathname();
+            if ($f->isFile() && !str_starts_with($p, $cache)) $out[substr($p, strlen($this->dataDir))] = (string)sha1_file($p);
+        }
+        ksort($out);
+        return $out;
+    }
+
+    private function legacySequence(bool $cache): void
+    {
+        $this->startServer(['language' => 'de'], $cache ? [] : ['ET_CACHE' => 'off']);
         // ── ein gewöhnlicher Haushalt über die API (so, wie 3.12 ihn speichert)
         $gas = (string)$this->json('GET', '/api/utility/gas/meters')[0]['id'];
         foreach (['2024-01-03' => 2000, '2024-06-04' => 2530, '2024-12-30' => 3180] as $d => $c) {
@@ -171,6 +203,15 @@ final class LegacyValuesAfterUpdateTest extends HttpServerTestCase
         $this->put('recommendations_dismissed.json', ['eine_empfehlung' => 'irgendwann']);
         $before = [];
         foreach (glob($this->dataDir . '/{,*/}*.json', GLOB_BRACE) ?: [] as $f) $before[$f] = sha1_file($f);
+        // v3.14.0 (Paket B1) — mit Cache: Einträge unter cache/ kommen und gehen (ein neuer Stand der Daten räumt die alten,
+        // auf einem langsamen Rechner schon in der Vorbereitung); jede andere Datei prüft filesOutsideCache, jede Endung.
+        // Die Daten alt genug, damit gemerkt wird (ResultCache::SETTLE_SECONDS).
+        if ($cache) {
+            $cacheDir = $this->dataDir . '/' . \Energietracker\Storage\ResultCache::DIR . '/';
+            $before = array_filter($before, fn($f) => !str_starts_with((string)$f, $cacheDir), ARRAY_FILTER_USE_KEY);
+            usleep((int)((\Energietracker\Storage\ResultCache::SETTLE_SECONDS + 1.1) * 1_000_000));
+            $outside = $this->filesOutsideCache();
+        }
 
         // ── jede GET-Route: nie 500, nie ohne Antwort
         $routes = $this->getRoutes(['gas' => [$gas, 'm_gas_alt'], 'strom' => [$strom], 'fernwaerme' => [$fw], 'heizoel' => [$tank], 'wasser' => []]);
@@ -186,6 +227,15 @@ final class LegacyValuesAfterUpdateTest extends HttpServerTestCase
             if ($res['status'] === 0 || $res['status'] >= 500) $broken[] = "Gruppe $what → {$res['status']} " . substr($res['body'], 0, 200);
         }
         self::assertSame([], $broken, 'Lesewege mit 500: ' . implode("\n", $broken) . "\n" . $this->serverLogTail());
+        // v3.14.0 (Paket B1) — mit Cache: außerhalb von cache/ nichts geändert oder neu, gemerkt nur in cache/
+        if ($cache) {
+            clearstatcache();
+            self::assertSame($outside, $this->filesOutsideCache(), 'mit Cache schreiben die Lesewege nur unter cache/');
+            $names = array_values(array_diff(scandir($this->dataDir . '/cache') ?: [], ['.', '..']));
+            self::assertNotSame([], array_filter($names, fn($n) => (bool)preg_match('/^r\d+-[0-9a-f]{12}-[0-9a-f]{40}\.json$/', $n)), 'gemerkt');
+            self::assertSame([], array_values(array_filter($names, fn($n) => $n !== \Energietracker\Storage\MemoryPeak::FILE
+                && !preg_match('/^r\d+-[0-9a-f]{12}-[0-9a-f]{40}\.json$/', $n))), 'in cache/ nur Dateien des Caches');
+        }
 
         // ── die Rechnung rechnet ohne die Altwerte: dieselben Monate wie vorher, Abrechnungsjahre ab 2024
         $after = $this->call('GET', "/api/utility/gas/meters/$gas/consumption")['data'];
@@ -244,6 +294,7 @@ final class LegacyValuesAfterUpdateTest extends HttpServerTestCase
         $now = [];
         foreach (array_keys($before) as $f) $now[$f] = sha1_file($f);
         self::assertSame($before, $now, 'die Altwerte bleiben in den Dateien');
+        if ($cache) self::assertSame($outside, $this->filesOutsideCache(), 'mit Cache schreibt die ganze Folge nur unter cache/');
 
         // ── der Vertrag mit dem Text „false“ ist kein Schatten (bisher fiel er mit `empty("false")` aus dem Saldo)
         $list = (array)$this->call('GET', '/api/utility/strom/contracts')['data'];

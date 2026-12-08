@@ -93,10 +93,38 @@ final class InboxChannelsEndpointTest extends HttpServerTestCase
         preg_match('/et_session=([^;]+)/', $r['headers']['set-cookie'] ?? '', $m);
         $member = ['Cookie: et_session=' . ($m[1] ?? '')];
         self::assertSame(403, $this->request('POST', '/api/inbox/folder', $member)['status']);
-        self::assertSame(['dir' => 'posteingang', 'present' => true, 'pending' => 1], $this->json('GET', '/api/inbox', null, $member)['folder']);
+        self::assertSame(['dir' => 'posteingang', 'present' => true, 'pending' => 1, 'writable' => true], $this->json('GET', '/api/inbox', null, $member)['folder']);
         $scan = $this->json('POST', '/api/inbox/folder', null, $admin);
         self::assertSame(['brief.pdf'], array_column($scan['imported'], 'name'));
         self::assertFileExists($this->dataDir . '/posteingang/übernommen/brief.pdf');
+    }
+
+    /**
+     * v3.14.0 (Paket C6, W2-42) — Ordner ohne Schreibrecht: Die Route (Oberfläche beim Start und beim Öffnen des
+     * Posteingangs, Cron, Home Assistant) liest nichts ein und sagt es mit `blocked`; `GET /api/inbox` meldet
+     * `writable: false`. Wieder beschreibbar, liest derselbe Aufruf normal ein.
+     */
+    public function testTheRouteReadsNothingFromAFolderWithoutWriteAccess(): void
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) self::markTestSkipped('als root greift der Schreibschutz nicht');
+        $this->startServer();
+        touch($this->dataDir . '/' . FolderIntake::TICK_MARK, time());
+        $dir = $this->dataDir . '/' . FolderIntake::DIR;
+        mkdir($dir);
+        file_put_contents("$dir/brief.pdf", InboxFixture::pdf('route-ro'));
+        touch("$dir/brief.pdf", time() - 60);
+        chmod($dir, 0555);
+        try {
+            self::assertSame(['dir' => 'posteingang', 'present' => true, 'pending' => 1, 'writable' => false], $this->json('GET', '/api/inbox')['folder']);
+            $scan = $this->json('POST', '/api/inbox/folder');
+            self::assertSame(['not_writable', [], []], [$scan['blocked'] ?? null, $scan['imported'], $scan['duplicates']]);
+            self::assertSame([], $this->json('GET', '/api/inbox')['entries']);
+            self::assertFileExists("$dir/brief.pdf");
+        } finally {
+            chmod($dir, 0775);
+        }
+        $scan = $this->json('POST', '/api/inbox/folder');
+        self::assertSame([false, ['brief.pdf']], [array_key_exists('blocked', $scan), array_column($scan['imported'], 'name')]);
     }
 
     public function testRemindDossierAndReadingReminderRoutes(): void

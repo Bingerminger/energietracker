@@ -1,0 +1,268 @@
+{
+    "_about": "v3.14.0 (Paket Z, W2-12) — Saldo-Karte mit geschätzten Lücken zwischen Zeiträumen: Fernwärme, Zeiträume als ganze Monate 2026 (kWh, null = fehlt), 10 ct/kWh, Abschlag 30 €, Vertrag ab 01.01.2026. `row` sind die Felder der Karte aus dem Vertragsstatus am Tag `today`; EstimatedGapsTest prüft, dass der Server sie so rechnet, tests/saldo-luecke.test.mjs zeigt sie mit balanceCard.",
+    "utility": {
+        "key": "fernwaerme",
+        "accounting_kind": null,
+        "consumption_unit": "kWh"
+    },
+    "cases": {
+        "april": {
+            "today": "2026-11-20",
+            "months": [
+                620,
+                560,
+                465,
+                null,
+                310,
+                150,
+                155,
+                155,
+                240,
+                341
+            ],
+            "row": {
+                "provider": "Werk Musterstadt",
+                "start": "2026-01-01",
+                "end": null,
+                "effective_end": "2027-01-01",
+                "settle_on": "2026-12-31",
+                "is_current": true,
+                "is_open_ended": true,
+                "current_working_price_ct": 10.0,
+                "current_base_price_eur": null,
+                "current_advance_amount": 30.0,
+                "months_actual": 9,
+                "actual_kwh": 2996.0,
+                "actual_cost": 299.6,
+                "advance_paid": 330.0,
+                "current_balance": 23.5,
+                "projected_end_balance": 39.7,
+                "verdict": "surcharge",
+                "special_payment_net": 0.0,
+                "special_payments_count": 0,
+                "renewed": false,
+                "balance_from": "2026-01-01",
+                "balance_as_of": "2026-11-20",
+                "measured_until": "2026-11-01",
+                "reading_until": "2026-11-01",
+                "cost_to_date": 353.5,
+                "energy_cost_to_date": 353.5,
+                "base_to_date": 0.0,
+                "bonus_to_date": 0.0,
+                "estimated_cost_to_date": 53.9,
+                "balance_measured": {
+                    "from": "2026-01-01",
+                    "until": "2026-11-01",
+                    "energy_cost": 299.6,
+                    "base": 0.0,
+                    "bonus": 0.0,
+                    "cost": 299.6,
+                    "advance": 300.0,
+                    "special_net": 0.0,
+                    "balance": -0.4
+                },
+                "estimated_gaps": [
+                    {
+                        "from": "2026-04-01",
+                        "until": "2026-04-30",
+                        "days": 30,
+                        "energy_cost": 33.0
+                    }
+                ]
+            }
+        },
+        "two": {
+            "today": "2026-11-21",
+            "months": [
+                620,
+                560,
+                465,
+                null,
+                310,
+                null,
+                155,
+                155,
+                240,
+                341
+            ],
+            "row": {
+                "provider": "Werk Musterstadt",
+                "start": "2026-01-01",
+                "end": null,
+                "effective_end": "2027-01-01",
+                "settle_on": "2026-12-31",
+                "is_current": true,
+                "is_open_ended": true,
+                "current_working_price_ct": 10.0,
+                "current_base_price_eur": null,
+                "current_advance_amount": 30.0,
+                "months_actual": 8,
+                "actual_kwh": 2846.0,
+                "actual_cost": 284.6,
+                "advance_paid": 330.0,
+                "current_balance": 48.6,
+                "projected_end_balance": 66.77,
+                "verdict": "surcharge",
+                "special_payment_net": 0.0,
+                "special_payments_count": 0,
+                "renewed": false,
+                "balance_from": "2026-01-01",
+                "balance_as_of": "2026-11-21",
+                "measured_until": "2026-11-01",
+                "reading_until": "2026-11-01",
+                "cost_to_date": 378.6,
+                "energy_cost_to_date": 378.6,
+                "base_to_date": 0.0,
+                "bonus_to_date": 0.0,
+                "estimated_cost_to_date": 94.0,
+                "balance_measured": {
+                    "from": "2026-01-01",
+                    "until": "2026-11-01",
+                    "energy_cost": 284.6,
+                    "base": 0.0,
+                    "bonus": 0.0,
+                    "cost": 284.6,
+                    "advance": 300.0,
+                    "special_net": 0.0,
+                    "balance": -15.4
+                },
+                "estimated_gaps": [
+                    {
+                        "from": "2026-04-01",
+                        "until": "2026-04-30",
+                        "days": 30,
+                        "energy_cost": 35.25
+                    },
+                    {
+                        "from": "2026-06-01",
+                        "until": "2026-06-30",
+                        "days": 30,
+                        "energy_cost": 35.25
+                    }
+                ]
+            }
+        },
+        "today": {
+            "today": "2026-11-01",
+            "months": [
+                620,
+                560,
+                465,
+                null,
+                310,
+                150,
+                155,
+                155,
+                240,
+                341
+            ],
+            "row": {
+                "provider": "Werk Musterstadt",
+                "start": "2026-01-01",
+                "end": null,
+                "effective_end": "2027-01-01",
+                "settle_on": "2026-12-31",
+                "is_current": true,
+                "is_open_ended": true,
+                "current_working_price_ct": 10.0,
+                "current_base_price_eur": null,
+                "current_advance_amount": 30.0,
+                "months_actual": 9,
+                "actual_kwh": 2996.0,
+                "actual_cost": 299.6,
+                "advance_paid": 330.0,
+                "current_balance": 2.6,
+                "projected_end_balance": 39.7,
+                "verdict": "surcharge",
+                "special_payment_net": 0.0,
+                "special_payments_count": 0,
+                "renewed": false,
+                "balance_from": "2026-01-01",
+                "balance_as_of": "2026-11-01",
+                "measured_until": "2026-11-01",
+                "reading_until": "2026-11-01",
+                "cost_to_date": 332.6,
+                "energy_cost_to_date": 332.6,
+                "base_to_date": 0.0,
+                "bonus_to_date": 0.0,
+                "estimated_cost_to_date": 33.0,
+                "balance_measured": {
+                    "from": "2026-01-01",
+                    "until": "2026-11-01",
+                    "energy_cost": 299.6,
+                    "base": 0.0,
+                    "bonus": 0.0,
+                    "cost": 299.6,
+                    "advance": 300.0,
+                    "special_net": 0.0,
+                    "balance": -0.4
+                },
+                "estimated_gaps": [
+                    {
+                        "from": "2026-04-01",
+                        "until": "2026-04-30",
+                        "days": 30,
+                        "energy_cost": 33.0
+                    }
+                ]
+            }
+        },
+        "none": {
+            "today": "2026-11-20",
+            "months": [
+                620,
+                560,
+                465,
+                360,
+                310,
+                150,
+                155,
+                155,
+                240,
+                341
+            ],
+            "row": {
+                "provider": "Werk Musterstadt",
+                "start": "2026-01-01",
+                "end": null,
+                "effective_end": "2027-01-01",
+                "settle_on": "2026-12-31",
+                "is_current": true,
+                "is_open_ended": true,
+                "current_working_price_ct": 10.0,
+                "current_base_price_eur": null,
+                "current_advance_amount": 30.0,
+                "months_actual": 10,
+                "actual_kwh": 3356.0,
+                "actual_cost": 335.6,
+                "advance_paid": 330.0,
+                "current_balance": 26.69,
+                "projected_end_balance": 43.31,
+                "verdict": "surcharge",
+                "special_payment_net": 0.0,
+                "special_payments_count": 0,
+                "renewed": false,
+                "balance_from": "2026-01-01",
+                "balance_as_of": "2026-11-20",
+                "measured_until": "2026-11-01",
+                "reading_until": "2026-11-01",
+                "cost_to_date": 356.69,
+                "energy_cost_to_date": 356.69,
+                "base_to_date": 0.0,
+                "bonus_to_date": 0.0,
+                "estimated_cost_to_date": 21.09,
+                "balance_measured": {
+                    "from": "2026-01-01",
+                    "until": "2026-11-01",
+                    "energy_cost": 335.6,
+                    "base": 0.0,
+                    "bonus": 0.0,
+                    "cost": 335.6,
+                    "advance": 300.0,
+                    "special_net": 0.0,
+                    "balance": 35.6
+                }
+            }
+        }
+    }
+}

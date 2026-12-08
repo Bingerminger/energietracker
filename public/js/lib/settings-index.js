@@ -52,7 +52,7 @@ const WEATHER_PLACE = ['temperatures.location', 'setup.region.weather', 'tempera
 const EXTRA = [
   // Für dich
   { key: 'ui_level', label: 'level.switch', place: 'general', field: 'ui_level', terms: ['settings.level.title', 'settings.level.hint'] },
-  { key: 'setup', label: 'setup.restart', place: 'general', field: 'setup', also: ['setup_pending', 'setup_persona'] },
+  { key: 'setup', label: 'setup.restart', place: 'general', field: 'setup', also: ['setup_pending', 'setup_persona', 'setup_way', 'setup_source', 'setup_equipment'] },
   { key: 'device_language', label: 'settings.lang.label', place: 'general', field: 'device_language', terms: ['settings.lang.deviceHint', 'settings.lang.personHint'] },
   { key: 'theme', label: 'settings.theme.title', place: 'general', field: 'theme', terms: ['settings.theme.light', 'settings.theme.dark', 'settings.theme.hint'] },
   { key: 'my_account', label: 'settings.security.change', place: 'general', field: 'my_account', login: true, terms: ['settings.security.logoutEverywhere', 'settings.security.newPassword'] },

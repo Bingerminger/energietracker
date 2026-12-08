@@ -389,6 +389,12 @@ const TL = {
   'Fernwärme verlängert, Folgevertrag': { start: '2016-07-01', end: '2026-06-30', renewed: true, notice_basis: 'renewed', cancel_by: null, switch_date: '2027-04-01',
     is_open_ended: false, successor: { contract_id: 'c_s', provider: 'Wärme Musterstadt', start: '2027-04-01', gap_days: 274, gap_covered: true } },
   'Grundversorgung verlängert': { start: '2024-01-01', end: '2025-12-31', renewed: true, notice_basis: 'basic_supply', cancel_by: null, switch_date: '2026-10-27', is_open_ended: false },
+  // v3.14.0 — Grundversorgung vor dem Ende (mit eingetragenem Ende) und ohne Ende: 12.10. + 14 Tage = 26.10., Wechsel 27.10.
+  'Grundversorgung vor dem Ende': { start: '2025-01-01', end: '2026-12-31', is_open_ended: false, notice_basis: 'basic_supply', cancel_by: null, switch_date: '2026-10-27', auto_renews: true },
+  'Grundversorgung ohne Ende': { start: '2022-01-01', end: null, is_open_ended: true, notice_basis: 'basic_supply', cancel_by: null, switch_date: '2026-10-27' },
+  // v3.14.0 — eingetragenes Ende vor Ablauf der zwei Wochen: frühestes Ende = das Ende (in sechs Tagen bzw. heute)
+  'Grundversorgung, Ende in sechs Tagen': { start: '2025-01-01', end: '2026-10-18', is_open_ended: false, notice_basis: 'basic_supply', cancel_by: null, switch_date: '2026-10-19', auto_renews: true },
+  'Grundversorgung, Ende heute': { start: '2025-01-01', end: '2026-10-12', is_open_ended: false, notice_basis: 'basic_supply', cancel_by: null, switch_date: '2026-10-13', auto_renews: true },
   'Folgevertrag mit Lücke, gefüllt durch die Verlängerung': { start: '2025-12-01', end: '2026-11-30', notice_basis: 'fixed_end', cancel_by: '2026-10-31', switch_date: '2026-12-01',
     successor: { contract_id: 'c_gap', provider: 'Nahwärme Musterstadt', start: '2027-03-01', gap_days: 90, gap_covered: true } },
   'unbefristet, 1 Monat zum Monatsende': { start: '2022-11-01', end: null, is_open_ended: true, notice_basis: 'open_ended', cancel_by: TODAY, switch_date: '2026-12-01' },
@@ -444,6 +450,16 @@ t('NP4: verlängert mit Folgevertrag: kein Ende der Verlängerung, kein „bis d
 f1 = tl('Grundversorgung verlängert');
 t('Grundversorgung verlängert: zwei Wochen Frist, frühestes Ende 26.10.2026', fig1Has(f1, 'termEnd') && fig1Has(f1, 'earliest')
   && txt(f1).includes('zwei Wochen Frist') && txt(f1).includes('26.10.2026') && !/steht im Vertrag/.test(txt(f1)), txt(f1));
+// v3.14.0 — auch vor dem Ende und ohne Ende: jederzeit mit zwei Wochen Frist, kein Stichtag, kein „Die Laufzeit endete“
+for (const name of ['Grundversorgung vor dem Ende', 'Grundversorgung ohne Ende']) {
+  f1 = tl(name);
+  t(`${name}: zwei Wochen Frist, frühestes Ende 26.10.2026, jederzeit, kein Stichtag`, fig1Has(f1, 'earliest') && !fig1Has(f1, 'cancel') && !fig1Has(f1, 'termEnd')
+    && svgTxt(f1).includes('jederzeit kündbar') && txt(f1).includes('In der Grundversorgung ist er jederzeit mit zwei Wochen Frist kündbar')
+    && txt(f1).includes('26.10.2026') && !/Laufzeit endete|nicht eingetragen|bis du kündigst/.test(txt(f1)), txt(f1));
+}
+f1 = tl('Grundversorgung, Ende in sechs Tagen');
+t('Grundversorgung, Ende in sechs Tagen: frühestes Ende ist das eingetragene Ende (18.10.2026)', fig1Has(f1, 'earliest') && txt(f1).includes('18.10.2026')
+  && !txt(f1).includes('26.10.2026'), txt(f1));
 f1 = tl('Folgevertrag mit Lücke, gefüllt durch die Verlängerung');
 t('Lücke, die die Verlängerung füllt: keine Lücke im Bild und im Text (Skeptiker N10)', !f1.querySelector('.ex-range--gap') && !/ohne Vertrag/.test(txt(f1)), txt(f1));
 f1 = tl('unbefristet, 1 Monat zum Monatsende');
@@ -470,10 +486,10 @@ t('heute ohne Angabe = Ortszeit (todayIso)', EX.timelineHtml(TL['befristet, 1 Mo
 
 // ── 5. Geld und Wetter mit Extremwerten ─────────────────────────────────
 section('Geld und Wetter');
-const money = (paid, cost, energy, base, bal, range = null) => EX.moneyHtml({
+const money = (paid, cost, energy, base, bal, range = null, extra = {}) => EX.moneyHtml({
   balance_path: [{ ym: '2026-01', paid: paid / 12, cost: cost / 12 }, { ym: '2026-12', paid, cost }],
   energy_cost_to_date: energy, base_to_date: base, bonus_to_date: 0, projected_end_balance: bal,
-  projection_uncertain: range ? { reasons: ['few_measured'], projected_range: range } : null,
+  projection_uncertain: range ? { reasons: ['few_measured'], projected_range: range } : null, ...extra,
 });
 const wm = (y, mo, kwh, hdd) => ({ ym: `${y}-${String(mo).padStart(2, '0')}`, kwh, hdd, heat_adjusted: kwh });
 const weather = (k0, k1, h0, h1, adjF) => {
@@ -489,6 +505,10 @@ const EXTREME = {
   'Geld ohne Abschläge (0 €)': () => money(0, 1500, 1200, 300, 1500),
   // v3.7.0 (Schritt 3) — unsichere Schätzung: Kosten als Spanne
   'Geld unsicher, groß': () => money(98765.43, 123456.78, 80000, 15000, 24691.35, [-12345.67, 61728.39]),
+  // v3.14.0 (Korrektur vor dem Release) — wie die Saldo-Karte: ein ganzer Monat ohne Arbeitspreis („Preis fehlt“ ohne
+  // Kostenbetrag) und Tage ohne Preis (vorläufig, ohne Wort)
+  'Geld ohne Preis, groß': () => money(123456.78, 98765.43, 80000, 15000, -24691.35, null, { price_missing: true }),
+  'Geld vorläufig, groß': () => money(98765.43, 123456.78, 80000, 15000, 24691.35, [-12345.67, 61728.39], { price_missing_days: 19 }),
   'Wetter +250 % / Gradtage −60 %': () => weather(1000, 3500, 300, 120, 1.5),
   'Wetter −80 % / Gradtage +60 %': () => weather(1000, 200, 300, 480, 0.2),
   'Wetter gleich': () => weather(1000, 1010, 300, 300, 1.0),

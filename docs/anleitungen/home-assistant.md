@@ -2,6 +2,8 @@
 
 **Deutsch** · [English](../en/anleitungen/home-assistant.md)
 
+**Welche Funktion mit Home Assistant zusammenspielt,** steht in [Funktionsliste: Was Energietracker kann](../referenz/funktionsliste.md).
+
 > **Ziel:** Home Assistant (HA) liest deine Smart Meter automatisch aus und
 > schickt die Zählerstände an den Energietracker. Du pflegst keine Werte mehr
 > von Hand — der Energietracker übernimmt Verträge, Kostenberechnung und
@@ -65,9 +67,9 @@ mit [Schritt 1](#schritt-1--api-token-erzeugen) weiter.
 Energietracker als App (früher „Add-on“) in Home Assistant — ohne eigenen
 Docker-Host, mit Eintrag in der Seitenleiste und Anmeldung über die Benutzer
 von Home Assistant. Die App nutzt dasselbe Image wie der Docker-Betrieb; ihre
-Version ist die des Energietrackers. Sie ist neu und vorerst als
-*experimentell* gekennzeichnet — Rückmeldungen aus echten Installationen sind
-willkommen ([Issues](https://github.com/Bingerminger/energietracker/issues)).
+Version ist die des Energietrackers. *(v3.14.0)* Sie ist nicht mehr als
+experimentell gekennzeichnet; Rückmeldungen aus echten Installationen sind
+weiter willkommen ([Issues](https://github.com/Bingerminger/energietracker/issues)).
 
 **Installieren**
 
@@ -81,7 +83,13 @@ deine Home-Assistant-Instanz mit dem Dialog und der Adresse
    eintragen. Oder mit einem Klick:
    [Repository in Home Assistant hinzufügen](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FBingerminger%2Fenergietracker-ha).
 2. **Energietracker** installieren und starten.
-3. In der Seitenleiste erscheint **Energietracker**. Die erste Person, die ihn
+3. Auf der Info-Seite der App **„In Seitenleiste anzeigen“** einschalten: Nach
+   der Installation ist der Schalter aus. Dort empfiehlt sich auch
+   **„Automatische Updates“**: Dann kommt jede neue Version von selbst. In der
+   App steht unter Einstellungen → Anzeige und Erinnerungen deshalb statt „Auf
+   neue Versionen hinweisen“ dieser Hinweis, mit einem Link auf die Info-Seite
+   der App *(v3.14.0)*.
+4. In der Seitenleiste erscheint **Energietracker**. Die erste Person, die ihn
    öffnet, verwaltet die Installation.
 
 **Was die App einstellt** (Auszug aus ihrer `config.yaml`):
@@ -117,7 +125,7 @@ environment:
 | Daten | Speicher der App (`/data`), in den Sicherungen von Home Assistant enthalten | Volume oder Ordner |
 | Posteingang-Ordner *(v3.9.0)* | `/share/energietracker/posteingang` (Freigabe „share“) | `posteingang/` im Datenverzeichnis |
 | Benachrichtigungen *(v3.9.0)* | über den Supervisor, ohne weitere Einrichtung | Webhook oder Adresse mit Token |
-| Updates | als App-Update in Home Assistant | neues Image-Tag |
+| Updates | als App-Update in Home Assistant, empfohlen mit „Automatische Updates“ | neues Image-Tag; auf Wunsch „Auf neue Versionen hinweisen“ |
 | Umgebungsvariablen | legt die App fest | alle `ET_*` |
 | Protokoll | Reiter „Protokoll“ der App | `docker logs` |
 
@@ -139,12 +147,12 @@ richtigen Namen ein. Weil die Anmeldung an ist, braucht der Push einen
 **Token** (Schritt 1) und die Sensoren einen **Lese-Schlüssel** (Schritt 5).
 
 **Umzug von einer Docker-Installation.** In der alten Installation unter
-Einstellungen → Daten und Sicherung → Backup & Wiederherstellung das JSON-Backup
+Einstellungen → Daten und Sicherung → Sicherung und Wiederherstellung die Sicherung
 herunterladen, in der App an derselben Stelle einspielen (über Ingress bis
 256 MB, die App streamt Uploads). Personen, Token und Schlüssel gehören nicht
-zum Backup: Token und Lese-Schlüssel in der App neu erzeugen und die Adresse
+zur Sicherung: Token und Lese-Schlüssel in der App neu erzeugen und die Adresse
 im `rest_command` und in den Sensoren anpassen. Die App darf nicht älter sein
-als die Installation, aus der das Backup stammt.
+als die Installation, aus der die Sicherung stammt.
 
 **Direkter Port (optional).** Standardmäßig aus. Sollen Geräte außerhalb von
 Home Assistant die App erreichen (ein Push von einem anderen Rechner, ein
@@ -163,8 +171,12 @@ App „Samba share“ erscheint er im Netz als
 `\\<Adresse von Home Assistant>\share\energietracker\posteingang`.
 Ein PDF, das du dort ablegst, ist nach spätestens fünf Minuten im Posteingang
 (die App liest den Ordner nach Anfragen, der Gesundheitscheck fragt alle 30
-Sekunden). Weitere Wege: **E-Mail** über die IMAP-Integration von Home
-Assistant ([unten](#versorgerpost-per-e-mail)) und der **Kurzbefehl** vom
+Sekunden). *(v3.14.0)* Dateien über „Samba share“ liest die App und verschiebt
+sie. **Einen Ordner legst du dort nicht über das Netz an:** Er gehört dann
+`root`, die App darf darin nicht schreiben und liest bis dahin nichts aus dem
+Ordner ein; der Posteingang zeigt das an
+([Schreibrecht im Ordner](posteingang.md#schreibrecht-im-ordner-v3140)).
+Weitere Wege: **E-Mail** über die IMAP-Integration von Home Assistant ([unten](#versorgerpost-per-e-mail)) und der **Kurzbefehl** vom
 iPhone oder iPad über einen freigegebenen direkten Port
 ([Kurzbefehl](posteingang.md#per-kurzbefehl-vom-iphone-oder-ipad)).
 
@@ -312,6 +324,13 @@ mode: single
 > Automatik) erzeugt **kein** Duplikat — der Energietracker aktualisiert den
 > bestehenden Tageswert (Upsert pro Zähler & Datum).
 
+> **Beispielhaushalt geladen?** *(v3.14.0)* Dann nimmt der Energietracker den
+> Stand mit `202` und `"status": "held"` an und stellt ihn für dein eigenes Haus
+> zurück; im Beispielhaushalt erscheint er nicht. **„Beispielhaushalt verlassen“**
+> → **„Zum Stand davor“** trägt die zurückgestellten Stände in dein Haus ein;
+> **„Leer anfangen“** lässt sie gehen (die Sicherung, die dabei entsteht, hält
+> sie). Mehr in der [API-Referenz](../referenz/api.md#beispielhaushalte-v320).
+
 ### Viertelstunden: zusätzlich alle 15 Minuten *(v3.3.0)*
 
 Die Vorlage aus Schritt 3 schickt seit v3.3.0 auch `timestamp` — den
@@ -351,6 +370,12 @@ mode: single
   der nicht neuer oder kleiner ist als der vorige, und nach einer Lücke von
   mehr als sechs Stunden — der Stand gilt dann als neuer Anfang. Der tägliche
   Push allein ergibt deshalb keine Viertelstunden.
+- **Ein kleinerer Stand auf demselben Gerät ist ein Verdacht** *(v3.14.0 auch
+  am selben Tag)* und zählt gar nicht: Der vorige Stand bleibt der Bezug, der
+  nächste richtige Stand verteilt nur seinen eigenen Verbrauch. Neuer Anfang
+  ist ein kleinerer Stand nach einem Zählertausch oder Überlauf, und wenn der
+  Bezug von einem anderen Tag und älter als sechs Stunden ist
+  ([Fallende Werte](#fallende-werte-seit-v260)).
 - Fehlt `date`, gilt der Tag des Zeitstempels in der Zeitzone der Installation.
 - **Vorlage vor v3.3.0 übernommen?** Dann fehlt die Zeile `"timestamp"`: hinter
   die `date`-Zeile ein Komma setzen und
@@ -383,11 +408,11 @@ rest:
       Authorization: !secret energietracker_read   # nur nötig, wenn die Anmeldung eingeschaltet ist
     sensor:
       - name: "Strom – Saldo"
-        unique_id: energietracker_strom_m_strom_default_balance
-        value_template: "{{ value_json.data.meters | selectattr('key', 'eq', 'strom.m_strom_default') | map(attribute='contract.balance', default=none) | first }}"
+        unique_id: energietracker_strom_m_strom_1a2b3c4d_balance
+        value_template: "{{ value_json.data.meters | selectattr('key', 'eq', 'strom.m_strom_1a2b3c4d') | map(attribute='contract.balance', default=none) | first }}"
         device_class: monetary
         unit_of_measurement: "EUR"
-        json_attributes_path: "$.data.meters[?(@.key == 'strom.m_strom_default')].contract"
+        json_attributes_path: "$.data.meters[?(@.key == 'strom.m_strom_1a2b3c4d')].contract"
         json_attributes:
           - projected_end_balance
           - projected_end_balance_total
@@ -395,19 +420,21 @@ rest:
           - measured_balance
           - measured_until
       - name: "Strom – Prognose 12 Monate"
-        unique_id: energietracker_strom_m_strom_default_forecast_12m
-        value_template: "{{ value_json.data.meters | selectattr('key', 'eq', 'strom.m_strom_default') | map(attribute='forecast_12m.value', default=none) | first }}"
+        unique_id: energietracker_strom_m_strom_1a2b3c4d_forecast_12m
+        value_template: "{{ value_json.data.meters | selectattr('key', 'eq', 'strom.m_strom_1a2b3c4d') | map(attribute='forecast_12m.value', default=none) | first }}"
         device_class: energy
         unit_of_measurement: "kWh"
       - name: "Strom – Tage seit Ablesung"
-        unique_id: energietracker_strom_m_strom_default_days_since_reading
-        value_template: "{{ value_json.data.meters | selectattr('key', 'eq', 'strom.m_strom_default') | map(attribute='days_since_reading', default=none) | first }}"
+        unique_id: energietracker_strom_m_strom_1a2b3c4d_days_since_reading
+        value_template: "{{ value_json.data.meters | selectattr('key', 'eq', 'strom.m_strom_1a2b3c4d') | map(attribute='days_since_reading', default=none) | first }}"
         device_class: duration
         unit_of_measurement: "d"
 ```
 
 - **`key`** ist `<Verbrauchsart>.<interne Zähler-ID>` (nicht der Alias) — die
-  Vorlage aus den Einstellungen setzt ihn richtig ein. Die `unique_id` leitet
+  Vorlage aus den Einstellungen setzt ihn richtig ein. `m_strom_1a2b3c4d` steht
+  hier nur als Beispiel: Jeder Zähler bekommt beim Anlegen seine eigene
+  Kennung, also deine Schlüssel aus der Vorlage nehmen. Die `unique_id` leitet
   sich daraus ab und bleibt stabil, solange der Zähler bleibt.
 - **`scan_interval: 3600`**: Die Werte ändern sich höchstens mit einer neuen
   Ablesung; einmal je Stunde genügt. Die Antwort darf fünf Minuten
@@ -481,8 +508,8 @@ unter `sensor:` im Block oben angefügt:
 
 ```yaml
       - name: "Strom – Tage bis Stichtag"
-        unique_id: energietracker_strom_m_strom_default_days_to_cancel
-        value_template: "{{ value_json.data.meters | selectattr('key', 'eq', 'strom.m_strom_default') | map(attribute='contract.days_to_cancel', default=none) | first }}"
+        unique_id: energietracker_strom_m_strom_1a2b3c4d_days_to_cancel
+        value_template: "{{ value_json.data.meters | selectattr('key', 'eq', 'strom.m_strom_1a2b3c4d') | map(attribute='contract.days_to_cancel', default=none) | first }}"
         unit_of_measurement: "d"
 ```
 
@@ -568,7 +595,7 @@ oder die Weiterleitung der Absender.
 
 - **„Testnachricht senden“** prüft das Ziel, auch bevor du einschaltest.
 - **Webhook-ID und Token sind Geheimnisse.** Sie stehen nur auf dem Server,
-  nicht in den Einstellungen und nicht im Backup; die Karte zeigt nur
+  nicht in den Einstellungen und nicht in der Sicherung; die Karte zeigt nur
   „gespeichert“. Nach dem Einspielen einer Sicherung auf einem anderen Server
   trägst du sie neu ein.
 - **Adresse:** etwa `http://192.168.178.10:8123`, ohne Pfad. Im Heimnetz geht
@@ -578,7 +605,9 @@ oder die Weiterleitung der Absender.
   eingetragene Adresse weiter, etwa von `http://192.168.178.10:8123` auf
   `http://192.168.178.10`, folgt der Energietracker dem nicht: Er verbindet sich
   nur mit der Adresse, die du einträgst. „Testnachricht senden“ nennt dann die
-  neue Adresse. Trag sie so ein.
+  neue Adresse. Trag sie so ein. *(v3.14.0)* **„Neue Adresse übernehmen“** unter
+  dem Ergebnis trägt sie für dich ein und startet den Test noch einmal. An die
+  neue Adresse geht nichts, bevor du klickst.
 - Ändern dürfen das nur Verwalter.
 
 > **Was geprüft ist und was nicht (v3.13.0).** Alle drei Ziele sind gegen ein
@@ -586,8 +615,15 @@ oder die Weiterleitung der Absender.
 > einmal, Wiederholung, Obergrenze, Sprache). **In einem laufenden Home
 > Assistant geprüft** sind der Weg über den Supervisor (Home Assistant OS 18.4,
 > die Testnachricht kommt unter Benachrichtigungen an) und der Webhook mit der
-> Vorlage unten (Home Assistant 2026.11, Titel und Text kommen an). **Noch
-> ungeprüft** sind die Rechte im Ordner `/share` der App für Home Assistant.
+> Vorlage unten (Home Assistant 2026.11, Titel und Text kommen an).
+> *(v3.14.0)* **Ebenso geprüft** ist der Ordner `/share` der App für Home
+> Assistant mit der App „Samba share“ (Home Assistant OS 18.4, Supervisor
+> 2026.11): Ein PDF, das du über das Netz ablegst, liest die App ein und
+> verschiebt es. Das gilt auch, wenn die Schalter `app_drop_net_raw` und
+> `app_reduced_capabilities` des Supervisors an sind. Einen Ordner, den du über
+> das Netz anlegst, darf die App nicht beschreiben; bis sie dort schreiben darf,
+> liest sie nichts daraus ein
+> ([Schreibrecht im Ordner](posteingang.md#schreibrecht-im-ordner-v3140)).
 > Kommt etwas nicht an, nennt „Testnachricht senden“ den Grund; Rückmeldungen
 > aus echten Installationen sind willkommen.
 
@@ -849,6 +885,11 @@ Anmeldung eingeschaltet oder der Schlüssel widerrufen, fragt Home Assistant nac
 Energietracker älter als 3.9.0, steht unter Einstellungen → Reparaturen ein Hinweis. Mehr im
 [README der Integration](https://github.com/Bingerminger/energietracker-integration#deutsch).
 
+**Fertiges Dashboard** *(v3.14.0)*: Die [Dashboard-Vorlage](https://github.com/Bingerminger/energietracker-integration/blob/main/examples/dashboard.yaml)
+der Integration zeigt oben „Zu tun“ und den nächsten Termin, darunter je Verbrauchsart Saldo, Verbrauch seit
+Jahresbeginn, Prognose und Tage seit der Ablesung, nur mit eingebauten Karten. Wie du die Platzhalter durch deine
+Sensoren ersetzt, steht im Kopf der Datei.
+
 Die Vorlagen aus Schritt 5 und der Sensor „Zu tun“ bleiben gültig, etwa für Werte, die die Integration nicht
 anlegt (Tage bis zum Stichtag, PV-Kennzahlen).
 
@@ -1105,8 +1146,8 @@ die Seitenleiste von Home Assistant), gilt seit v3.1.0 das Folgende. Die
   Aliase gequotet in den Vorlagen; ein Name mit Anführungszeichen oder
   Zeilenumbruch ändert die eingefügte Konfiguration nicht mehr.
 - **Uploads bis 16 MiB.** Ohne `ingress_stream: true` in der Konfiguration der
-  App begrenzt Home Assistant Uploads über Ingress auf 16 MiB. Ein größeres
-  Backup spielst du über den direkten Port ein.
+  App begrenzt Home Assistant Uploads über Ingress auf 16 MiB. Eine größere
+  Sicherung spielst du über den direkten Port ein.
 - **Kalender-Abo.** Die Ingress-Adresse braucht eine HA-Sitzung; ein
   Kalender kann sie nicht abrufen. Seit v3.5.0 nennt „Im Kalender abonnieren“
   deshalb unter Ingress die Adresse im Netz von Home Assistant
@@ -1165,6 +1206,86 @@ normalen Monat einen Verbrauch in Höhe des ganzen Zählerstands.
 Pflege beim Zähler die **Stellen des Zählwerks** (Zähler bearbeiten → „Stellen
 des Zählwerks"), wenn er nach 99.999 wieder bei 0 beginnen kann — dann gilt
 ein Überlauf nicht als Verdacht, und die Auswertung rechnet ihn richtig.
+
+**Am selben Tag** *(v3.14.0)*: Auch ein zweiter Push am selben Tag mit einem
+kleineren Stand ist ein Verdacht. Bis v3.13 verglich der Energietracker nur mit
+Vortagen. Mit Zeitstempel wurde ein solcher Stand der Bezug der Viertelstunden,
+und der nächste richtige Stand verteilte zu viel: Aus 1.000, 990 und 1.001 kWh
+wurden 11 kWh in einer Viertelstunde statt 1 kWh in einer halben Stunde.
+
+- Mit Zeitstempel zählt als voriger Stand auch der **letzte angenommene Stand
+  mit Zeitstempel**, wenn er zum selben Gerät gehört und vom selben Tag oder
+  höchstens sechs Stunden alt ist. So bleibt auch ein zweiter, weniger tiefer
+  Rückgang ein Verdacht.
+- Nach einem **Zählertausch** vergleicht der Energietracker nicht über die
+  Geräte hinweg, und die Viertelstunden beginnen neu, auch wenn das neue Gerät
+  höher startet.
+- **Korrektur nach unten:** Wer einen zu hohen Stand am selben Tag mit einem
+  zweiten, kleineren Push berichtigt, bekommt zunächst einen Verdacht. Ohne
+  Zeitstempel gilt der Stand, sobald er noch einmal kommt (verglichen wird dann
+  mit dem Vortag); mit Zeitstempel bleibt er bis zum Ende des Tags ein Verdacht.
+  Dann den Stand in der Ansicht bestätigen oder korrigieren.
+- **Ein einzelner zu hoher Stand** mit Zeitstempel macht jeden folgenden des
+  Tags zum Verdacht, weil er der Bezug bleibt. Am nächsten Tag (spätestens sechs
+  Stunden danach) zählt wieder der Vergleich mit den Ablesungen. Den letzten Stand
+  des Tags dann bestätigen.
+
+### Stand steht *(v3.14.0)*
+
+Fällt ein Sensor aus, schickt Home Assistant oft weiter jeden Tag den letzten
+bekannten Stand. Die Erinnerung „Zählerstand ablesen“
+(`alert_days_since_reading`) schlägt dann nie an, denn es kommen ja Ablesungen.
+
+- **Hinweis unter „Zu tun“:** Kommt der letzte Stand eines Zählers aus Home
+  Assistant und ist er seit **3 Tagen** unverändert, steht dort etwa „Wasser:
+  Stand aus Home Assistant seit 26.09.2026 unverändert (Waschküche)“. Gezählt
+  wird ab der letzten Änderung, auch wenn gar kein Push mehr kommt.
+- **Auch in Home Assistant:** Der Hinweis zählt im
+  [Sensor „Zu tun“](#sensor-zu-tun-v390) mit und kommt als
+  [Benachrichtigung](#schritt-6--benachrichtigungen-an-home-assistant-v390),
+  einmal je Lücke. Die Art heißt `reading_stale`.
+- **Abhaken:** Steht der Zähler wirklich (Urlaub, Gas im Sommer, PV im Schnee),
+  markiere den Hinweis als erledigt. Er gilt dann für diese Lücke. Zählt der
+  Zähler wieder und steht danach erneut, kommt er wieder.
+- **Einstellen:** Einstellungen → Anzeige und Erinnerungen, „Home Assistant:
+  Hinweis nach … Tagen ohne Änderung“ (Stufe Erfahren). **0 schaltet ihn aus.**
+- **Nur Stände über den Ingest** (`source: ingest`, auch aus Node-RED oder
+  anderen Systemen). Von Hand, per CSV, aus dem Posteingang oder von der KI
+  eingetragene Stände prüft die App nicht: Dort ist ein gleicher Stand fast
+  immer echt.
+- **Was der Hinweis nicht ändert:** Die stehenden Stände bleiben Ablesungen.
+  Zählt der Zähler wieder, trägt der erste neue Stand den Verbrauch der ganzen
+  Lücke. Liegt die Lücke in einem Monat, stimmt die Summe des Monats; über ein
+  Monatsende landet der Verbrauch im späteren Monat. Das behebst du mit
+  [Stehende Stände entfernen](#stehende-stände-entfernen-v3140).
+
+### Stehende Stände entfernen *(v3.14.0)*
+
+Zählt der Zähler nach so einer Lücke wieder, steht unter „Zu tun“ etwa
+„Wasser: Stand aus Home Assistant vom 26.09.2026 bis 03.10.2026 unverändert
+(Waschküche)“. Die Art heißt `reading_catchup`.
+
+- **Knopf „Stehende Stände entfernen“:** am Hinweis und über der Liste der
+  Ablesungen des Zählers. Zuerst zeigt die App die Stände, die sie löschen
+  würde (Tag und Stand). **Erst auf deinen Klick löscht sie.**
+- **Was gelöscht wird:** nur die stehenden Stände aus Home Assistant
+  (`source: ingest`) nach dem Tag der letzten Änderung. Dieser Stand und der
+  neue Stand bleiben. Von Hand, per CSV, aus dem Posteingang oder von der KI
+  eingetragene Stände löscht die App nie.
+- **Danach** verteilt die App den Verbrauch über die ganze Lücke: gleichmäßig,
+  bei Gas, Wärme und PV über ein Monatsende nach dem Wetter. Im Beispiel
+  landen 5 der 8 Tage im September und 3 im Oktober. Viertelstunden aus
+  Pushes mit Zeitstempel bleiben, wie sie sind.
+- **Rückgängig:** im Hinweis gleich danach oder unter Zu tun › Verlauf. Die
+  App legt die Stände wieder an. Steht an einem dieser Tage inzwischen ein
+  anderer Stand, geht das nicht.
+- **Stand der Zähler wirklich** (Urlaub, Gas im Sommer), markiere den Hinweis
+  als erledigt; die Stände bleiben. Hast du schon „Stand steht“ für diese
+  Lücke als erledigt markiert, kommt der Hinweis gar nicht.
+- **Wann er kommt:** nach jeder Lücke, für die „Stand steht“ fällig war,
+  also mit derselben Einstellung (**0 schaltet beide aus**). Unter „Zu tun“
+  steht er bis 120 Tage nach dem Tag, an dem der Zähler wieder zählte; über
+  der Liste der Ablesungen bleiben alle Lücken, die nicht erledigt sind.
 
 ---
 

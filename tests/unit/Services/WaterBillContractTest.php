@@ -453,6 +453,16 @@ final class WaterBillContractTest extends ServiceTestCase
         $year = array_values(array_filter($bp['periods'], fn($x) => $x['from'] === '2025-04-01'))[0];
         self::assertEqualsWithDelta(800.0, (float)$year['advances'], 0.01, 'nicht 0 €');
         self::assertEqualsWithDelta(48.3, (float)$year['balance'], 0.5);
+        self::assertSame('2026-03-31', $year['as_of'], 'die Ablesung am letzten Tag ist der Endstand: das ganze Jahr gerechnet');
+        // v3.14.0 (Tor, alte Gegenproben) — dasselbe für den Zähler allein (forTarget). Seit v3.13.0 rechnet die Summe der
+        // Art jedes Ziel über eine eigene Grenze (boundExcl) mit derselben Regel; ohne diese Prüfung hielt der Test die Regel
+        // für ein einzelnes Ziel (computeAt) nicht mehr auf
+        $bpOne = (new \Energietracker\Services\BillingPeriodService($this->settings, $this->meters, $this->readings, $this->consumption, $this->bills))
+            ->forTarget('wasser', $this->meters->get('wasser', 'm_wasser_default'), false, '2026-07-31');
+        $yearOne = array_values(array_filter($bpOne['periods'], fn($x) => $x['from'] === '2025-04-01'))[0];
+        self::assertSame('2026-03-31', $yearOne['as_of'], 'Zähler allein: das ganze Jahr gerechnet, nicht bis zum Vortag');
+        self::assertEqualsWithDelta(800.0, (float)$yearOne['advances'], 0.01, 'Zähler allein: alle Abschläge des Jahres');
+        self::assertEqualsWithDelta(48.3, (float)$yearOne['balance'], 0.5);
         self::assertEqualsWithDelta(800.0, (float)$cmp['ours']['advances'], 0.01, '„Rechnung prüfen“ zählt dieselben Abschläge');
 
         // Saldo am 31.07.2026: ab dem Tag nach der Rechnung (01.04.2026), gebucht ist sie ausgeglichen.

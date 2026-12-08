@@ -128,7 +128,16 @@ Home Assistant 2026.11 bringt den Marketplace mit und löscht ein eigenes
 bash tools/farm/farm.sh vm-einrichten          # einmalig (etwa 25 min)
 bash tools/farm/farm.sh vm                     # jedes Release (etwa 2 min)
 bash tools/farm/farm.sh vm-einrichten --demo   # Snapshot „demo“ mit dem neuesten Arbeitsstand
+bash tools/farm/farm.sh vm-samba               # Probe auf Zuruf (v3.14.0), etwa 2 min
 ```
+
+- **Probe `vm-samba`** ([`vm-samba.mjs`](vm-samba.mjs), seit v3.14.0): aus „sauber“ die App aus
+  dem Arbeitsstand und die App „Samba share“ (erfundener Zugang), dann über SMB (smbclient in
+  „Terminal & SSH“, über die Adresse der VM) ein PDF in den Posteingang-Ordner, eine Ablage und der
+  Ordner selbst über SMB angelegt, ein Neustart der App, zuletzt mit den Schaltern
+  `app_drop_net_raw` und `app_reduced_capabilities` des Supervisors. Am Ende eine Tabelle mit
+  Besitzer und Rechten (numerisch), ob die App einliest und verschiebt und was `folder.writable`
+  meldet; danach zurück auf „sauber“, VM gestoppt.
 
 - **Weiterleitung auf `127.0.0.1`:** macOS lässt Programme ohne die Freigabe
   „Lokales Netzwerk“ keine Adressen im lokalen Netz erreichen, auch nicht die VM;
@@ -199,6 +208,14 @@ bash tools/farm/farm.sh down
   dem Werkzeugserver „energietracker“ im Format aus
   `docs/anleitungen/ki-assistent.md`. Der Container `open-webui` (Port 3000) und
   der Container `energietracker` (Port 8081) eines Arbeitsplatzes bleiben unberührt.
+- **Demo nach dem Release** (seit v3.14.0): Snapshot „demo“ mit den veröffentlichten Ständen statt dem
+  Arbeitsstand, die letzte Abnahme aller Teile nach jeder Veröffentlichung:
+  `FARM_DEMO_APP=veroeffentlicht FARM_HA_VERSION=<Fassung> FARM_INTEGRATION=<entpackte energietracker.zip des
+  Release, mit hacs.json> FARM_DASHBOARD_JSON=<examples/dashboard.yaml des Tags als JSON> bash tools/farm/farm.sh
+  vm-einrichten --demo`, danach `farm.sh demo`. Die App kommt aus dem Store (vorher lädt der Supervisor den Store
+  und seine Versionsliste neu, sonst böte er den Stand des Snapshots an), mit Seitenleiste und automatischen
+  Updates; Home Assistant wird auf die genannte Fassung gehoben; das Dashboard der Integration entsteht aus der
+  Vorlage (Platzhalter → Entity-IDs, Abschnitte fehlender Verbrauchsarten fallen weg).
 - Zugänge sind erfunden und gelten nur lokal: Home Assistant `farm` /
   `farm-ha-123` (in der VM auch `mitbewohner` / `farm-ha-456`), Caddy `farm` bzw.
   `mitbewohner` / `farm-proxy-123`.
@@ -226,13 +243,16 @@ bash tools/farm/farm.sh down
 |---|---|
 | `FARM_INTEGRATION` | `$HOME/Code/energietracker-hacs`, sonst die Kopie unter `$HOME/.cache` |
 | `FARM_HA_APP` | `$HOME/Code/energietracker-ha` |
-| `FARM_HA_NEU` | `stable` |
+| `FARM_HA_NEU` | `stable` (ein wandernder Tag wie `stable` oder `beta` wird vor jedem Lauf frisch geholt, seit v3.14.0) |
 | `FARM_HA_ALT` | `homeassistant` aus `hacs.json` |
 | `FARM_EVCC_IMAGE` | `evcc/evcc:latest` |
 | `FARM_UPDATE_VON` | der höchste Tag `v*` |
 | `FARM_PROXY_NETZ` | `10.198.47.0/24` |
 | `FARM_VM_DISK_MB`, `FARM_VM_MEM_MB` | 32768, 4096 |
 | `FARM_DEMO_MODELL` | leer (Open WebUI fragt nach dem Modell) |
+| `FARM_DEMO_APP` | `arbeitsstand`; `veroeffentlicht` = App aus dem Store (Demo nach dem Release) |
+| `FARM_HA_VERSION` | leer (Home Assistant des Snapshots); sonst vor der Demo-Einrichtung auf diese Fassung |
+| `FARM_DASHBOARD_JSON` | leer; sonst die Vorlage der Integration als JSON für ein zweites Dashboard |
 | `FARM_VM_HOST_IP` | `10.211.55.2` (der Mac im Netz „Shared“, für evcc der Demo) |
 | `FARM_PORT_*` | Tabelle „Ports“ |
 
@@ -262,7 +282,11 @@ on `127.0.0.1`, the VM only on Parallels' own network.
 Once beforehand: `bash tools/farm/farm.sh vm-einrichten` (about 25 min:
 downloads Home Assistant OS, creates and sets up the VM without a browser, takes
 the snapshots "sauber" and "demo"). `bash tools/farm/farm.sh down` removes
-everything the farm started.
+everything the farm started. On demand (since v3.14.0)
+`bash tools/farm/farm.sh vm-samba` checks the inbox folder in `/share` through
+the "Samba share" app (owner and permissions, read in and moved,
+`folder.writable`, also with the Supervisor switches `app_drop_net_raw` and
+`app_reduced_capabilities`) and returns to "sauber".
 
 **Which user setup is covered where** — see the table above: Docker (standard,
 nginx from `docker/nginx.conf`), rootless, own web server / Synology Web Station

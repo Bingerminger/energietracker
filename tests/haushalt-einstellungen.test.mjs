@@ -340,6 +340,22 @@ t('Region: keine Speicherleiste, Änderungen wirken sofort', !$('[data-role="sav
   t('Backup-Import: unbekannte Art wie gemeldet', bp.backupProblemText({ problem: 'neu:x' }) === 'neu:x');
 }
 
+// ── v3.14.0 (Paket B1, Bau-7, W2-6) — Diagnose: höchste Speicherspitze einer Anfrage als eine Zeile, ohne Warnung ──
+{
+  const sys = await import(`${JS}/views/settings-system.js`);
+  const diag = (peak) => sys.renderDiagnostics({ app_version: '3.14.0', schema_version: '1.8.0', now: '2026-01-15T10:00:00+01:00', utilities: {},
+    temperatures: { rows: 0 }, memory_peak: peak });
+  const box = document.createElement('div');
+  const value = () => [...box.querySelectorAll('dt')].find(dt => dt.textContent.trim() === 'Speicher je Anfrage')?.nextElementSibling?.textContent.trim();
+  box.innerHTML = diag({ peak_mb: 57.6, used_mb: 46.8, limit_mb: 128, day: '2026-01-14', days: 7 });
+  t('Diagnose: Speicherspitze mit Zahl und Grenze', value() === 'höchstens 58 von 128 MB in den letzten 7 Tagen', value());
+  t('Diagnose: Speicherspitze ohne Warnung', !box.querySelector('.infobox'));
+  box.innerHTML = diag({ peak_mb: 57.6, used_mb: 46.8, limit_mb: null, day: '2026-01-14', days: 7 });
+  t('Diagnose: Speicherspitze ohne Grenze', value() === 'höchstens 58 MB in den letzten 7 Tagen, ohne Grenze', value());
+  box.innerHTML = diag(null);
+  t('Diagnose: ohne Messung keine Zeile', value() === undefined);
+}
+
 // ── v3.13.0 (K2d) — Diagnose: Werte einer älteren Version mit Bereich, Kennung, Fund und Wirkung ──
 {
   const sys = await import(`${JS}/views/settings-system.js`);
@@ -353,8 +369,14 @@ t('Region: keine Speicherleiste, Änderungen wirken sofort', !$('[data-role="sav
   const box = document.createElement('div');
   box.innerHTML = html;
   const rows = [...box.querySelectorAll('[data-role="data-issues-table"] tbody tr')].map(tr => [...tr.cells].map(c => c.textContent.trim()));
-  t('Diagnose: Hinweis mit Zahl der Funde', /3 gespeicherte Werte aus einer älteren Version/.test(box.querySelector('[data-role="data-issues"]')?.textContent || ''),
+  // v3.14.0 — die Zahl zählt die Funde wie `data_issues.count` in /api/health (DataIssuesCountEndpointTest), nicht die
+  // Zeilen: drei Zeilen, vier Funde (bis v3.13 „3 gespeicherte Werte“)
+  t('Diagnose: Hinweis zählt die Funde wie /api/health (4 Funde in 3 Zeilen)', /4 gespeicherte Werte aus einer älteren Version/.test(box.querySelector('[data-role="data-issues"]')?.textContent || ''),
     box.querySelector('[data-role="data-issues"]')?.textContent);
+  t('Diagnose: Zahl der Funde über alle Zeilen, auch nach den ersten 200', sys.dataIssueCount([
+    ...Array.from({ length: 201 }, (_, i) => ({ pot: 'gas/readings', index: i, id: `r_${i}`, problems: ['date_range:date'], excluded: true })),
+    { pot: 'gas/meters', index: 0, id: 'm_x', problems: ['text:name', 'number:capacity'], excluded: false },
+  ]) === 203 && sys.dataIssueCount([]) === 0 && sys.dataIssueCount(undefined) === 0);
   t('Diagnose: je Fund eine Zeile mit Bereich und Kennung', rows.length === 3 && rows[0][0] === 'gas/readings' && rows[0][1] === 'r_alt' && rows[2][1] === 'forecast_model',
     JSON.stringify(rows));
   t('Diagnose: Fund als Text, nicht als Schlüssel', rows[0][2] === '„date“ liegt nicht zwischen den Jahren 1900 und 2100' && !rows.some(r => r[2].includes('settings.backup')),
@@ -377,6 +399,21 @@ t('Region: keine Speicherleiste, Änderungen wirken sofort', !$('[data-role="sav
     && krows[3][3] === i18n.t('settings.diag.effectDefault') && i18n.t('settings.diag.effectKept') !== 'settings.diag.effectKept', JSON.stringify(krows));
   t('Diagnose: Verweis ins Leere als Text', krows[0][2] === '„parent_meter_id“ verweist auf einen Zähler oder eine Gruppe, die es nicht gibt', JSON.stringify(krows));
   t('Diagnose: langer Text mit seiner Grenze', krows[1][2] === '„note“ ist länger als 2000 Zeichen', JSON.stringify(krows));
+
+  // v3.14.0 — Hinweis (Tankgröße 0): Der Import nimmt ihn an, die Wirkung sagt deshalb nicht „erst nach dem Korrigieren“;
+  // eine Temperatur als Text fällt aus der Rechnung
+  const notice = document.createElement('div');
+  notice.innerHTML = diag([
+    { pot: 'heizoel/meters', index: 0, id: 'm_tank', problems: ['tank_capacity'], excluded: false, effect: 'notice' },
+    { pot: 'temperatures', index: null, id: '2025-01-10', problems: ['value:2025-01-10.avg'], excluded: true, effect: 'excluded' },
+  ]);
+  const nrows = [...notice.querySelectorAll('[data-role="data-issues-table"] tbody tr')].map(tr => [...tr.cells].map(c => c.textContent.trim()));
+  t('Diagnose: Tankgröße 0 als Text, ohne Angabe in Klammern', nrows[0][2] === i18n.t('settings.backup.problem.tank_capacity')
+    && nrows[0][2].includes('0') && !nrows[0][2].includes('('), JSON.stringify(nrows));
+  t('Diagnose: Wirkung „nur ein Hinweis“', nrows[0][3] === i18n.t('settings.diag.effectNotice') && nrows[0][3] !== i18n.t('settings.diag.effectKept')
+    && !/Korrigieren/.test(nrows[0][3]), JSON.stringify(nrows));
+  t('Diagnose: Temperatur als Text mit Tag und Feld', nrows[1][1] === '2025-01-10' && nrows[1][2] === 'ungültiger Wert in „2025-01-10.avg“'
+    && nrows[1][3] === i18n.t('settings.diag.effectExcluded'), JSON.stringify(nrows));
 }
 
 // ── Haushalt ──
