@@ -129,7 +129,7 @@ Entschieden am 2026-11-10. Dazu kommen die Punkte, die v3.12.0 unter „Bekannte
 | — | **Integration 1.1.0** (Marketplace, ehemals HACS): Sensor für den Füllstand von Öl und Pellets | S | F1038 | Entscheidung 2026-11-10 |
 | — | **Rückfrage beim Eintragen eines Zählerstands nach dem Wetter** statt nach dem Median der letzten Abstände (dieselbe Erwartung wie „Zwischenablesung prüfen“), damit der Heizbeginn keine falsche Rückfrage auslöst | S–M | v3.9.0 Zwischenablesung prüfen | GitHub #65 |
 
-### v3.14.0 — Umzug aus anderen Apps, Monate nach dem Wetter (erschienen am 08.12.2026)
+### v3.14.0 — Neuer Einstieg, Umzug aus anderen Apps, Monate nach dem Wetter (erschienen am 08.12.2026)
 
 Planung abgeschlossen am 2026-11-20, kein fester Termin. Jede Zeile kommt mit Test und Gegenprobe. Was am
 Prüfhaushalt seine vorab festgelegte Schwelle nicht schafft, bleibt beim alten Weg und steht als Bekannte Grenze im
