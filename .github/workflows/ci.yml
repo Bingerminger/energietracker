@@ -102,6 +102,8 @@ jobs:
           # v3.9.0 — Testdaten der Demo liegen in Git: Beispielhaushalte und Schaufenster
           # entsprechen dem Generator (tools/build-personas.mjs), demo.test baut daraus die Demo
           node tools/build-personas.mjs --check
+          # Demohaus (W2-106, D1) — eine Wahrheit, drei Fassungen (Energietracker, Home Assistant, evcc), auf heute ausgerichtet
+          node tests/demohaus.test.mjs
           # v3.12.0 (Paket wegweiser) — Wege, Bilder und Doku-Seite aus einer Quelle
           node tests/setup-guide.test.mjs
           node tools/build-setup-guide.mjs --check

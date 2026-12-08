@@ -100,7 +100,7 @@ const freePort = () => new Promise((res, rej) => {
   const dataDir = join(base, `daten-"'><i data-xss>`);   // ohne / (Pfadtrenner)
   mkdirSync(dataDir);
   for (const entry of readdirSync(join(ROOT, 'demo-data'))) {
-    if (['personas', 'sources', 'translations.json', 'energietracker-demo-backup.json', 'README.md'].includes(entry)) continue;
+    if (['personas', 'demohaus', 'sources', 'translations.json', 'energietracker-demo-backup.json', 'README.md'].includes(entry)) continue;
     cpSync(join(ROOT, 'demo-data', entry), join(dataDir, entry), { recursive: true });
   }
   poisonDir(dataDir);

@@ -139,6 +139,23 @@ Neue Texte (Namen, Notizen, Termine, Verlauf) brauchen einen Eintrag in
 `PersonaDemoTest` spielt jede Datei wie ein Backup ein und prüft, dass jeder
 Zähler rechnet; `PersonaUseCasesTest` prüft die Anwendungsfälle von v3.5.0.
 
+## Demohaus
+
+Unter `demohaus/` liegt der Haushalt des Demohauses (Energietracker, Home
+Assistant und evcc mit denselben Zahlen). Er ist **kein Beispielhaushalt der
+App** und erscheint nicht in der Auswahl. Grundlage ist „Eigenheim modern“
+(eigene Zufallsreihen), dazu Wasser. `build-personas.mjs` schreibt fünf Dateien:
+`truth.json` (Tageswerte je Zähler), `energietracker.json` (Sicherung, Stände
+täglich wie ein Push aus Home Assistant), `homeassistant.json` (Statistik je
+Stunde, Energie-Einstellungen), `evcc.json` (Ladevorgänge) und
+`viertelstunden.json` (Viertelstunden ab dem 1. Januar des Vorjahrs,
+Börsenpreise 2025 von SMARD.de, CC BY 4.0). `node tools/demohaus.mjs ausrichten`
+legt alles auf heute: um ganze Jahre, dann bis gestern aus dem Vorjahrestag
+fortgeschrieben, so dass die Jahreszeit stimmt, mit Viertelstunden für das
+Vorjahr und die letzten Monate in der Sicherung;
+`node tools/demohaus.mjs pruefen` gleicht laufende Dienste ab;
+`tests/demohaus.test.mjs` prüft, dass alle drei Fassungen die Wahrheit tragen.
+
 ## Ändern
 
 Die Daten des Schaufensters entstehen mit einem Generator außerhalb dieses
@@ -221,3 +238,18 @@ behind the showcase’s main electricity meter (meter group “Heat pump (HT/NT)
 group contract with a price per register); from its contract start the main
 meter’s contract bills only the remainder. The demo precomputes the preview of
 the “metering concept” assistant for this layout (`concepts-<lang>.json`).
+
+`demohaus/` holds the household of the demo house (Energietracker, Home
+Assistant and evcc showing the same figures). It is **not a sample household
+of the app** and does not appear in its choice. Based on the modern house (own
+random series) plus water, `build-personas.mjs` writes five files: `truth.json`
+(daily values per meter), `energietracker.json` (backup, daily readings like a
+push from Home Assistant), `homeassistant.json` (hourly statistics, energy
+settings), `evcc.json` (charging sessions) and `viertelstunden.json` (quarter
+hours from 1 January of the previous year, 2025 wholesale prices from SMARD.de, CC BY 4.0).
+`node tools/demohaus.mjs ausrichten` moves everything to today: by whole years,
+then carried forward to yesterday from the same day a year earlier, so the
+season fits, with quarter hours of the previous year and the last months in the backup;
+`node tools/demohaus.mjs pruefen` compares
+running services; `tests/demohaus.test.mjs` checks that all three versions
+carry the truth.

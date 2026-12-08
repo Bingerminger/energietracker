@@ -409,7 +409,7 @@ const freePort = () => new Promise((res, rej) => {
   const started = Date.now();
   const dataDir = mkdtempSync(join(tmpdir(), 'et-a11y-'));
   for (const entry of readdirSync(join(ROOT, 'demo-data'))) {
-    if (['personas', 'sources', 'translations.json', 'energietracker-demo-backup.json', 'README.md'].includes(entry)) continue;
+    if (['personas', 'demohaus', 'sources', 'translations.json', 'energietracker-demo-backup.json', 'README.md'].includes(entry)) continue;
     cpSync(join(ROOT, 'demo-data', entry), join(dataDir, entry), { recursive: true });
   }
   const settingsFile = join(dataDir, 'settings.json');

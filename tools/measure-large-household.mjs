@@ -297,7 +297,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
     const t0 = Date.now();
     if (s.demo) {
       for (const entry of readdirSync(join(root, 'demo-data'))) {
-        if (['personas', 'sources', 'translations.json', 'energietracker-demo-backup.json', 'README.md'].includes(entry)) continue;
+        if (['personas', 'demohaus', 'sources', 'translations.json', 'energietracker-demo-backup.json', 'README.md'].includes(entry)) continue;
         cpSync(join(root, 'demo-data', entry), join(dir, entry), { recursive: true });
       }
     } else {
