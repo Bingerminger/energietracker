@@ -34,6 +34,7 @@ final class WebrootRulesTest extends TestCase
         $dirs = $files = [];
         foreach (scandir(self::root()) ?: [] as $e) {
             if ($e === '.' || $e === '..' || str_starts_with($e, '.')) continue;   // Punkt-Regel deckt sie ab
+            if ($e === "Icon\r") continue;   // Ordnersymbol des Finders (macOS): nur lokal, nie versioniert, leer
             is_dir(self::root() . '/' . $e) ? $dirs[] = $e : $files[] = $e;
         }
         return ['dirs' => array_values(array_unique([...$dirs, ...self::LOCAL_DIRS])), 'files' => $files];
