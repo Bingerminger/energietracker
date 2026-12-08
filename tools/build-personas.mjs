@@ -1901,16 +1901,40 @@ function localDaySlots(d) {
 }
 /** Je Stunde die Summe der vier Viertelstunden. */
 const hourlyOf = (vals) => Array.from({ length: vals.length / 4 }, (_, j) => vals[4 * j] + vals[4 * j + 1] + vals[4 * j + 2] + vals[4 * j + 3]);
-/** Ganze Teile von `parts`, die genau `total` ergeben: abgerundet, der Rest an die größten Nachkommaanteile. */
+/**
+ * Nachtrag D — unabhängig von der Maschine: Math.sin, cos, log, exp und pow rechnet V8 auf x86_64 und arm64 in der
+ * letzten Stelle verschieden (die Bibliothek ist je Architektur anders übersetzt); +, −, ×, ÷ und sqrt sind überall
+ * gleich. Eine Kommazahl geht darum erst gerundet in eine Entscheidung (Rundung, größter Rest, Vergleich): `fest` rundet
+ * auf feste Stellen, Gewichte sind ganze Zahlen. Was in exakter Rechnung gleich ist, ist danach auch gleich, und den
+ * Gleichstand entscheidet der Index. (Bis D1 kippte auf x86_64 am 16.10.2025 ein Gleichstand: eine Wh zwischen zwei
+ * Viertelstunden des Netzbezugs.)
+ */
+const fest = (x, stellen = 6) => { const f = 10 ** stellen; return Math.round(x * f) / f; };
+/** Tausendstel (Wh bzw. l) aus kWh bzw. m³: auf sechs Stellen gerundet, dann auf ganze. */
+const milli = (x) => Math.round(fest(x * 1000));
+/** Gewicht eines Anteils in ganzen Millionsteln (bei kWh: mWh), nie negativ. */
+const gewicht = (x) => Math.max(0, Math.round(x * 1e6));
+/**
+ * Ganze Teile von `parts`, die genau `total` ergeben: nach ganzzahligen Gewichten (gewicht) abgerundet, der Rest an die
+ * größten Reste, bei gleichem Rest an den kleineren Index — alles in ganzen Zahlen (Produkte unter 2^53), exakt.
+ */
 function apportion(parts, total) {
-  const s = parts.reduce((a, b) => a + Math.max(0, b), 0);
+  const w = parts.map(gewicht);
+  const s = w.reduce((a, b) => a + b, 0);
   if (total <= 0) return parts.map(() => 0);
-  if (!(s > 0)) return parts.map((_, i) => (i === 0 ? total : 0));
-  const x = parts.map(p => Math.max(0, p) * total / s);
-  const out = x.map(Math.floor);
-  let rest = total - out.reduce((a, b) => a + b, 0);
-  const order = x.map((v, i) => [v - out[i], i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
-  for (let k = 0; rest > 0; k++, rest--) out[order[k % order.length][1]]++;
+  if (s === 0) return parts.map((_, i) => (i === 0 ? total : 0));
+  const out = [], rest = [];
+  let verteilt = 0;
+  w.forEach((x, i) => {
+    const n = x * total;
+    if (!Number.isSafeInteger(n)) throw new Error(`apportion: ${x} × ${total} zu groß`);
+    let q = Math.floor(n / s), r = n - q * s;
+    if (r < 0) { q--; r += s; } else if (r >= s) { q++; r -= s; }
+    out.push(q); rest.push([r, i]); verteilt += q;
+  });
+  let offen = total - verteilt;
+  rest.sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+  for (let k = 0; offen > 0; k++, offen--) out[rest[k % rest.length][1]]++;
   return out;
 }
 /** Gewichte auf Summe 1 (ohne Gewicht: gleich verteilt). */
@@ -1988,7 +2012,7 @@ function demohaus() {
   const hm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}:00`;
   const sessions = [];
   for (const d of days(START, END_EXCL)) {
-    const wh = Math.round(ev.get(d) * 1000);
+    const wh = milli(ev.get(d));
     if (!(wh > 0)) continue;
     const midday = evDay.get(d) >= 0.3;
     const startMin = (midday ? 10 * 60 + 30 : 17 * 60 + 15) + Math.floor(between(rt, 0, 50));
@@ -2025,7 +2049,7 @@ function demohaus() {
     qh.days++;
     if (res.scale < 0.999) qh.scaled++;
     const evs = slots.map(s => evSlots.get(s.ts) ?? 0);
-    evSolarWh.set(d, Math.round(1000 * evs.reduce((t, e, i) => t + Math.min(e, Math.max(0, res.direct[i] - res.hh[i])), 0)));
+    evSolarWh.set(d, milli(evs.reduce((t, e, i) => t + Math.min(e, Math.max(0, res.direct[i] - res.hh[i])), 0)));
     const hours = Array.from({ length: slots.length / 4 }, (_, j) => berlinAt(slots[4 * j].ts).hour);
     // Wärmepumpe nach der Außentemperatur im Tagesgang (Minimum gegen 3 Uhr, Maximum gegen 15 Uhr), Warmwasser
     // morgens und abends; Strom je Stunde nach der Leistungszahl dieser Stunde, Wärme nach dem Bedarf
@@ -2051,7 +2075,7 @@ function demohaus() {
     };
     for (const k of keys) {
       const total = k === 'strom_wallbox' ? sessions.filter(s => s.day === d).reduce((x, s) => x + s.wh, 0)
-        : Math.round(1000 * (totals[k] ?? day[k].reduce((a, b) => a + b, 0)));
+        : milli(totals[k] ?? day[k].reduce((a, b) => a + b, 0));
       truth[k].push(total);
       if (quarters[k]) {
         const q = apportion(quarters[k], total);
@@ -2073,7 +2097,7 @@ function demohaus() {
     pv_erzeugung: sum(gen, COMMISSIONED, START), speicher_laden: sum(charge, COMMISSIONED, START), speicher_entladen: sum(discharge, COMMISSIONED, START),
     pv_einspeisung: sum(M.feedIn, COMMISSIONED, START), waerme_waermepumpe: 11874, wasser: 287.412,
   };
-  const baseMilli = Object.fromEntries(keys.map(k => [k, Math.round(base[k] * 1000)]));
+  const baseMilli = Object.fromEntries(keys.map(k => [k, milli(base[k])]));
   const counterOn = (k) => { const out = [baseMilli[k]]; for (const v of truth[k]) out.push(out.at(-1) + v); return out; };
   const counters = Object.fromEntries(keys.map(k => [k, counterOn(k)]));
   const dayList = [...days(START, addDays(END_EXCL, 1))];   // START … END_EXCL: nDays + 1 Stände
