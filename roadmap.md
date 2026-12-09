@@ -9,18 +9,19 @@ einreichen.
 *In English:* [roadmap.en.md](roadmap.en.md). Für Mitwirkende: die [Planung](roadmap-planung.md) mit
 allen offenen Punkten und Regeln, frühere Konzepte im [Archiv](roadmap-archiv.md).
 
-**Stand:** 08.12.2026 · **Aktuelle Version:** v3.14.0
+**Stand:** 09.12.2026 · **Aktuelle Version:** v3.14.0
 
 ---
 
 ## Als Nächstes
 
 Die Reihenfolge steht, die Termine werden je Release angekündigt. Ein Release hat ein Thema und
-erscheint, wenn es fertig und geprüft ist, in der Regel nach ein bis drei Wochen.
+erscheint, wenn es fertig und geprüft ist, in der Regel nach zwei bis vier Wochen.
 
 | Version | Thema | Worum es geht |
 |---|---|---|
-| **v3.15.0** | **Für alle verständlich** | Anleitungen auf Französisch, Italienisch, Spanisch, Portugiesisch und Niederländisch, Länderprofile für Österreich und die Schweiz. Dazu werden Preisänderungen mitten im Abrechnungsjahr aufgeteilt wie beim Versorger (Gas nach Gradtagzahlen), rechtzeitig vor den ersten Rechnungen über den 1.1.2027. |
+| **v3.15.0** | **Preise und Kosten** | Preisänderungen mitten im Abrechnungsjahr werden aufgeteilt wie beim Versorger (Gas nach Gradtagzahlen), rechtzeitig vor den ersten Rechnungen über den 1.1.2027. Preise und Grundpreis für das Energie-Dashboard von Home Assistant. Dazu das Balkonkraftwerk als eigener Fall, Gaszähler nur für Warmwasser und PHP 8.6. Unter der Haube ziehen die deutschen Regeln in ein eigenes Länder-Modul, mit unveränderten Zahlen: die Grundlage für weitere Länder. |
+| **v3.16.0** | **Für alle verständlich** | Lange Texte in der App übersichtlich wie die neue Hilfe, Technik getrennt von der Nutzungsstufe, die Gutschrift des Netzbetreibers im Posteingang. |
 
 ---
 
@@ -29,12 +30,15 @@ erscheint, wenn es fertig und geprüft ist, in der Regel nach ein bis drei Woche
 - **v4.0.0 — Mehrere Objekte:** mehrere Immobilien und kleine Verwaltungen in einer Installation,
   Nebenkosten- und Heizkostenabrechnung als Vermieter, Aufteilung des CO₂-Preises. Vorher fragen wir in
   Discussions, was ihr dafür braucht.
+- **Weitere Länder und Sprachen:** Österreich und die Schweiz kommen, sobald jemand von dort mit einer eigenen Rechnung
+  testet ([#80](https://github.com/Bingerminger/energietracker/issues/80)); Anleitungen in weiteren Sprachen kommen mit den
+  Ländern ([#79](https://github.com/Bingerminger/energietracker/issues/79)).
 - **Speicher mit Netz- und Solarstrom (MiSpeL),** sobald die Regeln dafür feststehen, spätestens 2027.
 - **Wärmepumpe und PV-Prognose nach dem Wetter:** In einer Vorstudie am Prüfhaushalt hat kein Baustein seine vorab
   festgelegte Schwelle erreicht, auch nicht mit gekrümmter Heizkurve (#38). Die Hinweise in der App bleiben, ein
   neuer Anlauf hat noch kein Release.
 - **Ideen ohne Termin:** Fristen und Abschläge als Kalender und „Zu tun“ als Aufgabenliste in Home Assistant,
-  Preise für das Energie-Dashboard, ein Wechselangebot gegen den eigenen Verbrauch prüfen, „Lohnt sich ein
+  ein Wechselangebot gegen den eigenen Verbrauch prüfen, „Lohnt sich ein
   dynamischer Tarif?“ mit den eigenen Viertelstunden, § 14a Modul 1 oder 2 nachrechnen, weitere Länder in Europa.
   Was davon zuerst kommt, entscheidet ihr: Gebt den Ideen im
   [Board](https://github.com/users/Bingerminger/projects/1/views/3) unter „Angenommen“ einen 👍, neue Ideen gern

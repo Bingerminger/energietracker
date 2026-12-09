@@ -8,18 +8,19 @@ where each release stands. You can suggest your own ideas any time under
 *Auf Deutsch:* [roadmap.md](roadmap.md). For contributors: the [planning page](roadmap-planung.md) with
 every open item and the rules, earlier concepts in the [archive](roadmap-archiv.md) (both in German).
 
-**As of:** 8 Dec 2026 · **Current version:** v3.14.0
+**As of:** 9 Dec 2026 · **Current version:** v3.14.0
 
 ---
 
 ## Next
 
 The order is set; dates are announced per release. A release has one theme and comes out when it is
-done and tested, usually after one to three weeks.
+done and tested, usually after two to four weeks.
 
 | Version | Theme | What it is about |
 |---|---|---|
-| **v3.15.0** | **Understandable for everyone** | Guides in French, Italian, Spanish, Portuguese and Dutch, country profiles for Austria and Switzerland. Price changes in the middle of a billing year are split the way suppliers do it (gas by degree days), in time for the first bills across 1 January 2027. |
+| **v3.15.0** | **Prices and costs** | Price changes in the middle of a billing year are split the way suppliers do it (gas by degree days), in time for the first bills across 1 January 2027. Prices and the standing charge for the Home Assistant energy dashboard. Plus plug-in solar as a case of its own, gas meters for hot water only and PHP 8.6. Under the hood, the German rules move into a country module of their own, with unchanged figures: the base for more countries. |
+| **v3.16.0** | **Understandable for everyone** | Long texts in the app as clear as the new help, technical settings separate from the usage level, the grid operator’s credit in the inbox. |
 
 ---
 
@@ -28,12 +29,15 @@ done and tested, usually after one to three weeks.
 - **v4.0.0 — Several properties:** several properties and small managements in one installation,
   service charge and heating cost statements as a landlord, splitting the CO₂ price. We will ask in
   Discussions first what you need for it.
+- **More countries and languages:** Austria and Switzerland come as soon as someone from there tests with a bill of
+  their own ([#80](https://github.com/Bingerminger/energietracker/issues/80)); guides in more languages come with the
+  countries ([#79](https://github.com/Bingerminger/energietracker/issues/79)).
 - **Storage with grid and solar power (MiSpeL),** once the rules are settled, at the latest in 2027.
 - **Heat pump and PV forecast by the weather:** in a preliminary study on the test household, no building block met
   its threshold set in advance, not even with a curved heating curve (#38). The notes in the app remain; a new attempt
   has no release yet.
 - **Ideas without a date:** deadlines and advance payments as a calendar and “To do” as a to-do list in Home
-  Assistant, prices for the energy dashboard, checking a switching offer against your own consumption, “Is a
+  Assistant, checking a switching offer against your own consumption, “Is a
   dynamic tariff worth it?” with your own quarter hours, recalculating § 14a module 1 or 2, more countries in
   Europe. You decide what comes first: give the ideas on the
   [board](https://github.com/users/Bingerminger/projects/1/views/3) under “Accepted” a 👍, and post new ideas under
