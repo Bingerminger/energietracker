@@ -1036,8 +1036,13 @@ const text = (el) => (el?.textContent || '').replace(/\s+/g, ' ').trim();
   dom.window.sessionStorage.removeItem('et-flash');
   await D.loadDemo({ persona: 'mieterin' });
   const flash = JSON.parse(dom.window.sessionStorage.getItem('et-flash') || 'null')?.message || '';
+  // Die App zeigt den Zeitpunkt in der Zeitzone des Geräts (die CI läuft in UTC: 09:30); erwartet wird deshalb die
+  // Ortszeit dieses Prozesses, nicht fest 10:30
+  const at = new Date('2026-12-15T10:30:00+01:00');
+  const two = (n) => String(n).padStart(2, '0');
   t('Meldung nach dem Laden: Sicherung davor mit Anlass und Zeitpunkt, ohne Dateinamen',
-    flash.startsWith('Beispielhaushalt geladen. Sicherung davor: „vor Beispielhaushalt“ vom 15.12.') && flash.includes('10:30') && !flash.includes(file), flash);
+    flash.startsWith(`Beispielhaushalt geladen. Sicherung davor: „vor Beispielhaushalt“ vom ${two(at.getDate())}.${two(at.getMonth() + 1)}.`)
+      && flash.includes(`${two(at.getHours())}:${two(at.getMinutes())}`) && !flash.includes(file), flash);
   replies.import = () => json({ demo_import: true, persona: 'mieterin', auto_snapshot_before_restore: file });
   await D.loadDemo({ persona: 'mieterin' });
   const short = JSON.parse(dom.window.sessionStorage.getItem('et-flash') || 'null')?.message || '';
