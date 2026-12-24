@@ -8,14 +8,14 @@
       "codec": "h264",
       "breite": 1280,
       "hoehe": 720,
-      "dauer": 63.72,
-      "groesse": 4336895,
-      "aufgenommen": "2026-12-08",
+      "dauer": 64.04,
+      "groesse": 4117976,
+      "aufgenommen": "2026-12-24",
       "demohaus": {
-        "demohaus": "3.14.0",
-        "energietracker": "3.14.0",
-        "home_assistant": "2026.12.1",
-        "integration": "v1.2.0",
+        "demohaus": "3.15.0",
+        "energietracker": "3.15.0",
+        "home_assistant": "2026.12.3",
+        "integration": "v1.3.0",
         "evcc": "0.319.0"
       }
     },
@@ -25,7 +25,7 @@
       "typ": "image/webp",
       "breite": 1280,
       "hoehe": 720,
-      "groesse": 48874
+      "groesse": 48802
     },
     {
       "datei": "assets/film/demohaus.en.mp4",
@@ -34,14 +34,14 @@
       "codec": "h264",
       "breite": 1280,
       "hoehe": 720,
-      "dauer": 63.64,
-      "groesse": 4204618,
-      "aufgenommen": "2026-12-08",
+      "dauer": 63.96,
+      "groesse": 4017361,
+      "aufgenommen": "2026-12-24",
       "demohaus": {
-        "demohaus": "3.14.0",
-        "energietracker": "3.14.0",
-        "home_assistant": "2026.12.1",
-        "integration": "v1.2.0",
+        "demohaus": "3.15.0",
+        "energietracker": "3.15.0",
+        "home_assistant": "2026.12.3",
+        "integration": "v1.3.0",
         "evcc": "0.319.0"
       }
     },
@@ -51,7 +51,7 @@
       "typ": "image/webp",
       "breite": 1280,
       "hoehe": 720,
-      "groesse": 47146
+      "groesse": 47912
     }
   ]
 }
