@@ -436,8 +436,17 @@ async function haAufVersion() {
         // Der Supervisor eines Snapshots kennt neuere Fassungen erst, wenn er seine Versionsliste neu lädt
         await ws.sup('/supervisor/reload', 'post', undefined, 300).catch((e) => hinweis(`supervisor/reload: ${e.message}`));
         hinweis(`Supervisor kennt Home Assistant ${(await ws.sup('/core/info')).version_latest ?? '?'} als neueste Fassung`);
-        try { await ws.sup('/core/update', 'post', { version: HA_VERSION, backup: false }, null); }
-        catch (e) { hinweis(`core/update: ${e.message} (beim Neustart bricht die Verbindung ab, das ist normal)`); }
+        // v3.15.0 — Direkt nach dem Neuladen lehnt der Supervisor das Update ab („Supervisor is not ready to perform this
+        // operation“, gesehen 24.12.2026 zweimal hintereinander, Home Assistant blieb auf der Fassung des Snapshots): dann
+        // alle 10 s erneut, höchstens 5 min; jede andere Antwort (auch der Abbruch beim Neustart) beendet das Warten
+        for (let versuch = 1; versuch <= 30; versuch++) {
+            try { await ws.sup('/core/update', 'post', { version: HA_VERSION, backup: false }, null); break; }
+            catch (e) {
+                if (/not ready/i.test(e.message) && versuch < 30) { await sleep(10000); continue; }
+                hinweis(`core/update: ${e.message}${versuch > 1 ? ` (Versuch ${versuch})` : ''} (beim Neustart bricht die Verbindung ab, das ist normal)`);
+                break;
+            }
+        }
         await sleep(15000);
         await warten('Home Assistant nach dem Update', 900, async () => { await verbinden(); return true; }, 5000);
         await haLaeuft(900);
