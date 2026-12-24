@@ -14,7 +14,7 @@ Selbst gehostet, ohne Konto und ohne Datenbank. Und auf Wunsch mit deiner KI im 
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-3.14.0-blue.svg" alt="Version 3.14.0"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-3.15.0-blue.svg" alt="Version 3.15.0"></a>
   <a href="https://github.com/Bingerminger/energietracker/actions/workflows/ci.yml"><img src="https://github.com/Bingerminger/energietracker/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/Lizenz-AGPL--3.0--or--later-success.svg" alt="Lizenz: AGPL-3.0-or-later"></a>
   <a href="docs/betrieb/docker.md"><img src="https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ed.svg" alt="Docker: amd64 und arm64"></a>
@@ -28,13 +28,15 @@ Selbst gehostet, ohne Konto und ohne Datenbank. Und auf Wunsch mit deiner KI im 
 <!-- doc-claim: readme-auf-einen-blick (ReadmeClaimsTest) -->
 | | Was du bekommst |
 |:---:|---|
-| <img src="docs/assets/promo/icons/ki.svg" width="32" alt=""> | **Frag deine KI, wie es um Strom und Gas steht.** Über MCP liest sie mit 20 Werkzeugen Saldo, Verbrauch, Verträge und Fristen nach und nennt zu jeder Zahl, woher sie kommt. Sie ändert nichts ohne dich: Ab Werk bestätigst du jeden Vorschlag in der App. Ab Werk aus, geprüft mit Open WebUI und einem lokalen Modell über Ollama, andere Programme und Cloud-KI experimentell. [Anleitung](docs/anleitungen/ki-assistent.md) |
-| <img src="docs/assets/promo/icons/waage.svg" width="32" alt=""> | **Deine Rechte als Kunde, mit Quelle.** Sieben Prüfungen nach deutschem Recht: Rechnung zu spät, Abschlag zu hoch, Sonderkündigung nach einer Preiserhöhung, fehlender Bonus und mehr. Den passenden Brief gibt es als Text und PDF, auf Deutsch. Ein Hinweis, keine Rechtsberatung. [Rechte](docs/verstehen/17-rechte.md) |
-| <img src="docs/assets/promo/icons/eingang.svg" width="32" alt=""> | **Post vom Versorger ablegen statt abtippen.** PDF in den Posteingang, eine KI im Heimnetz liest es aus, jede Zahl steht mit ihrer Stelle im Dokument da. Ein Klick übernimmt sie, auch einen ganzen Haushalt aus einem Stapel Briefe. [Posteingang](docs/anleitungen/posteingang.md) |
-| <img src="docs/assets/promo/icons/geld.svg" width="32" alt=""> | **Bekomme ich Geld zurück?** Saldo je Vertrag: gemessen bis zur letzten Ablesung, geschätzt bis heute, erwartet bei der Abrechnung, mit ehrlicher Spanne. Wie auf der Rechnung: „Guthaben“ oder „Nachzahlung“. [Saldo](docs/verstehen/00-overview.md#saldo-aus-einem-guss-seit-v3100) |
-| <img src="docs/assets/promo/icons/kolben.svg" width="32" alt=""> | **Was kostet ein kalter Winter?** Die Prognose-Werkstatt rechnet Winter, Dämmung, Raumtemperatur und Tarif mit deinen Daten durch, mit Rangliste und Ergebnis als PDF. [Was wäre wenn](docs/anleitungen/was-waere-wenn.md) |
+| <img src="docs/assets/promo/icons/kolben.svg" width="32" alt=""> | **Was können wir sparen?** Die Prognose-Werkstatt rechnet in drei Stufen mit deinen Daten: was du heute zahlst, was du ohne Geld sparen kannst und was eine Investition in PV, Speicher, Wärmepumpe oder Dämmung bringt, und nach wie vielen Jahren sie bezahlt ist. Das Ergebnis gibt es als Bericht im PDF. [Was wäre wenn](docs/anleitungen/was-waere-wenn.md) |
+| <img src="docs/assets/promo/icons/dokumente.svg" width="32" alt=""> | **Wo finde ich das Schreiben wieder?** Alle Dokumente liegen an einer Stelle, mit Suche, Filtern und lesbaren Namen: unter „Dokumente“, auch abgelegte und PDFs an Rechnungen. Der Posteingang zeigt die offenen, und von selbst verschwindet nichts. [Dokumente](docs/anleitungen/posteingang.md#alle-dokumente-v3150) |
+| <img src="docs/assets/promo/icons/verlaufskurve.svg" width="32" alt=""> | **Lohnt sich ein dynamischer Tarif?** Die App prüft es an deinen letzten zwölf vollen Monaten: jedes dynamische Angebot gegen deine Rechnung, mit deinen Viertelstunden, wo es sie gibt, als Spanne mit den Annahmen dahinter. Börsenpreise holt sie nur auf Knopfdruck. [Dynamische Tarife](docs/verstehen/02-strom.md#dynamische-tarife-v310) |
+| <img src="docs/assets/promo/icons/geld.svg" width="32" alt=""> | **Bekomme ich Geld zurück?** Saldo je Vertrag: gemessen bis zur letzten Ablesung, geschätzt bis heute, erwartet bei der Abrechnung, mit ehrlicher Spanne. „Guthaben“ oder „Nachzahlung“ steht wie auf der Rechnung am Ergebnis; solange der Zeitraum läuft, sagt die App, ob dein Abschlag reicht. [Saldo](docs/verstehen/00-overview.md#saldo-aus-einem-guss-seit-v3100) |
 | <img src="docs/assets/promo/icons/beleg.svg" width="32" alt=""> | **Sparen, wo es belegbar ist.** Abschlag passend einstellen, Wechsel mit Kündigungsfrist und Gewinnschwelle prüfen, die Jahresrechnung je Abschnitt nachrechnen. Keine erfundenen Sparbeträge: Du siehst deine eigenen Zahlen. [Jahresabrechnung](docs/anleitungen/jahresabrechnung.md) |
+| <img src="docs/assets/promo/icons/eingang.svg" width="32" alt=""> | **Post vom Versorger ablegen statt abtippen.** PDF in den Posteingang, eine KI im Heimnetz liest es aus, jede Zahl steht mit ihrer Stelle im Dokument da. Ein Klick übernimmt sie, auch einen ganzen Haushalt aus einem Stapel Briefe. [Posteingang](docs/anleitungen/posteingang.md) |
+| <img src="docs/assets/promo/icons/waage.svg" width="32" alt=""> | **Deine Rechte als Kunde, mit Quelle.** Sieben Prüfungen nach deutschem Recht: Rechnung zu spät, Abschlag zu hoch, Sonderkündigung nach einer Preiserhöhung, fehlender Bonus und mehr. Den passenden Brief gibt es als Text und PDF, auf Deutsch. Ein Hinweis, keine Rechtsberatung. [Rechte](docs/verstehen/17-rechte.md) |
 | <img src="docs/assets/promo/icons/stecker.svg" width="32" alt=""> | **Home Assistant misst, der Energietracker rechnet ab.** Zählerstände kommen aus Home Assistant, beim Umzug aus einer anderen App auch der ganze Verlauf ([Umzug](docs/anleitungen/umzug.md)), Fristen und neue Post gehen als Benachrichtigung zurück. Als App für Home Assistant OS, Sensoren ohne YAML über die Integration aus dem Marketplace (ehemals HACS). [Home Assistant](docs/anleitungen/home-assistant.md) |
+| <img src="docs/assets/promo/icons/ki.svg" width="32" alt=""> | **Frag deine KI, wie es um Strom und Gas steht.** Über MCP liest sie mit 24 Werkzeugen Saldo, Verbrauch, Verträge und Fristen nach und nennt zu jeder Zahl, woher sie kommt. Sie ändert nichts ohne dich: Ab Werk bestätigst du jeden Vorschlag in der App. Ab Werk aus, geprüft mit Open WebUI und einem lokalen Modell über Ollama, andere Programme und Cloud-KI experimentell. [Anleitung](docs/anleitungen/ki-assistent.md) |
 | <img src="docs/assets/promo/icons/schloss.svg" width="32" alt=""> | **Deine Daten bleiben bei dir.** Keine Konten, keine Werbung, keine Telemetrie, keine Datenbank, nur Dateien auf deinem Server. Hinaus geht ab Werk nur der Wetterabgleich, abschaltbar; alles andere schaltest du selbst ein. [Deine Daten](#deine-daten) |
 
 **Neun Verbrauchsarten:** Gas, Strom, Wasser, Fernwärme, Heizöl, Pellets, PV-Einspeisung, PV-Erzeugung und
@@ -43,7 +45,7 @@ Niederländisch. Dazu Zählertausch, Subzähler, Messkonzepte mit Wärmepumpe un
 Heizgradtagen, Mietverhältnis und eine Hilfe in der App mit Glossar und ⓘ neben Fachbegriffen.
 → [Alle Funktionen](docs/einstieg/funktionen.md) · [Alle Ansichten mit Bildern](docs/referenz/ansichten.md)
 
-<p align="center"><img src="docs/ui/screenshots/gas-view.png" alt="Gas: Saldo, Verbrauch und Kosten mit Trend und Monatsdiagramm" width="560"> <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/promo/screens/iphone-dunkel.de.png"><img src="docs/assets/promo/screens/iphone.de.png" alt="Übersicht am iPhone" width="200"></picture></p>
+<p align="center"><img src="docs/ui/screenshots/prognose.png" alt="Werkstatt „Was können wir sparen?“ im Beispielhaushalt: heute, sofort sparen und investieren als Treppe, darunter der Rahmen und die Vorschläge im Budget" width="560"> <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/promo/screens/iphone-dunkel.de.png"><img src="docs/assets/promo/screens/iphone.de.png" alt="Übersicht am iPhone" width="200"></picture></p>
 
 ## Schnellstart
 
@@ -84,7 +86,8 @@ Haus:
 - **Sensoren in Home Assistant ohne YAML:** im Marketplace nach „Energietracker“ suchen
   ([energietracker-integration](https://github.com/Bingerminger/energietracker-integration)). Mit Home Assistant
   2026.3 bis 2026.10 heißt der Weg noch HACS, ebenfalls über die Suche.
-- **Ohne Docker** genügt PHP ab 8.4: `git clone`, dann `php -S 127.0.0.1:8080 router.php`.
+- **Ohne Docker** genügt PHP ab 8.4 (geprüft mit 8.4 bis 8.6): `git clone`, dann
+  `php -S 127.0.0.1:8080 router.php`.
 - **Für den Dauerbetrieb:** [Installation](docs/betrieb/installation.md) ·
   [Docker, auch auf der Synology](docs/betrieb/docker.md) · [Apache und nginx](docs/betrieb/webserver.md) ·
   [Auf dem Handy nutzen](docs/einstieg/handy.md).
@@ -120,8 +123,9 @@ der auf rund 1 km gerundete Standort, abschaltbar) und bei der Ortssuche, wenn d
   Versorgerpost im Posteingang);
 - dein evcc im Heimnetz, wenn du die Ladevorgänge abrufst;
 - dein Home Assistant, wenn du Benachrichtigungen dorthin einschaltest;
-- die Börsenstrompreise für den Dynamik-Check, wenn du auf „Von SMARD laden“ tippst (Bundesnetzagentur; dabei
-  geht nichts von dir hinaus);
+- die Börsenstrompreise für den Dynamik-Check, wenn du auf „Von SMARD laden“ tippst (Bundesnetzagentur);
+  antwortet SMARD nicht oder fehlen Tage, fragt derselbe Knopfdruck Energy-Charts (Fraunhofer ISE) nach denselben
+  Daten. Dabei gehen nur Zeitraum und Gebotszone hinaus, nichts von dir;
 - der Hinweis auf neue Versionen (einmal am Tag wird GitHub nach der neuesten Versionsnummer gefragt;
   sichtbar ist nur die Adresse deines Servers).
 
@@ -159,7 +163,7 @@ er nicht um. [Länderprofile](docs/verstehen/14-laenderprofile.md)
 
 ## Stand
 
-**v3.14.0** ist die aktuelle Version, was sich geändert hat, steht im [CHANGELOG](CHANGELOG.md).
+**v3.15.0** ist die aktuelle Version, was sich geändert hat, steht im [CHANGELOG](CHANGELOG.md).
 **Schnittstellen, CSV-Formate und das Sicherungsformat ändern sich nur additiv;** entfernt wird erst mit einer
 neuen Hauptversion und nach Ankündigung. Was als Nächstes kommt, steht in der [Roadmap](roadmap.md). Wer von
 einer privaten v0.9.0 kommt: Seit 3.4.0 liest keine Version deren Sicherungen mehr ein; 3.3.0 installieren, dort

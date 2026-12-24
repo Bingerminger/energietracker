@@ -15,7 +15,8 @@ import { t, tp } from '../lib/i18n.js';
 import { escapeHtml as esc, intlLocale } from '../lib/format.js';
 import { rich } from '../lib/rich.js';
 import { icon } from '../lib/icons.js';
-import { atLeast, sessionRole, viewLevel } from '../lib/levels.js';
+import { sessionRole, viewAllowed, inboxShown } from '../lib/levels.js';
+import { getSettings } from '../state.js';   // v3.15.0 (#104) — `inbox_hidden` vor dem Abschnitt „Kanäle“
 import { connectionCrumbHtml, connectionTabsHtml } from '../lib/connection-nav.js';
 import { render as renderSettingsPage } from './settings.js';
 import { channelsHtml } from './inbox.js';
@@ -100,7 +101,8 @@ async function renderList(container) {
   const groups = rowsOf(settings, auth, mcp, admin, weather);
   let showAll = false;
   const draw = () => {
-    const shown = (r) => showAll || atLeast(viewLevel(r.level));
+    // v3.15.0 (#104) — Zeilen der Technik nach dem Schalter, die übrigen nach der Stufe (viewAllowed)
+    const shown = (r) => showAll || viewAllowed(r.level);
     const hidden = groups.some(([, rows]) => rows.some(r => !shown(r)));
     container.innerHTML = `
       <div class="view-header">
@@ -181,6 +183,7 @@ export async function render(container, params = [], ctx = {}) {
     extra.locked = !!status?.locked_by_env;
   }
   // Überwachter Ordner und Kurzbefehl „Teilen“: dieselbe Zeile wie im Posteingang
-  if (page === 'reading') after = channelsHtml((await api.inbox().catch(() => null))?.folder);
+  // v3.15.0 (#104, E75 F5) — nicht bei ausgeblendetem Posteingang (Auslesen bleibt: auch für Fotos von Ständen)
+  if (page === 'reading' && inboxShown(await getSettings().catch(() => ({})))) after = channelsHtml((await api.inbox().catch(() => null))?.folder);
   return renderSettingsPage(container, [], { ...ctx, connection: { page, sub, top: topOf(page, sub, extra), after } });
 }

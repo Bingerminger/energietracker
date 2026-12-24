@@ -144,7 +144,7 @@ final class InboxChannelsEndpointTest extends HttpServerTestCase
         self::assertSame('errors.dossier.scope', json_decode($this->request('GET', '/api/utility/gas/dossier')['body'], true)['code']);
         self::assertSame(404, $this->request('GET', '/api/utility/gas/dossier?meter_id=m_gas_fehlt')['status']);
 
-        $due = date('Y-m-d', strtotime('+3 days'));
+        $due = $this->appToday(3);
         $this->json('POST', '/api/reminders', ['title' => 'Zählerstand melden', 'next_due' => $due, 'category' => 'zaehlerstand_melden',
             'utility' => 'gas', 'meter_id' => 'm_gas_default']);
         $ev = array_values(array_filter($this->json('GET', '/api/agenda')['events'], fn($e) => $e['kind'] === 'reminder' && $e['date'] === $due));

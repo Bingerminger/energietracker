@@ -25,6 +25,10 @@ use Energietracker\Support\LocalizedException;
  * Zeitstempel aus Home Assistant (addCounterSample) und Börsenpreise von
  * SMARD (MarketPriceService). Ein neuer Wert ersetzt den alten am selben
  * Platz.
+ *
+ * v3.15.0 (b4c, #88) — Ausnahme Ausweichquelle (Energy-Charts, fillPrices()): Sie füllt nur leere Plätze und hält die
+ * gefüllten Tage am Index der Reihe fest (`source_days`, nur wenn es welche gibt). Ersetzt später die erste Quelle alle
+ * Plätze eines solchen Tages, fällt der Tag aus der Liste.
  */
 final class IntervalService
 {
@@ -152,17 +156,49 @@ final class IntervalService
      */
     public function mergePrices(array $slots, string $source): array
     {
-        return $this->merge($slots, fn(int $y) => [
-            'id' => self::priceId($y), 'kind' => 'price', 'area' => self::AREA, 'unit' => 'ct/kWh', 'year' => $y,
-        ], $source, 3);
+        return $this->merge($slots, self::priceMeta(...), $source, 3);
+    }
+
+    /**
+     * v3.15.0 (b4c, #88) — Börsenpreise einer Ausweichquelle: nur leere Plätze füllen, vorhandene Werte bleiben. Die Tage mit
+     * mindestens einem gefüllten Platz stehen am Index der Reihe unter `source_days[$source]`; `source` einer vorhandenen Reihe
+     * bleibt (eine neue Reihe bekommt `$source`).
+     *
+     * @param array<int,float> $slots
+     * @return array{series: int, slots: int}
+     */
+    public function fillPrices(array $slots, string $source): array
+    {
+        return $this->merge($slots, self::priceMeta(...), $source, 3, true);
+    }
+
+    /** @return array<string,mixed> Kopf der Preisreihe eines Jahres */
+    private static function priceMeta(int $y): array
+    {
+        return ['id' => self::priceId($y), 'kind' => 'price', 'area' => self::AREA, 'unit' => 'ct/kWh', 'year' => $y];
+    }
+
+    /**
+     * v3.15.0 (b4c, #88) — Herkunft je Tag der Preisreihe eines Jahres: {Quelle: [JJJJ-MM-TT, …]}, leer, wenn alle Werte von der
+     * Quelle der Reihe stammen (`source`).
+     *
+     * @return array<string,list<string>>
+     */
+    public function priceSourceDays(int $year): array
+    {
+        foreach ($this->index()['series'] as $e) {
+            if (($e['id'] ?? null) === self::priceId($year)) return is_array($e['source_days'] ?? null) ? $e['source_days'] : [];
+        }
+        return [];
     }
 
     /**
      * @param array<int,float> $slots
      * @param callable(int): array<string,mixed> $meta
+     * @param bool $onlyGaps v3.15.0 (b4c) — nur leere Plätze schreiben (Ausweichquelle)
      * @return array{series: int, slots: int}
      */
-    private function merge(array $slots, callable $meta, string $source, int $decimals): array
+    private function merge(array $slots, callable $meta, string $source, int $decimals, bool $onlyGaps = false): array
     {
         $byYear = [];
         foreach ($slots as $ts => $v) {
@@ -174,25 +210,34 @@ final class IntervalService
         // v3.4.0 (N1020) — Sperre vor dem Lesen-Ändern-Schreiben (beim SMARD-Abruf erst nach dem Abruf)
         $this->store->lock();
         $idx = $this->index();
-        $total = 0;
+        $total = 0; $series = 0;
         foreach ($byYear as $year => $vals) {
             $m = $meta((int)$year);
             $values = $this->values($m['id']) ?? array_fill(0, $this->slots((int)$year), null);
             $start = $this->yearStart((int)$year);
+            $written = [];   // v3.15.0 (b4c) — geschriebene Plätze, für die Herkunft je Tag
             foreach ($vals as $ts => $v) {
                 $i = intdiv($ts - $start, self::STEP);
                 if ($i < 0 || $i >= count($values)) continue;
+                if ($onlyGaps && $values[$i] !== null) continue;   // v3.15.0 (b4c) — Ausweichquelle: Vorhandenes bleibt
                 $values[$i] = round($v, $decimals);
+                $written[$i] = true;
                 $total++;
             }
-            $this->write($idx, $m, $values, $source, (int)$year);
+            if ($onlyGaps && $written === []) continue;   // nichts zu füllen: Reihe und Index bleiben, wie sie sind
+            $this->write($idx, $m, $values, $source, (int)$year, $written, $onlyGaps);
+            $series++;
         }
-        $this->store->write(self::INDEX, $idx);
-        return ['series' => count($byYear), 'slots' => $total];
+        if ($series > 0 || !$onlyGaps) $this->store->write(self::INDEX, $idx);
+        return ['series' => $onlyGaps ? $series : count($byYear), 'slots' => $total];
     }
 
-    /** Reihe schreiben und ihren Indexeintrag nachführen. */
-    private function write(array &$idx, array $meta, array $values, string $source, int $year): void
+    /**
+     * Reihe schreiben und ihren Indexeintrag nachführen.
+     *
+     * @param array<int,true> $written v3.15.0 (b4c) — die in diesem Schritt geschriebenen Plätze
+     */
+    private function write(array &$idx, array $meta, array $values, string $source, int $year, array $written = [], bool $onlyGaps = false): void
     {
         $start = $this->yearStart($year);
         $filled = array_keys(array_filter($values, fn($v) => $v !== null));
@@ -201,17 +246,63 @@ final class IntervalService
             'start' => (new \DateTimeImmutable('@' . $start))->setTimezone($this->tz())->format('c'),
             'values' => $values,
         ]);
+        $old = null;
+        foreach ($idx['series'] as $e) if (($e['id'] ?? null) === $meta['id']) { $old = $e; break; }
+        $days = $this->sourceDays($old, $written, $source, $onlyGaps, $year);
         $iso = fn(int $i) => (new \DateTimeImmutable('@' . ($start + $i * self::STEP)))->setTimezone($this->tz())->format('c');
         $entry = $meta + [
             'step' => self::STEP, 'slots' => count($values), 'filled' => count($filled),
             'from' => $filled ? $iso((int)$filled[0]) : null, 'to' => $filled ? $iso((int)end($filled) + 1) : null,
-            'source' => $source, 'updated_at' => date('c'),
-        ];
+            // v3.15.0 (b4c) — die Ausweichquelle ändert die Quelle einer vorhandenen Reihe nicht
+            'source' => $onlyGaps && is_string($old['source'] ?? null) ? $old['source'] : $source, 'updated_at' => date('c'),
+        ] + ($days !== [] ? ['source_days' => $days] : []);   // v3.15.0 (b4c, #88, additiv, nur wenn gesetzt)
         $found = false;
         foreach ($idx['series'] as $k => $e) {
             if (($e['id'] ?? null) === $meta['id']) { $idx['series'][$k] = $entry; $found = true; }
         }
         if (!$found) $idx['series'][] = $entry;
+    }
+
+    /**
+     * v3.15.0 (b4c, #88) — `source_days` nach einem Schreiben: Füllen (`$onlyGaps`) trägt jeden Tag mit mindestens einem
+     * geschriebenen Platz unter `$source` ein; Ersetzen nimmt bei den anderen Quellen jeden Tag heraus, dessen Plätze es alle neu
+     * geschrieben hat (ein Tag hat 96 Plätze, am Tag der Zeitumstellung 92 bzw. 100).
+     *
+     * @param array<string,mixed>|null $old Indexeintrag vor dem Schreiben
+     * @param array<int,true> $written
+     * @return array<string,list<string>>
+     */
+    private function sourceDays(?array $old, array $written, string $source, bool $onlyGaps, int $year): array
+    {
+        $sd = is_array($old['source_days'] ?? null) ? $old['source_days'] : [];
+        if ($written === [] || (!$onlyGaps && $sd === [])) return $sd;
+        $start = $this->yearStart($year);
+        $tz = $this->tz();
+        $perDay = [];
+        foreach ($written as $i => $_) {
+            $day = (new \DateTimeImmutable('@' . ($start + $i * self::STEP)))->setTimezone($tz)->format('Y-m-d');
+            $perDay[$day] = ($perDay[$day] ?? 0) + 1;
+        }
+        if ($onlyGaps) {
+            $days = array_values(array_unique(array_merge(array_map('strval', (array)($sd[$source] ?? [])), array_keys($perDay))));
+            sort($days);
+            $sd[$source] = $days;
+            ksort($sd);
+            return $sd;
+        }
+        foreach ($sd as $src => $days) {
+            if ($src === $source) continue;
+            $keep = array_values(array_filter(array_map('strval', (array)$days), fn(string $d) => ($perDay[$d] ?? 0) < $this->daySlots($d)));
+            if ($keep === []) unset($sd[$src]); else $sd[$src] = $keep;
+        }
+        return $sd;
+    }
+
+    /** v3.15.0 (b4c) — Plätze eines Tages (Ortszeit der Installation): 96, am Tag der Zeitumstellung 92 bzw. 100. */
+    private function daySlots(string $day): int
+    {
+        $a = new \DateTimeImmutable("$day 00:00:00", $this->tz());
+        return intdiv($a->modify('+1 day')->getTimestamp() - $a->getTimestamp(), self::STEP);
     }
 
     /**

@@ -154,7 +154,8 @@ final class BackupUnlinkedDocsTest extends ServiceTestCase
         $name = '**' . $this->hintName($lang) . '**';
         $old = $this->inSentence($lang, 'outdatedIntro');   // v3.14.0 — der zweite Hinweis (Werte nach älteren Regeln)
         $docker = $this->doc("$dir/betrieb/docker.md");
-        self::assertSame(1, preg_match($lang === 'de' ? '/\*\*Wiederherstellen:\*\*(.*?)\*\*Snapshots\*\*/u' : '/\*\*Restore:\*\*(.*?)\*\*Snapshots\*\*/u', $docker, $m), "$lang: Wiederherstellen");
+        // v3.15.0 (#119) — der folgende Punkt heißt „Gespeicherte Sicherungen“ (vorher „Snapshots“)
+        self::assertSame(1, preg_match($lang === 'de' ? '/\*\*Wiederherstellen:\*\*(.*?)\*\*Gespeicherte Sicherungen\*\*/u' : '/\*\*Restore:\*\*(.*?)\*\*Stored backups\*\*/u', $docker, $m), "$lang: Wiederherstellen");
         foreach (['(v3.14.0)', $name, $old, 'v3.13'] as $s) {
             self::assertStringContainsString($s, $m[1], "$lang docker: $s");
         }

@@ -93,13 +93,26 @@ Vorschau und Übernehmen.
 
 | Werte in der Datei | Zähler mit | Ergebnis |
 |---|---|---|
-| Zählerstände | Zählerständen | je Tag der **letzte Stand** als Ablesung; ein vorhandener Stand am selben Tag wird ersetzt |
+| Zählerstände | Zählerständen | je Tag eine Ablesung: in einer dichten Reihe der **Stand um 0 Uhr**, bei einzelnen Ständen der mit der **spätesten Uhrzeit** *(v3.15.0)*; ein vorhandener Stand am selben Tag wird ersetzt |
 | Verbrauch je Intervall | Verbrauch je Zeitraum | je Tag ein **Zeitraum** mit der Summe des Tages — wie der [Zeitraum-Import](../verstehen/15-waerme.md#2-verbrauch-je-zeitraum); Tage, die sich mit vorhandenen Zeiträumen überschneiden, werden übersprungen |
 | Verbrauch je Intervall | Zählerständen | **Stände**, aufsummiert ab einem Anfangsstand — der Ablesung am ersten Tag oder dem Startwert. Der Stand am Ende eines Tages steht am Folgetag (0:00) |
 | Zählerstände | Verbrauch je Zeitraum | abgelehnt: „Die Spaltenzuordnung passt nicht zur Datei …“ |
 
 Ohne Anfangsstand fragt die App danach: „Für Verbrauchswerte braucht es einen
 Anfangsstand: eine Ablesung am … oder einen Startwert“.
+
+<!-- doc-claim: counter-midnight -->**Zählerstände mit Uhrzeit** *(v3.15.0)*: Welcher Wert der Stand eines Tags ist, hängt
+davon ab, wie dicht die Werte in der Datei stehen. Die Reihenfolge der Zeilen spielt keine Rolle. Dateien nur mit dem
+Datum bleiben, wie sie waren.
+
+- **Dichte Reihe** (mindestens 24 Werte, im Mittel höchstens 60 Minuten auseinander, etwa alle 15 Minuten): Der Stand
+  eines Tags ist der **Stand um 0 Uhr**, der späteste Wert bis zur Mitternacht zu Beginn des Tags, wie die Abrechnung einen
+  Zählerstand liest. Ein Wert genau um 00:00 gehört zu dem Tag, der dann beginnt; ob die Datei Beginn oder Ende des
+  Intervalls nennt, spielt dann keine Rolle. Werte von heute bilden den Stand von morgen; er kommt erst nach seiner
+  Mitternacht. **Enthält die Datei nur Werte von heute, sagt die App das.** Bis v3.14 zählte der späteste Wert auf seinem
+  eigenen Tag, also einen Tag zu früh.
+- **Alle anderen Dateien** (einzelne Stände): Es zählt der Stand mit der **spätesten Uhrzeit** des Tags, auf diesem
+  Tag, wie im [Umzug](umzug.md) (07:10 und 22:40 am 01.03.: der Stand des 01.03. ist der von 22:40).<!-- /doc-claim -->
 
 Danach rechnet alles wie bei Ständen, die du eintippst: Monatsverbrauch,
 Kosten, Saldo, Prognose, Plausibilität — in Tagen und Monaten.
@@ -143,7 +156,8 @@ sie sich auch löschen, ohne die Tageswerte anzutasten. Ein Jahr Viertelstunden 
   bzw. 100 Viertelstunden. Die App zählt sie alle zu ihrem Tag; nichts fehlt,
   nichts doppelt.
 - **Endstempel um 0:00:** Mit „das Ende des Intervalls“ gehört ein Intervall,
-  das um 0:00 endet, zum Vortag.
+  das um 0:00 endet, zum Vortag. Das gilt für Verbrauch und für einzelne Zählerstände; in einer dichten Reihe ist ein
+  Zählerstand um 0:00 seit v3.15.0 der Stand zu Beginn des Tags, der dann beginnt.
 
 Ein Jahr Viertelstundenwerte (35.040 Zeilen) liest die App in wenigen Sekunden
 zu 365 Tagen.

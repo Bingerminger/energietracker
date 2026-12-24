@@ -38,13 +38,23 @@ final class DemoService
      * /api/settings und GET /api/demo/status zeigen ihn (lesend). Er steht in den Einstellungen, damit er mit dem
      * Haushalt wandert: Ein Snapshot oder Backup aus der Zeit vor dem Beispiel trägt keine Markierung, eines aus dem
      * Beispiel trägt sie. Bearbeiten des Beispielhaushalts lässt sie stehen; „Neu anfangen → ganz leer“ und
-     * „verlassen“ nehmen sie weg.
+     * „verlassen“ nehmen sie weg. Dazu `before` (v3.14.0) und `climate_normal` (v3.15.0, #112; markerOf).
      */
     public const MARKER = 'demo_household';
     /** v3.14.0 (O1) — Snapshot vor dem Einspielen eines Beispielhaushalts (Anlass `demo`, eigene Aufbewahrung) */
     public const SNAPSHOT_PREFIX = 'pre-demo-';
     /** v3.14.0 (O1) — Ziele von POST /api/demo/leave */
     public const LEAVE_TO = ['before', 'empty'];
+
+    /**
+     * v3.15.0 (#112) — Ablage des Klimanormals, das vor dem (ersten) Beispiel da war. Das Normal ist kein Topf der Sicherung
+     * (importClimateNormal), der Rückweg über den Snapshot brachte es deshalb nicht zurück. Ob vorher eins da war, sagt
+     * die Markierung (`climate_normal`); welches, steht hier (rund 30 kB, darum nicht in settings.json). Wie das Normal
+     * selbst kein Topf der Sicherung; „Verlassen“ und „Ganz leer“ nehmen die Ablage weg.
+     * v3.15.0 (E78) — dazu der Zwischenstand des Wetterabgleichs (`weather_sync.json`, ebenso kein Topf): Ein Abgleich im
+     * Beispiel schreibt ihn für dessen Ort. Aufbau `{climate_normal: ?object, weather_sync: ?object}`.
+     */
+    public const CLIMATE_BEFORE = 'climate_normal_before_demo.json';
 
     /** v3.14.0 (O1) — „verlassen → leer“ geht den Weg von „Neu anfangen → ganz leer“ (HouseholdService::emptyHousehold) */
     private ?HouseholdService $household = null;
@@ -209,8 +219,10 @@ final class DemoService
      * v3.14.0 — `before`: der Stand vor dem (ersten) Beispiel, wie er im Rückweg liegt: Zustand des Hauses
      * (HouseholdService::STATES; `demo`, wenn der Rückweg selbst ein Beispiel ist) und ob Daten darin waren (isEmpty()).
      * Unbekannt (eine Markierung von vor dieser Angabe): null; jeder Teil ohne gültigen Wert ebenso.
+     * v3.15.0 (#112) — `climate_normal`: ob vor dem (ersten) Beispiel ein Klimanormal da war (true: in der Ablage
+     * CLIMATE_BEFORE, false: keins); null bei einer Markierung von vor v3.15 (dann bleibt das Normal beim Verlassen, wie es ist).
      *
-     * @return array{persona:string, loaded_at:string, snapshot:?string, before:?array{state:?string, data:?bool}}|null
+     * @return array{persona:string, loaded_at:string, snapshot:?string, before:?array{state:?string, data:?bool}, climate_normal:?bool}|null
      */
     public static function markerOf(mixed $m): ?array
     {
@@ -220,7 +232,8 @@ final class DemoService
         return ['persona' => $m['persona'], 'loaded_at' => is_string($m['loaded_at'] ?? null) ? $m['loaded_at'] : '',
             'snapshot' => is_string($snap) && preg_match(BackupService::SNAPSHOT_NAME, $snap) ? $snap : null,
             'before' => is_array($b) ? ['state' => in_array($b['state'] ?? null, HouseholdService::STATES, true) ? $b['state'] : null,
-                'data' => is_bool($b['data'] ?? null) ? $b['data'] : null] : null];
+                'data' => is_bool($b['data'] ?? null) ? $b['data'] : null] : null,
+            'climate_normal' => is_bool($m['climate_normal'] ?? null) ? $m['climate_normal'] : null];
     }
 
     /** @return array{persona:string, loaded_at:string, snapshot:?string}|null die Markierung dieser Installation */
@@ -252,6 +265,9 @@ final class DemoService
         $marker = $this->marker() ?? throw new HttpStatusException(409, 'errors.demo.notLoaded', [], [], 'demo leave without marker');
         // v3.14.0 — Stände aus Home Assistant, die während des Beispiels kamen (IngestHold)
         $held = $this->hold?->all() ?? [];
+        // v3.15.0 (#112) — das Klimanormal von vor dem Beispiel, vor jeder Änderung gelesen („Leer anfangen“ leert über
+        // HouseholdService::resetEmpty, das die Ablage wegnimmt)
+        $climate = $this->climateBefore($marker);
         if ($to === 'empty') {
             if ($this->household === null) throw new \LogicException('demo leave: HouseholdService not attached');
             // „Leer anfangen“: dieselbe Regel wie für die übrigen eigenen Daten. Das leere Haus hat die Zähler nicht, zu denen
@@ -261,6 +277,14 @@ final class DemoService
             $own = self::ownHouseBefore($marker) ? $this->backups->snapshotInfo($marker['snapshot']) : null;
             $left = ['left' => true, 'to' => 'empty', 'snapshot' => $this->household->emptyHousehold($this->ownSettings($marker)), 'restored' => null,
                 'held' => ['total' => count($held), 'applied' => 0, 'failed' => 0]];
+            // v3.15.0 (#112) — „Leer anfangen“ ist „Ganz leer“ für das eigene Haus unter dem Beispiel; „Ganz leer“ lässt das
+            // Normal, wie es ist. Also das Normal des eigenen Hauses (oder keins), nicht das des Beispiels. Den Zwischenstand
+            // des Wetterabgleichs nimmt „Ganz leer“ weg (resetEmpty); er bleibt weg
+            $this->restoreClimateNormal($climate, false);
+            // v3.15.0 (B-50) — der Rückweg mit dem eigenen Haus bleibt dauerhaft (BackupService::keepOwnHouse); erst nach
+            // dem Leeren: Scheitert es, bleibt die Markierung mit ihrem Snapshot, wie sie war
+            $kept = $this->backups->keepOwnHouse([self::MARKER => $marker]);
+            if ($kept !== null) $own = $this->backups->snapshotInfo($kept);
             return $left + ['own_house' => $own !== null, 'backup' => $own ?? $this->backups->snapshotInfo($left['snapshot'])];
         }
         $name = $marker['snapshot'];
@@ -278,8 +302,13 @@ final class DemoService
                 else unset($after[$k]);
             }
             if (is_array($before) && isset($before['ui_level'])) $after['ui_level'] = $before['ui_level'];
+            // v3.15.0 (#104) — „Technik und Anbindungen zeigen“ gehört zur Person wie die Stufe
+            if (is_array($before) && isset($before['ui_tech'])) $after['ui_tech'] = $before['ui_tech'];
             $this->store->write('settings.json', $after);
         }
+        // v3.15.0 (#112) — „Zum Stand davor“ auch beim Klimanormal (kein Topf des Snapshots): das eigene zurück oder keins;
+        // (E78) ebenso der Zwischenstand des Wetterabgleichs
+        $this->restoreClimateNormal($climate, true);
         $auto = $report['auto_snapshot_before_restore'] ?? null;
         // v3.14.0 (Onboarding O3) — offene Vorschläge der KI zeigen auf den Beispielhaushalt (beim Weg „leer“ verwirft sie
         // HouseholdService::emptyHousehold)
@@ -336,6 +365,9 @@ final class DemoService
             if (is_array($now) && array_key_exists($k, $now)) $own[$k] = $now[$k];
             else unset($own[$k]);
         }
+        // v3.15.0 (#104) — „Technik und Anbindungen zeigen“ von jetzt, wie die Stufe
+        if (is_array($now) && array_key_exists('ui_tech', $now)) $own['ui_tech'] = $now['ui_tech'];
+        else unset($own['ui_tech']);
         return $own;
     }
 
@@ -413,13 +445,18 @@ final class DemoService
         $snapshot = is_string($report['auto_snapshot_before_restore'] ?? null) ? $report['auto_snapshot_before_restore'] : null;
         if ($previous !== null && $previous['snapshot'] !== null && $this->backups->hasSnapshot($previous['snapshot'])) $snapshot = $previous['snapshot'];
         // mit dem Rückweg bleibt auch die Angabe zum Stand davor (beim Wechsel des Beispiels die zum Stand vor dem ersten)
-        if ($snapshot !== null && $previous !== null && $snapshot === $previous['snapshot']) $own = $previous['before'];
+        $sameWayBack = $snapshot !== null && $previous !== null && $snapshot === $previous['snapshot'];
+        if ($sameWayBack) $own = $previous['before'];
+        // v3.15.0 (#112) — ebenso das Klimanormal davor: beim Wechsel des Beispiels bleibt das vor dem ersten (Markierung und
+        // Ablage), sonst das jetzige in die Ablage (oder keins). Vor importClimateNormal, das es überschreiben kann
+        $climate = $sameWayBack ? $previous['climate_normal'] : $this->keepClimateNormal();
         // v3.14.0 (Paket C5, E15) — nach dem Einspielen, vor dem Nachrechnen der Rechnungen: Sie rechnen dann mit
         // denselben Eingaben wie später jede Ansicht
         $this->importClimateNormal();
         if ($recalc !== []) $this->recalculateBills($recalc);
         $after = $this->store->read('settings.json', []);
         if (is_array($after)) {
+            if (is_array($before) && isset($before['ui_tech'])) $after['ui_tech'] = $before['ui_tech'];   // v3.15.0 (#104)
             if (is_array($before) && isset($before['ui_level'])) $after['ui_level'] = $before['ui_level'];
             // v3.5.0 (N1022) — Sprache und Land aus Schritt 1 der Einrichtung
             // bleiben ebenso (vorher fiel die Sprache auf Deutsch zurück, weil der
@@ -434,6 +471,7 @@ final class DemoService
             // v3.14.0 (O1) — Markierung: welcher Beispielhaushalt, seit wann, und der Rückweg
             $after[self::MARKER] = ['persona' => $persona ?? 'showcase', 'loaded_at' => date('c'), 'snapshot' => $snapshot];
             $after[self::MARKER]['before'] = $own;   // v3.14.0 — der Stand davor (Zustand, eigene Daten), mit dem Rückweg
+            $after[self::MARKER]['climate_normal'] = $climate;   // v3.15.0 (#112) — ob ein Klimanormal davor da war (Ablage)
             $this->store->write('settings.json', $after);
         }
         // v3.14.0 (Onboarding O3) — der Haushalt ist ein anderer: offene Vorschläge der KI zeigen auf den alten
@@ -441,6 +479,10 @@ final class DemoService
         $report['demo_import'] = true;
         $report['persona'] = $persona ?? 'showcase';
         $report['snapshot'] = $snapshot;   // v3.14.0 (O1) — der Rückweg (auto_snapshot_before_restore: der Snapshot dieses Einspielens)
+        // v3.15.0 (#119) — die Sicherung dieses Einspielens, wie „Daten und Sicherung“ sie nennt (Anlass, Zeitpunkt): Die
+        // Meldung nach dem Laden nennt sie so statt mit dem Dateinamen (wie `backup` beim Verlassen)
+        $auto = $report['auto_snapshot_before_restore'] ?? null;
+        $report['backup'] = $this->backups->snapshotInfo(is_string($auto) ? $auto : null);
         return $report;
     }
 
@@ -468,6 +510,102 @@ final class DemoService
         $year = (int)substr($demo['period']['to'], 0, 4) + 1;
         if (!$climate->isStale((float)$demo['latitude'], (float)$demo['longitude'], $year)) return;
         $climate->save($demo);
+    }
+
+    /**
+     * v3.15.0 (#112) — das Klimanormal vor dem Beispiel festhalten: Es kommt unverändert in die Ablage (CLIMATE_BEFORE),
+     * (E78) ebenso der Zwischenstand des Wetterabgleichs (`weather_sync.json`); was fehlt, steht dort als null. Beides
+     * bleibt, wie es ist (importClimateNormal entscheidet danach). Eine unlesbare Datei gilt als keine.
+     *
+     * @return bool ob ein Normal da war (für die Markierung)
+     */
+    private function keepClimateNormal(): bool
+    {
+        $normal = self::normalOrNull($this->readQuietly(ClimateNormalService::FILE));
+        $this->store->write(self::CLIMATE_BEFORE, ['climate_normal' => $normal, 'weather_sync' => $this->readQuietly(TemperatureService::META_FILE)]);
+        return $normal !== null;
+    }
+
+    /**
+     * v3.15.0 (#112) — was das Verlassen mit Klimanormal und Zwischenstand des Wetterabgleichs tut, gelesen vor jeder
+     * Änderung: `had` aus der Markierung (null: Markierung von vor v3.15, dann bleibt das Normal), `normal` und `sync`
+     * aus der Ablage. Fehlt die Ablage (etwa nach dem Einspielen einer Sicherung aus dem Beispiel auf einer anderen
+     * Installation), bleibt der Zwischenstand, wie er ist, ebenso ein Normal, das die Markierung nennt: Rechnen tut es nur
+     * am passenden Ort (ClimateNormalService::get). Nennt die Markierung keins, geht das des Beispiels wie bisher.
+     *
+     * @param array{climate_normal?:?bool} $marker
+     * @return array{had:?bool, normal:?array<string,mixed>, sync_known:bool, sync:?array<string,mixed>}
+     */
+    private function climateBefore(array $marker): array
+    {
+        $had = $marker['climate_normal'] ?? null;
+        $kept = $had === null ? null : $this->readQuietly(self::CLIMATE_BEFORE);
+        $known = $kept !== null && array_key_exists('climate_normal', $kept);
+        $normal = $known ? self::normalOrNull($kept['climate_normal']) : null;
+        return ['had' => $had === true && $normal === null ? null : $had, 'normal' => $normal,
+            'sync_known' => $known && array_key_exists('weather_sync', $kept),
+            'sync' => $known && is_array($kept['weather_sync'] ?? null) ? $kept['weather_sync'] : null];
+    }
+
+    /**
+     * v3.15.0 (#112) — das Klimanormal wie vor dem Beispiel: das aus der Ablage zurück oder (war keins da) keins; mit
+     * `$sync` (E78, „Zum Stand davor“) ebenso der Zwischenstand des Wetterabgleichs. Danach geht die Ablage weg. Ohne
+     * Angabe (`had` null) bleibt das Normal, wie es ist.
+     *
+     * @param array{had:?bool, normal:?array<string,mixed>, sync_known:bool, sync:?array<string,mixed>} $climate climateBefore()
+     */
+    private function restoreClimateNormal(array $climate, bool $sync): void
+    {
+        if ($climate['had'] === true && $climate['normal'] !== null) $this->store->write(ClimateNormalService::FILE, $climate['normal']);
+        if ($climate['had'] === false && $this->store->exists(ClimateNormalService::FILE)) $this->store->delete(ClimateNormalService::FILE);
+        if ($sync && $climate['sync_known']) {
+            if ($climate['sync'] !== null) $this->store->write(TemperatureService::META_FILE, $climate['sync']);
+            elseif ($this->store->exists(TemperatureService::META_FILE)) $this->store->delete(TemperatureService::META_FILE);
+        }
+        if ($this->store->exists(self::CLIMATE_BEFORE)) $this->store->delete(self::CLIMATE_BEFORE);
+    }
+
+    /** Ein Normal, wie ClimateNormalService es annimmt (Objekt mit `hdd`), sonst null. */
+    private static function normalOrNull(mixed $n): ?array
+    {
+        return is_array($n) && isset($n['hdd']) && is_array($n['hdd']) ? $n : null;
+    }
+
+    /**
+     * Eine JSON-Datei als Objekt lesen, sonst null; eine kaputte Datei zählt als keine (JsonStore legt sie als
+     * `.corrupt-…` daneben).
+     *
+     * @return array<string,mixed>|null
+     */
+    private function readQuietly(string $file): ?array
+    {
+        try {
+            $n = $this->store->read($file, null);
+        } catch (\Throwable) {
+            return null;
+        }
+        return is_array($n) ? $n : null;
+    }
+
+    /**
+     * v3.15.0 (#112, E78) — Liegt noch das Klimanormal der Beispielhaushalte im Datenordner, ohne dass ein Beispiel
+     * geladen ist? Ja, wenn das gespeicherte Normal **genau** dem mitgelieferten gleicht (alle Felder samt Zeitpunkt des
+     * Abrufs, keine Ähnlichkeit; ClimateNormalService::isSample) und am eingestellten Standort rechnet (`get()`; an einem
+     * anderen Ort rechnet es ohnehin nicht mit). Dann zeigt „Zu tun“ den Hinweis `climate_normal_sample` (Standort
+     * prüfen). So bleibt das Normal nach dem Verlassen eines Beispiels vor v3.15 zurück, ebenso nach „Ganz leer“ im
+     * Beispiel. Ein eigener Abruf trägt einen anderen Zeitpunkt (`fetched_at`) und gleicht ihm nie.
+     *
+     * @return string|null der Tag des Abrufs im Beispiel-Normal (Anker des Hinweises: eine neue Fassung der Beispiele
+     *                     bringt ihn nach dem Abhaken wieder), sonst null
+     */
+    public function sampleClimateNormal(): ?string
+    {
+        if ($this->marker() !== null) return null;
+        $climate = new ClimateNormalService($this->store, new SettingsService($this->store));
+        $normal = $climate->get();
+        if ($normal === null || !$climate->isSample($this->climateNormalPath())) return null;
+        $day = substr((string)($normal['fetched_at'] ?? ''), 0, 10);
+        return preg_match('/^\d{4}-\d{2}-\d{2}$/', $day) === 1 ? $day : 'sample';
     }
 
     /**

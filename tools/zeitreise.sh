@@ -136,6 +136,22 @@ run_phpunit() {   # $1 Stichtag, $2 Protokoll → Exit des Läufers (0 grün, 1 
 # Läuft diese Node-Suite mit (ZR_NODE)?
 pick() { [ -z "${ZR_NODE:-}" ] || printf '%s\n' "$1" | grep -qE "$ZR_NODE"; }
 
+# v3.15.0 — ein Befehl unter faketime mit einem zweiten Versuch, wenn libfaketime beim Start „ft_sem_create: File
+# exists“ meldet (Grund in run_node): $1 Protokoll, danach der Befehl → Exit des letzten Versuchs
+ft_retry() {
+  local log=$1 vor rc versuch; shift
+  for versuch in 1 2; do
+    vor=$(wc -c < "$log")
+    "$@" < /dev/null >> "$log" 2>&1; rc=$?
+    if [ "$rc" -ne 0 ] && [ "$versuch" = 1 ] && grep -q 'ft_sem_create' < <(tail -c +$((vor + 1)) "$log"); then
+      echo "── libfaketime-Semaphore belegt, zweiter Versuch" >> "$log"
+      continue
+    fi
+    break
+  done
+  return "$rc"
+}
+
 run_node() {   # $1 Stichtag, $2 Protokoll → Liste der roten Suiten auf stdout
   local stamp=$1 log=$2 red=() data srv rc f off
   : > "$log"
@@ -150,19 +166,27 @@ run_node() {   # $1 Stichtag, $2 Protokoll → Liste der roten Suiten auf stdout
     fi
     data=$(mktemp -d "${TMPDIR:-/tmp}/et-zeitreise-data.XXXXXX")
     cp -R demo-data/. "$data"/
-    ET_DATA_DIR="$data" "$FT" -f "$off" php -S 127.0.0.1:"$BASE" router.php < /dev/null >> "$log.server" 2>&1 &
-    srv=$!
-    for _ in $(seq 1 30); do curl -sf "http://127.0.0.1:$BASE/api/settings" >/dev/null 2>&1 && break; sleep 0.5; done
+    for versuch in 1 2; do
+      ET_DATA_DIR="$data" "$FT" -f "$off" php -S 127.0.0.1:"$BASE" router.php < /dev/null >> "$log.server" 2>&1 &
+      srv=$!
+      for _ in $(seq 1 30); do curl -sf "http://127.0.0.1:$BASE/api/settings" >/dev/null 2>&1 && break; sleep 0.5; done
+      # v3.15.0 — der Server ist gleich wieder beendet, weil die Semaphore belegt war: einmal neu starten
+      if [ "$versuch" = 1 ] && ! kill -0 "$srv" 2>/dev/null && grep -q 'ft_sem_create' "$log.server"; then
+        echo "── Testserver: libfaketime-Semaphore belegt, zweiter Versuch" >> "$log"
+        continue
+      fi
+      break
+    done
     if pick tests/frontend-api-shape.test.js; then
       echo "── tests/frontend-api-shape.test.js" >> "$log"
-      ET_TEST_HOST="http://127.0.0.1:$BASE" "$FT" -f "$off" node tests/frontend-api-shape.test.js < /dev/null >> "$log" 2>&1 \
+      ft_retry "$log" env ET_TEST_HOST="http://127.0.0.1:$BASE" "$FT" -f "$off" node tests/frontend-api-shape.test.js \
         || red+=(frontend-api-shape)
     fi
     if pick tests/browser-render.test.mjs; then
       echo "── tests/browser-render.test.mjs" >> "$log"
-      ET_TEST_HOST="http://127.0.0.1:$BASE" "$FT" -f "$off" node \
+      ft_retry "$log" env ET_TEST_HOST="http://127.0.0.1:$BASE" "$FT" -f "$off" node \
         --import='data:text/javascript,import{register}from"node:module";import{pathToFileURL}from"node:url";register("./tests/esm-loader.mjs",pathToFileURL("./"));' \
-        tests/browser-render.test.mjs < /dev/null >> "$log" 2>&1 || red+=(browser-render)
+        tests/browser-render.test.mjs || red+=(browser-render)
     fi
     # $! ist faketime, php -S läuft als dessen Kind weiter: beide beenden, bis der Port frei ist
     pkill -P "$srv" 2>/dev/null; kill "$srv" 2>/dev/null; wait "$srv" 2>/dev/null
@@ -174,12 +198,23 @@ run_node() {   # $1 Stichtag, $2 Protokoll → Liste der roten Suiten auf stdout
     [ "$f" = tests/frontend-api-shape.test.js ] && continue
     pick "$f" || continue
     echo "── $f" >> "$log"
-    case "$f" in
-      tools/*) "$FT" -f "$off" node "$f" --check < /dev/null >> "$log" 2>&1; rc=$? ;;
-      *) ET_DEMO_PORT=$((BASE+1)) ET_DEMO_BUILD_PORT=$((BASE+2)) ET_LISTS_PORT=$((BASE+3)) ET_DRAFT_PORT=$((BASE+4)) \
-         ET_A11Y_PORT=$((BASE+5)) ET_LARGE_PORT=$((BASE+6)) ET_MCP_PORT=$((BASE+7)) ET_BOX_PORT=$((BASE+8)) \
-         ET_SICHT_PORT=$((BASE+8)) "$FT" -f "$off" node "$f" < /dev/null >> "$log" 2>&1; rc=$? ;;
-    esac
+    # v3.15.0 — libfaketime meldet gelegentlich „ft_sem_create: File exists“: Die Semaphore eines früher beendeten
+    # faketime mit derselben Prozessnummer liegt noch. Die Suite ist dann gar nicht gelaufen; ein zweiter Versuch
+    # bekommt eine andere Nummer. Rot bleibt rot, nur dieser Startfehler wird einmal wiederholt.
+    for versuch in 1 2; do
+      vor=$(wc -c < "$log")
+      case "$f" in
+        tools/*) "$FT" -f "$off" node "$f" --check < /dev/null >> "$log" 2>&1; rc=$? ;;
+        *) ET_DEMO_PORT=$((BASE+1)) ET_DEMO_BUILD_PORT=$((BASE+2)) ET_LISTS_PORT=$((BASE+3)) ET_DRAFT_PORT=$((BASE+4)) \
+           ET_A11Y_PORT=$((BASE+5)) ET_LARGE_PORT=$((BASE+6)) ET_MCP_PORT=$((BASE+7)) ET_BOX_PORT=$((BASE+8)) \
+           ET_SICHT_PORT=$((BASE+8)) "$FT" -f "$off" node "$f" < /dev/null >> "$log" 2>&1; rc=$? ;;
+      esac
+      if [ "$rc" -ne 0 ] && [ "$versuch" = 1 ] && grep -q 'ft_sem_create' < <(tail -c +$((vor + 1)) "$log"); then
+        echo "── $f: libfaketime-Semaphore belegt, zweiter Versuch" >> "$log"
+        continue
+      fi
+      break
+    done
     [ $rc -ne 0 ] && red+=("$(basename "$f" | sed -E 's/(\.test)?\.m?js$//')")
   done < <(grep -oE 'node (tests|tools)/[a-z0-9-]+(\.test)?\.m?js' .github/workflows/ci.yml | awk '!seen[$2]++ {print $2}')
   echo "${red[*]:-}"

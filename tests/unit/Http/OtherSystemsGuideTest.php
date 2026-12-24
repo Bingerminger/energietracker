@@ -45,7 +45,7 @@ final class OtherSystemsGuideTest extends HttpServerTestCase
         $meter = $this->json('GET', '/api/utility/strom/meters')[0]['id'] ?? '';
         $updated = $this->json('PATCH', "/api/utility/strom/meters/$meter", ['external_id' => 'strom_haus']);
         self::assertSame('strom_haus', $updated['external_id'] ?? null, 'Alias wie in der Anleitung');
-        $today = date('Y-m-d');
+        $today = $this->appToday();
         foreach (['docs/anleitungen/andere-systeme.md', 'docs/en/anleitungen/andere-systeme.md'] as $doc) {
             $r = self::rule($doc);
             self::assertStringEndsWith('/api.php/api/ingest', $r['url'], $doc);
@@ -60,7 +60,7 @@ final class OtherSystemsGuideTest extends HttpServerTestCase
                 self::assertStringContainsString($r['checks'][0], $resp['body'], 'die Regel erkennt den Erfolg');
             }
             // kleiner als zuvor → die Regel warnt
-            $lower = self::build($r['body'], '100.5', date('Y-m-d', strtotime('+1 day')));
+            $lower = self::build($r['body'], '100.5', $this->appToday(1));
             $resp = $this->request('POST', '/api/ingest', ['Content-Type: application/json'], $lower);
             self::assertStringContainsString($r['checks'][1], $resp['body'], 'die Regel erkennt den Verdacht');
             // unbekannter Zähler → Antworttext ohne Erfolg (openHAB liefert ihn auch bei 400)

@@ -327,7 +327,9 @@ checked) and compares it with the cap for your case. For a smart metering system
 it finds the group from annual consumption (mean of up to the last three full
 calendar years, otherwise projected from the bill, otherwise no check), from the
 capacity of the feed-in meters and from an agreement under § 14a EnWG on the
-contract. More than 1 € above the cap gives a note. Only the days from
+contract: a module 1 reduction or *(v3.15.0)* the mark “§ 14a module 2: separate
+metering point” on the contract of a separate metering point. More than 1 € above
+the cap gives a note. Only the days from
 2026-01-01 are checked; the amounts of older versions are not documented.
 
 <!-- doc-claim: metering-one-year --> **A year stays a year** *(v3.13.0)*: a bill
@@ -404,7 +406,7 @@ action, there is no letter, only the advice to seek help.
 **Limits.** The app does not know public holidays that apply only in some states
 (such as Corpus Christi or Reformation Day); if one falls on the end of the
 deadline, it runs until the next working day after it, and the text says so.
-Which holidays apply everywhere is still “to be checked” in the report (no. 61).
+Which holidays apply everywhere has been checked against the holiday acts of all 16 states (no. 61).
 If public utilities bill under private law,
 there is no assessment and the app calculates no deadline.
 
@@ -473,7 +475,7 @@ when there is none yet.
 |---|---|
 | Recommendation “Price increase, check special termination” on the day of the increase | a “Rights” note with the date on the day before and the letter; the calendar entry on the day of the increase stays, without “check special termination” |
 | District heating also said “special right of termination (§ 41 Abs. 5 EnWG)” | District heating gets a sentence of its own on the balance card and in the annual report, without a right to terminate; “energy” within the meaning of the EnWG is electricity, gas and hydrogen (§ 3 Nr. 31, Nr. 57 EnWG) |
-| The warning “term over 24 months” came for every utility | only for electricity and gas (§ 309 Nr. 9 BGB, to be checked); for district heating from ten years (§ 32 AVBFernwärmeV); none for water |
+| The warning “term over 24 months” came for every utility | only for electricity and gas (§ 309 Nr. 9 BGB; whether it applies to the contract has to be checked under § 310 Abs. 2 BGB); for district heating from ten years (§ 32 AVBFernwärmeV); none for water |
 | Basic supply was justified with § 41 Abs. 5 EnWG | the text depends on basic supply or special contract |
 | Every higher gross price counted as a price increase with a right to terminate | agreed price steps and pure tax changes no longer automatically |
 | Bills from the inbox had no bill date | the date of the document becomes the bill date |

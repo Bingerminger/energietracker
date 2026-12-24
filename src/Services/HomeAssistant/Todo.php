@@ -3,6 +3,9 @@ declare(strict_types=1);
 
 namespace Energietracker\Services\HomeAssistant;
 
+use Energietracker\Services\ActivityService;
+use Energietracker\Services\I18nService;
+
 /**
  * v3.9.0 (F1033) — die Liste „Zu tun“ für Home Assistant (`GET /api/todo`,
  * Sensor „Zu tun“, HACS-Integration, Benachrichtigungen).
@@ -20,6 +23,16 @@ final class Todo
 {
     public const VERSION = 1;
     public const MAX_ITEMS = 50;
+    /** v3.15.0 (B1) — Satz je Bedeutung des Hakens (ActivityService::doneMeans), als Katalogschlüssel ausgeschrieben (Lektion 73). */
+    public const HINTS = [
+        'done'               => 'todo.doneMeans.done',
+        'bill_without_entry' => 'todo.doneMeans.billWithoutEntry',
+        'not_read'           => 'todo.doneMeans.notRead',
+        'standing_ok'        => 'todo.doneMeans.standingOk',
+        'readings_stay'      => 'todo.doneMeans.readingsStay',
+        'not_now'            => 'todo.doneMeans.notNow',
+        'price_unchanged'    => 'todo.doneMeans.priceUnchanged',   // v3.15.0 (C1) — neues Jahr ohne neuen Preis
+    ];
     private const RANK = ['overdue' => 0, 'urgent' => 1, 'due' => 2, 'upcoming' => 3];
 
     /**
@@ -61,7 +74,8 @@ final class Todo
      * @param list<array<string,mixed>> $events
      * @return array<string,mixed>
      */
-    public static function summary(array $events, string $instanceId = '', ?string $today = null, int $soonDays = 14): array
+    public static function summary(array $events, string $instanceId = '', ?string $today = null, int $soonDays = 14,
+                                   ?I18nService $i18n = null): array
     {
         $today ??= date('Y-m-d');
         $due = self::due($events);
@@ -75,9 +89,35 @@ final class Todo
             'count'        => count($due),
             'overdue'      => count(array_filter($due, fn($e) => in_array($e['severity'] ?? '', ['overdue', 'urgent'], true))),
             'next'         => $items[0] ?? null,
-            'items'        => $items,
+            // v3.15.0 (B1, #83) — je Punkt dazu, ob und wie man ihn abhakt (Aufgabenlisten in Home Assistant)
+            'items'        => array_map(fn(array $e) => self::item($e) + self::tick($e, $i18n), array_slice($due, 0, self::MAX_ITEMS)),
             'soon'         => count(array_filter($coming, fn($e) => (string)$e['date'] <= $soonUntil)),
             'next_upcoming' => $coming !== [] ? self::item($coming[0]) : null,
+        ];
+    }
+
+    /**
+     * v3.15.0 (B1, #83, E75) — Abhaken aus Home Assistant: `occurrence` (das Vorkommen, für das der Haken gilt; geht mit
+     * `POST /api/todo/done` zurück), `can_mark_done` (wie in der App, ActivityService::MANUAL_KINDS), `done_means` (was
+     * der Haken heißt, ActivityService::doneMeans; null, wenn man ihn nicht abhaken kann) und `done_hint` (derselbe Satz
+     * in Worten, in der Sprache der Anfrage). Der Kündigungsstichtag wird aus Home Assistant nur „erledigt“, nie
+     * „gekündigt“: sein Satz sagt das.
+     *
+     * @param array<string,mixed> $e
+     * @return array{occurrence:string, can_mark_done:bool, done_means:?string, done_hint:?string}
+     */
+    public static function tick(array $e, ?I18nService $i18n = null): array
+    {
+        $kind = (string)($e['kind'] ?? '');
+        $can = !empty($e['can_mark_done']);
+        $means = $can ? ActivityService::doneMeans($kind) : null;
+        $key = $means === null ? 'todo.doneMeans.fromData'
+            : ($kind === 'cancel_by' ? 'todo.doneMeans.cancelBy' : self::HINTS[$means]);
+        return [
+            'occurrence'    => (string)($e['occurrence'] ?? ''),
+            'can_mark_done' => $can,
+            'done_means'    => $means,
+            'done_hint'     => $i18n?->t($key),
         ];
     }
 

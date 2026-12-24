@@ -22,6 +22,7 @@ import { docUrl } from '../lib/docs.js';
 import { DEMO } from '../lib/demo-mode.js';
 import { icon } from '../lib/icons.js';
 import { maxAttr } from '../lib/text-limits.js';   // v3.13.0 (Paket F) — Höchstlängen
+import { foldHtml, wireFolds } from '../lib/blocks.js';   // v3.15.0 (a4) — Monate zum Aufklappen
 
 /** Zeiträume des Filters (Schlüssel unter activity.period.*). */
 const PERIODS = ['all', 'm3', 'm12', 'thisYear', 'lastYear'];
@@ -87,8 +88,9 @@ export async function render(container, _params = [], ctx = {}) {
             `<option value="${a}"${filter.area === a ? ' selected' : ''}>${esc(t('activity.area.' + a))}</option>`).join('')}</select></label>
       </div>
       ${list.length
-        ? byMonth(list).map(([ym, items]) => monthHtml(ym, items)).join('')
+        ? byMonth(list).map(([ym, items], i) => monthHtml(ym, items, i)).join('')
         : `<div class="infobox infobox--info">${esc(t(entries.length ? 'activity.emptyFiltered' : 'activity.empty'))}</div>`}`;
+    wireFolds(container);   // v3.15.0 (a4)
 
     container.querySelector('#act-person')?.addEventListener('change', e => { filter.person = e.target.value; draw(); });
     container.querySelector('#act-period')?.addEventListener('change', e => { filter.period = e.target.value; draw(); });
@@ -181,11 +183,13 @@ function monthTitle(ym) {
   return new Intl.DateTimeFormat(intlLocale(), { month: 'long', year: 'numeric' }).format(new Date(Number(m[1]), Number(m[2]) - 1, 1, 12));
 }
 
-function monthHtml(ym, items) {
-  return `<section class="card activity-month">
-    <h2 class="card__title">${esc(monthTitle(ym))} <span class="muted small">${esc(tp('activity.count', items.length))}</span></h2>
-    <ul class="activity-list">${items.map(itemHtml).join('')}</ul>
-  </section>`;
+/**
+ * v3.15.0 (a4, E49) — ein Monat als Abschnitt zum Aufklapper (lib/blocks.js): Der neueste steht offen, die älteren sind
+ * beim ersten Aufruf zu (wie die Hilfe 3.14); Titel und Zahl der Einträge bleiben sichtbar.
+ */
+export function monthHtml(ym, items, i = 0) {   // exportiert für tests/saldo-kacheln.test.mjs
+  return foldHtml({ id: `act-${ym}`, level: 2, title: monthTitle(ym), count: tp('activity.count', items.length), open: i === 0,
+    cls: 'activity-month', role: 'activity-month', body: `<ul class="activity-list">${items.map(itemHtml).join('')}</ul>` });
 }
 
 function itemHtml(e) {

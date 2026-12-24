@@ -565,8 +565,11 @@ final class PdfWriter
             fn($k, $v) => "/$k " . ($k === 'CreationDate' ? "($v)" : self::pdfString($v)),
             array_keys($info), $info
         )) . ' >>';
-        $objs[$fontReg]  = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
-        $objs[$fontBold] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
+        // v3.15.0 (K3b) — mit den Breiten, nach denen die App umbricht: Ein Betrachter mit den alten AFM-Dateien kennt das
+        // Euro-Zeichen nicht (Breite 0) und setzte das Leerzeichen danach unter das Zeichen („985 €und“)
+        $widths = fn(bool $bold): string => '/FirstChar 32 /LastChar 255 /Widths [' . implode(' ', Metrics::widths($bold)) . ']';
+        $objs[$fontReg]  = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding ' . $widths(false) . ' >>';
+        $objs[$fontBold] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding ' . $widths(true) . ' >>';
         $objs[$fontSym]  = '<< /Type /Font /Subtype /Type1 /BaseFont /ZapfDingbats >>';
 
         foreach ($this->pages as $i => $stream) {

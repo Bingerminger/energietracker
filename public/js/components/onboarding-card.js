@@ -17,7 +17,8 @@ import { escapeHtml } from '../lib/format.js';
 import { icon } from '../lib/icons.js';
 import { DEMO } from '../lib/demo-mode.js';
 import { currentLevel, sessionRole } from '../lib/levels.js';
-import { loadSteps, stepsHtml, wireSteps, moreHtml, itemTexts, listHidden, setListHidden, moreDismissed, dismissMore } from '../lib/onboarding.js';
+import { loadSteps, stepsHtml, nextStepHtml, wireSteps, moreHtml, itemTexts, listHidden, setListHidden, moreDismissed, dismissMore } from '../lib/onboarding.js';
+import { foldHtml, wireFolds } from '../lib/blocks.js';   // v3.15.0 (Feinschliff F4) — Liste im einen Aufklapper
 import { toastOk, toastErr } from './toast.js';
 import { openSetupWizard, setButton } from './setup-wizard.js';
 import { ACTION_ICONS } from '../lib/onboarding-map.js';   // v3.14.0 (O7, D7) — Grafik je Knopf
@@ -79,6 +80,21 @@ export function basicsShown(res) {
 }
 
 /**
+ * v3.15.0 (Feinschliff F4, E76 R5, A5-12) — Die Karte belegte bei fast fertiger Einrichtung den ersten Bildschirm (alle
+ * Schritte in drei Stufen, Erledigtes durchgestrichen). Jetzt sichtbar: Fortschritt (Kopf) und der nächste Schritt; die
+ * Liste steht im einen Aufklapper „Alle Schritte“, beim ersten Aufruf zu, gemerkt je Gerät. Exportiert für die Tests.
+ * @param {object} res  loadSteps({ full: true })
+ */
+export function foldedStepsHtml(res) {
+  // Genau ein Punkt „Als Nächstes“ auf der Karte: oben; in der Liste darunter steht er als offener Punkt
+  const listRes = res?.next ? { ...res, groups: (res.groups || []).map(g => ({ ...g,
+    items: (g.items || []).map(i => (i === res.next ? { ...i, status: 'open' } : i)) })) } : res;
+  return `${nextStepHtml(res, { context: 'dashboard-next' })}
+      ${foldHtml({ id: 'onb-card-all-head', level: 3, title: t('onboarding.allSteps'), flat: true, key: 'et.fold.onboarding-card', cls: 'onb-card__all',
+        body: stepsHtml(listRes, { context: 'dashboard' }) })}`;
+}
+
+/**
  * Mit Daten: Karte „Erste Schritte“, solange die Grundlagen nicht stehen.
  * @param {Element} slot  Platz oben auf der Übersicht
  * @returns {Promise<object|null>} das Ergebnis der Liste (oder null)
@@ -92,7 +108,8 @@ export async function fillOnboardingCard(slot) {
   markSettingsStale();
   const basics = await loadSteps({ full: false });
   if (!slot.isConnected || ((basicsShown(basics).complete || listHidden()) && !basics.restore?.active)) return basics;
-  const res = await loadSteps({ full: true });
+  // v3.15.0 (Feinschliff F6, A5-25) — Zähler, Ablesungen und Verträge aus der Ladung eben, nicht ein zweites Mal
+  const res = await loadSteps({ full: true, base: basics });
   const shown = basicsShown(res);
   const restoreOnly = !!res.restore?.active && !res.restore.complete && (shown.complete || listHidden());
   if (!slot.isConnected || (!restoreOnly && (shown.complete || listHidden()))) return res;
@@ -104,9 +121,10 @@ export async function fillOnboardingCard(slot) {
         <span class="muted small" data-role="onb-progress">${escapeHtml(progress)}</span>
         ${restoreOnly ? '' : `<button type="button" class="btn btn--ghost btn--sm" data-act="onb-hide">${icon(ACTION_ICONS.hide, { size: 16 })}<span>${escapeHtml(t('onboarding.hide'))}</span></button>`}
       </div>
-      ${stepsHtml(res, { context: 'dashboard', only: restoreOnly ? ['restore'] : null })}
+      ${restoreOnly ? stepsHtml(res, { context: 'dashboard', only: ['restore'] }) : foldedStepsHtml(res)}
     </section>`;
   wireSteps(slot);
+  wireFolds(slot);   // die Karte kommt nach dem Zeichnen der Übersicht
   slot.querySelector('[data-act="onb-hide"]')?.addEventListener('click', () => {
     setListHidden(true);
     slot.innerHTML = '';

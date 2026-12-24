@@ -135,7 +135,7 @@
   a { color: inherit; text-decoration: none; }
 }
 
-/* ── v3.6.0 (F1031) — Szenario der Prognose-Werkstatt (#/forecast/print) ── */
+/* ── v3.6.0 (F1031) — Szenario der Prognose-Werkstatt im Jahresbericht („Szenario anhängen“; bis v3.15.0 auch #/forecast/print) ── */
 .scenario-print__svg .sp-grid { stroke: var(--border-1); stroke-width: .6; }
 .scenario-print__svg text { font-size: 9px; fill: var(--text-2); }
 .scenario-print__svg .sp-base { fill: none; stroke: #7d8898; stroke-width: 1.6; stroke-dasharray: 5 4; }

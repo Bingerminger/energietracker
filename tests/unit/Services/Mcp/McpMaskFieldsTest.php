@@ -29,6 +29,17 @@ final class McpMaskFieldsTest extends McpReadTestCase
         'Nullbreiten-Verbinder'     => "\u{200D}",
         'Richtungszeichen'          => "\u{200E}",
         'Steuerzeichen'             => "\u{0001}",
+        // v3.15.0 — Härtung: ignorierbare Zeichen außerhalb der Formatzeichen (Mn, Lo)
+        'Graphem-Verbinder'         => "\u{034F}",
+        'Variantenwähler 1'         => "\u{FE00}",
+        'Variantenwähler 16'        => "\u{FE0F}",
+        'Variantenwähler 17'        => "\u{E0100}",
+        'Khmer-Vokal ohne Bild'     => "\u{17B4}",
+        'Mongolischer Variantenwähler' => "\u{180B}",
+        'Hangul-Füllzeichen'        => "\u{3164}",
+        'halbbreites Füllzeichen'   => "\u{FFA0}",
+        // v3.15.0 — Härtung: Zeichen privater Nutzung (Co)
+        'private Nutzung'           => "\u{E000}",
     ];
 
     /** Termine: Titel → Zuständig */
@@ -198,8 +209,23 @@ final class McpMaskFieldsTest extends McpReadTestCase
         $bills = (array)$this->store->read('gas/bills.json', []);
         $bills[0]['note'] = "Zwischenrechnung $n";
         $this->store->write('gas/bills.json', $bills);
+        // v3.15.0 — auch der Name einer Zählergruppe
+        $this->store->write('gas/meter_groups.json', [['id' => 'g_gas_mask0001', 'name' => "Gruppe $n", 'created_at' => '2026-01-01']]);
         return [$meters[0]['name'], $readings[0]['note'], $contracts[0]['provider'], $contracts[0]['tariff_name'], $bills[0]['note'],
-            (string)$this->store->read('reminders.json', [])[0]['title'], (string)$this->store->read('reminders.json', [])[0]['assignee']];
+            (string)$this->store->read('reminders.json', [])[0]['title'], (string)$this->store->read('reminders.json', [])[0]['assignee'],
+            (string)$this->store->read('gas/meter_groups.json', [])[0]['name']];
+    }
+
+    /**
+     * v3.15.0 — Orakel nur aus Ziffern: jeder Text der Antwort ohne alles außer Ziffern. Das Orakel aus Buchstaben und
+     * Ziffern übersähe ein Füllzeichen zwischen den Ziffern (es ist selbst ein Buchstabe).
+     */
+    private static function digitsOfEveryText(string $json): string
+    {
+        $out = [];
+        $data = json_decode($json, true);
+        if (is_array($data)) array_walk_recursive($data, function ($v) use (&$out): void { if (is_string($v)) $out[] = (string)preg_replace('/\D+/u', '', $v); });
+        return implode(' ', $out);
     }
 
     /** @return array<string,string> Werkzeug → Antwort als Text */
@@ -228,15 +254,21 @@ final class McpMaskFieldsTest extends McpReadTestCase
                 // Orakel: alles außer Buchstaben und Ziffern weg, dann die Ziffernfolge suchen
                 $flat = (string)preg_replace('/[^\p{L}\p{N}]+/u', '', $json);
                 self::assertStringNotContainsString(self::NUMBER, $flat, "$label, $tool");
+                self::assertStringNotContainsString(self::NUMBER, self::digitsOfEveryText($json), "$label, $tool: nur Ziffern");
                 self::assertStringNotContainsString('Quellberg', $flat, "$label, $tool: Angaben für Briefe");
             }
             foreach (['"title":"Rückruf […]"', '"assignee":"Hausverwaltung Kd.-Nr. […]"', '"title":"Brief an […]"'] as $t) {
                 self::assertStringContainsString($t, $answers['get_deadlines'], "$label: lesbar");
             }
             self::assertStringContainsString('"name":"Gas […]"', $answers['list_meters'], $label);
-            self::assertStringContainsString('"note":"Notiz […]"', $answers['list_readings'], $label);
+            self::assertStringContainsString('"name":"Gruppe […]"', $answers['list_meters'], "$label: Zählergruppe");
             self::assertStringContainsString('"provider":"Gaswerk […]","tariff":"Grund […]"', $answers['get_contracts'], $label);
-            self::assertStringContainsString('"note":"Zwischenrechnung […]"', $answers['list_bills'], $label);
+            // v3.15.0 — ein Füllzeichen ist ein Buchstabe: Eine Notiz gilt als Zitat und fällt schon im ersten Durchgang ganz weg
+            $dropped = preg_match('/^\p{L}$/u', $char) === 1;
+            foreach (['list_readings' => '"note":"Notiz […]"', 'list_bills' => '"note":"Zwischenrechnung […]"'] as $tool => $note) {
+                if ($dropped) self::assertStringNotContainsString(substr($note, 0, -6), $answers[$tool], "$label, $tool: fällt weg");
+                else self::assertStringContainsString($note, $answers[$tool], "$label, $tool");
+            }
         }
     }
 

@@ -51,17 +51,22 @@ final class UtilityWeather
      * @param string $utility                Verbrauchsart des Zählers
      * @param list<array<string,mixed>> $meters alle Zähler dieser Art (MeterService::list()), auch stillgelegte
      */
-    public static function isWeatherDriven(array $meter, array $settings, string $utility = 'strom', array $meters = []): bool
+    public static function isWeatherDriven(array $meter, array $settings, string $utility = 'strom', array $meters = [], array $heatMeters = []): bool
     {
-        return self::kind($meter, $settings, $utility, $meters) !== null;
+        return self::kind($meter, $settings, $utility, $meters, $heatMeters) !== null;
     }
 
     /**
      * Wie folgt er dem Wetter (eine der KIND_*-Konstanten), null: gar nicht.
      *
+     * v3.15.0 (B-49) — `$heatMeters`: die Zähler der Heizwärme (MeterService::list('waerme')), additiv. Misst ein aktiver
+     * davon mit der Rolle „Verbrauch“ die Wärme, kommt sie nicht aus dem eigenen Strom (zur Miete mit zentraler
+     * Wärmepumpe im Haus): Dann macht „Heizwärme kommt aus: Strom“ den Hauptstromzähler nicht zum Heizstrom.
+     *
      * @param list<array<string,mixed>> $meters
+     * @param list<array<string,mixed>> $heatMeters
      */
-    public static function kind(array $meter, array $settings, string $utility, array $meters = []): ?string
+    public static function kind(array $meter, array $settings, string $utility, array $meters = [], array $heatMeters = []): ?string
     {
         if (!Utilities::exists($utility)) return null;
         if (Utilities::isHgtRelevant($utility)) return self::KIND_UTILITY;
@@ -72,7 +77,7 @@ final class UtilityWeather
             if ($members === []) return null;
             $kinds = [];
             foreach ($members as $m) {
-                $k = self::kind($m, $settings, $utility, $meters);
+                $k = self::kind($m, $settings, $utility, $meters, $heatMeters);
                 if ($k === null) return null;
                 $kinds[$k] = true;
             }
@@ -88,17 +93,41 @@ final class UtilityWeather
             }
             return self::KIND_HEAT_PUMP;
         }
-        return self::isMainOfPowerHeating($meter, $settings, $meters) ? self::KIND_HEATING : null;
+        return self::isMainOfPowerHeating($meter, $settings, $meters, $heatMeters) ? self::KIND_HEATING : null;
+    }
+
+    /**
+     * v3.15.0 (B-49) — Heizt der Haushalt mit eigenem Strom? „Heizwärme kommt aus: Strom“ (`waerme_energietraeger`)
+     * und kein aktiver Heizwärme-Zähler mit der Rolle „Verbrauch“: Misst einer die Wärme, kommt sie von außen (zur Miete
+     * mit zentraler Wärmepumpe im Haus), und der Strom des Haushalts heizt nicht. Ein Zähler der Wärmemenge der eigenen
+     * Wärmepumpe (`heat_pump_output`) spricht nicht dagegen. Es zählen nur Zähler einer genutzten Heizwärme
+     * (`active_utilities`; leer oder fehlend: alle Arten): Bis v3.13 legte der Erststart je Art einen Hauptzähler an, auch
+     * den „Wärmemengenzähler“, den in vielen Häusern niemand nutzt. Dieselbe Regel liest die Oberfläche
+     * (`public/js/lib/onboarding-steps.js` heatsWithOwnPower), geprüft an derselben Fixture.
+     *
+     * @param array<string,mixed> $settings
+     * @param list<array<string,mixed>> $heatMeters
+     */
+    public static function heatsWithOwnPower(array $settings, array $heatMeters): bool
+    {
+        if (($settings['waerme_energietraeger'] ?? null) !== 'strom') return false;
+        $active = $settings['active_utilities'] ?? null;
+        if (is_array($active) && $active !== [] && !in_array('waerme', $active, true)) return true;
+        foreach ($heatMeters as $m) {
+            if (is_array($m) && ($m['active'] ?? true) !== false && Utilities::roleOf('waerme', $m) === 'consumption') return false;
+        }
+        return true;
     }
 
     /**
      * E4 — der Hauptstromzähler eines Hauses, das mit Strom heizt und keinen eigenen Wärmepumpenzähler hat.
      *
      * @param list<array<string,mixed>> $meters
+     * @param list<array<string,mixed>> $heatMeters v3.15.0 (B-49) — Zähler der Heizwärme, s. heatsWithOwnPower()
      */
-    private static function isMainOfPowerHeating(array $meter, array $settings, array $meters): bool
+    private static function isMainOfPowerHeating(array $meter, array $settings, array $meters, array $heatMeters = []): bool
     {
-        if (($settings['waerme_energietraeger'] ?? null) !== 'strom') return false;
+        if (!self::heatsWithOwnPower($settings, $heatMeters)) return false;
         if (Utilities::roleOf('strom', $meter) !== 'household' || !empty($meter['parent_meter_id']) || ($meter['active'] ?? true) === false) return false;
         $units = [];
         foreach ($meters as $m) {

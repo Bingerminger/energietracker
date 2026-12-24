@@ -41,7 +41,7 @@ final class PersonEditTest extends HttpServerTestCase
     {
         $this->startServer();
         $this->register();
-        $day = date('Y-m-d');
+        $day = $this->appToday();
         $open = $this->json('POST', '/api/reminders', ['title' => 'Fenster', 'next_due' => $day, 'recurrence' => 'yearly', 'assignee_id' => 'u_bbbb0002']);
         $once = $this->json('POST', '/api/reminders', ['title' => 'Zähler ablesen', 'next_due' => $day, 'assignee_id' => 'u_bbbb0002']);
         $this->json('POST', '/api/reminders/' . $once['id'] . '/done', ['note' => 'erledigt']);

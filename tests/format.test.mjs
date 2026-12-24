@@ -11,7 +11,7 @@
 // =====================================================================
 
 import { readFileSync } from 'node:fs';
-import { parseDecimal, fmt, todayIso, formatForInput, setCountry, intlLocale } from '../public/js/lib/format.js';
+import { parseDecimal, fmt, todayIso, formatForInput, setCountry, intlLocale, unitHtml } from '../public/js/lib/format.js';
 import { initI18n, t, setCurrencyParams, getCurrency, typography } from '../public/js/lib/i18n.js';
 import { gasEntryOn, gasFactorOf, cvUnit, CV_UNITS } from '../public/js/lib/gas-factor.js';
 
@@ -104,6 +104,12 @@ const NB = ' ', NNB = ' ';
 eq(fmt.pct(0.125, 1), `12,5${NB}%`, 'de: Prozent mit geschütztem Leerzeichen');
 eq(fmt.pct(-0.0004, 1), `0,0${NB}%`, 'de: keine negative Null');
 eq(fmt.unit(1234, 'kWh'), `1.234${NB}kWh`, 'de: Zahl und Einheit bleiben zusammen');
+// v3.15.0 (Feinschliff fs3, A5-08) — in Kennzahl-Kacheln die Einheit klein (`kpi__unit`), derselbe Text wie fmt.unit
+eq(fmt.unitHtml(1234, 'kWh'), `1.234${NB}<span class="kpi__unit">kWh</span>`, 'unitHtml: Einheit klein, geschütztes Leerzeichen');
+eq(fmt.unitHtml(1234, 'kWh').replace(/<[^>]+>/g, ''), fmt.unit(1234, 'kWh'), 'unitHtml: als Text wie fmt.unit');
+eq(fmt.unitHtml(null, 'kWh'), '–', 'unitHtml: ohne Wert der Strich ohne Einheit');
+eq(unitHtml('3,7', '<kg>'), `3,7${NB}<span class="kpi__unit">&lt;kg&gt;</span>`, 'unitHtml: Text und Einheit escaped');
+eq(unitHtml('42', ''), '42', 'unitHtml: ohne Einheit nur die Zahl');
 eq(t('analysis.reg.bestFit'), 'beste Anpassung', 'de-Kanon');
 await initI18n('en');
 eq(fmt.pct(0.125, 1), '12.5%', 'en: Prozent ohne Leerzeichen');

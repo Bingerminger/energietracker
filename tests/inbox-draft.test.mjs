@@ -28,6 +28,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { guardServer } from './server-guard.mjs';   // v3.15.0 — Server endet mit der Suite
 
 const require = createRequire(import.meta.url);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -56,6 +57,7 @@ const port = Number(process.env.ET_DRAFT_PORT) || await freePort();
 const proc = spawn('php', ['-S', `127.0.0.1:${port}`, 'router.php'], {
   cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null', ET_WEATHER: 'off' }, stdio: 'ignore',   // v3.14.0 (E6): ohne Open-Meteo
 });
+guardServer(proc);
 const BASE = `http://127.0.0.1:${port}/`;
 const nativeFetch = globalThis.fetch;
 
@@ -133,6 +135,14 @@ try {
     && L.valueText({ kind: 'price_ct' }, 31.2) === '31,2 ct/kWh');
   t('Feld: Ablesung mit Einheit', L.valueText({ kind: 'number', name: 'r:2025-12-31' }, 3800, { unit: 'kWh' }) === '3.800 kWh');
   t('Feld: Ergebnis als Nachzahlung/Guthaben', /^Nachzahlung 40,00\s€$/.test(L.valueText({ kind: 'money', name: 'result' }, 40)));
+  // v3.15.0 (E43) — Teilmengen der Rechnung im Entwurf: je Zeile wie im Posteingang, Wasser mit Sparte
+  const parts = String(L.valueText({ kind: 'parts', name: 'quantity_parts' }, [
+    { from: '2025-04-01', to: '2025-09-30', kwh: 1000, ct_per_kwh: 31.2, amount_eur: 312 },
+    { from: '2025-10-01', to: '2025-12-31', kwh: 800, ct_per_kwh: 33, amount_eur: 264 }])).replace(/[  ]/g, ' ');
+  t('Feld: Teilmengen je Zeile, nicht roh', parts === '01.04.2025 bis 30.09.2025: 1.000 kWh × 31,2 ct/kWh = 312,00 €; 01.10.2025 bis 31.12.2025: 800 kWh × 33 ct/kWh = 264,00 €', parts);
+  const wparts = String(L.valueText({ kind: 'parts', name: 'quantity_parts' }, [{ section: 'trinkwasser', from: '2025-01-01', to: '2025-06-30', m3: 45, ct_per_m3: 200, amount_eur: 90 }])).replace(/[  ]/g, ' ');
+  t('Feld: Teilmengen Wasser mit Sparte', wparts === 'Trinkwasser 01.01.2025 bis 30.06.2025: 45 m³ × 200 ct/m³ = 90,00 €', wparts);
+  t('Feld: Teilmengen leer', L.valueText({ kind: 'parts' }, []) === '–' && L.fieldLabel({ kind: 'bill' }, { name: 'quantity_parts' }) === 'Teilmengen');
   t('Gründe des Entwurfs und der Belegprüfung', L.reasonText(['differs', 'quote_not_found']) === 'Die Dokumente sagen Verschiedenes · Belegstelle steht nicht im Dokument');
   t('Herkunft: Beginn aus dem Lieferbeginn-Brief', L.basisText({ name: 'start', basis: 'supply_start' }) === 'aus dem Lieferbeginn-Brief');
   t('zu bestätigen: zweifelhaft, kein Kernfeld, keine Entscheidung', L.needsConfirm({ check: true, status: 'new' })
@@ -246,8 +256,9 @@ try {
   const cons = items[4].querySelector('.draft-field[data-field="consumption"]');
   t('Entwurf: nur das Zweifelhafte fragt (Verbrauch, eigener Haken „übernehmen“)', !!cons?.classList.contains('draft-field--check')
     && !!cons.querySelector('label input[data-confirm]') && v.querySelectorAll('input[data-confirm]').length === 1, text(cons));
-  const src = items[1].querySelector('details.draft-src');
-  t('Entwurf: Belegstelle auf Antippen (Dokument, Seite, Zitat)', !!src && /Belegstelle/.test(text(src.querySelector('summary')))
+  // v3.15.0 (Feinschliff fs3, fs-F7) — im einen Aufklapper der App (zu)
+  const src = items[1].querySelector('section.fold.draft-src:not(.fold--open)');
+  t('Entwurf: Belegstelle auf Antippen (Dokument, Seite, Zitat)', !!src && /Belegstelle/.test(text(src.querySelector('.fold__title'))) && !v.querySelector('details')
     && !!src.querySelector('a[href^="#/inbox/inb_"]') && !!src.querySelector('.inbox-quote'));
   const missing = v.querySelector('#draft-missing');
   t('Entwurf: „Fehlt noch“ freundlich, mit Sprung zur Stelle', /Strom: Abschlag für Nordlicht Energie GmbH steht in keinem Dokument\./.test(text(missing))

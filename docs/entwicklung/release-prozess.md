@@ -947,6 +947,35 @@ abgenommen ist.
   anderes als die App tat. `OnboardingNamesDocsTest` liest die Namen aus den
   Katalogen und sucht sie in der Doku; eine Begriffsliste je Paket gehört vor
   den ersten Text.
+- **Jede Dateiart braucht eine Regel für den Cache (v3.15.0).** Stile ohne
+  eigene Cache-Regel kamen nach einem Update aus dem Speicher des Browsers,
+  obwohl der Service Worker neu war. Mit dem Entwicklungsserver ließ sich das
+  nicht nachstellen, erst mit einem Webserver mit Cache-Angaben wie im Image.
+- **Eine Regel an einer Stelle (v3.15.0).** Ob ein Haushalt mit eigenem Strom
+  heizt, wusste die Prognose; die Werkstatt fragte es eigens und kam bei
+  gemessener Heizwärme zu einem anderen Ergebnis. Jetzt fragen beide dieselbe
+  Regel.
+- **Zwei richtige Teile ergeben nicht von selbst ein richtiges Ganzes
+  (v3.15.0).** Der Vorschlag der KI und § 14a in der Werkstatt waren je für
+  sich getestet; zusammen hätte ein Vorschlag ohne Vertrag § 14a still
+  ausgeschaltet. Erst die Zusammenführung zeigte es, jetzt hält ein Test die
+  Naht.
+- **Was die Seite zeigt, muss der Bericht zeigen (v3.15.0).** Der Bericht der
+  Werkstatt hatte eine eigene, kürzere Liste wahlfreier Werte und schrieb
+  „fehlt“, wo die Seite rechnete. Jetzt lesen beide dieselbe Liste, und ein
+  Test hält sie gleich.
+- **Langsame Hardware ist ein eigener Nutzer (v3.15.0).** Die Suche der
+  Werkstatt war am Entwicklungsrechner schnell und auf kleiner Hardware um ein
+  Vielfaches langsamer. Erst die Messung dort zeigte, dass eine grobe Suche
+  nötig ist, und dass sie dieselben Vorschläge finden muss wie die
+  vollständige.
+- **Eine Prognose ist keine Forderung (v3.15.0).** „Nachzahlung“ in Höhe der
+  Jahreskosten an einem neuen Vertrag ohne Abschlag klang wie eine Rechnung.
+  Ergebnis und Prognose haben jetzt verschiedene Wörter, und ohne Abschlag
+  gibt es keinen Saldo.
+- **Ein Umbau ist fertig, wenn alles gleich bleibt (v3.15.0).** Der
+  Länderkern zog um, ohne dass sich eine Antwort um ein Byte änderte; jede
+  Abweichung war ein Befund und kein Rundungsrauschen.
 
 ---
 

@@ -167,4 +167,46 @@ final class I18nServiceTest extends TestCase
             }
         }
     }
+
+    /**
+     * v3.15.0 — catalogText() ist t() ohne Einstellungen (Rückfall des Fehlerhandlers bei einer beschädigten Datei): Jeder
+     * Fehlertext in jeder Sprache kommt gleich heraus, wenn alle Platzhalter gegeben sind (ausdrückliche Parameter gehen
+     * auch in t() vor die Währung). Mit beschädigter settings.json scheitert t(), catalogText() nicht.
+     */
+    public function testCatalogTextIsTWithoutTheSettings(): void
+    {
+        $root = dirname(__DIR__, 3);
+        $flat = static function (array $node, string $prefix) use (&$flat): array {
+            $out = [];
+            foreach ($node as $k => $v) {
+                if (is_array($v)) $out += $flat($v, "$prefix.$k");
+                elseif (is_string($v)) $out["$prefix.$k"] = $v;
+            }
+            return $out;
+        };
+        $checked = 0;
+        foreach ($this->i18n->supported() as $lang) {
+            $this->i18n->setLocale($lang);
+            $cat = json_decode((string)file_get_contents("$root/public/locales/$lang.json"), true);
+            foreach ($flat($cat['errors'], 'errors') as $key => $text) {
+                preg_match_all('/\{([A-Za-z_]+)\}/', $text, $m);
+                $params = array_fill_keys($m[1], 'X1');
+                self::assertSame($this->i18n->t($key, $params), $this->i18n->catalogText($key, $params), "$lang $key");
+                $checked++;
+            }
+        }
+        self::assertGreaterThan(1000, $checked, 'alle Fehlertexte aller Sprachen');
+
+        file_put_contents($this->dataDir . '/settings.json', '{kaputt');
+        $broken = new I18nService("$root/public/locales", new SettingsService(new JsonStore($this->dataDir)));
+        try {
+            $broken->t('errors.storage.corrupted', ['file' => 'a.json']);
+            self::fail('t() liest die Einstellungen');
+        } catch (\Energietracker\Storage\StorageCorruptedException) {
+            // erwartet: genau der Weg, den der Fehlerhandler nicht mehr nehmen muss
+        }
+        self::assertStringStartsWith('Die Datei a.json ist beschädigt', $broken->catalogText('errors.storage.corrupted', ['file' => 'a.json']), 'ohne Sprache die Vorgabe');
+        $broken->setLocale('en');
+        self::assertStringStartsWith('The file a.json is damaged', $broken->catalogText('errors.storage.corrupted', ['file' => 'a.json']));
+    }
 }

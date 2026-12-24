@@ -256,6 +256,8 @@ final class ConsumptionTools extends ToolGroup
             'price_missing'    => $noPrice ? true : null,
             // v3.14.0 (E22) — Teilmonat ohne Preis: Kosten der Tage mit Preis, dazu die Tage ohne (additiv)
             'price_missing_days' => $money === 'cost' && $priced && (int)($r['price_missing_days'] ?? 0) > 0 ? (int)$r['price_missing_days'] : null,
+            // v3.15.0 (#88, additiv) — Preise je Monat: der Monat, dessen Preis hier gilt, weil der eigene fehlt
+            'price_from'       => $money === 'cost' && $priced && is_string($r['price_carried']['from'] ?? null) ? $r['price_carried']['from'] : null,
             'bonus'            => is_numeric($r['bonus_eur'] ?? null) && abs((float)$r['bonus_eur']) >= 0.005 ? round((float)$r['bonus_eur'], 2) : null,
             'days'             => $days,
             'complete'         => $partial ? false : null,
@@ -347,6 +349,8 @@ final class ConsumptionTools extends ToolGroup
                 'price_missing' => $noPrice ? true : null,
                 'basis' => 'estimated',
                 'price_missing_days' => $priced && !$noPrice && isset($daysYm[(string)$r['ym']]) ? (int)$daysYm[(string)$r['ym']] : null,   // v3.14.0
+                // v3.15.0 (#88, additiv) — Preise je Monat: der Monat, dessen Preis die Prognose hier annimmt
+                'price_from' => $money === 'cost' && $priced && !$noPrice ? ($r['price_assumed']['from'] ?? $r['price_carried']['from'] ?? null) : null,
             ]);
         }
         $anyNoPrice = array_filter($rows, fn($r) => !empty($r['price_missing'])) !== [];
@@ -399,6 +403,7 @@ final class ConsumptionTools extends ToolGroup
             'price_basis' => self::str(['entered', 'assumed']), 'money_basis' => self::basisSchema(), 'pre_baseline' => self::bool(), 'heat_adjusted' => $num,
             'running' => self::bool(), 'complete' => self::bool(), 'source' => self::str(), 'price_missing' => self::bool(),
             'price_missing_days' => self::int(1),   // v3.14.0 (E22)
+            'price_from' => self::str(),            // v3.15.0 (#88)
             'members_missing' => self::arr(self::str()),   // v3.14.0 (Paket D3, E20)
             'advance_vs_cost' => self::obj(['factor' => self::number(), 'basis' => self::basisSchema(), 'contract_id' => self::str()], ['factor', 'basis']),
         ], ['period', 'value', 'basis']);
@@ -422,7 +427,7 @@ final class ConsumptionTools extends ToolGroup
             'months' => self::arr(self::obj(['ym' => self::str(), 'value' => self::number(), 'low' => self::number(), 'high' => self::number(),
                 'cost' => self::number(), 'revenue' => self::number(), 'no_contract' => self::bool(), 'included_in_parent' => self::bool(),
                 'price_missing' => self::bool(), 'basis' => self::str(['estimated']),
-                'price_missing_days' => self::int(1)], ['ym', 'value', 'basis']), 60),   // v3.14.0 (Paket D4b)
+                'price_missing_days' => self::int(1), 'price_from' => self::str()], ['ym', 'value', 'basis']), 60),   // v3.14.0 (Paket D4b), v3.15.0 (#88)
             'total' => self::obj(['quantity' => $num, 'cost' => $num, 'revenue' => $num, 'no_contract' => self::bool(), 'price_missing' => self::bool(),
                 'price_missing_days' => self::int(1)], ['quantity']),   // v3.14.0 (Paket D4b)
             'annual' => $num,

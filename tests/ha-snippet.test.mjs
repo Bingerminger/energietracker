@@ -174,6 +174,15 @@ ok(haReadSecretYaml().startsWith('energietracker_read: "Bearer etk_'), 'App: Les
 ok(!haRestCommandYaml('x').includes('float(0)'), 'App: REST-Command ohne float(0)');
 ok(haRestCommandYaml('x').includes('Authorization: !secret energietracker_auth'), 'App: !secret als ganzer Wert');
 ok(haAutomationYaml([]).includes("has_value('sensor.stromzaehler_total_kwh')"), 'App: Beispiel-Automatisierung ohne Aliase prüft has_value');
+// v3.15.0 (B-12, E24) — Auslöser 0:00, Datum von heute, dazu "day": "midnight" (der Stand zu Beginn des Tags)
+ok(haAutomationYaml([]).includes('    at: "00:00:00"') && !haAutomationYaml([]).includes('23:55'), 'App: Automatisierung um 0:00, nicht 23:55');
+ok(haRestCommandYaml('x').includes('"day": "midnight"'), 'App: REST-Command schickt "day": "midnight"');
+ok(haRestCommandYaml('x').includes(`"date": "{{ now().strftime('%Y-%m-%d') }}",`), 'App: Datum von heute bleibt (ältere Versionen der App)');
+ok(/"day": "midnight",\n\s+"timestamp": "\{\{ now\(\)\.isoformat\(\) \}\}"\n\s+\}/.test(haRestCommandYaml('x')), 'App: gültiges JSON (day vor timestamp, Komma dahinter)');
+for (const file of DOCS) {
+  const md = readFileSync(join(ROOT, file), 'utf8');
+  ok(!md.includes('at: "23:55:00"'), `${file}: keine Automatisierung mehr um 23:55`);
+}
 
 // v3.5.0 (N1025) — Adressen, die Home Assistant aufruft: unter Ingress der
 // Hostname der App (nicht /api/hassio_ingress/<token>/, das braucht eine

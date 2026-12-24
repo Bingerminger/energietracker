@@ -10,7 +10,7 @@ import { confirmModal, openModal } from '../components/modal.js';
 import { logout } from '../components/login.js';
 import { t } from '../lib/i18n.js';
 import { docUrl } from '../lib/docs.js';
-import { LEVELS, LEVEL_ICONS, currentLevel, saveLevel, sessionRole } from '../lib/levels.js';
+import { LEVELS, LEVEL_ICONS, currentLevel, saveLevel, sessionRole, techShown, techChosen, saveTech } from '../lib/levels.js';
 /** v3.14.0 (O6) — Mitglieder öffnen „Meine Einstellungen“ (Sprache, Stufe) statt „Neu einrichten“. */
 const isAdminRole = () => sessionRole() === 'admin';
 import { openSetupWizard } from '../components/setup-wizard.js';
@@ -20,6 +20,7 @@ import { DEMO } from '../lib/demo-mode.js';
 import { rich } from '../lib/rich.js';
 import { confirmPersonDelete } from '../components/person-delete.js';
 import { icon } from '../lib/icons.js';
+import { infoNote } from '../components/info.js';   // v3.15.0 (Feinschliff fs3, A5-14) — langer Hinweis im ⓘ
 import { copyText } from './settings-integrations.js';
 import { stampHtml } from './settings-data.js';
 
@@ -108,7 +109,8 @@ export function wireAccessPage(container, rerender) {
     const nameEl = container.querySelector('#key-name');
     // v3.7.0 (Paket betrieb) — `inbox`: nur PDFs in den Posteingang (Kurzbefehl, Home Assistant)
     const picked = container.querySelector('#key-scope')?.value;
-    const scope = ['admin', 'inbox'].includes(picked) ? picked : 'read';
+    // v3.15.0 (B1, #83) — `read_todo`: lesen und Punkte aus „Zu tun“ abhaken (Integration in Home Assistant)
+    const scope = ['admin', 'inbox', 'read_todo'].includes(picked) ? picked : 'read';
     const name = (nameEl?.value || '').trim();
     try {
       const res = await api.createApiKey(name, scope);
@@ -169,6 +171,15 @@ export function renderLevelCard(session) {
       <ul class="settings-level-list">
         ${LEVELS.map(l => `<li><strong>${icon(LEVEL_ICONS[l], { size: 16 })} ${escapeHtml(t('level.' + l))}</strong> — ${escapeHtml(t('settings.level.describe.' + l))}</li>`).join('')}
       </ul>
+      <!-- v3.15.0 (#104, E75 F3) — Technik und Anbindungen: eigener Schalter, unabhängig von der Stufe, für dieselbe Person -->
+      <div class="settings-fields" data-field="ui_tech">
+        <div class="field settings-field">
+          <label class="settings-field__check">
+            <input type="checkbox" id="tech-toggle-settings" aria-describedby="tech-toggle-hint" ${techShown() ? 'checked' : ''}> ${escapeHtml(t('tech.switch'))}
+          </label>
+          <span class="settings-field__hint" id="tech-toggle-hint">${escapeHtml(t('tech.hint'))}${techChosen() === null ? ` ${escapeHtml(t('tech.default'))}` : ''}</span>
+        </div>
+      </div>
       <div class="section-actions">
         <button type="button" class="btn btn--ghost" id="btn-setup-wizard" data-field="setup">${icon('neustart', { size: 16 })}<span>${escapeHtml(t(isAdminRole() ? 'setup.restart' : 'setup.member.title'))}</span></button>
         <a class="btn btn--ghost" href="${escapeHtml(docUrl('setup'))}">${escapeHtml(t('common.guide'))}</a>
@@ -186,6 +197,11 @@ export function wireLevelCard(container, session) {
   container.querySelector('#level-select-settings')?.addEventListener('change', async (e) => {
     try { await saveLevel(e.target.value); toastOk(t('settings.level.saved')); }
     catch (err) { toastErr(err.message); e.target.value = currentLevel(); }
+  });
+  // v3.15.0 (#104) — Technik und Anbindungen: speichert die eigene Wahl (danach gilt sie statt der Vorgabe aus der Stufe)
+  container.querySelector('#tech-toggle-settings')?.addEventListener('change', async (e) => {
+    try { await saveTech(e.target.checked); toastOk(t('tech.saved')); }
+    catch (err) { toastErr(err.message); e.target.checked = techShown(); }
   });
   container.querySelector('#btn-setup-wizard')?.addEventListener('click', () => openSetupWizard({ session }));
   wireMyAccount(container);
@@ -503,6 +519,7 @@ export function renderKeysCard(keys) {
           <label for="key-scope">${t('settings.security.keyScope')}</label>
           <select class="select" id="key-scope">
             <option value="read">${t('settings.security.scopeRead')}</option>
+            <option value="read_todo">${t('settings.security.scopeReadTodo')}</option>
             <option value="admin">${t('settings.security.scopeAdmin')}</option>
             <option value="inbox">${t('settings.security.scopeInbox')}</option>
           </select>
@@ -519,11 +536,11 @@ export function renderKeysCard(keys) {
 
 /**
  * Katalogschlüssel des Bereichs eines API-Schlüssels (v3.7.0 (Paket betrieb): dazu `inbox`;
- * v3.12.0 (F1037): `mcp`, `mcp_write`, angelegt unter Integrationen → KI-Assistenten).
+ * v3.12.0 (F1037): `mcp`, `mcp_write`, angelegt unter Integrationen → KI-Assistenten; v3.15.0 (B1): `read_todo`).
  */
 const scopeLabelKey = (scope) => ({
   admin: 'settings.security.scopeAdmin', calendar: 'settings.security.scopeCalendar', inbox: 'settings.security.scopeInbox',
-  mcp: 'settings.security.scopeMcp', mcp_write: 'settings.security.scopeMcpWrite',
+  mcp: 'settings.security.scopeMcp', mcp_write: 'settings.security.scopeMcpWrite', read_todo: 'settings.security.scopeReadTodo',
 }[scope] || 'settings.security.scopeRead');
 
 
@@ -567,7 +584,8 @@ export function renderSecurityCheck(diag, isAdmin) {
       const adopt = isAdmin && n.host
         ? ` <button type="button" class="btn btn--sm btn--ghost" data-adopt-host="${escapeHtml(n.host)}">${escapeHtml(t('settings.securityCheck.adoptHost', { host: n.host }))}</button>`
         : '';
-      return `<li class="security-check__item security-check__item--warn">${escapeHtml(t('settings.securityCheck.openNoHosts'))}${adopt}</li>`;
+      // v3.15.0 (Feinschliff fs3, A5-14) — der Befund in einem Satz, Erklärung und Abhilfe im ⓘ (bis dahin 279 Zeichen)
+      return `<li class="security-check__item security-check__item--warn" data-role="open-no-hosts"><strong>${escapeHtml(t('settings.securityCheck.openNoHostsShort'))}</strong>\u2060${infoNote(t('settings.securityCheck.title'), t('settings.securityCheck.openNoHosts'))}${adopt}</li>`;
     }
     return '';
   }).join('');

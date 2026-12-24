@@ -99,7 +99,7 @@ final class PriceMissingDaysReportTest extends McpHouseholdTestCase
         $pm = $this->report();
         self::assertSame(['advanceFinal'], self::advanceRules($pm), 'Gegenstück: der Hinweis vor der Abrechnung');
         $plain = $pm['money']['balances'][0];
-        self::assertStringContainsString('Guthaben', $plain['text']);
+        self::assertStringContainsString('zu viel', $plain['text']);
         self::assertNotNull($plain['advance_text'], 'Gegenstück: Rat zum Abschlag');
         self::assertNotNull($plain['explainer']);
         self::assertArrayNotHasKey('price_missing_days', $plain);
@@ -129,7 +129,7 @@ final class PriceMissingDaysReportTest extends McpHouseholdTestCase
         self::assertSame(['advance'], self::advanceRules($pm), 'Gegenstück: die Aufgabe');
         $plain = $pm['money']['balances'][0];
         self::assertEqualsWithDelta(3000 * 0.30 + 144 - 600, $plain['projected_end_balance'], 0.006);
-        self::assertStringContainsString('Nachzahlung', $plain['text']);
+        self::assertStringContainsString('fehlen', $plain['text']);
         self::assertGreaterThan(50.0, (float)$plain['suggested_advance'], 'Gegenstück: ein Vorschlag mit Betrag');
         self::assertStringContainsString('Abschlag', (string)$plain['advance_text']);
     }
@@ -206,7 +206,7 @@ final class PriceMissingDaysReportTest extends McpHouseholdTestCase
         $plain = $this->report();
         self::assertSame([], array_values(array_filter($plain['billing'][0]['notes'], fn($n) => str_contains((string)$n, 'Preis fehlt'))));
         // Gegenstück: wie bisher (hier die unsichere Schätzung mit ihrer Spanne in Worten)
-        self::assertStringContainsString('Nachzahlung', $plain['money']['balances'][0]['text']);
+        self::assertStringContainsString('fehlen', $plain['money']['balances'][0]['text']);
         self::assertArrayNotHasKey('price_missing_days', $plain['money']['balances'][0]);
     }
 }

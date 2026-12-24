@@ -29,7 +29,8 @@ final class ContractServiceFeedInTariffTest extends ServiceTestCase
             'end'         => null,
             'working_prices' => [['from' => '2024-01-01', 'ct_per_kwh' => 8.2]],
             // Felder, die das Frontend für PV NICHT anbietet — Backend muss
-            // sie ignorieren, falls jemand sie per API trotzdem mitschickt.
+            // sie ignorieren, falls jemand sie per API trotzdem mitschickt
+            // (seit v3.15.0 außer dem Abschlagsplan, s. unten).
             'base_prices'      => [['from' => '2024-01-01', 'eur_per_month' => 99.0]],
             'advance_payments' => [['from' => '2024-01-01', 'amount_eur' => 50.0]],
             'special_payments' => [['date' => '2024-06-01', 'kind' => 'refund', 'amount_eur' => 30.0]],
@@ -37,8 +38,10 @@ final class ContractServiceFeedInTariffTest extends ServiceTestCase
 
         self::assertSame([], $contract['base_prices'],
             'pv_einspeisung darf keinen Grundpreis tragen');
-        self::assertSame([], $contract['advance_payments'],
-            'pv_einspeisung hat kein Abschlagsmodell');
+        // v3.15.0 (#128, E99) — der Abschlagsplan des Netzbetreibers bleibt (§ 26 Abs. 1 EEG: monatliche Abschläge);
+        // bis v3.14 hielt dieser Test fest, dass die App ihn still verwarf
+        self::assertEquals([['from' => '2024-01-01', 'amount_eur' => 50.0]], $contract['advance_payments'],
+            'pv_einspeisung: Abschlagsplan des Netzbetreibers');
         self::assertSame([], $contract['special_payments'],
             'pv_einspeisung hat keine Sonderzahlungen');
         self::assertCount(1, $contract['working_prices']);

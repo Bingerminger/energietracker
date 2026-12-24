@@ -358,6 +358,13 @@ console.log('Nachprüfung');
     checked: true, estimate_backwards: { date: '2026-01-10', counter: 31040 } }] };
   const ph = document.createElement('div'); ph.innerHTML = I.proposalsHtml(pv, 'kWh');
   t('NP5: Prüfansicht zeigt die Warnung am Rechnungsvorschlag', ph.querySelector('[data-role="estimate-backwards"]')?.textContent.includes('31.040 kWh'), ph.textContent.slice(0, 200));
+  // v3.15.0 (#82) — experimentelle Art: ein Hinweis über den Vorschlägen, sonst keiner
+  t('Posteingang: ohne `experimental` kein Hinweis', ph.querySelector('#inbox-experimental') === null);
+  ph.innerHTML = I.proposalsHtml({ ...pv, experimental: true }, 'kWh');
+  t('… mit `experimental` genau einer, über der Liste', ph.querySelectorAll('#inbox-experimental').length === 1
+    && ph.querySelector('#inbox-experimental + #inbox-proposals') !== null && /^Experimentell: /.test(ph.querySelector('#inbox-experimental').textContent));
+  ph.innerHTML = I.proposalsHtml({ ...pv, entry: { type: 'feed_in_credit' } }, 'kWh');
+  t('Gutschrift: der Satz am Knopf verspricht keinen Beleg an Rechnung oder Vertrag', !/Beleg/.test(ph.textContent) && /Notiz am Eintrag an der Saldo-Karte/.test(ph.textContent) && !/auszahlung/i.test(ph.querySelector('#inbox-proposals + p').textContent));
 
   // v3.12.0 — „Rechnung prüfen“: ein sinkender Stand ist ein Rückgang, keine Lücke ohne Ablesung
   const B = await import(`${JS}/views/bill-check.js`);
@@ -374,6 +381,17 @@ console.log('Nachprüfung');
     `${bc.querySelector('[data-role="bill-gaps"]')?.textContent} / ${bc.querySelector('[data-role="bill-decreases"]')?.textContent}`);
   bc.innerHTML = B.renderBillCheck({ rows: [bcRow('2026-02-01', '2026-03-01', null, 'decrease')], totals: { days: 28, kwh: 0, gaps: 1, decreases: 1 } }, { key: 'strom' });
   t('… nur ein Rückgang: kein Satz „ohne umschließende Ablesung“', !bc.querySelector('[data-role="bill-gaps"]') && !!bc.querySelector('[data-role="bill-decreases"]'));
+  // v3.15.0 (F1045) — Mengenaufteilung: je berechnetem Stand an einem Schnitt ein Satz „nach Gradtagzahlen“, beim Rückfall
+  // ohne Temperaturen „nach Tagen“, ohne Teilung keiner
+  const split = (k, extra = {}) => ({ ...bcRow('2023-01-01', '2023-07-01', 8742.2), reason: 'price', counter_from_kind: 'interpolated', split: k, ...extra });
+  bc.innerHTML = B.renderBillCheck({ rows: [{ ...bcRow('2022-07-01', '2023-01-01', 6257.8), split: 'degree_days' }, split('degree_days')], totals: { days: 365, kwh: 15000, gaps: 0 } }, { key: 'strom' });
+  const notes = [...bc.querySelectorAll('[data-role="bill-split"]')].map(p => p.textContent);
+  t('Mengenaufteilung: ein Satz zum Stand am Preiswechsel, nach Gradtagzahlen (DVGW G 685)', notes.length === 1 && /Gradtagzahlen/.test(notes[0]) && /G 685/.test(notes[0]), notes.join(' | '));
+  bc.innerHTML = B.renderBillCheck({ rows: [bcRow('2022-07-01', '2023-01-01', 7561.6), split('days', { split_reason: 'no_temperatures' })], totals: { days: 365, kwh: 15000, gaps: 0 } }, { key: 'strom' });
+  const fall = [...bc.querySelectorAll('[data-role="bill-split"]')].map(p => p.textContent);
+  t('… ohne Temperaturen: „nach Tagen aufgeteilt“, kein Satz zu Gradtagzahlen', fall.length === 1 && /Temperaturen/.test(fall[0]) && !/Gradtagzahlen/.test(fall[0]), fall.join(' | '));
+  bc.innerHTML = B.renderBillCheck({ rows: [bcRow('2022-07-01', '2023-01-01', 7561.6), { ...bcRow('2023-01-01', '2023-07-01', 7438.4), reason: 'price' }], totals: { days: 365, kwh: 15000, gaps: 0 } }, { key: 'strom' });
+  t('… ohne Teilung kein Satz', !bc.querySelector('[data-role="bill-split"]'));
 }
 
 console.log(`\nrights.test: ${pass} bestanden, ${fail} fehlgeschlagen`);

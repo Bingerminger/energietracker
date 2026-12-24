@@ -34,6 +34,8 @@ import { toastOk, toastErr } from './toast.js';
 import { confirmModal } from './modal.js';
 import { paginate, pagerHtml, wirePager, pageSize } from './pager.js';
 import { icon } from '../lib/icons.js';
+import { infoNote } from './info.js';   // v3.15.0 (Feinschliff fs3, A5-14) — langer Hinweis im ⓘ
+import { foldHtml, setFold } from '../lib/blocks.js';   // v3.15.0 (Feinschliff fs3, fs-F7) — der eine Aufklapper
 
 /** Bereiche der KI-Schlüssel (AuthService::API_KEY_SCOPES, McpContext::SCOPES) */
 export const MCP_SCOPES = ['mcp', 'mcp_write'];
@@ -95,9 +97,9 @@ export const mcpScopeLabelKey = (scope) => (scope === 'mcp_write' ? 'settings.se
 // ── Karte 1: Stand und Schalter ──────────────────────────────────────
 
 /** Mehrwert in zwei Sätzen und Beispielen: zugeklappt, damit die Schalter ohne Scrollen erreichbar bleiben. */
+// v3.15.0 (Feinschliff fs3, fs-F7) — der eine Aufklapper der App (lib/blocks.js, flach in der Karte) statt <details>
 function renderValue() {
-  return `<details class="disclosure" id="mcp-value" data-role="mcp-value">
-      <summary class="disclosure__summary">${escapeHtml(t('settings.mcp.value.title'))}</summary>
+  return foldHtml({ id: 'mcp-value-head', boxId: 'mcp-value', level: 3, flat: true, role: 'mcp-value', title: t('settings.mcp.value.title'), body: `
       <div class="disclosure__body">
         <p class="settings-field__hint">${escapeHtml(t('settings.mcp.value.lead'))}</p>
         <p class="settings-field__hint"><em>${escapeHtml(t('settings.mcp.value.invented'))}</em></p>
@@ -106,8 +108,7 @@ function renderValue() {
           <dd>${escapeHtml(t(`settings.mcp.value.a.${k}`))}</dd>
         </div>`).join('')}</dl>
         <p class="settings-field__hint"><a href="${escapeHtml(docUrl('aiAssistant', 'mehrwert'))}" data-role="mcp-value-more">${escapeHtml(t('settings.mcp.value.more'))}</a></p>
-      </div>
-    </details>`;
+      </div>` });
 }
 
 function renderStatusCard(d) {
@@ -136,7 +137,8 @@ function renderStatusCard(d) {
     ${renderValue()}
     <p class="infobox ${st.cls}" data-role="mcp-state" data-state="${st.state}" role="status">${escapeHtml(t(st.key))}</p>
     <div class="settings-fields">${fields}</div>
-    <p class="settings-card__hint" data-role="mcp-privacy" style="margin-top:var(--sp-3)">${escapeHtml(t('settings.mcp.privacy'))}</p>
+    <!-- v3.15.0 (Feinschliff fs3, A5-14) — der Kernsatz sichtbar und fett, der ganze Hinweis im ⓘ (bis dahin 261 Zeichen klein) -->
+    <p class="settings-card__hint" data-role="mcp-privacy" style="margin-top:var(--sp-3)"><strong>${escapeHtml(t('settings.mcp.privacyShort'))}</strong>\u2060${infoNote(t('settings.mcp.title'), t('settings.mcp.privacy'))}</p>
   </div>`;
 }
 
@@ -187,12 +189,13 @@ function clientHtml(c, url, key) {
   const body = c.id === 'claude-code'
     ? `${hint('settings.mcp.client.claudeCodeCli')}${blockHtml(blocks[0], c.label)}${hint('settings.mcp.client.claudeCodeJson')}${blockHtml(blocks[1], c.label)}`
     : `${hint(`settings.mcp.client.${c.id}`)}${blocks.map(b => blockHtml(b, c.label)).join('')}`;
+  // v3.15.0 (Feinschliff fs3, fs-F7) — der eine Aufklapper der App; die Kennzeichnung (empfohlen, experimentell) als Schild
+  // mit Farbe im Kopf neben dem Namen, wie bisher in der Zusammenfassung: einmal, auch zugeklappt sichtbar. Die empfohlene
+  // Vorlage beim ersten Aufruf offen, wie bisher.
   const badge = c.experimental ? `<span class="badge badge--warning" data-role="mcp-client-experimental">${escapeHtml(t('settings.mcp.experimental'))}</span>`
     : c.recommended ? `<span class="badge badge--success" data-role="mcp-client-recommended">${escapeHtml(t('settings.mcp.recommended'))}</span>` : '';
-  return `<details class="disclosure" data-mcp-client="${c.id}"${c.recommended ? ' open' : ''}>
-      <summary class="disclosure__summary">${escapeHtml(c.label)} ${badge}</summary>
-      <div class="disclosure__body">${body}</div>
-    </details>`;
+  return `<div class="mcp-client" data-mcp-client="${c.id}">${foldHtml({ id: `mcp-client-${c.id}-head`, level: 3, flat: true, open: !!c.recommended,
+    title: c.label, titleHtml: `${escapeHtml(c.label)}${badge ? ` ${badge}` : ''}`, role: 'mcp-client', body: `<div class="disclosure__body">${body}</div>` })}</div>`;
 }
 
 function renderConnectCard(d) {
@@ -249,8 +252,12 @@ function proposalContext(p) {
   if (u.name) parts.push(t('settings.mcp.proposalMeter', { name: u.name }));
   if (u.provider) parts.push(t('settings.mcp.proposalProvider', { name: u.provider }));
   if (u.note) parts.push(t('settings.mcp.proposalNote', { note: u.note }));   // v3.12.0 (Nachprüfung B3) — sie wird mit eingetragen
+  if (u.reason) parts.push(t('settings.mcp.proposalReason', { reason: u.reason }));   // v3.15.0 (W5) — der Satz der KI zur Werkstatt
   return parts.join(' · ');
 }
+
+/** v3.15.0 (W5, Lead F1 A) — ein Vorschlag der Werkstatt wird dort übernommen: In „Zu tun“ steht statt „Übernehmen“ der Weg dorthin. */
+const WORKSHOP_HREF = '#/forecast';
 
 /** Offene Vorschläge als Zeilen der Liste in Zu tun. Mit ausgeschalteter Schnittstelle bleibt nur „Ablehnen“. */
 export function proposalRowsHtml(proposals, canApply = true) {
@@ -265,7 +272,8 @@ export function proposalRowsHtml(proposals, canApply = true) {
           ${proposalContext(p) ? `<span class="muted" data-role="mcp-proposal-context">${escapeHtml(proposalContext(p))}</span>` : ''}</span>
       </div>
       <div class="dash-todo__actions" data-role="mcp-proposal-actions">
-        ${canApply ? `<button type="button" class="btn btn--sm btn--primary" data-mcp-apply="${escapeHtml(p.id)}"
+        ${p.kind === 'workshop' ? `<a class="btn btn--sm btn--primary" href="${WORKSHOP_HREF}" data-mcp-workshop="${escapeHtml(p.id)}">${escapeHtml(t('todo.ki.openWorkshop'))}</a>`
+          : canApply ? `<button type="button" class="btn btn--sm btn--primary" data-mcp-apply="${escapeHtml(p.id)}"
                 aria-label="${escapeHtml(`${t('settings.mcp.apply')}: ${p.summary || p.id}`)}">${escapeHtml(t('settings.mcp.apply'))}</button>` : ''}
         <button type="button" class="btn btn--sm btn--ghost" data-mcp-reject="${escapeHtml(p.id)}"
                 aria-label="${escapeHtml(`${t('settings.mcp.reject')}: ${p.summary || p.id}`)}">${escapeHtml(t('settings.mcp.reject'))}</button>
@@ -431,11 +439,11 @@ export function wireMcpCards(container, d) {
   if (/[?&]mcp=value\b/.test(globalThis.location?.hash || '')) {
     const value = statusCard?.querySelector('#mcp-value');
     if (value) {
-      value.open = true;
+      setFold(value, true);   // v3.15.0 (Feinschliff fs3, fs-F7) — der Aufklapper der App
       setTimeout(() => {
         if (!value.isConnected) return;
         value.scrollIntoView?.({ block: 'start' });
-        value.querySelector('summary')?.focus({ preventScroll: true });
+        value.querySelector('.fold__btn')?.focus({ preventScroll: true });
       }, 0);
     }
   }

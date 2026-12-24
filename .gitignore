@@ -37,6 +37,9 @@ venv/
 .phpunit.cache/
 .phpunit.result.cache
 
+## Node-Testwerkzeuge (v3.15.0): `npm ci --prefix tests` installiert jsdom und Playwright nach tests/package-lock.json
+/tests/node_modules/
+
 ## Playwright-MCP — temporäre Snapshot-/Screenshot-Artefakte
 .playwright-mcp/
 

@@ -44,8 +44,8 @@ const setLang = async (l) => {
 // ── Jeder Schlüssel aus SettingsService::DEFAULTS ─────────────────────
 const php = read('src/Services/SettingsService.php');
 const defaults = [...php.match(/const DEFAULTS\s*=\s*\[([\s\S]*?)\n\s*\];/)[1].matchAll(/^\s*'([a-z0-9_]+)'\s*=>/gm)].map(m => m[1]);
-// funktionen.md: veraltet, ohne Wirkung, nirgends angezeigt
-const OHNE_WIRKUNG = ['min_temp_days_forecast', 'baujahr', 'billing_cycle_anchor_heizoel', 'billing_cycle_anchor_pellets'];
+// funktionen.md: veraltet, ohne Wirkung, nirgends angezeigt (v3.15.0, K3: `baujahr` wirkt wieder und steht unter Haus)
+const OHNE_WIRKUNG = ['min_temp_days_forecast', 'billing_cycle_anchor_heizoel', 'billing_cycle_anchor_pellets'];
 t('DEFAULTS gelesen', defaults.length > 100, String(defaults.length));
 
 // v3.13.0 — Karten mit Feldern, statisch aus den Ansichten: Überschrift aus t('…'), Felder aus data-field="…"

@@ -104,6 +104,11 @@ final class ContractTools extends ToolGroup
                 'contract_number' => $share && is_string($raw['contract_number'] ?? null) ? $raw['contract_number'] : null,
                 'customer_number' => $share && is_string($raw['customer_number'] ?? null) ? $raw['customer_number'] : null]),
             'supply_kind'           => is_string($raw['supply_kind'] ?? null) ? $raw['supply_kind'] : null,
+            // v3.15.0 (F1045) — lesend: Aufteilung bei Preisänderung, nur wenn am Vertrag gewählt (fehlt = Vorgabe des Lands)
+            'quantity_split'        => \Energietracker\Services\BillingSplit::choiceOf($raw),
+            // v3.15.0 (B3, E55) — lesend: § 14a EnWG am Vertrag, `module1` (Rabatt) oder `module2` (eigener Zählpunkt), sonst
+            // fehlt es; ein Wort statt einer Zahl (keine Größe, also ohne Herkunft)
+            'grid_module'           => ($gm = ContractService::gridModuleOf($raw)) !== null ? "module$gm" : null,
             'start'                 => $c['start'] ?? null,
             'end'                   => $c['end'] ?? null,
             'settle_on'             => $c['settle_on'] ?? null,
@@ -193,6 +198,8 @@ final class ContractTools extends ToolGroup
                     'contract_id' => self::str(), 'phase' => self::str(ContractService::PHASES),
                     'untrusted' => self::untrustedSchema('provider', 'tariff', 'contract_number', 'customer_number'),
                     'supply_kind' => self::str(ContractService::SUPPLY_KINDS),
+                    'quantity_split' => self::str(\Energietracker\Services\BillingSplit::METHODS),
+                    'grid_module' => self::str(['module1', 'module2']),
                     'start' => self::date(), 'end' => self::date(), 'settle_on' => self::date(), 'auto_renews' => self::bool(),
                     'renewed' => self::bool(), 'min_term_end' => self::date(), 'price_guarantee_until' => self::date(),
                     'notice_basis' => self::str(), 'notice_source' => self::str(['entered', 'assumed']),

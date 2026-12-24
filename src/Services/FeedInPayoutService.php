@@ -34,6 +34,10 @@ use Energietracker\Support\TextLimits;
  * Der Vertragsstatus behält `current_balance` und `projected_end_balance` (der Anspruch, ohne Auszahlungen);
  * an der laufenden Zeile der Einspeisung steht additiv `payouts` (annotate()) mit erhalten und offen. Ohne
  * Auszahlungen ändert sich keine Zahl.
+ *
+ * v3.15.0 (#128, E99) — Mit einem Abschlagsplan am Vertrag (`advance_payments`, § 26 Abs. 1 EEG) sind `current_balance` und
+ * `projected_end_balance` Vergütung minus Abschläge (wie Kosten minus Abschläge bei Strom). In den Monaten des Plans zählt
+ * eine Auszahlung dann nicht noch einmal (receivedIn, `in_plan`).
  */
 final class FeedInPayoutService
 {
@@ -58,6 +62,17 @@ final class FeedInPayoutService
     public function attachActivity(ActivityService $activity): void
     {
         $this->activity = $activity;
+    }
+
+    private ?ContractService $contracts = null;
+
+    /**
+     * v3.15.0 (#128) — Verträge (nachträglich, ConsumptionService::attachFeedInPayouts): annotate() holt den Abschlagsplan je
+     * Vertrag aus ContractService::effectiveAdvanceSchedule, derselben Quelle wie der Saldo. Ohne bleibt es wie bis 3.14.
+     */
+    public function attachContracts(ContractService $contracts): void
+    {
+        $this->contracts = $contracts;
     }
 
     /** @return list<array<string,mixed>> nach Tag, dann Kennung */
@@ -92,8 +107,9 @@ final class FeedInPayoutService
             'subject'   => ['kind' => 'feed_in_payout', 'uid' => 'feed_in_payout-' . $p['id'],
                             'occurrence' => 'feed_in_payout-' . $p['id'] . '@' . $p['date']],
             'ref'       => ['utility' => self::UTILITY, 'meter_id' => $p['meter_id'], 'payout_id' => $p['id']],
-            'title_key' => 'activity.changed.feedInPayout',
-            'params'    => ['amount' => $this->i18n->money((float)$p['amount'], 2), 'date' => $p['date']],
+            // v3.15.0 (#82) — eine Rückforderung heißt auch im Verlauf so, der Betrag steht dann ohne Minus
+            'title_key' => $p['amount'] < 0 ? 'activity.changed.feedInReclaim' : 'activity.changed.feedInPayout',
+            'params'    => ['amount' => $this->i18n->money(abs((float)$p['amount']), 2), 'date' => $p['date']],
             'done_on'   => $p['date'] <= date('Y-m-d') ? $p['date'] : date('Y-m-d'),
         ]);
         return $p;
@@ -130,27 +146,66 @@ final class FeedInPayoutService
      * Erhalten in einem Zeitraum [from, until] (einschließlich): mit Zeitraum der Auszahlung anteilig nach Tagen,
      * sonst am Tag der Gutschrift; nur, was bis `$today` gutgeschrieben ist.
      *
-     * @return array{received:float,count:int}
+     * v3.15.0 (#128, E99 F1b) — mit dem Abschlagsplan des Vertrags (`$plan`, ContractService::effectiveAdvanceSchedule):
+     * An den Tagen, an denen ein Abschlag über 0 € gilt, zählt der Plan die Abschläge schon im Saldo. Eine Auszahlung
+     * mit Zeitraum zählt dann nur mit ihren Tagen außerhalb davon (anteilig wie sonst). Eine ohne Zeitraum gilt für diese
+     * Prüfung als Abschlag des Vormonats (§ 26 Abs. 1 EEG: zum 15. für den Vormonat; L-ABS2): Sie zählt nur, wenn der Plan am
+     * Ersten des Vormonats nicht gilt (am 15.03. gutgeschrieben, Plan ab 01.03.: Februar, zählt). Ins Abrechnungsjahr fällt
+     * sie weiter nach dem Tag der Gutschrift. Die übrigen zählt `in_plan` (nur mit Plan im Ergebnis); sie bleiben in der Liste. So zählt ein
+     * Abschlag, der bis 3.14 als Auszahlung eingetragen war, neben dem Plan nicht doppelt. Eine Endabrechnung mit dem
+     * Zeitraum des Vorjahres zählt wie bisher für ihr Jahr.
+     *
+     * @param string|null $except v3.15.0 (#82) — diese Auszahlung nicht mitzählen
+     * @param array<int,array<string,mixed>> $plan
+     * @return array{received:float,count:int,in_plan?:int}
      */
-    public function receivedIn(string $meterId, string $from, string $until, string $today): array
+    public function receivedIn(string $meterId, string $from, string $until, string $today, ?string $except = null, array $plan = []): array
     {
-        $sum = 0.0; $n = 0;
+        $sum = 0.0; $n = 0; $inPlan = 0;
         foreach ($this->list($meterId) as $p) {
+            if ($except !== null && ($p['id'] ?? null) === $except) continue;
             $date = (string)($p['date'] ?? '');
             if (!Dates::isIsoDate($date) || $date > $today) continue;
             $pf = $p['period_from'] ?? null; $pu = $p['period_until'] ?? null;
             if (Dates::isIsoDate($pf) && Dates::isIsoDate($pu) && $pf <= $pu) {
                 $a = max($from, (string)$pf); $b = min($until, (string)$pu);
                 if ($a > $b) continue;
+                $inside = self::planDays($plan, $a, $b);
+                if ($inside >= self::days($a, $b)) { $inPlan++; continue; }
                 $share = (float)$p['amount'] * (self::days($a, $b) / self::days((string)$pf, (string)$pu));
+                // v3.15.0 (#128) — nur die Tage außerhalb des Plans
+                if ($inside > 0) $share *= (self::days($a, $b) - $inside) / self::days($a, $b);
             } elseif ($date >= $from && $date <= $until) {
+                $for = (new \DateTimeImmutable(substr($date, 0, 7) . '-01'))->modify('-1 month')->format('Y-m-d');   // Vormonat
+                if (self::planDays($plan, $for, $for) > 0) { $inPlan++; continue; }
                 $share = (float)$p['amount'];
             } else {
                 continue;
             }
             $sum += $share; $n++;
         }
-        return ['received' => round($sum, 2), 'count' => $n];
+        return ['received' => round($sum, 2), 'count' => $n] + ($plan !== [] ? ['in_plan' => $inPlan] : []);
+    }
+
+    /**
+     * v3.15.0 (#128) — Tage in [a, b] (einschließlich), an denen eine Zeile des Plans mit einem Abschlag über 0 € gilt (dieselbe
+     * Wahl wie ContractService::planRowOn: die letzte Zeile mit `from` bis zum Tag).
+     *
+     * @param array<int,array<string,mixed>> $plan
+     */
+    private static function planDays(array $plan, string $a, string $b): int
+    {
+        $rows = array_values(array_filter($plan, fn($r) => is_array($r) && Dates::isIsoDate($r['from'] ?? null) && is_numeric($r['amount_eur'] ?? null)));
+        if ($rows === []) return 0;
+        usort($rows, fn($x, $y) => strcmp((string)$x['from'], (string)$y['from']));
+        $n = 0;
+        foreach ($rows as $i => $r) {
+            if ((float)$r['amount_eur'] <= 0.0) continue;
+            $s = max($a, (string)$r['from']);
+            $e = isset($rows[$i + 1]) ? min($b, (new \DateTimeImmutable((string)$rows[$i + 1]['from']))->modify('-1 day')->format('Y-m-d')) : $b;
+            if ($s <= $e) $n += self::days($s, $e);
+        }
+        return $n;
     }
 
     /**
@@ -159,6 +214,11 @@ final class FeedInPayoutService
      * (`projected_end_balance` − erhalten). Vorzeichen wie der Saldo der Einspeisung: positiv = der Netzbetreiber
      * schuldet noch, negativ = mehr ausgezahlt als erwartet.
      *
+     * v3.15.0 (#128, E99) — mit dem Abschlagsplan je Vertrag (attachContracts, ContractService::effectiveAdvanceSchedule):
+     * Mit Plan sind `current_balance` und `projected_end_balance` schon Vergütung minus Abschläge; gezählt wird nur, was
+     * außerhalb des Plans ausgezahlt ist (receivedIn), und `in_plan` (additiv, nur wenn größer 0) nennt die Auszahlungen in
+     * den Monaten des Plans.
+     *
      * @param list<array<string,mixed>> $rows
      * @return list<array<string,mixed>>
      */
@@ -166,20 +226,35 @@ final class FeedInPayoutService
     {
         $mid = (string)($meter['id'] ?? '');
         if ($mid === '' || !empty($meter['is_group'])) return $rows;
+        $plans = [];
+        foreach ($this->contracts?->list(self::UTILITY, $mid) ?? [] as $c) {
+            if (is_array($c) && isset($c['id'])) $plans[(string)$c['id']] = $this->contracts->effectiveAdvanceSchedule($c);
+        }
         foreach ($rows as $i => $r) {
             if (empty($r['is_current'])) continue;
             $from = (string)($r['balance_from'] ?? $r['start'] ?? '');
             $until = (string)($r['settle_on'] ?? '');
             if (!Dates::isIsoDate($from) || !Dates::isIsoDate($until)) continue;
-            $got = $this->receivedIn($mid, $from, $until, $today);
+            $plan = $plans[(string)($r['contract_id'] ?? '')] ?? [];
+            $got = $this->receivedIn($mid, $from, $until, $today, null, $plan);
+            // v3.15.0 (#128, L-SK3) — ohne Wettermodell reicht der Saldo nur bis zur letzten Ablesung (`feed_in_window`):
+            // „Noch offen“ zieht dann nur ab, was davor gutgeschrieben ist; „Bereits ausgezahlt“ zählt bis heute
+            $win = is_array($r['feed_in_window'] ?? null) && Dates::isIsoDate($r['feed_in_window']['until'] ?? null) ? $r['feed_in_window'] : null;
+            $gotWin = $win !== null
+                ? $this->receivedIn($mid, $from, $until, (new \DateTimeImmutable((string)$win['until']))->modify('-1 day')->format('Y-m-d'), null, $plan)
+                : $got;
             $cur = is_numeric($r['current_balance'] ?? null) ? (float)$r['current_balance'] : null;
             $proj = is_numeric($r['projected_end_balance'] ?? null) ? (float)$r['projected_end_balance'] : null;
             $rows[$i]['payouts'] = [
                 'from' => $from, 'until' => $until,
                 'received' => $got['received'], 'count' => $got['count'],
-                'open' => $cur !== null ? round($cur - $got['received'], 2) : null,
+                'open' => $cur !== null ? round($cur - $gotWin['received'], 2) : null,
                 'open_at_settle' => $proj !== null ? round($proj - $got['received'], 2) : null,
-            ];
+            ] + (($got['in_plan'] ?? 0) > 0 ? ['in_plan' => (int)$got['in_plan']] : [])
+              // v3.15.0 (#128, additiv, nur mit Plan) — „Bereits ausgezahlt“: die Abschläge, deren Zahltag bis heute vorbei ist
+              // (L-SK1: in DE der 15. des Folgemonats; `advance_paid` bzw. ohne Wettermodell `feed_in_window.advance_paid_today`),
+              // und die Auszahlungen außerhalb des Plans; eine Zahl für Karte, /api/summary und KI
+              + (!empty($r['feed_in_plan']) ? ['paid_to_date' => round((float)($win['advance_paid_today'] ?? $r['advance_paid'] ?? 0) + $got['received'], 2)] : []);
         }
         return $rows;
     }

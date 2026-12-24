@@ -7718,6 +7718,7 @@
         "wohnflaeche_m2": 140,
         "gebaeudetyp": "efh",
         "wasser_personen_anzahl": 4,
+        "baujahr": 1965,
         "warmwasser_energietraeger": "gas",
         "billing_cycle_anchor_gas": "07-01",
         "setup_persona": "eigenheim-klassisch",
@@ -8971,6 +8972,10 @@
                             "ct_per_kwh": 15.2
                         },
                         {
+                            "from": "2023-10-15",
+                            "ct_per_kwh": 16.1
+                        },
+                        {
                             "from": "2024-01-01",
                             "ct_per_kwh": 11.4
                         }
@@ -9001,7 +9006,7 @@
                             "id": "sp_91708ee85c",
                             "date": "2024-08-06",
                             "kind": "rueckzahlung_ohne",
-                            "amount_eur": 71.48,
+                            "amount_eur": 0.64,
                             "note": "Schlussrechnung Gas Basis 24 — Guthaben",
                             "new_advance_eur": null,
                             "advance_from": null
@@ -9089,9 +9094,9 @@
                     "special_payment_id": "sp_91708ee85c",
                     "invoice": {
                         "energy_kwh": 22031.2,
-                        "amount_eur": 3048.52,
+                        "amount_eur": 3119.36,
                         "advances_paid_eur": 3120,
-                        "result_eur": -71.48
+                        "result_eur": -0.64
                     },
                     "items": [],
                     "co2": null,

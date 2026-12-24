@@ -267,6 +267,9 @@ export function openLetterDialog(finding) {
                 : rich('letters.dialog.deadlineMaybePassed', { date: fmt.date(f.deadline) })}</p>`
             : f.deadline ? `<p class="small" data-role="letter-deadline">${esc(t('letters.dialog.deadline', { date: fmt.date(f.deadline) }))}</p>` : ''}
           ${rightsFooterHtml(f)}`;
+        // v3.15.0 (N4, E48) — Kündigung und Sonderkündigung: Der Brief muss bis zum Stichtag ankommen (Zugang). Nur, wenn
+        // der Server die Regel des Lands mitschickt (`arrival`); außerhalb Deutschlands fehlt sie
+        if (m.arrival) $('[data-role="letter-finding"]').insertAdjacentHTML('afterend', `<p class="small" data-role="letter-arrival">${rich('letters.dialog.arrival')}</p>`);
         btn('sent').hidden = !f.todo;
         // v3.12.0 — im Land ohne Rechte-Regeln: Der Satz „Versorger in Deutschland lesen ihn“ stimmt dort nicht
         if (m.rules === false) $('[data-role="letter-german"]').textContent = t('letters.dialog.germanNeutral');

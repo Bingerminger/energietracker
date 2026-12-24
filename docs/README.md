@@ -2,7 +2,7 @@
 
 [English](en/README.md) · **Deutsch**
 
-> Dokumentation zu Energietracker **v3.14.0**, geordnet nach dem, was du
+> Dokumentation zu Energietracker **v3.15.0**, geordnet nach dem, was du
 > vorhast. Deutsch ist die maßgebliche Fassung, Englisch der vollständige
 > Spiegel; die übrigen Oberflächensprachen haben die Hilfe in der App.
 >
@@ -33,7 +33,7 @@
 |---|---|
 | [Erste Schritte](einstieg/erste-schritte.md) | *Neu gefasst in v3.14.0:* Installieren, „Wie möchtest du anfangen?“, die Liste „Erste Schritte“ mit Grundlagen, Erfahren, Experte und Wegen, Auswerten, Sichern |
 | Schritt für Schritt: [ein leeres Haus](einstieg/tutorial-haus-einrichten.md) · [zur Miete](einstieg/tutorial-zur-miete.md) · [Wärmepumpe und PV](einstieg/tutorial-waermepumpe-pv.md) · [Home Assistant](einstieg/tutorial-home-assistant.md) · [neu anfangen](einstieg/tutorial-neu-anfangen.md) | *Neu in v3.14.0:* je Fall ein Ziel, die Schritte mit den Namen der App und das Ergebnis, vom leeren Haus bis zum ersten Verbrauch; neu anfangen und den Beispielhaushalt verlassen, mit Sicherung |
-| [Einrichten und Nutzungsstufen](einstieg/einrichtung.md) | Assistent „Mein Haus einrichten“ in sechs Stationen, die vier Beispielhaushalte und das Schaufenster (ansehen und verlassen), Einsteiger · Erfahren · Experte, Schaubilder, öffentliche Demo |
+| [Einrichten und Nutzungsstufen](einstieg/einrichtung.md) | Assistent „Mein Haus einrichten“ in sechs Stationen, die fünf Beispielhaushalte und das Schaufenster (ansehen und verlassen), Einsteiger · Erfahren · Experte, Schaubilder, öffentliche Demo |
 | [So richtest du ein](einstieg/so-richtest-du-ein.md) | *Neu in v3.14.0:* die Prozesskarte des Einstiegs: sechs Stationen mit Frage und Auswirkung, Abzweige, Hauszustand, drei Stufen (erzeugt, dieselbe Karte wie in der Hilfe) |
 | [Wegweiser](einstieg/wegweiser.md) | Welcher Weg passt zu dir: von Hand, mit Versorgerpost, mit Home Assistant, mit KI, mit Schaubildern |
 | [Was der Energietracker kann](einstieg/funktionen.md) | Alle Funktionen, nach Fragen geordnet |
@@ -46,17 +46,17 @@
 |---|---|
 | [**KI-Assistent anbinden (MCP)**](anleitungen/ki-assistent.md) | *Neu in v3.12.0:* Frag deine KI nach Saldo, Verbrauch und Fristen: einschalten, Schlüssel, Einrichtung für Claude Code, VS Code, Cursor, LM Studio und Open WebUI, Prompts und Ressourcen, Ändern nur mit Vorschlag und Zustimmung, Grenzen, Zugang aus der Cloud, Datenschutz |
 | [**Haushalt aus Dokumenten anlegen**](anleitungen/haushalt-aus-dokumenten.md) | *Neu in v3.7.0:* Versorgerpost ablegen und auslesen, ein Entwurf über alle Dokumente — Zähler, Verträge mit Preiskette, Ablesungen, Rechnungen, Termine; nur Zweifelhaftes prüfen, mit einem Klick übernehmen; welche Dokumente helfen, Grenzen |
-| [**Was wäre wenn? Die Prognose-Werkstatt**](anleitungen/was-waere-wenn.md) | *Neu in v3.6.0:* Was kostet ein kalter Winter, was bringt die Dämmung, lohnt der Wechsel? Regler bewegen, Ergebnis sofort sehen — Ergebniskarte, Kurven, Rangliste, beste Kombination unter einem Budget; speichern, drucken, als Bild teilen |
+| [**Was wäre wenn? Die Prognose-Werkstatt**](anleitungen/was-waere-wenn.md) | *Neu in v3.6.0, seit v3.15.0 in drei Stufen:* was du heute zahlst, was du ohne Geld sparst und was eine Investition in PV, Speicher, Wärmepumpe oder Dämmung bringt; Vorschläge unter einem Budget mit „bezahlt nach“, „Wie sicher ist das?“, eigene Werte mit Herkunft, Bericht als PDF |
 | [Jahresabrechnung eintragen und prüfen](anleitungen/jahresabrechnung.md) | Stände, Preise, Gasfaktoren und Guthaben einer Rechnung übernehmen und nachrechnen — für Gas, Strom, Wasser und Fernwärme; die Rechnung erfassen, vergleichen und als Sonderzahlung buchen |
 | [Als Mieter: Heizung, Wasser und Nebenkosten](anleitungen/mieter.md) | Verbrauchsinfo Monat für Monat, Warm- und Kaltwasser, Vorauszahlung gegen erwartete Kosten, Nebenkostenabrechnung und ihre Fristen |
 | [CO₂-Kosten mit dem Vermieter teilen](anleitungen/co2-aufteilung.md) | Anteil des Vermieters nach CO2KostAufG: bei eigener Gastherme ausrechnen und einfordern, bei Zentralheizung die Abrechnung prüfen; Frist und Anschreiben |
-| [Home Assistant anbinden](anleitungen/home-assistant.md) | Als App in Home Assistant OS (seit v3.5.0); Zählerstände automatisch pushen: Token, Zähler-Alias, REST-Command, Viertelstunden mit Zeitstempel; Saldo und Prognose als Sensoren zurück, Nachliefern nach einem Ausfall; *seit v3.9.0* Benachrichtigungen an Home Assistant und der Sensor „Zu tun“; *seit v3.12.0* die Integration aus dem Marketplace (ehemals HACS), Sensoren ohne YAML |
+| [Home Assistant anbinden](anleitungen/home-assistant.md) | Als App in Home Assistant OS (seit v3.5.0); Zählerstände automatisch pushen: Token, Zähler-Alias, REST-Command, Viertelstunden mit Zeitstempel; Saldo und Prognose als Sensoren zurück, Nachliefern nach einem Ausfall; *seit v3.9.0* Benachrichtigungen an Home Assistant und der Sensor „Zu tun“; *seit v3.12.0* die Integration aus dem Marketplace (ehemals HACS), Sensoren ohne YAML; *seit v3.15.0* Kosten im Energie-Dashboard, Stand um Mitternacht, Kalender und Aufgabenlisten (Integration 1.3.0), Balkonkraftwerk mit Messsteckdose |
 | [ioBroker, Node-RED, openHAB](anleitungen/andere-systeme.md) | Zählerstände aus anderen Systemen senden: gemeinsamer Vertrag und je ein Rezept |
 | [Fristen und Termine im Kalender](anleitungen/kalender.md) | Kalender-Abo in Apple Kalender, Thunderbird und Google Kalender |
 | [Einen Brief schreiben](anleitungen/brief-schreiben.md) | Drei Wege zum Brief (Hinweis, Rechnung prüfen, Vertragskarte); *v3.12.0:* Abschlagsanpassung und Kündigung auch ohne Hinweis; *v3.11.0:* Brief zu einem Hinweis „Deine Rechte als Kunde“: fünf feste Vorlagen, immer Deutsch, vorbelegt aus Vertrag und Zähler, als PDF für den Fensterumschlag oder als Text; nichts gespeichert; als verschickt markieren |
 | [Hinweise erledigen und der Verlauf](anleitungen/hinweise-erledigen.md) | Was sich von selbst erledigt (Folgevertrag, Ablesung, Lieferung), von Hand abhaken mit Datum, Notiz und Beleg, Rückgängig, Tab „Erledigt“, wer im Verlauf steht, Aufbewahrung und Datenschutz; *seit v3.9.0* „Ablesung prüfen“ |
 | [Texterkennung im Heimnetz](anleitungen/texterkennung.md) | Zählerstand vom Foto vorschlagen lassen: Ollama oder LM Studio einrichten, Datenschutz, Fehlersuche |
-| [Posteingang: Versorgerpost auslesen lassen](anleitungen/posteingang.md) | *Neu in v3.7.0:* PDF ablegen (am iPad aus der Dateien-App), lokal mit qwen3.8 auslesen, jede Angabe mit Belegstelle prüfen, mit einem Klick übernehmen; von Hand erfassen neben dem Dokument, viele auf einmal, Datenschutz; in der Cloud auslesen als Opt-in — Claude (Anthropic) oder ein OpenAI-kompatibler Dienst, Schlüssel, was hinausgeht, Grenzen |
+| [Posteingang: Versorgerpost auslesen lassen](anleitungen/posteingang.md) | *Neu in v3.7.0:* PDF ablegen (am iPad aus der Dateien-App), lokal mit qwen3.8 auslesen, jede Angabe mit Belegstelle prüfen, mit einem Klick übernehmen; von Hand erfassen neben dem Dokument, viele auf einmal, Datenschutz; in der Cloud auslesen als Opt-in — Claude (Anthropic) oder ein OpenAI-kompatibler Dienst, Schlüssel, was hinausgeht, Grenzen; *seit v3.15.0* „Dokumente“: alle Unterlagen mit lesbarem Namen, Suche und Filtern |
 | [Jahresbericht lesen](anleitungen/jahresbericht-lesen.md) | Das Wichtigste mit Ampeln, was sich gelohnt hat, Aufgaben mit Priorität, Betrag und Frist, Grafiken; Teilbericht und Sprache per Link, Versand über Home Assistant |
 | [Ladestrom für den Dienstwagen nachweisen](anleitungen/ladestrom-nachweis.md) | Wallbox als Zähler, Vertragspreis oder Strompreispauschale, Aufstellung als CSV und PDF — keine Steuerberatung |
 | [Ladevorgänge aus evcc](anleitungen/evcc.md) | CSV aus evcc hochladen oder im Heimnetz abrufen, Zählerstände der Wallbox, Sonnenanteil und Preis je Monat, mehrere Ladepunkte |
@@ -71,7 +71,7 @@
 | Dokument | Inhalt |
 |---|---|
 | [Grundlagen & Methodik](verstehen/00-overview.md) | Heizgradtage, Heizmodell, Regression, Prognose, Wetterbereinigung — die Formeln |
-| [Gas](verstehen/01-gas.md) · [Strom](verstehen/02-strom.md) · [Wasser](verstehen/03-wasser.md) · [Fernwärme](verstehen/04-fernwaerme.md) | Die zählerbasierten Verbrauchsarten; beim Strom Hoch- und Niedertarif, § 14a EnWG und dynamische Tarife |
+| [Gas](verstehen/01-gas.md) · [Strom](verstehen/02-strom.md) · [Wasser](verstehen/03-wasser.md) · [Fernwärme](verstehen/04-fernwaerme.md) | Die zählerbasierten Verbrauchsarten; beim Strom Hoch- und Niedertarif, § 14a EnWG und dynamische Tarife; *seit v3.15.0* die Karten „§ 14a: Modul 1 oder 2?“ und „Lohnt sich ein dynamischer Tarif?“ |
 | [Heizöl](verstehen/05-heizoel.md) · [Holzpellets](verstehen/06-pellets.md) | Lieferbasiert, mit Tankbuch |
 | [PV-Einspeisung & Erzeugung](verstehen/12-pv.md) | Vergütung, Eigenverbrauch, Autarkie, Speicher, Balkonkraftwerk, Amortisation |
 | [Heizwärme](verstehen/15-waerme.md) | Wärme in der Wohnung, Verbrauch je Zeitraum, Zählerrollen, CO₂-Näherung, Warmwasser-Wärme, Jahresarbeitszahl der Wärmepumpe |
@@ -82,7 +82,7 @@
 | [Meter-Topologie](verstehen/13-meter-topologie.md) | Subzähler, Zählergruppen und der Gruppenvertrag; *seit v3.9.0* Rest-Abrechnung am Elternzähler, Kaskade und der Assistent „Messkonzept“ |
 | [Länderprofile](verstehen/14-laenderprofile.md) | Währung, Formate, Effizienzskala, CO₂-Faktoren, Gaseinheiten und Begriffe der Rechnung je Land |
 | [Szenario Wohnung](verstehen/07-szenario-wohnung.md) · [Szenario Eigenheim](verstehen/08-szenario-eigenheim.md) | Durchgerechnete Beispiele |
-| [Woher eine Zahl kommt](verstehen/18-herkunft.md) | *Neu in v3.12.0:* gemessen, eingetragen, verteilt, angenommen, geschätzt; das Zahl-Objekt der KI-Schnittstelle und das Vorzeichen beim Saldo |
+| [Woher eine Zahl kommt](verstehen/18-herkunft.md) | *Neu in v3.12.0:* gemessen, eingetragen, verteilt, angenommen, geschätzt (*v3.15.0:* dazu gesetzlich); das Zahl-Objekt der KI-Schnittstelle und das Vorzeichen beim Saldo |
 | [Glossar & Formelsammlung](verstehen/09-glossar.md) | Alle Begriffe und Formeln kompakt |
 
 ## Referenz: *nachschlagen*
@@ -114,6 +114,8 @@
 |---|---|
 | [Architektur](entwicklung/architektur.md) | Schichten, Services, Controller, Frontend |
 | [Datenfluss & Algorithmen](entwicklung/datenfluss.md) | Vom Zählerstand zum Saldo, Prognose-Algorithmus |
+| [KI-Schnittstelle und API je Funktion](entwicklung/ki-schnittstelle.md) | *(v3.15.0)* Jede Route und jedes KI-Werkzeug je Funktion, lesen oder vorschlagen; die Regel für neue Funktionen |
+| [Länderkern Deutschland](entwicklung/laenderkern-de.md) | *(v3.15.0)* Die deutschen Regeln und Jahreswerte mit Gültigkeit und Quelle, Aufbau des Moduls, Regeln für neue Werte |
 | [Tests](entwicklung/tests.md) | PHPUnit, Shape- und Render-Tests, Gegenproben |
 | [Übersetzen und Sprachen](entwicklung/uebersetzen.md) | Kataloge, Sprache je Gerät, Stilguide je Sprache, Checklisten für neue Sprachen und Schlüssel |
 | [Release-Prozess](entwicklung/release-prozess.md) | Versionierung, CHANGELOG, Doku-Pflege, Lessons Learned |

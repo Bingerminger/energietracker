@@ -14,7 +14,12 @@
             }
         ],
         "base_prices": [],
-        "advance_payments": [],
+        "advance_payments": [
+            {
+                "from": "2026-01-01",
+                "amount_eur": 35
+            }
+        ],
         "special_payments": [],
         "bonuses": [],
         "is_shadow": false,

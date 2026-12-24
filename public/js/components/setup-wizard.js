@@ -87,7 +87,7 @@ import { showFieldError } from '../lib/form.js';
 import { openModal, pulseOnce } from './modal.js';
 import { toastErr } from './toast.js';
 import { getUtilities, getSettings, saveSettings, getCountries } from '../state.js';
-import { LEVELS, LEVEL_ICONS, currentLevel, saveLevel, sessionRole } from '../lib/levels.js';
+import { LEVELS, LEVEL_ICONS, currentLevel, saveLevel, sessionRole, techChosen, techDefault, saveTech, inboxShown } from '../lib/levels.js';
 import { DEMO, demoPersona, setDemoPersona, setDemoLanguage } from '../lib/demo-mode.js';
 import { loadDemo } from '../lib/demo.js';
 import { regionFacts, saveRegion } from '../lib/region.js';
@@ -108,6 +108,7 @@ import { STATIONS as MAP_STATIONS, STEPS as MAP_STEPS, MODES, stepsOf, stationsO
   from '../lib/onboarding-map.js';
 import { pathStationsHtml, PATH_LABEL_KEY } from './path-bar.js';
 import { infoToggle } from './info-toggle.js';
+import { foldHtml } from '../lib/blocks.js';   // v3.15.0 (Feinschliff fs3, fs-F7) — der eine Aufklapper
 
 /**
  * v3.9.0 — Bild neben die Frage eines Schritts: das erste `.setup__question`
@@ -131,6 +132,8 @@ export function withArt(step, html, lead = '') {
 export const PERSONAS = [
   { id: 'mieterin',            key: 'tenant',       icon: 'block', utilities: ['strom', 'wasser', 'waerme'], level: 'beginner' },
   { id: 'etw-fernwaerme',      key: 'flat',         icon: 'stadt', utilities: ['strom', 'fernwaerme'], level: 'beginner' },
+  // v3.15.0 (F1052, #100) — Wohnung zur Miete mit Balkonkraftwerk (Heizung über die Nebenkosten, kein eigener Zähler)
+  { id: 'wohnung-balkonkraftwerk', key: 'balcony',  icon: 'stecker', utilities: ['strom', 'pv_erzeugung'], level: 'beginner' },
   { id: 'eigenheim-klassisch', key: 'houseClassic', icon: 'haushalt', utilities: ['gas', 'strom', 'wasser'], level: 'advanced' },
   { id: 'eigenheim-modern',    key: 'houseModern',  icon: 'sonne', utilities: ['strom', 'pv_einspeisung', 'pv_erzeugung', 'waerme'], level: 'advanced' },
   { id: 'showcase',            key: 'showcase',     icon: 'suche',
@@ -146,6 +149,7 @@ export const PERSONA_HEATING = {
   'etw-fernwaerme': ['fernwaerme'],
   'eigenheim-klassisch': ['gas'],
   'eigenheim-modern': ['heat_pump'],
+  'wohnung-balkonkraftwerk': ['none'],   // v3.15.0 — Heizung über die Nebenkosten, keine eigene (kein Zähler)
   showcase: ['gas', 'heizoel', 'pellets', 'fernwaerme'],
 };
 
@@ -322,6 +326,9 @@ export function personaFor(a) {
  */
 export function samplePersonaFor(a) {
   const p = personaFor(a);
+  // v3.15.0 (F1052, #100) — Wohnung (Miete oder Eigentum) mit Balkonkraftwerk: der Haushalt mit Balkonkraftwerk, gleich
+  // welche Heizung (er zeigt keine; das Balkonkraftwerk unterscheidet die Wohnung). Eine PV-Anlage geht vor (plugInFor).
+  if ((a.home === 'rent' || a.home === 'flat') && plugInFor(a)) return 'wohnung-balkonkraftwerk';
   if (!p || !a.heating || a.heating === 'none') return p;
   const shows = (id) => (PERSONA_HEATING[id] || []).includes(a.heating);
   if (shows(p)) return p;
@@ -391,12 +398,13 @@ export function tenancyFor(a) {
 
 /**
  * Antworten → vorgeschlagene Stufe (aus 2 und 4). Wärmepumpe mit PV und Speicher: Erfahren mit Hinweis auf Experte;
- * Haus oder Home Assistant als Weg (die Seite zeigt die App ab „Erfahren“): Erfahren; sonst Einsteiger.
+ * Haus: Erfahren; sonst Einsteiger. v3.15.0 (#104, L-A3 F9) — der Weg Home Assistant schlägt keine Stufe mehr vor (bis
+ * v3.14 „Erfahren“), er schaltet „Technik und Anbindungen zeigen“ ein (`techNow`, `saveTechChoice`).
  * @returns {{level: string, expertHint: boolean}}
  */
 export function suggestLevel(a) {
   if (a.heating === 'heat_pump' && a.pv && a.battery) return { level: 'advanced', expertHint: true };
-  return { level: a.home === 'house' || a.flow === 'ha' ? 'advanced' : 'beginner', expertHint: false };
+  return { level: a.home === 'house' ? 'advanced' : 'beginner', expertHint: false };
 }
 
 /**
@@ -719,6 +727,8 @@ export async function openSetupWizard({ session = null, firstRun = false, start:
     // v3.14.0 (Nacharbeit) — auf einem Haus ohne Zähler (nach „Leer anfangen“, nach „Ganz leer“) ebenfalls der Vorschlag:
     // die Stufe von dort hat niemand für dieses Haus gewählt (die öffentliche Demo hat kein Haus und bleibt, wie sie war)
     level: firstRun || basePath === 'setup' || (!DEMO && basePath === 'extend' && house.withMeters.size === 0) ? null : currentLevel(),
+    // v3.15.0 (#104) — „Technik und Anbindungen zeigen“: null, bis jemand den Haken ändert (dann wird gespeichert)
+    tech: null,
     // v3.14.0 — „Anderer Beispielhaushalt“ (start: 'demo'): der geladene ist nicht das Ziel, nichts vorgewählt
     persona: DEMO && startAt !== 'demo' ? (demoPersona(true) || null) : null,
     // v3.6.0 — Hinweis auf neue Versionen: bei der Einrichtung vorgeschlagen (sichtbar,
@@ -749,6 +759,11 @@ export async function openSetupWizard({ session = null, firstRun = false, start:
   const suggestion = () => (state.path === 'demo' || state.path === 'demo-home' || a.look === 'see')
     ? { level: persona(state.persona)?.level || 'beginner', expertHint: false } : suggestLevel(a);
   const levelNow = () => state.level || suggestion().level;
+  // v3.15.0 (#104) — Technik: die Wahl im Assistenten, sonst die gespeicherte, sonst die Vorgabe aus der gewählten Stufe
+  // (L-A3 F9) — der Weg Home Assistant (nur, wo der Assistent ihn fragt) schaltet den Schalter ein, statt „Erfahren“
+  // vorzuschlagen; ausschalten lässt er sich im Schritt „Stufe“
+  const haWay = () => a.flow === 'ha' && steps().includes('values');
+  const techNow = () => (typeof state.tech === 'boolean' ? state.tech : haWay() ? true : techChosen() ?? techDefault(levelNow()));
   const chosen = () => utilitiesFor(a);
   // v3.14.0 (Nacharbeit, O6) — Ergänzen: alle eingeschalteten Arten bleiben (dieselbe Quelle wie die Vorbelegung)
   const kept = () => state.path !== 'extend' ? [] : keptUtilities(chosenUtilities(settings, house.withMeters, allKeys), house.withMeters, chosen());
@@ -830,9 +845,12 @@ export async function openSetupWizard({ session = null, firstRun = false, start:
     const changed = state.country !== start.country && !!profile;
     const facts = regionFacts(changed ? profile : settings,
       { lang: state.language, country: state.country, languages: profile?.languages || [] });
-    return `<summary class="setup-profile__title">${esc(t(changed ? 'setup.region.profile' : 'setup.region.current', { country: t('countries.' + state.country) }))}</summary>
+    // v3.15.0 (Feinschliff fs3, fs-F7) — der eine Aufklapper der App statt <details>; aufgeklappt, sobald ein anderes Land
+    // gewählt ist (wie bisher), neu gezeichnet bei jedem Wechsel des Landes
+    return foldHtml({ id: 'setup-region-facts-head', level: 3, cls: 'setup-profile', headCls: 'setup-profile__title', open: state.country !== start.country,
+      title: t(changed ? 'setup.region.profile' : 'setup.region.current', { country: t('countries.' + state.country) }), body: `
       <dl class="setup-profile__list">${facts.map(f => `<div class="setup-profile__row" data-fact="${f.key}"><dt>${esc(f.label)}</dt><dd>${esc(f.value)}</dd></div>`).join('')}</dl>
-      <p class="muted small">${esc(t('settings.region.applyKeep'))}</p>`;
+      <p class="muted small">${esc(t('settings.region.applyKeep'))}</p>` });
   };
 
   /** Auswirkung einer Antwort: ein Satz unter der Frage (Leitregel 6). */
@@ -868,14 +886,13 @@ export async function openSetupWizard({ session = null, firstRun = false, start:
       </div>
       ${member ? '' : `<div class="field">
         <label for="setup-country">${esc(t('settings.region.country'))}</label>
-        <select class="select" id="setup-country" name="setup-country"${isAdmin ? '' : ' disabled aria-describedby="setup-country-admin"'}>
+        <select class="select" id="setup-country" name="setup-country">
           ${codes.map(c => `<option value="${esc(c)}"${c === state.country ? ' selected' : ''}>${esc(t('countries.' + c))}</option>`).join('')}
         </select>
-        ${isAdmin ? '' : `<p class="settings-field__hint" id="setup-country-admin" data-role="region-admin-only">${esc(t('settings.region.adminOnly'))}</p>`}
       </div>`}
     </div>
     ${effect(member ? 'setup.effect.languageMember' : 'setup.effect.language')}
-    ${member ? '' : `<details class="setup-profile" data-role="region-facts" aria-live="polite"${state.country !== start.country ? ' open' : ''}>${factsHtml()}</details>`}
+    ${member ? '' : `<div data-role="region-facts" aria-live="polite">${factsHtml()}</div>`}
     ${state.path === 'setup' && isAdmin ? `<p class="setup-start__more small" data-role="start-more">${moreLink('restore', t('start.restore'), 'diskette')}</p>` : ''}`;
   };
 
@@ -1037,6 +1054,8 @@ export async function openSetupWizard({ session = null, firstRun = false, start:
         ${reader?.available ? '' : `<div class="infobox infobox--info small" data-role="setup-reader"><p>${esc(isAdmin
           ? t('setup.values.docsReader') : t('setup.values.docsReaderMember'))}</p>
           ${isAdmin ? `<p><button type="button" class="btn btn--sm" data-act="reading-setup">${icon('eingang', { size: 16 })} ${esc(t('inboxDraft.setup.button'))}</button></p>` : ''}</div>`}
+        ${/* v3.15.0 (#104, E75 F5b) — der Weg über Dokumente braucht den Posteingang: die Einrichtung blendet ihn wieder ein */
+          !inboxShown(settings) ? `<p class="infobox infobox--info small" data-role="setup-inbox-hidden">${esc(t('setup.values.inboxHidden'))}</p>` : ''}
       </div>`;
   };
 
@@ -1066,8 +1085,9 @@ export async function openSetupWizard({ session = null, firstRun = false, start:
       ['bills', 'eingang', ''],
       ['later', 'warten', ''],
     ];
-    const haNote = a.flow === 'ha' && levelNow() === 'beginner'
-      ? `<p class="infobox infobox--info small" data-role="setup-ha-level">${esc(t('setup.values.haLevel', { level: t('level.advanced') }))}</p>` : '';
+    // v3.15.0 (#104) — die Seite Home Assistant hängt am Schalter „Technik und Anbindungen zeigen“, nicht an der Stufe
+    const haNote = a.flow === 'ha' && !techNow()
+      ? `<p class="infobox infobox--info small" data-role="setup-ha-level">${esc(t('setup.values.haLevel'))}</p>` : '';
     // v3.14.0 (O7, D17) — KI als ⓘ mit sichtbarem Satz „Später: KI fragen (experimentell)“, nicht als Textblock
     const ai = infoToggle('setup-info-ai', t('setup.values.aiLabel'), `<p data-role="setup-ai">${rich('setup.values.ai')}</p>`,
       { label: t('setup.values.aiLabel') });
@@ -1099,6 +1119,12 @@ export async function openSetupWizard({ session = null, firstRun = false, start:
     <div class="setup-choices" role="radiogroup" aria-label="${esc(t('setup.level.title'))}">
       ${LEVELS.map(l => choice('setup-level', l, now === l, iconBox(LEVEL_ICONS[l]), t('level.' + l), esc(t('settings.level.describe.' + l)),
         l === s.level ? ` <span class="badge badge--info" data-role="level-suggested">${esc(t('setup.level.suggested'))}</span>` : '')).join('')}
+    </div>
+    <!-- v3.15.0 (#104, E75 F3) — Technik und Anbindungen, unabhängig von der Stufe; vorbelegt nach der Vorgabe (F2),
+         gespeichert nur, wenn jemand den Haken ändert -->
+    <div class="field" data-role="setup-tech">
+      <label class="check"><input type="checkbox" name="setup-tech" id="setup-tech" value="1" aria-describedby="setup-tech-hint" ${techNow() ? 'checked' : ''}> ${esc(t('tech.switch'))}</label>
+      <span class="settings-field__hint" id="setup-tech-hint">${esc(t('tech.hint'))}</span>
     </div>
     ${demoEnd ? `<p class="infobox infobox--info small" data-role="demo-install">${rich('setup.demo.install')}
       <a href="${esc(docUrl('install'))}" target="_blank" rel="noopener">${esc(t('setup.demo.installLink'))}</a></p>` : ''}`;
@@ -1325,7 +1351,7 @@ export async function openSetupWizard({ session = null, firstRun = false, start:
         if (el.name === 'setup-country') {
           state.country = el.value;
           const facts = body.querySelector('[data-role="region-facts"]');
-          if (facts) { facts.innerHTML = factsHtml(); facts.open = state.country !== start.country; }
+          if (facts) facts.innerHTML = factsHtml();   // v3.15.0 (Feinschliff fs3) — offen bei anderem Land: in factsHtml
           return;
         }
         if (el.name?.startsWith('setup-tank-')) return;   // Tankfelder: über „input“, ohne neu zu zeichnen
@@ -1341,6 +1367,7 @@ export async function openSetupWizard({ session = null, firstRun = false, start:
           if (el.checked && el.value === 'balcony') a.pv = false;
         }
         if (el.name === 'setup-level') state.level = el.value;
+        if (el.name === 'setup-tech') state.tech = el.checked;   // v3.15.0 (#104)
         if (el.name === 'setup-household') state.persona = el.value;
         if (el.name === 'setup-look') { a.look = el.value; if (a.look === 'see') state.persona = null; }
         if (el.name === 'setup-source') a.source = el.value;
@@ -1546,13 +1573,17 @@ function syncOwnLanguage(lang, session) {
   }
 }
 
-/** Standardsprache der Installation (Jahresbericht, CSV, neue Geräte): nur Verwalter, nur bei einem Wechsel. */
+/**
+ * Standardsprache der Installation (Jahresbericht, CSV, neue Geräte): nur bei einem Wechsel. Nur Verwalter kommen hierher
+ * (Mitglieder schließen seit v3.14.0 über finishMember ab, s. pathFor); der Server prüft die Rolle ohnehin.
+ */
 const languagePatch = (state, { start, settings }) =>
-  (canAdmin() && state.language !== start.language && state.language !== settings.language ? { language: state.language } : {});
+  (state.language !== start.language && state.language !== settings.language ? { language: state.language } : {});
 
 /**
  * v3.14.0 (O2, O6) — Haus einrichten oder ergänzen: erst die Zähler (die einzige Prüfung, idempotent, ergänzt nur),
- * dann Land, Einstellungen, Stufe. Gespeichert wird nur, was sich geändert hat.
+ * dann Land, Einstellungen, Stufe. Gespeichert wird nur, was sich geändert hat. Nur Verwalter kommen hierher (Mitglieder
+ * schließen über finishMember ab, s. pathFor); der Server prüft die Rolle ohnehin.
  * @returns {Promise<string>} Adresse, zu der es danach geht
  */
 async function finishSetup(state, { start, settings, countries, session, utilities, chosen, kept, level, tanks }) {
@@ -1560,22 +1591,20 @@ async function finishSetup(state, { start, settings, countries, session, utiliti
   const order = utilities.map(u => u.key);
   const active = [...new Set([...chosen, ...kept])].sort((x, y) => order.indexOf(x) - order.indexOf(y));
   let saved = active;
-  if (canAdmin()) {
-    const body = { utilities: active };
-    if (tanks.length) {
-      body.tanks = Object.fromEntries(tanks.map(u => {
-        const { capacity, initial, earlier, later } = tankInput(a.tanks[u], state.today);
-        // v3.14.0 (Tor) — der Bestand an einem früheren Tag, wenn angegeben (der Server legt den Tank damit an)
-        return [u, later ? {} : { capacity, initial, ...(earlier ? { earlier } : {}) }];
-      }));
-    }
-    // v3.14.0 — Balkonkraftwerk: der neue Zähler der PV-Erzeugung bekommt den Haken (ein vorhandener bleibt, wie er ist)
-    if (plugInFor(a) && active.includes('pv_erzeugung')) body.plug_in = true;
-    const res = await api.householdSetup(body);
-    if (Array.isArray(res?.active_utilities)) saved = res.active_utilities;
+  const body = { utilities: active };
+  if (tanks.length) {
+    body.tanks = Object.fromEntries(tanks.map(u => {
+      const { capacity, initial, earlier, later } = tankInput(a.tanks[u], state.today);
+      // v3.14.0 (Tor) — der Bestand an einem früheren Tag, wenn angegeben (der Server legt den Tank damit an)
+      return [u, later ? {} : { capacity, initial, ...(earlier ? { earlier } : {}) }];
+    }));
   }
+  // v3.14.0 — Balkonkraftwerk: der neue Zähler der PV-Erzeugung bekommt den Haken (ein vorhandener bleibt, wie er ist)
+  if (plugInFor(a) && active.includes('pv_erzeugung')) body.plug_in = true;
+  const res = await api.householdSetup(body);
+  if (Array.isArray(res?.active_utilities)) saved = res.active_utilities;
   // Land über denselben Weg wie die Einstellungen (nur bei einem Wechsel)
-  if (canAdmin() && state.country !== start.country) await saveRegion({ country: state.country, profile: true }, countries);
+  if (state.country !== start.country) await saveRegion({ country: state.country, profile: true }, countries);
   const p = personaFor(a);
   const source = state.path === 'setup' ? sourceFor(a.source, householdImportOffered()) : undefined;
   // v3.14.0 — die Heizung auch als „Heizwärme kommt aus“ (Haushalt → Gebäude: CO₂ der Heizwärme, Heizstrom am
@@ -1600,11 +1629,14 @@ async function finishSetup(state, { start, settings, countries, session, utiliti
     setup_equipment: equipmentFor(a),   // v3.14.0 (O5) — Messkonzept empfohlen: dieselbe Regel in der Liste
     setup_pending: false,
     // v3.14.0 — in der App für Home Assistant aktualisiert Home Assistant („Automatische Updates“): kein eigener Hinweis
-    ...(canAdmin() && !inHomeAssistant() ? { update_check: !!state.updateCheck } : {}),
+    ...(!inHomeAssistant() ? { update_check: !!state.updateCheck } : {}),
+    // v3.15.0 (#104, E75 F5b) — Weg über Dokumente bei ausgeblendetem Posteingang: Die Wahl blendet ihn wieder ein
+    ...(!inboxShown(settings) && (wayFor(a.flow) === 'docs' || source === 'docs') ? { inbox_hidden: false } : {}),
     ...languagePatch(state, { start, settings }),
   });
   if (state.language !== start.language) syncOwnLanguage(state.language, session);
   await saveLevel(level);
+  await saveTechChoice(state, { haWay: a.flow === 'ha' });   // v3.15.0 (#104; L-A3 F9: der Weg Home Assistant schaltet ein)
   // v3.12.0 (Paket wegweiser) — der Link zur Kurzauswahl geht vor, dann der einmalige Weg (Umzug, Posteingang)
   if (state.way) return state.way;
   if (source && SOURCE_TARGETS[source] && source !== 'none') return SOURCE_TARGETS[source];
@@ -1628,6 +1660,17 @@ async function finishEmpty(state, { start, settings, session, firstRun }) {
 async function finishMember(state, { start, session, level }) {
   if (state.language !== start.language) syncOwnLanguage(state.language, session);
   await saveLevel(level);
+  await saveTechChoice(state);   // v3.15.0 (#104) — die eigene Wahl wie die Stufe
+}
+
+/**
+ * v3.15.0 (#104) — „Technik und Anbindungen zeigen“ speichern, wenn jemand den Schalter geändert hat (sonst gilt die
+ * Vorgabe). (L-A3 F9) Mit dem Weg Home Assistant (`haWay`, nur Einrichten und Ergänzen) als eigene Wahl „an“, solange
+ * der Schalter im Schritt „Stufe“ unberührt blieb.
+ */
+async function saveTechChoice(state, { haWay = false } = {}) {
+  const tech = typeof state.tech === 'boolean' ? state.tech : haWay ? true : null;
+  if (tech !== null) await saveTech(tech);
 }
 
 /**
@@ -1642,6 +1685,7 @@ async function finishDemo(state, { start, settings, session, level }) {
     if (state.language !== start.language) setDemoLanguage(state.language);
     setDemoPersona(state.persona);
     await saveLevel(level);
+    await saveTechChoice(state);   // v3.15.0 (#104)
     return true;
   }
   if (!canAdmin()) return false;
@@ -1652,6 +1696,7 @@ async function finishDemo(state, { start, settings, session, level }) {
       if (Object.keys(patch).length) await saveSettings(patch);
       if (state.language !== start.language) syncOwnLanguage(state.language, session);
       await saveLevel(level);
+      await saveTechChoice(state);   // v3.15.0 (#104) — der Server behält die Wahl beim Einspielen (DemoService)
     },
   });
 }

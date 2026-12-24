@@ -63,11 +63,37 @@ final class ActivityService
      * v3.11.0 (F1035) `rights`: Befunde „Deine Rechte als Kunde“ (Grundsatz 6: abhakbar).
      * v3.14.0 (#69) `reading_stale`: Stand aus Home Assistant steht, abgehakt für diese Lücke (Urlaub, Gas im Sommer).
      * v3.14.0 (#69, E11) `reading_catchup`: Nachholverbrauch nach der Lücke, abgehakt heißt: die Stände bleiben.
+     * v3.15.0 (E40) `price_change_reading`: „Ich lese nicht ab“ beim Stand am Preiswechsel (Grund im Verlauf: nicht abgelesen).
+     * v3.15.0 (C1) `new_year_price`: „Preis bleibt gleich“ beim neuen Jahr ohne neuen Preis (gilt für das Jahr).
      */
     public const MANUAL_KINDS = ['reminder', 'cancel_by', 'term_end', 'price_increase', 'tank_reorder', 'bill_expected',
                                  'reading_stale',
                                  'reading_catchup',
+                                 'price_change_reading',
+                                 'new_year_price',
+                                 'climate_normal_sample',   // v3.15.0 (#112, E78) — wer wirklich am Ort der Beispiele wohnt
                                  'objection_deadline', 'co2_claim_deadline', 'level_shift', 'rights'];
+    /**
+     * v3.15.0 (B1, #83, E75) — was der Haken je Art heißt, wo er nicht einfach „erledigt“ heißt (`done_means` in
+     * `GET /api/todo`; Home Assistant zeigt es am Punkt). Alle übrigen Arten aus MANUAL_KINDS: `done`. Dieselben
+     * Bedeutungen wie die Gründe im Verlauf (AgendaService::markDone) und die Knöpfe der Oberfläche.
+     */
+    public const DONE_MEANS = [
+        'bill_expected'        => 'bill_without_entry',   // „kam ohne Erfassung“ (activity.reason.billWithout)
+        'price_change_reading' => 'not_read',             // „Ich lese nicht ab“ (activity.reason.notRead)
+        'new_year_price'       => 'price_unchanged',      // v3.15.0 (C1) — „Preis bleibt gleich“ (activity.reason.priceUnchanged)
+        'reading_stale'        => 'standing_ok',          // der Stand steht zu Recht, für diese Lücke
+        'reading_catchup'      => 'readings_stay',        // die Stände bleiben
+        'level_shift'          => 'not_now',              // „Nicht jetzt“ beim Hinweis auf die Zäsur
+    ];
+
+    /** v3.15.0 (B1) — Bedeutung des Hakens für eine Art: aus DONE_MEANS, sonst `done`; null, wenn man sie nicht abhaken kann. */
+    public static function doneMeans(string $kind): ?string
+    {
+        if (!in_array($kind, self::MANUAL_KINDS, true)) return null;
+        return self::DONE_MEANS[$kind] ?? 'done';
+    }
+
     public const ID = '/^act_[0-9a-f]{12}$/';
     public const NOTE_MAX = \Energietracker\Support\TextLimits::SHORT_NOTE;   // v3.13.0 — aus der Liste der Grenzen
     public const LIMIT_DEFAULT = 500;
@@ -642,6 +668,7 @@ final class ActivityService
         $today = date('Y-m-d');
         $open = AgendaService::openStatementPeriod($tenancy, $before, $today);
         if ($open === null || AgendaService::openStatementPeriod($tenancy, [...$before, $statement], $today) !== null) return null;
+        if (!$this->statementDeadlineKnown($open)) return null;   // v3.15.0 (P2b-F2 b) — nur mit Frist des Lands
         $tid = (string)$tenancy['id'];
         $uid = "tenancy_statement_due-$tid-$open";
         $label = (string)(($tenancy['label'] ?? '') !== '' ? $tenancy['label'] : '—');
@@ -656,6 +683,17 @@ final class ActivityService
             'by'        => $this->actor() ?? ['type' => 'auto'],
             'reason'    => ['key' => 'activity.reason.statement', 'params' => ['date' => (string)($statement['period_to'] ?? '')]],
         ]);
+    }
+
+    /**
+     * v3.15.0 (N1027, Entscheidung P2b-F2 b) — Kennt das eingestellte Land eine Frist der Nebenkostenabrechnung für den
+     * Zeitraum, der am `$periodEnd` endet? Seit P2b steht der Termin „Nebenkostenabrechnung fällig“ nur in Deutschland
+     * unter „Zu tun“ (§ 556 Abs. 3 BGB, Country\De\DeRules::tenancyStatementDue); außerhalb gibt es auch keinen Eintrag
+     * „erledigt“ im Verlauf, nur „geändert“ beim Ändern.
+     */
+    private function statementDeadlineKnown(string $periodEnd): bool
+    {
+        return \Energietracker\Country\Registry::current($this->settings)->deadlines()->tenancyStatementDue($periodEnd) !== null;
     }
 
     /**
@@ -687,7 +725,8 @@ final class ActivityService
         if ($openBefore !== null && $openAfter === null) {
             $occ = self::occurrence("tenancy_statement_due-$tid-$openBefore", $openBefore);
             $existing = $this->doneEntry($occ);
-            if ($existing === null || ($existing['action'] ?? '') !== 'auto_done') {
+            // v3.15.0 (P2b-F2 b) — erledigt nur, wo das Land die Frist kennt; sonst „geändert“ wie unten
+            if (($existing === null || ($existing['action'] ?? '') !== 'auto_done') && $this->statementDeadlineKnown($openBefore)) {
                 $received = (string)($new['received_on'] ?? '');
                 return $this->record([
                     'action'    => 'auto_done',
@@ -967,7 +1006,9 @@ final class ActivityService
     private static function cleanNote(mixed $note): string
     {
         if ($note === null) return '';
-        if (!is_scalar($note)) throw new HttpStatusException(400, 'errors.activity.noteInvalid', ['max' => self::NOTE_MAX]);
+        // v3.15.0 (#121) — nur Text, wie „Zuständig“ (ReminderService::assigneeInput): Zahl und Wahrheitswert sind 400;
+        // bis v3.14 wurde 5 zu „5“ und true zu „1“ gespeichert
+        if (!is_string($note)) throw new HttpStatusException(400, 'errors.activity.noteInvalid', ['max' => self::NOTE_MAX]);
         $note = trim(preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', (string)$note) ?? '');
         // v3.14.0 — zu lang wie jedes Textfeld (TextLimits): `errors.common.tooLong` mit Feld, Grenze und Länge; bis
         // v3.13 `errors.activity.noteInvalid` ohne diese Angaben. Gezählt wird ohne Steuerzeichen, wie gespeichert wird.

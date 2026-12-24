@@ -49,8 +49,8 @@ Schreibweg und das Einspielen einer Sicherung nach der Regel ihrer Art:
 
 `{utility}` ist eine von: `gas`, `strom`, `wasser`, `fernwaerme`,
 `heizoel`, `pellets`, `pv_einspeisung`, `pv_erzeugung` und seit v3.1.0
-`waerme` (Heizwärme). Stand: **220 Routen**,
-v3.14.0 — `ReleaseConsistencyTest` prüft, dass jede registrierte Route in der
+`waerme` (Heizwärme). Stand: **234 Routen**,
+v3.15.0 — `ReleaseConsistencyTest` prüft, dass jede registrierte Route in der
 Tabelle unten steht (DE und EN).
 
 > Ausführliche Request-/Response-Beispiele für die meistgenutzten Endpunkte
@@ -61,13 +61,13 @@ Tabelle unten steht (DE und EN).
 
 | Code | Wann |
 |------|------|
-| `400` | Ungültige Eingabe. Seit v2.5.3 auf allen Schreibpfaden: ein Datum, das kein Kalenderdatum ist (`2026-02-30`, Text), oder ein Betrag/Zählerstand, der keine Zahl ist. Bis v2.5.2 wurde beides gespeichert. Seit v2.6.0 auch Abfrageparameter außerhalb ihres Bereichs (Prognose, Jahresbericht, Temperatur-Sync). *(v3.1.0)* Beleg mit falschem Inhalt, zu groß oder Speicher voll (`errors.attachment.*`) — auch ein Upload über der PHP-Grenze `post_max_size`, dann mit dieser Grenze in der Meldung (`errors.attachment.size`); Texterkennung nicht eingetragen oder nicht im Heimnetz (`errors.ocr.off`, `errors.ocr.notLocal`); Zählerstand auf einem Zähler mit Verbrauch je Zeitraum (`errors.reading.periodMeter`), sich überschneidende Zeiträume (`errors.period.overlap`), Fehler im Mietverhältnis (`errors.tenancy.*`); ungültiges Jahr beim CO₂-Preis (`errors.co2.yearInvalid`), Fehler in einer Versorgerrechnung (`errors.bill.periodInvalid`, `…amountInvalid`, `…noResult`, `…noContract`), Rechnungsprüfung für eine Art ohne Prüfung (`errors.billCheck.unsupportedUtility`), ungültige Markt- oder Messlokations-ID (`errors.meter.maloInvalid`, `…meloInvalid`), Leistungspreis ohne Anschlussleistung (`errors.contract.capacityMissing`), Zähler löschen, an dem noch Zeiträume oder Rechnungen hängen (`errors.meter.hasPeriods`, `…hasBills`); Gruppenvertrag auf eine ungeeignete Gruppe oder mit Preisen für Fremde (`errors.contract.targetInvalid`), ein Mitglied mit eigenem Vertrag im selben Zeitraum (`errors.contract.groupMemberOverlap`), Gruppe mit Verträgen löschen (`errors.meter.groupHasContracts`), dynamischer Tarif als echter Vertrag oder nicht bei Strom (`errors.contract.dynamicShadowOnly`), unbekanntes Preismodell (`errors.contract.priceModelInvalid`), Monatspreise ohne lesbare Zeile oder für Wasser und Einspeisung (`errors.contract.priceImportEmpty`, `…priceImportUnsupported`), Börsenpreise ohne Werte (`errors.marketPrices.noRows`), Ladestrom-Nachweis ohne zahlenden Vertrag, ohne Pauschale oder mit ungültigen Parametern (`errors.evReport.*`), ungültiges Jahr der Wärmepumpe (`errors.heatPump.yearInvalid`), Verknüpfung mit einem Stromzähler ohne Rolle Wärmepumpe (`errors.meter.heatPumpLinkInvalid`), ungültige PV-Angabe am Zähler (`errors.meter.valueInvalid`), Zeitreihe mit unpassender Zuordnung oder ohne Anfangsstand (`errors.import.mappingInvalid`, `…anchorMissing`) — alle v3.1.0. *(v3.2.0)* Unbekannter Beispielhaushalt (`errors.demo.personaUnknown`); Name einer Person leer oder zu lang, unbekannte Rolle, die eigene Person löschen (`errors.users.nameInvalid`, `…roleInvalid`, `…notSelf`), eigene Einstellungen ohne angemeldete Person, Passwort einer Person vom Proxy (`errors.users.noUser`, `…proxyNoPassword`); evcc nicht eingetragen oder nicht im Heimnetz, keine abgeschlossenen Ladevorgänge, CSV ohne die nötigen Spalten, unbekannte Wahl für die Zählerstände, Zählerstände mehrerer Ladepunkte (`errors.evcc.off`, `…notLocal`, `…noSessions`, `…columns`, `…countersInvalid`, `…loadpointNeeded`). *(v3.3.0)* Ungültige Zeitfenster für § 14a Modul 3 am Stromvertrag (`errors.contract.gridTouInvalid`), ein Zeitstempel beim Ingest ohne Zeitzone oder in anderer Form als ISO 8601 (`errors.ingest.timestampFormat`), ein Jahr außerhalb 2018–2100 bei der Flexibilität und beim Abruf der Viertelstundenpreise (`errors.flexibility.yearInvalid`). *(v3.4.0)* Eine Hostliste, die den Namen der Anfrage nicht enthält (`errors.settings.hostNotListed`); eine selbst gewählte Geräte-ID außerhalb von Buchstaben, Ziffern, `_` und `-` (`errors.meter.idInvalid`); eine Sicherung mit Kennungen aus Steuerzeichen, Anführungszeichen, spitzen Klammern oder Backslash (Problem `unsafe_id:<feld>` in `detail.problems`). *(v3.4.0, F1024)* Erledigt-Tag kein Kalendertag oder in der Zukunft (`errors.activity.dateInvalid`), Notiz über 500 Zeichen (`errors.activity.noteInvalid`, seit v3.14.0 `errors.common.tooLong`), unbekannter Beleg (`errors.attachment.notFound`). *(v3.5.0, F1027)* Tagesfilm: ein Datum, das kein Kalendertag ist oder außerhalb 2000–2100 liegt (`errors.energyFlow.dateInvalid`), ein ungültiger Monat (`errors.energyFlow.monthInvalid`). *(v3.12.0)* **Eingaben an einer Stelle geprüft:** eine Liste oder ein Objekt, wo Text oder eine Zahl stehen muss (`errors.common.textExpected`, bis v3.11 oft `500`), ein Text, wo ein Objekt stehen muss (`errors.common.objectExpected`), ein Wahrheitswert, der weder ja noch nein ist (`errors.common.boolExpected`, bisher galt `"nein"` als wahr), eine Menge oder ein Betrag einer Lieferung, die keine Zahl ist (`errors.common.numberExpected`); **ein Datum außerhalb der Jahre 1900 bis 2100** in Ablesung, Zähler, Zählertausch, Vertrag, Termin, Lieferung, Zeitraum, Rechnung, Mietverhältnis, Messkonzept und Temperatur (`errors.common.dateOutOfRange`; im Messkonzept `errors.concept.field`, bei Zäsuren und Peilständen deren eigene Codes; bisher legte eine Ablesung im Jahr 0001 Übersicht, „Zu tun“ und Agenda lahm), ein Datum mit Zeilenumbruch am Ende (bisher angenommen); ein Preis je Ablesung, der keine Zahl ab 0 ist (`errors.reading.priceInvalid`; **„12,5“ ist jetzt 12,5**, bisher still 12), ein Zählerstand über 10¹²; ein Körper, der als JSON angekündigt ist, aber keines ist (`errors.http.bodyInvalid`, bisher als leer behandelt); beim Ingest ein Stapel, dessen `readings` keine Liste ist (`errors.ingest.bodyInvalid`, bisher `errors.ingest.unknownUtility`); `PATCH` einer Ablesung oder eines Vertrags auf einen Zähler, den es in dieser Verbrauchsart nicht gibt (`errors.common.meterNotFound`, bisher `200`). **Dieselbe Prüfung an den übrigen Wegen:** eine Liste von Einträgen (Preise, Abschläge, Boni, Sonderzahlungen, Posten einer Rechnung) als Text, Zahl oder Objekt (`errors.common.listExpected`, bisher `500` oder still leer); Wahrheitswerte an Vertrag (`is_shadow`, `auto_renews`), Ablesung (`is_suspect`, `is_billing_only`, `is_verified`), Zähler, Termin, Lieferung, Mietabrechnung, Rechnung und Einstellungen nach **einer** Regel (ja/nein, true/false, 1/0, on/off; `null` und leer heißen nein); Zahlen mit fachlichen Grenzen (Einstellungen `errors.settings.valueInvalid`, Beträge am Vertrag bis 10 Mio., Preise, Grundpreise und Abschläge ab 0 `errors.contract.amountOutOfRange`, Lieferungen, Zeiträume, Temperaturen); Ganzzahlen ohne Nachkomma (Kündigungsfrist, Termin-Monate, Stellen des Zählwerks; bisher wurde „1.5“ still 1 und 10³⁰⁸ ergab `500`); ein Vertragsende, das weder leer noch ein Datum ist (`[]`, `0`, `false`; bisher trotz `500` gespeichert); eine Rechnung mit unbekanntem Vertrag (`errors.contract.notFound`) oder unbekannter Art, ein Termin mit unbekanntem Rhythmus (`errors.common.valueInvalid`), ein Ablesungs-Import ohne erkannte Zeile (`errors.import.noRows`, bisher `200` mit „0 übernommen“); beim Ingest ein Wert, der da, aber keine Zahl ist (`errors.reading.counterInvalid`, bisher `errors.ingest.valueMissing`). Eine Sicherung mit solchen Werten spielt der Import nicht ein; `detail.problems` nennt Topf, Zeile und Feld (`date_range:<feld>`, `bool:<feld>`, `list:<feld>`, `amount:<feld>`, `number:<feld>`, `setting:<schlüssel>`, `counter`). *(v3.13.0)* **Freitext über seiner Höchstlänge** (Notiz, Name, Anbieter, Tarif, Titel …, Liste in [Datenmodell, Höchstlängen](datenmodell.md#höchstlängen-für-freitext-v3130)): `errors.common.tooLong` mit `field`, `max` und `length`; gekürzt wird nie (bisher schnitten Rechnung, Mietverhältnis, Zeitraum, Posteingang, Peilstand und Zäsur still ab). Ausnahme ist der Dateiname eines Belegs oder Dokuments im Posteingang, keine Eingabe in ein Feld: Über 120 Zeichen kürzt die App den Stamm, die Endung bleibt. Ein Wert über der Grenze aus einer älteren Version bleibt lesbar; die Meldung kommt, wenn eine Anfrage ihn mitschickt. Der CSV-Import nennt die Zeile (`errors.import.noteTooLong`, auch im Trockenlauf), eine Sicherung zählt den Eintrag seit v3.14.0 unter `outdated` und spielt ihn wie gesichert ein (bis v3.13 ein Problem `too_long:<feld>` mit `field` und `max` in `detail.problems`). *(v3.13.0)* **Eine Regel je Feld für Schreibwege, Sicherung und Bestand:** eine Zahl außerhalb ihrer Grenzen an Tank (Größe, Bestand, Preis des Anfangsbestands, auch beim Ändern), Anfangsstand eines Zählers (bis 10¹² wie jeder Zählerstand) und Vergleichswert eines Zeitraums (`errors.common.numberOutOfRange` mit `field`, `value`, `min`, `max`); ein negativer Betrag einer Lieferung; Abschnitte des Brennwerts außerhalb 1900 bis 2100 (`errors.common.dateOutOfRange`); „ausblenden bis“ einer Empfehlung, das kein Tag ist; eine Liste oder ein Objekt in einem Eintrag (Zäsur, Peilstand, Posten, Festkosten, Gruppe); `PATCH` eines Vertrags mit leerem Zähler (`errors.common.meterNotFound`). Schalter in der Adresse (`?dry_run=`, `?allow_without_snapshot=`, `?anonymize_activity=`) lesen dieselbe Regel wie Wahrheitswerte im Körper: ja/nein, true/false, 1/0, on/off; ein anderer Wert ist `errors.common.boolExpected` (bisher galt nur `1`, `?dry_run=true` spielte wirklich ein). |
+| `400` | Ungültige Eingabe. Seit v2.5.3 auf allen Schreibpfaden: ein Datum, das kein Kalenderdatum ist (`2026-02-30`, Text), oder ein Betrag/Zählerstand, der keine Zahl ist. Bis v2.5.2 wurde beides gespeichert. Seit v2.6.0 auch Abfrageparameter außerhalb ihres Bereichs (Prognose, Jahresbericht, Temperatur-Sync). *(v3.1.0)* Beleg mit falschem Inhalt, zu groß oder Speicher voll (`errors.attachment.*`) — auch ein Upload über der PHP-Grenze `post_max_size`, dann mit dieser Grenze in der Meldung (`errors.attachment.size`; unter `php -S` ab PHP 8.6 stattdessen `413` des Servers, s. dort); Texterkennung nicht eingetragen oder nicht im Heimnetz (`errors.ocr.off`, `errors.ocr.notLocal`); Zählerstand auf einem Zähler mit Verbrauch je Zeitraum (`errors.reading.periodMeter`), sich überschneidende Zeiträume (`errors.period.overlap`), Fehler im Mietverhältnis (`errors.tenancy.*`); ungültiges Jahr beim CO₂-Preis (`errors.co2.yearInvalid`), Fehler in einer Versorgerrechnung (`errors.bill.periodInvalid`, `…amountInvalid`, `…noResult`, `…noContract`), Rechnungsprüfung für eine Art ohne Prüfung (`errors.billCheck.unsupportedUtility`), ungültige Markt- oder Messlokations-ID (`errors.meter.maloInvalid`, `…meloInvalid`), Leistungspreis ohne Anschlussleistung (`errors.contract.capacityMissing`), Zähler löschen, an dem noch Zeiträume oder Rechnungen hängen (`errors.meter.hasPeriods`, `…hasBills`); Gruppenvertrag auf eine ungeeignete Gruppe oder mit Preisen für Fremde (`errors.contract.targetInvalid`), ein Mitglied mit eigenem Vertrag im selben Zeitraum (`errors.contract.groupMemberOverlap`), Gruppe mit Verträgen löschen (`errors.meter.groupHasContracts`), dynamischer Tarif als echter Vertrag oder nicht bei Strom (`errors.contract.dynamicShadowOnly`), unbekanntes Preismodell (`errors.contract.priceModelInvalid`), Monatspreise ohne lesbare Zeile oder für Wasser und Einspeisung (`errors.contract.priceImportEmpty`, `…priceImportUnsupported`), Börsenpreise ohne Werte (`errors.marketPrices.noRows`), Ladestrom-Nachweis ohne zahlenden Vertrag, ohne Pauschale oder mit ungültigen Parametern (`errors.evReport.*`), ungültiges Jahr der Wärmepumpe (`errors.heatPump.yearInvalid`), Verknüpfung mit einem Stromzähler ohne Rolle Wärmepumpe (`errors.meter.heatPumpLinkInvalid`), ungültige PV-Angabe am Zähler (`errors.meter.valueInvalid`), Zeitreihe mit unpassender Zuordnung oder ohne Anfangsstand (`errors.import.mappingInvalid`, `…anchorMissing`) — alle v3.1.0. *(v3.2.0)* Unbekannter Beispielhaushalt (`errors.demo.personaUnknown`); Name einer Person leer oder zu lang, unbekannte Rolle, die eigene Person löschen (`errors.users.nameInvalid`, `…roleInvalid`, `…notSelf`), eigene Einstellungen ohne angemeldete Person, Passwort einer Person vom Proxy (`errors.users.noUser`, `…proxyNoPassword`); evcc nicht eingetragen oder nicht im Heimnetz, keine abgeschlossenen Ladevorgänge, CSV ohne die nötigen Spalten, unbekannte Wahl für die Zählerstände, Zählerstände mehrerer Ladepunkte (`errors.evcc.off`, `…notLocal`, `…noSessions`, `…columns`, `…countersInvalid`, `…loadpointNeeded`). *(v3.3.0)* Ungültige Zeitfenster für § 14a Modul 3 am Stromvertrag (`errors.contract.gridTouInvalid`), ein Zeitstempel beim Ingest ohne Zeitzone oder in anderer Form als ISO 8601 (`errors.ingest.timestampFormat`), ein Jahr außerhalb 2018–2100 bei der Flexibilität und beim Abruf der Viertelstundenpreise (`errors.flexibility.yearInvalid`). *(v3.4.0)* Eine Hostliste, die den Namen der Anfrage nicht enthält (`errors.settings.hostNotListed`); eine selbst gewählte Geräte-ID außerhalb von Buchstaben, Ziffern, `_` und `-` (`errors.meter.idInvalid`); eine Sicherung mit Kennungen aus Steuerzeichen, Anführungszeichen, spitzen Klammern oder Backslash (Problem `unsafe_id:<feld>` in `detail.problems`). *(v3.4.0, F1024)* Erledigt-Tag kein Kalendertag oder in der Zukunft (`errors.activity.dateInvalid`), Notiz über 500 Zeichen (`errors.activity.noteInvalid`, seit v3.14.0 `errors.common.tooLong`), unbekannter Beleg (`errors.attachment.notFound`). *(v3.5.0, F1027)* Tagesfilm: ein Datum, das kein Kalendertag ist oder außerhalb 2000–2100 liegt (`errors.energyFlow.dateInvalid`), ein ungültiger Monat (`errors.energyFlow.monthInvalid`). *(v3.12.0)* **Eingaben an einer Stelle geprüft:** eine Liste oder ein Objekt, wo Text oder eine Zahl stehen muss (`errors.common.textExpected`, bis v3.11 oft `500`), ein Text, wo ein Objekt stehen muss (`errors.common.objectExpected`), ein Wahrheitswert, der weder ja noch nein ist (`errors.common.boolExpected`, bisher galt `"nein"` als wahr), eine Menge oder ein Betrag einer Lieferung, die keine Zahl ist (`errors.common.numberExpected`); **ein Datum außerhalb der Jahre 1900 bis 2100** in Ablesung, Zähler, Zählertausch, Vertrag, Termin, Lieferung, Zeitraum, Rechnung, Mietverhältnis, Messkonzept und Temperatur (`errors.common.dateOutOfRange`; im Messkonzept `errors.concept.field`, bei Zäsuren und Peilständen deren eigene Codes; bisher legte eine Ablesung im Jahr 0001 Übersicht, „Zu tun“ und Agenda lahm), ein Datum mit Zeilenumbruch am Ende (bisher angenommen); ein Preis je Ablesung, der keine Zahl ab 0 ist (`errors.reading.priceInvalid`; **„12,5“ ist jetzt 12,5**, bisher still 12), ein Zählerstand über 10¹²; ein Körper, der als JSON angekündigt ist, aber keines ist (`errors.http.bodyInvalid`, bisher als leer behandelt); beim Ingest ein Stapel, dessen `readings` keine Liste ist (`errors.ingest.bodyInvalid`, bisher `errors.ingest.unknownUtility`); `PATCH` einer Ablesung oder eines Vertrags auf einen Zähler, den es in dieser Verbrauchsart nicht gibt (`errors.common.meterNotFound`, bisher `200`). **Dieselbe Prüfung an den übrigen Wegen:** eine Liste von Einträgen (Preise, Abschläge, Boni, Sonderzahlungen, Posten einer Rechnung) als Text, Zahl oder Objekt (`errors.common.listExpected`, bisher `500` oder still leer); Wahrheitswerte an Vertrag (`is_shadow`, `auto_renews`), Ablesung (`is_suspect`, `is_billing_only`, `is_verified`), Zähler, Termin, Lieferung, Mietabrechnung, Rechnung und Einstellungen nach **einer** Regel (ja/nein, true/false, 1/0, on/off; `null` und leer heißen nein); Zahlen mit fachlichen Grenzen (Einstellungen `errors.settings.valueInvalid`, Beträge am Vertrag bis 10 Mio., Preise, Grundpreise und Abschläge ab 0 `errors.contract.amountOutOfRange`, Lieferungen, Zeiträume, Temperaturen); Ganzzahlen ohne Nachkomma (Kündigungsfrist, Termin-Monate, Stellen des Zählwerks; bisher wurde „1.5“ still 1 und 10³⁰⁸ ergab `500`); ein Vertragsende, das weder leer noch ein Datum ist (`[]`, `0`, `false`; bisher trotz `500` gespeichert); eine Rechnung mit unbekanntem Vertrag (`errors.contract.notFound`) oder unbekannter Art, ein Termin mit unbekanntem Rhythmus (`errors.common.valueInvalid`), ein Ablesungs-Import ohne erkannte Zeile (`errors.import.noRows`, bisher `200` mit „0 übernommen“); beim Ingest ein Wert, der da, aber keine Zahl ist (`errors.reading.counterInvalid`, bisher `errors.ingest.valueMissing`). Eine Sicherung mit solchen Werten spielt der Import nicht ein; `detail.problems` nennt Topf, Zeile und Feld (`date_range:<feld>`, `bool:<feld>`, `list:<feld>`, `amount:<feld>`, `number:<feld>`, `setting:<schlüssel>`, `counter`). *(v3.13.0)* **Freitext über seiner Höchstlänge** (Notiz, Name, Anbieter, Tarif, Titel …, Liste in [Datenmodell, Höchstlängen](datenmodell.md#höchstlängen-für-freitext-v3130)): `errors.common.tooLong` mit `field`, `max` und `length`; gekürzt wird nie (bisher schnitten Rechnung, Mietverhältnis, Zeitraum, Posteingang, Peilstand und Zäsur still ab). Ausnahme ist der Dateiname eines Belegs oder Dokuments im Posteingang, keine Eingabe in ein Feld: Über 120 Zeichen kürzt die App den Stamm, die Endung bleibt. Ein Wert über der Grenze aus einer älteren Version bleibt lesbar; die Meldung kommt, wenn eine Anfrage ihn mitschickt. Der CSV-Import nennt die Zeile (`errors.import.noteTooLong`, auch im Trockenlauf), eine Sicherung zählt den Eintrag seit v3.14.0 unter `outdated` und spielt ihn wie gesichert ein (bis v3.13 ein Problem `too_long:<feld>` mit `field` und `max` in `detail.problems`). *(v3.13.0)* **Eine Regel je Feld für Schreibwege, Sicherung und Bestand:** eine Zahl außerhalb ihrer Grenzen an Tank (Größe, Bestand, Preis des Anfangsbestands, auch beim Ändern), Anfangsstand eines Zählers (bis 10¹² wie jeder Zählerstand) und Vergleichswert eines Zeitraums (`errors.common.numberOutOfRange` mit `field`, `value`, `min`, `max`); ein negativer Betrag einer Lieferung; Abschnitte des Brennwerts außerhalb 1900 bis 2100 (`errors.common.dateOutOfRange`); „ausblenden bis“ einer Empfehlung, das kein Tag ist; eine Liste oder ein Objekt in einem Eintrag (Zäsur, Peilstand, Posten, Festkosten, Gruppe); `PATCH` eines Vertrags mit leerem Zähler (`errors.common.meterNotFound`). Schalter in der Adresse (`?dry_run=`, `?allow_without_snapshot=`, `?anonymize_activity=`) lesen dieselbe Regel wie Wahrheitswerte im Körper: ja/nein, true/false, 1/0, on/off; ein anderer Wert ist `errors.common.boolExpected` (bisher galt nur `1`, `?dry_run=true` spielte wirklich ein). |
 | `401` | `/api/ingest` bei gesetztem Token ohne oder mit falschem Bearer-Header. *(v2.6.0)* Mit eingeschalteter Anmeldung: jede nicht öffentliche Route ohne Sitzung oder API-Schlüssel (`errors.auth.required`); falsches Passwort, seit v3.2.0 auch ein unbekannter Name (`errors.auth.wrongPassword`). *(v3.1.0)* Ein Kalender-Schlüssel auf einer anderen Route als `/api/calendar.ics`, ein `read`- oder `admin`-Schlüssel als `?token=` im Kalender-Link. |
-| `403` | *(v2.5.3)* Schreibende Anfrage (`POST`/`PUT`/`PATCH`/`DELETE`) aus dem Browser einer **fremden** Webseite — geprüft über `Sec-Fetch-Site`, ersatzweise `Origin` gegen `Host`. Anfragen ohne diese Kopfzeilen (Home Assistant, curl, Skripte) sind nicht betroffen. *(v2.6.0)* Schreibende Anfrage mit einem Lese-Schlüssel (`errors.auth.readOnlyKey`). *(v3.2.0)* Ein Mitglied an einer Route nur für Verwalter (`errors.auth.adminOnly`) — [Personen im Haushalt](#personen-im-haushalt-v320). |
+| `403` | *(v2.5.3)* Schreibende Anfrage (`POST`/`PUT`/`PATCH`/`DELETE`) aus dem Browser einer **fremden** Webseite — geprüft über `Sec-Fetch-Site`, ersatzweise `Origin` gegen `Host`. Anfragen ohne diese Kopfzeilen (Home Assistant, curl, Skripte) sind nicht betroffen. *(v2.6.0)* Schreibende Anfrage mit einem Lese-Schlüssel (`errors.auth.readOnlyKey`), *(v3.15.0)* ebenso mit einem Schlüssel `read_todo` an jeder Route außer `POST /api/todo/done`. *(v3.2.0)* Ein Mitglied an einer Route nur für Verwalter (`errors.auth.adminOnly`) — [Personen im Haushalt](#personen-im-haushalt-v320). |
 | `404` | Unbekannte Route oder unbekannter Datensatz. Seit v2.6.0 einheitlich auch für Datensätze in der URL (bis v2.5.3 teils 400). *(v3.1.0)* Auch unbekannter Zeitraum (`errors.period.notFound`), Mietverhältnis (`errors.tenancy.notFound`), Abrechnung (`errors.tenancy.statementNotFound`) oder Versorgerrechnung (`errors.bill.notFound`). *(v3.2.0)* Unbekannte Person (`errors.users.notFound`). *(v3.3.0)* Unbekannte Viertelstundenreihe (`errors.intervals.notFound`). *(v3.4.0)* Eine Seite oder ein Bild der Dokumentation außerhalb der Freigabeliste (`errors.docs.notFound`; bei einem alten Pfad mit `detail.moved_to`); ein Eintrag im Verlauf (`errors.activity.notFound`) oder ein Ereignis der Agenda (`errors.activity.eventNotFound`), das es nicht (mehr) gibt. *(v3.12.0)* `DELETE` eines unbekannten Zählers (`errors.meter.notFound`) oder eines Tags ohne Temperatur (`errors.temperature.notFound`); bisher `200` mit `deleted: true`. |
 | `405` | *(v2.6.0)* Pfad bekannt, Methode nicht — mit Kopfzeile `Allow`. `HEAD` wird wie `GET` beantwortet, `OPTIONS` mit `204` und `Allow`. Bis v2.5.3: `404`. |
 | `409` | *(v2.6.0)* Der Sicherungs-Snapshot vor einem Import/Einspielen ist gescheitert (`errors.backup.snapshotFailed`) — mit `?allow_without_snapshot=1` trotzdem möglich. Passwort oder Anmeldemodus sind über die Umgebung festgelegt. *(v3.2.0)* Der Name einer Person ist vergeben (`errors.users.nameTaken`), der letzte Verwalter soll Mitglied werden oder gelöscht werden (`errors.users.lastAdmin`), das Passwort des ersten Verwalters ist über die Umgebung festgelegt (`errors.auth.passwordFixed`). *(v3.4.0)* Abhaken mit einem `occurrence`, das nicht mehr gilt — etwa nach einem geänderten Vertragsende (`errors.activity.occurrenceChanged`). |
-| `413` | *(v3.4.0)* Körper größer als erlaubt (`errors.http.tooLarge`) — geprüft an `Content-Length`, bevor gelesen wird: ohne Anmeldung erreichbare Routen (`POST /api/ingest`, `POST /api/session`) 1 MB, Einspielen einer Sicherung, Belege, Ablegen im Posteingang (`POST /api/inbox`) und die Importe (`…/import-csv`, `…/import-series`, `…/import-evcc`) 256 MB, alle anderen 8 MB. Mit eingeschalteter Anmeldung kommt eine Anfrage ohne Sitzung schon vorher als `401` zurück. |
+| `413` | *(v3.4.0)* Körper größer als erlaubt (`errors.http.tooLarge`) — geprüft an `Content-Length`, bevor gelesen wird: ohne Anmeldung erreichbare Routen (`POST /api/ingest`, `POST /api/session`) 1 MB, Belege, Ablegen im Posteingang (`POST /api/inbox`) und die Importe (`…/import-csv`, `…/import-series`, `…/import-evcc`) 256 MB, *(v3.15.0)* Einspielen einer Sicherung (`POST /api/backup/import`) 1 GB (bis dahin 256 MB), alle anderen 8 MB. Eine Sicherung über `post_max_size` meldet die App mit `413` und `errors.backup.uploadTooLarge` *(v3.15.0)*. Mit eingeschalteter Anmeldung kommt eine Anfrage ohne Sitzung schon vorher als `401` zurück. *(v3.15.0)* Ab PHP 8.6 antwortet der eingebaute Entwicklungsserver (`php -S`) auf einen Körper über `post_max_size` selbst mit `413` (eigene HTML-Seite, ohne JSON-Hülle und `code`), bevor die App ihn sieht ([Belege, Größe](#belege-und-texterkennung-v310)). |
 | `421` | *(v2.6.0)* Hostname nicht in `ET_ALLOWED_HOSTS` (nur, wenn gesetzt; IP-Adressen und `localhost` sind immer erlaubt). *(v3.4.0)* Ebenso für die Einstellung `allowed_hosts`; beide Listen gelten. |
 | `422` | *(v3.1.0)* PDF-Jahresbericht, CO₂-Anschreiben oder Ladestrom-Nachweis in einer Sprache, die die eingebauten PDF-Schriften nicht setzen können (`errors.report.pdfUnsupportedLanguage`) — die Druckansicht kann es. *(v3.4.0)* `POST /api/agenda/done` für eine Art, die sich nur aus den Daten erledigt — „Ablesung fällig“, „Nebenkostenabrechnung fällig“, Ende der Preisgarantie (`errors.activity.notManual`). |
 | `429` | *(v2.6.0)* Anmeldung nach fünf Fehlversuchen innerhalb von 15 Minuten für 5 Minuten gesperrt (`errors.auth.locked`). *(v3.4.0)* Die Sperre gilt je Gerät (Client-Adresse; hinter einem Proxy aus `ET_TRUSTED_PROXIES` die aus `X-Forwarded-For`), nach zehn Fehlversuchen je Name, nach hundert für alle. |
@@ -133,7 +133,7 @@ für jede Route **eines** davon:
 | Weg | Für | Übergabe |
 |---|---|---|
 | Sitzung | den Browser | Cookie `et_session` (HttpOnly, SameSite=Strict, 30 Tage; seit v3.4.0 gleitend: eine Sitzung, die älter als ein Tag ist, bekommt bei Gebrauch ein neues Cookie mit voller Dauer) nach `POST /api/session` |
-| API-Schlüssel | Skripte, andere Programme, Home Assistant | `Authorization: Bearer etk_…`; Bereich `read` (nur `GET`) oder `admin` |
+| API-Schlüssel | Skripte, andere Programme, Home Assistant | `Authorization: Bearer etk_…`; Bereich `read` (nur `GET`), *(v3.15.0)* `read_todo` („Lesen und abhaken“: wie `read`, dazu nur `POST /api/todo/done`) oder `admin` |
 | Kalender-Schlüssel *(v3.1.0)* | Kalender-Apps | API-Schlüssel mit Bereich `calendar`, **nur** als `?token=etk_…` und **nur** für `GET /api/calendar.ics` |
 | Posteingang-Schlüssel *(v3.7.0)* | Kurzbefehl „Teilen → Energietracker“, Home Assistant (E-Mail) | API-Schlüssel mit Bereich `inbox`, als `Authorization: Bearer etk_…`, **nur** für `POST /api/inbox` (jede andere Route `401`) |
 | KI-Schlüssel *(v3.12.0)* | KI-Assistenten über MCP (etwa VS Code, Cursor, LM Studio, Open WebUI) | API-Schlüssel mit Bereich `mcp` (lesen) oder `mcp_write` (lesen und vorschlagen), als `Authorization: Bearer etk_…`, **nur** für `POST /api/mcp`; `mcp_write` dazu für `POST /api/inbox` (ein Original ablegen). Jede andere Route `401`. An `/api/mcp` ist er **immer Pflicht**, auch ohne Anmeldung und im Proxy-Modus; Sitzung und andere Schlüssel zählen dort nicht |
@@ -171,9 +171,9 @@ braucht eine Zusage, was sich ändern darf. Drei Klassen:
 
 | Klasse | Umfang | Zusage |
 |---|---|---|
-| **A — Schnittstellen für Fremdsysteme** | `POST /api/ingest` (auch als Stapel), `GET /api/health`, `GET /api/summary` (`summary_version: 1`, v3.1.0), `GET /api/todo` (`todo_version: 1`, v3.9.0), `GET /api/calendar.ics` (Form und UIDs, v3.1.0), Sicherungsformat 3.0 (`/api/backup/export`, `/api/backup/import`), CSV-Exporte im Format 1 und die CSV-Importe ([CSV-Formate](#csv-formate-v310)), Stammdaten (`meters`, `readings`, `contracts`, `deliveries`, `reminders`, `settings`, `temperatures`; seit v3.1.0 `periods` samt `periods.csv` und Zeitraum-Import, `tenancies` und `statements`), Belege hochladen und abrufen (`POST /api/attachments`, `GET /api/attachments/{id}`, v3.1.0), Fehlerhülle mit `code` | Nur additive Änderungen. Umbenennen oder Entfernen erst mit einer **Major-Version**, angekündigt mindestens eine Minor-Version vorher im CHANGELOG unter „Deprecated". Alte Feldnamen bleiben als Alias gültig. |
+| **A — Schnittstellen für Fremdsysteme** | `POST /api/ingest` (auch als Stapel), `GET /api/health`, `GET /api/summary` (`summary_version: 1`, v3.1.0), `GET /api/todo` (`todo_version: 1`, v3.9.0), `POST /api/todo/done` (v3.15.0), `GET /api/calendar.ics` (Form und UIDs, v3.1.0), `GET /api/calendar` (`calendar_version: 1`, v3.15.0), Sicherungsformat 3.0 (`/api/backup/export`, `/api/backup/import`), CSV-Exporte im Format 1 und die CSV-Importe ([CSV-Formate](#csv-formate-v310)), Stammdaten (`meters`, `readings`, `contracts`, `deliveries`, `reminders`, `settings`, `temperatures`; seit v3.1.0 `periods` samt `periods.csv` und Zeitraum-Import, `tenancies` und `statements`), Belege hochladen und abrufen (`POST /api/attachments`, `GET /api/attachments/{id}`, v3.1.0), Fehlerhülle mit `code` | Nur additive Änderungen. Umbenennen oder Entfernen erst mit einer **Major-Version**, angekündigt mindestens eine Minor-Version vorher im CHANGELOG unter „Deprecated". Alte Feldnamen bleiben als Alias gültig. |
 | **B — Auswertungen** | Verbrauch, Saldo, Prognose, Tarifvergleich/-wechsel, Rechnungsprüfung, Effizienz, Empfehlungen, PV/Saldo, `readings-overview`, `meters-overview` (v3.13.0), `agenda` (v3.1.0), Budget des Mietverhältnisses (`tenancies/{id}/budget`, v3.1.0), CO₂-Preis und Aufteilung (`co2-costs`, `co2-split`, `reports/co2-split.pdf`, v3.1.0), Versorgerrechnungen (`bills` samt `check` und `book`, v3.1.0), die Auswertungen einer Zählergruppe (`meter-groups/{id}/…`, v3.1.0), Ladestrom-Nachweis (`reports/ev-charging` als JSON, CSV und PDF, v3.1.0), Jahresarbeitszahl (`heat-pump`, v3.1.0), Einordnung (`benchmarks/comparison`, v3.1.0), Flexibilität (`flexibility`, v3.3.0), Tagesfilm (`energy-flow/day`, `energy-flow/typical-day`, `energy-flow/days`, v3.5.0) | Dokumentierte Felder bleiben mit Namen und Bedeutung erhalten; neue kommen hinzu. **Werte** können sich ändern, wenn eine Berechnung korrigiert wird — das steht im CHANGELOG. |
-| **C — Oberfläche** | `session` (seit v3.4.0 samt `session/logout-everywhere`), `auth/token`, `auth/keys`, `backup/snapshots`, `diagnostics`, `demo`, `countries`, Belegliste und Löschen (`GET /api/attachments`, `DELETE /api/attachments/{id}`) und `ocr/reading` (v3.1.0), Börsenstrompreise (`market-prices` samt Import und SMARD-Abruf), Monatspreise aus einer Datei (`contracts/{id}/prices/import-csv`) und Zeitreihen mit Spaltenzuordnung (`meters/{id}/import-series`, alle v3.1.0), der Umzug aus einer anderen App (`household/import-csv`, v3.14.0), Haushalt einrichten und neu anfangen (`household/setup`, `household/reset`, `meters/{id}/dependents`, v3.14.0), Personen (`users`, `session/me`, v3.2.0), Ladevorgänge aus evcc (`import-evcc`, `sync-evcc`, `ev-sessions`, v3.2.0), Viertelstundenreihen (`intervals`) und Börsenpreise je Viertelstunde (`market-prices/sync-smard-intervals`, beide v3.3.0), Doku in der App (`docs`, `docs/asset`, v3.4.0), Verlauf erledigter Hinweise (`activity`, `agenda/done`, v3.4.0) | Für die eigene Oberfläche gebaut; Änderungen möglich, stehen aber im CHANGELOG. |
+| **C — Oberfläche** | `session` (seit v3.4.0 samt `session/logout-everywhere`), `auth/token`, `auth/keys`, `backup/snapshots`, `diagnostics`, `demo`, `countries`, Belegliste und Löschen (`GET /api/attachments`, `DELETE /api/attachments/{id}`) und `ocr/reading` (v3.1.0), Börsenstrompreise (`market-prices` samt Import und SMARD-Abruf), Monatspreise aus einer Datei (`contracts/{id}/prices/import-csv`) und Zeitreihen mit Spaltenzuordnung (`meters/{id}/import-series`, alle v3.1.0), der Umzug aus einer anderen App (`household/import-csv`, v3.14.0; das Format erkennen `household/import-format`, v3.15.0), Haushalt einrichten und neu anfangen (`household/setup`, `household/reset`, `meters/{id}/dependents`, v3.14.0), Personen (`users`, `session/me`, v3.2.0), Ladevorgänge aus evcc (`import-evcc`, `sync-evcc`, `ev-sessions`, v3.2.0), Viertelstundenreihen (`intervals`) und Börsenpreise je Viertelstunde (`market-prices/sync-smard-intervals`, beide v3.3.0), Doku in der App (`docs`, `docs/asset`, v3.4.0), Verlauf erledigter Hinweise (`activity`, `agenda/done`, v3.4.0) | Für die eigene Oberfläche gebaut; Änderungen möglich, stehen aber im CHANGELOG. |
 
 Anlass: v2.0.0 hat `verdict` von „Nachzahlung/Erstattung" still auf Schlüssel
 (`surcharge`/`refund`/`balanced`) umgestellt — ohne Ankündigung. Das soll
@@ -193,7 +193,7 @@ nicht wieder passieren.
 | POST | `/api/session/logout-everywhere` | *(v3.4.0)* Überall abmelden: alle Sitzungen der angemeldeten Person enden, auf jedem Gerät (auch diesem); API-Schlüssel bleiben; seit v3.12.0 mit `Clear-Site-Data: "cache"` — [Personen](#personen-im-haushalt-v320) |
 | POST | `/api/session/password` | Passwort setzen/ändern `{password, current?}` — schaltet die Anmeldung ein *(v2.6.0)*; seit v3.2.0 nur Verwalter |
 | DELETE | `/api/session/password` | Anmeldung ausschalten `{current}` *(v2.6.0)*; seit v3.2.0 nur Verwalter |
-| PATCH | `/api/session/me` | *(v3.2.0)* eigene Einstellungen der angemeldeten Person `{ui_level?, language?}` — [Personen](#personen-im-haushalt-v320) |
+| PATCH | `/api/session/me` | *(v3.2.0)* eigene Einstellungen der angemeldeten Person `{ui_level?, language?, ui_tech?}` (*v3.15.0* `ui_tech`) — [Personen](#personen-im-haushalt-v320) |
 | POST | `/api/session/me/password` | *(v3.2.0)* eigenes Passwort ändern `{current, password}` |
 | GET | `/api/users` | *(v3.2.0)* Personen im Haushalt, ohne Passwort-Hash — nur Verwalter; *(v3.6.0)* mit fortlaufender Nummer `no` und `has_account`, dahinter die Personen ohne Zugang aus dem Verzeichnis (`has_account: false`, `source: "none"`) |
 | GET | `/api/people` | *(v3.5.0)* Personen für die Auswahl „Zuständig“: nur `[{id, name}]`, nach Namen sortiert, für jede angemeldete Rolle (auch Lese-Schlüssel); *(v3.6.0)* aus dem [Personenverzeichnis](#personenverzeichnis-v360), ohne gelöschte, auch ohne eingeschaltete Anmeldung (bis v3.5 dann `[]`) — [Zuständig](#zuständig-an-terminen-v350). Klasse C |
@@ -202,10 +202,10 @@ nicht wieder passieren.
 | GET | `/api/users/{id}/handover` | *(v3.6.0)* Vorschau „Person löschen“: `{person: {id, name, no}, to: {id, name}\|null, open, done}` — offene Termine und an wen, erledigte Einträge im Verlauf — nur Verwalter; *(v3.7.0)* dazu `meters`, `contracts` (Zuständigkeiten, die mit übergehen). Klasse C |
 | DELETE | `/api/users/{id}` | *(v3.2.0)* Person löschen; der letzte Verwalter bleibt — nur Verwalter; seit v3.4.0 ersetzt `?anonymize_activity=1` ihren Namen im Verlauf durch „ehemalige Person“ (Antwort `activity_anonymized`); *(v3.6.0)* offene Termine gehen an die löschende Person, Erledigtes behält den Namen mit „(gelöscht)“ (Antwort additiv `handed_over`, `handed_over_to`, `kept`) — [Personenverzeichnis](#personenverzeichnis-v360); *(v3.7.0)* ebenso Zähler und Verträge (`records_handed_over`, `records_kept`) — [Zuständig](#zuständig-an-zählern-und-verträgen-v370) |
 | GET | `/api/auth/keys` | API-Schlüssel (ohne Klartext) *(v2.6.0)*; seit v3.2.0 nur Verwalter |
-| POST | `/api/auth/keys` | Schlüssel erzeugen `{name, scope: read\|admin\|calendar\|inbox\|mcp\|mcp_write}`; Klartext einmalig *(v2.6.0; `calendar` seit v3.1.0, `inbox` seit v3.7.0, `mcp` und `mcp_write` seit v3.12.0)*; seit v3.2.0 nur Verwalter |
+| POST | `/api/auth/keys` | Schlüssel erzeugen `{name, scope: read\|admin\|calendar\|inbox\|mcp\|mcp_write\|read_todo}`; Klartext einmalig *(v2.6.0; `calendar` seit v3.1.0, `inbox` seit v3.7.0, `mcp` und `mcp_write` seit v3.12.0, `read_todo` „Lesen und abhaken“ seit v3.15.0)*; seit v3.2.0 nur Verwalter |
 | DELETE | `/api/auth/keys/{id}` | Schlüssel widerrufen *(v2.6.0)*; seit v3.2.0 nur Verwalter |
-| GET | `/api/diagnostics` | Systemstatus, Schreibrechte, Schema; seit v3.4.0 `security` (Anmeldemodus, Proxy-Kopfzeile, Hostlisten, `notices`: `proxy_header`, `open_without_hosts` samt Vorschlag `host`); seit v3.10.0 `home_tls` (eigene Stammzertifikate: `ca_file` `off`/`ok`/`unreadable`/`invalid`, `ca_file_certs`, `ca_settings_certs`, `system_bundle`, `insecure_local`; ohne Pfad); seit v3.13.0 `php_minimum` (`8.4`) und `php_supported` (`false` unter der Mindestversion: Hinweis auf der Diagnose-Seite; `/api/health` bleibt unverändert); seit v3.13.0 `data_issues`: Werte einer älteren Version, die die Schreibwege heute abweisen, als Liste `{pot, index, id, problems, excluded}` (Problemarten wie beim Einspielen einer Sicherung; `excluded`: der Datensatz fällt aus der Rechnung, sonst gilt das Feld als nicht eingetragen); Zahl und Arten auch in `GET /api/health`; seit v3.14.0 auch Temperaturen je Tag und als Hinweis eine Tankgröße 0 (`tank_capacity`, Wirkung `notice`); seit v3.14.0 `memory_peak`: die höchste Speicherspitze einer Anfrage der letzten sieben Tage `{peak_mb, used_mb, limit_mb, day, days}` (`peak_mb` belegt, wie PHP die Grenze prüft; `limit_mb` null ohne Grenze), `null`, solange keine Anfrage gemessen ist |
-| GET | `/api/utilities` | Liste der Verbrauchsarten + Konfiguration; seit v2.13.0 je Art `has_contracts`, `has_advance_payment_contracts` und `accounting_kind` (`consumption`, `feed_in`, `generation`); seit v3.1.0 `meter_roles` bei Arten mit Zählerrollen und `supports_bill_check` (Rechnungsprüfung möglich: Gas, Strom, Wasser, Fernwärme); seit v3.5.0 `has_special_payments` (Sonderzahlungen am Vertrag: Gas, Strom, Wasser, Fernwärme — [#34](https://github.com/Bingerminger/energietracker/issues/34)); `has_advance_payment_contracts` bleibt ohne Wasser (Saldo nach Kalender, Gruppenvertrag) |
+| GET | `/api/diagnostics` | Systemstatus, Schreibrechte, Schema; seit v3.4.0 `security` (Anmeldemodus, Proxy-Kopfzeile, Hostlisten, `notices`: `proxy_header`, `open_without_hosts` samt Vorschlag `host`); seit v3.10.0 `home_tls` (eigene Stammzertifikate: `ca_file` `off`/`ok`/`unreadable`/`invalid`, `ca_file_certs`, `ca_settings_certs`, `system_bundle`, `insecure_local`; ohne Pfad); seit v3.13.0 `php_minimum` (`8.4`; geprüft mit 8.4 bis 8.6) und `php_supported` (`false` unter der Mindestversion: Hinweis auf der Diagnose-Seite; `/api/health` bleibt unverändert); seit v3.13.0 `data_issues`: Werte einer älteren Version, die die Schreibwege heute abweisen, als Liste `{pot, index, id, problems, excluded}` (Problemarten wie beim Einspielen einer Sicherung; `excluded`: der Datensatz fällt aus der Rechnung, sonst gilt das Feld als nicht eingetragen); Zahl und Arten auch in `GET /api/health`; seit v3.14.0 auch Temperaturen je Tag und als Hinweis eine Tankgröße 0 (`tank_capacity`, Wirkung `notice`); seit v3.14.0 `memory_peak`: die höchste Speicherspitze einer Anfrage der letzten sieben Tage `{peak_mb, used_mb, limit_mb, day, days}` (`peak_mb` belegt, wie PHP die Grenze prüft; `limit_mb` null ohne Grenze), `null`, solange keine Anfrage gemessen ist; *(v3.15.0)* `memory_tight` `{peak_mb, limit_mb, share_pct, warn_pct}`, wenn diese Spitze 75 % der heutigen Grenze erreicht (Warnung auf der Diagnose-Seite), sonst `null` |
+| GET | `/api/utilities` | Liste der Verbrauchsarten + Konfiguration; seit v2.13.0 je Art `has_contracts`, `has_advance_payment_contracts` und `accounting_kind` (`consumption`, `feed_in`, `generation`); seit v3.1.0 `meter_roles` bei Arten mit Zählerrollen und `supports_bill_check` (Rechnungsprüfung möglich: Gas, Strom, Wasser, Fernwärme); seit v3.5.0 `has_special_payments` (Sonderzahlungen am Vertrag: Gas, Strom, Wasser, Fernwärme — [#34](https://github.com/Bingerminger/energietracker/issues/34)); `has_advance_payment_contracts` bleibt ohne Wasser (Saldo nach Kalender, Gruppenvertrag); seit v3.15.0 die Vorgabe des Hinweises bei stehendem Stand: `stale_alert: false` an der Art (PV-Einspeisung) und `stale_alert_off_roles` ([Zähler: `stale_alert`](#zähler-stale_alert-v3150-additiv)) |
 | GET | `/api/manifest` | *(v3.1.0)* Web-App-Manifest in einer Sprache (`?lang=`, sonst Sprache des Geräts bzw. der Installation); ohne Anmeldung erreichbar, enthält keine Daten. Klasse C |
 | GET | `/api/docs` | *(v3.4.0)* Eine Seite der Dokumentation dieses Release: `?path=` (`README.md`, `en/anleitungen/kalender.md`, `root/CHANGELOG.md`) → `{path, lang, mirror, root_files, markdown}`; nur aus der Freigabeliste — [Doku in der App](#doku-in-der-app-get-apidocs-v340). Klasse C |
 | GET | `/api/docs/asset` | *(v3.4.0)* Ein Bild der Dokumentation (`?path=ui/screenshots/…png&v=<Version>`), `image/png`, seit v3.12.0 auch die Schaubilder des Wegweisers (`ui/wegweiser/…svg`), `image/svg+xml`; mit der Version dieses Release unveränderlich zwischengespeichert. Klasse C |
@@ -240,13 +240,13 @@ nicht wieder passieren.
 | GET | `/api/utility/{u}/meter-groups/{id}/tariff-switch` | *(v3.1.0)* Wechselentscheidung für die Gruppe |
 | GET | `/api/utility/{u}/meter-groups/{id}/bill-check` | *(v3.1.0)* Rechnungsprüfung der Gruppe: Abschnitte je Mitglied, feste Kosten einmal |
 | POST | `/api/metering-concept/preview` | *(v3.9.0)* Assistent „Messkonzept“: Vorschau aus dem Aufbau (`concept`, `device`, `pv`, `battery`, `tou`, `slots`, `contracts`) → `{concept, slots, actions, problems}`; schreibt nichts, auch mit Lese-Schlüssel — [s. u.](#messkonzept-einrichten-v390-f1032) |
-| POST | `/api/metering-concept` | *(v3.9.0)* dasselbe anlegen: Zähler, Zählwerke, Gruppen, Subzähler und Verträge über die vorhandenen Dienste, vorher ein Snapshot (`concept_…`); `201` `{concept, actions, created: {meters, groups, contracts}, snapshot}` |
+| POST | `/api/metering-concept` | *(v3.9.0)* dasselbe anlegen: Zähler, Zählwerke, Gruppen, Subzähler und Verträge über die vorhandenen Dienste, vorher ein Snapshot (`concept_…`); `201` `{concept, actions, created: {meters, groups, contracts}, snapshot}`. *(v3.15.0)* Nur die Verwaltung (Mitglieder `403` `errors.auth.adminOnly`); die Vorschau bleibt für alle |
 | GET | `/api/utility/{u}/meter-groups/{id}/billing-periods` | *(v3.6.0)* Abrechnungsperioden der Gruppe (Mitglieder zusammen) — [Abrechnungsperioden](#abrechnungsperioden-v360) |
 | GET | `/api/utility/{u}/meter-groups/{id}/heat-limit` | *(v3.9.0)* Heizgrenze-Vorschlag der Gruppe, wie beim Zähler |
 | GET | `/api/utility/{u}/readings` | Ablesungen |
 | POST | `/api/utility/{u}/readings` | anlegen; seit v3.1.0 mit `client_ref` (gleiche Kennung am selben Zähler → `200` mit `duplicate: true` statt eines zweiten Stands) und `attachment_id` (Foto) — [s. u.](#ablesungen-client_ref-attachment_id-v310-additiv) |
 | PATCH | `/api/utility/{u}/readings/{id}` | ändern; seit v3.1.0 auch `attachment_id` (`null` löst das Foto); auf einen Zähler mit Verbrauch je Zeitraum umhängen → `400` `errors.reading.periodMeter`; seit v3.9.0 `is_verified` und `is_billing_only` — [s. u.](#ablesungen-is_verified-is_billing_only-v390-additiv) |
-| DELETE | `/api/utility/{u}/readings/{id}` | löschen (ein Foto wird gelöst und nach 24 Stunden aufgeräumt) |
+| DELETE | `/api/utility/{u}/readings/{id}` | löschen (ein Foto wird gelöst; es bleibt seit v3.15.0 unter „Dokumente“ ohne Bezug) |
 | POST | `/api/utility/{u}/meters/{id}/readings/import-csv` | CSV-Bulk-Import; `?dry_run=1` liest nur (Vorschau, v2.12.0); seit v3.1.0 Kopfzeilen und Datumsschreibweisen aller Sprachen — s. u. |
 | POST | `/api/utility/{u}/meters/{id}/import-series` | *(v3.1.0)* Zeitreihe aus einem Portal mit Spaltenzuordnung `{csv, mapping}`, zu Tageswerten verdichtet; `?dry_run=1` liest nur — [Zeitreihe importieren](#zeitreihe-importieren-v310); seit v3.3.0 Werte im Takt von 15, 30 oder 60 Minuten zusätzlich je Viertelstunde (`intervals`) |
 | POST | `/api/utility/strom/meters/{id}/import-evcc` | *(v3.2.0)* Ladevorgänge aus dem CSV-Export von evcc `{csv, counters?, loadpoint?}`, dazu die Zählerstände der Wallbox; `?dry_run=1` liest nur — [Ladevorgänge aus evcc](#ladevorgänge-aus-evcc-v320) |
@@ -282,8 +282,14 @@ nicht wieder passieren.
 | GET | `/api/utility/{u}/meters/{id}/contract-status` | Saldo je Vertrag; seit v2.5.1 mit `special_payments[]` (Einzelposten, Gas/Strom/Fernwärme, seit v3.5.0 auch Wasser); seit v2.8.0 nach Kalender bis heute, seit v2.9.0 tagesgenau mit Kündigungsstichtag, seit v3.4.0 mit `phase` — s. u. — und `min_term_end`, `price_guarantee_until`, `auto_renews` ([Schaubilder](#schaubilder-energiefluss-und-zeitstrahl-v340-additiv)) sowie `successor` ([Folgevertrag](#erledigt-mit-verlauf-v340)) |
 | GET | `/api/utility/{u}/meters/{id}/forecast` | Prognose mit Unsicherheitsband, Klimanormal und Hinweisen (v2.8.0); seit v3.1.0 CO₂-Preis-Szenario `?co2_scenario_eur_t=&co2_scenario_from=` — s. u. |
 | POST | `/api/forecast/scenario` | *(v3.6.0)* Prognose-Werkstatt: Szenario gegen den Ausgangsfall rechnen (Winter, Raumtemperatur, Maßnahmen, Tarif, Modell, Budget); schreibt nichts — [s. u.](#post-apiforecastscenario--prognose-werkstatt-v360-f1031-additiv) |
-| GET | `/api/utility/{u}/meters/{id}/tariff-comparison` | Tarifvergleich echt vs. Schatten (Rückblick); seit v3.3.0 rechnet ein dynamischer Schattenvertrag mit dem eigenen Lastgang, wo Viertelstunden vorliegen (`dynamic_profile_months`) — [Dynamik-Check](#börsenstrompreise-und-dynamik-check-v310) |
+| POST | `/api/forecast/scenario/household` | *(v3.15.0)* Werkstatt „Haushaltsrechnung“: Heizung, Strom und PV des Hauses zusammen im Normaljahr (Heizungstausch auch bei Gas, Strom der Wärmepumpe aus dem eigenen Vertrag und der PV, Anschaffung, bezahlt gemacht, Empfindlichkeit); schreibt nichts — [s. u.](#post-apiforecastscenariohousehold--haushaltsrechnung-v3150) |
+| POST | `/api/forecast/scenario/stages` | *(v3.15.0)* Werkstatt in drei Stufen: das Haus heute, nach dem Sparen, nach der Investition (Treppe, Heizflächen und Hybrid, PV und Speicher, Geld Monat für Monat, Suche im Budget, Rechenweg); schreibt nichts — [s. u.](#post-apiforecastscenariostages--werkstatt-in-drei-stufen-v3150) |
+| POST | `/api/forecast/scenario/stages/uncertainty` | *(v3.15.0)* Wie sicher ist das? Spannen, „trägt sich in x von 100 Fällen“, bezahlt nach, Tornado, für die Wahl und die Vorschläge (Sobol mit Owen-Verwürfelung); schreibt nichts — [s. u.](#post-apiforecastscenariostagesuncertainty--wie-sicher-ist-das-v3150) |
+| POST | `/api/forecast/scenario/stages/report.pdf` | *(v3.15.0)* Bericht der Werkstatt als PDF: derselbe Körper wie `/stages`, dazu `detail` (`short` Kapitel 1 bis 5, `full` alles); schreibt nichts — [s. u.](#post-apiforecastscenariostagesreportpdf--bericht-der-werkstatt-als-pdf-v3150) |
+| GET | `/api/utility/{u}/meters/{id}/tariff-comparison` | Tarifvergleich echt vs. Schatten (Rückblick); seit v3.3.0 rechnet ein dynamischer Schattenvertrag mit dem eigenen Lastgang, wo Viertelstunden vorliegen (`dynamic_profile_months`) — [Dynamik-Check](#börsenstrompreise-und-dynamik-check-v310); *(v3.15.0)* ein Monat ohne Börsenpreis nimmt denselben Monat aus einem der drei Vorjahre an (gezählt in `dynamic_assumed_months`); gibt es dort keinen Preis, steht er in `dynamic_missing_months` und zählt nicht (bis v3.14 still der Vormonat) |
+| GET | `/api/utility/{u}/meters/{id}/dynamic-tariff-check` | *(v3.15.0)* „Lohnt sich ein dynamischer Tarif?“ (nur Strom; jede andere Art antwortet `supported: false` ohne Angebote): jedes dynamische Angebot über die letzten zwölf vollen Monate gegen die abgerechneten Kosten, als Spanne. `period`, `quarter_hour_from` (Länderkern), `attribution`, `load_months[]` (Monate, für die sich das Laden der Viertelstundenpreise lohnt) mit `load_for` (`own`: eigene Viertelstunden, `shapes`: ohne sie für die zwei Lastformen, sonst `null`), `metering` (Obergrenzen MsbG: `case`, `cap_eur`, `current_cap_eur`, `extra_eur_year`, `one_off_eur`), `offers[]` mit `months[]` (`basis` own, month_mean, previous_year, missing, no_real; `resolution` 15 oder 60), `counts`, `missing_months`, `profile` (own, own_band, unknown), `profile_band` und `totals` (`delta_eur` = dynamisch − Rechnung, positiv heißt teurer; `…_low`/`…_high`). Liest nur — [Strom](../verstehen/02-strom.md#dynamische-tarife-v310) |
 | GET | `/api/utility/{u}/meters/{id}/tariff-switch` | Wechselentscheidung ab Wechseltermin; optional `?switch_date=YYYY-MM-DD` |
+| GET | `/api/para14a` | *(v3.15.0)* § 14a EnWG: Modul 1 oder 2 für eine Wärmepumpe oder Wallbox; Vorbelegung aus den eigenen Daten, Eingaben als Parameter, schreibt nichts — [s. u.](#get-apipara14a--modul-1-oder-2-v3150) |
 | GET | `/api/utility/{u}/meters/{id}/bill-check` | Rechnungsprüfung: Abschnitte je Ablesung und Brennwertwechsel bzw. Preisstichtag, mit Kosten, `?from=&to=` (F1012; bis v3.0 nur Gas, seit v3.1.0 Gas, Strom, Wasser, Fernwärme, sonst 400) — [s. u.](#get-apiutilityumetersidbill-checkfromto-f1012-v250-alle-arten-seit-v310) |
 | GET | `/api/utility/{u}/meters/{id}/billing-periods` | *(v3.6.0)* Abrechnungsperioden des Zählers aus Rechnungen und Stichtag mit Menge, Kosten, Abschlägen, Saldo; `?months=1` mit Monatsreihe — [Abrechnungsperioden](#abrechnungsperioden-v360) |
 | GET | `/api/utility/{u}/billing-periods` | *(v3.6.0)* dasselbe für die ganze Art (Zähler ohne Elternzähler, ohne Verbrauch je Zeitraum) |
@@ -344,7 +350,10 @@ nicht wieder passieren.
 | PATCH | `/api/activity/{id}` | *(v3.4.0)* Notiz ändern `{note}` (bis 500 Zeichen) |
 | GET | `/api/calendar.ics` | *(v3.1.0)* Dieselben Ereignisse als Kalender-Abo (iCalendar, 365 Tage) — [Kalender](#get-apicalendarics-v310); *(v3.7.0)* `?person=<id>` nur, was bei dieser Person liegt |
 | GET | `/api/summary` | *(v3.1.0)* Kennzahlen je Zähler für Home Assistant und Skripte, `?utility=&meter=` — [Kennzahlen](#get-apisummary-v310) |
-| GET | `/api/todo` | *(v3.9.0)* die Liste „Zu tun“ für einen Sensor: `count`, `overdue`, `next`, `items`; *(v3.10.0)* `soon`, `next_upcoming` — [Zu tun](#get-apitodo-v390) |
+| GET | `/api/dashboard` | *(v3.15.0)* die Startseite in einer Anfrage (Klasse C, für die eigene Oberfläche): `?utilities=gas,strom,…` (unbekannte Art `400` `errors.common.unknownUtility`), `&billing=1` dazu die Abrechnungsjahre. Antwort `{parts: {Schlüssel: {status, data} oder {status, error, code}}}`; jeder Teil ist die Antwort seiner Einzelroute (`consumption.<art>`, `billing_periods.<art>`, `efficiency`, `strom_saldo`, `pv_summary`, `summary` wie `/api/summary` ohne ETag, `comparison`, `agenda` mit 90 Tagen, `recommendations`, `inbox`, `rights`, `reminders`, bei Lieferarten `meters.<art>` und `stock_history.<art>.<zähler>`); ein Fehler bleibt bei seinem Teil. Die Einzelrouten bleiben. `&parts=agenda,inbox,…` wählt Teile nach dem Namen vor dem Punkt (unbekannt `400` `errors.common.valueInvalid`), ohne `parts` kommen alle; die Seitenleiste fragt so nur ihre Teile |
+| GET | `/api/todo` | *(v3.9.0)* die Liste „Zu tun“ für einen Sensor: `count`, `overdue`, `next`, `items`; *(v3.10.0)* `soon`, `next_upcoming`; *(v3.15.0)* je Punkt `occurrence`, `can_mark_done`, `done_means`, `done_hint` — [Zu tun](#get-apitodo-v390) |
+| POST | `/api/todo/done` | *(v3.15.0)* einen Punkt aus „Zu tun“ abhaken `{uid, occurrence}`, wie in der App; Schlüssel `read_todo` oder mit Schreibrecht — [Abhaken](#post-apitododone-v3150) |
+| GET | `/api/calendar` | *(v3.15.0)* der Kalender für Home Assistant als JSON: Einträge mit eigenem Datum und die Abschläge, `?days=` — [Kalender als JSON](#get-apicalendar-v3150) |
 | GET | `/api/homeassistant/notify` | *(v3.9.0)* Stand der Benachrichtigungen an Home Assistant, ohne Webhook-ID und Token — [Benachrichtigungen](#benachrichtigungen-an-home-assistant-v390). Klasse C |
 | PATCH | `/api/homeassistant/notify` | *(v3.9.0)* Benachrichtigungen speichern und einschalten (nur Verwalter) |
 | POST | `/api/homeassistant/notify/test` | *(v3.9.0)* Testnachricht an das eingestellte Ziel, `{ok, status, error, target}` (nur Verwalter) |
@@ -357,7 +366,7 @@ nicht wieder passieren.
 | POST | `/api/inbox` | *(v3.7.0)* PDF ablegen (roher Body, `?name=`, oder JSON `{name?, pdf_base64}`, *(v3.13.0)* oder als Formular wie ein Beleg); `409 errors.inbox.duplicate` bei gleicher Prüfsumme; auch mit einem Schlüssel „Posteingang“ |
 | GET | `/api/inbox/review` | *(v3.7.0)* Prüfliste: nur die markierten Felder |
 | GET | `/api/inbox/draft` | *(v3.7.0)* Haushalt aus Dokumenten: Entwurf über alle ausgelesenen Dokumente (`?documents=` Auswahl) — [Entwurf](#haushalt-aus-dokumenten-v370) |
-| POST | `/api/inbox/draft/apply` | *(v3.7.0)* Auswahl aus dem Entwurf übernehmen `{items, confirm?, choose?, documents?}` |
+| POST | `/api/inbox/draft/apply` | *(v3.7.0)* Auswahl aus dem Entwurf übernehmen `{items, confirm?, choose?, documents?}`. *(v3.15.0)* Nur die Verwaltung (Mitglieder `403` `errors.auth.adminOnly`); den Entwurf (`GET`) sehen alle |
 | POST | `/api/inbox/folder` | *(v3.7.0)* Überwachten Ordner `posteingang/` einlesen (nur Verwalter) — [Ordner](#ordner--post-apiinboxfolder) |
 | POST | `/api/inbox/queue` | *(v3.7.0)* Dokumente zum Auslesen vormerken `{ids?}` |
 | DELETE | `/api/inbox/queue` | *(v3.7.0)* Warteschlange abbrechen |
@@ -372,6 +381,10 @@ nicht wieder passieren.
 | POST | `/api/inbox/{id}/extract` | *(v3.7.0)* Felder lesen und prüfen `{pages, consent?, fresh?}` |
 | POST | `/api/inbox/{id}/apply` | *(v3.7.0)* Angehakte Vorschläge übernehmen `{proposals: [id]}`; danach die Kernaussage (`gist`), bei einer Rechnung samt Prüfung |
 | POST | `/api/inbox/{id}/remind` | *(v3.7.0)* Termin zu einem abgelegten Dokument (Mahnung) `{date}` |
+| GET | `/api/documents` | *(v3.15.0)* alle Dokumente mit Namen und Stellen; `?count=1` nur die Zahl — [Dokumente](#dokumente--get-apidocuments) |
+| PATCH | `/api/documents/{id}` | *(v3.15.0)* Name ändern `{label}`, leer = wieder der gebildete |
+| POST | `/api/documents/{id}/links/{type}/{u}/{target}` | *(v3.15.0)* Dokument an Vertrag, Zähler oder Rechnung hängen |
+| DELETE | `/api/documents/{id}/links/{type}/{u}/{target}` | *(v3.15.0)* dort wieder lösen, das Dokument bleibt |
 | GET | `/api/utility/{u}/dossier` | *(v3.7.0)* Akte eines Zählers (`?meter_id=`) oder Vertrags (`?contract_id=`) — [Akte](#akte--get-apiutilityudossier) |
 | GET | `/api/export/{u}/monthly.csv` | Monatsaggregate als CSV; `?format=1` (Standard) oder `?format=local&lang=` *(v3.1.0)* — [CSV-Formate](#csv-formate-v310); *(v3.6.0)* `?period=billing`: eine Zeile je Abrechnungsperiode ([Abrechnungsperioden](#abrechnungsperioden-v360)) |
 | GET | `/api/export/{u}/readings.csv` | Ablesungen als CSV (kumulativ); `format`, `lang` wie oben |
@@ -383,6 +396,7 @@ nicht wieder passieren.
 | POST | `/api/household/setup` | *(v3.14.0)* Haushalt einrichten: je gewählter Verbrauchsart ohne Zähler genau einer, je Lieferart ein Tank (Größe und Bestand, beide leer: später), setzt `active_utilities` (Wahl und eingeschaltete Arten mit Zählern); idempotent; nur Verwalter — [s. u.](#haushalt-einrichten-und-neu-anfangen-v3140) |
 | POST | `/api/household/reset` | *(v3.14.0)* neu anfangen `{mode: empty \| keep_structure, confirm}`: immer mit Snapshot `pre-reset-…` davor, Wort zur Bestätigung (sonst `422`); nur Verwalter, kein Werkzeug der KI — [s. u.](#haushalt-einrichten-und-neu-anfangen-v3140) |
 | POST | `/api/household/import-csv` | *(v3.14.0)* Umzug aus einer anderen App: Stände mehrerer Zähler aus einer Datei, zusätzlich in den Haushalt `{csv, preset?, mapping?, series?}`; `?dry_run=1` liest nur; vorher Sicherung `pre-import-…`; nur Verwalter — [s. u.](#umzug-aus-einer-anderen-app-v3140) |
+| POST | `/api/household/import-format` | *(v3.15.0)* erkennt das Format einer Datei für den Umzug an ihrem Kopf `{csv}` → `{format}`: `null` oder `{id, name, mapping, evidence}`; schreibt nichts, wendet nichts an; nur Verwalter — [s. u.](#format-erkennen-v3150) |
 | POST | `/api/backup/snapshot` | Snapshot ablegen |
 | GET | `/api/backup/snapshots` | Snapshots: Name, Größe, Zeitpunkt, Anlass *(v2.6.0)* |
 | GET | `/api/backup/snapshots/{name}` | Snapshot herunterladen (Datei) *(v2.6.0)* |
@@ -574,6 +588,7 @@ Bei Gas, Fernwärme, Heizwärme, PV-Erzeugung und Einspeisung verteilt `kwh`
 | Feld je Monat | Bedeutung |
 |---|---|
 | `distributed_by` | `heat` (nach den Gradtagen) oder `sun` (nach der Einstrahlung), nur an Monaten, deren Wert sich dadurch ändert; sonst fehlt das Feld |
+| `billed_by` | *(v3.15.0, F1045)* `degree_days`: Die Menge der Verträge des Monats (`billed_kwh`) ist nach Gradtagzahlen geteilt und gerundet anders als nach Tagen; sonst fehlt das Feld |
 | `billed_kwh` | dort die Menge nach Tagen, mit der die Verträge rechnen (Kosten, Saldo, Abrechnungsjahr), wie bei `bridged`; fehlt bei Arten ohne Verträge (PV-Erzeugung) |
 
 `interpolated`, `measured_share` und `reading_gap_days` bleiben die der Ablesungen.
@@ -625,7 +640,7 @@ Abweichung, die ein typischer Monat mindestens braucht, um gemeldet zu werden
 | `monthly[]` | `hdd_top` | *(v3.9.0)* Heizgradtage des Monats zu 18 °C, unabhängig von der Heizgrenze (Sommer-Referenz) |
 | `GET …/meters/{id}/forecast` | `?hdd_base=` | *(v3.9.0)* Heizgrenze für diese Prognose (6 bis 22 °C) wie bei `…/consumption`, ohne sie am Zähler zu speichern; außerhalb: 400 |
 | `PATCH …/meters/{id}`, Zähler | `hdd_base_temp` | eigene Heizgrenze dieses Zählers in °C (6 bis 22, nur Heizarten; bis v3.7 nur mit Zählerständen, seit v3.9.0 auch Tanks und Gruppen); `null` oder leer entfernt sie, dann gilt die Einstellung |
-| `monthly[]` | `heat_adjusted_basis` | warum `heat_adjusted` so ist: `model`, `summer`, `base_load`, `normal_is_actual` (oder `null`) |
+| `monthly[]` | `heat_adjusted_basis` | warum `heat_adjusted` so ist: `model`, `summer`, `base_load`, `normal_is_actual`, *(v3.15.0)* `hot_water` (Gaszähler nur für Warmwasser: nicht bereinigt) (oder `null`) |
 | `regressions.*`, `forecast.regression` | `reason` | bei `valid: false`: `too_few_points`, `poor_fit`, `degenerate` |
 | `…/contract-status` | `projection_uncertain` | `{reasons: [factor_clamped \| few_measured \| poor_fit \| group_readings_differ], factor, factor_raw, factor_part, factor_limits, fit_ratio, base_load_per_day, projected_range, suggested_range}` oder `null`; dann ist `suggested_advance` `null`. `factor_part`: welcher Faktor klemmt (`base`, `heat`, `both`); `base_load_per_day`: `{model, measured}`, wenn die Spanne die gemessene Sommer-Grundlast nimmt; `suggested_range` `null`, wenn beide Enden gleich wären |
 | `…/contract-status` | `projection_factor_base`, `projection_factor_heat` | Kalibrierung getrennt für Grundlast und Heizanteil (0,5–1,5; `projection_factor_heat` `null` ohne Heizmodell); `projection_factor` ist seit v3.7.0 der wirksame Faktor |
@@ -633,9 +648,15 @@ Abweichung, die ein typischer Monat mindestens braucht, um gemeldet zu werden
 | `…/contract-status`, `…/billing-periods` | `price_missing` | Vertrag ohne Arbeitspreis: Kosten und Saldo ohne Verbrauchskosten. *(v3.13.0)* Auch, wenn der Arbeitspreis erst nach dem Beginn des Saldos bzw. der Periode eingetragen ist; trägt ein Preis je Ablesung alle diese Monate, fehlt nichts (dieselbe Regel wie an `monthly[]`). *(v3.14.0)* Fehlt er nur an einem Teil der Tage eines Monats (`price_missing_days` am Monat), zählt der Monat mit seinen Kosten: Liegen im Saldo nur solche Monate, ist `price_missing` `false`, und der Saldo hat einen Betrag. Die Tage nennen Vertrag und Periode als `price_missing_days`. *(v3.14.0)* Mit `price_missing` nennen Saldo-Karte, Übersicht, Vertragsübersicht und „Wohin geht mein Geld?“ „Preis fehlt“ ohne Betrag und Urteil; bis dahin nannten Vertragsübersicht und Schaubild eine Nachzahlung ohne die fehlenden Verbrauchskosten |
 | `…/consumption`, `monthly[]`, `monthly_total[]`, Gruppen | `price_missing` | *(v3.13.0, additiv, nur wenn wahr)* in diesem Monat rechnet ein Vertrag ohne Arbeitspreis, auch wenn der Preis erst ab einem späteren Tag eingetragen ist: `cost` ist dann nur Grundpreis, keine Verbrauchskosten. Oberfläche und Übersicht zeigen dort keinen Betrag, sondern „Preis fehlt“. Ein Preis je Ablesung trägt den Monat (dann fehlt das Feld); Einspeisung braucht keinen Arbeitspreis. *(v3.14.0)* Nur noch, wenn der Preis an **allen** Tagen mit Verbrauch fehlt; ein Teilmonat trägt `price_missing_days` |
 | `…/consumption`, `monthly[]`, `monthly_total[]`, Gruppen | `price_missing_days` | <!-- doc-claim: price-missing-days --> *(v3.14.0, additiv, nur wenn größer 0)* **Teilmonat ohne Preis:** Der Arbeitspreis fehlt an n Tagen mit Verbrauch, an den übrigen gilt einer. `cost` sind die Kosten der Tage mit Preis samt Grundpreis, `price_missing` fehlt, Summen zählen den Monat mit (Summe der Art und Gruppe: die meisten Tage eines Zählers). Monatstabelle, Kachel „Kosten“, Übersicht und Jahresbericht nennen dazu „Preis fehlt für n Tage“, die KI `price_missing_days` an Monat, Jahr, Summe und Jahresbericht. Gezählt werden die Tage mit Verbrauch nach denselben Abschnitten und Preisen wie die Kosten; Tage ohne Vertrag zählen nicht. Fehlt der Preis an allen Tagen mit Verbrauch (etwa ein Monat, der nur bis zum 5. gemessen ist, Preis ab dem 15.), bleibt es `price_missing` ohne Betrag. Bis v3.13 hieß ein Monat „Preis fehlt“, sobald sein erster Vertragstag keinen Arbeitspreis hatte. *(v3.14.0)* Vertragsstatus (`contract-status`), Abrechnungsjahr samt Monatszeilen (`billing-periods`), `/api/summary`, Werkstatt und Prognosemonate nennen die Tage ebenso als `price_missing_days`; solange im Zeitraum solche Tage liegen, urteilt die App nicht über Saldo und Abschläge (siehe die Zeilen darunter) <!-- /doc-claim --> |
-| `…/contract-status` | `price_missing_days`, `settle_price_missing_days` | <!-- doc-claim: price-missing-days-balance --> *(v3.14.0, additiv, nur wenn größer 0)* Tage ohne Arbeitspreis in Teilmonaten dieses Saldos: ab `balance_from`, nur die Tage, an denen dieser Vertrag rechnet, gezählt wie an `monthly[]` (an einem Randmonat nur die Tage im Saldo). Der Saldo zählt sie ohne Verbrauchskosten und ist darum zu günstig; `price_missing` bleibt `false`. Rechnet eine Abrechnung mehrere Verträge ab, trägt jede Zeile `settle_price_missing_days`, die Tage aller Teile (summiert). Die Saldo-Karte zeigt den Betrag dann als vorläufigen Saldo ohne „Nachzahlung“ oder „Guthaben“, ohne Urteil, Spanne und Rat zum Abschlag, daneben „Preis fehlt für n Tage“. `verdict` bleibt wie bei `price_missing` gesetzt; Jahresbericht (Ampel „Abrechnung“), Rechte-Hinweis „Abschlag zu hoch“ und KI (`verdict`) urteilen nicht. *(Nachtrag W2-50)* Ebenso nennen die Übersicht („Bekomme ich Geld zurück?“), die Vertragsübersicht und der Jahresbericht (Satz je Vertrag, Anhang „Abrechnungsjahre“) den Betrag vorläufig mit „Preis fehlt für n Tage“, ohne „zurück“, Farbe und Breite und ohne Rat zum Abschlag, auch nicht als Aufgabe oder Hinweis im Jahresbericht. *(Nachtrag 2, W2-54)* Ebenso der Kasten „Saldo zur Abrechnung am …, wie die Saldo-Karte“ der Prognose (vorläufig, mit den Tagen, ohne Farbe) und im PDF des Jahresberichts der Verlauf des Saldos ohne rote und grüne Fläche. Ebenso das Schaubild „Wohin geht mein Geld?“ auf der Seite der Verbrauchsart und der Übersicht: das Ergebnis „(vorläufig)“ ohne Spanne in Worten und ohne rote oder grüne Lücke im Bild, dazu der Satz der Karte; im Jahresbericht fehlt es dann <!-- /doc-claim --> |
+| `…/contract-status` | `price_missing_days`, `settle_price_missing_days` | <!-- doc-claim: price-missing-days-balance --> *(v3.14.0, additiv, nur wenn größer 0)* Tage ohne Arbeitspreis in Teilmonaten dieses Saldos: ab `balance_from`, nur die Tage, an denen dieser Vertrag rechnet, gezählt wie an `monthly[]` (an einem Randmonat nur die Tage im Saldo). Der Saldo zählt sie ohne Verbrauchskosten und ist darum zu günstig; `price_missing` bleibt `false`. Rechnet eine Abrechnung mehrere Verträge ab, trägt jede Zeile `settle_price_missing_days`, die Tage aller Teile (summiert). Die Saldo-Karte zeigt den Betrag dann als vorläufigen Saldo ohne „Nachzahlung“ oder „Guthaben“, ohne Urteil, Spanne und Rat zum Abschlag, daneben „Preis fehlt für n Tage“. `verdict` bleibt wie bei `price_missing` gesetzt; Jahresbericht (Ampel „Abrechnung“), Rechte-Hinweis „Abschlag zu hoch“ und KI (`verdict`) urteilen nicht. *(Nachtrag W2-50)* Ebenso nennen die Übersicht („Reicht mein Abschlag?“), die Vertragsübersicht und der Jahresbericht (Satz je Vertrag, Anhang „Abrechnungsjahre“) den Betrag vorläufig mit „Preis fehlt für n Tage“, ohne „zurück“, Farbe und Breite und ohne Rat zum Abschlag, auch nicht als Aufgabe oder Hinweis im Jahresbericht. *(Nachtrag 2, W2-54)* Ebenso der Kasten „Saldo zur Abrechnung am …, wie die Saldo-Karte“ der Prognose (vorläufig, mit den Tagen, ohne Farbe) und im PDF des Jahresberichts der Verlauf des Saldos ohne rote und grüne Fläche. Ebenso das Schaubild „Wohin geht mein Geld?“ auf der Seite der Verbrauchsart und der Übersicht: das Ergebnis „(vorläufig)“ ohne Spanne in Worten und ohne rote oder grüne Lücke im Bild, dazu der Satz der Karte; im Jahresbericht fehlt es dann <!-- /doc-claim --> |
 | `…/billing-periods` | `periods[].price_missing_days`, `periods[].months[].price_missing_days` | *(v3.14.0, additiv, nur wenn größer 0)* Tage ohne Arbeitspreis in Teilmonaten der gezählten Tage der Periode (bis `as_of`), am Randmonat nur die Tage in der Periode; über mehrere Zähler je Monat die meisten Tage eines Zählers. Die Monatszeilen der Periode tragen ihren Teil. Neben `price_missing: true` steht das Feld an der Periode nicht. Solange die Periode solche Tage enthält, gibt es kein `advance_vs_cost` und in der Übersicht keinen Trendpfeil im Abrechnungsjahr |
 | `GET …/meters/{id}/forecast`, `forecast[]` | `price_missing` | *(v3.13.0, additiv, nur wenn wahr)* in diesem Prognosemonat rechnet ein Vertrag ohne Arbeitspreis: `cost_estimated` sind dann keine Verbrauchskosten (*(v3.14.0)* nach den Tagen wie an `monthly[]`: nur, wenn der Preis an allen Vertragstagen des Monats fehlt; bis v3.13 entschied der erste Tag des Vertrags im Monat) |
+| `…/consumption`, `monthly[]`, `monthly_total[]`, Gruppen; `billing-periods` `periods[].months[]` | `price_carried` | *(v3.15.0, additiv, nur wenn gesetzt, GitHub #88)* Vertrag mit Preisen je Monat (`price_model: "monthly"`), dieser Monat hat keinen eigenen Preis: `{from, running?}`. `from` (JJJJ-MM) ist der Monat, dessen Preis gilt, `running: true` der laufende Monat (sein Preis steht meist erst danach fest). Die Beträge sind dieselben wie bisher. Feste Preise tragen das Feld nie |
+| `GET …/meters/{id}/forecast`, `forecast[]` | `price_assumed`, `price_carried` | *(v3.15.0, additiv, nur wenn gesetzt, GitHub #88)* Preise je Monat: ein künftiger Monat ohne eigenen Preis rechnet mit demselben Kalendermonat des jüngsten Jahres mit Preis (`price_assumed: {from, same_month: true}`), sonst mit dem letzten Preis (`same_month: false`). Monate bis heute, die noch nicht abgelesen sind, tragen `price_carried` wie oben. Bis v3.14 galt für alle der letzte Preis ohne Hinweis. Erwarteter Saldo, Werkstatt und „Wechsel prüfen“ rechnen nach derselben Regel |
+| `…/contract-status` | `price_months` | *(v3.15.0, additiv, nur wenn gesetzt, GitHub #88)* die Monate dieses Saldos ohne eigenen Monatspreis: `{carried: [{ym, from, running?}], assumed: [{ym, from, same_month}]}`, `carried` ab `balance_from` bis heute, `assumed` bis zur Abrechnung |
+| `…/bill-check` (`totals`) | `price_months` | *(v3.15.0, additiv, nur wenn gesetzt, GitHub #88)* dieselbe Angabe für den geprüften Zeitraum bis heute: `{carried: [{ym, from, running?}]}`, über alle Verträge mit Preisen je Monat (im Gruppenvertrag die Preise des Zählwerks; eine Gruppe führt die ihrer Mitglieder zusammen). Die Kosten sind dieselben wie bisher; „Rechnung prüfen“ nennt die Monate wie die Saldo-Karte |
+| `…/billing-periods` | `periods[].price_carried_months` | *(v3.15.0, additiv, nur wenn gesetzt, GitHub #88)* die gezählten Monate der Periode (bis `as_of`) mit übernommenem Preis, `[{ym, from, running?}]`; die Kachel der Übersicht nennt sie im Abrechnungsjahr |
+| `/api/reports/yearly`, `money` | `forecast.price_assumed` | *(v3.15.0, additiv, nur wenn gesetzt, GitHub #88)* Prognosemonate mit angenommenem Monatspreis (über alle Arten je Monat einmal); `forecast.text` und für vergangene Monate mit übernommenem Preis `total.sentence` nennen sie, im PDF wie im Druck |
 | `GET …/meters/{id}/forecast`, `forecast[]` | `price_missing_days` | <!-- doc-claim: forecast-price-missing-days --> *(v3.14.0, additiv, nur wenn größer 0)* **Teilmonat der Prognose:** Ein Preis ab einem Tag mitten in einem Prognosemonat macht ihn zum Teilmonat statt zu `price_missing`: n Vertragstage ohne Arbeitspreis (je Zählwerk; über eine Gruppe die meisten Tage eines Zählwerks), an den übrigen gilt einer. `cost_estimated` hat dann einen Betrag; die Tage ohne Preis rechnet die Prognose wie bisher zum letzten bekannten Arbeitspreis der Verbrauchsart. Ebenso `/api/summary` (`forecast_12m.price_missing_days`), die KI (`get_forecast`, `get_overview`) und die erwarteten Kosten im Jahresbericht <!-- /doc-claim --> |
 | `POST /api/forecast/scenario` | `billing.price_missing`, `billing.contract_id`, `billing.renewed` | *(v3.13.0, additiv)* `price_missing`: ein Vertrag dieser Abrechnung hat keinen Arbeitspreis, die Salden sind dann nur Grundpreis und Abschläge (dieselbe Regel wie an `contract-status`); `contract_id`: der Vertrag des Abschlags oder `null`; `renewed`: dieser Vertrag läuft ohne Eintrag weiter, seine Preise sind angenommen |
 | `POST /api/forecast/scenario` | `billing.price_missing_days` | *(v3.14.0, additiv, nur wenn größer 0)* Tage ohne Arbeitspreis in Teilmonaten dieser Abrechnung, über ihre Verträge summiert (aus dem Vertragsstatus `price_missing_days`, ohne Vertragsstatus aus der Periode): Die Salden zählen sie ohne Verbrauchskosten |
@@ -650,7 +671,7 @@ Additiv, nur für Strom-Zähler und -Gruppen, die dem Wetter folgen ([Strom](../
 
 | Endpunkt | Feld | Bedeutung |
 |---|---|---|
-| `…/forecast` | `heat_pump_weather` | `{kind, on, reason, band}`: `kind` `heat_pump` (eigener Zähler), `cascade_rest` (Rest der Kaskade), `heating_power` (Hauptzähler bei Heizung mit Strom), `group`; `on` rechnet mit Heizmodell und Klimanormal, dann `normal_shift` (Kelvin, um die das Normal im ersten Prognosemonat nach dem Trend der Temperatur wärmer gerechnet ist, 0 ohne Trend); sonst `reason` `not_validated` (noch nicht freigeschaltet), `no_normal`, `few_measured`, `no_heating`, `no_summer` |
+| `…/forecast` | `heat_pump_weather` | `{kind, on, reason, band}`: `kind` `heat_pump` (eigener Zähler), `cascade_rest` (Rest der Kaskade), `heating_power` (Hauptzähler bei Heizung mit Strom; *(v3.15.0)* nicht, wenn ein aktiver Heizwärme-Zähler mit der Rolle „Verbrauch“ einer genutzten Heizwärme die Wärme misst, etwa zur Miete mit zentraler Wärmepumpe), `group`; `on` rechnet mit Heizmodell und Klimanormal, dann `normal_shift` (Kelvin, um die das Normal im ersten Prognosemonat nach dem Trend der Temperatur wärmer gerechnet ist, 0 ohne Trend); sonst `reason` `not_validated` (noch nicht freigeschaltet), `no_normal`, `few_measured`, `no_heating`, `no_summer` |
 | `…/forecast` | `warnings[]` | `heat_pump_no_weather {reason}`, solange `on` falsch ist; `annual.withheld = "heat_pump_band"`, wenn das Band nicht freigeschaltet ist |
 | `…/contract-status` | `heat_pump_weather` | `{kind, on, reason}` für „Erwartet bei Abrechnung“ |
 | `POST /api/forecast/scenario` | `warnings[]` | `heat_pump_no_weather {reason}` aus der Prognose |
@@ -709,7 +730,7 @@ Für Zeiträume, Gruppen und Lieferarten leer.
     "suggested": [ { "id": "r1", "date": "2025-01-01", "counter": 4210.0, "suggested": 4460.0 } ] } ],
   "duplicates": [ { "uid": "reading_duplicate-gas-m_gas_main-2025-03-01", "date": "2025-03-01",
     "counter": 4890.0, "unit": "m³", "keep_id": "r7", "delete_ids": ["r8"] } ],
-  "level_shift": null, "basis": "heat_model", "unit": "m³", "billing_only": [], "skipped": [] }
+  "level_shift": null, "basis": "heat_model", "unit": "m³", "billing_only": [], "skipped": [], "rounded": [] }
 ```
 
 | Feld | Bedeutung |
@@ -719,7 +740,8 @@ Für Zeiträume, Gruppen und Lieferarten leer.
 | `duplicates[]` | derselbe Stand am selben Tag mehrfach: `keep_id` (mit Foto, sonst mit Notiz, sonst der erste), `delete_ids` |
 | `level_shift` | Hinweis auf die Analyse-Zäsur oder `null`: `{uid, date, from, direction, factor, days, months, basis}`. `direction: "higher"` heißt: Von `from` bis `date` lag der Verbrauch gleichbleibend beim `factor`-Fachen von heute. `basis` hier `heat_model` oder `mean_rate` (auch, wenn die Prüfung mit anderen Jahren rechnet) |
 | `billing_only` | IDs der Stände „nur für die Abrechnung“ (`is_billing_only`) |
-| `skipped[]` | *(v3.12.0)* Stände, die die Verbrauchsrechnung übergeht: `{type, reading_id, date, counter}`, `type` `suspect` (als verdächtig markiert) oder `outlier` (eingeklemmter Ausreißer, dazu `kind`: `spike` zu hoch, `dip` zu niedrig). Die Agenda meldet sie nicht als Ereignis |
+| `skipped[]` | *(v3.12.0)* Stände, die die Verbrauchsrechnung übergeht: `{type, reading_id, date, counter}`, `type` `suspect` (als verdächtig markiert) oder `outlier` (eingeklemmter Ausreißer, dazu `kind`: `spike` zu hoch, `dip` zu niedrig). *(v3.15.0, #111)* Vor dem ersten Stand eines eingetauschten Geräts gilt sein Anfangsstand: Ein Stand am Tauschtag deutlich über dem Endstand des alten Geräts und über dem nächsten Stand des neuen ist eine Spitze (`outlier`, `spike`). Die Agenda meldet sie nicht als Ereignis |
+| `rounded[]` | *(v3.15.0, #111, additiv)* getrennt davon die Stände am Tauschtag, die zählen und vermutlich gerundet sind, wie `swap_rounded` in den Warnungen der Verbrauchsansicht: `{type, reading_id, date, counter, kind, swap_counter}`. Die Agenda meldet sie nicht als Ereignis |
 
 Die Agenda meldet jeden Befund als Ereignis mit `due_now` (und damit auch in
 [`/api/todo`](#get-apitodo-v390) und an Home Assistant): `reading_check`,
@@ -938,6 +960,7 @@ Vorbehalt in die Rechnung eingehen:
 | `suspect` | Home Assistant hat einen kleineren Stand als den vorigen geliefert; wartet auf Bestätigung (`PATCH …/readings/{id}` mit `is_suspect: false`) | nein |
 | `outlier` | eingeklemmter Ausreißer desselben Geräts: `kind` = `spike` (nach oben) oder `dip` (nach unten) | nein |
 | `decrease` | Stand fällt, ohne dass sich ein Ausreißer bestimmen lässt — Zählertausch oder Überlauf nicht erfasst? | das negative Intervall nicht |
+| `swap_rounded` | *(v3.15.0)* Stand am Tauschtag knapp über dem Endstand des alten Geräts (`kind` = `final`) oder knapp unter dem Anfangsstand des neuen (`kind` = `initial`), innerhalb des Rundungsspielraums; `swap_counter` nennt den Stand des Tauschs, der vermutlich gerundet erfasst ist ([Datenmodell, Device](datenmodell.md#device-gerät-innerhalb-eines-zählers--zählertausch)) | ja |
 
 Bis v2.5.3 verwarf die Rechnung nur das negative Intervall und zählte das
 folgende ab dem falschen Stand voll: Ein einziger Wert 0 machte aus 190 kWh
@@ -994,6 +1017,14 @@ Lücke, bei Gas, Wärme und PV über ein Monatsende nach dem Wetter.
 Tag der letzten Änderung. Dieser Stand und der Sprung bleiben; von Hand, per CSV, aus dem Posteingang oder von der KI
 erfasste Stände nie.
 
+<!-- doc-claim: edited-ingest-stays -->*(v3.15.0, GitHub #113)*
+**Ein bearbeiteter Stand aus Home Assistant ist ein eigener Stand:** Jeder Handgriff einer Person zählt: Stand, Datum,
+Notiz, Preis, „geschätzt“, Zähler, „gemeldet am“, Foto, Uhrzeit oder Verdacht geändert ([`edited`](#ablesungen-edited-v3150-additiv)),
+„Stand ist richtig“ (`is_verified`) oder „Nur für die Abrechnung“ (`is_billing_only`) gesetzt. Einen solchen Stand löscht
+die Aktion nicht. Ist der letzte Stand vor dem Sprung mit „Stand ist richtig“ bestätigt, gibt es keine Lücke (der
+Stillstand ist bestätigt), und `reading_stale` meldet ihn nicht; jeder andere Handgriff allein beendet die Lücke nicht. Die Herkunft bleibt `ingest`. Bis v3.14
+prüfte die Aktion nur die Herkunft und löschte auch solche Stände.<!-- /doc-claim -->
+
 `GET /api/utility/{u}/meters/{id}/standing-readings` — alle Lücken des Zählers, älteste zuerst:
 
 ```jsonc
@@ -1011,7 +1042,7 @@ erfasste Stände nie.
 | `days_unchanged` | Tage von `changed_on` bis zum Tag vor dem Sprung, wie `reading_stale` an diesem Tag |
 | `counter`, `resumed_counter` | der stehende Stand und der Stand am Tag des Sprungs |
 | `dismissed` | `reading_stale` oder `reading_catchup` ist für diese Lücke abgehakt (echter Stillstand); die Oberfläche bietet den Knopf dann nicht an |
-| `readings` | die Stände, die gelöscht würden: `id`, `date`, `counter` |
+| `readings` | die Stände, die gelöscht würden: `id`, `date`, `counter`; *(v3.15.0)* für den Dialog dazu `note` (Text, leer ohne Notiz) und `is_verified` |
 
 Zähler mit Verbrauch je Zeitraum: `400` (`errors.reading.periodMeter`); unbekannter Zähler: `404`. Nur lesend, auch mit
 einem Lese-Schlüssel. In der Demo gibt es keine Stände aus Home Assistant und damit keine Lücken.
@@ -1113,6 +1144,61 @@ Tag nach dem Ende. Grundlage: § 40b Abs. 1 EnWG (Abrechnung in Zeitabschnitten,
 die ein Jahr nicht überschreiten dürfen; Abschlussrechnung bei Ende der
 Lieferung). <!-- /doc-claim -->
 
+<!-- doc-claim: special-payments-billing-year (SpecialPaymentsLikeTheBillingYearTest) -->
+**Sonderzahlungen wie im Abrechnungsjahr *(v3.15.0, [#114](https://github.com/Bingerminger/energietracker/issues/114))*:**
+In der laufenden Abrechnungsperiode und im Abrechnungsjahr seines Endes zählt
+ein Vertrag von den Sonderzahlungen **nur zusätzliche Abschlagszahlungen bis zu
+seinem Ende**, auch wenn er mit seiner Periode oder in ihr beginnt. Das gilt für
+`current_balance`, `projected_end_balance`, `special_payment_net`,
+`special_payments`, `balance_measured.special_net` und `balance_path`.
+Rück- und Nachzahlungen zählen dort nie; ein beendeter Vertrag ist mit der
+erfassten und gebuchten Schlussrechnung ausgeglichen (`settled_until`). Bis v3.14
+zählte ein Vertrag, der mit seiner Periode oder in ihr begann, alle
+Sonderzahlungen, auch die nach seinem Ende, und die Karte lag um sie neben dem
+Abrechnungsjahr. <!-- /doc-claim -->
+
+<!-- doc-claim: settled-by-hand (SettledByHandNoteTest) -->
+**Von Hand ausgeglichen *(v3.15.0)*:** Ein beendeter Vertrag ohne gebuchte
+Schlussrechnung trägt `settled_by_hand`, wenn nach seinem Ende eine Rückzahlung
+(bei Guthaben) bzw. Nachzahlung (bei Nachzahlung) von Hand erfasst ist:
+`{date, kind, amount, of, full}` mit dem Tag der letzten Zahlung, `refund` oder
+`surcharge`, der Summe der Zahlungen, dem Betrag des Ergebnisses und `full`, wenn
+beide auf den Cent gleich sind. Zahlungen einer erfassten Rechnung und Zahlungen
+mit dem anderen Vorzeichen zählen nicht. Der Saldo bleibt das Ergebnis; die Karte
+zeigt daneben „ausgeglichen am …“ bzw. „teilweise ausgeglichen: … von …“. Das Feld
+fehlt sonst (additiv); die KI liest es in `get_contracts` mit. <!-- /doc-claim -->
+
+<!-- doc-claim: advance-missing (BalanceOutlookWordsTest) -->
+**Ohne Abschlag kein Saldo *(v3.15.0, [#122](https://github.com/Bingerminger/energietracker/issues/122))*:**
+Ein laufender Vertrag einer Art mit Abschlägen, für dessen laufenden Zeitraum
+(ab `balance_from` bis heute) kein Abschlag über 0 € eingetragen ist, trägt
+`advance_missing: true`. Die Zahlen bleiben; sie sind dann Kosten, weder
+Guthaben noch Nachzahlung (wie `price_missing`). Die KI nennt dafür
+`meaning: no_advance` und kein `verdict`, ebenso `/api/summary` (`verdict: null`). Für Prognosen (`expected_balance`,
+`settle_balance`) und den Stand im laufenden Zeitraum (`balance_today`,
+`balance_measured`) spricht ihr Satz über den Abschlag („Abschlag reicht
+voraussichtlich nicht, etwa … fehlen“); „Guthaben“ und „Nachzahlung“ stehen nur
+an Ergebnissen. `meaning` bleibt. <!-- /doc-claim -->
+
+**Abschlagsplan der Einspeisung *(v3.15.0, [#128](https://github.com/Bingerminger/energietracker/issues/128))*:**
+Ein Einspeisevertrag nimmt `advance_payments` an (dieselben Zeilen wie bei
+Strom, `from`, `amount_eur`, optional Rhythmus); bis v3.14 verwarfen `POST` und
+`PATCH` sie still. Gilt im laufenden Abrechnungsjahr ein Abschlag über 0 €,
+trägt die laufende Zeile `feed_in_plan: true` (additiv, nur wenn gesetzt), und
+`current_balance`/`projected_end_balance` sind **Vergütung minus Abschläge**
+(positiv: bei der Abrechnung kommt etwas nach, negativ: der Netzbetreiber fordert
+zurück), `advance_paid` die Abschläge, die bis heute gezahlt sind: der für einen
+Monat ab dem 15. des Folgemonats (§ 26 Abs. 1 EEG: zum 15. für den Vormonat;
+Länderkern, außerhalb Deutschlands ab dem Monatsersten), eine Zeile mit eigenen
+Terminen oder Rhythmus an ihrem Tag. In der Erwartung und den Monatszeilen zählt
+jeder Abschlag für den Monat, für den er gezahlt wird, wie jeder Plan nach der
+Einstellung `advance_counting`. `suggested_advance`,
+`advance_ongoing` und `projection_uncertain.suggested_range` bleiben bei der
+Einspeisung `null`: Den Abschlag setzt der Netzbetreiber. Beginnt eine Zeile nicht am Monatsersten,
+antwortet das Speichern mit `warnings: ["feed_in_advance_mid_month"]`
+(gespeichert wird trotzdem). Ohne Plan bleibt alles wie bisher (der Anspruch,
+kein `advance_missing`).
+
 Ohne gebuchte Rechnung nach Vertragsbeginn bleibt alles wie bisher. Bis v3.5
 begann der Saldo immer am Vertragsbeginn; bei einem Vertrag über mehrere
 Jahre blieb jedes Jahr ohne gebuchten Ausgleich im Saldo stehen.
@@ -1154,6 +1240,44 @@ Annahme, dazwischen gilt wie bisher nur, was genannt ist. Dazu je Vertrag
 |---|---|
 | `advance_plan_end` | letzter genannter Termin des Plans |
 | `advance_assumed_from` | erster angenommener Termin danach |
+
+*(v3.15.0, B-06)* Läuft der Plan alle zwei oder drei Monate, übernimmt eine neue Abschlagszeile ohne eigene `due_dates` beim Speichern die Termine der Zeile davor
+(im Jahrestakt ab ihrem `from`) und deren `every_months`, außer sie nennt einen anderen Rhythmus; gespeicherte Zeilen
+bleiben. *(v3.15.0, F1045)* Agenda-Art `price_change_reading`: „Stand am Preiswechsel ablesen“ am Tag eines neuen
+Arbeitspreises (nicht am Vertragsbeginn), `ref.price_from`; angekündigt bis zum Ende des Fensters, fällig von drei Tagen
+davor bis drei Tage danach, erledigt mit einem Stand in diesen Tagen (`ref.near_from` bis `ref.near_until`). *(v3.15.0,
+st27)* `ref.trigger`: `price` (eingetragene Preiszeile), `tax` (Steueränderung auf den Arbeitspreis, Länderkern, dann auch
+`ref.tax_change`) oder `new_year_price` (offener Hinweis `new_year_price`); „Preis bleibt gleich“ beendet `tax` und
+`new_year_price`. *(v3.15.0, E40)* Abhakbar
+(`can_mark_done`, `POST /api/agenda/done`): Der Eintrag im Verlauf trägt den Grund `activity.reason.notRead`
+(„nicht abgelesen“); die Oberfläche bietet dafür „Ich lese nicht ab“. Ein Preis zählt, wenn der Vertrag an seinem Tag
+gilt wie in der Vertragsauswahl: Ein weiterlaufender Vertrag (`auto_renews`) gilt nach seinem gespeicherten Ende weiter, bis
+ein Folgevertrag beginnt; ein beendeter nicht.
+
+<!-- doc-claim: new-year-price (NewYearPriceTest) -->
+*(v3.15.0, C1)* Agenda-Art `new_year_price`: **neues Jahr ohne neuen Preis.** Gilt ein Vertrag am 01.01. (nach der Regel
+der Vertragsauswahl) und hat er keinen Preiseintrag ab dem 01.12. des Vorjahres (Arbeits-, Grund-, Leistungs-, Messpreis,
+Preise je Mitglied, Wasser je Sparte), steht der Hinweis vom 01.12. bis 31.01. in „Zu tun“, im Kalender am 01.01.
+(`ref.year`, `ref.price_from`, `ref.last_price_from`, `ref.until`). Nicht bei Angeboten, Einspeisung, Monatspreisen und
+dynamischem Tarif, ohne jeden Preis, mit einer Preisgarantie über den 01.01. hinaus und bei einem Zähler außer Betrieb.
+Abhakbar (`can_mark_done`) mit dem Grund `activity.reason.priceUnchanged` („Preis bleibt gleich“), für das Jahr (Vorkommen
+am 01.01.); ein neuer Preis erledigt ihn aus den Daten. Dieselbe Regel liefert in der Vertragsliste
+(`GET /api/utility/{u}/contracts` und ein Vertrag) additiv `new_year_price` mit `year`, `from`, `last_price_from`, `until`,
+`uid` und `occurrence`, nur solange der Hinweis offen ist.
+<!-- /doc-claim -->
+
+<!-- doc-claim: tax-change (ElectricityTax2027Test) -->
+*(v3.15.0, st27)* **Steueränderung zum 01.01.** (Länderkern, `Charges::taxChanges`, nur verkündete Werte; heute die
+Stromsteuer: 20,50 → 1,00 €/MWh am 01.01.2027, zurück auf 20,50 am 01.01.2028): Dann fragt `new_year_price` auch bei
+einer Preisgarantie über den 01.01. hinaus, und erst ein Preiseintrag ab dem 01.01. zählt als neu. Agenda
+(`ref.tax_change`) und Vertragsliste (`new_year_price.tax_change`) tragen die Änderung: `tax` (`electricity_tax`), `on`,
+`rate_before`, `rate_after`, `unit` (`EUR/MWh`, netto), `direction` (`down`, `up`), `source`, `pass_on` (`null` oder
+`{source}`: Pflicht zur Weitergabe ohne Ausnahme für Preisgarantien, 2027 `de.enwg.118.55`), dazu nur zur Anzeige
+`ct_per_kwh_net`, `vat_pct` und `ct_per_kwh_gross` (gerundet auf Hundertstel Cent). Die App rechnet nicht mit dem Satz.
+Das KI-Werkzeug `get_deadlines` liest dazu `ref.trigger` und je Eintrag `tax_change` mit `tax`, `on`, `direction`,
+`pass_on` und den Sätzen `rate_before`, `rate_after` sowie dem Unterschied `ct_per_kwh_net`, `ct_per_kwh_gross` als
+Zahl-Objekte (Herkunft `law`, der Unterschied `derived`).
+<!-- /doc-claim -->
 
 Beide stehen auch in `values_on` der Vertragsliste, dazu dort
 `advance_dates_per_year` wie oben. Die Agenda meldet das Ende als Art
@@ -1264,8 +1388,10 @@ gewählte Jahr leer ist, damit die Jahresauswahl bedienbar bleibt.
 
 **`PATCH /api/settings`:** `billing_cycle_anchor_*` muss ein Kalendertag
 `MM-TT` sein, sonst 400 `errors.settings.valueInvalid`.
-`min_temp_days_forecast` und `baujahr` sind **veraltet** (ohne Wirkung,
-entfallen mit v3.0.0); sie werden weiter geliefert und angenommen. Seit v2.13.0
+`min_temp_days_forecast` ist **veraltet** (ohne Wirkung,
+entfällt frühestens mit v4.0.0); es wird weiter geliefert und angenommen. `baujahr` (Jahreszahl
+1000 bis 2100 oder leer) wirkt seit v3.15.0 wieder: Die Werkstatt in drei Stufen schlägt daraus die
+Heizflächen vor. Seit v2.13.0
 gilt das auch für `billing_cycle_anchor_heizoel` und `…_pellets`; neu ist
 `billing_cycle_anchor_pv_einspeisung` (Default `01-01`). *(v3.13.0)*
 `advance_counting` ist `pro_rata` (Default, tagesanteilig) oder `due_day` (ganze
@@ -1286,6 +1412,7 @@ anderes → 400 `errors.settings.valueInvalid`. Beide gelten für alle Verträge
 | `metering_prices` | Messpreis, datierte Liste `[{from, eur_per_year}]` | wie die anderen Preislisten |
 | `co2_g_per_kwh` | Emissionsfaktor des Wärmenetzes in g CO₂ je kWh | 0–2000 |
 | `primary_energy_factor` | Primärenergiefaktor, nur gespeichert und angezeigt | 0–5 |
+| `co2_heat_ets1` | *(v3.15.0)* Wärme aus einer Anlage im EU-ETS 1: `yes`, `no`, `unknown`; leer bzw. `null` gilt als `unknown`. Wählt den CO₂-Preis der Fernwärme ([CO₂-Preis und Aufteilung](#co₂-preis-und-aufteilung-v310)) | einer der drei Werte |
 
 `null` oder leer entfernt einen Wert; Dezimalkomma wird angenommen. Ein
 ungültiger Wert → `400` `errors.contract.valueInvalid`, ein Leistungspreis ohne
@@ -1310,7 +1437,9 @@ anzumerken gibt. Werte: `term_over_24_months` — bei Strom und Gas endet die
 Mindestlaufzeit (`min_term_end`) mehr als 24 Monate nach Vertragsbeginn (§ 309
 Nr. 9 BGB); *(v3.11.0)* `term_over_10_years` — bei Fernwärme mehr als zehn Jahre
 (§ 32 AVBFernwärmeV). Bis v3.10 kam `term_over_24_months` bei jeder Art, auch
-bei Fernwärme und Wasser (GitHub #55).
+bei Fernwärme und Wasser (GitHub #55). *(v3.15.0)* Beide Hinweise nennen
+deutsches Recht und kommen nur, wenn das Land (Einstellung `country`)
+Deutschland ist; bis v3.14 kamen sie in jedem Land.
 Gespeichert wird der Hinweis nicht, der Vertrag schon; `GET` liefert ihn ebenso
 wenig. Die Oberfläche zeigt ihn nach dem Speichern. *(v3.11.0, GitHub #54)*
 `contract_conflict`: Der gespeicherte Vertrag widerspricht einem anderen; die
@@ -1385,6 +1514,18 @@ Gruppen-ID ebenfalls an. Unterschiede:
   des Monats. Die Prognose eines Zählwerks bleibt ohne Grundpreis und Abschlag. Die Seite „Prognose“ bietet
   die Gruppe vor ihren Zählwerken an, der Jahresbericht zählt sie einmal,
   `/api/summary` nennt sie an jedem Zählwerk als `group_forecast_12m`.
+  <!-- doc-claim: register-price -->*(v3.15.0)* Die Prognose eines Zählwerks
+  rechnet an jedem Tag nach dem Vertrag, der für das Zählwerk gilt (ein eigener
+  früherer Vertrag endet, wo der Gruppenvertrag beginnt), und seine Arbeit zu dem
+  Preis, den der Gruppenvertrag für dieses Zählwerk und diesen Tag hat: datierte
+  Preise tagesgenau, Preise je Monat mit `price_carried` bzw. `price_assumed` wie
+  bei der Gruppe. Mit Preisen je Zählwerk ist die Gruppe in jedem Monat, den alle
+  ihre Zählwerke prognostizieren, die Summe der Zählwerke plus `fixed_eur`, auf
+  den Cent. Nicht so mit einem Preis für alle Zählwerke (die Gruppe rechnet dann
+  ihre eigene Menge) und an Tagen ohne Preis für das Zählwerk (kein Vertragstag,
+  kein Arbeitspreis): Dort nimmt jedes seinen eigenen letzten bekannten Preis. Bis
+  v3.14 rechnete das Zählwerk ohne eigenen Vertrag jeden Monat zum letzten
+  bekannten Preis.<!-- /doc-claim -->
 - **Fehlendes Mitglied (v3.14.0, additiv).** <!-- doc-claim: members-missing -->
   Eine Monatszeile der Gruppe trägt `members_missing` (Liste der Zähler-Kennungen),
   wenn ein Mitglied in diesem Monat zählen sollte und keine Zeile hat: ab seinem
@@ -1453,8 +1594,21 @@ feste Kosten je Monat = Grundpreis − Reduzierung / 12      Beispiel: 120 €/a
 Monatszeilen (`…/consumption`) tragen dann additiv `grid_reduction_eur`;
 `base_price_eur` ist der Grundpreis abzüglich der Reduzierung. In der
 Wechselentscheidung bleibt sie außen vor — sie gilt für jeden Lieferanten
-gleich. Modul 2 (eigener Zähler) braucht kein Feld: ein Subzähler mit eigenem
+gleich. Modul 2 (eigener Zähler) rechnet ohne Feld: ein Zähler mit eigenem
 Vertrag ([Strom](../verstehen/02-strom.md#steuerbare-verbraucher-v310)).
+
+**§ 14a EnWG, Modul 2** *(v3.15.0, additiv)* — nur Strom: `grid_module2: true`
+kennzeichnet den Vertrag eines eigenen Zählpunkts mit dem reduzierten
+Netz-Arbeitspreis (40 %, Festlegung BK8-22/010-A, Tenor 2). Die Kennung ändert
+keine Kostenrechnung (der Preis steht im Arbeitspreis des Vertrags); sie sagt
+der Prüfung des Messentgelts, dass für den Zählpunkt eine Vereinbarung nach
+§ 14a EnWG besteht (Obergrenze nach § 30 Abs. 1 Nr. 4 MsbG), und die KI liest
+sie (`get_contracts`, `grid_module`). Gespeichert wird nur `true`; `false`,
+`"nein"` oder `null` entfernen das Feld, ein anderer Text → `400`
+`errors.common.boolExpected`. Modul 2 ist eine Alternative zu Modul 1: mit einem
+Eintrag in `grid_reduction` am selben Vertrag → `400`
+`errors.contract.module2WithModule1`. Bei anderen Arten als Strom wird das Feld
+nicht gespeichert.
 
 **Preismodell** — `price_model` an jedem Vertrag außer Wasser:
 
@@ -1462,11 +1616,14 @@ Vertrag ([Strom](../verstehen/02-strom.md#steuerbare-verbraucher-v310)).
 |---|---|
 | fehlt, `fixed` | Preise mit Stichtag wie bisher; `fixed` wird nicht gespeichert |
 | `monthly` | ein echter Vertrag mit Preisen je Monat (etwa ein dynamischer Tarif, wie er abgerechnet wurde); gesetzt vom Monatspreis-Import |
-| `dynamic` | **nur ein Schattenvertrag Strom** für den Dynamik-Check, mit `dynamic: {markup_ct_per_kwh, base_eur_month, vat_pct, weighting}` — sonst `400` `errors.contract.dynamicShadowOnly` |
+| `dynamic` | **nur ein Schattenvertrag Strom** für den Dynamik-Check, mit `dynamic: {markup_ct_per_kwh, base_eur_month, vat_pct, weighting}`, *(v3.15.0, additiv)* `metering_eur_year` (Mehrkosten Messsystem je Jahr, 0 bis 1 000, nur wenn angegeben) — sonst `400` `errors.contract.dynamicShadowOnly` |
 
 Ein unbekannter Wert → `400` `errors.contract.priceModelInvalid`. In `dynamic`
 gelten Aufschlag 0–100 ct/kWh, Grundpreis 0–1000 € je Monat, Umsatzsteuer
-0–30 % (Standard 19); `weighting` ist immer `flat`. Wie daraus Monatspreise
+0–30 % (Standard 19); `weighting` ist immer `flat`. *(v3.15.0)* Dieselbe Regel
+gilt beim Einspielen einer Sicherung: Werte außerhalb weist der Import ab
+(`number:dynamic.<feld>`, `object:dynamic`, `value:price_model` in
+`detail.problems`); bis v3.14 ging dort auch ein Aufschlag unter 0 durch. Wie daraus Monatspreise
 werden: [Börsenstrompreise und Dynamik-Check](#börsenstrompreise-und-dynamik-check-v310).
 
 **Monatspreise aus einer Datei** — `POST
@@ -1533,6 +1690,98 @@ des Zählers (kein Schattenvertrag), der am Monatsersten gilt. Modul 3 gibt es
 nur zusätzlich zu Modul 1 (`grid_reduction`) und mit intelligentem
 Messsystem — Festlegung BK8-22/010-A der Bundesnetzagentur; Stand und Quellen:
 [Anwendungsfälle](../anleitungen/anwendungsfaelle.md), Abschnitt G.
+
+### `GET /api/para14a` — Modul 1 oder 2 *(v3.15.0)*
+
+„§ 14a: Modul 1 oder 2?“ unter Wechsel prüfen: Lohnt sich für eine Wärmepumpe
+oder Wallbox ein eigener Zählpunkt mit Modul 2 statt der Pauschale nach
+Modul 1? Liest nur, speichert nichts (`Para14aService`, Rechnung im Länderkern:
+`De\DeRules::gridModules`, nur in Deutschland). Ohne Parameter: Vorbelegung aus
+den eigenen Daten und die Rechnung damit; jeder Parameter überschreibt seinen
+Wert. Dieselbe Funktion (`Para14aService::evaluate`, die Rechnung allein über
+`CountryRules::charges()->gridModules`) steht anderen Teilen der App offen.
+
+| Parameter | Bedeutung |
+|---|---|
+| `device_id` | Gerät: Stromzähler mit Rolle `heat_pump` oder `ev_charger` in Betrieb, eine Gruppe aus Zählwerken derselben Rolle (HT/NT) ist ein Gerät (ihre ID); Standard das erste |
+| `year` | Jahr der Rechnung: das laufende oder das nächste; Standard das nächste, sobald seine Umlagen im Länderkern stehen |
+| `kwh` | Netzbezug des Geräts im Jahr (E) |
+| `ap_ct`, `ap_net` | Netz-Arbeitspreis Niederspannung in ct/kWh; `ap_net=1`: ohne Umsatzsteuer eingetragen |
+| `module1_eur`, `module1_net` | Betrag von Modul 1 in € im Jahr (Preisblatt, Rechnung); ohne Arbeitspreis wird dieser daraus zurückgerechnet |
+| `own_point` | `1`: Das Gerät hat schon einen eigenen Zählpunkt; `0`: Für Modul 2 käme einer dazu |
+| `module3_eur` | Ersparnis aus Modul 3 im Jahr (zählt bei Modul 1) |
+| `supplier_base_eur_month`, `metering_eur`, `install_eur` | nur ohne eigenen Zählpunkt: Grundpreis des zweiten Vertrags je Monat, Messentgelt des zweiten Zählpunkts je Jahr, Umbau einmalig |
+| `new_point` | *(v3.15.0, additiv)* nur ohne eigenen Zählpunkt mit PV: Aufbau des neuen Zählpunkts, `cascade` (Vorgabe, die Sonne bleibt nutzbar) oder `parallel` (neben dem Haushaltszähler, ohne Sonnenstrom) |
+| `solar_kwh`, `household_ct`, `feed_in_ct` | *(v3.15.0, additiv)* nur `parallel`: Sonnenstrom, der bisher das Gerät deckte (kWh im Jahr), Arbeitspreis des Haushalts und Einspeisevergütung (ct/kWh, wie am Vertrag); daraus der verlorene Eigenverbrauch |
+
+Zahlen ab 0, auch mit Dezimalkomma; Grenzen `Para14aService::LIMITS`. Ein
+ungültiger Wert, ein Jahr außerhalb, ein unbekanntes Gerät, ein anderer Aufbau
+→ `400` `errors.para14a.valueInvalid`.
+
+**Vorbelegung** (`prefill`, Herkunft je Wert in `input_source`: `prefill`,
+`input` oder `null`):
+
+| Wert | woher |
+|---|---|
+| `own_point` | Das Gerät (Zählwerk oder Gruppe) hat einen eigenen echten Vertrag, auch einen, der ohne Kündigung weiterläuft |
+| `module1_eur` | `grid_reduction` am 01.01. des Jahres (frühestens heute): am Vertrag des Geräts, sonst des Elternzählers, sonst des ersten Stromvertrags mit Rabatt (`from`, `contract_id`) |
+| `kwh` | Menge des letzten vollen Kalenderjahrs ohne offene Tage (`year`). *(v3.15.0, additiv)* In der Kaskade der Zähler minus die Zähler dahinter (`basis: cascade`, sonst `reason: cascade`); hinter dem Haushaltszähler mit PV aus den Viertelstunden von Gerät und Haushaltszähler (ab 90 % des Jahres): je Viertelstunde min(Gerät, Bezug am Haushaltszähler), die Sonne deckt zuerst den Haushalt (BK8-22/010-A Rn. 117, wie die Kaskade Z1 − Z2 abrechnet); der Anteil gilt für die Jahresmenge aus den Ablesungen (`basis: intervals`, `consumption_kwh`, `grid_kwh`, `solar_kwh`, `coverage`; Wert: `grid_kwh`, ohne eigenen Zählpunkt und `parallel` der ganze Verbrauch); ohne Viertelstunden `reason: pv_behind`, sonst `no_full_year`. *(v3.15.0, W4)* Geschätzte Wärmepumpe: `basis: estimate` mit `low`, `high`; mit PV der Netzbezug `basis: estimate_grid` (`consumption_kwh`, `grid_kwh`, `solar_kwh`, Spanne aus den Monaten), `parallel` der ganze Strom |
+| `module3_eur` | Ersparnis aus [Modul 3](#flexibilität-bewerten-v330) im letzten vollen Jahr am Zählpunkt, an dem für das Gerät Modul 1 gilt (eigener Zählpunkt bzw. Elternzähler), nur mit echtem Vertrag mit `grid_tou` |
+| `supplier_base_eur_month` | ohne eigenen Zählpunkt: Grundpreis des Vertrags am Elternzähler bzw. Haushalt |
+| `metering_eur` | ohne eigenen Zählpunkt: Obergrenze am neuen Zählpunkt mit § 14a (§ 30 Abs. 1 Nr. 4 MsbG, `rule`) |
+| `solar_kwh` | *(v3.15.0, additiv)* Sonnenstrom des Geräts aus den Viertelstunden (`year`) |
+| `household_ct`, `feed_in_ct` | *(v3.15.0, additiv)* ohne eigenen Zählpunkt mit PV: Arbeitspreis des Vertrags am Elternzähler bzw. Haushalt, Vergütung des ersten Einspeisezählers mit Vertrag (`contract_id`) |
+
+**Antwort** `{supported, reason, today, year, years, devices[], device_id,
+inputs, input_source, prefill, pv, result, sources[]}`, *(v3.15.0, additiv)* dazu
+`module3_assumed`, `result_assumed`, `dynamic`, in `inputs` auch `pv` und
+`new_point`; ohne Gerät oder
+außerhalb Deutschlands nur `{supported: false, reason: "no_device"|"country",
+devices: []}` (die Karte bleibt aus). `devices[]`: `{id, name, role, is_group,
+meter_ids, own_point, contract_id, module, parent_meter_id, cascade}` (`module`:
+1, 2 oder `null`, wie `grid_module` in `get_contracts`). *(v3.15.0, W4)* Eine Wärmepumpe
+**ohne eigenen Zähler** ist ein geschätztes Gerät `estimate:<Hausanschluss>` mit
+`estimated: true` und `estimate` (`value`, `low`, `high`, mit PV `grid`): nur, wenn in
+der Einrichtung eine Wärmepumpe gewählt ist **und** das Haus mit eigenem Strom heizt
+(„Heizwärme kommt aus: Strom“, kein Wärmezähler mit der Rolle Verbrauch), und nur mit
+einem gemessenen Sommermonat im letzten vollen Jahr. Geschätzt wie die Werkstatt
+den Heizanteil am Hausanschluss: Mehrverbrauch gegenüber dem Sommer (Licht im Winter
+zählt mit, Warmwasser fehlt), untere Grenze mit der Grundlast × 1,5 im Winter.
+`sources[]`: zitierbare Quellen `{key,
+norm, url, checked_on}` mit `valid_from` (Module) bzw. `year`, `assumed`
+(Umlagen).
+
+`result` (alle Beträge brutto, € im Jahr; `null` ohne Netzbezug):
+
+| Feld | Bedeutung |
+|---|---|
+| `status` | `ok`; `need_price` ohne Arbeitspreis und Betrag |
+| `ap_ct`, `ap_source` | Netz-Arbeitspreis brutto, aus der Eingabe (`input`) oder aus dem Betrag zurückgerechnet (`module1`): (Betrag − 80) ÷ 750 |
+| `module1_eur`, `module1_source`, `module1_formula_eur` | Modul 1: Betrag (`input`) oder 80 € + 3.750 kWh × AP × 0,2 (`formula`); `module1_formula_eur` immer aus der Formel |
+| `module3_eur`, `module1_total_eur` | Ersparnis Modul 3 und Modul 1 gesamt |
+| `module2_saving_ct`, `levy_ct`, `levy_applies`, `levy_year`, `levy_assumed` | je kWh weniger Netzentgelt mit Modul 2 (60 % von AP) und Umlagen (KWKG-Umlage und Offshore-Netzumlage brutto, nur Wärmepumpe mit neuem eigenem Zählpunkt) |
+| `extra_cost_eur` | Grundpreis × 12 + Messentgelt (nur neuer Zählpunkt) |
+| `module2_grid_saving_eur`, `levy_saving_eur`, `module2_total_eur` | Modul 2 gesamt = (Netzentgelt + Umlagen) × E − Zusatzkosten |
+| `advantage_eur` | Modul 2 gesamt − Modul 1 gesamt; über 0: Modul 2 spart mehr |
+| `break_even_kwh` | Modul 2 lohnt ab diesem Netzbezug (aufgerundet) |
+| `install_eur`, `payback_years` | Umbau und Jahre, bis er bezahlt ist (nur mit Vorteil) |
+| `flags` | `without_grid_base_price`, `module1_floor_possible`, `module1_mismatch`, `module1_too_low`, `levy_assumed`; *(v3.15.0, additiv)* `self_use_unknown` (daneben ohne Sonnenstrom: der Verlust fehlt), `self_use_price_missing` (ohne Arbeitspreis des Haushalts: kein Betrag) |
+| `year`, `device`, `own_point`, `vat_pct`, `valid_from`, `flat_eur`, `ref_kwh`, `stability`, `module2_share` | Eingangswerte und Werte der Festlegung |
+| `new_point`, `solar_kwh`, `household_ct`, `feed_in_ct`, `self_use_loss_eur` | *(v3.15.0, additiv)* Aufbau des neuen Zählpunkts mit PV (`null` mit eigenem Zählpunkt oder ohne PV) und daneben der verlorene Eigenverbrauch L = Sonnenstrom × (Arbeitspreis − Vergütung); Modul 2 gesamt = (Netzentgelt + Umlagen) × E − Zusatzkosten − L, „lohnt ab“ mit L |
+
+*(v3.15.0, additiv)* Neben der Rechnung, nur lesend:
+
+| Feld | Bedeutung |
+|---|---|
+| `module3_assumed` | Modul 3 per Schattenvertrag: `{value, year, contract_id, label}` des Schattens mit `grid_tou` und spätestem Beginn am Zählpunkt, an dem für das Gerät Modul 1 gilt; seine Fenster über das ganze letzte volle Jahr. Ohne Viertelstunden dort `value: null, reason: no_intervals`; ohne solchen Schatten `null` |
+| `result_assumed` | dieselbe Rechnung wie `result`, mit dem angenommenen Modul 3 statt des echten (nie addiert); `null` ohne Betrag |
+| `dynamic` | dynamischer Tarif nur für das Gerät (BK8-22/010-A Rn. 118): `basis: offer` mit eigenem Vertrag, dynamischem Angebot am Zählpunkt und Viertelstunden (`label`, `months`, `delta_eur`, `delta_eur_low`, `delta_eur_high` wie `GET /api/utility/strom/meters/{id}/dynamic-tariff-check`); `basis: profile` mit Viertelstunden (`year`, `priced_kwh`, `own_ct`, `market_ct`, `profile_factor`, `advantage_eur`, `coverage`: Börsenanteil des Netzbezugs wie die Flexibilität); sonst `basis: null` |
+
+Beispiel (erfunden): Wärmepumpe, 2027, Arbeitspreis 8,00 ct netto = 9,52 ct
+brutto, 4.500 kWh, neuer Zählpunkt mit 8 € Grundpreis und 30 € Messentgelt:
+Modul 1 151,40 €, Modul 2 257,04 + 85,36 − 126,00 = 216,40 €, Vorteil 65,00 €,
+lohnt ab 3.646 kWh. Mit schon vorhandenem Zählpunkt: 257,04 − 151,40 = 105,64 €.
+Rechenweg und Quellen: [Strom](../verstehen/02-strom.md#modul-1-oder-2-v3150).
 
 ### Verträge: `phase`, `values_on` *(v3.4.0, additiv)*
 
@@ -1605,11 +1854,37 @@ Großhandelspreise (Day-Ahead, Gebotszone Deutschland/Luxemburg) als
 |---|---|
 | `GET /api/market-prices` | der Topf samt `attribution` |
 | `POST /api/market-prices/import-csv[?dry_run=1]` | Datei als Körper: ein SMARD-Download mit Stunden- oder Viertelstundenwerten (Kopf mit „Datum von“ und der Spalte „Deutschland/Luxemburg [€/MWh]“, Dezimalkomma, „-“ für fehlend) oder einfach `JJJJ-MM;€/MWh`. Mittelt je Monat und ersetzt diese Monate. Antwort `{months, from, to, rows, skipped}`, im Trockenlauf dazu `would_import` und `preview` |
-| `POST /api/market-prices/sync-smard` | holt die Monatswerte der letzten Jahre von SMARD (Bundesnetzagentur). **Nur auf Knopfdruck**, nie im Hintergrund — der einzige Abruf dieser Art. Antwort `{months, from, to}` |
+| `POST /api/market-prices/sync-smard` | holt die Monatswerte der letzten Jahre von SMARD (Bundesnetzagentur). **Nur auf Knopfdruck**, nie im Hintergrund. Antwort `{months, from, to}`; *(v3.15.0)* bei Ausfall oder Lücken im selben Aufruf von Energy-Charts (unten) |
 
 Fehler: keine Werte in der Datei → `400` `errors.marketPrices.noRows`; SMARD
 nicht erreichbar oder leer → `502` `errors.marketPrices.syncFailed`.
 Namensnennung: „Bundesnetzagentur | SMARD.de (CC BY 4.0)“.
+
+**Ausweichquelle Energy-Charts** *(v3.15.0)*. Antwortet SMARD nicht (Fehler,
+`429`, Pause nach `429`) oder fehlen danach Monate der letzten 24 vollen Monate,
+fragt derselbe Aufruf `api.energy-charts.info/price` (Fraunhofer ISE, nur
+Gebotszone DE-LU) in **einer** Anfrage nach den fehlenden Monaten; in der Anfrage
+stehen nur Zone, Beginn und Ende. Energy-Charts veröffentlicht dieselben Daten
+von SMARD (CC BY 4.0, Nennung von Energy-Charts.info verlangt): Schutz gegen
+einen Ausfall, keine zweite Messung. Genommen werden nur Antworten mit „CC BY
+4.0“ im Lizenzfeld und in €/MWh; ein Monat braucht Preise für mindestens 90 %
+seiner Viertelstunden. Die Ausweichquelle **füllt nur Lücken**: Ein Monat aus
+ihr trägt `"source": "energy_charts"` (`{ "avg_ct": 8.0, "source":
+"energy_charts" }`); ersetzt SMARD oder eine Datei ihn später, fällt die Angabe
+mit dem alten Wert weg. Additiv, nur wenn gesetzt:
+
+| Feld | Bedeutung |
+|---|---|
+| `GET …/market-prices`: `energy_charts_months`, `energy_charts_days` | Monate bzw. Zahl der Tage mit Viertelstundenpreisen aus Energy-Charts; dann nennt `attribution` beide Quellen |
+| `sync-smard`: `energy_charts_months` | Zahl der Monate aus Energy-Charts |
+| `sync-smard`: `unchanged: true` | SMARD antwortet nicht, aber es fehlt kein Monat: kein Fehler, nichts geschrieben (`months: 0`) |
+| `retry_at` im Topf | je Quelle (`smard`, `energy_charts`), ab wann nach `429` wieder gefragt wird (`Retry-After`, höchstens 24 Stunden); bis dahin fragt die App diese Quelle nicht |
+
+Weitere Fehler beider Abrufe *(v3.15.0)*: `429` `errors.marketPrices.rateLimited`
+mit `detail.retry_at`, `detail.source` und `detail.time`, wenn die Quelle um eine
+Pause bittet und ohne sie nichts zu holen ist (die Oberfläche wartet eine Pause bis
+2,5 Minuten ab und fragt dann einmal neu); `403` `errors.marketPrices.off` (wie `errors.weather.off`), wenn
+`ET_MARKET_PRICES=off` jeden Abruf sperrt ([Docker](../betrieb/docker.md)).
 
 **Dynamik-Check.** Ein Schattenvertrag Strom mit `price_model: "dynamic"` wird
 für Rückblick (`tariff-comparison`) und Wechsel (`tariff-switch`) in
@@ -1621,10 +1896,11 @@ Beispiel: 3.000 kWh, Spot 10 ct, USt 19 %, Aufschlag 15 ct, Grundpreis 10 €
           → 3.000 × 26,9 ct + 12 × 10 € = 807 € + 120 € = 927 € im Jahr
 ```
 
-Ein Monat ohne Marktwert — in der Zukunft — nimmt denselben Monat des
-Vorjahres (bis drei Jahre zurück) als Annahme. Die Zeile des Kandidaten trägt
-`price_model: "dynamic"` und `dynamic_assumed_months` (Zahl der angenommenen
-Monate). Fehlen die Marktdaten ganz, entfällt der Kandidat, und die Antwort
+Ein Monat ohne Marktwert nimmt denselben Monat eines Vorjahres als Annahme: ein
+vergangener bis drei Jahre zurück, ein künftiger *(v3.15.0)* aus dem jüngsten Jahr
+mit Preis. Die Zeile des Kandidaten trägt `price_model: "dynamic"` und
+`dynamic_assumed_months` (Zahl der angenommenen Monate im Vergleich; bis v3.14 in
+„Wechsel prüfen“ alle angenommenen Monate von heute ± 36 Monaten). Fehlen die Marktdaten ganz, entfällt der Kandidat, und die Antwort
 trägt `dynamic_missing_market: true`.
 
 Ohne Viertelstunden rechnet der Check **ohne Lastprofil** mit dem
@@ -1819,8 +2095,8 @@ des Jahres — rund 53 Abrufe. Umrechnung €/MWh ÷ 10 = ct/kWh. Vor dem
 1. Oktober 2025 wurden Stunden gehandelt; SMARD führt dann den Stundenwert in
 allen vier Viertelstunden. Viertelstundenwerte hat SMARD ab Oktober 2018.
 Künftige Viertelstunden bleiben leer, vorhandene Werte werden ersetzt. **Nur
-auf Knopfdruck**, nie im Hintergrund; hinaus geht nur die Anfrage an SMARD,
-keine eigenen Daten.
+auf Knopfdruck**, nie im Hintergrund; hinaus gehen nur die Anfragen an SMARD
+(*v3.15.0* bei Lücken eine an Energy-Charts), keine eigenen Daten.
 
 ```json
 { "year": 2025, "slots": 35040, "from": "2025-01-01", "to": "2025-12-31" }
@@ -1830,12 +2106,26 @@ keine eigenen Daten.
 und letzte Tag mit Wert. Namensnennung: „Bundesnetzagentur | SMARD.de (CC BY
 4.0)“.
 
+*(v3.15.0)* Bleibt nach SMARD an einem **vergangenen** Tag des Zeitraums (vor
+heute) ein Platz leer, fragt derselbe Aufruf Energy-Charts in einer Anfrage vom
+ersten bis zum letzten solchen Tag (siehe [Ausweichquelle](#börsenstrompreise-und-dynamik-check-v310)).
+Stundenwerte gelten für alle vier Viertelstunden. Energy-Charts füllt **nur leere
+Plätze**; die Tage stehen am Index der Reihe unter
+`source_days.energy_charts`, `source` der Reihe bleibt. Ersetzt SMARD später
+alle Plätze eines solchen Tages, fällt er aus der Liste. Im Ergebnis additiv:
+`energy_charts_slots` (gefüllte Viertelstunden) und `retry_at`, wenn Energy-Charts
+um eine Pause bat und Lücken bleiben. Fehlt kein vergangener Tag, ist ein
+schweigendes SMARD kein Fehler (`slots: 0`). `GET /api/flexibility` nennt die
+Tage des Jahres als `prices.energy_charts_days` (additiv, nur wenn größer 0).
+
 | Status | `code` | Wann |
 |---|---|---|
 | `400` | `errors.flexibility.yearInvalid` | `year` ist keine Jahreszahl von 2018 bis 2100 (`flexibility`, `sync-smard-intervals`) |
 | `400` | `errors.flexibility.monthInvalid` | *(v3.5.1)* `month` ist keine Zahl von 1 bis 12 (`sync-smard-intervals`) |
 | `404` | `errors.intervals.notFound` | `DELETE`: keine Reihe mit dieser ID im Index |
-| `502` | `errors.marketPrices.syncQuarterHoursFailed` | `sync-smard-intervals`: SMARD nicht erreichbar, ein Paket mit HTTP-Fehler oder kein Wert für das Jahr — gespeichert wird dann nichts |
+| `502` | `errors.marketPrices.syncQuarterHoursFailed` | `sync-smard-intervals`: SMARD nicht erreichbar, ein Paket mit HTTP-Fehler oder kein Wert für das Jahr — gespeichert wird dann nichts. *(v3.15.0)* Nur noch, wenn auch Energy-Charts nichts liefert |
+| `429` | `errors.marketPrices.rateLimited` | *(v3.15.0)* die Quelle bittet um eine Pause (`detail.retry_at`), und ohne sie gibt es nichts Neues |
+| `403` | `errors.marketPrices.off` | *(v3.15.0)* `ET_MARKET_PRICES=off` sperrt jeden Abruf |
 
 ### `GET /api/utility/{u}/meters/{id}/forecast` *(v2.8.0 erweitert)*
 
@@ -1908,7 +2198,9 @@ Rechnet ein Szenario zu einem Zähler oder einer Zählergruppe gegen den
 Ausgangsfall (die Prognose der nächsten zwölf Monate). **Schreibt nichts:**
 keine Schreibsperre, auch mit einem Lese-Schlüssel erlaubt. POST nur wegen
 der verschachtelten Eingaben. Anleitung und Rechenweg:
-[Was wäre wenn?](../anleitungen/was-waere-wenn.md)
+[Was wäre wenn?](../anleitungen/was-waere-wenn.md). *(v3.15.0, K3b)* Ohne eigene Oberfläche: Die Werkstatt je Zähler
+ist entfallen; die Route rechnet für die KI (`run_scenario`) und für ein gespeichertes Szenario im
+Jahresbericht. Wo unten „die Werkstatt“ steht, ist diese Rechnung gemeint.
 
 | Feld | Bedeutung (Standard) |
 |---|---|
@@ -2031,6 +2323,479 @@ Dazu trägt `GET …/forecast` seit v3.6.0 je Monat `heat_share` (Heizanteil aus
 dem Heizmodell oder `null`), `fixed_eur` und `unit_eur` (Kosten des Monats =
 `fixed_eur` + `unit_eur` × Menge) und auf oberster Ebene `heat_model`
 (`a`, `c`, `n`) und `hdd_base` — additiv.
+
+### `POST /api/forecast/scenario/household` — Haushaltsrechnung *(v3.15.0)*
+
+Heizung, Strom und PV des Hauses zusammen. **Schreibt nichts**, ist wie
+`/api/forecast/scenario` auch mit einem Schlüssel erlaubt, der nur lesen darf.
+*(v3.15.0, K3b)* Ohne Einstieg „Was überlegst du?“: Die Route rechnet für die KI
+(`run_house_scenario`). Fehler: 400
+`errors.forecast.paramInvalid` mit dem Pfad des Felds (`heat.replace.jaz`), 404
+`errors.meter.notFound` für einen unbekannten Zähler.
+
+**Anfrage** (alle Teile wahlfrei; ohne Teile ist es das Haus heute):
+
+| Feld | Werte | Bedeutung |
+|---|---|---|
+| `heat.utility`, `heat.meter_id` | `gas`, `heizoel`, `pellets`; Zähler oder Gruppe | die Heizung |
+| `heat.measures[]` | wie die Werkstatt je Zähler (`id`, `heat_pct`, `base_pct`, `cost_eur`, `active` …) | Dämmen und Sparen; die Kosten aktiver Maßnahmen zählen zur Anschaffung |
+| `heat.replace` | `to: heat_pump`, `jaz` (1 bis 8), `efficiency_old` (0,5 bis 1), `invest_eur`, `subsidy_eur`, `gas_disconnect` (nur Gas), `disconnect_eur` | Heizungstausch; leer gelassene Annahmen nimmt die Rechnung als Beispielwert und nennt sie |
+| `power.meter_id` | Stromzähler oder Gruppe | der Hausanschluss; ohne Angabe der eine Stromzähler ohne Elternzähler mit der Rolle Haushalt (mehrere: die Gruppe genau dieser Zähler) |
+| `power.working_price_ct` | 0 bis 200 | nur, wo der Vertrag keinen Arbeitspreis hat |
+| `power.ev_km`, `power.ev_kwh_per_100km` | 0 bis 100.000; 5 bis 60 | E-Auto als neue Last, gleichmäßig je Tag |
+| `power.ev_charging` | `night` (Standard), `day`, `even` | *(Stufe 3)* wann das E-Auto lädt: abends und nachts 18 bis 6 Uhr, tagsüber 9 bis 16 Uhr oder gleichmäßig; wirkt nur mit Viertelstunden der vorhandenen PV |
+| `power.supply` | `household`, `p14a_m1`, `p14a_m2` | woher der Strom der Wärmepumpe oder Wallbox kommt; nur `household` wird gerechnet, die beiden anderen antworten `valid: false`, `reason_code: supply_pending` (§ 14a kommt mit einem eigenen Paket) |
+| `pv.size_pct`, `pv.self_use_pct`, `pv.feed_in_ct`, `pv.invest_eur` | wie die PV-Werkstatt | vorhandene PV: größer, verlagern, Vergütung, Anschaffung der Erweiterung |
+| `pv.new` | `yield_kwh` (Pflicht, 1 bis 1.000.000), `kwp`, `orientation` (`south`, `south_east`, `south_west`, `east_west`, `east`, `west`, `north`, `other`), `self_use_pct_low` und `self_use_pct_high` (beide oder keine, 0 bis 100), `feed_in_ct`, `invest_eur`, *(E72)* `smart_meter` (`yes`, `no`, `open`; Standard `open`) | *(Stufe 2)* neue PV aus einem Angebot: Jahresertrag und Eigenverbrauch nur aus dem Angebot, ohne Vorgabe; die Ausrichtung ist nur Angabe. `smart_meter`: intelligentes Messsystem mit Steuerung eingebaut und getestet; entscheidet, ob die Grenze des EEG 2027 gilt (s. u.) |
+| `battery.kwh`, `battery.invest_eur` | 0 bis 100 kWh | Speicher dazu |
+| `prices.change_pct_year` | −10 bis 20, Standard 0 | Preisentwicklung je Jahr für den Verlauf |
+| `prices.interest_pct` | 0 bis 10, Standard 3 | *(Stufe 3)* Zins für Kapitalwert und abgezinsten Verlauf |
+| `years` | 1 bis 30, Standard 20 | Länge des Verlaufs |
+| `budget_eur` | 0 bis 10.000.000 | *(Stufe 3)* Budget über alle Zähler: zwei Vorschläge aus den Posten mit Kosten (`budget`) |
+
+**Rechnung.** Ein Normaljahr Januar bis Dezember (`basis: normal_year`). Heizung
+und Hausanschluss kommen aus der Prognose wie in der Werkstatt je Zähler (Menge
+der Saldo-Karte, fester Teil und Preis je kWh der laufenden Verträge in den
+nächsten zwölf Monaten): **Heute ist je Energieträger dieselbe Zahl wie der
+Ausgangsfall der Werkstatt je Zähler.** Wärme = Brennstoff nach den Maßnahmen ×
+Nutzungsgrad; Strom der Wärmepumpe = Wärme ÷ Arbeitszahl des Monats (Form nach
+Heizkurve und Klimanormal oder gemessen, im Jahr die eingegebene JAZ). Die neue
+Last (Wärmepumpe und E-Auto) läuft durch das PV-Modell: mit Viertelstunden je
+Tag nach den Heizgradtagen des Normals; im Tag *(Stufe 3)* die Heizung nach
+Heizgradstunden eines Tagesgangs der Temperatur (Tagesmittel des Normals, halbe
+Spanne aus Tiefst- und Höchstwert des gemessenen Tags im PV-Grundjahr, am
+wärmsten um 15 Uhr; ohne gemessenen Tag gleichmäßig), das Warmwasser
+gleichmäßig, das E-Auto in seinem Ladefenster (`power.ev_charging`); ohne
+Viertelstunden als Spanne (unten deckt die PV nichts davon, oben höchstens die
+Einspeisung des Monats, so deckt sie jeden Tagesgang); ohne PV ganz aus dem
+Netz. Nach dem Tausch bleibt beim Gas der feste
+Teil, außer der Anschluss wird abgemeldet; Heizöl und Pellets fallen ganz weg.
+CO₂: Brennstoff wie in der Verbrauchsansicht, Netzbezug mit dem Strommix des
+Jahres, Einspeisung ohne Gutschrift. **Fehlt ein Preis, bleiben die Beträge
+`null`** (Warnung), die Mengen bleiben.
+
+**Neue PV (`pv.new`).** Erzeugung je Monat = Jahresertrag laut Angebot × Anteil des
+Monats an der Einstrahlung des Normals (ohne Einstrahlung im Normal keine Rechnung:
+`reason_code: pv_new_no_radiation`). Selbst genutzt = Eigenverbrauch laut Angebot ×
+Erzeugung, höchstens der Bedarf des Monats nach allem anderen, als Spanne (untere
+und obere Angabe; ohne Angabe 0 bis „so viel der Bedarf aufnimmt“, Warnung
+`pv_new_self_use_bounds`). Ein Speicher ohne vorhandene PV lädt oben einmal am Tag
+aus dem Rest. Die Einspeisung zählt zur Vergütung laut Angebot; in Deutschland
+steht der Hinweis auf § 51 EEG dabei (`pv_new_negative_prices`, Stunden mit
+negativen Börsenpreisen rechnet die Werkstatt nicht).
+
+<!-- doc-claim: eeg2027-promulgated -->
+**EEG 2027 *(E72)*.** Verkündet im BGBl. 2026 I Nr. 426, gilt für Anlagen, die
+ab 01.01.2027 in Betrieb gehen. Die Haushaltsrechnung nimmt die neue PV am
+ersten Tag des Monats nach dem Tag der Rechnung in Betrieb und fragt an diesem
+Tag den Länderkern. Die Grenze der Einspeisung (`pv_new.feed_in_cap`, § 9) gilt
+(`applies`) `always` ohne Smart Meter (`no`) oder von `always_from_kw` bis
+unter `always_below_kw`, `none` mit Smart Meter (`yes`) und bekannter Leistung
+unter `always_from_kw` und ab `always_below_kw`, sonst `range` (`open`, oder
+`yes` ohne `kwp`). Gilt sie, speist die ungünstige Grenze höchstens `share` ×
+die Einspeisung der neuen PV ein (der schlimmste Fall: jede kWh bei voller
+Leistung), die günstige bleibt ohne Verlust; `curtailed_kwh_max` nennt, was im
+schlimmsten Fall im Jahr abgeschnitten wird. Die Vergütung bleibt hier „laut
+Angebot“ (`pv.new.feed_in_ct`); den Vorschlag des Länderkerns hat die Werkstatt
+in drei Stufen. Solange die Genehmigung der EU-Kommission fehlt (§ 104), steht
+die Warnung `eeg2027_state_aid` (`source: de.eeg.104`, `commissioned_on`).
+<!-- /doc-claim -->
+
+**Antwort:**
+
+- `form: "household"`, `basis`, `as_of`, `valid`; ungültig mit `reason_code`
+  (`too_few_months` mit `carrier`, `supply_pending`, `pv_new_no_radiation`).
+- `pv_new` *(Stufe 2)*: `yield_kwh`, `kwp`, `orientation`, `months_from`
+  (`radiation_normal`), `month_share` (zwölf Anteile), *(E72)* `feed_in_cap`
+  (`null` vor Inbetriebnahme 2027 oder außerhalb Deutschlands; sonst `applies`,
+  `share`, `always_from_kw`, `always_below_kw`, `source`, `curtailed_kwh_max`); `null` ohne neue PV. Dazu je
+  Monat in `scen` `pv_new_kwh` und `pv_new_self_use_kwh`, in `load` `pv_new_kwh`,
+  `pv_new_self_use_kwh` (mit `_low`, `_high`), in `invest.items` `pv_new`, in
+  `sensitivity` `pv_yield` (± 10 %), in `not_included` `negative_price_hours`.
+- `inputs`: die geprüfte Anfrage mit allen Voreinstellungen. **Dieselbe Form wie
+  die Anfrage:** wieder gesendet ergibt sie dieselbe Antwort. So lässt sich ein
+  Szenario speichern, als Vorschlag weitergeben und in die Werkstatt laden.
+- `carriers`: `heat` (`utility`, `meter_id`), `power` (`meter_id`), `feed_in`
+  (`null` ohne PV). Die Schlüssel der Beträge sind Verbrauchsarten (`gas`,
+  `heizoel`, `pellets`, `strom`, `pv_einspeisung`), Farben aus `/api/utilities`.
+- `pv`: `source` (`intervals`, `months`), `year`, `normal_sun`; `null` ohne PV.
+- `months[]` (m = 1 bis 12): `days`, `base` und `scen` je mit
+  `eur_by_carrier`, `kwh_by_carrier`, `co2_kg`; in `scen` dazu `hp_kwh`,
+  `ev_kwh`, `heat_kwh`, `jaz`, `load_kwh`, `load_from_pv_kwh`,
+  `load_from_grid_kwh`, `pv_to_hp_kwh`; `scen_low`, `scen_high` (nur ohne
+  Viertelstunden, sonst `null`); `delta_eur`.
+- `totals`: `base` und `scen` (`eur`, `eur_by_carrier`, `kwh_by_carrier`,
+  `co2_kg`), `delta` (`eur`, `eur_low`, `eur_high`, `eur_by_carrier`, `co2_kg`,
+  `co2_kg_low`, `co2_kg_high`).
+- `load`: `heat_kwh`, `hp_kwh`, `ev_kwh`, `load_kwh`, `from_pv_kwh` (mit `_low`,
+  `_high`), `from_grid_kwh`, `jaz_year`.
+- `invest`: `items` (`heat_pump`, `pv`, `battery`, `disconnect`, `measures`),
+  `subsidy_eur`, `total_eur` (`null`, wenn nichts eingetragen ist).
+- `payback`: `invest_eur`, `saving_eur_year`, `years`, `years_low`,
+  `years_high`, `never`, `beyond_horizon`, `horizon_years`, `change_pct_year`,
+  `curve[]` (`year` 0 bis Horizont, `eur`, `eur_low`, `eur_high`: Summe ab
+  −Anschaffung). *(Stufe 3)* Dazu `interest_pct`, `npv_eur` (Kapitalwert nach
+  dem Horizont: −Anschaffung + Summe der Ersparnis des Jahres y ÷ (1 + Zins)^y,
+  mit `_low`, `_high`), `years_discounted` (erstes Jahr, in dem die abgezinste
+  Summe null erreicht, mit `_low`, `_high`) und je Jahr im Verlauf `disc_eur`,
+  `disc_eur_low`, `disc_eur_high`. Mit 0 % sind sie gleich der einfachen
+  Rechnung; „bezahlt gemacht“ ohne Zins bleibt. **`saving_eur_year` ist die
+  Ersparnis durch die Anschaffung, nicht gegen heute:** Sie zählt gegen dieselbe
+  Anfrage ohne Posten mit Kosten, wie bei `budget`. Kostenloses Sparen, ein E-Auto
+  und ein Posten ohne eingetragene Anschaffung stehen auf beiden Seiten; die
+  Differenz gegen heute steht in `totals.delta`. Ebenso je Fall in `sensitivity`
+  (`payback_years`).
+- `budget` *(Stufe 3, `null` ohne `budget_eur`)*: `budget_eur`, `reason_code`
+  (`null`, `no_candidates`, `too_many_candidates` über zehn Posten, `no_price`),
+  `candidates[]` (`kind`: `measure` mit `id`, `heat_pump` netto nach Zuschuss
+  und mit Abmeldung, `pv_size`, `pv_new`, `battery`; `cost_eur`,
+  `saving_eur_year` allein), `fixed[]` (Posten ohne Kosten, in jeder Kombination
+  dabei), `evaluated`, `max_saving` und `fastest_payback` (je `chosen[]`,
+  `cost_eur`, `saving_eur_year`, `years`, `years_discounted`, `npv_eur`), `same`.
+  Jede Kombination rechnet die ganze Rechnung; ihre Ersparnis zählt gegen die
+  Anfrage ohne jeden Kandidaten (E-Auto und Posten ohne Kosten bleiben).
+  `max_saving` spart unter dem Budget am meisten (bei Gleichstand die billigere,
+  wie die Werkstatt je Zähler), `fastest_payback` hat das kleinste Verhältnis
+  Kosten ÷ Ersparnis. Sind beide dieselbe Kombination, ist `fastest_payback`
+  `null` und `same` `true`.
+- `sensitivity[]`: `key` (`power_price` ± 20 %, `fuel_price` ± 20 %, `jaz` ± 0,5,
+  `winter` mild und kalt aus dem Klimanormal), `unit`, `low` und `high` je mit
+  `change`, `delta_eur`, `payback_years`.
+- `assumptions[]`: `key`, `value`, `origin` (`measured`, `entered`, `example`,
+  `country`, `settings`), bei `country` dazu `source`. Etwa `jaz` und
+  `efficiency_old` (Beispielwerte der App, wenn leer), `jaz_field_test` (nur in
+  Deutschland: Feldtest des Fraunhofer ISE, 49 Luft-Wärmepumpen, JAZ 2,6 bis 4,9,
+  im Mittel 3,4; ein Vergleich, keine Vorgabe). *(E72, erst nach der Verkündung)*
+  `pv_new_feed_in_cap` (Anteil, `origin: country`, mit `source` und `applies`). *(Stufe 3)* `interest_pct`;
+  mit Viertelstunden `hp_in_day` (`temperature_curve` oder `even`, mit
+  `warmest_hour`, `days_with_curve`, `heating_days`) und `ev_in_day` (das
+  Ladefenster), ohne Viertelstunden `load_in_day: range`.
+- `not_included`: `maintenance`, `chimney_sweep`, `financing`, `tax`,
+  `pv_ageing`, mit E-Auto `car_fuel`.
+- `warnings[]` (`code`): `interpolated`, `few_measured`, `poor_fit` (je mit
+  `carrier`), `no_heat_model`, `no_fuel_price`, `no_power_price`,
+  `no_feed_price`, `power_too_few_months`, `power_meter_missing`,
+  `power_meter_ambiguous`, `other_power_meters` (`count`; ein eigener Zählpunkt,
+  etwa eine Wärmepumpe mit eigenem Vertrag, rechnet nicht mit), `pv_incomplete`,
+  `pv_range`, `pv_interpolated`, `pv_levers_without_pv`, `subsidy_above_invest`;
+  *(Stufe 2)* `pv_new_self_use_bounds`, `pv_new_negative_prices` (mit `source`),
+  `no_feed_price_new`; *(E72)* `eeg2027_state_aid` (mit `source`, `commissioned_on`; nur in
+  Deutschland mit neuer PV, bis die Genehmigung der EU-Kommission nach § 104 EEG 2027 im
+  Länderkern steht; vor der Verkündung hieß es `eeg2027_pending`); *(Stufe 3)* `pv_new_demand_unknown` (ohne Prognose des
+  Hausanschlusses ist der Bedarf der neuen PV nur die neue Last),
+  `price_partial` (mit `carrier`, `months`: Der Vertrag beginnt mitten im Monat,
+  davor ist kein Preis bekannt; der Preis je kWh des Monats zählt die Tage davor
+  mit 0, wie die Werkstatt je Zähler und die Saldo-Karte).
+
+**Eine Regel für Vorzeichen und Grenzen:** `delta` = Szenario − heute, negativ
+heißt günstiger. Bei Zahlen ist `*_low` immer die kleinere, `*_high` die größere
+(`eur_low` die günstigere Differenz, die PV deckt am meisten; `from_pv_kwh_low` die
+kleinere Menge aus der PV). `years_low` folgt aus `eur_low` (am schnellsten
+bezahlt). Ebenso im Verlauf (`curve[].eur_low` die kleinere Summe, seit Stufe 3)
+und beim Kapitalwert (`npv_eur_low` aus der ungünstigeren Differenz,
+`years_discounted_low` aus der günstigeren). **`scen_low` und `scen_high` je Monat sind dagegen Varianten:** `scen_low`
+die der günstigeren Differenz (die PV deckt am meisten, also mehr
+`load_from_pv_kwh`), `scen_high` die der ungünstigeren; ihre Felder sind nicht
+nach Größe geordnet.
+
+`pv.feed_in_ct` ersetzt die Vergütung im Szenario; fehlt dem Vertrag eine
+Vergütung, gilt die Eingabe auch für heute.
+
+Die Fixtures `tests/fixtures/scenario-household/answer.json` (Anfrage und
+Antwort eines Gas-Hauses mit PV ohne Viertelstunden) und `answer-pv-new.json`
+(Gas-Haus ohne PV mit Wärmepumpe, neuer PV und Speicher) haben die Form der
+echten Antwort (`ScenarioHouseholdTest`), `tests/scenario-household.test.mjs`
+prüft sie für die Oberfläche.
+
+### `POST /api/forecast/scenario/stages` — Werkstatt in drei Stufen *(v3.15.0)*
+
+Das Haus **heute**, **nach dem Sparen** und **nach der Investition**, in einer
+Rechnung. **Schreibt nichts**, ist auch mit einem Schlüssel erlaubt, der nur lesen
+darf. Fehler: 400 `errors.forecast.paramInvalid` mit dem Pfad des Felds
+(`invest.pv_kwp`), 404 `errors.meter.notFound` für einen unbekannten Zähler.
+
+**Anfrage** (alle Teile wahlfrei; ohne Teile ist es das Haus heute):
+
+| Feld | Werte | Bedeutung |
+|---|---|---|
+| `basis` | `saved` (Standard), `today` | wogegen die Investition zählt |
+| `model`, `regression` | *(v3.15.0, K1-2)* `standard` (Standard), `last_year`, `trend`; Kurve des Heizmodells wie in der Werkstatt je Zähler | Stufe 1: Modell der Prognose für alle Zähler |
+| `weather` | `kind`: `normal`, `cold`, `mild`, `year` (mit `year`) | Winter über alle Stufen |
+| `heat` | `utility` (`gas`, `heizoel`, `pellets`, `fernwaerme`), `meter_id`, `efficiency`, `surface` (`old` 75/65, `large` 55/45, `floor` 35/28), *(K1-2)* `hp_kw` (Wärmeleistung der vorhandenen Wärmepumpe) | die Heizung; ohne Angabe die vorhandene, die Heizflächen aus dem Baujahr |
+| `power.meter_id`, `water.meter_id` | Zähler | ohne Angabe der Hausanschluss, die Wasserzähler |
+| `saving` | `room_delta` (Grad), `hot_water_pct`, `standby_watt`, `dryer_loads_week` mit `dryer_kwh_per_load`, `water_pct`, `tariffs` (`gas`, `strom`, `fernwaerme`, Form wie `tariff` der Werkstatt je Zähler), `measures[]` (`heat_pct`, `base_pct`, `power_pct`); *(K1-2)* `hybrid` (`current`, `cheapest`: vorhandene Hybridheizung auf den günstigsten Umschaltpunkt), `fuel_prices` (`heizoel` € je Liter, `pellets` € je kg), `hp_jaz_from` mit `hp_jaz_to` (Wärmepumpe besser einstellen); *(W4)* `p14a` (`true`: „§ 14a anmelden“ für eine vorhandene Wärmepumpe oder Wallbox ohne Modul; ohne ein solches Gerät wirkt es nicht) | Stufe 2, kostet nichts |
+| `ev` | `km`, `kwh_per_100km`, `charging`, `fuel_saved_eur_year`, `invest_eur` | E-Auto, zählt auf beiden Seiten der Investition |
+| `p14a` | *(v3.15.0, W4)* `ap_ct` (Netz-Arbeitspreis Niederspannung in ct/kWh, brutto; mit `ap_net: true` netto), `module` (`best` Standard, `module1`, `module2`), `new_point` (`cascade` Standard, `parallel`), `install_eur` (Umbau für Modul 2, einmalig) | § 14a EnWG, dieselbe Rechnung wie `GET /api/para14a` |
+| `invest` | `heating` (`stay`, `heat_pump`, `hybrid`, `district`, *(K1-2)* `pellets`), `hybrid_mode` (`cheapest`, `max`), `surface_new` (`large`, `floor`), `jaz`, `roof_heat_pct`, `roof` (`true`: Dach dämmen mit dem Vorschlag aus `values.roof_heat_pct`, solange kein Anteil eingegeben ist), `pv_kwp`, `pv_yield_per_kwp`, `feed_in_ct`, `battery_kwh`, `plug_kwp`, `district_ct`, `district_base_eur_month`; *(K1-2)* `hp_kw` (Wärmeleistung der neuen Wärmepumpe bei −12 °C), `smart_meter` (`yes`, `no`, `open`; EEG 2027), `pellet_eur_per_kg`, `pv_kwp_now` (Größe der vorhandenen PV: „PV erweitern“ mit ihrem Ertrag je kWp) | Stufe 3, die Technik |
+| `costs` | `heat_pump_eur`, `hybrid_eur`, `district_eur`, `surface_eur`, `roof_eur`, `pv_eur_per_kwp`, `battery_eur_per_kwh`, `plug_eur`, `boiler_new_eur`, `disconnect_eur`, `subsidy_eur`, *(K1-2)* `pellets_eur` | Anschaffung, ohne Vorgabe |
+| `boiler_due` | `true`, `false` | „Heizung ohnehin fällig“: gegen einen neuen Kessel statt gegen nichts |
+| `money` | `mode` (`own`, `loan`, `mix`), `own_eur`, `loan_interest_pct`, `loan_years`, `power_pct_year`, `fuel_pct_year`, `water_pct_year`, `feed_in_pct_year`, `maintenance_eur_year`, `replacements[]` (`key`, `after_years`, `eur`), `discount_pct`, `years`; *(v3.15.0, co2w)* `co2_scenario_eur_t` (0–1000 €/t), `co2_scenario_from` (2021–2100, ganze Zahl) | Geld; alles über Erspartes hinaus ist neutral vorbelegt. Ohne `co2_scenario_*` gelten die Einstellungen `co2_price_scenario_eur_t` / `_from` (leer = aus); ein Wert hier gilt nur für diese Anfrage, die Werkstatt schreibt nichts |
+| `search` | `budget_eur`, `tenant`, `allow` (`heat_pump`, `hybrid`, `district`, `surface`, `pv`, `pv_max_kwp`, `battery`, `roof`, `plug`, *(K1-2)* `pellets`), *(v3.15.0)* `roof_heat_pct` (0 bis 80, eigener Anteil „Dach dämmen“ nur für die Suche; Stufe 3 rechnet das Dach nur mit `invest`) | alle erlaubten Kombinationen rechnen |
+
+**Rechnung.** „Heute“ ist je Zähler dieselbe Zahl wie der Ausgangsfall der
+Werkstatt je Zähler, auch für Wasser und eine Wärmepumpe mit eigenem Zähler;
+Zähler ohne Preis stehen in `uncounted`, *(v3.15.0)* mit dem Namen des Zählers in
+`name` (null ohne Namen). Das Sparen rechnet zusammen, nicht
+addiert. **Die Investition zählt gegen `stages.reference`,** also gegen das Haus
+nach dem Sparen (und mit E-Auto), nie gegen heute. Vorlauf je Tag nach dem
+Heizkörpergesetz, Arbeitszahl nach Carnot mal Güte, die Güte so geeicht, dass
+größere Heizkörper (55/45) die Jahresarbeitszahl 3,0 der App ergeben. Hybrid:
+`cheapest` nimmt an jedem Tag das Günstigere, `max` die Wärmepumpe so oft wie
+möglich; sie liefert höchstens 55 °C, darüber wärmt sie vor und der Kessel hebt den
+Rest. Sonne und Speicher Stunde für Stunde auf den eigenen Viertelstunden, sonst
+mit zwei Tagesgängen (gleichmäßig, abends doppelt) als Spanne. Gerechnet wird
+die Änderung gegen dasselbe Raster ohne Änderung.
+
+*(v3.15.0, K1-2)* **1 Grad weniger** an einer Wärmepumpe ohne Wettermodell (und
+am Hausanschluss, wenn das Haus laut Einstellungen mit Strom heizt): Grundlast
+aus Juni bis August, der Rest ist Heizung, sie sinkt im Verhältnis der
+Heizgradtage des Normals; Spanne mit der Heizgrenze ±1 Grad, Annahme „Arbeitszahl
+bleibt gleich“ (`values.room_effect_pct`). Derselbe Heizanteil gilt für Winter,
+Maßnahmen und Warmwasser dieses Zählers. *(v3.15.0)* **Mit Heizmodell** (Gas, Heizöl,
+Pellets, Fernwärme): a × Unterschied der Heizgradtage, die Spanne ebenso mit der
+Heizgrenze ±1 Grad bei derselben Heizwärme a × HGT (`detail.heat_kwh`). **Subzähler mit eigenem Vertrag** hinter
+dem Hausanschluss zählen mit ihrem Geld in „heute“ (`carriers[].behind`, *(v3.15.0)*
+auch je Stufe in `by_carrier[].behind`: Seite und Bericht nennen die Menge mit „davon“), ihre
+Menge und ihr CO₂ im Hausanschluss. **Vorhandene Hybridheizung:** Modell gegen
+Modell, heute derselbe Anteil der Wärme an jedem Tag, eingestellt „immer das
+Günstigere“ mit der Leistung aus `heat.hp_kw` oder der höchsten gemessenen
+(`heating.existing`). **Eigene Sonne** senkt den Umschaltpunkt: Strom aus ihr
+kostet die entgangene Vergütung (`heating.chosen.sun_share`). Eine eingegebene
+**Leistung** begrenzt die Wärmepumpe je Tag, allein heizt dann der Heizstab
+(Warnung `heating_rod`). Die **Spanne der Sonne** reicht ohne eigene Viertelstunden
+bis zum Tagesgang „tagsüber weg“ (nur die Grenzen, `solar.self_kwh_by_profile`).
+**EEG 2027** *(eeg2)*: Die neue PV geht am ersten Tag des Monats nach dem Tag der
+Rechnung in Betrieb; an diesem Tag gelten die Grenze der Einspeisung je Stunde
+(`solar.feed_cap`, `cut_kwh`) und die Vergütung. `values.feed_in_ct` schlägt die
+feste Vergütung vor (`basis: at_commissioning`, `detail`: `commissioned_on`, `kind`
+`feed_in_tariff`, `by_year` mit `value_ct`, `deduction_ct`, `ct` je Jahr der Zahlung,
+`degression_steps`, `state_aid`, `sources`); ab 20 kWp oder Inbetriebnahme ab 2031
+bleibt sie offen (`hint: market_value`). Ein eigener Satz (`invest.feed_in_ct`) geht
+vor. Die Suche nimmt PV ab 20 kWp nur mit eigenem Satz, in einer Wohnung (`gebaeudetyp`
+`whg`) PV nur mit eigenem Satz oder eigener Wahl (`invest.pv_kwp`), sonst Grund `no_own_roof`; das Balkonkraftwerk
+bleibt. Hinweis `eeg2027_state_aid`,
+solange die Genehmigung der EU-Kommission (§ 104) fehlt. **Balkonkraftwerk:**
+Module höchstens bis zur Grenze des Länderkerns (Deutschland 2 kWp, § 8 Abs. 5a EEG;
+darüber 400 `invest.plug_kwp`), der Wechselrichter (800 VA) kappt je Stunde
+(`solar.inverter_va`, `clipped_kwh`); ohne Grenze im Länderkern `plug_limit_unknown`.
+
+*(v3.15.0, W4)* **§ 14a EnWG** mit derselben Rechnung und denselben Vorbelegungen wie
+die Karte `GET /api/para14a` (Modul 1 = 80 € + 750 kWh × Netz-Arbeitspreis, Modul 2 =
+(d + u) × Netzbezug − Grundpreis und Messentgelt − verlorener Eigenverbrauch):
+- **Netz-Arbeitspreis:** eingetragen (`p14a.ap_ct`), sonst aus dem Modul-1-Betrag eines
+  Stromvertrags zurückgerechnet; ohne beides kein Betrag, `missing` `p14a_ap_ct`.
+- **Modul 1 gilt je Marktlokation, gleich wie viele Geräte** (BK8-22/010-A Tenor 1): Hat
+  der Hausanschluss schon Modul 1 oder bekam es ein Gerät davor, bringt es dem nächsten
+  nichts mehr (`module1_shared`). Reihenfolge: Stufe 2, E-Auto, neue Wärmepumpe.
+- **Stufe 2 „§ 14a anmelden“** (`saving.p14a`): Wärmepumpe oder Wallbox ohne Modul
+  (`p14a.lever_devices`). Hinter dem Haushaltszähler Modul 1, an einem schon
+  vorhandenen eigenen Zählpunkt das Bessere aus Modul 1 und 2. Modul 2 mit neuem
+  Zählpunkt zählt hier nie (Stufe 2 kostet nichts), es steht mit `module2_more_eur`
+  und `payback_years` daneben. Netzbezug: Menge der Werkstatt nach den übrigen Hebeln
+  × Anteil des Netzbezugs wie die Karte, ohne eigenen Energieträger der der Karte.
+- **Neue Wallbox** (`ev`): Modul 1 im Schritt `ev`. **Neue Wärmepumpe** (Stufe 3, eigener
+  Schritt `p14a_new`): `p14a.module` `best` nimmt das Bessere nach dem Betrag im Jahr;
+  Modul 2 zählt nur mit eingetragenem Umbau (`p14a.install_eur`, dann ein Posten
+  `money.items[].key` `p14a`), sonst Modul 1 mit `module2_more_eur`. Mit PV der
+  Netzbezug der Wärmepumpe aus dem Stundenraster der Werkstatt: derselbe Lauf mit
+  und ohne sie, die Sonne deckt zuerst den Haushalt (`kwh_basis` `workshop_hours`;
+  das E-Auto je Monat min(Gerät, Bezug am Hausanschluss), eine Obergrenze);
+  `new_point` `parallel`: der ganze Strom und der verlorene Eigenverbrauch. Mit
+  Modul 2 schaltet ein neuer Hybrid „immer das Günstigere“ mit dem um d + u
+  billigeren Strom um (zweiter Durchgang).
+- Modul 3 für ein Gerät, das § 14a hier neu bekommt, ist nicht enthalten
+  (`not_included` `p14a_module3`); ein angenommenes per Schattenvertrag zeigt die Karte.
+  Ebenso der dynamische Tarif nur für das Gerät (`p14a_dynamic`, BK8-22/010-A Rn. 118).
+- Der Rechenweg (`steps[].values.p14a`) nennt, woher der Netz-Arbeitspreis kommt
+  (`ap_source` `input` oder `module1` mit `ap_contract` und `ap_meter`, Vertrag und Zähler).
+
+**Antwort** (`valid: false` nur mit `reason_code: no_priced_meter`):
+
+- `stages`: `today`, `saved`, `reference`, `invested`, je `eur_year` (mit `_low`,
+  `_high`), `eur_month` (ganze Euro), `co2_kg`, `by_carrier[]`, `months[]`. Nicht
+  rechenbar heißt `null` mit `reason_code`, nie 0.
+- `stairs[]`: `level` und `step` in fester Reihenfolge. Zwischen zwei `level` ergeben
+  die `eur_year` der Schritte auf den Cent genau die Differenz und die `eur_month` in
+  ganzen Euro den Unterschied der `eur_year` ÷ 12, gerundet *(v3.15.0; vorher der
+  Unterschied der gerundeten Monate: 85,82 € im Jahr sind 7 € im Monat, auch wenn die
+  Stufen 349 € und 341 € zeigen)*.
+- `heating`: *(v3.15.0)* **das Haus heute** (Stufe 1, ohne die Hebel von Stufe 2 und
+  ohne die Wahl von Stufe 3): `fuel_kwh`, `room_heat_kwh`, `hot_water_kwh`, die
+  Heizlast bei −12 °C aus dem Verbrauch (`load_kw`, ein Vorschlag, keine Heizlast nach
+  DIN EN 12831, dieselbe Zahl wie `values.hp_kw`), `break_even_cop_today` (ab dieser
+  Arbeitszahl wäre die Wärmepumpe mit den heutigen Preisen günstiger) und `curve[]`
+  (die heutigen Heizflächen bei 20 °C). **Nach dem Sparen** rechnen `break_even_cop`,
+  `switch_c` (Umschaltpunkt einer neuen Hybridheizung) und `options[]` (alle Heizungen
+  im Vergleich). `null` ohne Heizung mit Brennstoff.
+- `solar`: `yield_kwh`, `self_kwh` (weniger Netzbezug durch PV und Speicher, mit
+  `_low`, `_high`), `feed_kwh`, `autarky_pct`, `profile` (`measured`, `shapes`).
+- `ev`: Strom im Jahr gegen gesparten Kraftstoff; ohne `fuel_saved_eur_year` offen
+  (`car_fuel_open`).
+- `money`: `items[]`, `net_eur`, `saving_eur_year`, `rate_eur_month`, `paid_month`
+  (der erste Monat, ab dem die Summe nicht mehr unter null fällt), `paid_years`
+  und `paid_rest_months` (133 Monate sind 11 Jahre und 1 Monat), `relief_month` (ab
+  dann zahlt ihr im Monat weniger als vorher), `dearer_months`, `never`,
+  `beyond_horizon`, `plus_eur`, `npv_eur` (nur mit `discount_pct`), `years[]`. Fehlt
+  etwas: `reason_code` (`costs_open`, `loan_open`, `feed_in_open`,
+  `district_price_open`, `pv_yield_open`, `no_day_temperatures`).
+  *(v3.15.0, co2w, nur mit CO₂-Szenario und Gas oder Heizöl im Haus)* `money.co2`: `eur_t`, `from`,
+  `reference_eur_year`, `with_eur_year` (Aufschlag eines vollen Jahres ab dem Szenario ohne und mit
+  der Investition, „davon CO₂-Preis“); `years[]` dazu `co2_reference_eur`, `co2_with_eur` (der Teil
+  des Aufschlags in `reference_eur` und `with_eur`). Der Aufschlag je kWh ist der der Prognose
+  (`Co2CostService::scenarioDeltaCtPerKwh`, Szenario gegen den Preis des Jahres); er zählt je Monat
+  des Normaljahrs nach seinem Kalendermonat, Jahr p des Verlaufs p − 1 Jahre später, ab Januar des
+  Szenariojahrs, ohne Preisentwicklung. Die Stufen (Normaljahr) bleiben bei den Preisen von heute.
+- *(v3.15.0, co2w, nur mit CO₂-Szenario)* `co2_scenario`: `eur_t`, `from`, `origin` (`settings`
+  aus den Einstellungen, `entered` aus der Anfrage), `from_origin` (dazu `default`: 2028 als Vorgabe
+  der App), `ct_per_kwh` je Energieträger im ersten Jahr des Szenarios (wie
+  `co2_scenario.delta_ct_per_kwh` der Prognose, leer ohne Gas und Heizöl oder in einem Land ohne
+  CO₂-Preis).
+- `search`: `evaluated`, `within_budget`, `excluded[]` mit Grund, bis zu drei
+  `proposals[]` (`tags`: `smallest` bei Erspartem oder `lowest` bei Kredit, `fastest`,
+  `most`) mit `why[]` (die beste andere Wahl je Gruppe und warum sie ausschied),
+  `frontier[]` (was bringt jeder weitere Euro) und `points[]` (`net_eur`,
+  `saving_eur_year`, `plus_eur`); *(v3.15.0)* `combos[]` in derselben Reihenfolge wie
+  `points[]`, je Kombination die Wahl und der Monat „bezahlt“ als Liste in der Reihenfolge
+  von `combo_keys` (`heating`, `hybrid_mode`, `surface_new`, `roof`, `pv_kwp`,
+  `battery_kwh`, `plug`, `paid_month`). *(v3.15.0, co2w)* Mit CO₂-Szenario trägt jeder Vorschlag
+  `co2_scenario_eur_year` (der Aufschlag mit dieser Wahl in einem vollen Jahr). *(v3.15.0, k7b)* Bei mehr als
+  400 möglichen Kombinationen sucht die Werkstatt erst grob, dann fein: die PV in Schritten von 4 kWp, dann um die
+  Kombinationen der Vorschläge und ihrer Gründe jede Größe. Die Vorschläge samt `why[]` sind dieselben wie mit allen
+  Kombinationen; `evaluated`, `within_budget`, `points[]`, `combos[]` und `frontier[]` zeigen nur die gerechneten, und
+  `coarse` nennt `step_kwp` (Schritt) und `of` (alle möglichen). Ohne grobe Suche fehlt `coarse`.
+- `values[]`: jeder Wert mit `origin` (`measured`, `house`, `entered`, `source`,
+  `assumption`, `open`, `default` für eine Vorgabe der App wie die
+  Kreditlaufzeit, *(v3.15.0, co2w)* `settings` aus den Einstellungen der App), `value` (Vorschlag) und `used` (die Zahl, mit der gerechnet
+  wird, sobald das Feld zum Zug kommt, etwa der Zins erst mit Kredit; beim Dach
+  und beim E-Auto `null`, solange nichts gewählt ist).
+  *(v3.15.0, additiv)* `low`, `high` (Spanne, `null`, wo die Quelle keine nennt),
+  `source` (Schlüssel), `source_name` (kurzer, lesbarer Name der Stelle,
+  unübersetzt), `source_url`, `as_of` (Stand der Quelle, `JJJJ-MM-TT` oder
+  `JJJJ-MM`), `checked_on` (Tag des Abrufs), `source_status` (`W` Primärstelle
+  gelesen, `S` Testinstitut oder Sekundärquelle), `derived` (aus Angaben der
+  Quelle gebildet, etwa Mitte einer Spanne), `hint` (Code für ein offenes Feld:
+  wo man die Zahl erfährt) und `detail` (Größenklassen, Rechenweg der Dämmung,
+  fehlende Hausangaben in `ask`). `basis` `comparison_only` steht neben der
+  Rechnung, nicht in ihr. Ohne Angabe in der Anfrage rechnet das Geld mit den
+  Richtwerten (Preise nach Größe, Zins bei Kredit, Wartung der PV, Ersatz des Speichers);
+  `inputs.money.maintenance_eur_year` und `replacements` sind dann `null`.
+  Richtwerte gibt es nur in Deutschland (`De\DeWorkshop`), die Förderung nie.
+  Quellen: [Was wäre wenn, Abschnitt 6d](../anleitungen/was-waere-wenn.md#6d-woher-die-vorschläge-kommen-seit-v3150).
+  *(v3.15.0, co2w)* In Ländern mit CO₂-Preis `co2_scenario_eur_t` (Einheit `EUR/t`, Vorschlag
+  aus den Einstellungen, ohne Eintrag `open` mit `detail` `assumed_from` und `assumed_eur_t`:
+  ab welchem Jahr die App mit welchem zuletzt veröffentlichten Preis weiterrechnet) und
+  `co2_scenario_from` (Einheit `year`, `default` 2028 oder `settings`); `used` ist `null`, solange
+  kein Preis gilt.
+- `steps[]`: der Rechenweg, je Schritt die eingesetzten Zahlen als Schlüssel und
+  Werte. `missing[]` nennt, was eingetragen werden muss, `not_included`, was die
+  Rechnung nicht kennt. *(v3.15.0, co2w)* Mit CO₂-Szenario steht vor `paid` der Schritt `co2`
+  (`for` `money`): `values` `eur_t`, `from`, `lines[]` je Jahr des Verlaufs mit Aufschlag (`year`,
+  `parts[]` mit `carrier`, `cal_year`, `months`, `kwh_ref`, `kwh_with`, `ct`, dazu `reference_eur`,
+  `with_eur` wie `money.years[]`), `result` `reference_eur_year`, `with_eur_year`.
+- *(v3.15.0, W4, additiv)* `p14a`: `year`, `ap_ct`, `ap_origin` (`entered`, `house`,
+  `open`), `module1_contract`, `household` (`meter_id`, `module` heute),
+  `module`, `new_point`, `install_eur`, `lever_devices[]` (Geräte für „§ 14a
+  anmelden“) und je Stufe `saved`, `reference`, `invested` die Geräte (`kind`
+  `lever`, `ev`, `heat_pump`; `module`, `amount_eur`, `kwh`, `kwh_basis`,
+  `module1_eur`, `module1_shared`, `module2_eur`, `module2_counted`,
+  `module2_more_eur`, `install_eur`, `payback_years`, `reason_code`
+  `new_point_needed` oder `install_open`, `result` wie die Karte). `null` ohne
+  Gerät. Der Betrag steht als eigener Posten `strom_p14a` (Rolle `p14a`, Menge 0) in
+  `stages[].by_carrier` und `carriers`, die Rechenwege unter `steps[].values.p14a`;
+  in der Suche nennt `why[].p14a: true`, dass § 14a die Wahl entschieden hat (ohne
+  den Betrag der neuen Wärmepumpe wäre die andere besser). Werte `p14a_ap_ct`,
+  `p14a_install_eur`.
+
+`inputs` ist die geprüfte Anfrage; wieder gesendet ergibt sie dieselbe Antwort. Die
+Fixtures `tests/fixtures/scenario-stages/` (Gas-Haus, dasselbe mit Wärmepumpe,
+E-Auto und Kredit, Mietwohnung, Haus mit Wärmepumpe und Viertelstunden, *(co2w)* Gas-Haus
+mit Wärmepumpe und CO₂-Preis 150 €/t ab 2028 in `answer-co2`) haben die
+Form der echten Antwort (`ScenarioStagesTest`).
+
+### `POST /api/forecast/scenario/stages/uncertainty` — Wie sicher ist das? *(v3.15.0)*
+
+Wie sicher die **gewählte Lösung** und die **drei Vorschläge** der Suche sind, wenn
+Preise, Arbeitszahl, Wetter und Ertrag anders kommen. Immer gegen das Haus nach dem
+Sparen (`stages.reference`), wie `/stages`. **Schreibt nichts**, ist auch mit einem
+Schlüssel erlaubt, der nur lesen darf. Fehler wie bei `/stages`, dazu 400 mit dem
+Pfad in `uncertainty.sd`.
+
+**Anfrage:** derselbe Körper wie `/stages` (mit `search` auch die Vorschläge), dazu
+wahlfrei `uncertainty.sd` mit einer eigenen Streuung je Größe (Einheit wie
+`dims[].sd`, 0 schaltet die Größe ab).
+
+**Rechnung.** Stichprobe nach Sobol mit Owen-Verwürfelung: `n` = 1.024 Punkte, `r` = 8
+unabhängige Verwürfelungen, fester Startwert `seed` (zwei Läufe sind gleich, bis auf
+`ms`). Dieselben Punkte für alle Varianten. Preise, Zins und Wartung gehen je Punkt
+in die Geldrechnung von `/stages`; Winter, Arbeitszahl und Ertrag rechnet die App je
+Variante an Stützstellen (−2 bis +2 Standardabweichungen in halben Schritten) und
+dazwischen linear. **Mitte ist immer der Wert der Seite;** bei Streuung 0 ist jede
+Zahl genau die der Seite.
+
+| Größe (`dims[].key`) | Verteilung | Streuung aus |
+|---|---|---|
+| `fuel_growth` | normal, %/Jahr | Preisgeschichte Erdgas, Heizöl, Fernwärme oder Pellets (Destatis), samt CO₂ |
+| `jaz` | lognormal, Faktor auf die Arbeitszahl | Spanne des Feldtests (Fraunhofer ISE) als ± 2 Standardabweichungen, Annahme |
+| `pv_yield` | normal, kWh/kWp | das beste Dach (Fraunhofer ISE) als oberes Zehntel, Annahme |
+| `power_growth` | normal, %/Jahr | Preisgeschichte Strom (Destatis), mit den Brennstoffen korreliert (`corr`) |
+| `maintenance` | lognormal, Faktor | Annahme der App (30 %) |
+| `interest` | normal, % | Spanne der Bundesbank, nur bei Kredit |
+| `heat` | normal, % gegen das Normal | Klimanormal, als Mittel über den Zeitraum |
+
+Die Preise laufen als eine feste Rate je Durchlauf. Ihre Streuung ist so geeicht, dass
+die Summe der Kosten über den Zeitraum so streut wie bei einem Zufallspfad mit der
+Jahresstreuung der Preisgeschichte (bei 20 Jahren rund 0,26 × Jahresstreuung, bei
+Heizöl 0,27 ×).
+
+**Antwort:** `n`, `r`, `seed`, `ms` (Laufzeit), `horizon_years`, `valid`,
+`reason_code`, `not_included` (Klimatrend, eigener CO₂-Pfad ab 2028, Wasserpreis,
+Vergütung, Wechselwirkungen der Mengen). *(v3.15.0, co2w, nur mit CO₂-Szenario)*
+`co2_scenario` (`eur_t`, `from`): Jeder Punkt rechnet den Aufschlag der Seite als festen Pfad
+ohne Streuung mit, die Menge folgt dem Heizbedarf.
+
+- `dims[]`: `key`, `dist` (`normal`, `lognormal`), `mean` (bei `lognormal` der
+  Median, `center`), `sd` (bei `lognormal` die Streuung des Logarithmus), `unit`,
+  `origin` (Form wie `values[]` von `/stages`), `active`, `coord` (Koordinate der
+  Stichprobe), bei `power_growth` `corr`, *(v3.15.0)* bei `fuel_growth` `carrier` (die Preisreihe
+  der ersten Heizung des Hauses, etwa `fernwaerme`).
+- `variants[]`: `key` (`chosen` die Wahl der Seite, `smallest` kleinste Anschaffung
+  oder Belastung, `fastest`, `largest` größtes Plus), `choice`, `tags` (Namen der
+  Suche), `same_as` (derselbe Vorschlag unter zwei Schlüsseln), `reason_code` (nicht
+  rechenbar: alle Zahlen `null`), `jaz`, `yield_kwh`, und:
+  - `saving_eur`: `p10`, `p25`, `p50`, `p75`, `p90`, `mean` von `money.plus_eur`
+    (das Plus nach dem Zeitraum, nach Anschaffung, Rate, Wartung und Ersatz), je
+    Lauf gerechnet und gemittelt; `err` der größte Standardfehler (Streuung der Läufe
+    ÷ √r), `err_by` je Wert.
+  - `pays_off`: `share` (Anteil mit „bezahlt“ und Plus über null), `lo`, `hi` (± 1,96
+    Standardfehler).
+  - `paid_year`: `p50` und `hist` (Anteil je vollem Jahr bis „bezahlt“, `beyond`
+    nach dem Zeitraum oder nie).
+  - `month_eur`: `p10`, `p50`, `p90` der Energiekosten im Monat mit der Investition,
+    über den Zeitraum gemittelt (ohne Rate und Wartung).
+  - `fan[]`: je Jahr (`year` ab 0) die Perzentile der aufgelaufenen Ersparnis.
+- `tornado[]`: je Größe für sich auf Mitte ± 1 Standardabweichung, `low` und
+  `high` mit `at` (Wert der Größe) und `saving_eur`, `span_eur`; sortiert, für
+  `tornado_for`.
+
+### `POST /api/forecast/scenario/stages/report.pdf` — Bericht der Werkstatt als PDF *(v3.15.0)*
+
+Derselbe Körper wie `POST /api/forecast/scenario/stages`, dazu `detail`:
+`short` (Kapitel 1 bis 5) oder `full` (Vorgabe: alle neun Kapitel mit Anhang).
+Antwort: `application/pdf`, mit `?inline=1` zum Anzeigen im Browser statt als
+Download, mit `?lang=…` in einer anderen Sprache (wie der Jahresbericht). Der
+Server rechnet die Stufen selbst (`ScenarioStages`), der Bericht rechnet nichts
+nach: Die Beträge der Kapitel 1, 4 und 5 sind die der Antwort von `/stages` für
+denselben Körper (`WorkshopReportTest`). Schreibt nichts; auch mit einem
+Schlüssel erlaubt, der nur lesen darf.
+
+Kapitel: 1 Auf einen Blick · 2 Euer Haus heute · 3 Sofort sparen ·
+4 Investieren · 5 Euer Geld · 6 Wie sicher ist das? · 7 So haben wir gerechnet ·
+8 Annahmen und Quellen · 9 Nächste Schritte · Anhang (Monatstabellen, Begriffe).
+
+Fehler: `400` (`errors.forecast.paramInvalid`) bei ungültigem Körper oder
+`detail`, `404` (`errors.meter.notFound`) bei einem unbekannten Zähler, `422`
+(`errors.report.pdfUnsupportedLanguage`) für eine Sprache, die die
+PDF-Schriften nicht setzen können.
 
 ### `POST /api/temperatures/sync-open-meteo` *(v2.8.0)*
 
@@ -2156,6 +2921,14 @@ Felder (`imported` und `overwritten` sind 0, `skipped`, `errors`, ggf.
 
 Die Oberfläche vergleicht `rows` mit den vorhandenen Ständen und zeigt je Zeile
 die Wirkung (neu, ersetzt, unverändert) und die Rückfragen der Erfassung.
+
+*(v3.15.0)* **Gespeicherte Stände bleiben geschützt**, wie beim Umzug: Was die
+Datei für einen gespeicherten Stand nicht nennt, bleibt (die Notiz, wenn die
+Zeile keine hat oder die Zelle leer ist; „geschätzt“, wenn die Datei keine
+Spalte dafür hat). Ändert eine Zeile danach nichts, bleibt der Stand
+unberührt und zählt in `unchanged` (Import und Trockenlauf, additiv), nicht in
+`overwritten`. Bis v3.14 leerte der Import Notiz und „geschätzt“, auch an
+unveränderten Tagen.
 Zahlen dürfen Punkt, Komma, Leerzeichen oder Apostroph als Tausendertrenner
 tragen (`1.395,2`, `1 395,2`, `1'395.2`). Ohne `dry_run` bleibt der Import,
 wie er war. Welche Kopfzeilen und Datumsschreibweisen der Import seit v3.1.0
@@ -2183,7 +2956,7 @@ Für alle Arten mit Zählerständen, nicht für Heizöl und Pellets. Körper JSO
 | `time_col` | Spalte mit der Uhrzeit, wenn getrennt; sonst weglassen |
 | `tz` | Zeitzone für Stempel ohne Angabe; Standard die der Installation |
 | `value_col` | Spalte mit dem Wert — Pflicht |
-| `value_kind` | `counter` (Zählerstand: der letzte Wert je Tag) oder `consumption` (Verbrauch je Intervall: Summe je Tag, Standard) |
+| `value_kind` | `counter` (Zählerstand: je Tag der Wert mit dem spätesten Stempel, *(v3.15.0)* unabhängig von der Reihenfolge der Zeilen, bis v3.14 die letzte Zeile des Tages; *(v3.15.0)* in einer dichten Reihe der Stand um 0 Uhr, siehe unten) oder `consumption` (Verbrauch je Intervall: Summe je Tag, Standard) |
 | `unit_factor` | Faktor auf die Werte, z. B. `0.001` für Wh → kWh (Standard 1, größer 0) |
 | `interval_stamp` | `start` (Standard) oder `end` — mit `end` gehört ein Intervall, das um 0:00 endet, zum Vortag |
 | `start_counter` | Stand zu Beginn des ersten Tages, nur für `consumption` auf einem Zähler mit Ständen |
@@ -2198,7 +2971,7 @@ einem anderen Tag. `24:00` ist das Ende des Tages (0:00 des Folgetags).
 
 | `value_kind` | Zähler | Ergebnis |
 |---|---|---|
-| `counter` | Zählerstände | je Tag eine Ablesung mit dem letzten Wert; vorhandene Stände am selben Tag werden ersetzt |
+| `counter` | Zählerstände | je Tag eine Ablesung mit dem Wert des spätesten Stempels (gleich späte: die spätere Zeile); vorhandene Stände am selben Tag werden ersetzt. *(v3.15.0)* **Dichte Reihe** (mindestens 24 Werte, Median der Abstände höchstens 60 Minuten): der Stand um 0 Uhr, also der späteste Stempel bis zur Mitternacht zu Beginn des Tags (ein Wert um 00:00 gehört zu dem Tag, der dann beginnt); ein letzter Tag nach heute fällt weg, solange die Daten seine Mitternacht nicht erreichen |
 | `consumption` | Verbrauch je Zeitraum (`capture: "period"`) | je Tag ein Zeitraum über den Zeitraum-Import; Überschneidungen werden übersprungen |
 | `consumption` | Zählerstände | Stände ab einem Anker — der Ablesung am ersten Tag oder `start_counter`; der Stand am Ende eines Tages steht am Folgetag. Ohne Anker `400` `errors.import.anchorMissing` |
 | `counter` | Verbrauch je Zeitraum | `400` `errors.import.mappingInvalid` |
@@ -2220,7 +2993,9 @@ nennt bis zu zwanzig unlesbare Zeilen (`errors.import.seriesRow`). Im
 Trockenlauf entfällt `result`, bei Ständen steht `dry_run: true`. Mit
 `target: "periods"` ist `result` die Antwort des Zeitraum-Imports. Eine
 Zuordnung mit ungültigen Werten oder eine Datei ohne einen einzigen Tag →
-`400` `errors.import.mappingInvalid`. Schritt für Schritt:
+`400` `errors.import.mappingInvalid`. *(v3.15.0)* Eine dichte Reihe nur mit Werten
+von heute (sie bilden den Stand von morgen) → `400` `errors.import.onlyToday`.
+Schritt für Schritt:
 [Zeitreihen aus Portalen](../anleitungen/daten-aus-portalen.md).
 
 **Viertelstunden *(v3.3.0, additiv)*.** Liegen die Werte im Takt von 15, 30
@@ -2327,7 +3102,7 @@ Installation, Geheimnisse, Snapshots und Protokolle; Personen ohne Zugang gehör
 | `settings` | bleibt | Stammdaten des Haushalts: Standort, Gebäude, Stichtage, Faktoren |
 | `reminders` | bleibt | Termine und Wartung gehören zum Haus |
 | `recommendations_dismissed` | leer | ausgeblendete Hinweise zu den alten Werten |
-| `attachments` | ohne Werte | Belege an Verträgen und im Posteingang bleiben; die an gelöschten Werten (Ablesung, Zeitraum, Rechnung, Abrechnung, Verlauf) verlieren ihren Verweis und gehen nach 24 Stunden wie jeder verwaiste Beleg |
+| `attachments` | ohne Werte | Belege an Verträgen und im Posteingang bleiben; die an gelöschten Werten (Ablesung, Zeitraum, Rechnung, Abrechnung, Verlauf) verlieren ihren Verweis: PDFs bleiben *(v3.15.0)* unter „Dokumente“ ohne Bezug, Fotos gehen nach 24 Stunden |
 | `tenancies` | bleibt | Mietverhältnis |
 | `tenancy_statements` | leer | Nebenkostenabrechnungen sind Werte |
 | `market_prices` | bleibt | Börsenpreise je Monat, kein Wert des Haushalts |
@@ -2346,13 +3121,17 @@ Installation, Geheimnisse, Snapshots und Protokolle; Personen ohne Zugang gehör
 | `periods` | leer | Verbrauch je Zeitraum |
 | `bills` | leer | Versorgerrechnungen (das Dokument bleibt im Posteingang) |
 
+**Offene Vorschläge der KI** gehen auf beiden Wegen (Status `discarded`, `apply_proposal` meldet danach
+`errors.mcp.proposal.discarded`); das Protokoll der KI bleibt. *(v3.15.0)* Auch bei `keep_structure`: Ein Vorschlag ist
+ein Wert zum alten Stand und schrieb beim Übernehmen in den geleerten Zähler (bis v3.14 galt er weiter).
+
 **Zähler samt Daten löschen.** `GET /api/utility/{u}/meters/{id}/dependents` nennt, was an einem Zähler hängt, als
 Anzahl je Art; `DELETE /api/utility/{u}/meters/{id}?with_data=1` löscht ihn **samt diesen Daten**, nach einem Snapshot
 (`pre-delete-…`, Anlass `delete`; ohne ihn `409` `errors.household.snapshotFailed`, nichts gelöscht). Ein
 **Elternzähler mit Unterzählern bleibt gesperrt** (`400` `errors.meter.isParent`, dieselbe Meldung wie ohne
 `with_data`): Die Unterzähler verlören ihren Bezug. Ohne `with_data` bleibt `DELETE` wie bisher (`400`, solange etwas
-daran hängt). Belege an gelöschten Ablesungen, Zeiträumen, Rechnungen und Verträgen verlieren ihren Verweis und gehen
-nach 24 Stunden wie jeder verwaiste Beleg; Termine am Zähler bleiben, wie beim Löschen ohne Daten. **Nur Verwalter**
+daran hängt). Belege an gelöschten Ablesungen, Zeiträumen, Rechnungen und Verträgen verlieren ihren Verweis: PDFs bleiben
+*(v3.15.0)* unter „Dokumente“ ohne Bezug, Fotos gehen nach 24 Stunden; Termine am Zähler bleiben, wie beim Löschen ohne Daten. **Nur Verwalter**
 (`with_data`; ein Mitglied bekommt `403` `errors.auth.adminOnly`, ohne Daten löscht es weiter).
 
 **Verweise anderer Datensätze gehen mit**, auf beiden Wegen (mit und ohne `with_data`): ein Abzugszähler oder eigener
@@ -2396,14 +3175,17 @@ Für alle Arten mit Zählerständen, nicht für Heizöl, Pellets und Zähler mit
 | `preset` | `home_assistant`: Verlauf aus Home Assistant (CSV-Download), Spalten fest `entity_id,state,last_changed`, Zeit in UTC, Tag in der Zeitzone der Installation; `mapping` entfällt |
 | `mapping.form` | `long`: eine Zeile je Stand, `meter_col` nennt den Zähler, `value_col` den Wert. `wide`: eine Spalte je Zähler (`value_cols`), die Namen aus der Kopfzeile |
 | übrige `mapping` | wie beim [Zeitreihen-Import](#zeitreihe-importieren-v310): `delimiter`, `skip_rows`, `date_col`, `time_col`, `tz`, `value_kind` (hier Standard `counter`), `unit_factor`, `interval_stamp` |
+| `mapping.field_cols` | *(v3.15.0)* Merker der Ablesung aus Spalten, als Objekt Feld → Spalte (ab 0): `note`, `price_cents`, `is_estimated`, `is_future`, `is_billing_only`, `is_verified`, `reported_on`. Nur lange Form mit `counter`, keine Spalte doppelt; sonst `errors.import.mappingInvalid`. Die Vorlage der eigenen Ablesungsdatei belegt es vor ([Format erkennen](#format-erkennen-v3150)) |
 | `series[]` | je Reihe der Datei (`key`: Wert der Zählerspalte bzw. Name der Spalte): `utility` und `meter_id` (vorhandener Zähler), `utility` und `name` (neuer Zähler, eingebaut am ersten gültigen Tag der Reihe) oder `skip: true`; dazu `unit_factor` und bei `consumption` `start_counter` |
 
-Die Verdichtung je Tag ist die des Zeitreihen-Imports: bei Ständen der letzte Wert des Ortstags. Ein
+Die Verdichtung je Tag ist die des Zeitreihen-Imports: bei Ständen der Wert mit dem spätesten Stempel des Ortstags
+(*(v3.15.0)* auch in einer Datei mit der neuesten Zeile zuerst; bis v3.14 die letzte Zeile). Ein
 Stand an einem Tag, für den schon einer gespeichert ist, ersetzt ihn (wie der CSV-Import); seine Notiz
 bleibt. Derselbe Wert wird nicht geschrieben (`unchanged`), der gespeicherte Stand bleibt mit Notiz,
-„geschätzt“ und Herkunft. Umgezogene
-Stände tragen `source: "csv"`; die Hinweise zu Ständen aus Home Assistant (`reading_stale`,
-`reading_catchup`) gelten ihnen nicht. Beim Verlauf aus Home Assistant fallen Zustände ohne Zahl
+„geschätzt“ und Herkunft. <!-- doc-claim: moved-readings-source -->Umgezogene
+Stände tragen `source: "csv"`, *(v3.15.0, GitHub #118)* auch ein ersetzter Stand (bis v3.14 behielt er seine Herkunft,
+etwa `ingest`); die Hinweise zu Ständen aus Home Assistant (`reading_stale`,
+`reading_catchup`) gelten ihnen nicht.<!-- /doc-claim --> Beim Verlauf aus Home Assistant fallen Zustände ohne Zahl
 (`unavailable`, `unknown`) heraus und stehen gezählt in `not_countable`; ein Stand genau um 00:00
 Ortszeit ist der Stand am Ende des Vortags.
 
@@ -2435,8 +3217,52 @@ eingebaut.
 
 Fehler: `400` `errors.import.haHeader` (kein Verlauf aus Home Assistant), `errors.import.mappingInvalid`,
 `errors.import.tooManySeries`, `errors.import.seriesSameMeter`, `errors.import.notCounterMeter`,
-`errors.import.anchorMissing`, `errors.import.noRows`; `404` für einen unbekannten Zähler. Schritt für
+`errors.import.anchorMissing`, `errors.import.noRows`, *(v3.15.0)* `errors.import.onlyToday` (Verlauf aus Home
+Assistant nur mit Werten von heute; sie bilden den Stand von morgen); `404` für einen unbekannten Zähler. Schritt für
 Schritt: [Umzug aus einer anderen App](../anleitungen/umzug.md).
+
+*(v3.15.0)* **Mehrere Zeilen in einer Zelle:** Der Umzug liest Datensätze, nicht Zeilen. Eine Zelle in
+Anführungszeichen darf über mehrere Zeilen gehen (etwa eine Notiz des eigenen Exports); sie gehört zu ihrem Datensatz.
+Bis v3.14 wurde jede Folgezeile eine unlesbare Zeile und in der langen Form eine eigene Reihe. Nummern der Zeilen in
+`errors` und `skip_rows` zählen weiter Zeilen der Datei.
+
+*(v3.15.0)* **Merker aus Spalten** (`mapping.field_cols`): Je Tag kommen die Merker der Zeile mit, deren Stand der
+Tag nimmt (späteste Uhrzeit), nach den Regeln des CSV-Imports am Zähler: Notiz ohne das Schutz-Apostroph des Exports,
+Preis eine Zahl ab 0 (leer: kein Preis), Wahrheitswerte ja/nein, `reported_on` ein Tag (leer: nicht gemeldet),
+*(v3.15.0)* `time_of_day` eine Uhrzeit `HH:MM` (leer: keine; eine unlesbare lässt die App weg). Eine
+Zeile mit unlesbarem Merker zählt unter `invalid` mit Zeile und Grund in `errors`. `is_future` ja hält einen Stand
+vorgemerkt, auch wenn sein Tag vorbei ist (er zählt nicht im Verbrauch und ist in der Vorschau kein voriger Stand). Der
+Trockenlauf nennt je Reihe `flags` (Feld → Zahl der Stände mit Merker: Text nicht leer, Preis gesetzt, ja) und dasselbe
+gesamt in `totals.flags`; beide nur mit `field_cols`. Derselbe Stand an einem Tag, für den schon einer gespeichert ist,
+bleibt mit seinen Merkern; eine leere Notiz der Datei lässt die gespeicherte stehen.
+
+*(v3.15.0)* **Vorschlag nach dem Namen:** `suggestion` nennt einen Zähler, dessen `external_id` der Schlüssel ist, oder
+nach dem Namen nur einen Zähler, der als einziger so heißt. Bis v3.14 kam bei mehreren gleichnamigen Zählern der erste
+in der Reihenfolge der Arten (etwa Gas für eine Datei mit Strom).
+
+#### Format erkennen *(v3.15.0)*
+
+`POST /api/household/import-format` mit `{csv}` (der Anfang der Datei genügt; die App liest höchstens die ersten 64
+Datensätze) erkennt ein bekanntes Format an seinem Kopf: Trennzeichen, die Zeilen vor der Kopfzeile (je ein Muster),
+die Kopfzeile wörtlich und die erste Datenzeile (so viele Zellen wie der Kopf, das Datum im Muster der Vorlage und
+lesbar wie im Umzug, der Wert eine Zahl). Antwort `{format: null}` oder:
+
+```json
+{ "format": { "id": "own-readings-csv1-13", "name": "Ablesungen aus dem Energietracker (CSV-Format 1)",
+              "mapping": { "delimiter": ";", "skip_rows": 1, "form": "long", "date_col": 3, "time_col": null,
+                           "meter_col": 1, "value_col": 4, "value_kind": "counter", "interval_stamp": "start",
+                           "field_cols": { "price_cents": 5, "note": 6, "is_estimated": 7, "is_future": 8,
+                                           "is_billing_only": 9, "reported_on": 10, "is_verified": 11,
+                                           "time_of_day": 12 } },
+              "evidence": { "from": "3.15.0", "until": null, "checked": "2026-12-10" } } }
+```
+
+Die Route schreibt nichts und wendet nichts an: Der Dialog belegt mit `mapping` seine Zuordnung vor und schickt sie mit
+dem Umzug (`POST /api/household/import-csv`). `name` steht in der Sprache der Anfrage. `evidence` nennt die Versionen,
+von und bis zu denen eine echte Exportdatei die Vorlage belegt (`until` `null`: bis zu dieser Version), und den Tag
+der Prüfung. Die Liste der Formate steht in der [Anleitung](../anleitungen/umzug.md#erkannte-formate-v3150). Nur
+Verwalter wie der Umzug; auch ohne Schreibrecht im Datenordner. Fehler: `400` bei einer leeren Datei
+(`errors.import.emptyCsv` als Text) oder `csv`, das kein Text ist (`errors.common.textExpected`).
 
 ### `GET /api/utility/{u}/meters/{id}/tariff-switch` — Prognosegüte *(v2.8.0 erweitert)*
 
@@ -2450,7 +3276,10 @@ nach Winter schwanken kann.
 Zwei optionale Felder an einer Ablesung — nur vorhanden, wenn gesetzt:
 
 - `source`: `ingest` (Home Assistant) oder `csv` (CSV-Import). Grundlage von
-  `last_ingest` in `/api/health`.
+  `last_ingest` in `/api/health`. *(v3.15.0, GitHub #118)* Ersetzt ein CSV-Import oder
+  ein [Umzug](#umzug-aus-einer-anderen-app-v3140) den Wert eines gespeicherten Stands,
+  trägt er danach `csv`; bis v3.14 behielt er seine alte Herkunft. Derselbe Wert
+  ändert sie nicht.
 - `is_suspect: true`: Der Ingest hat einen fallenden Stand auf demselben Gerät
   erhalten. Die Ablesung wird trotzdem gespeichert (201), zählt aber erst nach
   Bestätigung. `PATCH` mit `is_suspect: false` bestätigt, ein korrigierter
@@ -2483,8 +3312,8 @@ Zwei weitere optionale Felder, ebenfalls nur vorhanden, wenn gesetzt:
   Der Beleg muss existieren und `kind: reading_photo` haben, sonst `400`
   `errors.attachment.notFound` bzw. `errors.attachment.wrongKind`. `PATCH` mit
   einer anderen ID ersetzt das Foto, mit `null` löst es. Ein gelöstes Foto —
-  auch das einer gelöschten Ablesung — bleibt 24 Stunden liegen und wird dann
-  aufgeräumt.
+  auch das einer gelöschten Ablesung — bleibt *(v3.15.0)* unter „Dokumente“ ohne
+  Bezug, bis jemand es löscht.
 
 ```jsonc
 // POST /api/utility/strom/readings
@@ -2525,6 +3354,28 @@ nur gespeichert, wenn gesetzt (`PATCH` mit `false` entfernt sie):
   Ablesung danach (oder über einen Zählertausch) bleibt der Stand in den
   Monatswerten. Auch beim Anlegen (`POST …/readings`).
 
+### Ablesungen: `time_of_day` *(v3.15.0)*
+
+Optional, nur gespeichert, wenn gesetzt: die Uhrzeit des Werts als `HH:MM` in der Zeitzone der Installation (`00:00` bis
+`23:59`). Der Ingest schreibt sie beim [Push um Mitternacht](#stand-um-mitternacht-day-midnight-v3150); eine Uhrzeit ab
+22:00 gehört dort zum Abend vor `date`. Auch beim Anlegen und per `PATCH` (leer entfernt sie); anderes ist `400`
+`errors.common.valueInvalid`. Wer `counter` oder `date` ändert, nimmt sie weg, ebenso ein CSV-Import, ein Umzug und ein
+Push ohne `day` mit anderem Stand. In der Sicherung mit der Regel `time` (Fund `time:time_of_day`). Im CSV-Export der
+Ablesungen die Spalte `Uhrzeit` *(v3.15.0)*; der CSV-Import und der Umzug der eigenen Datei lesen sie wieder ein und setzen
+sie dann auch bei einem anderen Stand. Die Uhrzeit wählt nur zwischen Pushes derselben Nacht.
+
+### Ablesungen: `edited` *(v3.15.0, additiv)*
+
+Optional, nur gespeichert, wenn gesetzt, nur an Ständen aus Home Assistant (`source: ingest`): `edited: true` heißt, eine
+Person hat den Stand angefasst: `counter`, `date`, `note`, `price_cents`, `is_estimated`, `meter_id`, `reported_on`,
+`attachment_id` (Foto setzen, ersetzen oder entfernen), `time_of_day` oder `is_suspect` geändert (`PATCH …/readings/{id}`
+ohne `source`, auch über den Posteingang). Ein unverändert gespeicherter Dialog und der Ingest selbst setzen den Merker
+nicht. Er bleibt, auch wenn Home Assistant am selben Tag noch einmal einen Wert schickt. Ein solcher Stand ist ein
+eigener Stand: [Stehende Stände entfernen](#stehende-stände-entfernen-v3140) löscht ihn nicht, ebenso wenig einen mit
+„Stand ist richtig“ (`is_verified`) oder „Nur für die Abrechnung“ (`is_billing_only`); diese beiden liest die App
+direkt, `PATCH` mit `false` nimmt sie zurück. Ersetzt ein CSV-Import oder ein Umzug den Wert, fällt der Merker mit der Herkunft weg. In der Sicherung
+mit der Regel `bool` (Fund `bool:edited`); nicht im CSV, wie `source`.
+
 ### Zähler: `role`, `capture` *(v3.1.0, additiv)*
 
 Zwei optionale Felder am Zähler, beim Anlegen und per `PATCH …/meters/{id}`.
@@ -2536,6 +3387,7 @@ den Standard zurück. Die Liste je Art steht in `GET /api/utilities` unter
 
 | Art | Rollen (Standard zuerst) | Wirkung |
 |---|---|---|
+| `gas` | `heating`, `hot_water` *(v3.15.0)* | `hot_water`: Heizmodell ohne Heizanteil (`heat_adjusted` = gemessen, `heat_adjusted_basis` `hot_water`), kein Heizgrenze-Vorschlag, keine Heizkurve (`regressions` leer), Prognose ohne `heat_model`, Werkstatt `profile.hot_water_only`; zählt in Summen. Bis v3.14 hatte Gas keine Rollen (`role` war `null`), seitdem `heating` für jeden Gaszähler ohne Angabe |
 | `strom` | `household`, `heat_pump`, `ev_charger` | `heat_pump` zählt in der Effizienzkennzahl als Heizenergie |
 | `wasser` | `cold`, `warm`, `garden` | `warm` bekommt `dhw_kwh` je Monat (Warmwasser-Wärme) |
 | `pv_erzeugung` | `generation`, `battery_charge`, `battery_discharge` | Speicher-Ladung und -Entladung als eigene Zähler |
@@ -2611,6 +3463,33 @@ ein Zähler mit derselben Gerätenummer (`serial`).
   sein Name); ein Einspeise-Zählwerk auf der Stromrechnung bei der
   PV-Einspeisung (Vorschlag mit `utility`). Ohne eindeutige Zuordnung kommt kein
   Vorschlag aus diesen Einträgen.
+
+### Zähler: `stale_alert` *(v3.15.0, additiv)*
+
+Schalter „Hinweis bei stehendem Stand“: Meldet die App für diesen Zähler „Stand
+aus Home Assistant steht“ (Agenda-Art `reading_stale`) und den Hinweis nach der
+Lücke (`reading_catchup`)? <!-- doc-claim: stale-alert-roles -->**Fehlt das Feld,
+gilt die Vorgabe der Rolle: aus bei PV-Einspeisung, Speicher (`battery_charge`,
+`battery_discharge`), Wallbox (`ev_charger`) und Gartenwasser (`garden`), an bei
+allen anderen**<!-- /doc-claim -->. Die Vorgabe steht in `GET /api/utilities`:
+`stale_alert: false` an der Art (PV-Einspeisung) und `stale_alert_off_roles`
+(Rollen, die zu Recht stehen).
+
+- **Setzen:** beim Anlegen und mit `PATCH …/meters/{id}`, Wahrheitswert nach der
+  einen Regel (`true`/`false`, `ja`/`nein`, `1`/`0`, `on`/`off`), Unlesbares →
+  400 `errors.common.boolExpected` mit dem Feld. `null` oder leer nimmt den
+  Schalter zurück.
+- **Gespeichert wird nur eine Abweichung** von der Vorgabe der Rolle, die der
+  Zähler nach der Änderung hat: `true` an einer Wallbox bleibt stehen, `true` an
+  einem Haushaltszähler fehlt danach (die Vorgabe sagt dasselbe). Ohne das Feld
+  in der Anfrage bleibt ein gespeicherter Schalter, auch beim Wechsel der Rolle.
+- **Was er nicht ändert:** die Liste „Stehende Stände entfernen“
+  (`GET …/standing-readings`) zeigt die Lücken jedes Zählers;
+  `last_change_date` und `days_since_change` in `GET /api/summary` bleiben.
+  Agenda, Sensor „Zu tun“, `GET /api/todo`, Benachrichtigungen und das
+  KI-Werkzeug `get_deadlines` folgen dem Schalter.
+- Im Backup Teil des Zählers (Wahrheitswert; ein Text wie `"false"` wird als
+  Wahrheitswert eingespielt).
 
 ### Messkonzept einrichten *(v3.9.0, F1032)*
 
@@ -2695,7 +3574,8 @@ Ein Zeitraum im Topf `<utility>/periods.json` (Beispielwerte):
   Zeitraum. Lücken dazwischen sind erlaubt.
 - `PATCH` ändert nur die mitgeschickten Felder; der Zähler bleibt. Unbekannte
   ID → `404` `errors.period.notFound`, ebenso bei `DELETE` (Antwort
-  `{deleted: true}`; ein Beleg wird gelöst und nach 24 Stunden aufgeräumt).
+  `{deleted: true}`; ein Beleg wird gelöst und
+  bleibt *(v3.15.0)* unter „Dokumente“ ohne Bezug, bis jemand ihn löscht).
 - Ein Zähler mit Verbrauch je Zeitraum nimmt **keine Stände** an: `POST
   …/readings` und der Ablesungs-Import antworten `400`
   `errors.reading.periodMeter`, der Ingest `400` `errors.ingest.periodMeter`
@@ -2719,6 +3599,18 @@ der vor dem frühesten Zeitraum beginnt, rechnet seinen Saldo ab diesem, wie ab 
 Ablesung; endet er vorher, hat er keinen Saldo. **Ebenso ein laufender Vertrag:** Beginnt er
 vor dem frühesten Zeitraum, beginnt sein Saldo (`balance_from`) an diesem, wie bei Ständen an
 der ersten Ablesung.
+<!-- /doc-claim -->
+
+<!-- doc-claim: plan-advances (PeriodPlanAdvancesTest) -->
+*(v3.15.0, additiv)* **Abschläge aus dem Plan je Monat ohne Zeitraum:** `GET …/meters/{id}/consumption`
+trägt `plan_advances` nur bei einem Zähler mit Verbrauch je Zeitraum (`capture: period`), je Monat
+`{ym, advance_eur}`. Es sind die Monate ohne Monatszeile vom ersten Zeitraum bis heute (der Monat von heute
+bis einschließlich heute), gerechnet nach dem Plan der Verträge wie in „Rechnung prüfen“ und im Abrechnungsjahr
+(ein Vertragswechsel im Monat nach Tagen). Vor dem ersten Zeitraum zählt nichts, wie bei Ständen vor der ersten
+Ablesung; nach heute nichts, die Raten sind noch nicht gezahlt. Ein Monat ohne Plan fehlt (etwa nach dem Ende
+eines Vertrags ohne Verlängerung), ohne Lücke bis heute ist die Liste leer. Bei Zählern mit Ständen und bei
+Gruppen fehlt der Schlüssel. Die Oberfläche zählt die Beträge in der Kachel „Abschläge“ ihres Jahres mit; ein
+Jahr ganz ohne Zeitraum bekommt so einen Jahresknopf.
 <!-- /doc-claim -->
 
 <!-- doc-claim: estimated-gaps (EstimatedGapsTest) -->
@@ -2825,7 +3717,7 @@ Ein Eintrag einer Liste ohne gültiges `from` → `400`
 `errors.tenancy.listInvalid`; ein Betrag, der keine Zahl ist oder außerhalb
 seines Bereichs liegt → `errors.tenancy.amountInvalid`. `DELETE` löscht das
 Mietverhältnis **samt seinen Abrechnungen**; deren Belege werden gelöst und
-nach 24 Stunden aufgeräumt. Antwort `{deleted: true}`.
+bleiben *(v3.15.0)* unter „Dokumente“ ohne Bezug. Antwort `{deleted: true}`.
 
 **Nebenkostenabrechnung** (`tenancy_statements.json`, Beispielwerte):
 
@@ -2912,6 +3804,15 @@ bezahlt  = Vorauszahlung Heizung + Vorauszahlung Betriebskosten     (× share)
   Budget des Berichtsjahres (Stichtag 31.12.) mit den Ständen des Tages, an
   dem er rechnet: Die Ablesung am 01.01., die den Dezember abschließt, zählt
   dort mit.
+- **Wasser ungerundet** <!-- doc-claim: tenancy-water-unrounded (TenancyBudgetWaterUnroundedTest) -->
+  *(v3.15.0, [#116](https://github.com/Bingerminger/energietracker/issues/116))*:
+  Kalt- und Warmwasser rechnen mit der **ungerundeten Menge** je Monat aus den
+  Ständen bzw. Zeiträumen, auch in der Schätzung aus Vorjahresmonat und
+  Tagesmittel. `warm_water_m3` und `cold_water_m3` stehen je Monat mit zwei
+  Nachkommastellen; die Monatszeilen des Verbrauchs bleiben auf 0,1 m³ gerundet.
+  Bis v3.14 rechnete das Budget (und damit der Jahresbericht „Zur Miete“) mit
+  diesen gerundeten Zeilen, im Jahr etwa einen Euro neben der Rechnung aus den
+  Ständen. <!-- /doc-claim -->
 
 ```json
 { "success": true, "data": {
@@ -3030,7 +3931,8 @@ deren Wert nur der Standard ist, weil niemand sie eingetragen hat — heute
   Haus keine).
 - *(v3.14.0, O6, additiv, lesend)* `household_state`: der Zustand des Hauses
   `{state, basics_done, basics_total, set_up, connections, held, today}` (`today`: der Tag, mit dem der Server zählt,
-  JJJJ-MM-TT in der Zeitzone der Installation; „Zweiter Stand“ wartet, wenn der einzige Stand von diesem Tag ist) — `state` ist `new`,
+  JJJJ-MM-TT in der Zeitzone der Installation; „Zweiter Stand“ wartet, bis die Ablesung fällig ist, und zählt dabei;
+  *(v3.15.0)* stehen die übrigen Grundlagen, zählt er auch danach, und `ready` fällt nicht mehr auf `setup` zurück) — `state` ist `new`,
   `demo`, `setup` (eingerichtet, Grundlagen offen), `ready` oder `restored`
   (Merker `restore_followup` nach einer Sicherung, solange `GET` ihn liefert,
   also nicht `null`; ein geladener Beispielhaushalt geht vor, wie in der Liste
@@ -3094,6 +3996,12 @@ Umweltbundesamts, seit v2.10.0) und `"co2_strom_source": "uba"`.
 
 Begriffe, Portale und Quellen:
 [Länderprofile §8](../verstehen/14-laenderprofile.md#8-so-heißt-das-auf-deiner-rechnung).
+
+**Seit v3.15.0** trägt ein Profil mit eigenem Länderkern (heute nur `DE`) additiv `value_sources`: je Länderwert, den die
+Oberfläche nennt (`co2_price`, `co2_price_heat`, `ev_flat_rate`, `vat`, `co2_split`, `basic_notice`, `para14a`, `enfg_kwkg`, `enfg_offshore`), `unit`, `next_review` und `rows` mit
+`valid_from`, `valid_to`, `value` (null bei einer Tabelle), `utilities` und `sources` (`key`, `norm`, `url`, `checked_on`;
+nur Normen mit abgerufenem Wortlaut); ein noch nicht veröffentlichter Jahreswert mit `pending: true` und `expected_by`.
+Daraus zeigt das ⓘ daneben Wert, Gültigkeit, Quelle und nächste Prüfung.
 
 Beim **Erststart** (leeres Datenverzeichnis) wählt die App Sprache und Land
 aus `Accept-Language` und schreibt nur die Werte, die vom Default abweichen.
@@ -3180,6 +4088,13 @@ bisher; die Autarkie rechnet seit v3.4.0 mit dem Energiefluss
   `plug_in` trägt, es keinen Einspeisezähler gibt und die Einstellung
   `pv_assumed_self_consumption_pct` einen Wert hat. Dann ist der Eigenverbrauch
   Erzeugung × Anteil, und die Monate tragen `self_consumption_assumed: true`.
+- *(v3.15.0, F1052)* `plug_in: {meter_id, investment_missing}` — nur im Fall
+  „Balkonkraftwerk“: ein Zähler der Erzeugung trägt `plug_in`, und es gibt keinen
+  Einspeisezähler; sonst fehlt das Feld. `meter_id` ist der Zähler für
+  „Anschaffungspreis eintragen“ (ein aktives Gerät ohne Preis, sonst das erste),
+  `investment_missing` heißt: `payback` ist `null`. Die Zahlen stehen wie bei jeder
+  PV in `payback`, `yearly` und `self_consumption_assumed_pct`. In diesem Fall
+  entfällt der Hinweis `negative_prices` (ohne Vergütung fällt nichts weg).
 - `hints: ["negative_prices"]` — Land Deutschland und Inbetriebnahme ab dem
   25.02.2025: Für Zeiten mit negativem Börsenpreis gibt es keine Vergütung —
   bei Anlagen unter 100 kW ab dem Kalenderjahr nach dem Einbau eines
@@ -3422,7 +4337,14 @@ trägt `gap_reason`: `no_reading` (kein umschließendes Intervall) oder
 `decrease` (beide Enden abgelesen, der Stand fällt: Zählertausch oder Überlauf
 nicht erfasst?); `totals.decreases` zählt die Rückgänge, und `warnings`
 nennt sie wie die Verbrauchsansicht (`type: decrease`). `m3` je Abschnitt ist die lineare Interpolation des
-umschließenden Intervalls — der Versorger schätzt an denselben Stellen.
+umschließenden Intervalls — der Versorger schätzt an denselben Stellen. *(v3.15.0, F1045, geänderte Werte)* Bei Heizgas (und
+einem Vertrag mit `quantity_split: degree_days`) ist ein Abschnitt, der nur ein Teil seines Ableseabstands ist, nach
+modifizierten Gradtagzahlen geteilt, ebenso der berechnete Stand (`interpolated`); die Zeile trägt dann
+`split: "degree_days"` (additiv). Fehlen für den Abstand Temperaturen, teilt sie nach Tagen und trägt
+`split: "days"`, `split_reason: "no_temperatures"`. Ohne Teilung fehlen beide Felder. Die Summe eines ganzen
+Ableseabstands bleibt ([Grundlagen](../verstehen/00-overview.md#mengenaufteilung-bei-preisänderung-seit-v3150)).
+In `GET …/bills/{id}/check` heißt der Grund `price_change_inside` gleich; die KI-Schnittstelle (`check_bill`) nennt
+die geteilten Abschnitte als `quantity_split` (`from`, `until`, `method`, `reason`).
 
 **Kosten *(v3.1.0, additiv)*.** Jede Zeile trägt zusätzlich die Kosten des
 Abschnitts, gerechnet mit denselben Bausteinen wie Monatszeilen und Saldo
@@ -3528,9 +4450,11 @@ Vertragsende (`ends_at_switch: true`); der Stichtag teilt sie nicht.
 | `periods[].bonus_items` | *(v3.7.0, additiv)* die Boni der Periode einzeln (`credit_date`, `amount_eur`, `type`, `label`; wie `totals.bonus_items` von `bill-check`) |
 | `periods[].advances` | Abschläge tagesanteilig aus der Monatsreihe, wie `…/bills/{id}/check`. *(v3.14.0)* Monate der Spanne ohne Monatszeile zählen aus dem Plan, über dieselben Tage wie Grundpreis und Menge (bis `as_of`), etwa vor der ersten Ablesung in einer Rechnung, die früher beginnt, oder in der Summe der Art bei einem Zähler, der später abgelesen wird als die anderen; bis v3.13 fehlten sie. „Rechnung prüfen“ zählt den ganzen Zeitraum der Rechnung, das Abrechnungsjahr nur bis `as_of`: Endet es vor dem Ende der Rechnung, weichen beide ab. Raten mit Rhythmus und *(v3.13.0)* mit „ganze Rate am Fälligkeitstag“ jede Rate ganz in der Periode ihres Tags. *(v3.13.0)* Deckt ein Vertrag einen Monat nur zum Teil (`contract_from`, `contract_until` der Monatszeile), zählt sein Abschlag nach seinen Tagen, nicht noch einmal nach dem Kalendermonat |
 | `periods[].special` | Sonderzahlungen mit Datum in der Periode: `extra_advances`, `refunds`, `surcharges` |
+| `periods[].co2_kg`, `periods[].months[].co2_kg` | CO₂ aus den Monatszeilen. *(v3.15.0)* Liegen alle Tage einer Zeile in der Periode, zählt ihr CO₂ ganz, sonst nach dem Anteil ihrer Menge in der Periode (CO₂ = Menge × Faktor). Bis v3.14 teilte die Periode das CO₂ einer Zeile noch einmal nach den Tagen des Kalendermonats: Am ersten und letzten Monat der Ablesungen fehlte so ein Teil (erste Ablesung am 17.03.: 25,0 statt 51,6 kg), und ein am Stichtag geteilter Monat folgte den Tagen statt der Menge |
 | `periods[].balance` | `cost − advances − extra_advances`; positiv = Nachzahlung. Rück- und Nachzahlungen gleichen eine frühere Abrechnung aus und zählen nicht mit |
 | `periods[].invoice` | nur bei `bill`: `amount_eur`, `advances_paid_eur`, `result_eur`, `energy_kwh` bzw. `volume_m3` der Rechnung |
 | `periods[].months[]` | nur mit `?months=1`: Kalendermonate, erster und letzter als Teilmonat (`ym`, `from`, `until`, `days`, Menge, `cost`, `kwh_cost`, `base_price_eur`, `bonus_eur`, `advance_eur`, `co2_kg`) |
+| `periods[].months[].heat_adjusted` | *(v3.15.0, additiv, GitHub #92)* nur bei Arten mit Wetterbezug (Gas, Fernwärme), sonst fehlt das Feld wie an `monthly[]`: witterungsbereinigt aus denselben Monatszeilen wie `…/consumption`. Je Zähler die gemessene Menge des Monats in der Periode (bei der Rest-Abrechnung die Messung) plus die Bereinigung seiner Monatszeile (`heat_adjusted` − Monatswert), ganz, wenn der Periodenmonat alle Tage der Zeile enthält, sonst nach seinen Tagen. Teilt der Stichtag einen Monat, ergeben beide Teile zusammen den bereinigten Monat. `null`, wenn eine Zeile keinen bereinigten Wert hat (vor einer Zäsur, ohne Temperaturen). An der Periode selbst und ohne `?months=1` kein Feld ([Rechenweg](../verstehen/00-overview.md#felder-je-monat)) |
 | `periods[].assumed` | *(v3.11.0, additiv, GitHub #54)* Abschnitte der Periode, die ein Vertrag nur durch Fortschreibung über sein Ende rechnet, während ein anderer Vertrag desselben Ziels sie laut Eintrag beansprucht (`coverage.claimed_by`, [Verträge](#verträge-phase-values_on-v340-additiv)): `[{contract_id, name, from, until, claimed_by, claimed_name, claimed_until}]`, `from`/`until` einschließlich und in der Periode, `name` „Versorger · Tarif“, `claimed_until` das eingetragene Ende des anderen. Leer, wenn nichts angenommen ist; die Rechnung bleibt dieselbe |
 | `periods[].no_contract` | *(v3.12.0, additiv)* `true`, wenn in der Periode kein Vertrag rechnet: Eine 0 ist dann kein ausgeglichener Saldo. Die KI-Schnittstelle nennt dort keinen Betrag und keinen Satz |
 | `periods[].advance_vs_cost` | *(v3.11.0, additiv)* `{factor}` (eine Nachkommastelle), wenn in einer abgeschlossenen Periode (vollständig, vorbei, mit Preisen, Kosten über 0) die Abschläge mindestens `ContractService::ADVANCE_COST_FACTOR` (2)-mal so hoch sind wie die Kosten, sonst `null` — Datenplausibilität, kein Rechtsbefund |
@@ -3586,6 +4510,7 @@ Topf `<art>/bills.json` (Schema 1.7.0, in der Sicherung), ein Eintrag (Beispielw
 | `received_on`, `reading_estimated`, `notice` | *(v3.11.0, optional)* Zugang der Rechnung, geschätzte Ränder `{start, end}`, Gebührenbescheid (nur Wasser) — [Neue Felder](#neue-felder-v3110-additiv) |
 | `co2` | optional, nur sinnvoll bei Gas: `{emissions_kg, cost_eur?, stated_factor?}` — Emissionen und CO₂-Betrag laut Rechnung, der Betrag **mit Umsatzsteuer**, wie die Rechnung ihn ausweist (CO2KostAufG § 3 Abs. 3; bis v3.1 als netto gelesen), angegebener Faktor in kg/kWh. Gehen beim [CO₂-Preis](#co₂-preis-und-aufteilung-v310) dem Standardfaktor vor |
 | `factors` | *(v3.7.0, optional, Gas)* Zustandszahl und Brennwert laut Rechnung je Abschnitt `[{from, to?, zustandszahl, brennwert}]` (Zustandszahl 0,5–1,5, Brennwert 5–20 kWh/m³), etwa aus dem Posteingang; der Vergleich hält sie gegen die [Gas-Umrechnung](einstellungen.md). Ohne Angabe fehlt das Feld |
+| `quantity_parts` | *(v3.15.0, optional; Gas, Strom, Fernwärme, Wasser)* **Teilmengen der Rechnung**: Weist die Rechnung den Verbrauch in mehreren Zeilen „Arbeitspreis“ mit eigenem Zeitraum aus (etwa vor und nach einem Preiswechsel), je Zeile `{from, to, kwh, ct_per_kwh?, amount_eur?, basis?, vat_pct?}` wie gedruckt: `from`/`to` einschließlich und im Zeitraum der Rechnung, `kwh` 0 bis 10⁸ (Pflicht), Preis in ct/kWh, Betrag 0 bis 10⁷ €, `basis` `net`/`gross` und `vat_pct` 0–30 wie bei den Posten (ohne `basis` gilt der Preis als brutto). Nach `from` sortiert gespeichert; leer entfernt sie (`null`). **Wasser** je Sparte: `{section, from, to, m3, ct_per_m3?, amount_eur?, basis?, vat_pct?}` mit `section` `trinkwasser` oder `schmutzwasser` (Pflicht; nicht Niederschlagswasser, es rechnet nach Fläche), `m3` 0 bis 10⁷ (Pflicht), Preis in ct je m³ wie im Wasservertrag; nach Sparte und `from` sortiert. Kein Datum, Beginn nach Ende oder außerhalb des Zeitraums → `400` `errors.bill.periodInvalid`; Menge, Preis oder Betrag ungültig → `errors.bill.amountInvalid`; keine Liste → `errors.common.listExpected`; Sparte fehlt oder unbekannt, ungültige `basis`/`vat_pct` → `errors.bill.valueInvalid`. Ohne Angabe fehlt das Feld |
 | `attachment_ids` | Belege (`kind: bill_pdf`, sonst `other`); ein aus der Liste entfernter Beleg wird gelöst, `ref.type` des Belegs ist `bill` |
 | `special_payment_id` | gesetzt, sobald das Ergebnis gebucht ist |
 | `note`, `created_at` | Notiz (höchstens 2000 Zeichen), Zeitpunkt des Anlegens |
@@ -3618,12 +4543,14 @@ gegenüber:
 | `ours` | nachgerechnet: Menge (`kwh` bzw. `m3`), `energy_cost`, `fixed_cost`, `bonus`, `items_total` (Summe der weiteren Posten), `total` = Verbrauchskosten + feste Kosten − Bonus + weitere Posten, `advances` (Abschläge im Zeitraum laut Zahlungsplan, anteilig nach Tagen; `null` ohne Abschläge; *(v3.14.0)* ab Beginn des Zeitraums wie `fixed_cost`, auch vor der ersten und nach der letzten Ablesung; ein Abschlag nach dem Ende des Zeitraums zählt nicht mit, auch wenn die Rechnung ihn vor ihrem Datum nennt, und ist kein Grund in `reasons`) |
 | `delta` | Rechnung − nachgerechnet: Menge absolut und in % (`kwh_pct` bzw. `m3_pct`), Betrag in € und % |
 | `verdict` | `ok`, wenn die Menge um höchstens 1 % und der Betrag um höchstens 1 % **oder** 2 € abweicht; *(v3.7.0)* `no_prices`, wenn die Menge passt (oder fehlt), aber für einen Teil des Zeitraums ein Preis im Vertrag fehlt (oder ein Vertrag) und der Betrag deshalb nicht nachzurechnen ist; sonst `check` (eine abweichende Menge bleibt `check`). `null`, wenn die Rechnung weder Menge noch Betrag nennt |
-| `reasons` | mögliche Gründe: `estimated_reading_at_boundary` (geschätzter oder interpolierter Stand an einem Rand des Zeitraums; *seit v3.7.0* nur dort, und eine Ablesung am letzten Tag bzw. am Tag vor dem ersten gilt als Grenzstand wie auf der Rechnung), `price_change_inside`, `factor_change_inside` (Gas: Die Gas-Umrechnung wechselt im Zeitraum, die Rechnung nennt ihre Werte nicht), *(v3.7.0)* `factor_mismatch` (Brennwert oder Zustandszahl laut Rechnung weichen von der Gas-Umrechnung ab), `items_not_modelled` (weitere Posten übernommen, nicht nachgerechnet), `price_missing`, `gaps` (Abschnitte ohne Zählerstände; nicht der eine Tag nach einem Grenzstand am letzten Tag), *(v3.12.0)* `decrease` (im Zeitraum fällt der Zählerstand; diese Abschnitte zählen nicht als `gaps`) |
+| `reasons` | mögliche Gründe: `estimated_reading_at_boundary` (geschätzter oder interpolierter Stand an einem Rand des Zeitraums; *seit v3.7.0* nur dort, und eine Ablesung am letzten Tag bzw. am Tag vor dem ersten gilt als Grenzstand wie auf der Rechnung), `price_change_inside`, `factor_change_inside` (Gas: Die Gas-Umrechnung wechselt im Zeitraum, die Rechnung nennt ihre Werte nicht), *(v3.7.0)* `factor_mismatch` (Brennwert oder Zustandszahl laut Rechnung weichen von der Gas-Umrechnung ab), `items_not_modelled` (weitere Posten übernommen, nicht nachgerechnet), `price_missing`, `gaps` (Abschnitte ohne Zählerstände; nicht der eine Tag nach einem Grenzstand am letzten Tag), *(v3.12.0)* `decrease` (im Zeitraum fällt der Zählerstand; diese Abschnitte zählen nicht als `gaps`); *(v3.15.0)* `quantity_parts` (die Teilmengen der Rechnung rechnen den Arbeitspreis; `price_change_inside` entfällt dann), `parts_incomplete` (die Teilmengen decken den Zeitraum nicht, gerechnet wird ohne sie), `parts_section_missing` (Wasser: für eine Sparte, die der Vertrag im Zeitraum berechnet, fehlen die Teilmengen; gerechnet wird ohne sie), `part_price_differs` und `part_amount_differs` (in einem Teil weicht der Preis vom Vertrag ab bzw. ergibt Menge × Preis nicht den Betrag: nur ein Grund, das Urteil folgt der Summe, 1 % bzw. 2 €) |
 | `boundaries` | *(v3.7.0)* Ableseart an den Rändern `{start, end}`: `reading` (Ablesung am ersten Tag bzw. am Tag nach dem letzten), `reading_adjacent` (am Tag davor bzw. am letzten Tag), `reading_estimated`, `interpolated` oder `null` (keine Ablesung davor bzw. danach); bei einer Gruppe das schwächste Mitglied |
 | `price_missing_at` | *(v3.7.0)* wo der Preis fehlt: `[{from, to, contract_id, provider?, meter_id?}]`, `to` einschließlich, `contract_id` `null` ohne Vertrag — bei jedem Urteil, also auch bei `check` mit abweichender Menge (die Seite zeigt dann denselben Hinweis samt Sprung zu den Verträgen) |
 | `factor_mismatches` | *(v3.7.0, Gas)* je Tag mit abweichenden Werten `{from, invoice: {zustandszahl, brennwert, kwh_per_m3}, list: {…}}`; leer, wenn die Gas-Umrechnung den Wechsel wie die Rechnung kennt |
 | `rows` | die Abschnitte der Rechnungsprüfung — die Einstufung oben ändert an ihnen nichts. *(v3.9.0)* Liegt die letzte Ablesung auf dem letzten Tag, ist sie der Endstand: der eine Tag danach hat die Menge 0 und ist keine Lücke mehr (auch in `bill-check` und im Abrechnungsjahr) |
 | `ours.quantity_until` | *(v3.9.0, additiv)* steht `end_reading_on` an der Rechnung (dein gemeldeter Stand, den der Versorger auf das Zeitraumende datiert), zählen Menge und Arbeitspreis bis zu diesem Tag, feste Kosten über den ganzen Zeitraum |
+| `quantity_parts` | *(v3.15.0, additiv, nur bei einer Rechnung mit Teilmengen)* „Rechnung prüfen“ je Teilmenge: `{covers, used, sum_kwh, invoice_kwh, ours_kwh, parts[]}`. `covers`: Die Teile decken den Zeitraum lückenlos und ohne Überschneidung. `used`: Dann (und wenn jeder Teil einen Preis im Vertrag hat) rechnet `ours.energy_cost` mit den Mengen der Rechnung und den Preisen des Vertrags, die eigene Aufteilung aus den Ablesungen steht daneben als `ours.energy_cost_estimate`; `ours.kwh` bleibt deine Messung über den ganzen Zeitraum (mit `end_reading_on` bis zu diesem Tag). Nennt die Rechnung keine Gesamtmenge, vergleicht `delta` mit `sum_kwh`. Je Teil `{from, to, days, kwh, ct_per_kwh, amount_eur, basis, vat_pct}` wie gedruckt, `gross_ct`/`gross_amount_eur` (netto nur mit Satz in brutto, sonst `null`), `contract_ct` (Arbeitspreis des Vertrags; wechselt er im Teil, das Mittel der eigenen Abschnitte und `contract_ct_mixed: true`), `ours_amount_eur` (= `kwh` × `contract_ct`), `estimate_kwh` (was deine Stände über die Tage des Teils sagen, dieselbe Aufteilung wie Saldo und Abrechnungsjahr), `price_ok` (brutto um höchstens 0,01 ct/kWh vom Vertrag entfernt; `null` ohne Vergleich), `amount_ok` (Menge × Preis = Betrag in der Basis der Zeile, auf 2 Cent plus 0,005 ct je kWh). **Wasser** je Sparte: `{covers, used, missing_sections, sum_m3, invoice_m3, ours_m3, parts[]}`, je Teil `section`, `m3`, `ct_per_m3`, `estimate_m3` statt der Felder in kWh, `contract_ct` ist der Arbeitspreis der Sparte in ct je m³ (je Abschnitt der Preis seines ersten Tags, wechselt er im Teil, das Mittel nach Menge). `used` erst, wenn jede Sparte, die der Vertrag im Zeitraum berechnet, Teile hat (`missing_sections` sonst) und jede Sparte den Zeitraum lückenlos deckt; `sum_m3` ist die Summe der Teile Trinkwasser und steht für eine fehlende Menge der Rechnung; `estimate_m3` beim Schmutzwasser nach seiner Basis im Vertrag. Die Rechenprobe erlaubt 2 Cent plus 0,5 ct je m³ (halber Schritt eines in € je m³ mit zwei Stellen gedruckten Preises) |
+| `ours.energy_cost_estimate` | *(v3.15.0, additiv)* nur mit `quantity_parts.used`: der Arbeitspreis nach der eigenen Aufteilung aus den Ablesungen (ohne Teilmengen wäre das `energy_cost`) |
 
 **Buchen — `POST …/bills/{id}/book`.** Legt das Ergebnis (`invoice.result_eur`)
 als Sonderzahlung (F1003) im Vertrag an: positiv als `nachzahlung_ohne`,
@@ -3694,6 +4621,27 @@ noch, negativ = mehr ausgezahlt als erwartet. `current_balance`,
 Ohne erfasste Auszahlung ist `received` 0 und die Karte zeigt wie bisher den
 Anspruch.
 
+*(v3.15.0, #128)* **Mit Abschlagsplan** (`feed_in_plan`) sind `current_balance`
+und `projected_end_balance` schon Vergütung minus Abschläge. In den Monaten des
+Plans zählt der Plan: Eine Auszahlung mit Zeitraum zählt nur mit ihren Tagen
+außerhalb davon; eine ohne Zeitraum gilt als Abschlag des Vormonats (§ 26
+Abs. 1 EEG: zum 15. für den Vormonat) und zählt nur, wenn der Plan am Ersten
+des Vormonats nicht gilt (ins Abrechnungsjahr fällt sie weiter nach dem Tag der
+Gutschrift). Die übrigen bleiben in der Liste und stehen als Anzahl in `payouts.in_plan`
+(additiv, nur wenn größer 0), damit ein Abschlag, der schon als Auszahlung
+eingetragen war, nicht doppelt zählt. `payouts.paid_to_date` (additiv, nur mit
+Plan) ist „Bereits ausgezahlt“ der Karte: `advance_paid` plus `received`;
+`/api/summary` reicht es als `contract.payouts_paid_to_date` weiter, die KI als
+`payouts_paid_to_date`. Gezahlt ist ein Abschlag ab seinem Zahltag: der für
+Monat M am 15. des Monats M + 1 (§ 26 Abs. 1 EEG, Länderkern
+`FEED_IN_ADVANCE_PAY_DAY`), eine Zeile mit eigenen Terminen oder Rhythmus an
+ihrem Tag. Bis dahin zählt er in `advance_remaining` und in der Erwartung zur
+Abrechnung. Ohne Wettermodell reicht die Vergütung nur bis zur letzten
+Ablesung; liegt sie vor heute, steht additiv `feed_in_window` an der Zeile:
+`until` (Tag der Ablesung), bis zu dem `current_balance`, `advance_paid` und
+`payouts.open` rechnen, und `advance_paid_today` (die Abschläge, die bis heute
+gezahlt sind; `paid_to_date` zählt diese).
+
 **Rechte und Verlauf.** Erfassen, ändern und löschen dürfen Verwalter und
 Mitglieder (wie bei Rechnungen), ein Schlüssel mit Bereich `read` nicht. Jede
 erfasste Auszahlung steht im Verlauf (`activity`, Art `feed_in_payout`); beim
@@ -3731,9 +4679,13 @@ Heizöl und Fernwärme steckt (CALC-27). Ein **Ausweis, kein Aufschlag**:
 | `kwh` | Verbrauch des Kalenderjahres |
 | `factor_kg_per_kwh` | Standardfaktor des BEHG — Gas 0,18139 (je kWh Brennwert), Heizöl 0,2664 (je kWh Heizwert) —, bei Fernwärme `co2_g_per_kwh` des Vertrags / 1000, bei Heizwärme der Faktor des Energieträgers (`waerme_energietraeger`, nur Gas oder Heizöl); bei Werten aus der Rechnung Emissionen ÷ Verbrauch |
 | `source` | `bill` (Versorgerrechnungen, deren Zeitraum im Jahr endet und die `co2.emissions_kg` tragen — summiert), `contract` (Fernwärme mit Netzfaktor) oder `computed` (Verbrauch × Standardfaktor). In dieser Reihenfolge; Fernwärme ohne Netzfaktor, Pellets und Strom erscheinen nie |
-| `price_eur_t` | maßgeblicher Preis des Jahres: Einstellung `co2_price_eur_t_years`, sonst Länderprofil (DE 2021: 25, 2022: 30, 2023: 30, 2024: 45, 2025: 55, 2026: 60), sonst der letzte bekannte Wert (`price.assumed: true`). Für 2027 gilt nach CO2KostAufG § 4 Abs. 1 Nr. 3 der Durchschnitt der Versteigerungen vom 1. Juli bis 30. November 2026; bis er eingetragen ist, rechnet die API mit dem letzten bekannten Wert (60) als Annahme |
-| `cost_eur_net` | Emissionen / 1000 × Preis; mit Rechnung deren `co2.cost_eur` ÷ (1 + `vat`), sofern jede dieser Rechnungen ihn trägt — der Rechnungsbetrag enthält die Umsatzsteuer (CO2KostAufG § 3 Abs. 3) |
-| `cost_eur_gross` | netto × (1 + `vat`); mit Rechnung deren `co2.cost_eur` (seit v3.2.0; bis v3.1 netto × (1 + `vat`), die Steuer also doppelt) |
+| `price_eur_t` | maßgeblicher Preis des Jahres: Einstellung `co2_price_eur_t_years`, sonst Länderprofil (DE 2021: 25, 2022: 30, 2023: 30, 2024: 45, 2025: 55, 2026: 60, 2027: 65), sonst der letzte bekannte Wert (`price.assumed: true`, heute ab 2028). *(v3.15.0)* Fernwärme mit `heat_ets1: "yes"`: der Preis für Wärme aus Anlagen im EU-ETS 1 (`ets1_price.eur_t`) |
+| `cost_eur_net` | Emissionen / 1000 × Preis; mit Rechnung deren `co2.cost_eur` ÷ (1 + `vat`) — der Rechnungsbetrag enthält die Umsatzsteuer (CO2KostAufG § 3 Abs. 3). *(v3.15.0)* Rechnungen ohne `co2.cost_eur` tragen Emissionen / 1000 × Preis bei, die anderen ihren Betrag (bis v3.14 fiel dann der Betrag aller weg) |
+| `cost_eur_gross` | netto × (1 + `vat`); mit Rechnung deren `co2.cost_eur` (seit v3.2.0; bis v3.1 netto × (1 + `vat`), die Steuer also doppelt); gemischt die Beträge der Rechnungen plus der gerechnete Teil × (1 + `vat`) |
+| `estimated_emissions_kg` | *(v3.15.0, nur bei `source: bill`)* Emissionen der Rechnungen ohne `co2.cost_eur`, deren Betrag gerechnet ist |
+| `heat_ets1` | *(v3.15.0, nur Fernwärme)* Angabe `co2_heat_ets1` am Fernwärmevertrag des Jahres: `yes`, `no` oder `unknown` (auch ohne Angabe) |
+| `ets1_price` | *(v3.15.0, Fernwärme mit `yes` oder `unknown`, wenn etwas gerechnet ist)* `{eur_t, invoice_year, assumed}`: CO₂-Preis für Wärme aus Anlagen im EU-ETS 1 nach § 3 Abs. 4 Nr. 4 b CO2KostAufG für Rechnungen aus `invoice_year` (Rechnungsdatum, sonst der Tag nach dem Zeitraum; ohne Rechnung das Jahr nach dem Verbrauch); `assumed`: noch nicht veröffentlicht, der letzte Wert |
+| `range_eur_gross` | *(v3.15.0, Fernwärme mit `unknown`)* `[min, max]` brutto zwischen BEHG-Preis und Preis für EU-ETS-1-Wärme; `cost_eur_gross` bleibt der Betrag mit BEHG-Preis |
 | `ct_per_kwh` | brutto je kWh in ct |
 | `vat` | *(v3.2.0)* angewandte Umsatzsteuer der Zeile: je Monat 19 %, bei `gas` und `fernwaerme` (und Heizwärme aus Gas oder Fernwärme) vom 10/2022 bis 3/2024 7 % (§ 28 Abs. 5 und 6 UStG), für das Jahr nach Verbrauch gewichtet, ohne Verbrauch das Mittel der zwölf Monate. Gas 2023: `0.07`; Heizöl immer `0.19`; Heizwärme nach dem Energieträger (`waerme_energietraeger`) |
 | `approx` | `true` bei Heizwärme mit gerechnetem Wert — gezählt wird die Wärme, nicht der Brennstoff |
@@ -4061,16 +5013,16 @@ Die Exporte (`/api/export/{u}/monthly.csv`, `…/readings.csv`,
 
 Ein anderer Wert für `format` → 400 mit `code` `errors.export.formatInvalid`.
 Die Oberfläche bietet beide unter Einstellungen → Daten und Sicherung → Datenexport an
-(„Tabelle in der Standardsprache — empfohlen“ und „CSV-Format 1 — stabil, für
-Skripte“) und merkt sich die Wahl im Browser.
+(„Tabelle (…, empfohlen)“, die Tabelle in der Standardsprache, und „CSV-Format 1
+(stabil, für Skripte)“) und merkt sich die Wahl im Browser.
 
 #### Format 1
 
 <!-- doc-claim: csv-format-1 -->
 So, wie es seit v1.1.0 ausgegeben wird; `CsvFormatV1Test` hält es seit
 v3.1.0 gegen die Dateien unter `tests/fixtures/csv-format-1/` fest. **Neue
-Spalten kommen nur hinten hinzu** (Stabilitätsklasse A: nur additiv), zuletzt
-in v3.13.0 drei an `readings.csv`. Bestehende Spalten, ihre Reihenfolge,
+Spalten kommen nur hinten hinzu** (Stabilitätsklasse A: nur additiv): in
+v3.13.0 drei an `readings.csv`, in v3.15.0 eine (`Uhrzeit`). Bestehende Spalten, ihre Reihenfolge,
 Trenner, Zahlen- und Datumsform bleiben Byte für Byte. Skripte lesen darum am
 besten nach dem Namen der Spalte, nicht nach ihrer Zahl. **v3.12.0 liest die
 neue Datei** (die Spalten, die es nicht kennt, übergeht es; die drei Merker
@@ -4097,7 +5049,7 @@ Die Kopfzeilen, wörtlich:
 
 | Datei | Kopfzeile |
 |---|---|
-| `readings.csv` | `Zaehler-ID;Zaehler;Geraet-ID;Datum;Zaehlerstand;Preis (ct);Notiz;Geschaetzt;Zukunft;Nur-Abrechnung;Gemeldet-am;Bestaetigt` (die letzten drei seit v3.13.0) |
+| `readings.csv` | `Zaehler-ID;Zaehler;Geraet-ID;Datum;Zaehlerstand;Preis (ct);Notiz;Geschaetzt;Zukunft;Nur-Abrechnung;Gemeldet-am;Bestaetigt;Uhrzeit` (`Nur-Abrechnung`, `Gemeldet-am`, `Bestaetigt` seit v3.13.0, `Uhrzeit` seit v3.15.0: `HH:MM` oder leer) |
 | `deliveries.csv` | `Tank/Lager-ID;Tank/Lager;Datum;Menge (L);Preis (ct/L);Gesamt (EUR);Lieferant;Notiz;Geplant` — bei Pellets `kg` statt `L` |
 | `temperatures.csv` | `Datum;oe Temp (C);Min (C);Max (C)` |
 | `periods.csv` *(v3.1.0)* | `Von;Bis;Wert;Notiz;Zaehler-ID;Zaehler;Einheit;Geschaetzt;Quelle` |
@@ -4180,6 +5132,14 @@ Ablesungen (`…/readings/import-csv`) und Temperaturen
   dieselben Monatswerte). Bis v3.12 fehlten sie: Ein Stand nur für die Abrechnung
   zählte nach der Rundreise wieder als Monatsstand. Eine Datei ohne diese Spalten
   (älterer Export, eigene Tabelle) lässt die Merker eines vorhandenen Stands, wie sie sind.
+  *(v3.15.0)* Ebenso **„Zukunft“** (`Zukunft`): Ein vorgemerkter Stand bleibt vorgemerkt, auch wenn sein Tag vorbei
+  ist; bis v3.14 kam er als gewöhnlicher Stand zurück und zählte im Verbrauch. Ohne die Spalte oder mit „nein“
+  entscheidet wie bisher der Tag (nach heute: vorgemerkt).
+  *(v3.15.0)* Ebenso die **Uhrzeit des Werts** (`Uhrzeit`, [`time_of_day`](#ablesungen-time_of_day-v3150)), die der
+  Push um Mitternacht schreibt, nur aus dem eigenen Export (mit der Spalte `Zaehler-ID`; eine fremde Datei mit einer
+  Spalte „Uhrzeit“ bleibt wie bisher): `HH:MM`, auch `H:MM` und mit Sekunden (sie fallen weg). Leer entfernt sie; eine Uhrzeit,
+  die die App nicht lesen kann, lässt sie weg, der Stand kommt trotzdem. Ohne die Spalte gilt die Regel von bisher: Ein
+  anderer Stand nimmt sie weg.
 
 - **Datum** ISO `JJJJ-MM-TT` oder Tag vor Monat mit vierstelligem Jahr:
   `T.M.JJJJ`, `T/M/JJJJ`, `T-M-JJJJ`, Tag und Monat ein- oder zweistellig.
@@ -4292,7 +5252,7 @@ bis v3.3. Felder:
 | `utilities[]` | Verbrauchsarten des Berichts mit `color` (SSOT) und `print_color` (für den Druck abgedunkelt, ≥ 3:1 auf Weiß) |
 | `headline` | `tiles[]` (`key`, `label`, `value`, `value_text`, `pct`, `sub`, `spark` über drei Jahre), `lights[]` (`key` cost/consumption/billing/deadlines, `level` ok/warn/alert/none, `word`, `detail`, `as_of_today`), `top_tasks[]` |
 | `tasks[]`, `successes[]`, `infos[]` | je Eintrag `id`, `kind`, `rule`, `priority` (1–3, nur Aufgaben), `utility`, `title`, `reason`, `euro` (`value`, `per` year/once/per100, `basis` measured/projected/example, `effect`, `text`, `basis_text`) oder `null`, `deadline`, `deadline_text`, `steps[]`, `as_of_today` |
-| `agenda` | `events[]` (`date`, `date_text`, `title`, `kind`, `severity`, `days`, `state`), `timelines[]` je laufendem Vertrag (`points[]`, `sentence`, `explainer`; *v3.14.0* in der Grundversorgung nennt `sentence` die zwei Wochen Frist und das früheste Ende, `explainer` trägt dann additiv `notice_basis: basic_supply` und `renewed`) |
+| `agenda` | `events[]` (`date`, `date_text`, `title`, `kind`, `severity`, `days`, `state`), `timelines[]` je laufendem Vertrag (`points[]`, `sentence`, `explainer`; *v3.14.0* in der Grundversorgung nennt `sentence` die zwei Wochen Frist und das früheste Ende, `explainer` trägt dann additiv `notice_basis: basic_supply` und `renewed`; *(v3.15.0)* der Eintrag selbst trägt in der Grundversorgung `basic_supply: true`, sonst fehlt das Feld, wie der CHANGELOG 3.14.0 es zugesagt hatte) |
 | `money` | `total` (`cost`, `prev`, `pct`, `price_effect`, `volume_effect`, `sentence` — wie die Kachel „Kosten“: Arten mit Vertrag, seit v3.6.0 auch Heizöl und Pellets aus den Lieferungen), `by_utility[]`, `revenue[]`, `monthly[]` (mit Vorjahr), `bonus_notes[]`, `balances[]` je Vertrag (`projected_end_balance`, `current_advance`, `suggested_advance` — `null`, wenn der Vorschlag ≤ 0 wäre —, `text`, `advance_text`, `path[]`, `explainer`; *(v3.13.0)* `price_missing` oder `projection_missing`: kein Betrag, `text` sagt „Preis fehlt“ oder „noch kein Betrag“; *(v3.14.0, additiv)* `price_missing_days`: Tage ohne Arbeitspreis im Saldo, `text` nennt den Betrag vorläufig und die Tage, `advance_text`, `uncertain`, `band` und `explainer` sind `null`), `forecast` (*(v3.14.0)* mit `estimated_cost` und `estimated_meters`, wenn Subzähler ohne eigene Prognose zur Tagesrate zählen, s. [Rest-Abrechnung](#rest-abrechnung-am-elternzähler-v390-additiv)); `null` ohne Kosten |
 | `pages[]` | je Verbrauchsart: `value`, `prev_value`, `pct`, `months[]` (mit `prev`, `estimated`), `sentence`, `cost` (`basis` contract/deliveries *(v3.6.0: Heizöl, Pellets)*/tenancy/none, `value`, `text`), `weather`, `efficiency`, `roles`, `water`, `tank`, `sub_meters[]`, `notes[]`, `weather_rows[]` |
 | `topics` | `pv`, `heat_pump`, `ev`, `flexibility`, `tenancy` — je `null`, wenn es keine Daten gibt |
@@ -4498,16 +5458,16 @@ alles, was schon fällig oder überfällig ist. Sortiert nach Datum, dann Art.
 |---|---|---|---|
 | `reminder` | Termin (Wartung, Eichfrist …) | nächste Fälligkeit | Termin fällig oder überfällig |
 | `reading_due` | Ablesung fällig (kumulative Zähler in Betrieb) | letzte Ablesung + `alert_days_since_reading`; ist das vorbei oder gibt es keine Ablesung: heute | letzte Ablesung älter als `alert_days_since_reading` |
-| `reading_stale` *(v3.14.0, GitHub #69)* | Stand aus Home Assistant steht: Der letzte echte Stand eines Zählers in Betrieb (nicht verdächtig, nicht geplant) kommt über den Ingest (`source: ingest`) und ist seit `alert_days_unchanged_ingest` Tagen (Standard 3, `0` = aus) unverändert, gezählt ab der letzten Änderung am Stichtag. Titel „{Art}: Stand aus Home Assistant seit {Tag} unverändert ({Zähler})“, `params` `{label, meter, date}`, `ref` `{utility, meter_id, changed_on, last_reading, days_unchanged, counter, unit, icon}`, `href` zur Verbrauchsart mit dem Zähler. Von Hand, per CSV, aus dem Posteingang oder von der KI eingetragene Stände prüft die App nicht | heute | sobald fällig; abhakbar je Lücke (`occurrence` = `uid@changed_on`): erledigt gilt der Hinweis bis zur nächsten Änderung, eine neue Lücke bringt ihn wieder |
+| `reading_stale` *(v3.14.0, GitHub #69)* | Stand aus Home Assistant steht: Der letzte echte Stand eines Zählers in Betrieb (nicht verdächtig, nicht geplant) kommt über den Ingest (`source: ingest`, *(v3.15.0)* nicht mit „Stand ist richtig“ bestätigt: kein `is_verified`) und ist seit `alert_days_unchanged_ingest` Tagen (Standard 3, `0` = aus) unverändert, gezählt ab der letzten Änderung am Stichtag. Titel „{Art}: Stand aus Home Assistant seit {Tag} unverändert ({Zähler})“, `params` `{label, meter, date}`, `ref` `{utility, meter_id, changed_on, last_reading, days_unchanged, counter, unit, icon}`, `href` zur Verbrauchsart mit dem Zähler. Von Hand, per CSV, aus dem Posteingang oder von der KI eingetragene Stände prüft die App nicht. *(v3.15.0)* Nur für Zähler mit Hinweis: Schalter [`stale_alert`](#zähler-stale_alert-v3150-additiv), sonst die Vorgabe der Rolle (nicht bei PV-Einspeisung, Speicher, Wallbox und Gartenwasser); dieselbe Regel für `reading_catchup` | heute | sobald fällig; abhakbar je Lücke (`occurrence` = `uid@changed_on`): erledigt gilt der Hinweis bis zur nächsten Änderung, eine neue Lücke bringt ihn wieder |
 | `reading_catchup` *(v3.14.0, GitHub #69)* | Nachholverbrauch: Der Zähler zählt nach einer Lücke mit stehenden Ständen aus dem Ingest wieder, am Tag vor dem Sprung war `reading_stale` fällig ([Stehende Stände entfernen](#stehende-stände-entfernen-v3140)). Je Lücke, solange der Sprung höchstens 120 Tage zurückliegt; nicht, wenn `reading_stale` für diese Lücke abgehakt ist. Titel „{Art}: Stand aus Home Assistant vom {Tag} bis {Tag} unverändert ({Zähler})“, `params` `{label, meter, date, until}`, `ref` `{utility, meter_id, changed_on, last_standing, resumed_on, days_unchanged, standing, counter, unit, icon}` (`standing`: Zahl der Stände, die gelöscht würden), `uid` `reading_catchup-{u}-{Zähler}-{changed_on}` | heute | sobald der Zähler wieder zählt; abhakbar je Lücke (`occurrence` = `uid@changed_on`, echter Stillstand); erledigt aus den Daten mit „Stehende Stände entfernen“ |
 | `cancel_by` | letzter Tag für die Kündigung | Kündigungsstichtag eines laufenden oder künftigen Vertrags | Vertragserinnerung (Empfehlung R6) aktiv und nicht ausgeblendet |
 | `term_end` | festes Vertragsende (nicht bei weiterlaufenden Verträgen) | Vertragsende | wie `cancel_by`, wenn sich die Erinnerung auf das Ende bezieht |
 | `price_guarantee_end` | Ende der Preisgarantie | `price_guarantee_until` | nie |
 | `price_increase` | eingetragene Preiserhöhung | Tag der Erhöhung | *(seit v3.1.0)* solange die Empfehlung `r_price_increase` (nur Land DE) steht und nicht ausgeblendet ist — dann `severity` `due` und `ref.recommendation_id`; ausgeblendet wieder `upcoming`. Bis v3.0: nie. *(v3.11.0)* Läuft die Rechte-Prüfung `special_termination` (Land DE), ersetzt ihr Befund (Art `rights`, Termin am Tag vor der Erhöhung) die Empfehlung; dann bleibt dieses Ereignis `upcoming`. `r_price_increase` kommt nur noch mit Sonderkündigungsrecht (`price_increase.termination`) |
 | `tank_reorder` | Heizöl/Pellets: Bestand niedrig (Empfehlung R5) | heute | immer, solange die Empfehlung nicht ausgeblendet ist |
-| `tenancy_statement_due` *(v3.1.0)* | Nebenkostenabrechnung des letzten abgelaufenen Abrechnungszeitraums fällig (§ 556 Abs. 3 BGB) — nur, solange für diesen Zeitraum keine Abrechnung erfasst ist | Ende des Zeitraums + 12 Monate | nie |
-| `objection_deadline` *(v3.1.0)* | letzter Tag für Einwände gegen eine Abrechnung | Zugang (`received_on`) + 12 Monate | ab 30 Tagen vorher (`severity` dann `due`) |
-| `co2_claim_deadline` *(v3.1.0)* | Etagenheizung zur Miete: Anteil des Vermieters an den CO₂-Kosten einfordern (CO2KostAufG § 6 Abs. 2) — nur mit `case: self_supplied` und Betrag über 0 | `deadline` aus `/api/co2-split`: Rechnungsdatum der Gasrechnung + 12 Monate | ab 30 Tagen vorher (`severity` dann `due`) |
+| `tenancy_statement_due` *(v3.1.0)* | Nebenkostenabrechnung des letzten abgelaufenen Abrechnungszeitraums fällig (§ 556 Abs. 3 BGB) — nur, solange für diesen Zeitraum keine Abrechnung erfasst ist | Ende des Zeitraums + 12 Monate; fehlt der Tag im Monat, dessen Letzter (§ 188 Abs. 3 BGB) *(v3.15.0)*. Fällt das Datum auf Samstag, Sonntag oder einen bundesweiten Feiertag, bleibt es, und der Termin trägt `hint` (Satz in der Sprache der Anfrage, ohne Norm) und `hint_key` `calendar.hint.statementDueMayMove`; im Kalender-Abo eine Zeile in `DESCRIPTION` *(v3.15.0)* | nie |
+| `objection_deadline` *(v3.1.0)* | letzter Tag für Einwände gegen eine Abrechnung | Zugang (`received_on`) + 12 Monate; fehlt der Tag im Monat, dessen Letzter, ohne Verschiebung am Wochenende *(v3.15.0)* | ab 30 Tagen vorher (`severity` dann `due`) |
+| `co2_claim_deadline` *(v3.1.0)* | Etagenheizung zur Miete: Anteil des Vermieters an den CO₂-Kosten einfordern (CO2KostAufG § 6 Abs. 2) — nur mit `case: self_supplied` und Betrag über 0 | `deadline` aus `/api/co2-split`: Rechnungsdatum der Gasrechnung + 12 Monate; fehlt der Tag im Monat, dessen Letzter *(v3.15.0)* | ab 30 Tagen vorher (`severity` dann `due`) |
 | `bill_expected` *(v3.5.0)* | Abrechnungszeitraum eines Vertrags beendet, keine Versorgerrechnung erfasst — [Abrechnung erwartet](#abrechnung-erwartet-v350) | Strom/Gas in DE: Ende + 42 Tage (§ 40c Abs. 2 EnWG); sonst Tag nach dem Ende | immer; `severity` `due`, nach der gesetzlichen Frist `overdue` |
 | `reading_check` *(v3.9.0)* | Ablesung (oder Block) prüfen — [Zwischenablesung prüfen](#zwischenablesung-prüfen-v390) | heute | immer, bis „Stand ist richtig“, „nur für die Abrechnung“ oder ein korrigierter Stand ihn erledigt; nicht abhakbar |
 | `reading_duplicate` *(v3.9.0)* | derselbe Stand am selben Tag zweimal eingetragen | heute | immer, bis eine gelöscht ist; nicht abhakbar |
@@ -4515,13 +5475,15 @@ alles, was schon fällig oder überfällig ist. Sortiert nach Datum, dann Art.
 | `rights` *(v3.11.0)* | Befund „Deine Rechte als Kunde“ im Fenster; die Prüfung steht in `ref.check` — [Rechte als Kunde](#rechte-als-kunde-v3110) | ohne Frist heute; mit Frist (`ref.deadline`) die Frist | ohne Frist: solange die Empfehlung (Kategorie `recht`) steht; mit Frist ab 14 Tage vorher (`remind_on`); abhakbar |
 | `contract_conflict` *(v3.11.0, GitHub #54)* | Verträge widersprechen sich bzw. Abschläge ein Vielfaches der Kosten (Empfehlung `r_contract_conflict`); Art in `ref.conflict`, dazu `ref.utility`, `meter_id`, `contract_id`, `other_id`, `recommendation_id`; `uid` = ID der Empfehlung, `title` = ihr Titel, `href` zu den Verträgen (bei `advance_vs_cost` zur Verbrauchsart) — [Abdeckung und Widersprüche](#verträge-phase-values_on-v340-additiv) | heute | solange die Empfehlung steht (Ausblenden = „Beides stimmt“); erledigt aus den Daten, sobald die Einträge passen; nicht abhakbar |
 | `advance_plan_end` *(v3.14.0)* | ein Abschlagsplan, dessen Termine kein ganzes Jahr decken (etwa nach einem Einzug), endet; danach nimmt die App die Raten im Takt des Plans an (`advance_plan_end` am Vertragsstatus). `ref.plan_end`, `ref.assumed_from`, dazu `utility`, `meter_id`, `contract_id` | letzter genannter Termin | nach diesem Tag; erledigt aus den Daten, sobald der neue Plan eingetragen ist; nicht abhakbar |
+| `climate_normal_sample` *(v3.15.0, GitHub #112)* | Das gespeicherte Klimanormal gleicht **genau** dem der Beispielhaushalte (jedes Feld samt Zeitpunkt des Abrufs; keine Ähnlichkeit), es ist kein Beispiel geladen und das Normal rechnet am eingestellten Standort. Titel „Das Klimanormal stammt vermutlich aus dem Beispielhaushalt. Bitte Standort prüfen.“, `href` `#/connections/weather` (Standort), `ref.fetched_on` (Tag des Abrufs im Normal der Beispiele, zugleich Anker des Vorkommens) | heute | sobald fällig; erledigt aus den Daten mit einem eigenen Normal oder einem anderen Standort; abhakbar (wer am Ort der Beispiele wohnt), je Fassung des Normals der Beispiele |
 
 **Zeitraum-Zähler *(v3.1.0)*.** Für einen Zähler mit Verbrauch je Zeitraum
 rechnet `reading_due` ab dem Ende des letzten Zeitraums statt ab der letzten
 Ablesung; `ref.last_reading` trägt dann dieses Datum.
 
 **Mietverhältnis *(v3.1.0)*.** Die beiden Fristen der Nebenkostenabrechnung
-gibt es nur mit `wohnverhaeltnis: "miete"` und je Mietverhältnis
+gibt es nur mit `wohnverhaeltnis: "miete"`, *(v3.15.0)* nur im Land
+Deutschland (§ 556 Abs. 3 BGB; bis v3.14 in jedem Land) und je Mietverhältnis
 ([Mietverhältnis](#mietverhältnis-v310)). Der Abrechnungszeitraum folgt aus
 `billing_anchor`; `tenancy_statement_due` erscheint, wenn dieser Zeitraum im
 Mietverhältnis liegt und keine Abrechnung mit einem Ende ab 31 Tagen vor seinem
@@ -4732,7 +5694,12 @@ Vorlagen: `special_termination` (Kündigung wegen Preisänderung),
 fehlt, Messentgelt), `objection` (Widerspruch gegen einen Gebührenbescheid, nur
 wenn die Rechtsbehelfsbelehrung „Widerspruch“ nennt). Ungültige Eingaben →
 `400` (`errors.letter.fieldInvalid`, `errors.letter.formatInvalid`). In der
-Pages-Demo ist nur der erste Entwurf vorberechnet.
+Pages-Demo ist nur der erste Entwurf vorberechnet. *(v3.15.0)* Bei
+`special_termination` und `termination` trägt das Modell `arrival` (`key`,
+`norm`, `url`, `checked_on`, `status` der Regel zu § 130 Abs. 1 Satz 1 BGB):
+Der Dialog sagt damit, dass der Brief bis zum Stichtag ankommen muss. Nur im
+Land mit dieser Regel (Deutschland), sonst fehlt das Feld; der Brief selbst
+ändert sich nicht.
 
 #### Brief am Vertrag, ohne Befund *(v3.12.0)*
 
@@ -4784,6 +5751,7 @@ ungültiger Wert ist ein Fehler (`400`), kein stilles Verwerfen.
 | Rechnung | `items[].kind: metering`, `items[].basis`, `items[].vat_pct` | Entgelt für den Messstellenbetrieb; `net` oder `gross` wie gedruckt; Steuersatz 0–30 |
 | Rechnung (Wasser) | `notice` | Gebührenbescheid `{public_law, dated_on, served_on, remedy, file_number}`; `remedy` `objection`, `action` oder `null`; `dated_on` Pflicht mit `public_law`; bei einer anderen Art `400` |
 | Vertrag | `supply_kind` | `basic` (Grundversorgung) oder `special` (Sondervertrag); fehlt = nicht angegeben (`errors.contract.valueInvalid`) |
+| Vertrag (Gas, Fernwärme) | `quantity_split` | *(v3.15.0, F1045)* `degree_days` oder `days`: Aufteilung bei Preisänderung; fehlt oder leer = Vorgabe des Lands (`errors.contract.quantitySplitInvalid`, andere Arten: 400) |
 | jede Preisliste eines Vertrags | `announced_on`, `vat_pct` je Eintrag | Datum des Schreibens, das den Preis ankündigt (eine einseitige Änderung, kein Stufenpreis); Steuersatz, den der Preis enthält, 0–30 |
 | jede Preisliste eines Vertrags | `special_termination_until` je Eintrag | „Kündigung bis …“ laut Schreiben, JJJJ-MM-TT; liegt es vor dem Tag vor der Änderung, ist es der Termin der Sonderkündigung (beide im Text) |
 | Zähler (Strom) | `metering_device`, `msb_basic` | `conventional`, `mme` (moderne Messeinrichtung) oder `imsys` (intelligentes Messsystem); `true` grundzuständiger, `false` frei gewählter Messstellenbetreiber (`errors.meter.valueInvalid`, auch bei einer anderen Art) |
@@ -4943,14 +5911,48 @@ Je Zähler:
 | `utility_label` | *(v3.9.0)* Name der Verbrauchsart in der Sprache der Anfrage (ohne `X-ET-Language` die der Installation), etwa „Strom“ |
 | `month_to_date`, `year_to_date` | Verbrauch des laufenden Monats bzw. Jahres in `consumption_unit`, `estimated: true` = enthält geschätzte Tage; `null` ohne Daten im Jahr. *(v3.13.0)* `year_to_date` ist die Summe der ungerundeten Tagesabschnitte, erst am Ende gerundet (zwei Stände mit 2.000 kWh Abstand ergeben 2.000 kWh, nicht die Summe der auf 0,1 gerundeten Monate) |
 | `contract` | laufender Vertrag (Arten mit Verträgen), sonst `null`: Preise und Abschlag, `balance` und `projected_end_balance` mit dem Vorzeichen von `contract-status` (positiv = Nachzahlung, bei der Einspeisung = Auszahlung), `verdict`, `period_end`, *(v3.7.0, additiv)* `period_last_day`, `cancel_by`, `days_to_cancel`, `price_increase_from`. *(v3.10.0, additiv)* `projected_end_balance_total` ist immer gefüllt: der erwartete Saldo der ganzen Abrechnung wie auf der Saldo-Karte, also die Summe `settle_balance`, wenn eine Abrechnung mehrere Verträge abrechnet (Tarifwechsel beim selben Versorger), sonst derselbe Wert wie `projected_end_balance`; `projected_end_balance` bleibt der Wert des Vertrags. Die Home-Assistant-Vorlage führt beide als Attribute des Saldo-Sensors. `period_end` ist bei einem Vertrag mit gepflegtem Ende dieses Ende (einschließlich), sonst der Stichtag der nächsten Abrechnung — der **erste Tag der nächsten Periode**; so bleibt es für bestehende Sensoren. `period_last_day` ist immer der **letzte Tag** der Periode: das Ende selbst bzw. der Tag vor dem Stichtag (Stichtag 01-09: `period_end` 2027-09-01, `period_last_day` 2027-08-31). Seit v3.4.0 sind `cancel_by` und `days_to_cancel` `null`, wenn der Vertrag keinen datierten Stichtag hat (weiterlaufend, unbefristet, jederzeit kündbar — bis v3.3 stand dort jeden Tag „heute“) oder ein Folgevertrag lückenlos anschließt. *(v3.13.0)* Ausnahme: Fernwärme in der Verlängerung nach § 32 AVBFernwärmeV (`notice_basis: renewal_term`) hat einen datierten Stichtag; dort steht er |
-| `forecast_12m` | Prognose der nächsten zwölf Monate: `value` in `consumption_unit`, `cost` (bei reiner Erzeugung `null`), `low`/`high` = Jahresband; `null` bei Heizöl/Pellets oder ohne gültige Prognose. *(v3.13.0, additiv, nur wenn wahr)* `price_missing: true`, wenn in einem der Monate ein Vertrag ohne Arbeitspreis rechnet: `cost` sind dann keine Verbrauchskosten. *(v3.13.0)* An einem Zählwerk, das über einen Gruppenvertrag rechnet, ist das der Gruppenvertrag, wenn er für dieses Zählwerk keinen Arbeitspreis hat; die Prognosemonate des Zählwerks tragen ihn als `contract_id`. *(v3.14.0, additiv, nur wenn größer 0)* `price_missing_days`: Tage ohne Arbeitspreis in Teilmonaten der zwölf Monate (dort hat `cost` einen Betrag, die Tage ohne Preis zum letzten bekannten Preis) |
+| `forecast_12m` | Prognose der nächsten zwölf Monate: `value` in `consumption_unit`, `cost` (bei reiner Erzeugung `null`), `low`/`high` = Jahresband; `null` bei Heizöl/Pellets oder ohne gültige Prognose. *(v3.13.0, additiv, nur wenn wahr)* `price_missing: true`, wenn in einem der Monate ein Vertrag ohne Arbeitspreis rechnet: `cost` sind dann keine Verbrauchskosten. *(v3.13.0)* An einem Zählwerk, das über einen Gruppenvertrag rechnet, ist das der Gruppenvertrag, wenn er für dieses Zählwerk keinen Arbeitspreis hat; die Prognosemonate des Zählwerks tragen ihn als `contract_id`. *(v3.14.0, additiv, nur wenn größer 0)* `price_missing_days`: Tage ohne Arbeitspreis in Teilmonaten der zwölf Monate (dort hat `cost` einen Betrag, die Tage ohne Preis zum letzten bekannten Preis). *(v3.15.0, additiv, nur wenn größer 0)* `price_assumed`: Monate der zwölf, die bei einem Vertrag mit Preisen je Monat mit angenommenem Preis rechnen (derselbe Monat des jüngsten Jahres mit Preis, sonst der letzte Preis) |
+| `contract.price_months` | *(v3.15.0, additiv, nur wenn gesetzt)* Vertrag mit Preisen je Monat: die Monate des Saldos ohne eigenen Monatspreis wie am Vertragsstatus (`carried` bis heute, der laufende mit `running`; `assumed` bis zur Abrechnung). Die Übersicht nennt sie an der Antwort „Reicht mein Abschlag?“ |
 | `contract.price_missing` | *(v3.13.0, additiv, nur wenn wahr)* der laufende Vertrag hat keinen Arbeitspreis (oder erst ab einem Tag nach dem Beginn des Saldos): `balance` und die erwarteten Salden sind nur Grundpreis und Abschläge. Die Übersicht sagt dann „Preis fehlt“ statt „zurück“. *(v3.14.0)* Fehlt der Preis nur an einem Teil der Tage eines Monats, zählt der Monat mit, das Feld fehlt dann (wie an `contract-status`) |
 | `contract.price_missing_days` | *(v3.14.0, additiv, nur wenn größer 0)* Tage ohne Arbeitspreis in Teilmonaten des Saldos (Vertragsstatus `price_missing_days`; rechnet eine Abrechnung mehrere Verträge ab, die aller Teile wie `projected_end_balance_total`): `balance` und die erwarteten Salden zählen sie ohne Verbrauchskosten, sind also zu günstig. `verdict` bleibt wie bei `price_missing` |
 | `contract.projection_missing` | *(v3.13.0, additiv, nur wenn gesetzt)* `too_few_readings` wie am Vertragsstatus: noch kein verwertbarer gemessener Verbrauch; **`balance`**, `projected_end_balance`, `verdict` und `suggested_advance` sind dann `null`. `balance` wäre Grundpreis minus Abschläge gegen einen Verbrauch von null seit dem letzten Stand; die Saldo-Karte zeigt ihn ebenso nicht, die Integration meldet „unbekannt“. Am Vertragsstatus bleibt `current_balance` |
 | `tank` | Heizöl/Pellets: `stock`, `capacity`, `unit`, `percent`, `estimated_from`; sonst `null` |
 | `group_contract` | *(v3.9.0, additiv)* rechnet der Zähler über den laufenden Vertrag seiner Gruppe: `group_id`, `name` (der Gruppe) und `contract` in derselben Form wie oben; sonst `null`. `contract` bleibt an einem Mitglied ohne eigenen Vertrag `null`. Saldo und Abschläge gehören der Gruppe: Wer über Zähler summiert, zählt sie je `group_id` einmal |
 | `group_forecast_12m` | *(v3.13.0, additiv, letzter Schlüssel des Eintrags)* bei `group_contract` die Prognose der Gruppe in derselben Form wie `forecast_12m` und mit `group_id`: Menge der Zählwerke zusammen, Kosten mit Grundpreis; sonst `null`. `forecast_12m` des Zählwerks bleibt ohne Grundpreis und Abschlag. Wer über Zähler summiert, zählt `group_forecast_12m` je `group_id` einmal statt der `forecast_12m` der Zählwerke |
-| `contract.payouts_received`, `.payouts_open`, `.payouts_open_at_settle` | *(v3.13.0, additiv)* nur bei der Einspeisung, sonst `null`: im Abrechnungsjahr erhaltene Auszahlungen, offen bis heute (`balance` − erhalten) und offen zur Abrechnung (`projected_end_balance` − erhalten) — [Auszahlungen der Einspeisung](#auszahlungen-der-einspeisung-v3130). `balance` und `projected_end_balance` bleiben der Anspruch ohne Auszahlungen |
+| `contract.payouts_received`, `.payouts_open`, `.payouts_open_at_settle` | *(v3.13.0, additiv)* nur bei der Einspeisung, sonst `null`: im Abrechnungsjahr erhaltene Auszahlungen, offen bis heute (`balance` − erhalten) und offen zur Abrechnung (`projected_end_balance` − erhalten) — [Auszahlungen der Einspeisung](#auszahlungen-der-einspeisung-v3130). `balance` und `projected_end_balance` bleiben der Anspruch ohne Auszahlungen. *(v3.15.0, #128, geändert)* Mit Abschlagsplan am Einspeisevertrag sind `balance` und `projected_end_balance` der offene Betrag (Vergütung minus Abschläge), nicht mehr der ganze Anspruch; ohne Plan wie bisher. Dazu `contract.payouts_paid_to_date` (additiv, nur mit Plan): „Bereits ausgezahlt“ wie die Saldo-Karte, die bis heute gezahlten Abschläge (zum 15. für den Vormonat) plus `payouts_received` (das nur Auszahlungen außerhalb des Plans zählt) |
+| `price` | *(v3.15.0, additiv, F1048)* Preise des Tags für das Energie-Dashboard von Home Assistant und der nächste Wechsel, siehe [Preise für das Energie-Dashboard](#preise-für-das-energie-dashboard-v3150); `null` bei Arten ohne Verträge (PV-Erzeugung, Heizwärme) und bei Heizöl/Pellets |
+| `group_contract.price` | *(v3.15.0, additiv)* am Gruppenvertrag derselbe Block für das Gerät der Gruppe: nur `base_price_day` (einmal je Gruppe), die Arbeitspreise stehen an den Zählwerken |
+
+#### Preise für das Energie-Dashboard *(v3.15.0)*
+
+Home Assistant rechnet Kosten selbst: Menge aus dem eigenen Energiesensor mal dem Preis, der im Moment der Änderung gilt.
+`price` liefert diesen Preis je Zähler bzw. Zählwerk aus den Verträgen, in derselben Rechnung wie die Monatszeilen, und den
+nächsten Wechsel. Die Integration für Home Assistant macht daraus Sensoren und schaltet genau um Mitternacht um.
+
+```json
+"price": {
+  "working_price": 0.305, "working_price_m3": null, "gas_factor": null, "base_price_day": 0.4,
+  "drinking_water_price": null, "wastewater_price": null,
+  "contract_id": "c_1a2b3c4d", "assumed": false,
+  "next": { "date": "2027-01-01", "at": "2027-01-01T00:00:00+01:00",
+            "working_price": 0.32, "working_price_m3": null, "gas_factor": null, "base_price_day": 0.4,
+            "drinking_water_price": null, "wastewater_price": null } }
+```
+
+<!-- doc-claim: dashboard-price -->
+| Feld | Bedeutung |
+|---|---|
+| `working_price` | Arbeitspreis in der Haupteinheit der Währung (`currency`) je `consumption_unit`, brutto wie eingetragen: 30,5 ct/kWh sind `0.305`. Bei der Einspeisung die Vergütung. Am Zählwerk eines Gruppenvertrags der Preis dieses Zählwerks. Wasser: Trinkwasser plus Schmutzwasser, wenn das Schmutzwasser nach der Menge dieses Zählers rechnet (Basis `trinkwasser` oder `trinkwasser_minus_abzug`); beim getrennten Schmutzwasserzähler nur Trinkwasser. *(v3.15.0)* Ein **Abzugszähler** (Garten, in `abzug_meter_ids` eines Vertrags mit Basis `trinkwasser_minus_abzug`) ohne eigenen Vertrag: nur der Trinkwasserpreis aus dem Vertrag des Hauptzählers am Tag, `base_price_day` und `wastewater_price` bleiben `null`, `contract_id` ist der Vertrag des Hauptzählers |
+| `working_price_m3`, `gas_factor` | nur Gas: Arbeitspreis je m³ (`working_price` × Faktor des Tags) und der Faktor z × Hs in kWh/m³; sonst `null` |
+| `base_price_day` | feste Kosten je Tag: Grundpreis je Monat (Fernwärme mit Leistungs- und Messpreis, abzüglich § 14a Modul 1; Wasser mit Schmutzwasser und Niederschlagswasser) geteilt durch die Tage des Monats, wie die App tagesgenau rechnet. Am Zählwerk eines Gruppenvertrags `null`, die Gruppe trägt ihn einmal (`group_contract.price`) |
+| `drinking_water_price`, `wastewater_price` | nur Wasser: die beiden Teile je m³; am Abzugszähler nur `drinking_water_price` *(v3.15.0)* |
+| `contract_id`, `assumed` | Vertrag des Tags; `assumed: true`, wenn er nach seinem Ende ohne Kündigung weiterläuft |
+| `next` | der erste Tag nach heute (bis 400 Tage), an dem sich ein Wert ändert: neuer Preis, Vertrag, Faktor oder ein Monat mit anderer Länge (`base_price_day`); `at` ist Mitternacht zu Beginn dieses Tags in der Zeitzone der Installation, mit Offset. Dieselben Schlüssel wie oben; `null` ohne Wechsel |
+
+Ohne Vertrag am Tag sind die Werte `null`. Nicht enthalten: der Preis je Ablesung als Rückfall, das zeitvariable Netzentgelt
+innerhalb des Tags (§ 14a Modul 3) und Gutschriften der Direktvermarktung. Die KI liest dieselben Werte in `get_overview`
+(`dashboard_price`).
+<!-- /doc-claim -->
 
 **Zugang.** Ohne Anmeldung offen. Mit Anmeldung ein API-Schlüssel mit Bereich
 `read` als `Authorization: Bearer etk_…` (der Ingest-Token `et_…` gilt hier
@@ -5005,10 +6007,77 @@ Stabilitätsklasse A mit eigener Versionsnummer `todo_version` (heute `1`).
 | `soon` | *(v3.10.0)* Zahl der Ereignisse, die noch nicht fällig sind und in den nächsten Tagen fällig werden: Datum ab heute bis heute plus `reminder_warn_days_before` (Standard 14), ohne Erledigtes. Zählt nicht in `count` |
 | `next_upcoming` | *(v3.10.0)* das nächste Ereignis, das noch nicht fällig ist (Datum ab heute, auch nach dem Vorlauf, im Kalender bis ein Jahr voraus), sonst `null`; Felder wie in `items[]`. Bei gleichem Datum nach Art, dann `uid` |
 | `instance_id` | Kennung dieser Installation, wie in `/api/summary` |
+| `items[].occurrence` | *(v3.15.0, additiv)* das Vorkommen, für das ein Haken gilt (`uid@anker`, wie in der Agenda); geht mit `POST /api/todo/done` zurück |
+| `items[].can_mark_done` | *(v3.15.0)* lässt sich der Punkt abhaken, wie in der App |
+| `items[].done_means` | *(v3.15.0)* was der Haken heißt, sonst `null` (siehe [Abhaken](#post-apitododone-v3150)) |
+| `items[].done_hint` | *(v3.15.0)* derselbe Satz in Worten, in der Sprache der Anfrage; bei Punkten ohne Haken „Erledigt sich in der App, sobald die Daten passen.“ |
 
 **Zugang** wie `/api/summary`: ohne Anmeldung offen, mit Anmeldung ein
-API-Schlüssel mit Bereich `read`. Vorlage:
+API-Schlüssel mit Bereich `read` (oder `read_todo`). Vorlage:
 [Home Assistant → Sensor „Zu tun“](../anleitungen/home-assistant.md#sensor-zu-tun-v390).
+
+### `POST /api/todo/done` *(v3.15.0)*
+
+<!-- doc-claim: todo-done -->
+Einen Punkt aus „Zu tun“ abhaken, für die Aufgabenliste der Integration in Home Assistant
+([#83](https://github.com/Bingerminger/energietracker/issues/83)). Stabilitätsklasse A. Körper `{uid, occurrence}`,
+beide aus `GET /api/todo`; ohne `occurrence` `400` `errors.todo.occurrenceMissing`, damit ein wiederholter Aufruf nie ein
+späteres Vorkommen abhakt. Es wirkt **wie das Abhaken in der App**: Eintrag
+im Verlauf, Rückgängig in der App unter Zu tun → Verlauf. Erledigt ist der Punkt **heute**, ohne Notiz und ohne Beleg;
+den Kündigungsstichtag hakt die Schnittstelle nur als erledigt ab, nie als „gekündigt“.
+
+Abhakbar sind die Arten, die man in der App von Hand abhakt. `done_means` sagt, was der Haken heißt:
+
+| `done_means` | Arten | der Haken heißt |
+|---|---|---|
+| `done` | Termin, Kündigungsstichtag, Vertragsende, Preiserhöhung, Tank bestellen, Einwendungsfrist, CO₂-Erstattung, Rechte als Kunde, *(v3.15.0)* Klimanormal der Beispiele (der Standort stimmt) | erledigt |
+| `bill_without_entry` | `bill_expected` | die Rechnung kam, sie wird nicht erfasst |
+| `not_read` | `price_change_reading` | am Preiswechsel wird nicht abgelesen |
+| `standing_ok` | `reading_stale` | der Stand steht zu Recht, für diese Lücke |
+| `readings_stay` | `reading_catchup` | die Stände bleiben |
+| `not_now` | `level_shift` | nicht jetzt |
+| `price_unchanged` | `new_year_price` | der Preis bleibt im neuen Jahr gleich |
+
+Antwort `201` `{todo_version: 1, uid, occurrence, activity_id, duplicate: false}`; schon erledigt `200` mit
+`duplicate: true` (ein Termin rückt beim Abhaken auf seinen nächsten Tag; ein zweiter Aufruf mit dem alten Vorkommen
+bekommt dann `409`). Fehler wie beim Abhaken in der App: `404` `errors.activity.eventNotFound`, `409`
+`errors.activity.occurrenceChanged` (inzwischen ein anderes Vorkommen, etwa ein neues Datum), `422`
+`errors.activity.notManual` (erledigt sich aus den Daten), `400` bei einer Liste statt eines Texts.
+
+**Zugang:** ohne Anmeldung offen. Mit Anmeldung ein Schlüssel mit Bereich `read_todo` („Lesen und abhaken“) oder einer mit
+Schreibrecht, oder eine Sitzung. Ein `read`-Schlüssel bekommt `403` `errors.auth.readOnlyKey`; der Bereich `read_todo`
+öffnet keine andere schreibende Route (auch nicht `POST /api/agenda/done` und Rückgängig). Im Verlauf steht der Name des
+Schlüssels; ohne Anmeldung „Home Assistant“, wenn die Anfrage die Kennung von Home Assistant trägt (`User-Agent`
+`HomeAssistant/…`), sonst niemand.
+<!-- /doc-claim -->
+
+### `GET /api/calendar` *(v3.15.0)*
+
+<!-- doc-claim: calendar-json -->
+Der Kalender für Home Assistant als JSON ([#83](https://github.com/Bingerminger/energietracker/issues/83)),
+Stabilitätsklasse A mit `calendar_version` (heute `1`); jeder Schlüssel ist immer da. Zeitraum wie beim Abo: heute bis
+`?days=` Tage voraus (Vorgabe 365, 0 bis 730), dazu Überfälliges. Texte in der Sprache der Anfrage.
+
+- **`events`** — die Einträge des [Kalender-Abos](#get-apicalendarics-v310) mit **eigenem Datum**, aus derselben Quelle
+  und mit derselben UID: Termine, Fristen und Stichtage, die noch nicht fällige Ablesung. Hinweise, die immer auf
+  „heute“ stehen (Stand steht, Nachholverbrauch, Tank bestellen, Verträge widersprechen sich, Heizgrenze, Ablesung prüfen,
+  doppelter Stand, Hinweis auf die Zäsur, Klimanormal der Beispiele, die fällige Ablesung und Rechte ohne Frist), stehen nur in „Zu tun“. Je Eintrag
+  `uid`, `kind`, `date`, `end` (Folgetag, ganztägig), `title`, `done` (erledigt bleibt stehen), `description`
+  (Zuständigkeit, Satz am Termin, sonst `null`), `href`.
+- **`payments`** — die **Abschläge** (`kind: advance_payment`), nur hier, nicht im Abo, nicht in der Agenda und nicht bei
+  der KI. Je Vertrag (auch Gruppenvertrag, ohne Angebote) der Arten mit Abschlägen (Gas, Strom, Wasser, Fernwärme; nicht
+  die Einspeisung), solange der Vertrag an diesem Tag gilt (auch weiterlaufend). Der Tag kommt aus dem Plan (Rhythmus,
+  genannte Termine) oder bei „ganze Rate am Fälligkeitstag“ aus der Einstellung. Beim Standard „tagesanteilig“ hat ein
+  monatlicher Plan keinen Tag: Dann gilt der Fälligkeitstag `advance_due_day` (Vorgabe der 1.) und die Rate trägt
+  `assumed: true`, ebenso Raten, die die App nach einem kurzen Plan im Takt annimmt. Je Rate `uid`
+  (`advance_payment-<vertrag>-<tag>@<instanz>`), `kind`, `date`, `end`, `title` („Gas: Abschlag 100,00 € (…)“), `done`
+  (immer `false`), `description` (warum angenommen, sonst `null`), `amount`, `assumed`, `utility`, `contract_id`.
+- `name`, `payments_name` — die Namen der beiden Kalender, `days`, `instance_id`, `generated_at`.
+
+**Zugang** wie `/api/todo`: ohne Anmeldung offen, mit Anmeldung ein Schlüssel `read` oder `read_todo`. Der
+Kalender-Schlüssel (`calendar`) gilt hier nicht. Ein Energietracker vor 3.15.0 antwortet `404`; die Integration zeigt dann
+eine Reparatur „zu alt für Kalender und Aufgabenlisten“.
+<!-- /doc-claim -->
 
 ### Benachrichtigungen an Home Assistant *(v3.9.0)*
 
@@ -5185,7 +6254,11 @@ Zählers steht (`409` `errors.reading.standingTaken`). Mehr unter
 statt Text `400` `errors.activity.noteInvalid` (*v3.14.0* „Die Notiz muss ein Text sein.“). Über 500 Zeichen (gezählt ohne Steuerzeichen
 und Leerraum am Rand, auch beim Erledigen mit Notiz) *(v3.14.0)* `400` `errors.common.tooLong`
 mit `detail {field: "note", max: 500, length}` wie jedes Textfeld; bis v3.13
-`errors.activity.noteInvalid` ohne `detail`.
+`errors.activity.noteInvalid` ohne `detail`. <!-- doc-claim: activity-note-text -->*(v3.15.0)* **Nur Text oder `null`:**
+Eine Zahl oder ein Wahrheitswert ist `400` `errors.activity.noteInvalid`, hier wie beim Erledigen mit Notiz
+(`POST /api/agenda/done`, `POST /api/reminders/{id}/done`). Bis v3.14 wurde aus 5 die Notiz „5“ und aus `true` „1“;
+beim Erledigen eines Termins fiel eine Liste still weg. Eine Sicherung mit einer solchen Notiz spielt der Import nicht
+ein (Problem `note` in `detail.problems`). <!-- /doc-claim -->
 
 **`DELETE /api/activity?before=JJJJ-MM-TT`** — entfernt Einträge, die vor dem
 Tag erledigt wurden, ohne `before` alle; Antwort `{deleted}`. Nur Verwalter.
@@ -5358,7 +6431,7 @@ ein Feld, darum kein `errors.common.tooLong`.
 | Prüfung | Regel | Fehler (`400`) |
 |---|---|---|
 | Inhalt | JPEG, PNG, WebP oder PDF — erkannt an den ersten Bytes, nicht an Endung oder `Content-Type`. SVG, HTML und alles andere wird abgelehnt | `errors.attachment.type` |
-| Größe | Foto höchstens 3 MB, PDF höchstens 10 MB. Ist der Upload größer als `post_max_size` von PHP, liest PHP ihn nicht; auch dann `errors.attachment.size`, mit dieser Grenze in der Meldung, roh und *(v3.13.0)* als Formular. Als Formular über `upload_max_filesize` mit jener Grenze. Dieselbe Regel gilt im Posteingang | `errors.attachment.size` |
+| Größe | Foto höchstens 3 MB, PDF höchstens 10 MB. Ist der Upload größer als `post_max_size` von PHP, liest PHP ihn nicht; auch dann `errors.attachment.size`, mit dieser Grenze in der Meldung, roh und *(v3.13.0)* als Formular. Als Formular über `upload_max_filesize` mit jener Grenze. Dieselbe Regel gilt im Posteingang. *(v3.15.0)* Ausnahme ist der eingebaute Entwicklungsserver von PHP (`php -S`): Ab PHP 8.6 antwortet er auf einen Körper über `post_max_size` selbst mit `413` und einer eigenen HTML-Seite, ohne JSON-Hülle und ohne `code`; die App sieht die Anfrage nicht. Unter PHP-FPM (Docker-Image) und Apache bleibt es bei `errors.attachment.size` | `errors.attachment.size` |
 | Speicher | alle Belege zusammen höchstens `attachments_max_mb` (Standard 500 MB) | `errors.attachment.quota` |
 
 Antwort `201` mit dem Indexeintrag:
@@ -5379,10 +6452,12 @@ Browser, bevor sie hochlädt.
 `ref.type` dann `reading`; bei einem Zeitraum `period`, bei einer
 Nebenkostenabrechnung `tenancy_statement`, bei einer Versorgerrechnung `bill`
 (v3.1.0).
-Ein Beleg ohne Verweis ist verwaist: hochgeladen und nie gespeichert, oder seine
-Ablesung wurde gelöscht bzw. das Foto gelöst. Nach **24 Stunden** räumt die App
-ihn auf, beim nächsten Hochladen und beim Rotieren der Snapshots; bis dahin
-lässt er sich wieder verknüpfen. Dateien in `data/attachments/` ohne
+Ein Beleg, der hochgeladen und nie gespeichert wurde, ist verwaist: Nach **24
+Stunden** räumt die App ihn auf, beim nächsten Hochladen und beim Rotieren der
+Snapshots. *(v3.15.0)* Was einmal an einem Datensatz hing, bleibt nach dessen
+Löschen: Es steht unter „Dokumente“ ohne Bezug (`unlinked_from` nennt die Art des
+Datensatzes), bis jemand es löscht. Bis v3.14 ging auch das nach 24 Stunden.
+Dateien in `data/attachments/` ohne
 Indexeintrag verschwinden ebenso nach 24 Stunden.
 
 **Abrufen — `GET /api/attachments/{id}`.** Liefert die Datei selbst, keine
@@ -5400,12 +6475,20 @@ auf die App. Unbekannte ID → `404`.
   "attachments": [ { "id": "att_5f0c2a9e81d34b67", "kind": "reading_photo", "mime": "image/jpeg",
       "size": 284113, "sha256": "9c1e…", "created_at": "2026-10-07T08:12:40+02:00",
       "ref": { "type": "reading", "utility": "strom", "id": "20261007-1a2b3c4d" } } ],
-  "usage": { "count": 1, "bytes": 284113, "max_bytes": 524288000 } } }
+  "usage": { "count": 1, "bytes": 284113, "max_bytes": 524288000 },
+  "backup": { "size_bytes": 412000, "upload_max_bytes": 268435456 } } }
 ```
+
+*(v3.15.0)* `backup`: wie groß eine Sicherung dieser Installation wird (geschätzt aus den Dateien) und wie groß eine
+hochgeladene Sicherung hier sein darf, soweit PHP es weiß (1 GB der App oder `post_max_size`, wenn kleiner). Grenzen
+davor (Webserver, Proxy, Ingress von Home Assistant) sieht die App nicht.
 
 **Löschen — `DELETE /api/attachments/{id}`.** Entfernt Datei und Indexeintrag
 sofort und nimmt den Verweis am Datensatz mit (`attachment_id` an der
-Ablesung); Antwort `{deleted: true}`.
+Ablesung); Antwort `{deleted: true}`. *(v3.15.0)* Hängt der Beleg an mehr als
+einer Stelle (etwa Rechnung und Vertrag, oder Posteingang), ist das
+`409 errors.inbox.linked` mit der Liste in `detail.links`; mit `?confirm=1`
+verschwindet er überall.
 
 #### `POST /api/ocr/reading`
 
@@ -5518,8 +6601,10 @@ im Dialog „Dieses Dokument geht an …“, beim lokalen Anbieter sind sie `nul
 **Vorschau — `GET /api/inbox/{id}`.** `entry` (ohne Zwischenspeicher),
 `assignment` (gespeichert oder vorbelegt: `utility`, `meter_id`,
 `contract_id`), `assignment_saved`, `suggested` (`by`: `meter_number`,
-`market_location`, `contract_number`, `utility`, `single_meter`, `date`),
+`market_location`, `contract_number`, `utility`, `single_meter`, `date`,
+*(v3.15.0)* `document_type`),
 `proposals`, `schema` (Art je Feld), `review_all`, `recognize_only`,
+*(v3.15.0)* `experimental: true` (nur bei `feed_in_credit`),
 *(Paket betrieb)* `gist`, *(v3.7.0)* `duplicates`
 (`[{id, name, created_at, status}]`: Dokumente gleicher Art mit demselben
 Zeitraum bzw. Stichtag und denselben Nummern und Beträgen — in einer anderen
@@ -5529,6 +6614,18 @@ Datei; gelöscht wird nichts).
 Groß/klein, Satzzeichen und Rechtsform) am Stichtag, bei einer Rechnung der,
 der ihren Zeitraum überwiegend abrechnet. Den Vertrag eines anderen Versorgers
 belegt die Vorschau nicht vor; ohne Versorger im Dokument auch keinen.
+
+*(v3.15.0, experimentell)* **Gutschrift des Netzbetreibers — `type: feed_in_credit`.**
+Vorschläge der Art `feed_in_payout` (`data`: `meter_id`, `date`, `amount`,
+`period_from`, `period_until`, `part: result|advances`), übernommen als
+[Auszahlung der Einspeisung](#auszahlungen-der-einspeisung-v3130) mit
+`source: inbox`; `amount` positiv an den Haushalt, negativ eine Rückforderung.
+Immer mit `check: true` und dem Grund `experimental`, nie `checked`. Hinweise in
+`hints`: `experimental`, `date_from_document`, `vat_included`,
+`metering_fee_deducted` (Betrag in `params.metering_fee`),
+`feed_in_advances_unclear`. Das Feld `result_kind` (`payout|reclaim`) trägt die
+Richtung, Beträge stehen ohne Vorzeichen; ist sie nicht eindeutig, trägt es
+`direction_unclear`, und es gibt keinen Vorschlag zum Ergebnis.
 
 **Kernaussage — `gist`** (Vorschau frisch gerechnet; in der Liste die nach dem
 letzten Schreiben gespeicherte, Feld `gist` am Eintrag in `inbox.json`; fehlt es,
@@ -5547,7 +6644,8 @@ rechnet die Liste frisch, *v3.14.0* auch nach der Rücknahme einer Übernahme im
 Nachzahlung), `date`, `price_ct`; `tone`: `good`, `warn`, `bad`, `neutral`.
 `action.kind`: `apply` (die angehakten Vorschläge übernehmen), `link` (`href`
 in der App), `remind` (Termin mit `due` anlegen, `POST …/remind`), `file`
-(ablegen). Texte sind Katalogschlüssel mit rohen Werten (Tage ISO, Beträge als
+(ablegen), *(v3.15.0)* `review` (nur hinführen, nichts übernehmen: `target` ist
+`proposals`, `fields` oder `assign`). Texte sind Katalogschlüssel mit rohen Werten (Tage ISO, Beträge als
 Zahl). Eine Rechnung trägt nach der Übernahme `check` (`verdict`, `delta_eur`,
 `reasons`, `bill_id`) aus „Rechnung prüfen“; bei `verdict: no_prices`
 lautet der Satz `inbox.gist.invoice.noPrices`, die Details
@@ -5626,13 +6724,20 @@ selbst, und darüber auf derselben Seite der Kopf einer Steuerspalte steht
 Zeile genau einen Satz ausweist („Umsatzsteuer 19 % auf …“, „zzgl. 19 % MwSt.“).
 Stehen dort zwei Sätze (etwa 7 % und 19 %), gilt keiner — welche Preiszeile
 welchen trägt, wäre geraten. Sonst bleibt
-der Preis, wie er gedruckt ist, und die Marke wie bisher. „Anderer Steuersatz“
+der Preis, wie er gedruckt ist, und die Marke wie bisher. *(v3.15.0)* Nennt der
+Kopf der Preistabelle (die erste Zeile ohne Ziffer über der Zeile des Zitats,
+höchstens 15 Zeilen, dieselbe Seite) netto oder brutto, steht das am Eintrag
+bzw. Feld als `basis_read: net|gross`. Sagt das Zitat selbst nichts und das
+Modell das Gegenteil des Kopfs, gilt die Steuer als nicht erkannt: Der Preis
+bleibt markiert und geht nicht in den Vertrag. Ohne Angabe des Modells rechnet
+der Kopf allein nicht um; einen vom Nutzer korrigierten Eintrag überstimmt er nie.
+`basis_read` liest erst ein neues Auslesen. „Anderer Steuersatz“
 braucht den Satz des Vertragspreises: aus einem Dokument am Vertrag
 (Vertragsbestätigung oder Preisänderung aus dem Posteingang, Satz im Zitat des
 Preises oder im Feld `vat_pct`) oder aus derselben Rechnung. Saldo und Prognose
 rechnen weiter mit den Bruttopreisen des Vertrags. Hilfsfelder (`basis`,
 `vat_pct`, `base_price_basis`, `base_price_vat_pct`, `vat_pct` der Bestätigung)
-markieren nie. Die Auslesung trägt `schema_version` **7**; an dieser Version
+markieren nie. Die Auslesung trägt `schema_version` **8**; an dieser Version
 hängt der Zwischenspeicher. Ein Dokument, das mit einer älteren Version
 ausgelesen ist, behält seine Auslesung, bis du es neu ausliest: Netto erkennt
 die App dort aus dem Zitat, nach den neuen Feldern fragt erst das neue Auslesen
@@ -5762,6 +6867,16 @@ erste Zeile von `advance_payments`, gleichmäßig je Monat oder an den Terminen 
 Zahlungen, danach eine Zeile mit 0 bis zum neuen Plan). `gap` nennt diese
 0-€-Zeile als Hinweis: `from` der Tag nach dem Zeitraum, `to` der Vortag des
 ersten neuen Termins oder `null`, wenn die Rechnung keinen neuen Abschlag nennt.
+*(v3.15.0)* Welche Summe `paid` trägt, entscheidet die App aus den Werten (auch
+bei schon ausgelesenen Dokumenten): Weichen die Einzelbeträge um mehr als 5 Cent
+von der genannten Summe ab, gilt die Summe nur, wenn Gesamtbetrag − Summe = Ergebnis
+(auf 5 Cent); sonst gibt es keine `paid`-Zeile, auch wenn die Einzelbeträge
+aufgingen. Ohne Widerspruch gilt die genannte Summe, ohne sie die Summe der
+Einzelbeträge, solange die Rechnung damit nicht nachweislich nicht aufgeht. Eine
+vom Nutzer bestätigte Summe gilt immer, ebenso die Einzelbeträge, wenn er jeden
+davon bestätigt oder korrigiert hat (`item_edits`); eine unsicher gelesene Summe
+zählt nicht als genannt. Nennt die Rechnung Abschläge und entsteht so keine Zeile, trägt der
+Vorschlag den Hinweis `advances_unclear` in `hints` (keine Marke).
 Nach dem Übernehmen
 steht die Zuordnung am neuen Vertrag; eine Zuordnung, die erst das Übernehmen
 gespeichert hat, trägt `auto: true`, die Vorschau dann `assignment_applied: true`
@@ -5837,9 +6952,39 @@ Hilfsfelder (markieren nie), `file_number` ist eine Hilfsangabe. Schon
 ausgelesene Dokumente behalten ihre Auslesung; nach den neuen Feldern fragt erst
 ein neues Auslesen.
 
+*(v3.15.0, `schema_version` 8)* **Teilmengen der Rechnung.** Neues Listenfeld
+`quantity_parts` an der Rechnung: Teilt sie den Verbrauch auf mehrere Zeilen
+„Arbeitspreis“ mit eigenem Zeitraum (etwa vor und nach einem Preiswechsel), je
+Zeile `{from, to, kwh, ct, amount, basis, vat_pct}` mit eigenem Zitat; nicht die
+Zeilen von Energiesteuer oder CO₂-Preis. Bei **Wasser** je Sparte und Zeile
+`{section, from, to, m3, eur_per_m3, amount, basis, vat_pct}`: die Sparte
+(`trinkwasser`, `schmutzwasser`) auch aus der Überschrift über den Zeilen, der
+Preis in € je m³ wie gedruckt (an der Rechnung in ct je m³), der Satz je Sparte;
+übernommen erst, wenn eine Sparte mindestens zwei Zeilen hat, dann alle Zeilen
+beider Sparten; nicht Niederschlagswasser, nicht Grund-, Basis- oder
+Bereitstellungspreise. Die Felder kommen dazu, die Version bleibt 8. Kein Kernfeld und
+keine Pflichtprüfung; den Steuersatz liest die Prüfung wie bei den
+Arbeitspreisen (Zitat, Steuerspalte, Umsatzsteuerzeile). Der Vorschlag
+„Rechnung“ übernimmt sie als `quantity_parts` (siehe
+[Versorgerrechnungen](#versorgerrechnungen-v310)), mit `quantity_parts` in
+`sources`, wenn es **mindestens zwei** Zeilen sind und keine markiert ist; eine
+markierte Zeile, eine ohne Tag oder Menge oder eine außerhalb des Zeitraums hält
+alle zurück, der Vorschlag nennt dann den offenen Punkt
+`{field: "quantity_parts", reason: "unsure"}`. Bestätigt oder korrigiert man die
+Zeile (`item_edits`), kommen sie mit. Eine Rechnung ohne Teilmengen bleibt
+unverändert. Eine neue Fassung einer erfassten Rechnung (Widerspruch,
+Korrektur) bringt ihre Teilmengen mit; ist die Rechnung mit denselben Werten
+schon erfasst (`exists`), ergänzt man sie im Formular. Der Entwurf „Haushalt aus
+Dokumenten“ (`GET /api/inbox/draft`) nimmt sie nach derselben Regel in den
+Eintrag „Rechnung“ (Feld `quantity_parts`, Art `parts`): verschiedene
+Teilmengen zweier Fassungen sind eine Entscheidung, an einer erfassten Rechnung
+ohne Teilmengen ergänzt der Eintrag sie (`update`), mit anderen ist es ein
+Widerspruch (`conflict`).
+
 **Ändern — `PATCH /api/inbox/{id}`** mit `assignment`, `edits`
 (`{feld: wert}` bestätigt oder korrigiert; `null` nimmt zurück), `type`
-(andere Art: Auslesung verworfen), `status` (`filed` ablegen, `new` zurück;
+(andere Art: Auslesung verworfen), `status` (`filed` ablegen, *(v3.15.0)* ohne
+gespeicherte Zuordnung mit der vorbelegten, gekennzeichnet `auto: true`; `new` zurück;
 *(v3.12.0)* `failed` nur mit `reason: "pdf_unreadable"`: Der Browser konnte das
 PDF nicht lesen, der Eintrag steht dann auf „fehlgeschlagen“ mit dem Fehler
 `errors.inbox.pdfUnreadable`; ein erledigtes oder abgelegtes Dokument bleibt)
@@ -6032,10 +7177,20 @@ Anlass „vor Haushalt aus Dokumenten“). Antwort: `applied` (je Eintrag `ref`)
 abdeckt, stehen danach auf `done` (Übernommenes in `applied`, Zuordnung
 gesetzt, Marken und Kernaussage `gist` neu wie nach `POST /api/inbox/{id}/apply`),
 wohl doppelte auf `filed`, wenn ihr Original `done` ist; `duplicate_of`
-rechnet die Liste weiter aus dem Inhalt, gespeichert wird es nicht.
+rechnet die Liste weiter aus dem Inhalt, gespeichert wird es nicht. *(v3.15.0)*
+Doppelte bekommen die Zuordnung ihres Originals; `documents` nennt dazu `linked`
+und `unlinked` (Dokumente des Entwurfs mit und ohne Stelle).
 
-**Löschen — `DELETE /api/inbox/{id}`.** Der Eintrag; das PDF nur, solange es
-nur am Posteingang hängt.
+**Löschen — `DELETE /api/inbox/{id}`.** Der Eintrag und sein PDF. *(v3.15.0)*
+Hängt das Dokument irgendwo (gespeicherte Zuordnung, daraus Übernommenes, Beleg an
+einem Datensatz), antwortet der Server `409 errors.inbox.linked`, und nichts ist
+gelöscht; `detail.links` nennt jede Stelle: `{type, utility?, id, keeps_file, …}`
+mit `type` `contract`, `meter`, `bill`, `reading`, `period`, `tenancy_statement`
+oder `activity` und Angaben zum Benennen (`provider`, `start`, `end`, `name`,
+`period_from`, `period_to`, `date`, `counter`). Mit **`?confirm=1`** löscht er
+trotzdem; das PDF bleibt nur, wo `keeps_file` wahr ist (der Datensatz nennt es
+selbst als Beleg). Bis v3.14 löschte der Aufruf ein zugeordnetes Dokument ohne
+Rückfrage.
 
 **Termin — `POST /api/inbox/{id}/remind`** mit `{date: "JJJJ-MM-TT"}` *(Paket
 betrieb)*: ein Termin zum Dokument (Mahnung: „… klären“) am zugeordneten Zähler,
@@ -6066,6 +7221,28 @@ vorhandenen Ablage nicht schreiben (`folder.writable: false` in
 `GET /api/inbox`), liest sie nichts ein, auch nicht im Lauf nach einer Anfrage:
 Die Listen bleiben leer, die Dateien liegen, und nur dann steht zusätzlich
 `"blocked": "not_writable"` in der Antwort.
+
+#### Dokumente — `GET /api/documents`
+
+*(v3.15.0)* Alle Dokumente der Installation, neueste zuerst; der Posteingang ist die Sicht auf die offenen. Jedes steht
+einmal in `documents`: `{id, attachment_id, inbox_id, title, label, file_name, type, photo, mime, size, added, date,
+provider, utilities, status, links, unlinked_reason}`.
+
+- `title` ist der lesbare Name in der Sprache der Anfrage: Art, Anbieter und Datum des Dokuments, ohne Auslese Art und
+  Eingangsdatum; ein von Hand vergebener Name (`label`) geht vor. Der Dateiname steht in `file_name`.
+- `links` nennt jede Stelle wie `detail.links` beim Löschen; `taken_over: true` heißt, der Datensatz oder ein Wert darin
+  ist aus dem Dokument entstanden. Dort lässt es sich nicht lösen (`400 errors.document.takenOver`). Ohne Stelle sagt `unlinked_reason`, warum: die Art des
+  gelöschten Datensatzes (`bill`, `contract`, …), `detached` (dort gelöst) oder der Zustand aus dem Haushalt aus Dokumenten (`duplicate`,
+  `no_utility`, `no_meter`, `meter_choice`, `no_start`, `nothing`).
+- `status`: `open` (liegt im Posteingang), `filed`, `done` oder `null` (nie im Posteingang).
+- `targets` zählt Verträge (auch beendete), Zähler und Rechnungen auf, an die sich ein Dokument hängen lässt.
+
+**Name — `PATCH /api/documents/{id}`** mit `{label}` (höchstens 120 Zeichen). **Stellen —**
+`POST` und `DELETE /api/documents/{id}/links/{type}/{u}/{target}` mit `type` `contract`, `bill` oder `meter`. Vertrag und
+Rechnung nennen die Datei danach selbst als Beleg. Der Zähler steht in der Zuordnung des Dokuments und lässt sich nur
+setzen, solange dort keiner steht (sonst `400 errors.document.notLinkable`). Ein gelöster Vertrag oder Zähler gilt als
+Wahl der Person. Gibt es das Ziel nicht, `404`. Antwort: das Dokument wie in der Liste. Gelöscht wird über den
+Posteingang bzw. die Belege.
 
 #### Akte — `GET /api/utility/{u}/dossier`
 
@@ -6269,10 +7446,45 @@ Viertelstunden (`0`, wenn nichts verteilt wurde); bei Verdacht fehlt das Feld.
 Für ein Profil je Viertelstunde muss der Stand mindestens alle 15 Minuten
 kommen — in Home Assistant eine Automatisierung mit `time_pattern` und
 `minutes: "/15"`. Der REST-Command der Vorlage schickt `timestamp` seit v3.3.0
-mit; ihre Automatisierung sendet aber einmal am Tag (23:55), und über mehr als
+mit; ihre Automatisierung sendet aber einmal am Tag (seit v3.15.0 um 0:00, bis dahin 23:55), und über mehr als
 sechs Stunden verteilt sich nichts
 ([Home Assistant](../anleitungen/home-assistant.md)). Stände im Abstand bis
 sechs Stunden verteilen sich gleichmäßig über ihren Abstand.
+
+#### Stand um Mitternacht: `"day": "midnight"` *(v3.15.0)*
+
+Die App liest den Stand eines Tags D als Stand zu **Beginn** von D (0 Uhr), wie die Abrechnung. Ein Push um 23:55 mit
+`date` = D legte bis 3.14 den Stand vom Ende des Tags auf D; jeder Monat bekam so den Ersten des Folgemonats. Mit dem
+optionalen Feld `day` und dem Wert `"midnight"` entscheidet der Zeitstempel:
+
+<!-- doc-claim: ingest-midnight -->
+- `timestamp` ist dann Pflicht, sonst `400` `errors.ingest.dayNeedsTimestamp`; ein anderer Wert als `"midnight"` ist `400`
+  `errors.common.valueInvalid`. **`date` gewinnt nicht** (es darf mitkommen, damit ältere Versionen der App den Push wie
+  bisher lesen).
+- Nur im **Fenster von 22:00 bis vor 02:00 Ortszeit** (Zeitzone der Installation) wird der Wert zum Stand eines Tags: ab
+  22:00 zum Stand des Folgetags, bis 01:59 zu dem des eigenen Tags. Gezählt wird auf der Uhr; an den Tagen der Zeitumstellung
+  liegt 02:00 bis 02:59 immer außerhalb.
+- Es gewinnt der Push, der **Mitternacht am nächsten** liegt; bei Gleichstand der spätere (00:05 gegen 23:55), in derselben
+  Minute der neue. Die Reihenfolge der Ankunft spielt keine Rolle. Die Ablesung trägt die Uhrzeit des Werts als
+  [`time_of_day`](#ablesungen-time_of_day-v3150) (`HH:MM`). Ein Stand ohne Uhrzeit (von Hand, aus einer Datei) weicht dem
+  Push wie beim Upsert je Tag.
+- Antwort wie oben, dazu `time_of_day`. Ein Push im Fenster, der verliert: `status` **`kept`** (`200`, `date`, `reading_id`
+  und `counter` des gespeicherten Stands). Ein Push **außerhalb** des Fensters legt keine Ablesung an und füttert nur die
+  Viertelstunden: `status` **`outside_window`** (`200`, `date` und `reading_id` `null`). Verdachtsprüfung und Viertelstunden
+  wie bei jedem Push; verglichen wird mit dem Stand vor dem Tag, nicht mit dem Stand desselben Tags, den der Push ersetzen
+  kann (der ist vielleicht später gemessen). Im Stapel zählen `kept` und `outside_window` mit (additiv).
+- Ein Push vor Mitternacht legt den Stand des Folgetags an; bis 0 Uhr ist er vorgemerkt (`is_future`), danach zählt er. Kommt
+  nach Mitternacht kein näherer Push, nimmt der nächste Push desselben Zählers den Merker zurück.
+<!-- /doc-claim -->
+
+```json
+{ "utility": "strom", "meter": "stromzaehler_haus", "value": 12345.6,
+  "timestamp": "2026-12-01T00:00:00+01:00", "date": "2026-12-01", "day": "midnight" }
+```
+
+Ohne `day` bleibt alles wie bisher, auch für Vorlagen ab v3.3.0 mit `timestamp`. **Die Geschichte bleibt unverändert:**
+Stände aus der Zeit davor tragen keine Uhrzeit, und die App verschiebt sie nicht. Die Vorlage der App schickt seit v3.15.0
+um 0:00 mit `date` = heute und `"day": "midnight"` ([Home Assistant](../anleitungen/home-assistant.md)).
 
 #### Stapel *(v3.1.0)*
 
@@ -6542,7 +7754,7 @@ sondern ein Ergebnis mit `isError: true`: Text für das Modell und
 `structuredContent.error` `{code, message}`, bei Schemafehlern dazu `errors`
 `[{path, rule, expected}]`. Jede Zahl trägt ihre Herkunft als Zahl-Objekt
 `{value, unit, basis, range?, as_of?, parts?, uncertain?, derived?, sign?}`
-mit `basis` aus `measured`, `entered`, `distributed`, `assumed`, `estimated`;
+mit `basis` aus `measured`, `entered`, `law` *(v3.15.0: aus dem Gesetz, Länderkern)*, `distributed`, `assumed`, `estimated`;
 Text, den jemand eingegeben oder ein Dokument mitgebracht hat (Namen,
 Notizen, Zitate), steht nur im Feld `untrusted`.
 
@@ -6563,7 +7775,10 @@ Vorzeichen: [Woher eine Zahl kommt](../verstehen/18-herkunft.md).
 | `get_contracts` | `mcp` | Verträge mit Preisen, Kündigungsstichtag und Saldo |
 | `get_consumption` | `mcp` | Verbrauch und Kosten je Monat, Jahr oder Abrechnungsjahr |
 | `get_forecast` | `mcp` | Prognose je Monat mit Spanne |
+| `get_dynamic_tariff_check` | `mcp` | lohnt sich ein dynamischer Tarif? *(v3.15.0)* |
 | `run_scenario` | `mcp` | Was wäre wenn, gegen den Ausgangsfall |
+| `run_house_scenario` | `mcp` | Heizung, Strom und PV des Hauses zusammen *(v3.15.0)* |
+| `get_workshop_stages` | `mcp` | Werkstatt in drei Stufen *(v3.15.0)* |
 | `list_readings` | `mcp` | Ablesungen eines Zählers |
 | `list_bills` | `mcp` | erfasste Rechnungen |
 | `check_bill` | `mcp` | Rechnung nachrechnen: Urteil, Gründe, Abweichung |
@@ -6575,6 +7790,7 @@ Vorzeichen: [Woher eine Zahl kommt](../verstehen/18-herkunft.md).
 | `read_document` | `mcp_write` | die KI liest ein Dokument selbst aus (Felder mit Zitat und Seite, geprüft gegen den Text) |
 | `propose_reading` | `mcp_write` | Ablesung vorschlagen (schreibt nur den Vorschlag) |
 | `propose_document` | `mcp_write` | Übernahme aus einem Dokument vorschlagen |
+| `propose_workshop_scenario` | `mcp_write` | der Werkstatt eine Auswahl vorschlagen, übernommen nur in der App *(v3.15.0)* |
 | `apply_proposal` | `mcp_write` | Vorschlag mit Kennung und Zusammenfassung übernehmen |
 | `cancel_proposal` | `mcp_write` | Vorschlag verwerfen |
 <!-- /mcp-tools -->
@@ -6587,7 +7803,8 @@ gilt dann 24 Stunden.
 Jeder Saldo (`balance_today`, `balance_measured`, `expected_balance`,
 `settle_balance`, Abrechnungsjahr, Rechnungsergebnis, *(v3.13.0)* Saldo zur Abrechnung
 in `run_scenario`) trägt neben `sign` die Felder
-`meaning` (`credit`, `back_payment`, `balanced`, `payout`, `reclaim`, `no_price`, *(v3.13.0)* `too_few_readings`) und
+`meaning` (`credit`, `back_payment`, `balanced`, `payout`, `reclaim`, `no_price`, *(v3.13.0)* `too_few_readings`, *(v3.15.0)*
+`provisional`: Tage ohne Preis im Zeitraum, Betrag ohne Urteil wie die Saldo-Karte) und
 `text`, einen fertigen Satz in der Sprache des Servers („Guthaben von 828,01 €“). Eine
 Antwort mit Saldo hat dazu einen zweiten Textblock in `content`, eine Zeile je Saldo:
 Manche Programme geben nur `content` weiter. Geld steht bei Verbrauch als `cost`, bei
@@ -6634,6 +7851,7 @@ Inhalt (etwa `advance` ohne Abschlag) kommt als `{}`, nie als `[]`.
 | `yearly_report` | `year` (JJJJ), `billing_period` (`true`/`false`) |
 | `bill_review` | `document_id`, `bill_id`, `utility` |
 | `deadlines_check` | `days` (1 bis 366) |
+| `workshop_proposal` | keine *(v3.15.0)* |
 <!-- /mcp-prompts -->
 
 `prompts/get` liefert eine `user`-Nachricht mit Ablauf, Gliederung und Regeln
@@ -6665,17 +7883,20 @@ Endpunkt, am Tag der Anfrage, und nennt dieselben Werte.
 | Werkzeug | Eingaben | Liefert | Wie |
 |---|---|---|---|
 | `list_meters` | `utility`, `include_inactive` | Zähler und Gruppen, letzter Stand | `GET /api/utility/{u}/meters` |
-| `get_overview` | `utility`, `meter` | je Zähler letzter Stand, Jahr und Monat bis zur letzten Ablesung, Prognose zwölf Monate, laufender Vertrag (Preise, Saldo bis heute, Saldo zur letzten Ablesung, erwarteter Saldo, Abschlagsvorschlag), Tank; Fristen, verdächtige Stände. *(v3.13.0)* An Zählwerken einer Gruppe mit Gruppenvertrag `group_forecast_12m` (Prognose der Gruppe mit Grundpreis, einmal, danach `same_as`); bei der Einspeisung mit erfassten Auszahlungen im Stand `payouts_received` (`entered`), `payouts_open`, `payouts_open_at_settle`. *(v3.14.0)* Je Zähler `last_change_date` und `days_since_change` (letzte Änderung des Stands, wie `/api/summary`); unter den Fristen von `get_deadlines` auch `reading_stale`; *(v3.14.0, Onboarding)* `demo_household` `{persona, loaded_at, note}` als erstes Feld, nur wenn der Beispielhaushalt geladen ist (`note`: ein Satz für die KI, dass es nicht der Haushalt der Person ist) | `GET /api/summary` |
+| `get_overview` | `utility`, `meter` | je Zähler letzter Stand, Jahr und Monat bis zur letzten Ablesung, Prognose zwölf Monate, laufender Vertrag (Preise, Saldo bis heute, Saldo zur letzten Ablesung, erwarteter Saldo, Abschlagsvorschlag), Tank; Fristen, verdächtige Stände. *(v3.13.0)* An Zählwerken einer Gruppe mit Gruppenvertrag `group_forecast_12m` (Prognose der Gruppe mit Grundpreis, einmal, danach `same_as`); bei der Einspeisung mit erfassten Auszahlungen im Stand `payouts_received` (`entered`), `payouts_open`, `payouts_open_at_settle`; *(v3.15.0, #128)* mit Abschlagsplan der Saldo als Vergütung minus Abschläge, der laufende Abschlag unter `prices.advance`, kein `suggested_advance`, und `payouts_in_plan` (Auszahlungen in den Monaten des Plans, die nicht noch einmal zählen; nur wenn größer 0). *(v3.14.0)* Je Zähler `last_change_date` und `days_since_change` (letzte Änderung des Stands, wie `/api/summary`); unter den Fristen von `get_deadlines` auch `reading_stale`; *(v3.14.0, Onboarding)* `demo_household` `{persona, loaded_at, note}` als erstes Feld, nur wenn der Beispielhaushalt geladen ist (`note`: ein Satz für die KI, dass es nicht der Haushalt der Person ist). *(v3.15.0)* Je Zähler `dashboard_price` (Arbeitspreis, bei Gas auch je m³, Grundpreis je Tag, `next_change`; wie `price` in `/api/summary`, nur lesend); *(v3.15.0, F1052)* `pv_payback` als letztes Feld, nur mit einem Balkonkraftwerk ohne Einspeisezähler oder einer eingetragenen Investition: `plug_in`, `self_consumption` `{source: assumed|measured|missing, assumed_share}`, `investment_missing` (nur beim Balkonkraftwerk ohne Preis), `investment` (`entered`), `commissioned_on`, `benefit_since_commissioning` und `benefit_per_year` (vermiedener Bezug plus Einspeisevergütung; Herkunft die schwächste aus Preis, Annahme und verteilten Monaten; je Jahr aus den letzten höchstens zwölf Monaten, mit weniger als zwölf `estimated` und `uncertain: ["annualised"]`), `break_even` `{month, reached, projected, years}` — dieselben Zahlen wie `GET /api/pv-summary` (`payback`); lesend, kein Vorschlag setzt Preis, Inbetriebnahme oder Anteil | `GET /api/summary`, `GET /api/pv-summary` |
 | `get_deadlines` | `days` (1 bis 366, 60), `include_done`, `utility` | Einträge aus „Zu tun“ mit `date_source` (`entered` oder `derived`), höchstens 100 | `GET /api/agenda` |
 | `list_readings` | `utility`, `meter`, `from`, `to`, `limit` (bis 100, 50), `include_planned` | Ablesungen mit `basis` (`measured` oder `estimated`), die jüngsten | `GET /api/utility/{u}/readings` |
 | `get_insights` | `category` | Empfehlungen, je Empfehlung `basis: estimated`, Zahlen unter `figures`, höchstens 30 | `GET /api/recommendations` |
 | `get_yearly_report` | `year` (Standard: Vorjahr), `utilities`, `billing_period` | Verbrauch, Kosten und CO₂ je Art, Monate je Zähler, auf Wunsch die Abrechnungsjahre, die im Jahr enden | `GET /api/reports/yearly` |
 | `get_contracts` | `utility`, `meter`, `include_past` | Verträge je Zähler oder Gruppe mit Phase, Fristen (`notice_source`, `renewal_term`), Folgevertrag (`gap_days`, `gap_covered`), Preisen, Stand und Rechte-Hinweisen; Vertrags- und Kundennummer nur mit `mcp_share_identifiers`, unter `untrusted`. *(v3.13.0)* Ein abgerechneter früherer Vertrag (`settled_until`) nennt im Stand nur `balance_today` und `expected_balance` mit 0,00 € (`entered`) und dem Satz „Ausgeglichen: abgerechnet mit der Rechnung bis …“, kein `balance_measured`. *(v3.14.0)* Genannte Termine ohne Rhythmus: `prices.advance_dates_per_year` (Raten je Jahr, Einheit `dates/year`, wie `current_advance_dates_per_year`); der Abschlag gilt dann je Termin | `GET /api/utility/{u}/meters/{id}/contract-status` |
 | `get_consumption` | `utility`, `meter`, `granularity` (`month`, `year`, `billing_period`), `from`, `to` (JJJJ-MM), `heat_adjusted` | Zeilen mit `basis` je Zeile, höchstens 60 (die jüngsten), Summe als Zahl-Objekt | `GET /api/utility/{u}/[meters/{id}/]consumption`, `…/billing-periods` |
-| `get_forecast` | `utility`, `meter`, `months` (1 bis 60, 12) | Monate mit Band, Summe, Jahreswert mit Spanne, Modell und Güte, Warnungen; alles `estimated`. *(v3.13.0)* Ein Zählwerk einer Gruppe mit Gruppenvertrag nennt `priced_by_group` (die Gruppe als `meter` liefert die Kosten mit Grundpreis und Abschlag); seine Monate rechnen nach dem Gruppenvertrag: Kosten zum Arbeitspreis des Zählwerks, ohne ihn `price_missing` | `GET /api/utility/{u}/meters/{id}/forecast` |
-| `run_scenario` | `utility`, `meter` (statt `meter_id`), sonst wie die Prognose-Werkstatt: `winter_pct`, `room_temp_delta`, `saving_pct`, `baseload_pct`, `ev_km`, `jaz_from`, `jaz_to`, `measures`, `tariff`, `budget_eur`, *(v3.12.0)* `price_pct`, `replace`, `pv_size_pct`, `pv_kwp_now`, `battery_kwh`, `self_use_pct`, `feed_in_ct` … | Ausgangsfall, Szenario und Differenz, Monate, Abschlag, Saldo zur Abrechnung, Rangliste; alles `estimated`. *(v3.12.0)* `profile`: Beispiele der Fachgruppe mit `arguments` (Pfad, Wert, `basis: assumed`), Maßnahmen, Hebel; `calc`; bei Lieferungen `delivery`, `tank`, `replacement` (Annahmen `assumed`), bei der PV `pv` (gemessenes Jahr `measured`, Szenario `estimated` mit `range` ohne Viertelstunden) | `POST /api/forecast/scenario` |
-| `list_bills` | `utility`, `meter` | erfasste Rechnungen, Beträge `entered`, höchstens 50; `reading_estimated`, `estimated_end_reading` (`estimated`); Rechnungsnummer nur mit `mcp_share_identifiers`, unter `untrusted` | `GET /api/utility/{u}/bills` |
-| `check_bill` | `utility`, `bill_id` | Urteil, Gründe mit Text, Rechnung gegen eigene Rechnung, Ränder mit Herkunft, Abweichung, fehlende Preise, Gasfaktoren, Befunde „Deine Rechte als Kunde“ (Frist `deadline`; ist sie auf den nächsten Werktag gerückt, dazu `nominal_end`); Rechnungsnummer wie bei `list_bills` | `GET /api/utility/{u}/bills/{id}/check` |
+| `get_forecast` | `utility`, `meter`, `months` (1 bis 60, 12) | Monate mit Band, Summe, Jahreswert mit Spanne, Modell und Güte, Warnungen; alles `estimated`. *(v3.13.0)* Ein Zählwerk einer Gruppe mit Gruppenvertrag nennt `priced_by_group` (die Gruppe als `meter` liefert die Kosten mit Grundpreis und Abschlag); seine Monate rechnen nach dem Gruppenvertrag: Kosten zum Arbeitspreis des Zählwerks, ohne ihn `price_missing`. *(v3.15.0)* `price_from` an einem Monat: Vertrag mit Preisen je Monat, der Preis stammt aus diesem früheren Monat (Annahme); ebenso an den Monaten von `get_consumption`, dort mit `price_basis: assumed` | `GET /api/utility/{u}/meters/{id}/forecast` |
+| `get_dynamic_tariff_check` | *(v3.15.0)* `meter` (Stromzähler) | je gespeichertem dynamischen Angebot die Rechnung der letzten zwölf vollen Monate (`bill`), dieselben Monate mit dem Angebot samt Messsystem (`with_offer`) und der Unterschied (`difference`, positiv: kostet mehr), beide `estimated` mit `range`; `result` (`cheaper`, `more_expensive`, `even`, `depends_on_assumptions`, wenn die Enden der Spanne sich widersprechen), `assumptions` (jede Annahme als Satz wie an der Karte), `months_without_price`, `months_without_bill`; ohne Angebot `reason: no_dynamic_offer`. Der Name des Angebots steht unter `untrusted` | `GET /api/utility/strom/meters/{id}/dynamic-tariff-check` |
+| `run_scenario` | `utility`, `meter` (statt `meter_id`), sonst wie `POST /api/forecast/scenario`: `winter_pct`, `room_temp_delta`, `saving_pct`, `baseload_pct`, `ev_km`, `jaz_from`, `jaz_to`, `measures`, `tariff`, `budget_eur`, *(v3.12.0)* `price_pct`, `replace`, `pv_size_pct`, `pv_kwp_now`, `battery_kwh`, `self_use_pct`, `feed_in_ct` … | Ausgangsfall, Szenario und Differenz, Monate, Abschlag, Saldo zur Abrechnung, Rangliste; alles `estimated`. *(v3.12.0)* `profile`: Beispiele der Fachgruppe mit `arguments` (Pfad, Wert, `basis: assumed`), Maßnahmen, Hebel; `calc`; bei Lieferungen `delivery`, `tank`, `replacement` (Annahmen `assumed`), bei der PV `pv` (gemessenes Jahr `measured`, Szenario `estimated` mit `range` ohne Viertelstunden) | `POST /api/forecast/scenario` |
+| `run_house_scenario` | *(v3.15.0)* `heat` (`utility`, `meter` statt `meter_id`, `measures`, `replace`), `power` (`meter`, `working_price_ct`, `ev_km`, `ev_kwh_per_100km`, `ev_charging`, `supply`), `pv` (mit `new`: neue PV aus einem Angebot, *(E72)* mit `smart_meter`), `battery`, `prices` (mit `interest_pct`), `years` (1 bis 30, 20), `budget_eur` | Haus heute und nachher je Energieträger (`carriers`), Differenz im Jahr mit `range` ohne Viertelstunden, CO₂, neue Last und wie viel davon die PV deckt, *(eeg2)* `feed_in_cap` (Grenze der Einspeisung der neuen PV nach dem EEG 2027: `applies`, `share` `law`, `curtailed_max`, `source`; ohne Grenze kein Feld), Anschaffung (`entered`; *(v3.15.0)* `null` ohne jede Anschaffung), bezahlt gemacht in Jahren, Kapitalwert und abgezinstes Jahr (Zins 3 % `assumed`, wenn nicht genannt), Empfindlichkeit, mit Budget zwei Vorschläge (`budget`, Budget und Kosten `entered`), Annahmen mit `origin` und `basis` (Beispielwerte `assumed`); alles `estimated`, jede Zahl ein Zahl-Objekt | `POST /api/forecast/scenario/household` |
+| `get_workshop_stages` | *(v3.15.0)* wie `POST /api/forecast/scenario/stages`: `basis`, `model`, `regression`, `weather`, `heat` (`meter` statt `meter_id`), `saving` (ohne eigene Maßnahmen; Verträge nur als `contract: true`, das günstigste Angebot je Vertrag wie auf der Seite; mit `p14a` „§ 14a anmelden“), `ev`, `invest`, `p14a` (Netz-Arbeitspreis, Modul der neuen Wärmepumpe, Aufbau, Umbau), `costs`, `boiler_due`, `money` (*(co2w)* mit `co2_scenario_eur_t`, `co2_scenario_from`), `search` | `stages` (`today`, `saved`, `reference`, `invested` je `cost_year` mit `range`, `cost_month`, `co2_kg`), `steps` (Treppe), `heating` (Heizlast, Umschaltpunkt, `chosen` mit Anteil eigener Sonne und Heizstab, `existing_hybrid`), `solar`, `money` (`purchase`, `saving_year`, `paid_after_months`, `plus_at_end`), `proposals` der Suche, `p14a` (Netz-Arbeitspreis mit `basis`, je Gerät Stufe, Modul, `saving_year`, `grid_kwh`), *(co2w, nur mit Preis)* `co2_scenario` (`price` und `from` mit `basis`, `origin` `settings` oder `entered`, `from_origin`, `surcharge` je Brennstoff in ct/kWh, `reference_year`, `with_year`), `values` (gerechnete Werte mit `basis`: gemessen, eingegeben oder angenommen; aus den Einstellungen `entered`), `missing`, `not_included`, `warnings`; alles `estimated` | `POST /api/forecast/scenario/stages` |
+| `list_bills` | `utility`, `meter` | erfasste Rechnungen, Beträge `entered`, höchstens 50; `reading_estimated`, `estimated_end_reading` (`estimated`); *(v3.15.0)* `quantity_parts` (Teilmengen laut Rechnung: `from`, `to`, `quantity`, `price`, `amount` `entered`, `basis`, `vat_pct`; bei Wasser dazu `section`, Menge in m³, Preis in ct/m³); Rechnungsnummer nur mit `mcp_share_identifiers`, unter `untrusted` | `GET /api/utility/{u}/bills` |
+| `check_bill` | `utility`, `bill_id` | Urteil, Gründe mit Text, Rechnung gegen eigene Rechnung, Ränder mit Herkunft, Abweichung, fehlende Preise, Gasfaktoren, Befunde „Deine Rechte als Kunde“ (Frist `deadline`; ist sie auf den nächsten Werktag gerückt, dazu `nominal_end`); *(v3.15.0)* `quantity_parts` je Teil: `invoice` (wie `list_bills`), `gross_price`, `contract_price`, `recalculated` (abgeleitet), `estimate` (`distributed`: was die eigenen Stände über die Tage des Teils sagen), `price_ok`, `amount_ok`, dazu `covers`, `used`, `sum`, `measured`; bei Wasser `sum` die Summe der Teile Trinkwasser und `missing_sections` (Sparten ohne Teilmengen); lesend, Teilmengen schlägt nur der Posteingang vor; Rechnungsnummer wie bei `list_bills` | `GET /api/utility/{u}/bills/{id}/check` |
 
 Herkunft je Wert:
 
@@ -6802,6 +8023,41 @@ einer Liste, die die Person in der App entschieden hat, zeigt `get_document` mit
 Ein Vorschlag aus einem bestätigten oder korrigierten Eintrag trägt keine Prüfmarke
 mehr und ist über `propose_document` wählbar. Die Notiz von `propose_reading` hat
 höchstens 200 Zeichen ([Höchstlängen](datenmodell.md#höchstlängen-für-freitext-v3130)).
+*(v3.15.0)* Trägt der Vorschlag „Rechnung“ Teilmengen (`quantity_parts`), nennt die
+Zusammenfassung jede davon („Teilmenge {von} bis {bis}: {Menge} × {Preis} = {Betrag}“), denn
+sie legen fest, womit „Rechnung prüfen“ rechnet; eine eigene Vorschlagsart dafür gibt es nicht.
+Bei Wasser steht die Sparte davor („Trinkwasser Teilmenge {von} bis {bis}: 45 m³ × 200 ct/m³ = {Betrag}“).
+
+*(v3.15.0)* <!-- doc-claim: mcp-workshop-proposal (McpWorkshopProposalDocsTest) -->
+**Vorschlag für die Werkstatt** (`propose_workshop_scenario`): Die KI schickt eine Auswahl
+in der Form der Seite: `saving` (Hebel aus Stufe 2 wie bei `get_workshop_stages`, dazu
+`contract` für das günstigste Angebot aus „Wechsel prüfen“, nicht genannt heißt 0 bzw. aus; nur
+`p14a`, „§ 14a anmelden“, ist ohne Angabe an wie auf der Seite, die Zusammenfassung nennt ihn dann, wenn ein Gerät dafür im
+Haus steht),
+`choice` (wie `proposals[].choice`), `budget_eur`, `money` (`mode`, `own_eur` nur bei `mix`,
+`loan_years`) und `reason`, einen Satz, warum (Fremdtext unter `untrusted.reason`).
+Grenzen und Schritte sind die der Regler der Seite (eine Quelle:
+`public/js/lib/werkstatt-limits.js`); was nicht darauf liegt, weist der Server ab
+(`errors.mcp.workshop.step`, `errors.mcp.workshop.combination`), ebenso eine Auswahl ohne Hebel und Technik
+(`errors.mcp.workshop.nothing`), eine Förderung mit eigenem Code (`errors.mcp.workshop.subsidy`). Kosten, Preise, Zins und Wetter schlägt die KI nicht
+vor. Der Server rechnet die Auswahl einmal mit dem Körper, den die Seite nach „Übernehmen“
+sendet, und liefert `figures` (`today_month`, `month`, `purchase`, `rate_month`,
+`paid_after_months`, alles `estimated`), `missing`, `summary` und `message`. Der Vorschlag
+gilt immer **24 Stunden** und wird **immer in der App** bestätigt, in der Werkstatt,
+auch mit ausgeschaltetem `mcp_apply_in_app`: `apply_proposal` antwortet für ihn immer
+`status: "awaiting_confirmation"`. `GET /api/mcp/proposals` nennt ihn mit `kind: "workshop"`
+und `workshop {selection, figures, as_of}`. Übernehmen in der App setzt nur die Eingaben der
+Werkstatt; an den Daten ändert sich nichts außer einem Eintrag im Verlauf
+(`subject.kind: "workshop"`, Aktion `updated`, ohne Rückweg). <!-- /doc-claim -->
+
+*(v3.15.0)* **Posteingang ausgeblendet** (`inbox_hidden`, [Einstellungen](einstellungen.md#posteingang-ausblenden-v3150)):
+`list_documents`, `get_document`, `get_document_schema`, `read_document` und
+`propose_document` bleiben in der Liste der Werkzeuge und antworten ohne Fehler
+mit `{"hidden": true, "message": "…"}` (Satz in der Sprache der Anfrage);
+`list_documents` dazu mit `"documents": []`. Nichts wird gelesen oder
+geschrieben. Die Ressource `energietracker://dokument/{id}.pdf` liefert denselben
+Satz als Text. Die Ausgabeschemas nennen beide Formen (`oneOf` über `required`).
+`/api/inbox` selbst bleibt unverändert.
 
 ### `/api/session`, `/api/session/password`, `/api/auth/keys` *(v2.6.0)*
 
@@ -6946,7 +8202,7 @@ Namen, hundert insgesamt sperren alle (siehe oben, `429`). Außerhalb des Modus
 
 | Route | Body | Antwort | Fehler |
 |---|---|---|---|
-| `PATCH /api/session/me` | `{ui_level?, language?}`; `null` oder `""` löscht den eigenen Wert | die eigene Person | `400` `errors.users.noUser` (keine Person angemeldet: ohne Anmeldung oder mit API-Schlüssel); `400` `errors.settings.valueInvalid` (unbekannte Stufe oder Sprache) |
+| `PATCH /api/session/me` | `{ui_level?, language?, ui_tech?}`; `null` oder `""` löscht den eigenen Wert; *(v3.15.0)* `ui_tech` ein Wahrheitswert („Technik und Anbindungen zeigen“) | die eigene Person | `400` `errors.users.noUser` (keine Person angemeldet: ohne Anmeldung oder mit API-Schlüssel); `400` `errors.settings.valueInvalid` (unbekannte Stufe oder Sprache, `ui_tech` kein Wahrheitswert) |
 | `POST /api/session/me/password` | `{current, password}` | `{changed: true}` und ein neues Sitzungs-Cookie | `400` `errors.users.noUser`; `400` `errors.users.proxyNoPassword` (Person vom Proxy); `401` `errors.auth.wrongPassword` bzw. `429` `errors.auth.locked` (bisheriges Passwort); `400` `errors.auth.passwordTooShort` (unter 8 Zeichen); `409` `errors.auth.passwordFixed` (`u_admin` bei `ET_ADMIN_PASSWORD_HASH`) |
 | `GET /api/users` | — | Liste der Personen, samt `u_admin`, solange es ihn gibt | — |
 | `POST /api/users` | `{name, password, role?}`; `role` Standard `member` | `201` mit der Person (`source: "password"`) | `400` `errors.users.nameInvalid`, `errors.users.roleInvalid`, `errors.auth.passwordTooShort`; `409` `errors.users.nameTaken` |
@@ -6971,8 +8227,11 @@ eigene Gerät gleich ein neues Cookie. Die anderen Personen bleiben angemeldet.
 `reason` ∈ `manual` (eigener Snapshot, `backup_…`), `restore` (vor Import/Einspielen),
 `migration`, `demo`, `v09`, `inbox` (vor „Haushalt aus Dokumenten übernehmen“),
 seit v3.12.0 `concept` (vor dem Messkonzept, `concept_…`), seit v3.14.0 `import` (vor dem
-Umzug aus einer anderen App, `pre-import-…`), `reset` (vor „Neu anfangen“, `pre-reset-…`), `delete` (vor „Zähler samt Daten löschen“, `pre-delete-…`) und `auto` (jedes andere Präfix). **Aufbewahrung:** von den eigenen die letzten
-zehn; automatische 30 Tage, je Anlass mindestens die drei neuesten. **Seit v3.12.0
+Umzug aus einer anderen App, `pre-import-…`), `reset` (vor „Neu anfangen“, `pre-reset-…`), `delete` (vor „Zähler samt Daten löschen“, `pre-delete-…`), seit v3.15.0 `own_house` (das eigene Haus vor einem Beispielhaushalt, nachdem es leer weiterging, `own-house-…`) und `auto` (jedes andere Präfix). **Aufbewahrung:** von den eigenen die letzten
+zehn; automatische 30 Tage, je Anlass mindestens die drei neuesten. *(v3.15.0)* `own_house` bleibt, bis jemand den
+Snapshot löscht: „Beispielhaushalt verlassen → leer“ und „Neu anfangen → ganz leer“ im Beispiel benennen den Snapshot
+`pre-demo-…` der Markierung um, wenn darunter ein eigenes Haus lag (bis v3.14 alterte er danach wie jeder andere).
+**Seit v3.12.0
 verdrängt kein automatischer Snapshot einen eigenen:** Bis v3.11 zählten die Snapshots
 vor dem Messkonzept als eigene, und nach zehn Läufen des Assistenten war eine selbst
 angelegte Sicherung gelöscht. Entstehen mehrere in derselben Sekunde, gilt die
@@ -7000,13 +8259,15 @@ fehlerhafte Sicherung ändert nichts und antwortet `400` mit
   10¹²), `number:<feld>` (Zahl außerhalb ihrer Grenzen, etwa Tankgröße, Tankbestand, Preis je Ablesung, Betrag einer
   Lieferung), `amount` bzw. `amount:<liste>` (Betrag in einer Preis- oder Abschlagsliste), `bool:<feld>` (weder ja noch
   nein), `text:<feld>` (eine Liste oder ein Objekt statt Text, v3.13.0), `list:<feld>`, `object:<feld>`,
-  `value:<tag>.<feld>` (Temperatur), `too_long:<feld>` (Freitext über der Grenze, v3.13.0, bis v3.13 mit `field` und `max`),
+  `time:<feld>` (keine Uhrzeit HH:MM, etwa die Uhrzeit einer Ablesung, v3.15.0), `value:<tag>.<feld>` (Temperatur), `too_long:<feld>` (Freitext über der Grenze, v3.13.0, bis v3.13 mit `field` und `max`),
   `personal:<feld>` (Angabe für Briefe kein Text), `setting:<schlüssel>` (Einstellung, die `PATCH /api/settings`
   abweist), `recurrence` (Rhythmus eines Termins). Seit v3.14.0 sind Verweise ins Leere und jeder Wert, den auch der
   Bestand meldet, kein Problem mehr (s. u., „Einträge ohne Ziel“ und „Werte älterer Versionen“).
-- **Verlauf, Personen, Posteingang:** `action`, `subject`, `id`, `status`, `assignee_id`, `assignee_former`.
+- **Verlauf, Personen, Posteingang:** `action`, `subject`, `note` (Notiz im Verlauf kein Text, v3.15.0), `id`, `status`,
+  `assignee_id`, `assignee_former`.
 - **Belege** *(v3.1.0)*: `id` und `mime` (Indexeintrag im Topf `attachments`), `unknown:<id>`, `sha256:<id>` und
-  `mime:<id>` (Datei im Topf `attachment_files`, s. u.), `invalid:<id>` (Viertelstundenreihe).
+  `mime:<id>` (Datei im Topf `attachment_files`, s. u.), `size:<id>` (Datei größer, als die App einen Beleg annimmt:
+  Foto 3 MB, PDF 10 MB, v3.15.0), `invalid:<id>` (Viertelstundenreihe).
 
 *(v3.13.0)* Was der Import annimmt, schreibt er so, wie die Schreibwege speichern: ein Wahrheitswert `"false"` als
 `false`, eine Zahl `"12,5"` als `12.5`. Eine Sicherung aus der App ändert sich dabei nicht.
@@ -7062,7 +8323,14 @@ jeder Datei, base64-kodiert: `{"att_…": "<base64>"}`. Ältere Versionen
   bleibt. Gedacht für eine schnelle Sicherung der Zahlen: Wer eine solche
   Sicherung einspielt, hat Verweise auf Fotos ohne Datei (`404` beim Abrufen).
 - Export und Snapshot werden Datei für Datei gestreamt; der Export behält die
-  Hülle `{success, data}`.
+  Hülle `{success, data}`. *(v3.15.0)* `GET /api/backup/export?download=1` liefert dieselbe Sicherung ohne Hülle als
+  Datei zum Speichern (`Content-Disposition: attachment`); so lädt die Oberfläche sie herunter.
+- *(v3.15.0)* **Einspielen Datei für Datei:** Upload und gespeicherte Sicherung werden gestreamt gelesen. Die Töpfe
+  gehen durch `json_decode` wie bisher, jeder Beleg wird beim Lesen nur gemessen (Prüfsumme, Größe, erste Bytes) und
+  erst nach Snapshot und Merker von seiner Stelle in der Datei noch einmal gelesen, geprüft und geschrieben. Der
+  Speicher wächst nicht mehr mit den Belegen; Töpfe und Viertelstundenreihen liest die App wie bisher auf einmal. `POST /api/backup/import` nimmt bis **1 GB** an (alle anderen großen
+  Routen 256 MB); über `post_max_size` antwortet die App mit `413` und `errors.backup.uploadTooLarge` (Größe, Grenze,
+  Weg über die Datei auf dem Server). Kaputtes JSON bleibt `400` `errors.http.bodyInvalid`, auch ohne JSON-Typ.
 - Der Import prüft jede Datei **vor dem ersten Schreiben**: Sie braucht einen
   Indexeintrag (`unknown:<id>`), ihre SHA-256-Prüfsumme muss stimmen
   (`sha256:<id>`) und ihr Inhalt zum Typ im Index passen (`mime:<id>`).
@@ -7131,7 +8399,7 @@ geändert; ein unbekannter Punkt: `400` `errors.settings.valueInvalid`),
 ### Beispielhaushalte *(v3.2.0)*
 
 Neben dem bisherigen Demo-Haushalt mit allen Verbrauchsarten (jetzt
-„Schaufenster“, `showcase`) gibt es vier Beispielhaushalte, je einen für eine
+„Schaufenster“, `showcase`) gibt es fünf Beispielhaushalte, je einen für eine
 Persona des Einrichtungsassistenten
 ([Einrichtung](../einstieg/einrichtung.md)). Klasse C.
 
@@ -7139,7 +8407,7 @@ Persona des Einrichtungsassistenten
 
 ```json
 { "available": true, "is_empty": true,
-  "personas": ["mieterin", "etw-fernwaerme", "eigenheim-klassisch", "eigenheim-modern", "showcase"],
+  "personas": ["mieterin", "etw-fernwaerme", "eigenheim-klassisch", "eigenheim-modern", "wohnung-balkonkraftwerk", "showcase"],
   "household": null }
 ```
 
@@ -7154,7 +8422,7 @@ Persona des Einrichtungsassistenten
   galt als leer.
 - `personas`: die Beispielhaushalte, deren Datei vorliegt; `showcase` steht
   immer darin.
-- `household` *(v3.14.0)*: der geladene Beispielhaushalt `{persona, loaded_at, snapshot, before, snapshot_available, held, backup, own_house}`, sonst `null` (Markierung, s. u.).
+- `household` *(v3.14.0)*: der geladene Beispielhaushalt `{persona, loaded_at, snapshot, before, climate_normal, snapshot_available, held, backup, own_house}`, sonst `null` (Markierung, s. u.; `climate_normal` seit v3.15.0).
   `backup`: der Snapshot des Rückwegs wie in `GET /api/backup/snapshots` (`{name, size, created_at, reason}`), fehlt er
   `null`; `own_house`: unter dem Beispiel liegt ein eigenes Haus mit Daten, und der Rückweg ist da (dann nennt der Dialog
   „Verlassen“ es bei `to: empty`).
@@ -7167,6 +8435,7 @@ Persona des Einrichtungsassistenten
 | `etw-fernwaerme` | Eigentumswohnung mit Fernwärme (eigener Liefervertrag) und Strom |
 | `eigenheim-klassisch` | Einfamilienhaus mit Gas, Strom und Wasser samt Gartenzähler |
 | `eigenheim-modern` | Wärmepumpe, PV mit Speicher, Wallbox mit Ladevorgängen aus evcc |
+| `wohnung-balkonkraftwerk` | *(v3.15.0)* Wohnung zur Miete mit Strom und einem Balkonkraftwerk ohne Einspeisezähler (Erzeugung als Tagesstände aus Home Assistant, Anschaffungspreis) |
 | `showcase` oder leer | das Schaufenster mit allen Verbrauchsarten |
 
 - Unbekannte Persona → `400` `errors.demo.personaUnknown`; sind schon Daten
@@ -7176,19 +8445,25 @@ Persona des Einrichtungsassistenten
   Snapshot des jetzigen Stands an (`pre-demo-`; zurück mit `POST /api/demo/leave`). Die Nutzungsstufe (`ui_level`) bleibt;
   `setup_pending` wird `false`, `setup_persona` die geladene Persona.
 - Antwort: der Bericht wie beim Einspielen einer Sicherung, dazu `demo_import: true` und
-  `persona`; *(v3.14.0)* `snapshot`: der Rückweg (s. u.). Der Snapshot vor
+  `persona`; *(v3.14.0)* `snapshot`: der Rückweg (s. u.); *(v3.15.0)* `backup`: die Sicherung dieses Einspielens wie in
+  `GET /api/backup/snapshots` (`{name, size, created_at, reason}`, sonst `null`), die Meldung nach dem Laden nennt sie
+  mit Anlass und Zeitpunkt statt des Dateinamens. Der Snapshot vor
   dem Einspielen heißt seit v3.14.0 `pre-demo-…` (Anlass `demo`, eigene
   Aufbewahrung), bis v3.13 `pre-restore-…`.
 
 **Markierung und Verlassen** *(v3.14.0)*. Ein geladener Beispielhaushalt ist
-markiert: `demo_household` `{persona, loaded_at, snapshot, before}` in den
+markiert: `demo_household` `{persona, loaded_at, snapshot, before, climate_normal}` in den
 Einstellungen, lesend in `GET /api/settings` (sonst `null`; `PATCH` ändert es
 nicht, `ignored_keys`) und als `household` in `GET /api/demo/status` (dazu
 `snapshot_available`). `snapshot` ist der Stand **vor dem ersten**
 Beispielhaushalt: Ein Wechsel zu einem anderen Beispiel behält ihn, ebenso
 *(v3.14.0)* `before` `{state, data}`: der Zustand des Hauses davor (`new`,
 `setup`, `ready`, `restored`; `demo`, wenn der Rückweg selbst ein Beispiel ist)
-und ob Daten darin waren; eine Markierung ohne diese Angabe hat `null`. Solange
+und ob Daten darin waren; eine Markierung ohne diese Angabe hat `null`.
+*(v3.15.0, #112)* `climate_normal`: ob vor dem ersten Beispiel ein Klimanormal da war (`true`, `false`; `null` bei einer
+Markierung von vor v3.15.0). Das Normal ist kein Topf der Sicherung; das eigene liegt bis zum Verlassen unverändert in
+`climate_normal_before_demo.json` (ebenso kein Topf), dort auch der Zwischenstand des Wetterabgleichs
+(`weather_sync.json`). Solange
 die Markierung steht, räumt die Aufbewahrung diesen Snapshot nicht weg.
 Bearbeiten des Beispielhaushalts lässt die Markierung stehen. Die KI liest sie
 in `get_overview` (`demo_household`, nur wenn geladen).
@@ -7204,7 +8479,11 @@ Ohne Markierung antwortet `POST /api/demo/leave` mit `409`
 `errors.demo.notLoaded` (sonst wäre `empty` ein „Neu anfangen“ ohne
 Bestätigung); ein anderes Ziel ist `400` `errors.demo.leaveTargetInvalid`.
 Danach ist die Markierung weg: Der Stand vor dem ersten Beispiel trägt keine
-(war er selbst ein Beispiel, trägt er dessen Markierung). Antwort:
+(war er selbst ein Beispiel, trägt er dessen Markierung). *(v3.15.0, #112)* Auf beiden Wegen kommt das Klimanormal von
+vor dem ersten Beispiel zurück (war keins da, geht das des Beispiels); „Zum Stand davor“ bringt dazu den Zwischenstand des
+Wetterabgleichs zurück (oder keinen) und stellt den Datenordner so Datei für Datei wieder her. *(v3.15.0, #112)* Liegt
+ohne Markierung genau das Normal der Beispiele im Datenordner und rechnet am eingestellten Standort (etwa nach dem
+Verlassen vor v3.15), zeigt „Zu tun“ den Hinweis `climate_normal_sample` (Standort prüfen). Eine Markierung ohne `climate_normal` lässt das Normal, wie es ist. Antwort:
 
 ```json
 { "left": true, "to": "before", "restored": "pre-demo-2026-11-28_101500.json", "snapshot": "pre-restore-2026-11-28_103000.json",

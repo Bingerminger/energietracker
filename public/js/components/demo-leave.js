@@ -44,7 +44,8 @@ export function demoLeaveOffered(marker, demo = DEMO, role = sessionRole()) {
 }
 
 /** Beispielhaushalt (SettingsService::PERSONAS) → Katalogschlüssel (eigene, unabhängig vom Assistenten). */
-export const PERSONA_KEYS = { mieterin: 'tenant', 'etw-fernwaerme': 'flat', 'eigenheim-klassisch': 'houseClassic', 'eigenheim-modern': 'houseModern', showcase: 'showcase' };
+export const PERSONA_KEYS = { mieterin: 'tenant', 'etw-fernwaerme': 'flat', 'eigenheim-klassisch': 'houseClassic', 'eigenheim-modern': 'houseModern',
+  'wohnung-balkonkraftwerk': 'balcony', showcase: 'showcase' };   // v3.15.0 (F1052) Balkonkraftwerk
 const personaKey = (persona) => PERSONA_KEYS[persona] || 'showcase';
 
 /** Name des Beispielhaushalts. */

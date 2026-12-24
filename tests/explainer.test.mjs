@@ -351,9 +351,17 @@ section('Energiefluss: geschätzt, widersprüchlich, Zeitraum (V4)');
   const lab = () => fig.querySelector('.ef-period__label').textContent;
   const note = () => fig.querySelector('.fussnote');
   t('V4: Jahr nennt den erfassten Zeitraum und ≈', lab() === `≈ ${tr('explainer.energy.yearRange', { year: 2025, from: 'April', to: 'Juni', span: '3 Monate' })}`, lab());
+  // v3.15.0 (Feinschliff fs3, A5-14) — ein langer Hinweis zeigt den ersten Satz, der ganze Text steht im ⓘ daneben
+  const noteFull = () => note().querySelector('.info-btn')?.getAttribute('data-info-text') || note().textContent;
   t('V4: Jahr: Hinweis verteilt (mit Ablesungen), widersprüchlich, Teilmonat', !note().hidden
-    && note().textContent.includes('Verteilt, nicht gemessen: Erzeugung und Netzbezug dieser Monate (2 Ablesungen von Mai 2023 bis Aug. 2025)')
-    && note().textContent.includes('Widersprüchlich in Juni 2025') && note().textContent.includes('Ohne August 2025'), note().textContent);
+    && noteFull().includes('Verteilt, nicht gemessen: Erzeugung und Netzbezug dieser Monate (2 Ablesungen von Mai 2023 bis Aug. 2025)')
+    && noteFull().includes('Widersprüchlich in Juni 2025') && noteFull().includes('Ohne August 2025'), noteFull());
+  t('A5-14: langer Hinweis: der Satz zu verteilten Reihen kurz, Widerspruch und Teilmonat sichtbar, alles im ⓘ',
+    note().textContent.trim().startsWith(tr('explainer.energy.interpolatedShort', { series: 'Erzeugung und Netzbezug' }))
+    && !/Ablesungen|deshalb geschätzt/.test(note().textContent) && note().textContent.includes('Widersprüchlich in Juni 2025')
+    && note().textContent.includes('Ohne August 2025') && !!note().querySelector('.info-btn')
+    && noteFull().length > EF.NOTE_MAX && EF.noteHtml({ note: 'kurz', noteShort: '' }) === 'kurz'
+    && !/info-btn/.test(EF.noteHtml({ note: 'a < b' })) && EF.noteHtml({ note: 'a < b' }) === 'a &lt; b', note().textContent);
   t('V4: Satz und Knöpfe tragen ≈ an geschätzten Werten', /Die Sonne lieferte ≈ /.test(fig.querySelector('.explainer__text').textContent)
     && /Autarkie: ≈ /.test(fig.querySelector('.explainer__text').textContent)
     && fig.querySelector('.ef-chip[data-node="pv"]').textContent.startsWith('Sonne: ≈ ')
@@ -547,12 +555,12 @@ t('Geld: 0 € Abschläge werden genannt', parse(EXTREME['Geld ohne Abschläge (
   const cap = fig.querySelector('.explainer__text')?.textContent || '';
   const svg = fig.querySelector('svg').textContent;
   t('Geld unsicher: Kosten als Spanne (Bild und Satz)', svg.includes(`${fmt.eur0(1150)} bis ${fmt.eur0(1450)}`) && cap.includes(`${fmt.eur0(1150)} bis ${fmt.eur0(1450)}`), `${svg} | ${cap}`);
-  t('Geld unsicher: Ergebnis als Spanne, kein „rund 100 € Nachzahlung“ allein', /je nach Schätzung zwischen rund .+ Guthaben und rund .+ Nachzahlung/.test(cap)
-    && !cap.includes(`Das ergibt rund ${fmt.eur0(100)} Nachzahlung`), cap);
+  t('Geld unsicher: Ergebnis als Spanne, kein „rund 100 € Nachzahlung“ allein', /je nach Schätzung zwischen rund .+ zu viel gezahlt und rund .+ fehlen/.test(cap)   /* v3.15.0 (E79) — Prognose über den Abschlag */
+    && !cap.includes(`Das ergibt rund ${fmt.eur0(100)} fehlen`), cap);
   t('Geld unsicher: keine Lücke, die einen Punktwert zeigt', !fig.querySelector('.ex-gap--due, .ex-gap--credit'));
   const sure = parse(money(1200, 1300, 700, 300, 100));
   // v3.9.0 — „rund“ ohne Cent (bis v3.8 „rund 100,00 €“)
-  t('Geld sicher: ein gerundeter Betrag', (sure.querySelector('.explainer__text')?.textContent || '').includes(`Das ergibt rund ${fmt.eur0(100)} Nachzahlung`) && !!sure.querySelector('.ex-gap--due'));
+  t('Geld sicher: ein gerundeter Betrag', (sure.querySelector('.explainer__text')?.textContent || '').includes(`Das ergibt rund ${fmt.eur0(100)} fehlen`) && !!sure.querySelector('.ex-gap--due'));
 }
 
 // v3.9.0 (L1) — „Wohin geht mein Geld?“ nennt den Abrechnungstag des Vertragsstatus (letzter Tag), nicht das Monatsende
@@ -569,7 +577,7 @@ t('Geld: 0 € Abschläge werden genannt', parse(EXTREME['Geld ohne Abschläge (
   const cap = (band) => parse(EX.moneyHtml({ ...row, projection_band: band })).querySelector('.explainer__text')?.textContent.replace(/\s+/g, ' ') || '';
   const w = cap({ low: -130, high: -70, half: 30, level_pct: 80, estimated_days: 120, weather: 20, model: 22 });
   const n = cap({ low: -130, high: -70, half: 30, level_pct: 80, estimated_days: 120, weather: 0, model: 30 });
-  t('R2-3: Geld — Breite mit Wetter', /Das ergibt rund 100\s€ Guthaben \(je nach Wetter und Schätzung \S+ 70\s€ Guthaben bis \S+ 130\s€ Guthaben\)/.test(w), w);
+  t('R2-3: Geld — Breite mit Wetter', /Das ergibt rund 100\s€ zu viel gezahlt \(je nach Wetter und Schätzung \S+ 70\s€ zu viel bis \S+ 130\s€ zu viel\)/.test(w), w);
   t('R2-3: Geld — Strom und Wasser ohne Wetterteil', /\(je nach Schätzung \S+ 70\s€/.test(n) && !/Wetter/.test(n), n);
   t('R2-3: Geld — unter einem Euro keine Breite', !/je nach/.test(cap({ low: -100.4, high: -99.6, half: 0.4, weather: 0 })));
   // v3.10.0 (Skeptiker H2) — ohne gemessene Streuung sagt der Satz es
@@ -581,9 +589,9 @@ t('Geld: 0 € Abschläge werden genannt', parse(EXTREME['Geld ohne Abschläge (
     settle_parts: [{ contract_id: 'a', from: '2026-01-01', until: '2026-03-31', balance: -107, is_current: false, uncertain: true, range: [-190, -30] },
                    { contract_id: 'b', from: '2026-04-01', until: '2026-12-31', balance: -67.2, is_current: true, uncertain: false, range: null }] }))
     .querySelector('.explainer__text')?.textContent.replace(/\s+/g, ' ') || '';
-  t('H1: Geld — die Summe der Abrechnung mit ihrer Spanne, kein Punktwert des einen Vertrags', /zwischen rund 90\s€ Guthaben und rund 260\s€ Guthaben/.test(sum)
-    && /Darin steckt der Vertrag vom 01\.01\.2026 bis 31\.03\.2026 derselben Abrechnung mit \S+ 30\s€ Guthaben bis \S+ 190\s€ Guthaben\./.test(sum)
-    && !/rund 100\s€ Guthaben\./.test(sum), sum);
+  t('H1: Geld — die Summe der Abrechnung mit ihrer Spanne, kein Punktwert des einen Vertrags', /zwischen rund 90\s€ zu viel gezahlt und rund 260\s€ zu viel gezahlt/.test(sum)
+    && /Darin steckt der Vertrag vom 01\.01\.2026 bis 31\.03\.2026 derselben Abrechnung mit \S+ 30\s€ zu viel bis \S+ 190\s€ zu viel\./.test(sum)
+    && !/rund 100\s€ zu viel gezahlt\./.test(sum), sum);
 }
 // v3.9.0 (A1) — meldet der Beobachter ein Bild nie als sichtbar, steht nach zwei Sekunden das Endbild
 {

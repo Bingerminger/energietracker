@@ -94,7 +94,7 @@ final class DemoLeaveTest extends HttpServerTestCase
         self::assertSame($mark, $this->json('GET', '/api/settings')['demo_household'], 'Markierung bleibt');
         // den Beispielhaushalt bearbeiten: Markierung bleibt
         $m = $this->json('GET', '/api/utility/strom/meters')[0]['id'];
-        self::assertSame(201, $this->call('POST', '/api/utility/strom/readings', ['meter_id' => $m, 'date' => date('Y-m-d'), 'counter' => 99999])['status']);
+        self::assertSame(201, $this->call('POST', '/api/utility/strom/readings', ['meter_id' => $m, 'date' => $this->appToday(), 'counter' => 99999])['status']);
         self::assertSame($mark, $this->json('GET', '/api/settings')['demo_household']);
 
         // Wechsel zu einem anderen Beispiel: der Rückweg bleibt der Stand vor dem ersten
@@ -112,7 +112,7 @@ final class DemoLeaveTest extends HttpServerTestCase
         $settingsBefore = $this->json('GET', '/api/settings');
         $imp = $this->load('eigenheim-modern');
         self::assertNotSame($before, $this->household(), 'Vorbedingung: das Beispiel ersetzt den Haushalt');
-        $this->call('PATCH', '/api/settings', ['ui_level' => 'beginner', 'language' => 'fr']);
+        $this->call('PATCH', '/api/settings', ['ui_level' => 'beginner', 'language' => 'fr', 'ui_tech' => true]);
 
         $r = $this->call('POST', '/api/demo/leave', ['to' => 'before']);
         self::assertSame(200, $r['status'], $r['body']);
@@ -123,6 +123,7 @@ final class DemoLeaveTest extends HttpServerTestCase
         self::assertNull($s['demo_household'], 'Markierung weg');
         self::assertSame(77, $s['wohnflaeche_m2'], 'die eigenen Angaben sind zurück');
         self::assertSame('beginner', $s['ui_level'], 'die eigene Nutzungsstufe von jetzt bleibt');
+        self::assertTrue($s['ui_tech'], 'v3.15.0 (#104) — ebenso „Technik und Anbindungen zeigen“');
         self::assertSame(['fr', 'de'], [$s['language'], $settingsBefore['language']], 'die Sprache von jetzt bleibt (wie beim Einspielen)');
         self::assertNull($this->json('GET', '/api/demo/status')['household']);
         $again = $this->call('POST', '/api/demo/leave', ['to' => 'before']);
@@ -145,7 +146,7 @@ final class DemoLeaveTest extends HttpServerTestCase
         $this->load('mieterin');
         $inDemo = $this->json('GET', '/api/settings');
         self::assertNotSame($own, array_intersect_key($inDemo, $own), 'Vorbedingung: das Beispiel bringt eigene Einstellungen mit');
-        $this->call('PATCH', '/api/settings', ['ui_level' => 'expert', 'language' => 'fr']);
+        $this->call('PATCH', '/api/settings', ['ui_level' => 'expert', 'language' => 'fr', 'ui_tech' => false]);
 
         $r = $this->call('POST', '/api/demo/leave', ['to' => 'empty']);
         self::assertSame(200, $r['status'], $r['body']);
@@ -155,7 +156,7 @@ final class DemoLeaveTest extends HttpServerTestCase
         $kept = array_intersect_key($stored, $own);
         ksort($kept);
         self::assertSame($own, $kept, 'die eigenen Verbindungen sind da');
-        self::assertSame(['fr', 'expert'], [$s['language'], $s['ui_level']], 'Sprache und Stufe von jetzt');
+        self::assertSame(['fr', 'expert', false], [$s['language'], $s['ui_level'], $s['ui_tech']], 'Sprache, Stufe und Technik (v3.15.0) von jetzt');
         self::assertNull($s['demo_household']);
         self::assertSame(['strom/meters' => []], array_intersect_key($this->household(), ['strom/meters' => 1]), 'leer');
         self::assertArrayNotHasKey('wohnflaeche_m2', $stored, 'die Angaben zum Haushalt gehen (77 von vorher, 100 vom Beispiel)');
@@ -260,9 +261,15 @@ final class DemoLeaveTest extends HttpServerTestCase
     /**
      * v3.14.0 — mehr zurückgestellte Stände, als ein Stapel des Ingest fasst (IngestService::BULK_MAX = 500; mit
      * Viertelstunden in rund zwei Tagen erreicht): „Zum Stand davor“ trägt sie in Stapeln ein, alle kommen an.
+     * v3.15.0 (tf) — Die Anfrage dauert hier rund 4 s (1200 Stände). Die Grenze des Testservers (max_execution_time 12 s)
+     * zählt unter macOS die Uhr, nicht die Rechenzeit: Unter Last (Zeitreise mit Last 28) brach PHP ab, die Antwort war
+     * „Interner Fehler“ (500); mit einer Grenze von 3 s kommt dieselbe Antwort nach 3 s. Für diesen Test mehr Zeit, die
+     * Grenze bleibt unter der Wartezeit der Anfrage.
      */
     public function testMoreHeldReadingsThanOneBatchAllComeHome(): void
     {
+        $this->serverIni = ['max_execution_time' => '40'];
+        $this->requestTimeout = 60;
         $this->startServer(['language' => 'de']);
         [$id, $push] = $this->ownWithHomeAssistant();
         $this->load('mieterin');
@@ -516,8 +523,9 @@ final class DemoLeaveTest extends HttpServerTestCase
         self::assertSame(200, $r['status'], $r['body']);
         self::assertStringStartsWith('pre-reset-', (string)$r['data']['snapshot'], 'die Sicherung des Beispiels entsteht wie bisher');
         $b = (array)($r['data']['backup'] ?? []);
-        self::assertBackupInfo($b, 'pre-demo-', 'demo', 'die Meldung zeigt auf die Sicherung des eigenen Hauses');
-        self::assertSame($snap, $b['name']);
+        // v3.15.0 (B-50) — dieselbe Sicherung, jetzt dauerhaft gehalten (`own-house-…`, Anlass `own_house`)
+        self::assertBackupInfo($b, 'own-house-', 'own_house', 'die Meldung zeigt auf die Sicherung des eigenen Hauses');
+        self::assertSame('own-house-' . substr($snap, strlen('pre-demo-')), $b['name']);
         $own = $this->backupFile((string)$b['name']);
         self::assertSame(77, $own['settings']['wohnflaeche_m2'] ?? null, 'darin die eigenen Angaben');
         self::assertSame([1000, 1450], array_map('intval', array_column((array)($own['utilities']['strom']['readings'] ?? []), 'counter')), 'darin die eigenen Stände');

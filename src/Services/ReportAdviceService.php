@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace Energietracker\Services;
 
+use Energietracker\Country\Registry;
+
 /**
  * v3.4.0 (F1025) — Handlungsempfehlungen, Erfolge und Ampeln für den
  * Jahresbericht.
@@ -235,7 +237,7 @@ final class ReportAdviceService
         // während der laufende Vertrag rund 60 % mehr erwartete). Und „passen“ nicht neben einer
         // Aufgabe „Abschläge über den Kosten“: Ein Guthaben über der Schwelle der Abschlag-Regel
         // (advanceOff) heißt „Abschläge höher als nötig“, mit dem größten dieser Guthaben.
-        $worst = null; $worstC = null; $uncC = null; $overC = null; $pmC = null; $tfC = null;
+        $worst = null; $worstC = null; $uncC = null; $overC = null; $pmC = null; $tfC = null; $naC = null;
         foreach ((array)($f['contracts'] ?? []) as $c) {
             // v3.13.0 — ohne Arbeitspreis kein Urteil über die Abschläge (ReportModelService::contractFacts, `price_missing`)
             if (!empty($c['is_current']) && !empty($c['has_advance']) && !empty($c['price_missing'])) { $pmC ??= $c; continue; }
@@ -243,6 +245,8 @@ final class ReportAdviceService
             if (!empty($c['is_current']) && !empty($c['has_advance']) && (int)($c['price_missing_days'] ?? 0) > 0) { $pmC ??= $c; continue; }
             // v3.13.0 — ebenso ohne gemessenen Verbrauch (`projection_missing`): kein „Keine Abschläge“
             if (!empty($c['is_current']) && !empty($c['has_advance']) && !empty($c['projection_missing'])) { $tfC ??= $c; continue; }
+            // v3.15.0 (E79, #122) — ebenso ohne Abschlag im laufenden Zeitraum: kein Urteil über Abschläge, die es nicht gibt
+            if (!empty($c['is_current']) && !empty($c['has_advance']) && !empty($c['advance_missing'])) { $naC ??= $c; continue; }
             if (empty($c['is_current']) || empty($c['has_advance']) || ($c['projected_end_balance'] ?? null) === null) continue;
             if (is_array($c['projection_uncertain'] ?? null)) { $uncC ??= $c; continue; }
             $adv = (float)($c['current_advance'] ?? 0);
@@ -272,6 +276,9 @@ final class ReportAdviceService
         } elseif (($lv === 'ok' || $worstC === null) && $tfC !== null) {
             $lv = 'none'; $word = 'report.light.billing.tooFewReadings'; $worstC = null;
             $pmDetail = $this->i18n->t('report.light.billingTooFewReadings', ['label' => (string)$tfC['label']]);
+        } elseif (($lv === 'ok' || $worstC === null) && $naC !== null) {
+            $lv = 'none'; $word = 'report.light.billing.noAdvance'; $worstC = null;
+            $pmDetail = $this->i18n->t('report.light.billingNoAdvance', ['label' => (string)$naC['label']]);
         }
         $worstUnc = is_array($worstC['projection_uncertain'] ?? null) ? $worstC['projection_uncertain'] : null;
         // v3.9.0 (Skeptiker R2-4) — die Enden in Lesereihenfolge wie Saldo-Karte und Heizgrenze
@@ -365,6 +372,11 @@ final class ReportAdviceService
                     ['date' => $date, 'amount' => $this->approx(abs($bal)), 'advance' => $this->eur($adv)] + $evp,
                     $this->euro(abs($bal), 'once', 'projected', $due ? 'avoids' : 'refund'),
                     null, $steps, true);
+            } elseif (ConsumptionService::verdictOf($bal, false) !== 'balanced') {
+                // v3.15.0 — unter der Schwelle der Aufgabe, aber über dem Spielraum der Karte (± 5 €): ein Hinweis mit den Worten der
+                // Karte, keine Erfolgsmeldung. Bis dahin hieß hier „Abschlag passt“, während Karte und Kapitel „Geld“ „fehlen“ sagten
+                $out[] = $this->info('advanceSlight', $c['utility'] ?? null, 'report.advice.advanceSlight.title', ['label' => $label],
+                    $bal > 0 ? 'report.money.balanceDue' : 'report.money.balanceCredit', ['date' => $date, 'amount' => $this->approx(abs($bal))], true);
             } else {
                 $out[] = $this->success('advanceOk', $c['utility'] ?? null, 'report.advice.advanceOk.title', ['label' => $label],
                     'report.advice.advanceOk.reason', ['date' => $date, 'amount' => $this->approx(abs($bal))], null, true);
@@ -401,6 +413,11 @@ final class ReportAdviceService
                 $steps[] = $this->i18n->t('report.advice.cancel.stepPortal', [
                     'value' => $this->i18n->number((float)$c['expected_consumption'], 0), 'unit' => (string)($c['unit'] ?? 'kWh'),
                 ]);
+            }
+            // v3.15.0 — ein Angebot, das sich nicht rechnen lässt, nennt den Grund, statt zu fehlen
+            foreach ((array)($c['offers_skipped'] ?? []) as $x) {
+                $steps[] = ($x['label'] ?? null) === null ? (string)$x['reason']
+                    : $this->i18n->t('report.advice.cancel.stepOfferSkipped', ['offer' => (string)$x['label'], 'reason' => (string)$x['reason']]);
             }
             $steps[] = $this->i18n->t('report.advice.cancel.stepRenew');
             $out[] = $this->task('cancel', $c['utility'] ?? null, (string)($c['rec_r6'] ?? ''),
@@ -439,7 +456,8 @@ final class ReportAdviceService
             // Rechtshinweis nur, wo Code und Katalog ihn schon führen (Deutschland)
             // v3.11.0 (F1035, Paket vertrag, B1/B3/B4) — die Sätze nach Verbrauchs- und Versorgungsart aus dem
             // Vertragsstatus (`price_increase.notes`), dieselben wie Saldo-Karte und Prüfung A3
-            if (($f['country'] ?? 'DE') === 'DE') {
+            // v3.15.0 (N1027) — nur in einem Land mit Rechte-Regeln (Länderkern)
+            if (Registry::for((string)($f['country'] ?? 'DE'))->has('rights')) {
                 foreach (\Energietracker\Services\Rights\ContractChecks::noteParts($pi, (string)($c['utility'] ?? '')) as [$k, $p]) $steps[] = $this->i18n->t($k, $p);
             }
             $out[] = $this->task('priceIncrease', $c['utility'] ?? null, (string)($c['rec_price'] ?? ''),
@@ -703,7 +721,12 @@ final class ReportAdviceService
     private function neutral(array $t, int $year): ?array
     {
         if (($t['cost_pct'] ?? null) === null && ($t['consumption_pct'] ?? null) === null) {
-            return $this->info('neutral', null, 'report.advice.neutral.title', [], 'report.advice.neutral.noPrevious', ['prev' => $year - 1], false);
+            // v3.15.0 — wie die Ampel (noCompareText): Ist das Berichtsjahr erst teilweise erfasst, sagt der Kasten
+            // das; sonst fehlt das Vorjahr (bis dahin immer „Für {Vorjahr} fehlen Daten zum Vergleich“).
+            $item = $this->info('neutral', null, 'report.advice.neutral.title', [], 'report.advice.neutral.noPrevious', ['prev' => $year - 1], false);
+            $now = (int)($t['coverage_now'] ?? 12);
+            if ($now > 0 && $now < 12) $item['reason'] = $this->noCompareText($t, $year);
+            return $item;
         }
         return $this->info('neutral', null, 'report.advice.neutral.title', [], 'report.advice.neutral.reason', [
             'prev' => $year - 1,

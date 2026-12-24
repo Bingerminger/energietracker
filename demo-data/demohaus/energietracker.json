@@ -7514,6 +7514,7 @@
     "wohnflaeche_m2": 150,
     "gebaeudetyp": "efh",
     "wasser_personen_anzahl": 4,
+    "baujahr": 2018,
     "warmwasser_energietraeger": "strom",
     "timezone": "Europe/Berlin",
     "setup_pending": false,

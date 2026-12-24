@@ -68,7 +68,8 @@ export async function render(container, _params = [], ctx = {}) {
         <div class="view-header__subtitle">${escapeHtml(t('temperatures.subtitle'))}</div>
       </div>
       <div class="view-header__actions">
-        <button type="button" class="btn btn--primary" id="btn-sync">${waiting ? escapeHtml(waiting) : t('temperatures.sync')}</button>
+        <!-- v3.15.0 (B-59) — den Abgleich von Hand startet nur die Verwaltung (der automatische beim Start bleibt für alle) -->
+        <button type="button" class="btn btn--primary" id="btn-sync"${dis}>${waiting ? escapeHtml(waiting) : t('temperatures.sync')}</button>
       </div>
     </div>
     ${waiting ? `<p class="infobox infobox--achtung" data-role="weather-retry">${escapeHtml(t('temperatures.rateLimited', { next: waiting }))}</p>` : ''}
@@ -114,7 +115,7 @@ export async function render(container, _params = [], ctx = {}) {
         </label>
         <p class="settings-field__hint">${t('settings.field.weather_auto_fill.hint')}</p>
         <label class="settings-field__check" style="margin-top:var(--sp-2)">
-          <input type="checkbox" id="sync-reload"> ${t('temperatures.reload')}
+          <input type="checkbox" id="sync-reload"${dis}> ${t('temperatures.reload')}
         </label>
         ${defaultLocation ? `<p class="infobox infobox--info" style="margin:var(--sp-3) 0 0">${escapeHtml(t('temperatures.locationDefault', { country: t('countries.' + profile.code), name: profile.location_name }))}</p>` : ''}
       </div>

@@ -112,7 +112,7 @@ list, with **“The basics are in place.”**
 ## Result
 
 - **Three meters,** no others: electricity, water and wood pellets with a tank.
-- **The overview answers:** “Will I get money back?” calculates with your advance payment, “More or less than last
+- **The overview answers:** “Is my advance enough?” calculates with your advance payment, “More or less than last
   year?” appears once six months can be compared
   ([The overview for beginners](einrichtung.md#the-overview-for-beginners)).
 - **The page of each utility** shows consumption, costs and balance; for pellets the stock in the tank.

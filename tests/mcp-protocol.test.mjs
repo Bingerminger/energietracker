@@ -26,6 +26,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { guardServer } from './server-guard.mjs';   // v3.15.0 — Server endet mit der Suite
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
@@ -46,6 +47,7 @@ const port = Number(process.env.ET_MCP_PORT) || await freePort();
 const env = { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null', ET_WEATHER: 'off' };   // v3.14.0 (E6): ohne Open-Meteo
 for (const k of ['ET_AUTH', 'ET_MCP', 'ET_ALLOWED_HOSTS', 'ET_DEBUG']) delete env[k];
 const proc = spawn('php', ['-S', `127.0.0.1:${port}`, 'router.php'], { cwd: ROOT, env, stdio: 'ignore' });
+guardServer(proc);
 const BASE = `http://127.0.0.1:${port}`;
 const MODERN = '2026-07-28';
 

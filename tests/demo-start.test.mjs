@@ -190,11 +190,16 @@ console.log('Marke des Baus');
 console.log('Hinweis „Neu in vX.Y“');
 {
   const { mod } = await visit();
-  // v3.14.0 — mit dem Release mitgezogen (3.13 → 3.14)
-  t('passt zur Version (auch mit Korrekturstand)', mod.demoNews('3.14.0')?.href === mod.DEMO_NEWS.href && mod.demoNews('3.14.3') !== null);
-  t('beim nächsten Release schweigt die Zeile, statt Altes als neu zu nennen', mod.demoNews('3.15.0') === null && mod.demoNews('3.13.0') === null && mod.demoNews('3.1.0') === null && mod.demoNews('13.14.0') === null && mod.demoNews(undefined) === null);
+  // v3.15.0 — mit dem Release mitgezogen (3.14 → 3.15)
+  t('passt zur Version (auch mit Korrekturstand)', mod.demoNews('3.15.0')?.href === mod.DEMO_NEWS.href && mod.demoNews('3.15.3') !== null);
+  t('beim nächsten Release schweigt die Zeile, statt Altes als neu zu nennen', mod.demoNews('3.16.0') === null && mod.demoNews('3.14.0') === null && mod.demoNews('3.1.0') === null && mod.demoNews('13.15.0') === null && mod.demoNews(undefined) === null);
   t('Text in jeder Sprache mit der Version', ['de', 'en', 'fr', 'it', 'es', 'pt', 'nl'].every(l =>
     JSON.parse(readFileSync(resolve(ROOT, 'public/locales', `${l}.json`), 'utf8')).demo?.news?.includes('{version}')));
+  // v3.15.0 (E88, E111) — die Zeile nennt die Hauptfunktion mit dem Namen, den sie in der App trägt (Lektion 113)
+  t('Text nennt die Werkstatt mit ihrem Titel aus der App', ['de', 'en', 'fr', 'it', 'es', 'pt', 'nl'].every(l => {
+    const cat = JSON.parse(readFileSync(resolve(ROOT, 'public/locales', `${l}.json`), 'utf8'));
+    return !!cat.werkstatt?.title && !!cat.demo?.news?.includes(cat.werkstatt.title);
+  }));
 }
 
 console.log('Installation');
@@ -219,11 +224,14 @@ console.log('Alle Fundstellen im Quelltext');
   // Namen im Browser-Speicher aussieht. Eine Fundstelle ohne erkennbaren Schlüssel ist ein Fehler, nicht „in Ordnung“.
   const keys = new Map();
   const touching = [];
+  const foldKeys = [];
   for (const f of files) {
     const src = readFileSync(f, 'utf8');
     const found = new Set();
     // Aufklapper: der Schlüssel steht beim Aufrufer, als Text oder als Konstante derselben Datei
     for (const m of src.matchAll(/(?:storageKey|collapse):\s*['"`]([^'"`]+)/g)) found.add(m[1]);
+    // v3.15.0 (a4) — Aufklapper aus lib/blocks.js: `foldHtml({ …, key: 'et.fold.<ort>' })`, der Schlüssel im selben Aufruf
+    for (const m of src.matchAll(/foldHtml\(\{(?:(?!foldHtml\()[\s\S]){0,900}?\bkey:\s*['"`]([^'"`]+)/g)) { found.add(m[1]); foldKeys.push(m[1]); }
     for (const m of src.matchAll(/storageKey:\s*([A-Z_]+)\b/g)) {
       const def = src.match(new RegExp(`\\bconst\\s+${m[1]}\\s*=\\s*['"\`]([^'"\`]+)`));
       found.add(def ? def[1] : `(unbekannt: ${m[1]})`);
@@ -239,14 +247,27 @@ console.log('Alle Fundstellen im Quelltext');
   t('jeder Schlüssel beginnt mit einem Präfix, das der Neustart löscht', bad.length === 0, bad.join(' · ') || `${[...keys.values()].reduce((a, s) => a + s.size, 0)} Schlüssel in ${keys.size} Dateien`);
   // Wer Speicher benutzt, ohne dass die Prüfung einen Schlüssel findet, gehört begründet in diese Liste.
   // disclosure.js: Den Schlüssel gibt der Aufrufer (`storageKey`), oben geprüft.
-  const known = new Set(['components/disclosure.js']);
+  // lib/blocks.js (v3.15.0, a4): ebenso, der Aufrufer gibt den Schlüssel (`key` von foldHtml, `et.fold.<ort>`).
+  const known = new Set(['components/disclosure.js', 'lib/blocks.js']);
   const silent = [...keys].filter(([f, set]) => set.size === 0 && !known.has(f)).map(([f]) => f);
   t('keine Datei mit Speicher ohne erkennbaren Schlüssel', silent.length === 0, silent.join(' · '));
+  // v3.15.0 (a4) — die Prüfung sieht die Schlüssel der Aufklapper (sonst prüfte die Zeile oben nichts)
+  t('Aufklapper: Schlüssel gefunden und mit Präfix', foldKeys.length >= 5 && foldKeys.every(k => k.startsWith('et.fold.')), foldKeys.join(', '));
   t('die Prüfung findet die bekannten Stellen', ['lib/levels.js', 'lib/theme.js', 'lib/assignee.js', 'components/pager.js', 'components/letter-dialog.js', 'views/meters.js'].every(f => touching.includes(f)), `${touching.length} Dateien`);
   const inline = readFileSync(resolve(ROOT, 'index.php'), 'utf8');
   const inlineKeys = [...inline.matchAll(/(?:local|session)Storage\.(?:get|set|remove)Item\(\s*'([^']+)'/g)].map(m => m[1]);
   t('auch index.php', inlineKeys.length >= 2 && inlineKeys.every(k => mod.STORAGE_PREFIXES.some(p => k.startsWith(p))), inlineKeys.join(', '));
   t('Präfixe wie vereinbart', mod.STORAGE_PREFIXES.join() === 'et-,et.');
+}
+
+// v3.15.0 (W1) — die Haushaltsrechnung rechnet nur: In der Demo ist sie ein lesender POST (Antworten aus scenarios.json),
+// kein Schreiben; ohne vorgerechnete Antwort heißt es „nur die Beispiele“ statt „nur lesen“
+console.log('Haushaltsrechnung in der Demo');
+{
+  const { mod, calls } = await visit();
+  const err = await mod.demoRequest('POST', '/api/forecast/scenario/household', 'de', { power: { ev_km: 1 } }).then(() => null, e => e);
+  t('lesender POST: sucht im Index der Szenarien', calls.some(c => c.url.includes('scenarios.json')), calls.map(c => c.url.split('/').pop()).join(','));
+  t('ohne vorgerechnete Antwort: nur die Beispiele (404), nicht „nur lesen“ (403)', err?.status === 404 && err?.code !== 'demo.readOnly', `${err?.status} ${err?.code}`);
 }
 
 console.log(`\ndemo-start.test: ${pass} bestanden, ${fail} fehlgeschlagen`);

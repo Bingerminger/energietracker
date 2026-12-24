@@ -7,6 +7,1009 @@ and [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [3.15.0] — 2026-12-24 — What can we save? Workshop, documents, dynamic tariff
+
+MINOR release without a schema step (stays 1.8.0). The focus is **three tools for decisions about your home:** the
+**workshop “What can we save?”** calculates the whole house in three stages (today, save now, invest), suggests
+combinations within a budget, says **how certain** the result is and puts everything into a **report as a PDF**.
+**Documents** live in one place, with search, filters and readable names ([#124]), and filing or deleting no longer loses
+anything ([#123]). **“Is a dynamic tariff worth it?”** applies every dynamic offer to your last twelve months ([#88]).
+Alongside come **§ 14a: module 1 or 2?** ([#89]), **price changes between two readings split the way gas billing does**
+([#81]), **prices, calendars and to-do lists for Home Assistant** ([#84], [#83], [#86]), **plug-in solar as a case of its
+own** ([#100]), the **grid operator’s credit in the inbox** (experimental, [#82]), the **advance payment plan for feed-in**
+([#128]) and the **electricity tax 2027**. Under the hood, **all German rules and yearly values live in a country core of
+their own**, and the Docker image runs on **PHP 8.6**. **The workshop per meter is gone;** each of its levers has a place in
+the three-stage workshop. API, CSV format 1, backup format 3.0 and the Docker environment grow additively only, except where
+marked ⚠.
+
+### Summary
+
+- **Workshop “What can we save?”:** at the top of the Forecast page, at every level of the app. **Today, Save now,
+  Invest** on one page; the stairs at the top show what you pay each month, every slider moves them. Stage 3 suggests
+  combinations within your budget (such as “Lowest monthly burden”, “Paid back fastest”, “Biggest saving”) and shows what
+  that means each month, how long the **lean stretch** lasts and from when you save. It calculates a heat pump (also
+  instead of gas), hybrid heating, pellets, solar, a battery, plug-in solar, an electric car, insulation and “1 degree
+  less”, paid from savings or with a loan. **Every value names its origin:** measured, from your house, guide value with
+  source or your own value.
+- **How certain is it?** Below the result you see in how many of 100 cases the choice pays off, calculated from 8,192 runs
+  with different prices, coefficient of performance, weather and yield.
+- **Report as PDF:** on every stage, **with the same figures as the page**, short or full with the calculation,
+  assumptions, sources and questions for a specialist firm’s offer.
+- **Documents** ([#123], [#124]): a menu item of its own, **“Documents”**, with all your papers, filed ones and PDFs on bills
+  included, with search, filters and readable names. **The inbox shows the open ones.** Filing keeps the assignment,
+  deleting asks first, and **nothing disappears on its own any more.**
+- **Is a dynamic tariff worth it?** ([#88]): under Tariff switch (electricity, from “Experienced”) a card applies every
+  dynamic offer to your last twelve full months, with quarter-hour prices since October 2025, as a range with named
+  assumptions. If wholesale prices are missing at SMARD, **Energy-Charts** fills the gaps. Contracts with prices per month
+  say for every month where its price comes from.
+- **§ 14a: module 1 or 2?** ([#89]): a card under Tariff switch works out for a heat pump or wallbox whether a separate
+  metering point with module 2 saves more than the flat reduction of module 1, **with solar from the quarter hours**, with
+  module 3 through a shadow contract and with a dynamic tariff for the device alone. The workshop includes § 14a.
+- **Price changes between two readings** ([#81]): the app splits the amount the way gas billing does, **heating gas by
+  degree days**, everything else by days, **retroactively for all years**. If the bill shows **partial quantities**,
+  “Check a bill” checks each part, for water per section. “To do” reminds you to take a reading at the price change.
+- **Home Assistant** ([#83], [#84], [#86]): **prices per meter for the energy dashboard**, the reading at midnight in the
+  push, **calendars** for deadlines and advance payments and **to-do lists** “To do” and “Notices” that can be ticked off in
+  Home Assistant. **Integration 1.3.0** turns them into sensors, calendars and lists and adds diagnostics without your data.
+  ⚠ **The template for the daily reading now runs at 0:00 instead of 23:55.**
+- **Plug-in solar** ([#100]): “Has the plug-in solar paid for itself?” at every level, the saving in the “PV generation”
+  tile, a sample household of its own and a guide with a metering smart plug.
+- **Feed-in:** the **grid operator’s advance payment plan** on the contract, with “Advance too low” or “Advance too high”
+  ([#128]), and the **grid operator’s credit** as a proposal in the inbox (experimental, [#82]).
+- **New year without a new price, and electricity tax 2027:** if a price from 1 January is missing, “To do” says so from
+  1 December to 31 January. The electricity tax falls by 1.95 ct/kWh in 2027; the notice therefore also comes **with a
+  price guarantee** and names the reduction as a figure.
+- **Forecast and result have different words** ([#122]): **“additional payment” and “credit” now only belong to
+  results.** While the period runs, the app says whether the advance is enough. **No advance entered, no balance.** Balance
+  and contract are shown as tiles at the top.
+- **CO₂ price 2027: €65 per tonne**, plus a price of its own for district heating from installations in EU emissions
+  trading.
+- **Technology separate from the level** ([#104]): the switch “Show technology and connections” shows Home Assistant, AI,
+  keys, evcc, home network, access and system at every level. Admins can hide the inbox.
+- **Consumption:** choose the comparison year in the monthly chart, also weather-adjusted and in the billing year ([#92]),
+  add a photo to a reading later ([#93]), a “hot water only” gas meter without weather adjustment ([#102]), the figures as a
+  table below every chart.
+- **Bugs of 3.14.0 fixed:** meter swap after existing readings ([#111]), the climate normal after the sample
+  household ([#112]), “Remove unchanged readings” and edited readings ([#113]), the balance of a contract with a refund or
+  back-payment ([#114]), advance payments from the inbox ([#115]), water in the tenancy report ([#116]), “Set up” and AI
+  proposals ([#117]), the source after a move ([#118]), “backup” instead of “snapshot” ([#119]), the field `basic_supply`
+  ([#120]), docs ([#121]) and **old styles after an update** ([#127]).
+- **Under the hood:** the **German country core** (every value with validity and source, every response of the app byte
+  for byte the same before and after), **PHP 8.6** in the Docker image and in CI, the **start page’s figures in one
+  request**, and large backups with many documents restore again.
+- **Not in 3.15, unlike announced with 3.14.0:** guides in French, Italian, Spanish, Portuguese and Dutch, and the country
+  profiles for Austria and Switzerland. The core of the docs is translated only together with further countries. For
+  Austria and Switzerland **we are looking for a sample bill** (under “Known limits”).
+
+### For existing installations
+
+- ⚠ **The workshop per meter is gone:** sliders, example scenarios, saving, loading and comparing, result as an image,
+  monthly values as CSV, ranking, optimisation within a budget and model comparison. **Each lever has a place in the
+  three-stage workshop;** “Keep this option” and the report as a PDF replace saving, image and CSV. **The annual report
+  still attaches saved scenarios.** Old bookmarks lead on (`#/forecast/print`, `?preset=cold_winter` and `mild_winter` to the
+  winter switch). `POST /api/forecast/scenario` and the AI tool `run_scenario` stay.
+- ⚠ **Home Assistant, daily reading: please switch.** In the automation set the time to **00:00** and in the REST command
+  insert `"day": "midnight",` after the `date` line (Home Assistant guide, steps 3 and 4). With 23:55 the reading from the
+  end of a day landed on that day, and every month got the first day of the next. Older readings stay; on the day you
+  switch, the app spreads the consumption over two days, nothing is lost. Without `day` in the push everything stays as
+  before. The examples for ioBroker, Node-RED and openHAB run at 0:00.
+- **Integration 1.3.0** for Home Assistant comes as a release of its own: price sensors, calendars “Deadlines and dates”
+  and “Advance payments”, to-do lists “To do” and “Notices”, “Download diagnostics”. It needs Energietracker 3.15.0 for
+  this. **Existing sensors and entity IDs stay.** Ticking off from Home Assistant needs a key “Read and tick off”; with a
+  key that may only read, the integration shows a repair notice.
+- **Note “reading from Home Assistant unchanged”:** it no longer appears for meters that stand still for days for good
+  reason (PV feed-in, battery, EV charger, garden water). Per meter, “Note when the reading stands still” switches it on or
+  off.
+- ⚠ **Heating gas with a price change between two readings, retroactively:** where a price change, the boundary of a
+  billing year, a month boundary or the start of the balance lies between two readings, costs, balance, billing years and
+  “Check a bill” of older bills shift, mostly by a few euros. **If your supplier bills differently,** choose “Split at a
+  price change: by days” on the contract or enter the bill’s reading as a reading “only for the bill”.
+- ⚠ **Balance words** ([#122]): a forecast no longer says “additional payment” or “credit” but whether the advance is
+  enough. Without an advance entered the app shows no balance but the expected costs. This also applies to the annual
+  report, the tenancy report and the AI interface; the figures stay.
+- ⚠ **Contracts with a refund or back-payment** ([#114]): their balance counts, like the billing year, only additional
+  advance payments up to the end. If you entered the result of a final bill by hand as a refund or back-payment, the ended
+  contract shows that result again, with “settled on …” next to it. It is settled at €0.00 with the captured and booked
+  final bill.
+- ⚠ **Member rights:** adding a meter (also through “Set up metering concept” and “Household from documents”), choosing
+  the utilities and starting the weather sync by hand is for admins only, on the server as in the interface. Everyone still
+  sees the preview and the draft; the automatic sync at start stays for everyone.
+- **“Experienced” now also shows keys, evcc, home network, access and system without a choice of your own** (until now
+  from Expert). The switch “Show technology and connections” hides them; with sign-in every person has their own choice.
+- **Climate normal** ([#112]): a climate normal now only counts at the configured location. If the stored one does not
+  match the location, the home calculates without a normal until the next weather sync. If, after leaving a sample
+  household with an older version, exactly its normal is still in the data folder, “To do” shows a notice about the
+  location.
+- **Two repairs at the first start:** readings after a meter swap that was recorded after them get the right device
+  ([#111]); filed documents get their contract and meter back if a number in the document is unambiguous ([#123]). If
+  anything changes, the app takes a backup first; the history names the count. The same happens when you restore an older
+  backup.
+- **Docker image on PHP 8.6.** The app still runs **from PHP 8.4**; tested with 8.4 to 8.6. An installation of your own
+  needs **`mbstring` and `iconv`** (without `iconv` the PDF report stops). In the image, **`ET_FPM_MAX_CHILDREN`** sets the
+  number of PHP processes (default 5 as before, 1 or 2 on small devices), and **a backup can be uploaded up to 1 GB** (every
+  other upload up to 256 MB).
+- **A web server of your own in front of the app** ([#127]): `.htaccess` and `docker/nginx.conf` now serve styles with
+  `no-cache, must-revalidate`. If you configure Apache or nginx yourself, take over the rule (docs `webserver.md`).
+- **Wholesale prices:** a new outgoing path to `api.energy-charts.info`, only on a tap and only when SMARD fails or has
+  gaps. **`ET_MARKET_PRICES=off`** locks every request for wholesale prices.
+- **From December to January** “To do” shows a notice for every contract without a price from 1 January, and for
+  electricity contracts with a price guarantee beyond 1 January 2027 because of the electricity tax as well. Around New
+  Year “To do” reminds you of the reading.
+- **Readings from Home Assistant that you touched** (value, date, note, photo, flags) count as yours and stay with “Remove
+  unchanged readings”. If a move or CSV import replaces a reading with another value, it reports `source: csv` afterwards.
+- ⚠ **Interface, for your own scripts:**
+  - `role` of gas meters (`/api/summary`, `/api/readings-overview`, annual report, AI) is `heating` instead of empty.
+  - `DELETE /api/inbox/{id}` answers `409` with the list for an assigned document; `?confirm=1` confirms.
+  - `POST /api/market-prices/sync-smard` and `…/sync-smard-intervals`: `429` after a request to pause, `403` with
+    `ET_MARKET_PRICES=off`; if nothing is missing, a SMARD failure is no longer a `502` but success without new values.
+  - A note in the history (`PATCH /api/activity/{id}`, `POST /api/agenda/done`, `POST /api/reminders/{id}/done`) is text or
+    `null` only, otherwise `400 errors.activity.noteInvalid`.
+  - CSV import per meter: unchanged rows count as `unchanged`, no longer as `overwritten`.
+  - `/api/summary`: with an advance plan, `balance` and `projected_end_balance` of the feed-in are the outstanding amount.
+  - `/api/summary`: without an advance entered, `verdict` is `null`; the figures stay.
+  - Time series import of a dense series and the move “History from Home Assistant”: the reading of a day is the one at
+    midnight, so new imports land one day later than up to 3.14.
+  - `readings.csv` gets a 13th column “Uhrzeit” at the end.
+- **Some figures change** (examples under “Changed”): heating gas with a price change, the balance of a contract with a
+  refund or back-payment, water in the tenancy report, dynamic offers and contracts with prices per month, the forecast of a
+  register under a group contract, the CO₂ price 2027, the metering charge of a PV system from 2027, CO₂ in the billing
+  year at edge months, the month of a meter swap recorded later and a home with another place’s climate normal.
+
+### Added
+
+#### Workshop “What can we save?”
+
+- **The whole house in three stages on one page:** **Today**, **Save now**, **Invest**. The stairs at the top show what
+  you pay each month, every slider moves them. Stage 3 suggests combinations within your budget and shows what that means
+  each month, how long the lean stretch lasts and from when you save. **Options can be compared side by side with “Keep
+  this option”.** The workshop sits at the top of the Forecast page, with the detailed forecast per meter below it with
+  “What if” and the CO₂ price. After the daily weather sync it recalculates.
+- **What it calculates:**
+  - Replacing the heating with a **heat pump, also for gas**, its electricity at the price of your own electricity contract
+    and with your own solar; the **coefficient of performance from the heating surfaces** (the year built under Household →
+    House suggests them), with the immersion heater when the heat pump alone is not enough.
+  - **Hybrid heating** (gas stays, a heat pump joins) at the cheapest switch point; an existing one can be set to it, and
+    your own sun lowers the switch point.
+  - **Pellet heating**, new prices for heating oil and pellets, “tune the heat pump”.
+  - **New or extended solar**, a battery (with replacement after 15 years), **plug-in solar** under § 8 (5a) EEG (modules
+    up to 2 kWp, inverter 800 VA), an electric car with the fuel saved.
+  - **Insulating the top floor ceiling** from physics (area, U-values, degree days), matched to the measured consumption.
+  - **“1 degree less”, also with a heat pump:** heating share from the summer, effect from the heating degree days, with a
+    range (heating threshold ± 1 degree, with and without a heating model).
+  - A cheaper contract or a specific offer from “Tariff switch”, paid from savings or with a **loan**.
+- **Every value with its origin:** measured, from your house, guide value with source and date, app default, app
+  assumption or your own value. Values are prefilled where a sourced figure exists: **guide values for Germany** for solar
+  and battery by size, heat pump, plug-in solar, maintenance, loan interest and the kilometres of an electric car, with the
+  source in the country core. **The grant stays empty.** If a value is missing, the workshop says once why and where to find
+  the figure.
+- **Tenants** see what they can do themselves: saving and plug-in solar.
+- **Stage 1 “Today” shows the house as it is:** heating load, heat for the rooms, hot water, the coefficient of performance
+  from which a heat pump would be cheaper, and the heating curve do not change with the levers of stage 2 or the choice in
+  stage 3. Page, report and AI name one heating load, the same as the suggestion for the output of the new heat pump.
+- **“… less a month”** is the difference per year ÷ 12, rounded, and the levers of a stage add up to it. Stages and
+  differences are each rounded on their own and can be €1 apart.
+- **Heat pump with its own contract behind the house connection:** “Your house today” gives its quantity as “of which …,
+  already included in “Electricity””, the report shows no CO₂ of its own and a sentence below the table.
+- **The budget only changes the suggestions.** Your own choice, also an AI suggestion you applied, stays.
+- In lists it says “Heat pump” (“Your choice: Heat pump, PV 8 kWp, battery 5 kWh”); the tile “Heat pump only” stays.
+- **For experts the same page one level deeper** (view “Expert”): heating load, heating curve, switch point, heat pump
+  output, the forecast model, your own measures, prices by hand, “Money over the years” (price development, maintenance,
+  discount rate, battery replacement), “How stage 3 is made up”, **“What does each further euro bring?”**, the calculation
+  of each amount and the smart meter of new solar. **“All combinations”** (sortable by purchase, saving, gain and “paid
+  back”) and **“Assumptions of the calculation”** expand like “Data as a table”, with the count on the right.
+- **How certain is it?** Below the result you see **in how many of 100 cases the chosen solution pays off** and where the
+  gain after 20 years mostly lies. For this the app calculates **8,192 runs** with different prices, coefficient of
+  performance, weather and yield (Sobol points with Owen scrambling, fixed seed). Tapping shows how it is calculated, with
+  every assumption and its origin. For experts: what moves the result most, the fan of the saving over the years and after
+  how many years the money is back, each chart with a table; the spreads can be set.
+- **Report as PDF:** on every stage the button **“Report as PDF”** creates the report on the server, **with the same
+  figures as the page**. Full with nine chapters (At a glance, Your house today, Save now, Invest, Your money, How certain is
+  this?, How we calculated, Assumptions and sources, Next steps) and an appendix, or short with chapters 1 to 5. **Every
+  formula is shown with the figures of the house, every value with its origin and source.** Seven languages; in the demo for
+  the start of the page.
+- **§ 14a in the workshop** ([#89]): a new heat pump or wallbox gets the reduced grid charges under § 14a EnWG, module 1
+  or module 2, whichever is better. **Module 1 applies only once per metering point (market location).** Module 2 counts
+  once you enter the cost of the second metering point; it then sits with the purchase. The search includes § 14a and says when it tipped the
+  balance. For an existing heat pump or wallbox without § 14a, stage 2 offers the lever **“Register under § 14a”**. The
+  expert view shows module, grid unit price with its origin, grid consumption and the calculation per device, with the same
+  sentences in the report.
+- **CO₂ price from 2028:** if Settings → Calculation holds a “Scenario: CO₂ price” (the same value as in the forecast), the
+  workshop prices every kWh of gas and heating oil from the scenario year with the forecast’s surcharge, without and with
+  the investment. “Paid back”, the gain after 20 years, the suggestions and “How certain is it?” take it into account.
+  Below the result each side shows “of which CO₂ price from 2028 (150 €/t): … a year”, the top says “at today’s prices” and
+  gives the month from the scenario year; the report names it with one line per year. In the expert view the value can be
+  changed for this calculation. **Without an entry nothing changes.**
+- **AI proposal:** an AI can propose a selection to the workshop (`propose_workshop_scenario`, scope `mcp_write`): levers
+  from stage 2, technology and frame from stage 3, with one sentence on why. The app checks it against the sliders of the
+  page and calculates it once. The workshop shows it as the card **“AI proposal”**: View puts it into the comparison of
+  options, Take over sets the inputs of the page, Discard rejects it. **Nothing is saved, and it is always taken over in the
+  app.** The workshop never assumes a subsidy. There is also the prompt `workshop_proposal`; in the sample household
+  “Showcase” an example without AI shows what this looks like.
+- **Fast enough on small servers too:** with more than 400 possible combinations the workshop searches coarse first (solar
+  in steps of 4 kWp), then every size around the best suggestions; **the suggestions stay the same**, and “What the
+  calculation uses” says how many combinations were calculated. The report runs the search only once.
+- **EEG 2027 (BGBl. 2026 I Nr. 426):** for a new PV system the workshop suggests the **statutory feed-in tariff**:
+  **7.00 ct/kWh** for commissioning up to 31 Jul 2027, then 1 % less every six months, with its source and the assumed
+  month of commissioning (first day of the next month); a rate from your offer comes first. From 20 kWp and for
+  commissioning from 2031 there is no fixed tariff, the field stays open. Without a **smart meter** a new system below
+  20 kW feeds in at most 50 % of its capacity, from 20 to below 100 kW always; the workshop asks about it (yes, no, open)
+  and calculates the limit per hour. As long as the European Commission has not approved the payments, a note says so. In
+  a flat the search suggests no PV, but still plug-in solar.
+- **AI interface:** `get_workshop_stages` reads the three-stage workshop (with § 14a and the lever “cheaper contract”),
+  `run_house_scenario` the whole-house calculation; both read only. `get_workshop_stages` reports the suggested tariff as
+  statutory with its source, `run_house_scenario` the feed-in limit (`feed_in_cap`). **The AI interface now has 24 tools**
+  (3.14.0: 20).
+- **API:** `POST /api/forecast/scenario/stages` (three-stage workshop), `…/stages/uncertainty` (How certain is it?),
+  `…/stages/report.pdf` (report, `detail` `short` or `full`) and `POST /api/forecast/scenario/household` (whole-house
+  calculation). All of them only calculate and write nothing, also with a read-only key.
+
+#### Documents ([#123], [#124])
+
+- **All documents in one place:** the new menu item **“Documents”** lists all of them, filed ones and PDFs on bills
+  included, with search and filters by type, utility, contract, meter, supplier and year; photos of meter readings can be
+  shown too. Filters that are set stay visible as small tags and can be removed there. **The inbox shows the open ones.**
+  ([#124])
+- **Readable names** built from type, supplier and date. You can change them; the file name is in the details. ([#124])
+- **Filed in several places,** such as with the contract and the bill. ([#124])
+- API: `GET /api/documents`, field `title` on inbox documents.
+
+#### Dynamic tariff ([#88])
+
+- **Is a dynamic tariff worth it?** Under Tariff switch (electricity, from “Experienced”) a card applies every dynamic
+  offer to your last twelve full months and compares it with your bill. The result is **a range with assumptions:** daily
+  pattern (your quarter hours, otherwise the load shapes “evenly” and “double in the evening”), metering system (€0 up to
+  the legal price cap, up to €100 once for an installation on request), months without a wholesale price. **From
+  01.10.2025 it uses quarter-hour prices,** before that hourly prices. “Load wholesale prices” fetches monthly averages and
+  quarter-hour prices with progress. Source: Bundesnetzagentur | SMARD.de (CC BY 4.0).
+- On the dynamic offer the field **“Metering system: extra cost per year”**; the tick “Dynamic tariff” is available from
+  “Experienced” (until now Expert).
+- **Fallback source Energy-Charts:** if SMARD does not answer or days are missing, the same tap fetches the missing
+  day-ahead prices from Energy-Charts (Fraunhofer ISE). **It is the same data from the Federal Network Agency;**
+  Energy-Charts only fills gaps and never replaces a saved price. The card, the Flexibility page and the annual report then
+  name both sources, the card also per month. Only the period and the bidding zone are sent, nothing about the household.
+- If SMARD or Energy-Charts asks for a pause, **the app does not ask until the time given** and says when it continues;
+  loading waits out a short pause by itself.
+- The environment variable **`ET_MARKET_PRICES=off`** locks every request for wholesale prices, as `ET_WEATHER` does for
+  weather.
+- **AI tool `get_dynamic_tariff_check`:** answers “Is a dynamic tariff worth it?” with the same figures as the card, with
+  range and assumptions.
+
+#### § 14a: module 1 or 2? ([#89])
+
+- Under Tariff switch a new card works out for a **heat pump or wallbox** whether a separate metering point with module 2
+  saves more than the flat reduction of module 1: grid fee, levies under § 22 EnFG for the heat pump, standing charge and
+  metering charge of the second metering point, “pays off from … kWh” and the time until the installation has paid for
+  itself. Prefilled from contract and meter, **entries are not saved.** The values of determination BK8-22/010-A and the
+  levies for 2026 and 2027 are in the country core with source and date, in the card’s ⓘ with validity (levies with three
+  decimals).
+- **Grid consumption with solar:** if the device sits behind the household meter, the card works out the grid
+  consumption from the quarter hours of device and household meter; **solar covers the household first**, as a cascade
+  bills. For a new metering point you choose the layout, in cascade or alongside; alongside, the card includes the lost
+  self-consumption. If the device is the remainder of a cascade, it prefills the grid consumption from the readings.
+- **Module 3 assumed:** a shadow contract with time windows shows, in a separate line, what module 1 with module 3 would
+  bring against module 2. The real calculation stays untouched.
+- **Dynamic tariff for the device only:** with an offer at its own metering point the difference to the bill, otherwise
+  the exchange share of its grid consumption.
+- On the electricity contract the mark **“§ 14a module 2: separate metering point”** (level Expert).
+
+#### Price changes between two readings ([#81])
+
+- **Split at a price change:** if the price changes between two readings, the app splits the amount the way gas billing
+  does: **heating gas by modified degree days** (DVGW G 685: per day 20 °C minus the daily mean below 15 °C, plus 2), gas
+  for hot water or cooking only, electricity (also heat pumps), water and district heating by days. This applies at every
+  cut between two readings: price and contract change, calorific value, billing year, the amount the contracts bill per
+  month, balance, submeter deduction. **A reading on the day of the price change takes precedence.** If temperatures are
+  missing, the app splits by days and says so. Basis: § 12 (2) GasGVV and StromGVV.
+- On the contract (gas, district heating, from “Experienced”): **“Split at a price change”** with default, by degree days or
+  by days.
+- “Check a bill” names the calculated reading at the price change and how the app split; the monthly table explains the
+  “Billed” column. Glossary: degree day number.
+- **Partial quantities on the bill:** if the bill shows the consumption in several “unit price” lines with their own
+  period, enter them under “On the bill”, or the inbox recognises them. “Check a bill” then checks the price of each part
+  against your contract and quantity × price against the amount, **calculates the consumption cost with the quantities on
+  the bill** and shows what your own readings suggest next to it. If the sum does not match the quantity on the bill, the
+  app asks before saving. “Household from documents” takes over the partial quantities like the inbox.
+- **Water per section:** partial quantities of a water bill carry their section (drinking water, waste water); “Check a
+  bill” uses them once every section your contract charges has its lines, otherwise a note says which one is missing. A fee
+  assessment without such lines stays as it was.
+- **“To do”: take a reading at the price change,** due from three days before to three days after the price change; a
+  reading in this week completes the reminder. **“I won’t take a reading”** ticks it off without a reading, with undo.
+- AI interface (read only): `check_bill` lists the split sections and the partial quantities, `get_contracts` the choice on
+  the contract, `list_bills` the partial quantities with their section.
+
+#### New year without a new price, and electricity tax 2027
+
+- **Notice “no price from 1 January”:** if a contract applies on 1 January and no price has been entered since 1 December,
+  “To do” (also on the start page) and the contract card show a notice from 1 December to 31 January. Without a new price,
+  balance and forecast keep using the last price. “Enter the new price” opens the contract, **“Price stays the same”** hides
+  the notice for this year, with undo. No notice for offers, feed-in, monthly prices and dynamic tariffs; with a price
+  guarantee beyond 1 January only if a tax changes on 1 January. The calendar shows it on 1 January, Home Assistant can
+  tick it off, the AI reads it through `get_deadlines`.
+- **Electricity tax 2027:** the 2027 budget act (BGBl. 2026 I Nr. 393) lowers the electricity tax from 1 January to
+  31 December 2027 from 20.50 to 1.00 € per MWh; from 1 January 2028 the old rate applies again. The country core holds both
+  rates as dated rows. **The app does not calculate with the tax itself,** since prices are stored gross on the contract.
+  - **The notice then also comes with a price guarantee** beyond 1 January; only a price from 1 January counts as new. It
+    names the reduction as a figure (1.95 ct/kWh, about 2.32 ct/kWh with VAT) and says: for 2027 the supplier has to bill
+    the lower rate, the law makes no exception for price guarantees (section 118 (55) EnWG); often no letter comes. The
+    contract card says “Note, not legal advice.”
+  - The reminder **“take a reading at the price change” also comes at the turn of the year**, with a tax change and while
+    the notice is open; below it, it says which reading will do. “Price stays the same” ends both.
+  - The legal sources page quotes section 16 (2) StromStG and section 118 (55) EnWG in their wording. The AI reads the tax
+    change through `get_deadlines`.
+- **Source and validity in the ⓘ:** next to the CO₂ price and the VAT of the CO₂ card, the electricity flat rate of the
+  charging report, the landlord’s share of the CO₂ split and the notice period in basic supply, an ⓘ names the value for
+  Germany, from when and until when it applies, the source and the next review. A norm is named only where its wording has
+  been retrieved. Germany only.
+
+#### Home Assistant ([#83], [#84], [#86])
+
+- **Prices for the energy dashboard** ([#84]): `GET /api/summary` names per meter the unit price of the day per kWh or m³
+  (gas also per m³ with the gas factor of the day, water with wastewater, registers of a group contract with their own
+  price), the standing charge per day and the next change with the midnight it applies from (`price`). A garden meter
+  without a contract of its own gets the drinking water price of the main meter. The AI reads the same values
+  (`get_overview`).
+- **Reading at midnight in the push:** with `"day": "midnight"` the push closest to midnight (22:00 to 02:00) counts as
+  the reading at the start of the day, as the bill reads it; the reading carries the time (`time_of_day`). Other pushes only
+  feed the quarter hours.
+- **Calendars and to-do lists** ([#83]): `GET /api/calendar` gives deadlines, dates and key dates with a date of their own
+  (the same entries as the calendar subscription, 365 days ahead) and the **advance payments** of your contracts for gas,
+  electricity, water and district heating. `POST /api/todo/done` ticks off an item of “To do” as in the app, with an entry
+  in the history; undo works in the app. `GET /api/todo` says per item whether it can be ticked off and what that means.
+  For this the due day of advance payments can always be set, and it changes no calculation.
+- **Key “Read and tick off”** (Connections → Keys): reads like “Read” and may only tick off items of “To do”.
+- **Integration 1.3.0** ([#83], [#84], [#86]): price sensors (unit price per meter and register, for gas also per m³,
+  standing charge per day, switching exactly at midnight), calendars “Deadlines and dates” and “Advance payments”, to-do
+  lists “To do” and “Notices”, “Download diagnostics” without the key and without your data, repair notices when the app is
+  too old, when the key may only read and when the currency differs. With an advance payment plan for the feed-in,
+  “Already paid out” counts the advances whose payment day has passed plus the payouts outside the plan, like the balance
+  card.
+- **“Note when the reading stands still”** in the meter dialog switches the note on or off per meter, for example for an EV
+  charger that charges every day or a second home.
+
+#### Plug-in solar ([#100])
+
+- **Plug-in solar as a case of its own:** with plug-in solar and no feed-in meter, the overview answers **“Has the plug-in
+  solar paid for itself?”** at every level: saved since commissioning, paid back since or probably by, with the assumed
+  share. The “PV generation” tile shows the saving as a second value (without a purchase price, that of the year), the PV
+  generation view shows the payback first. In the meter dialog the section is then called “Plug-in solar” with “Purchase
+  price (incl. VAT)”, and “Getting started” leads from “Assume self-consumption” to “Enter the purchase price”.
+- **Sample household “Flat with plug-in solar”:** two people renting, one 800 VA device, daily readings from Home
+  Assistant; the assistant suggests it for a flat with plug-in solar.
+- **Guide “Plug-in solar with a metering smart plug”** for Home Assistant, plus the use case in the help; the AI interface
+  reads saving and payback in `get_overview` (`pv_payback`).
+
+#### Feed-in ([#82], [#128])
+
+- **Advance payment plan of the PV feed-in** ([#128], from discussion [#126]): on the feed-in contract you enter the grid
+  operator’s advance with “Valid from”, as for electricity; if the amount changes, a row is added. **An advance counts for
+  the month it is paid for** (section 26 (1) EEG: by the 15th for the previous month). **“Already paid out” and “Still
+  outstanding” count an advance from the 15th of the following month,** the day it arrives; without weather data the card
+  says up to when the remuneration is measured. The balance card then calculates
+  remuneration minus advances and says **“Advance too low”** or **“Advance too high”**; the annual report and the AI
+  interface read the same figure. The form says which month belongs in “Valid from” and warns about a day in the middle of
+  the month. The app does not suggest a new advance for the feed-in.
+- **The grid operator’s credit in the inbox** (experimental, [#82]): the inbox recognises the statement for electricity
+  fed in and proposes it as a feed-in payout: the result as a payout or a repayment due, and the advance payments already
+  received if the statement adds up. What you already recorded for the period is deducted. If it is not clear whether you
+  receive money or pay it back, **the app asks instead of guessing.** A deduction for metering and the effect of VAT are
+  shown at the proposal. **No proposal is ticked in advance.** Through the AI interface the statement can only be read.
+
+#### Balance and contracts ([#122])
+
+- **No advance, no balance:** without an advance for the running period the card shows **“No advance entered”**, the
+  expected costs up to the bill and “Enter the advance”; start page, the “Advances” tile of the utility, contracts overview,
+  contract table, forecast and annual report name no balance but the same note. `/api/summary` then gives no verdict
+  (`verdict: null`).
+- **Note on ended contracts:** if a refund or back-payment equal to the result was entered after the end, the balance shows
+  “settled on … (refund entered by hand)”, for another amount “partly settled: … of …”.
+
+#### CO₂ price
+
+- **District heating from installations in EU emissions trading (EU ETS 1):** heat from such installations has its own CO₂
+  price per year of the bill (§ 3(4) CO2KostAufG; 2027: €80.63). The district heating contract asks Yes, No or Don’t know.
+  With “Don’t know” (also when nothing is entered) the amount stays as before; the “CO₂ price” card shows the range and asks
+  you to check. **A CO₂ amount on the bill always takes precedence.**
+
+#### Technology, level and inbox ([#104])
+
+- **Technology and connections separate from the level:** the switch **“Show technology and connections”** (Settings →
+  Overview, card “Experience level and setup”, and in the setup assistant) shows Home Assistant, AI assistants, keys, evcc,
+  home network security, access and system, independent of the level. If you are good with IT but only want to see
+  consumption, readings and costs, stay on “Beginner” and turn it on. Without a choice of your own it follows the level
+  (off for Beginner, on from Experienced).
+- **Hide the inbox** (Display and reminders, admins only): the menu item, hints, “To do” and “File your first bill”
+  disappear; documents, the interface, the folder and the shortcut stay. The AI interface answers “hidden” for documents,
+  and the “New document” notification pauses.
+
+#### Consumption, readings and moving in
+
+- **Comparison year in the monthly chart** ([#92]): from “Experienced”, **“Compare with”** above the monthly chart picks the
+  year to compare against; the previous year stays preselected, in the billing year the previous period. The choice is a
+  fixed year and holds for measured and weather-adjusted values while the tab is open.
+- **Billing year weather-adjusted** ([#92]): the billing year view also has “Measured | Weather-adjusted”, the “adjusted”
+  column and the adjusted comparison, from the same monthly rows as advances and CO₂. The year comparison in Analysis can be
+  switched the same way (from “Experienced”, for meters that heat).
+- **Photo later** ([#93]): a saved reading without a photo, from the CSV import for example, gets **“Add photo”** in the
+  readings table. Only the photo is saved; text recognition, if set up, cross-checks the reading and never changes it. If
+  they differ, “Save photo and edit reading” leads to the familiar dialog.
+- **Gas meter “hot water only”** ([#102]): a role on the gas meter for hot water or cooking. The app does not
+  weather-adjust it, shows the yearly profile instead of the heating curve, suggests no heating limit and computes forecast
+  and gaps without heating degree days. It counts in totals like any gas meter.
+- **The figures as a table below every chart,** in the same fold as “Calculation and notes”, collapsed, with the number of
+  rows on the right; new also for the monthly consumption of every utility, “Stock & tank” and the cost curve under “Tariff
+  switch”.
+- **Move: known formats by the head of the file:** after you choose the file the app checks the separator, the header row
+  and the date of the first row; if the file matches, the columns are pre-assigned (“Recognised: …”), each stays
+  changeable. First format: the app’s own readings in CSV format 1.
+- **Move of the app’s own readings file: all flags come along** (note, price, estimated, future, bill only, verified,
+  reported on); the preview counts them per meter.
+- **Time in the readings CSV:** `readings.csv` gets a 13th column “Uhrzeit” at the end (`HH:MM`, empty without), the time of
+  the push at midnight. The CSV import on the meter and the move of the app’s own file read it back. Other files with a time
+  column stay as they were.
+- **A message of its own for a file with values from today only** (move “History from Home Assistant”, time series import of
+  a dense series): “The file only contains values from today. Tomorrow’s reading comes after midnight.”
+
+#### Operation
+
+- **The start page’s figures come in one request** (discussion [#99]): the overview loads consumption, balance, “To do”
+  and its other figures with `GET /api/dashboard` instead of one by one; setup and “Your lever” still ask separately. On one
+  core with one PHP process a large household takes a third to half less time. The sidebar takes its counts from it too.
+- **Large backups:** “Data and backup” warns when a backup of this household grows larger than can be uploaded here, and
+  detects a file that is too large before uploading. If a place in front of the app refuses it (web server, proxy) or the
+  connection breaks off, the page says so and names the way via the file on the server (`data/backups/`).
+- **`ET_FPM_MAX_CHILDREN`:** number of PHP processes in the Docker image (default 5 as before).
+- **Warning when memory is tight:** the diagnostics warn when the largest request of the last days reaches 75 % of
+  `memory_limit`.
+
+#### Country core Germany
+
+- **All German rules and yearly values in a module of their own,** every value with validity and source: the CO₂ price
+  with its factors, the CO₂ value of the electricity mix, the stages and reductions of the CO₂ split between landlord and
+  tenant with its deadline, VAT, the flat rate for charging at home, the deadlines (price change, special termination, fee
+  assessment, basic supply, district heating, the supplier’s bill), the nationwide public holidays, the price caps for
+  metering, the bidding zone of wholesale prices, efficiency classes, the rules behind “Your rights as a customer”, the
+  values for § 14a, the electricity tax and EEG 2027 and the guide values of the workshop. **The country core says which
+  checks run.** This is the groundwork for further countries and for changes in German law.
+- **Figures unchanged, proven:** every response of the app (pages, reports, letters, AI interface, PDF, CSV, calendar) is
+  byte for byte the same before and after the move into the country core, for the sample households with variants, in four
+  countries and on eight reference dates.
+- **Letter dialog:** for termination and special termination the app says that the letter has to arrive by the deadline; a
+  letter posted only on the last day arrives too late (§ 130 BGB). Only with country Germany, not for basic supply.
+- **Service charge statement:** if the end of the deadline falls on a Saturday, Sunday or nationwide holiday, the deadline
+  (calendar, Home Assistant) says in one sentence that the widely held view is that the next working day applies and that
+  the courts have not finally settled this. The deadline itself stays at the earliest end.
+- **Developer docs “Country core Germany”:** every data table with value, validity, source and date of the next review,
+  tied to the code. Plus the list “AI interface and API per function” with the rule “read or propose?” for new functions.
+
+#### API and data (additive)
+
+- Workshop: the four routes above; answer `search.coarse`, `search.combos` with `combo_keys`, `search.roof_heat_pct`,
+  `uncounted[].name`, `heating.break_even_cop_today` and `stages.*.by_carrier[].behind`; `heating.fuel_kwh`,
+  `room_heat_kwh`, `hot_water_kwh`, `load_kw` and `curve` describe stage 1; per month the steps of `stairs[]` add up to the
+  difference of the `eur_year` ÷ 12, rounded; AI `search_coarse`.
+- Documents: `GET /api/documents`; `title` on the document; document type `feed_in_credit`, proposal `feed_in_payout`,
+  `experimental: true` in the preview.
+- Contracts: `quantity_split`; `new_year_price` (with `tax_change`, `guarantee_until`); `advance_missing` and
+  `settled_by_hand` in the contract status (AI `meaning: no_advance`); feed-in `feed_in_plan`, `payouts.in_plan`,
+  `payouts.paid_to_date` (`/api/summary` `payouts_paid_to_date`).
+- Bills: items with period and quantity (`quantity_parts`, for water `section`); check rows `split`, `split_reason`;
+  monthly rows `billed_by`; inbox reading schema 8 with `basis_read: net|gross` and the note `advances_unclear`.
+- Agenda: kinds `price_change_reading` (with `ref.trigger`, `ref.near_from`, `ref.near_until`, `ref.tax_change`,
+  `ref.guarantee_until`), `new_year_price`, `climate_normal_sample`; `done_means` in `GET /api/todo`; `GET /api/calendar`,
+  `POST /api/todo/done`; annual report `agenda.timelines[].basic_supply`, `price_missing_days`.
+- Meters: `stale_alert` (missing = the role’s default), in `GET /api/utilities` `stale_alert`, `stale_alert_off_roles` and
+  for gas `meter_roles`; reading `time_of_day`, `edited`; `GET …/standing-readings` with `note` and `is_verified` per
+  reading; `plan_advances` on `GET …/meters/{id}/consumption`; `GET /api/pv-summary` `plug_in`; billing year
+  `periods[].months[].heat_adjusted`.
+- Home Assistant: `price` per meter in `GET /api/summary`; push field `day: "midnight"`; key scope “Read and tick off”.
+- Other: `POST /api/household/import-format` (admins only, writes nothing), mapping `field_cols` in the move;
+  `GET /api/dashboard` with the part `reminders` and `parts=…`; `POST /api/demo/import` returns `backup`; `value_sources` on
+  the German profile in `GET /api/countries`; `meta.json` with `repairs`; new error codes `errors.import.onlyToday`,
+  `errors.marketPrices.rateLimited`, `errors.marketPrices.off`, `errors.backup.versionNewer`.
+
+### Changed
+
+#### Figures that change (examples old → new, invented households)
+
+- **Heating gas with a price change, retroactively for all years** ([#81]): where, for heating gas, a price change, the
+  boundary of a billing year, a month boundary or the start of the balance lies between two readings, costs, balance,
+  billing years, “Check a bill” of older bills, the amount the contracts bill per month, the yearly total in `/api/summary`
+  and the CO₂ split within a tenancy shift, mostly by a few euros, with rare readings also more. **The sum over a whole
+  reading interval stays the same;** monthly values, heating model and forecast months stay. Across the turn of the year
+  the balance card of an annual reader keeps estimating with the app’s own model until the next reading; with the reading
+  the balance may jump.
+- **Balance of a contract with a refund or back-payment** ([#114]): contract from 01.03. to 30.11.2026 between two supplier
+  switches, costs €495.00, advances €450.00, an additional advance payment of €5.00 and a refund of €80.00 entered: the card
+  showed €120.00 to pay, now about €40 like the billing year. In the sample household “Own house with gas heating” (water,
+  contract 2024 with a back-payment) €164.44 → €202.84.
+- **Water in the tenancy budget and report** ([#116]): 3.44 m³ of cold water a month at €4.50/m³ gave 12 × 3.4 m³ = €183.60
+  a year, now 12 × 3.44 m³ = €185.76, as from the readings. Sample household “I rent my home”, annual report 2025, water
+  €368.52 → €367.47.
+- **Dynamic offers:** in the review, a month without a wholesale price counts with the same month from one of the three
+  previous years, as a named assumption; if there is none, it does not count (twelve months at €77.25, July without a price
+  and without a July in the previous years: €849.75 instead of €927.00). In Tariff switch, an offer with a switch far in the
+  future prices each month at that month’s price or a named assumption (year 2: €802.05 instead of €998.40).
+- **Contracts with prices per month** ([#88]): forecast, expected balance, workshop and Tariff switch, as soon as future
+  months have no price (twelve months: €1,188.90 instead of €1,945.00). Past months stay the same.
+- **Forecast of a register under a group contract (peak/off-peak):** forecast and expected costs for the next twelve months
+  (overview, Home Assistant, AI) when the group contract has a price change or prices per month (€476.88 instead of
+  €438.00) or the register had a contract of its own before (€476.88 instead of €644.00, without the advance payments of
+  the old contract). The forecast of the group stays. No amount changes in the sample households.
+- **CO₂ price 2027: €65.00 per tonne.** The relevant price under § 4(1) no. 3 CO2KostAufG has been published (DEHSt,
+  11 Dec 2026). The app now uses it for 2027 instead of last year’s value as an assumption; the ⓘ next to the CO₂ price names
+  the law and the notice. From 2028, €65 applies as an assumption until publication. So 60 → 65 €/t (card, split with the
+  landlord, forecast scenario: at 150 €/t 1.84 instead of 1.94 ct/kWh gas). Years with bills with and without a CO₂
+  amount: the amounts on the bills instead of the estimate. District heating with “Yes” (EU ETS 1): the price for EU ETS 1 heat instead of the BEHG price.
+- **Metering charge from 2027:** for periods from 1 January 2027 the group “system above 2 up to 15 kW” (€50) applies,
+  because Art. 4 of the act introducing the EEG 2027 (BGBl. 2026 I Nr. 426) replaces “7 Kilowatt” with “2 Kilowatt” in
+  § 30 (1) No. 4 MsbG. Before, the check would have put a PV system of 2 to 7 kW into the optional installation (€30) and
+  reported “too high” too early. A bill across the turn of the year is split on 1 January 2027.
+- **CO₂ in the billing year at edge months:** a month at the edge of a reading counts its CO₂ by its share of the quantity
+  instead of pro rata twice (billing year 17.03. to 09.12.2025, electricity: March 25.0 → 51.6 kg, period 873.2 → 921.8 kg).
+- **Meter swap recorded after the readings** ([#111]): the swap month now includes the rest of the old meter, the “reading
+  falls” warning disappears (water meter, final reading 1,118 m³: May and June together 15.5 instead of 13.6 m³). If the
+  final reading of the old meter was entered as a reading on the swap day, the swap month used to count the whole final
+  reading as consumption (1,128.5 instead of 15.5 m³).
+- **A climate normal of another place** ([#112]): the home calculates without a normal until the next weather sync (own
+  house with gas heating, location Musterstadt, the Leipzig normal: gas forecast 17,702 → 19,438 kWh, last twelve months
+  adjusted 17,154 → 19,256 kWh, certificate-style figure C → D). Nothing changes at the normal’s location.
+- **“Advances” tile with consumption per period** (known limit of v3.14.0): in earlier years and when the balance card
+  begins in the previous year, the advances of months without a period after the first period count too, from the
+  contract’s plan. As the cost of these months is missing, the tile shows “the consumption is missing for n months” instead
+  of the balance.
+- **Several readings on one day:** the move and the time series import take the one with the latest time (only files with
+  the newest line first change). A planned reading whose day has passed no longer counts in the consumption in the CSV
+  import on the meter and in the move of the app’s own file.
+- **Import of a dense series and history from Home Assistant:** new imports land one day later than up to 3.14 (a month no
+  longer gets the first day of the next). Readings already stored do not change.
+- **Forecast with days without a price:** a submeter at its daily rate also counts them at the last known price; the annual
+  report names the days, and the expected costs rise accordingly (known limit of v3.14.0).
+- **“To do” counts more:** within the window from 1 December to 31 January one item per contract without a price from
+  1 January, around New Year the reading reminder (sidebar, Home Assistant sensor).
+- **§ 14a card, heat pump without its own meter:** prefilled instead of empty; its electricity is estimated from the heating
+  share at the grid connection (extra consumption in winter compared with summer), with solar the grid consumption as a
+  range.
+- **Outside Germany** the app no longer cites German law for the note on the minimum term (§ 309 BGB, § 32
+  AVBFernwärmeV) and for the service charge deadlines (§ 556 BGB), neither under “To do” nor in the calendar or in Home
+  Assistant. In Germany no figure changes.
+- **Sample households:** all have a year built; the showcase shows a feed-in advance plan (an invented €35 from January
+  2026), district heating and the heat pump a price from 01.01.2027, one gas contract the new-year notice. New is “Flat with
+  plug-in solar”.
+
+#### The workshop per meter is gone
+
+- **The workshop per meter was dropped:** sliders, example scenarios, saving,
+  loading and comparing, result as an image, monthly values as CSV, ranking, optimisation within a budget and model
+  comparison. **Each lever has a place in the three-stage workshop.** The annual report still attaches saved scenarios; old
+  bookmarks lead on. The Pages demo is about 2.4 MB smaller.
+- The Forecast page shows the three-stage workshop at the top and, per meter, the detailed forecast with “What if” and the
+  CO₂ price below; the header links the guide.
+
+#### Balance and contract
+
+- **Forecast and result have different words** ([#122]): “additional payment” and “credit” now only belong to results: a
+  bill, a finished billing year, an ended contract. While the period runs, the app says whether the advance is enough: on
+  the card “Advance is not enough” with “≈ €85”, on the start page “about €85 short” or “about €40 paid too much”, in the
+  annual report “the advance is likely not enough, about €85 short”, and so far “underpaid so far”. **Red only marks real
+  claims.** This also applies to the forecast, the annual report, the tenancy report and the AI interface; its guide tells
+  the model to talk about the advance for forecasts.
+- **Balance and contract as tiles:** the top shows result, current balance, advance, deadline and the next step, each tile
+  with a number or date and one sentence. On a phone the result is on the first screen. Tariff, calculation and notes are
+  in “Calculation and notes”, the notes on the contract table under “About this table”.
+- **Advance rows:** a new row without its own due dates takes over the due dates of the row before it for plans every two
+  or three months; the dialog prefills its rhythm (known limit of v3.14.0).
+- **Days without a price:** the AI interface calls a balance with days without a price `provisional`, as the balance card
+  says “provisional”; the EV charging statement prices a month with days without a price at the price of the days with a
+  price (known limit of v3.14.0).
+- **Check a bill with partial quantities:** the note “The price changes within the period” drops, the split comes from the
+  bill. If the price in one partial quantity differs from the contract, or quantity × price does not give the amount, this
+  is shown as a reason; **the verdict follows the total** (1 % or €2).
+- For contracts with prices per month, “Check a bill”, the annual report (PDF and print) and the overview also say which
+  months use the price of an earlier month and how many forecast months have an assumed price. Future months of a dynamic
+  offer use the same month of the latest year with a wholesale price, as an assumption.
+- A negative feed-in payout recorded by hand appears in the history as “repayment due”, with the amount without a minus;
+  the list is called “Payouts and repayments”.
+
+#### Home Assistant and inbox
+
+- **Home Assistant template at 0:00 instead of 23:55,** with `"day": "midnight"` (see “For existing installations”).
+- **Move “History from Home Assistant” and time series import of a dense series** (at least 24 values, on average at most
+  60 minutes apart): per day the reading at midnight counts. All other files count as before with the latest time on their
+  own day.
+- The note “reading from Home Assistant unchanged” and the note after the gap no longer appear for PV feed-in, battery,
+  EV charger and garden water; the PV generation meter stays watched.
+- Values from Home Assistant no longer suggest “Experienced” but, while technology is off, the switch. In the setup
+  assistant the “Home Assistant” way turns it on. “Charging sessions from evcc”, “Note when the reading stands still” and
+  the storage limit for attachments follow the switch instead of the level.
+- The levels say how much energy detail the interface shows: new descriptions in every language.
+- The calendar subscription and the agenda stay as they are; advance payments are only in the new calendar.
+- **Inbox:** the ✕ on an open document asks briefly; the app deletes without asking only under “Not linked”. **Deleting
+  asks first** when a document is attached to a contract, meter, bill or reading, and shows the list ([#123]). **If you
+  delete a bill, its PDF stays under “Documents”** as not linked; until now it went after 24 hours ([#124]).
+
+#### Input and import
+
+- **CSV import per meter** leaves a stored reading with the same content untouched and keeps note and “estimated” when the
+  file does not state them; the message afterwards also says “unchanged: n”.
+- **Move:** the app suggests a target by name only if exactly one meter has that name (until now, with main meters of the
+  same name, the first utility).
+- The backup of your own household before a sample household stays after “Start empty” until you delete it (known limit
+  of v3.14.0).
+- **“Download backup”** saves the file straight from the server without reading it in the browser. In the Docker image and
+  in the Home Assistant app a backup can be uploaded up to 1 GB, through Ingress as well (256 MB before).
+
+#### Interface
+
+- **Long pages fold like the help,** and the device remembers what you open: charts in the overview and in Key figures,
+  unusual months in Analysis, older months under To do › History, detailed forecast, the look back under Tariff switch, CO₂
+  factors, groups, case file, § 14a calculation, months of the dynamic tariff, AI assistant templates, the country profile
+  in the setup assistant, the draft from documents, months in the tenancy, ended contracts, water contract and special
+  payments. The neutral info box shows an “i”.
+- **Less text at once:** “Getting started” shows progress and the next step, all steps are under “All steps”. Long notes
+  (energy flow, stored backups, security check, AI assistants) show the first sentence, the rest is in the ⓘ; the heating
+  limit suggestion and the meters name what matters at the top, the rest under “More about this”. Urgent items under To do
+  show a red icon instead of a whole red sentence.
+- **Overview:** when most tiles share the same period, it is shown once above the row; units are shown small next to the
+  number. Utilities without a previous-year comparison share one line per reason. “Is my advance enough?” carries “with your
+  supplier”, “Does the prepayment cover it?” “in the service charge statement”; range and billing date are on a second
+  line. The icon stays next to the title, also when it wraps; “Your lever” is a tile and leads to Flexibility.
+- **To do:** an expected bill has a short title such as “Electricity: bill overdue”; supplier, period and deadline are
+  shown below.
+- **Flexibility:** split into sections, on the first visit “What you can do” and “Your lever” are open; there is one
+  button for wholesale prices, at the top.
+- **Analysis:** the monthly comparison uses the latest pair of years with months in common; if there is none, a sentence
+  says so. A model’s coefficients are shown below its name.
+- **Phone and iPad:** the tab bar scrolls to the open page, a fade at the edge shows that it continues; on an iPad the
+  settings tabs stay in one line. The total row of a stacked table carries the column names, the inbox says “Choose a PDF”,
+  the sample household bar takes one line less.
+- **Meter readings:** the note on heating oil and wood pellets says where to go in one sentence, with one small button per
+  utility below it.
+- **Export:** the option is called “Spreadsheet (English, recommended)”. Quarter-hour series name utility and meter instead
+  of internal IDs.
+- **Faster:** the overview no longer asks for meters, readings and contracts twice while it builds; on other pages the
+  sidebar takes its counts from one bundled request, for admins with AI proposals two instead of eight requests, for members
+  one instead of six.
+- **“Backup” instead of “snapshot”** ([#119]) in every language: “Save backup”, “Stored backups”.
+
+#### Operation and docs
+
+- **Docker image on PHP 8.6** (8.6.1, [#97]): from 8.6 on the official base image no longer ships the `mbstring` extension;
+  the image builds it itself. **The build checks every PHP extension the app needs** and stops if one is missing. CI tests
+  PHP 8.4, 8.5 and 8.6; the minimum stays 8.4.
+- The forecast images in the docs and the README show the three-stage workshop. On the project site the slide “What can we
+  save?” shows the way from today through Save now to the suggestion with “paid back”, marked as a sample household; “What
+  will next year cost?” shows “History + forecast”.
+- **Legal sources:** the nationwide public holidays the app uses to move the end of the deadline for a fee assessment have
+  been checked against the holiday acts of all 16 states, the basis of the term warning (§ 309 Nr. 9 BGB) in its wording
+  (before: “to be checked”). New: § 130 BGB, the electricity tax 2027, the EEG 2027 with its wording (tariff of new
+  systems, reduction, feed-in limit, negative prices, reservation of the EU approval), also in the PV docs; the price caps
+  for metering from 2027 (systems above 2 instead of 7 kW).
+- **FAQ “What goes out to the internet?”:** as with any request, the provider of wholesale prices sees your server’s
+  address; according to their privacy policies (as of December 2026) SMARD stores it anonymised and Energy-Charts deletes
+  its logs after 30 days.
+- Home Assistant guide: with § 14a module 1 the standing charge per day can be negative; the sensor shows it that way. How
+  Home Assistant does not count garden water twice.
+
+### Fixed
+
+#### Bugs of 3.14.0
+
+- **Meter swap after existing readings** ([#111]): if you record a swap only after there are readings from the swap day
+  on, you now get **the same figures as in the reverse order.** Until now those readings stayed with the old meter, a
+  false “reading falls” warning appeared, and the swap month lacked the rest of the old meter.
+  - **On the swap day the value decides:** if a reading is closer to the final reading of the old meter than to the
+    initial reading of the new one, it belongs to the old meter, otherwise to the new one. A reading clearly above the
+    final reading of the old meter never belongs to the old one, a reading clearly below the initial reading of the new
+    meter never to the new one. If it is only slightly beyond (rounded readings), it counts by closeness, and the
+    evaluation lists it under “Meter readings to check” as probably rounded, apart from the implausible readings that do not
+    count. A reading on the swap day that does not fit the new meter either (above its next reading) does not count and is
+    listed with the implausible ones; the readings table then no longer suggests a swap. If a rounded reading belongs to
+    the old meter, the new one still starts on the swap day with its initial reading.
+  - **The update repairs stored data once by itself,** with a backup first, and so does restoring an older backup. The
+    questions when you enter a reading, the import preview, the inbox and the check of estimated final readings on a bill
+    follow the same rule.
+  - The swap dialog names the last reading before the swap day; in the readings table a probably rounded reading on the
+    swap day is marked “Unusual” instead of “Implausible”.
+- **Climate normal after the sample household** ([#112]): “Back to before” restores the data folder as it was before the
+  sample household, climate normal and the state of the weather sync included; “Start empty” keeps your own normal. Until
+  now the sample’s normal stayed, and loading the sample overwrote your own normal of a different place. **A climate normal
+  only counts at the configured location;** if exactly the sample households’ normal is still in the folder after an older
+  version, “To do” says: “The climate normal probably comes from the sample household. Please check the location.”
+- **“Remove unchanged readings” keeps edited readings** ([#113]): every touch on a reading from Home Assistant makes it
+  yours: changing the value, date or note, adding a photo, “estimated”, “reported to the supplier”, “Only for the bill” or
+  “Reading is correct”. If you confirmed the last reading before the new one with “Reading is correct”, the standstill
+  counts as confirmed. The list before deleting also shows the note and “Verified”.
+- **Contract balance as in the billing year** ([#114]): a contract that starts with its billing period or within it counts
+  only additional advance payments up to its end among the special payments, on the balance card, under “Contracts &
+  advances”, in the balance at the last reading, in the balance chart and in the AI interface. Up to 3.14 it also counted
+  refunds, back-payments and payments after its end.
+- **Inbox: advance payments made in the contract from the bill** ([#115]): a single advance payment read on its own
+  (“12 × €140.00” as €140) became the yearly total, and the contract showed €11.67 instead of €140 a month. Now the stated
+  total counts when the bill adds up with it; if it does not add up or the total is uncertain, the proposal enters **no**
+  advance payment row and says why. If you confirmed or corrected every advance payment, your list counts. The rule also
+  applies to documents read earlier.
+- **Inbox: a net bill no longer goes into the contract as gross.** If the head of the price table said “netto” and the app
+  read “gross” without evidence, the price now stays flagged and is not taken over.
+- **Tenancy report: water from the readings** ([#116]): budget and report compute cold and hot water from the unrounded
+  amounts, no longer from monthly amounts rounded to 0.1 m³.
+- **“Delete values” discards open AI proposals** ([#117]); until now they wrote into the emptied meter when taken over.
+  **Once set up, the home stays set up** ([#117]): with all other basics in place, a home without a second reading no
+  longer falls back to “Setup 6 of 7” after 46 days.
+- **Source after a move** ([#118]): if a move or CSV import replaces a stored reading with a different value, the reading
+  now carries the import’s source, as the docs say. **Saving offline** ([#118]): next to the queued readings only the
+  message that they are waiting for a connection appears, no longer also “No entries, nothing to save”.
+- **“Backup” instead of “snapshot”** ([#119]): the message after loading a sample household names the backup before it by
+  occasion and time instead of its file name.
+- **Annual report, basic supply** ([#120]): the contract line `agenda.timelines[]` carries `basic_supply: true`, as
+  promised with 3.14.0.
+- **History note text only** ([#121]): a number or a true/false value as a note is `400`; until now 5 became the note
+  “5”, and when completing a reminder a list was silently dropped. A backup with such a note is not imported. The AI tool
+  `apply_proposal` is called “Take over a proposal” in English, like the button.
+- **Old styles after an update** ([#127], from discussion [#125]): after an update the new interface showed the old styles
+  from the browser’s storage again from the second load on, for good. The service worker now preloads the files past the
+  browser cache, fetches styles from the server first, and the page reloads once when a new worker takes it over.
+
+#### Documents ([#123])
+
+- **Filing keeps the assignment.** If all values were already in the contract, the document was missing from the
+  contract’s file afterwards. Documents already filed get their contract and meter with the update if a number in the
+  document is unambiguous.
+- A PDF attached to both a bill and a service charge statement was lost when the bill was deleted.
+
+#### Calculation
+
+- **Month without a wholesale price:** it silently got the previous month’s price in the review and in Tariff switch
+  (before the first price, that of a later month). Review and Tariff switch now take the same month from one of the three
+  previous years and name it as an assumption. If there is none, the month does not count in the review and is listed;
+  in Tariff switch the offer then cannot be calculated and names the month until “Load wholesale prices” fills the gap. If
+  a month’s quarter-hour prices are loaded, their average serves as the monthly average.
+- **Outlook to the bill without a projection** (feed-in without weather data, water without an advance, heating oil,
+  pellets): the rest now counts day by day from the last reading up to the billing day. Until now it counted from today in
+  whole months; from about two weeks before the bill the whole rest including the advance was missing.
+- **Switch far in the future:** a dynamic offer priced all or part of its second year at the last known price; each month
+  now uses its own price or a named assumption.
+- **Contracts with prices per month** ([#88]): if a month was missing, the previous month’s price silently applied, and
+  after the last entry it applied to all further months, including forecast and expected balance. The app now says for every
+  month where its price comes from. For future months it uses the same month of the latest year with a price, otherwise the
+  last price, as an assumption. The annual report and the inbox name a saved offer that cannot be calculated, with the
+  reason.
+- **Forecast of a register under a group contract (peak/off-peak):** it priced every month at the last known price,
+  followed no price change of the group contract, and an earlier contract of its own kept running in it. It now follows the
+  contract that applies, day by day; with prices per register the group is the sum of its registers plus fixed costs, to
+  the cent.
+- **Bills with and without a CO₂ amount in the same year:** if one bill lacked the amount, the amounts of all bills of the
+  year were dropped. They now count with their amount; only the rest is calculated.
+- **CO₂ in the billing year at edge months** was too small (cut pro rata twice, in a split month by days instead of by
+  quantity).
+- **Metering charge with § 14a module 2:** if the heat pump had its own metering point with its own contract, the app
+  checked the metering charge against the cap without control (€30) instead of the cap for controllable devices (€50) and
+  reported it as too high. With the new mark on the contract the right cap applies.
+- **Deadlines after 29 February:** for the service charge statement (§ 556 (3) BGB) and the refund of CO₂ costs with
+  self-supplied heating (§ 6 (2) CO2KostAufG) the app named 1 March, one day too late; the correct date is 28 February of the
+  following year (§ 188 (3) BGB).
+- **One month too far at the end of January:** without a notice period in the contract, the app’s placeholder for the
+  switch date from 29 to 31 January was 1 March instead of 1 February, and so was the assumed start of a new advance payment
+  from a bill without a date.
+- **A contract that ran on after its end** until a follow-up contract started ends on the day before the follow-up; until
+  now its balance started after its end (`effective_end` is its last day).
+- **“take a reading at the price change”:** it was missing from the app’s “To do” although the calendar, Home Assistant and
+  the API named it; for running contracts a new price after the stored end came without a reminder.
+- **“Heat comes from: electricity” when renting with metered heat** made the main electricity meter heating power and
+  recommended the metering concept.
+
+#### Input and data
+
+- **A backup with many documents can be restored again.** The app reads the documents file by file: a 700 MB backup with
+  500 PDFs needs about 10 MB while restoring instead of more than 768 MB. Until now restoring failed with PHP’s default of
+  128 MB from about 35 MB. This applies to uploads, to stored backups and to “Leave the sample household”.
+- A backup above PHP’s limit (`post_max_size`) reports “too large” with size and limit instead of “No backup_version
+  field”. **A backup from a newer version** is rejected (“Backup from a newer version”).
+- **When restoring a backup the app also checks the price model and the dynamic offer;** until now a mark-up below zero
+  went through without a message.
+- **Damaged data file in a new home:** if `inbox.json` or a file with readings was damaged while the setup was open, an
+  empty error came (500); now 503 with a message naming the damaged file.
+- **Move:** a cell spanning several lines (such as a note of the app’s own export) no longer falls apart into an unreadable
+  line and a wrong meter. Several readings on one day: the one with the latest time counts, not the last line of the file.
+  In the time series import, a file with the newest line first had the quarter hours of the doubled autumn hour swapped.
+- **CSV import on the meter:** a planned reading (column “Zukunft”) stays planned even when its day has passed.
+- **Feed-in contract:** an entered advance was silently dropped; the form offered a standing charge the app never saved (the
+  field is gone).
+- **Forecast scenario through the API:** numbers with a comma (“1,5”) count as in the fields of the app; until now
+  `/api/forecast/scenario` rejected them with 400.
+
+#### Interface and texts
+
+- **PDF:** in Preview on the Mac and the iPad the word after “€” stuck to the sign (“985 €and”), in the annual report as in
+  the workshop report.
+- A “·” no longer starts a line on its own, an ⓘ no longer drops to the next line on its own. In lists with an icon the first
+  sentence stays next to the icon, also on the phone. The inbox no longer shows a “Set up” link above “Set up reading”; for
+  the dynamic tariff both buttons are in one row. Correcting a partial quantity lacked the label of the field “Quantity
+  (kWh)”.
+- Under PHP 8.6, PHP reported a deprecation while building the annual report (`strcoll()`); the order of the glossary stays
+  the same.
+- **Annual report, page 1:** “Advance payment fits” now only appears if the expected additional payment or credit is at
+  most €5, as on the balance card. Above that, up to the task “Adjust advance payment”, there is a note with the sentence of
+  the card. Until now it said “Advance payment fits” while the card and the chapter “Money” named a gap of about €39.
+- **Annual report, “Comparison with the previous year”:** if the report year is only partly recorded, the box says so like
+  the traffic light (“Only 10 of 12 months of 2026 are recorded. The comparison with 2025 follows once the year is
+  complete.”). Until now it said “Data for comparison with 2025 are missing.”, even when 2025 was fully recorded.
+- **Deadline of the service charge statement:** calendar, agenda and Home Assistant now name the date “Last day for the
+  service charge statement for the period up to …”. Until now “Service charge statement up to 29.02.2024 due” read like a
+  deadline that had passed a year ago; the day itself was right.
+- **Creating a key:** the message for an unknown scope names every scope the app accepts (until now `inbox`, `mcp` and
+  `mcp_write` were missing).
+- Dutch: heating oil is “huisbrandolie” everywhere.
+
+#### Docs
+
+- The installation guide called `mbstring` optional; the app needs it. It now lists every extension with its purpose.
+  Without `iconv` the PDF report stops; the guide used to say the opposite.
+- `min_temp_days_forecast` is dropped no earlier than v4.0.0; the docs said “with v3.0.0”. `baujahr` takes effect again
+  since 3.15.
+- Home Assistant guide: after a meter swap the marked readings need confirming; the swap alone does not confirm them.
+- **Spread by the weather** ([#121]): the basics name both conditions for missing weather data (gas, district heating and
+  heat with more than a tenth of the days without a temperature and a normal, solar below 90 % measured radiation). The
+  role table says that only admins complete the “Back in service” list. The “House with gas heating” example in the
+  changelog of 3.14.0 names the load day.
+
+### Security
+
+- Hardened the identifier mask and the cleaning of texts sent to the AI.
+- **Receipts in a backup** may not be larger than when they were added (photo 3 MB, PDF 10 MB); the check of path, type and
+  checksum stays in place before anything is written.
+- **Adding meters, choosing utilities and starting the weather sync by hand is for admins only,** also through “Set up
+  metering concept” and “Household from documents” (`403`), on the server as in the interface. Without sign-in there is no
+  restriction.
+- **New key scope “Read and tick off”:** it reads like “Read” and may only tick off items of “To do”, nothing else is
+  written.
+- **AI proposals to the workshop** need the scope `mcp_write` and are **always confirmed in the app,** even when “Confirm
+  changes in the app only” is off; the server rejects costs, subsidies, prices, interest and coefficient of performance.
+
+### Known limits
+
+- **Workshop:**
+  - It calculates with today’s prices, an adjustable price development and the climate normal. **“How certain is it?”
+    does not include:** the climate trend, a path of the CO₂ price of its own from 2028 (other than the scenario from the
+    settings), the water price, a change of the feed-in tariff and how yield interacts with weather and coefficient of
+    performance.
+  - Guide values exist for Germany only. Only you enter a subsidy; the workshop never assumes one.
+  - For new devices it calculates § 14a module 1 or 2, not module 3 and no dynamic tariff for the device alone; the § 14a
+    card calculates both.
+  - The report is a calculation with your data, **not energy advice and no substitute for planning by a specialist
+    firm.**
+  - With a coarse search (over the API with more than 400 combinations), “All combinations” and “What does each further
+    euro bring?” show only the calculated ones. “How certain is it?” after a large search over the API takes much longer on
+    small hardware; the ways of the app do not send this request.
+  - The tariff of new PV under the EEG 2027 is subject to the EU approval; the app calculates the half-yearly reduction
+    itself, what counts is the publication of the Federal Network Agency. The workshop does not calculate hours with
+    negative spot prices or full feed-in. Whether a house has a roof of its own it knows only from the building type.
+- **Grid operator’s credit:** the recognition has not been checked against real documents yet and stays experimental.
+  “Household from documents” skips credits.
+- **Documents:** by hand, receipts can be attached to contracts, bills and meters, not to readings, periods or service
+  charge statements. Titles of dates and of the history still name the file name.
+- **Dynamic tariff:** only for the bidding zone DE-LU. Energy-Charts delivers the same data as SMARD, so it protects against
+  failures and is no independent second measurement. Without your own quarter hours the daily pattern is an assumption (two
+  load shapes, no standard load profile).
+- **§ 14a:** the card checks the time windows of module 3 only with quarter hours at the meter. New rules of the Federal
+  Network Agency on grid charges (AgNes) are not set yet and not included.
+- **Home Assistant:** the energy dashboard uses the standing charge per day only from the version with a function for fixed
+  costs. Other files “Datum;Uhrzeit;Zählerstand” still count in the import as in 3.14.
+- **Price changes:** you add partial quantities of bills already captured by hand. If you are not billed by degree days,
+  choose “by days” on the contract.
+- **Electricity at a price change by days:** the app splits electricity, a heat pump included, by days at a price change,
+  heating gas by degree days. Seasonal variations, which § 12 (2) StromGVV says are to be “taken into account
+  appropriately”, are not yet part of the split for electricity, also not on the reference date of the electricity tax
+  (§ 118 (55) EnWG). A reading on the day of the change comes first; “To do” reminds you of it.
+- **Electricity tax:** the app does not calculate with the tax itself; whether a guaranteed price rises in 2028 is up to the
+  contract.
+- **Move:** templates for widely used apps come with 3.16.
+- **Heat pump and the solar forecast by the weather stay off,** as in 3.14. The heat model from [#38] gets a new attempt in
+  3.16; the test household from it now runs as a household along the forecast’s path.
+- **Fixed from the known limits of 3.14.0:** the “Advances” tile for meters with consumption per period, days without a
+  price in the workshop, the AI interface and the EV charging statement, the due dates of a new advance row, the backup of
+  your own home after “Start empty” and members starting the weather sync by hand.
+
+**Austria and Switzerland: we are looking for a sample bill.** Since 3.15 all German rules and yearly values live in a
+country core of their own. This lets us add Austria and Switzerland as countries of their own, with their prices, taxes and
+levies. For that we need a real annual bill for electricity or gas from Austria or Switzerland: period, consumption, unit
+and standing charge, levies and taxes, instalments or advance payments. Please black out your name, address and meter,
+customer and contract numbers first. Whoever joins in tests the first version with their own figures afterwards. Get in
+touch in [#80]. For Switzerland the first step covers consumption, prices, advance payments and the balance, without
+switching and cancelling.
+
+**v3.16.0 comes when it is ready.** Focus: easy to understand for everyone. Long texts in the app as clear as the new help,
+the costs from Home Assistant as statistics of their own, templates for moving from widely used apps; under the hood the
+consumption calculation moves into smaller building blocks with unchanged figures, as the groundwork for a new attempt at
+the forecast by the weather.
+
+### Migration
+
+No schema step: the schema stays 1.8.0, backup format 3.0, CSV format 1 (readings get the column “Uhrzeit” at the end;
+files without it read as before). All new fields are optional. **Two repairs run once at the first start,** without
+changing the shape of the data: `reading_devices` (the device of readings after a meter swap recorded later, [#111]) and
+`inbox_assignments` (contract and meter of filed documents, [#123]). If one of them changes anything, the app takes a backup
+first; completed ones are listed in `meta.json` under `repairs`. Restoring an older backup runs them again. Gas meters
+without a role count as `heating`.
+
+### Tests
+
+- **A rework without changed figures is proven, not claimed:** for the country core every response of the app is byte for
+  byte the same before and after, for the sample households with variants, in four countries and on eight reference dates.
+  Every change to calculation, balance or forecast compares the responses for all sample households and the untidy test
+  households with the state before; after the grid and the coarse search the workshop answers with the same suggestions.
+- **Every new rule has a counter-probe that breaks it;** every merge runs every collection of counter-probes, those of
+  earlier releases included, and every probe has to turn red.
+- **PHPUnit under PHP 8.4 and 8.6** at every merge, CI tests 8.4, 8.5 and 8.6. The time travel ran over all 13 reference
+  dates; its findings are fixed. At the release state it is green on all 13 reference dates; what only turned red under the
+  load of parallel runs was rechecked on its own.
+- **Workshop:** “How certain is it?” is reproducible with a fixed seed, zero spread gives the simple calculation; page and
+  report read the same list of optional values and the same texts; the coarse search gives the same suggestions with their
+  reasons as the full one for every sample household.
+- **Test household from [#38]:** the monthly series runs as a household along the forecast’s path (settings, split by
+  days, months with a swap, baseline or distribution drop out); the test checks the number of points next to a and c. No
+  figure in the app changes.
+- **Development:** CI installs jsdom and Playwright in pinned versions (`tests/package-lock.json`), the weekly run with a
+  shifted clock as well. Test servers no longer survive an aborted run. An upload over `post_max_size` is checked without a
+  server, because the built-in server answers 413 itself under PHP 8.6.
+- **6351 PHPUnit tests and every Node suite of the full test run green.**
+
+### Lessons learned
+
+- **Every kind of file needs a cache rule.** Styles without a cache rule of their own came from the browser’s storage after
+  an update, although the service worker was new. The development server could not show it, only a web server with cache
+  headers like the image.
+- **One rule in one place.** The forecast knew whether a household heats with its own electricity; the workshop asked
+  separately and came to another answer with metered heat. Now both ask the same rule.
+- **Two correct parts do not make a correct whole by themselves.** The AI proposal and § 14a in the workshop were each
+  tested on their own; together, a proposal without a contract would have switched § 14a off silently. Only the merge
+  showed it, and now a test holds the seam.
+- **What the page shows, the report has to show.** The workshop report had its own, shorter list of optional values and
+  wrote “missing” where the page calculated. Now both read the same list, and a test keeps them equal.
+- **Slow hardware is a user of its own.** The workshop search was fast on the development machine and many times slower on
+  small hardware. Only measuring there showed that a coarse search is needed, and that it has to find the same suggestions
+  as the full one.
+- **A forecast is not a demand.** An “additional payment” as large as the yearly cost on a new contract without an advance
+  read like a bill. Result and forecast now have different words, and without an advance there is no balance.
+- **A rework is done when everything stays the same.** The country core moved without a single response changing by a
+  byte; every difference was a finding, not rounding noise.
+
+[#38]: https://github.com/Bingerminger/energietracker/issues/38
+[#80]: https://github.com/Bingerminger/energietracker/issues/80
+[#81]: https://github.com/Bingerminger/energietracker/issues/81
+[#82]: https://github.com/Bingerminger/energietracker/issues/82
+[#83]: https://github.com/Bingerminger/energietracker/issues/83
+[#84]: https://github.com/Bingerminger/energietracker/issues/84
+[#86]: https://github.com/Bingerminger/energietracker/issues/86
+[#88]: https://github.com/Bingerminger/energietracker/issues/88
+[#89]: https://github.com/Bingerminger/energietracker/issues/89
+[#92]: https://github.com/Bingerminger/energietracker/issues/92
+[#93]: https://github.com/Bingerminger/energietracker/issues/93
+[#97]: https://github.com/Bingerminger/energietracker/issues/97
+[#99]: https://github.com/Bingerminger/energietracker/discussions/99
+[#100]: https://github.com/Bingerminger/energietracker/issues/100
+[#102]: https://github.com/Bingerminger/energietracker/issues/102
+[#104]: https://github.com/Bingerminger/energietracker/issues/104
+[#111]: https://github.com/Bingerminger/energietracker/issues/111
+[#112]: https://github.com/Bingerminger/energietracker/issues/112
+[#113]: https://github.com/Bingerminger/energietracker/issues/113
+[#114]: https://github.com/Bingerminger/energietracker/issues/114
+[#115]: https://github.com/Bingerminger/energietracker/issues/115
+[#116]: https://github.com/Bingerminger/energietracker/issues/116
+[#117]: https://github.com/Bingerminger/energietracker/issues/117
+[#118]: https://github.com/Bingerminger/energietracker/issues/118
+[#119]: https://github.com/Bingerminger/energietracker/issues/119
+[#120]: https://github.com/Bingerminger/energietracker/issues/120
+[#121]: https://github.com/Bingerminger/energietracker/issues/121
+[#122]: https://github.com/Bingerminger/energietracker/issues/122
+[#123]: https://github.com/Bingerminger/energietracker/issues/123
+[#124]: https://github.com/Bingerminger/energietracker/issues/124
+[#125]: https://github.com/Bingerminger/energietracker/discussions/125
+[#126]: https://github.com/Bingerminger/energietracker/discussions/126
+[#127]: https://github.com/Bingerminger/energietracker/issues/127
+[#128]: https://github.com/Bingerminger/energietracker/issues/128
+
+---
+
 ## [3.14.0] — 2026-12-08 — A new start, moving from other apps, months by the weather
 
 MINOR release without a schema step (stays 1.8.0). The focus is **a new start, long histories and moving in from other
@@ -576,10 +1579,12 @@ only grow additively.
   the sample data’s temperature history, whose invented temperatures are colder than the Leipzig normal. **Adjusted
   heating and heating forecasts drop by 4 to 15 %**, the forecast bands get wider. In the two own houses the physics of
   their own comes on top (under “Sample data”):
-  - “House with gas heating”: gas forecast 19,600 → 17,670 kWh a year; the balance at the end of the
-    contract turns from “balanced” (+€4) into a **refund** (−€230), suggested advance €165 → €137. The invented reference
-    value for heating drops from 132 to 119 kWh/m², so the heating stays yellow in 2025 (adjusted 124.7 kWh/m²,
-    +4.8 %); 2024 is red.
+  - “House with gas heating” (loaded and calculated on 8 December 2026, without fetching weather): gas forecast
+    19,568 → 17,702 kWh a year; the expected balance at the settlement on 13 October 2027 turns from a **back payment**
+    (+€17) into a **credit** (−€116), suggested advance €167 → €148 (current advance €165 → €160). The invented reference
+    value for heating drops from 132 to 119 kWh/m²: heating stays yellow in 2025 (adjusted 139.4 → 124.6 kWh/m²,
+    +5.6 → +4.7 %), 2024 turns red (144.6 → 149.7 kWh/m², +9.5 → +25.8 %). The figures depend on the day the sample data
+    is loaded, the balance and the suggestion most (loaded on 15 December 2026: −€106, €149).
   - “House with heat pump and PV”: heat pump 3,896 → 3,470 kWh of electricity in 2025, seasonal performance
     factor 3.3 → 3.2; flexibility lever €86 → €75 on the contract as it is, €248 → €237 with a dynamic tariff. PV,
     battery and wall box unchanged.

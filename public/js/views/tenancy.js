@@ -12,13 +12,14 @@
 // =====================================================================
 import { api } from '../api.js';
 import { activeUtilities } from '../state.js';
-import { fmt, escapeHtml as esc, parseDecimal, formatForInput, todayIso } from '../lib/format.js';
+import { fmt, escapeHtml as esc, parseDecimal, formatForInput, todayIso, unitHtml } from '../lib/format.js';
+import { foldHtml } from '../lib/blocks.js';   // v3.15.0 (Feinschliff fs3, fs-F7) — der eine Aufklapper
 import { emptyHelpHtml } from '../lib/empty.js';   // v3.14.0 (Onboarding O3) — Hilfelink der leeren Seite
 import { balanceView } from '../lib/semantics.js';   // v3.12.0 (Sichtung S1)
 import { t, tp, getCurrencyMinor } from '../lib/i18n.js';
 import { openModal, confirmModal, guardSubmit } from '../components/modal.js';
 import { toastOk, toastErr } from '../components/toast.js';
-import { info } from '../components/info.js';
+import { info, countryInfo } from '../components/info.js';   // v3.15.0 (C1) — ⓘ an Länderwerten
 import { areaAssumedHtml } from '../lib/area-assumed.js';   // v3.6.0 (Paket einpers)
 // v3.11.0 (E) — Zuständig am Mietverhältnis (Person aus dem Verzeichnis), wie am Vertrag
 import { chipHtml, personSelectHtml, personPayload } from '../lib/assignee.js';
@@ -98,10 +99,11 @@ export function budgetCard(b) {
   // v3.13.0 — ohne Preise kennt die App die Kosten nicht (`price_missing`): kein Guthaben aus der ganzen Vorauszahlung
   const pm = !!b.price_missing;
   // v3.12.0 (Sichtung S1) — ein Saldo: Farbe nach dem Vorzeichen, neutral nur bei genau 0
-  const rv = pm ? { credit: null, cls: '', amount: 0 } : balanceView(r, null);
+  // v3.15.0 (E79) — das Budget des laufenden Abrechnungszeitraums ist eine Prognose: über die Vorauszahlung, ruhig statt Rot
+  const rv = pm ? { credit: null, cls: '', amount: 0 } : balanceView(r, null, fmt.eur, 'outlook');
   const verdict = pm ? t('priceMissing.short') : rv.credit === null ? t('tenancy.budget.even')
     : rv.credit ? t('tenancy.budget.credit', { amount: fmt.eur(rv.amount) }) : t('tenancy.budget.additional', { amount: fmt.eur(rv.amount) });
-  const riskCls = { low: 'success', medium: 'warning', high: 'danger' }[b.risk] || 'neutral';
+  const riskCls = { low: 'success', medium: 'neutral', high: 'warning' }[b.risk] || 'neutral';   // v3.15.0 (E79) — Rot nur für Forderungen
   return `
     <div class="card">
       <h2 class="card__title">${t('tenancy.budget.title')}${info('prepayment')}</h2>
@@ -116,8 +118,8 @@ export function budgetCard(b) {
       ${pm ? `<p class="infobox infobox--neutral" data-role="tenancy-price-missing">${t('tenancy.budget.priceMissing')}</p>` : ''}
       <p class="muted small">${esc(t('tenancy.budget.disclaimer'))}</p>
       ${(b.assumptions || []).length ? `<ul class="muted small">${b.assumptions.map(a => `<li>${esc(a === 'months_estimated' ? tp('tenancy.assumption.monthsEstimated', b.months_estimated) : t('tenancy.assumption.' + a))}</li>`).join('')}</ul>` : ''}
-      <details>
-        <summary>${t('tenancy.budget.months')}</summary>
+      ${/* v3.15.0 (Feinschliff fs3, fs-F7) — der eine Aufklapper der App statt eines rohen <details> */ ''}
+      ${foldHtml({ id: 'tenancy-months-head', level: 3, flat: true, role: 'tenancy-months', title: t('tenancy.budget.months'), body: `
         <div class="table-wrap"><table class="table">
           <thead><tr>
             <th scope="col">${t('tenancy.budget.colMonth')}</th>
@@ -133,11 +135,10 @@ export function budgetCard(b) {
             <td class="num">${fmt.num(Number(m.warm_water_m3) + Number(m.cold_water_m3), 1)} m³</td>
             <td class="num">${fmt.eur(m.expected_eur)}</td>
             <td class="num">${fmt.eur(m.prepaid_eur)}</td>
-            <td class="num ${balanceView(m.balance_eur, null)?.cls ?? ''}">${balanceView(m.balance_eur, null)?.signed ?? '–'}</td>
+            <td class="num ${balanceView(m.balance_eur, null, fmt.eur, m.measured ? 'stand' : 'outlook')?.cls ?? ''}">${balanceView(m.balance_eur, null, fmt.eur, m.measured ? 'stand' : 'outlook')?.signed ?? '–'}</td>
           </tr>`).join('')}</tbody>
         </table></div>
-        <p class="fussnote" data-role="tenancy-legend">${esc(t('saldo.tableLegend'))}</p>
-      </details>
+        <p class="fussnote" data-role="tenancy-legend">${esc(t('saldo.tableLegend'))}</p>` })}
     </div>`;
 }
 
@@ -152,9 +153,9 @@ function co2Card(r, year) {
   return `<div class="card">${head}
     <p class="muted">${esc(t('co2split.case.' + r.case))}</p>
     <div class="kpi-grid">
-      <div class="kpi"><div class="kpi__label">${t('co2split.perM2')}</div><div class="kpi__value">${fmt.num(r.kg_per_m2, 1)} kg</div></div>
+      <div class="kpi"><div class="kpi__label">${t('co2split.perM2')}</div><div class="kpi__value">${unitHtml(fmt.num(r.kg_per_m2, 1), 'kg')}</div></div>
       <div class="kpi"><div class="kpi__label">${t('co2split.stage')}</div><div class="kpi__value">${r.stage} / 10</div></div>
-      <div class="kpi"><div class="kpi__label">${t('co2split.landlordShare')}</div><div class="kpi__value">${r.landlord_share_pct} %</div></div>
+      <div class="kpi"><div class="kpi__label">${t('co2split.landlordShare')}${countryInfo('co2_split', { term: t('co2split.landlordShare'), year })}</div><div class="kpi__value">${r.landlord_share_pct} %</div></div>
       <div class="kpi"><div class="kpi__label">${t('co2split.amount')}</div><div class="kpi__value">${fmt.eur(r.landlord_amount_eur)}</div></div>
     </div>
     ${r.days != null && r.days < 365 ? `<p class="muted small" data-role="co2-part-year">${tp('co2split.partYear', r.days, { days: r.days })}</p>` : ''}

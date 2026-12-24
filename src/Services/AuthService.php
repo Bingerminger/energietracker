@@ -848,8 +848,21 @@ final class AuthService
      * Bereiche eines API-Schlüssels (v3.7.0 (Paket betrieb): `inbox` — nur ablegen).
      * v3.12.0 (F1037) — `mcp` (KI lesen) und `mcp_write` (KI lesen und
      * vorschlagen): nur an /api/mcp, `mcp_write` dazu für `POST /api/inbox`.
+     * v3.15.0 (B1, #83) — dazu SCOPE_READ_TODO; alle Bereiche zusammen nennt scopes().
      */
     public const API_KEY_SCOPES = ['read', 'admin', 'calendar', 'inbox', 'mcp', 'mcp_write'];
+
+    /**
+     * v3.15.0 (B1, #83) — `read_todo` (Lesen und abhaken, Home Assistant): liest wie `read`, dazu nur
+     * `POST /api/todo/done` (App::todoKeyMayWrite).
+     */
+    public const SCOPE_READ_TODO = 'read_todo';
+
+    /** v3.15.0 (B1) — jeder Bereich, den ein API-Schlüssel haben kann (Anlegen prüft dagegen). @return list<string> */
+    public static function scopes(): array
+    {
+        return [...self::API_KEY_SCOPES, self::SCOPE_READ_TODO];
+    }
 
     /** @return list<array{id:string,name:string,scope:string,created_at:string,last_used_at:?string}> */
     public function apiKeys(): array
@@ -872,7 +885,7 @@ final class AuthService
     {
         // v3.1.0 (MKT-09) — `calendar`: nur das Kalender-Abo, nur als ?token=
         // v3.7.0 (Paket betrieb) — `inbox`: nur PDFs in den Posteingang legen (POST /api/inbox)
-        if (!in_array($scope, self::API_KEY_SCOPES, true)) throw new \InvalidArgumentException('scope');
+        if (!in_array($scope, self::scopes(), true)) throw new \InvalidArgumentException('scope');
         $name = trim($name) === '' ? $scope : mb_substr(trim($name), 0, 60);
         $key  = 'etk_' . bin2hex(random_bytes(24));
         $id   = 'k_' . bin2hex(random_bytes(4));

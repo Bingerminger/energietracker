@@ -72,6 +72,106 @@ final class InboxFixture
         ];
     }
 
+    /**
+     * v3.15.0 (E15) — Gasrechnung mit Preiswechsel zum 01.01., die den Verbrauch in zwei Teilmengen ausweist: je Zeile
+     * „Arbeitspreis“ Zeitraum von bis, Menge, Preis und Betrag (Aufbau wie eine echte Rechnung, Werte erfunden). Ein Stand
+     * am Wechsel steht nicht darauf, das Verfahren der Aufteilung nennt sie nicht.
+     *
+     * @return list<string>
+     */
+    public static function invoicePartsPages(): array
+    {
+        return [
+            "Stadtwerke Musterstadt GmbH · Beispielweg 1 · 04109 Musterstadt\nJahresabrechnung Erdgas\n"
+            . "Abrechnungszeitraum: 01.07.2025 bis 30.06.2026\nZählernummer: TEST-4711-01\n"
+            . "Zählerstand alt am 01.07.2025: 5.000 m³\nZählerstand neu am 30.06.2026: 6.200 m³\n"
+            . "Verbrauch 1.200 m³ × Zustandszahl 1,0000 × Brennwert 10,000 kWh/m³ = 12.000 kWh\n"
+            . "Preisbestandteil      Zeitraum                   Menge       Preis          Betrag\n"
+            . "Arbeitspreis          01.07.2025 – 31.12.2025    4.800 kWh   10,00 ct/kWh   480,00 €\n"
+            . "Arbeitspreis          01.01.2026 – 30.06.2026    7.200 kWh   12,00 ct/kWh   864,00 €\n"
+            . "Grundpreis            01.07.2025 – 30.06.2026    12 Monate   15,00 €        180,00 €\n"
+            . "Rechnungsbetrag brutto: 1.524,00 €",
+        ];
+    }
+
+    /** Antwort eines Modells auf die Rechnung mit Teilmengen (Werte wie gedruckt, mit Zitat). */
+    public static function invoicePartsAnswer(): array
+    {
+        $f = fn($v, string $q) => ['value' => $v, 'quote' => $q, 'page' => 1];
+        $l1 = 'Arbeitspreis          01.07.2025 – 31.12.2025    4.800 kWh   10,00 ct/kWh   480,00 €';
+        $l2 = 'Arbeitspreis          01.01.2026 – 30.06.2026    7.200 kWh   12,00 ct/kWh   864,00 €';
+        return [
+            'utility' => $f('gas', 'Jahresabrechnung Erdgas'),
+            'supplier' => $f('Stadtwerke Musterstadt GmbH', 'Stadtwerke Musterstadt GmbH'),
+            'kind' => $f('annual', 'Jahresabrechnung Erdgas'),
+            'period_from' => $f('01.07.2025', 'Abrechnungszeitraum: 01.07.2025 bis 30.06.2026'),
+            'period_to' => $f('30.06.2026', 'Abrechnungszeitraum: 01.07.2025 bis 30.06.2026'),
+            'consumption' => $f('12.000', '= 12.000 kWh'),
+            'meter_number' => $f(self::METER, 'Zählernummer: TEST-4711-01'),
+            'total_amount' => $f('1.524,00', 'Rechnungsbetrag brutto: 1.524,00 €'),
+            'quantity_parts' => ['value' => [
+                ['from' => '01.07.2025', 'to' => '31.12.2025', 'kwh' => '4.800', 'ct' => '10,00', 'amount' => '480,00', 'quote' => $l1, 'page' => 1],
+                ['from' => '01.01.2026', 'to' => '30.06.2026', 'kwh' => '7.200', 'ct' => '12,00', 'amount' => '864,00', 'quote' => $l2, 'page' => 1],
+            ], 'quote' => null, 'page' => null],
+        ];
+    }
+
+    /**
+     * v3.15.0 (E41) — Wasserrechnung eines privatrechtlichen Versorgers mit Preisänderung zum 01.07.: je Sparte zwei
+     * Zeilen „Zeitraum, Menge in m³, Preis je m³, Betrag“ netto, getrennt an einem geschätzten Stand; die Sparte steht nur
+     * in der Überschrift über den Zeilen, der Steuersatz nur in der Spalte „USt %“ und ist je Sparte verschieden (7 %
+     * Trinkwasser, 19 % Schmutzwasser); der Basispreis je Tage und das Niederschlagswasser nach Fläche gehören nicht zu
+     * den Teilmengen. Aufbau wie eine echte Rechnung, Werte erfunden: 45 m³ × 1,8692 € = 84,11 €, 55 m³ × 2,0561 € =
+     * 113,09 € (brutto 2,00 € bzw. 2,20 €); 45 m³ × 2,5210 € = 113,45 €, 55 m³ × 2,7731 € = 152,52 € (brutto 3,00 € bzw.
+     * 3,30 €).
+     *
+     * @return list<string>
+     */
+    public static function invoiceWaterPartsPages(): array
+    {
+        return [
+            "Wasserversorgung Musterstadt GmbH · Beispielweg 1 · 04109 Musterstadt\nJahresabrechnung Wasser\n"
+            . "Abrechnungszeitraum: 01.01.2025 bis 31.12.2025\nZählernummer: TEST-4711-01\n"
+            . "Zählerstand alt am 01.01.2025: 1.000 m³\nZählerstand neu am 31.12.2025: 1.100 m³\n"
+            . "Verbrauch: 100,00 m³ (Aufteilung an der Preisänderung nach geschätztem Stand)\n"
+            . "Verbrauchs- und Betragsermittlung Trinkwasser\n"
+            . "Preisbestandteil   Zeitraum                  Menge      Preis netto    Betrag netto   USt %\n"
+            . "Mengenpreis        01.01.2025 – 30.06.2025   45,00 m³   1,8692 €/m³    84,11 €        7\n"
+            . "Mengenpreis        01.07.2025 – 31.12.2025   55,00 m³   2,0561 €/m³    113,09 €       7\n"
+            . "Basispreis         01.01.2025 – 31.12.2025   365 Tage   0,1536 €/Tag   56,07 €        7\n"
+            . "Verbrauchs- und Betragsermittlung Schmutzwasser\n"
+            . "Mengenpreis        01.01.2025 – 30.06.2025   45,00 m³   2,5210 €/m³    113,45 €       19\n"
+            . "Mengenpreis        01.07.2025 – 31.12.2025   55,00 m³   2,7731 €/m³    152,52 €       19\n"
+            . "Niederschlagswasser 01.01.2025 – 31.12.2025  100 m²     0,5042 €/m²    50,42 €        19\n"
+            . "Umsatzsteuer 7 % auf 253,27 €: 17,73 €\nUmsatzsteuer 19 % auf 316,39 €: 60,11 €\n"
+            . "Rechnungsbetrag brutto: 647,50 €",
+        ];
+    }
+
+    /** v3.15.0 (E41) — Antwort eines Modells auf die Wasserrechnung mit Teilmengen (Werte wie gedruckt, mit Zitat). */
+    public static function invoiceWaterPartsAnswer(): array
+    {
+        $f = fn($v, string $q) => ['value' => $v, 'quote' => $q, 'page' => 1];
+        $line = fn(string $s, string $from, string $to, string $m3, string $eur, string $amount, string $vat, string $q) => ['section' => $s,
+            'from' => $from, 'to' => $to, 'm3' => $m3, 'eur_per_m3' => $eur, 'amount' => $amount, 'basis' => 'net', 'vat_pct' => $vat, 'quote' => $q, 'page' => 1];
+        return [
+            'utility' => $f('wasser', 'Jahresabrechnung Wasser'),
+            'supplier' => $f('Wasserversorgung Musterstadt GmbH', 'Wasserversorgung Musterstadt GmbH'),
+            'kind' => $f('annual', 'Jahresabrechnung Wasser'),
+            'period_from' => $f('01.01.2025', 'Abrechnungszeitraum: 01.01.2025 bis 31.12.2025'),
+            'period_to' => $f('31.12.2025', 'Abrechnungszeitraum: 01.01.2025 bis 31.12.2025'),
+            'consumption' => $f('100,00', 'Verbrauch: 100,00 m³'),
+            'meter_number' => $f(self::METER, 'Zählernummer: TEST-4711-01'),
+            'total_amount' => $f('647,50', 'Rechnungsbetrag brutto: 647,50 €'),
+            'quantity_parts' => ['value' => [
+                $line('trinkwasser', '01.01.2025', '30.06.2025', '45,00', '1,8692', '84,11', '7', 'Mengenpreis        01.01.2025 – 30.06.2025   45,00 m³   1,8692 €/m³    84,11 €        7'),
+                $line('trinkwasser', '01.07.2025', '31.12.2025', '55,00', '2,0561', '113,09', '7', 'Mengenpreis        01.07.2025 – 31.12.2025   55,00 m³   2,0561 €/m³    113,09 €       7'),
+                $line('schmutzwasser', '01.01.2025', '30.06.2025', '45,00', '2,5210', '113,45', '19', 'Mengenpreis        01.01.2025 – 30.06.2025   45,00 m³   2,5210 €/m³    113,45 €       19'),
+                $line('schmutzwasser', '01.07.2025', '31.12.2025', '55,00', '2,7731', '152,52', '19', 'Mengenpreis        01.07.2025 – 31.12.2025   55,00 m³   2,7731 €/m³    152,52 €       19'),
+            ], 'quote' => null, 'page' => null],
+        ];
+    }
+
     /** @return list<string> */
     public static function confirmationPages(): array
     {

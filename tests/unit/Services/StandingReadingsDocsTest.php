@@ -5,6 +5,7 @@ namespace Energietracker\Tests\Services;
 
 use Energietracker\Services\ActivityService;
 use Energietracker\Services\AgendaService;
+use Energietracker\Services\ReadingService;
 use Energietracker\Services\StandingReadingService;
 use PHPUnit\Framework\TestCase;
 
@@ -56,6 +57,39 @@ final class StandingReadingsDocsTest extends TestCase
             foreach (explode("\n", self::file($settings)) as $line) if (str_starts_with($line, '| `alert_days_unchanged_ingest`')) $row = $line;
             self::assertStringContainsString(sprintf($sentence, self::catalog($lang)['standing']['remove']), $row, "$settings: Zeile der Einstellung");
             self::assertStringContainsString($quarter, (string)preg_replace('/\s+/u', ' ', self::file($guide)), "$guide: Viertelstunden");
+        }
+    }
+
+    /**
+     * v3.15.0 (#113) — Die Referenz nennt die Felder, an denen ein bearbeiteter Stand aus Home Assistant zum eigenen wird
+     * (geprüft in StandingReadingsEditedTest), und die Anleitung den Knopf „Stand ist richtig“ wie der Katalog. Der Satz
+     * unter der Liste im Dialog sagt dasselbe mit demselben Namen.
+     */
+    public function testEditedReadingsFromHomeAssistantStayAsTheDocsSay(): void
+    {
+        foreach (['de' => ['docs/referenz/api.md', 'docs/anleitungen/home-assistant.md', '„%s“'],
+                  'en' => ['docs/en/referenz/api.md', 'docs/en/anleitungen/home-assistant.md', '“%s”']] as $lang => [$api, $guide, $quote]) {
+            $md = self::file($api);
+            $start = strpos($md, '<!-- doc-claim: edited-ingest-stays -->');
+            self::assertNotFalse($start, "$api: doc-claim fehlt");
+            $claim = substr($md, $start, (int)strpos($md, '<!-- /doc-claim -->', $start) - $start);
+            foreach (['`edited`', '`is_verified`', '`is_billing_only`', '`reading_stale`', '`ingest`', 'GitHub #113'] as $w) {
+                self::assertStringContainsString($w, $claim, "$api: $w");
+            }
+            self::assertStringContainsString($lang === 'de' ? '### Ablesungen: `edited` *(v3.15.0, additiv)*' : '### Readings: `edited` *(v3.15.0, additive)*', $md);
+            // E77 — der Abschnitt nennt jedes Feld, das den Merker setzt (ReadingService::HANDLED)
+            $section = substr($md, (int)strpos($md, $lang === 'de' ? '### Ablesungen: `edited`' : '### Readings: `edited`'), 1600);
+            foreach (ReadingService::HANDLED as $f) self::assertStringContainsString("`$f`", $section, "$api: $f");
+            $c = self::catalog($lang);
+            $verify = sprintf($quote, $c['readingCheck']['verify']['one']);
+            $flat = (string)preg_replace('/\s+/u', ' ', self::file($guide));
+            self::assertStringContainsString($verify, $flat, "$guide: Knopf wie im Katalog");
+            // die Handgriffe der Anleitung heißen wie in der Oberfläche
+            foreach ([$c['utility']['photo']['add'], $c['readingsEntry']['row']['estimated'], $c['readingsEntry']['row']['reported'],
+                      $c['utility']['readingModal']['billingOnly']] as $label) {
+                self::assertStringContainsString(sprintf($quote, $label), $flat, "$guide: „{$label}“");
+            }
+            self::assertStringContainsString($verify, $c['standing']['dialog']['kept'], "$lang: Satz im Dialog mit demselben Namen");
         }
     }
 

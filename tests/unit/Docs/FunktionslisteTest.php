@@ -189,7 +189,8 @@ final class FunktionslisteTest extends TestCase
             $rel = 'public/js/views/' . basename((string)$v);
             self::assertArrayHasKey($rel, $files, "$rel steht in keinem Beleg: Funktion in " . self::SOURCE . ' nachziehen');
         }
-        preg_match_all('/<a id="(level-[a-z0-9-]+)"><\/a>/', (string)file_get_contents(self::root() . '/docs/referenz/stufen.md'), $m);
+        // v3.15.0 (#104) — dazu die Marken der Technik (stufen.md § 4, tech-*)
+        preg_match_all('/<a id="((?:level|tech)-[a-z0-9-]+)"><\/a>/', (string)file_get_contents(self::root() . '/docs/referenz/stufen.md'), $m);
         $inDocs = array_values(array_unique($m[1]));
         self::assertGreaterThan(80, count($inDocs));
         foreach ($inDocs as $a) self::assertArrayHasKey($a, $anchors, "Sprungmarke $a aus stufen.md ist keiner Funktion zugeordnet");

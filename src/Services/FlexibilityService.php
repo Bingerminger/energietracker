@@ -53,6 +53,10 @@ final class FlexibilityService
             'prices' => ['available' => $prices !== null, 'coverage' => $n > 0 ? round($priceFilled / $n, 4) : 0.0, 'area' => IntervalService::AREA],
             'meters' => [], 'battery' => null, 'module3' => [],
         ];
+        // v3.15.0 (b4c, #88, additiv, nur wenn gesetzt) — Tage des Jahres mit Preisen aus der Ausweichquelle Energy-Charts:
+        // Seite und Jahresbericht nennen dann beide Quellen
+        $ecDays = count((array)($this->intervals->priceSourceDays($year)[MarketPriceService::SOURCE_ENERGY_CHARTS] ?? []));
+        if ($ecDays > 0) $out['prices']['energy_charts_days'] = $ecDays;
         $meters = $this->meters->list('strom');
         $series = [];
         foreach ($meters as $m) {
@@ -119,6 +123,84 @@ final class FlexibilityService
                 if ($ym < $fromYm || $ym > $toYm || $a['e'] <= 0) continue;
                 if ($a['n'] / $slots[$mo] < self::MIN_COVERAGE) continue;
                 $out[$ym] = round($a['ep'] / $a['e'], 4);
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * v3.15.0 (B4, E56) — je Monat, was „Lohnt sich ein dynamischer Tarif?“ über die Viertelstunden wissen muss: Anteil
+     * der Viertelstunden mit eigenem Verbrauch (`energy_coverage`), mit Preis (`price_coverage`), mit beidem (`coverage`)
+     * und das einfache Börsenmittel über alle Viertelstunden mit Preis (`mean_ct`, Grundlage des Profilfaktors). Den nach
+     * Verbrauch gewichteten Preis liefert weiter weightedSpot() (eine Rechnung für Rückblick und Karte).
+     *
+     * @return array<string, array{energy_coverage: float, price_coverage: float, coverage: float, mean_ct: ?float}>
+     */
+    public function monthCoverage(string $utility, string $meterId, string $fromYm, string $toYm): array
+    {
+        $out = [];
+        for ($y = (int)substr($fromYm, 0, 4); $y <= (int)substr($toYm, 0, 4); $y++) {
+            $e = $this->intervals->energy($utility, $meterId, $y);
+            if ($e === null) continue;
+            $p = $this->intervals->prices($y);
+            $month = $this->intervals->localClock($y)['month'];
+            $acc = [];
+            foreach ($month as $i => $mo) {
+                $a = &$acc[$mo];
+                $a ??= ['slots' => 0, 'e' => 0, 'p' => 0, 'both' => 0, 'sum' => 0.0];
+                $a['slots']++;
+                $hasE = $e[$i] !== null;
+                $hasP = $p !== null && $p[$i] !== null;
+                if ($hasE) $a['e']++;
+                if ($hasP) { $a['p']++; $a['sum'] += $p[$i]; }
+                if ($hasE && $hasP) $a['both']++;
+                unset($a);
+            }
+            foreach ($acc as $mo => $a) {
+                $ym = sprintf('%04d-%02d', $y, $mo);
+                if ($ym < $fromYm || $ym > $toYm || $a['e'] === 0) continue;
+                $out[$ym] = ['energy_coverage' => round($a['e'] / $a['slots'], 4), 'price_coverage' => round($a['p'] / $a['slots'], 4),
+                             'coverage' => round($a['both'] / $a['slots'], 4), 'mean_ct' => $a['p'] > 0 ? round($a['sum'] / $a['p'], 4) : null];
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * v3.15.0 (B4, E80) — Börsenpreis eines Monats unter zwei benannten Lastformen, für Haushalte ohne eigene
+     * Viertelstunden: „gleichmäßig“ (jede Viertelstunde gleich viel, einfaches Mittel) und „abends doppelt“ (Viertelstunden
+     * mit Ortszeit von `$fromMinute` bis vor `$toMinute` zählen `$weight`-fach). Je Monat des Zeitraums die Abdeckung mit
+     * Preisen (`coverage`); die Preise nur ab MIN_COVERAGE. Selbst gewählte Formen, kein Standardlastprofil (Lektion 98).
+     *
+     * @return array<string, array{coverage: float, flat_ct: ?float, evening_ct: ?float}>
+     */
+    public function shapePrices(string $fromYm, string $toYm, int $fromMinute, int $toMinute, float $weight): array
+    {
+        $out = [];
+        for ($y = (int)substr($fromYm, 0, 4); $y <= (int)substr($toYm, 0, 4); $y++) {
+            $p = $this->intervals->prices($y);
+            $clock = $p === null ? null : $this->intervals->localClock($y);
+            $acc = [];
+            if ($clock !== null) {
+                foreach ($clock['month'] as $i => $mo) {
+                    $a = &$acc[$mo];
+                    $a ??= ['slots' => 0, 'n' => 0, 'sum' => 0.0, 'w' => 0.0, 'wsum' => 0.0];
+                    $a['slots']++;
+                    if ($p[$i] !== null) {
+                        $w = $clock['minute'][$i] >= $fromMinute && $clock['minute'][$i] < $toMinute ? $weight : 1.0;
+                        $a['n']++; $a['sum'] += $p[$i]; $a['w'] += $w; $a['wsum'] += $w * $p[$i];
+                    }
+                    unset($a);
+                }
+            }
+            for ($mo = 1; $mo <= 12; $mo++) {
+                $ym = sprintf('%04d-%02d', $y, $mo);
+                if ($ym < $fromYm || $ym > $toYm) continue;
+                $a = $acc[$mo] ?? null;
+                $cov = $a !== null && $a['slots'] > 0 ? $a['n'] / $a['slots'] : 0.0;
+                $ok = $cov >= self::MIN_COVERAGE;
+                $out[$ym] = ['coverage' => round($cov, 4), 'flat_ct' => $ok ? round($a['sum'] / $a['n'], 4) : null,
+                             'evening_ct' => $ok ? round($a['wsum'] / $a['w'], 4) : null];
             }
         }
         return $out;
@@ -235,6 +317,65 @@ final class FlexibilityService
     {
         $byMonth = $this->gridTouByMonth($meterId, $year);
         if ($byMonth === []) return null;
+        return self::module3With($byMonth, $e, $clock);
+    }
+
+    /**
+     * v3.15.0 (b3b, #89, b3b-F5) — § 14a Modul 3 angenommen: die Ersparnis, wenn die Zeitfenster `$gridTou` (eines
+     * Schattenvertrags) im ganzen Jahr am Zähler gegolten hätten, gleich wann der Schatten beginnt oder endet (wie die
+     * Angebote der dynamischen Prüfung). Eigener Weg: analyze(), gridTouByMonth() und alle, die `module3` lesen
+     * (Hebel, Bericht, Übersicht), bleiben ohne Schatten.
+     *
+     * @param array<string,mixed> $gridTou normalisiert (ContractService::normalizeGridTou)
+     * @return array<string,mixed>|null wie ein Eintrag in `module3`, dazu `coverage`; null ohne Viertelstunden im Jahr
+     */
+    public function module3Assumed(string $meterId, int $year, array $gridTou): ?array
+    {
+        $e = $this->intervals->energy('strom', $meterId, $year);
+        if ($e === null) return null;
+        if (!empty($gridTou['net'])) $gridTou = self::grossTou($gridTou, MarketPriceService::vatPctOf($this->contracts->list('strom')));
+        $byMonth = array_fill(1, 12, $gridTou);
+        $n = $this->intervals->slots($year);
+        return self::module3With($byMonth, $e, $this->intervals->localClock($year))
+            + ['coverage' => round(count(array_filter($e, fn($v) => $v !== null)) / max(1, $n), 4)];
+    }
+
+    /**
+     * v3.15.0 (b3b, #89, b3b-F6) — Börsenanteil eines Lastgangs: dieselbe Rechnung wie je Zähler in analyze() (`total`:
+     * gewichteter Börsenpreis gegen Monatsmittel, Vorteil in €, ohne Steuern, Umlagen und Netzentgelte), hier für eine
+     * Reihe, die es nicht als Zähler gibt (Netzbezug eines Geräts). Null ohne Börsenpreise oder unter MIN_COVERAGE
+     * (Viertelstunden mit Verbrauch und Preis über die Viertelstunden mit Verbrauch).
+     *
+     * @param list<?float> $series kWh je Viertelstunde des Jahres (IntervalService)
+     * @return array<string,mixed>|null `total` aus shift() und `coverage`
+     */
+    public function profileValue(array $series, int $year): ?array
+    {
+        $prices = $this->intervals->prices($year);
+        if ($prices === null) return null;
+        $month = $this->intervals->localClock($year)['month'];
+        $withE = 0; $both = 0;
+        foreach ($month as $i => $_) {
+            if (($series[$i] ?? null) === null) continue;
+            $withE++;
+            if ($prices[$i] !== null) $both++;
+        }
+        if ($withE === 0 || $both / $withE < self::MIN_COVERAGE) return null;
+        $e = [];
+        foreach ($month as $i => $_) $e[$i] = $series[$i] ?? null;
+        [, $total] = $this->shift($e, $prices, $month, $this->monthMeans($prices, $month));
+        return $total === null ? null : $total + ['coverage' => round($both / $withE, 4)];
+    }
+
+    /**
+     * Modul 3 aus Zeitfenstern je Monat (Monat → grid_tou, brutto) über eine Reihe.
+     *
+     * @param array<int,array<string,mixed>> $byMonth
+     * @param array<string, list<int>> $clock IntervalService::localClock (`month`, `minute`)
+     * @return array<string,mixed>
+     */
+    private static function module3With(array $byMonth, array $e, array $clock): array
+    {
         $acc = [];
         foreach ($clock['month'] as $i => $mo) {
             if ($e[$i] === null || !isset($byMonth[$mo])) continue;

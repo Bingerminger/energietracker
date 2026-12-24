@@ -334,7 +334,9 @@ der Grenze für deinen Fall. Beim intelligenten Messsystem bestimmt sie die
 Gruppe aus dem Jahresverbrauch (Mittel der bis zu drei letzten vollen
 Kalenderjahre, sonst aus der Rechnung hochgerechnet, sonst keine Prüfung), aus
 der Leistung der Einspeisezähler und aus einer Vereinbarung nach § 14a EnWG am
-Vertrag. Mehr als 1 € über der Grenze ergibt einen Hinweis. Geprüft werden nur
+Vertrag: ein Rabatt nach Modul 1 oder *(v3.15.0)* die Kennung „§ 14a Modul 2:
+eigener Zählpunkt“ am Vertrag eines eigenen Zählpunkts. Mehr als 1 € über der
+Grenze ergibt einen Hinweis. Geprüft werden nur
 die Tage ab 2026-01-01; die Beträge älterer Fassungen sind nicht belegt.
 
 <!-- doc-claim: metering-one-year --> **Ein Jahr bleibt ein Jahr** *(v3.13.0)*:
@@ -413,7 +415,7 @@ gibt es keinen Brief, nur den Hinweis auf Beratung.
 **Grenzen.** Feiertage, die nur in einzelnen Ländern gelten (etwa Fronleichnam
 oder Reformationstag), kennt die App nicht; fällt einer auf das Fristende, läuft
 die Frist bis zum nächsten Werktag danach, und der Text sagt das. Welche Feiertage
-überall gelten, steht im Prüfbericht noch als „zu prüfen“ (Nr. 61). Rechnen
+überall gelten, ist an den Feiertagsgesetzen aller 16 Länder geprüft (Nr. 61). Rechnen
 Stadtwerke privatrechtlich ab,
 gibt es keinen Bescheid, und die App rechnet keine Frist.
 
@@ -483,7 +485,7 @@ Versorgungsart am Vertrag vor, wenn dort noch keine steht.
 |---|---|
 | Empfehlung „Preiserhöhung, Sonderkündigung prüfen“ am Tag der Erhöhung | Hinweis „Rechte“ mit dem Termin am Tag davor und dem Brief; der Kalendereintrag am Tag der Erhöhung bleibt, ohne „Sonderkündigung prüfen“ |
 | Auch bei Fernwärme hieß es „Sonderkündigungsrecht (§ 41 Abs. 5 EnWG)“ | Fernwärme bekommt an Saldo-Karte und Jahresbericht einen eigenen Satz ohne Kündigungsrecht; „Energie“ im Sinne des EnWG sind Strom, Gas und Wasserstoff (§ 3 Nr. 31, Nr. 57 EnWG) |
-| Die Warnung „Laufzeit über 24 Monate“ kam bei jeder Verbrauchsart | nur noch bei Strom und Gas (§ 309 Nr. 9 BGB, zu prüfen); bei Fernwärme ab zehn Jahren (§ 32 AVBFernwärmeV); bei Wasser keine |
+| Die Warnung „Laufzeit über 24 Monate“ kam bei jeder Verbrauchsart | nur noch bei Strom und Gas (§ 309 Nr. 9 BGB; ob er für den Vertrag gilt, ist nach § 310 Abs. 2 BGB zu prüfen); bei Fernwärme ab zehn Jahren (§ 32 AVBFernwärmeV); bei Wasser keine |
 | Die Grundversorgung wurde mit § 41 Abs. 5 EnWG begründet | der Text richtet sich nach Grundversorgung oder Sondervertrag |
 | Jeder höhere Bruttopreis galt als Preiserhöhung mit Kündigungsrecht | vereinbarte Stufenpreise und reine Steueränderungen nicht mehr ohne Weiteres |
 | Rechnungen aus dem Posteingang hatten kein Rechnungsdatum | das Datum des Dokuments wird zum Rechnungsdatum |

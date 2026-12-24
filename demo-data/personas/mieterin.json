@@ -7692,6 +7692,7 @@
         "wohnflaeche_m2": 62,
         "gebaeudetyp": "whg",
         "wasser_personen_anzahl": 1,
+        "baujahr": 1972,
         "waerme_energietraeger": "gas",
         "warmwasser_energietraeger": "waerme",
         "billing_cycle_anchor_strom": "10-01",
@@ -8256,7 +8257,7 @@
                 "label": "Wohnung 2. OG links",
                 "period": "2024-12-31"
             },
-            "title": "Nebenkostenabrechnung bis zum 31.12.2024 fällig: Wohnung 2. OG links",
+            "title": "Letzter Tag der Nebenkostenabrechnung für den Zeitraum bis 31.12.2024: Wohnung 2. OG links",
             "done_on": "2025-06-12",
             "recorded_at": "2025-06-12T19:05:00+02:00",
             "by": {
@@ -8289,7 +8290,7 @@
                 "label": "Wohnung 2. OG links",
                 "period": "2025-12-31"
             },
-            "title": "Nebenkostenabrechnung bis zum 31.12.2025 fällig: Wohnung 2. OG links",
+            "title": "Letzter Tag der Nebenkostenabrechnung für den Zeitraum bis 31.12.2025: Wohnung 2. OG links",
             "done_on": "2026-05-20",
             "recorded_at": "2026-05-20T19:05:00+02:00",
             "by": {

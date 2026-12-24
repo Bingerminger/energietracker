@@ -53,6 +53,9 @@ final class LetterService
     /** v3.12.0 — Verbrauchsarten mit Liefervertrag, an deren Karte es Briefe gibt. */
     public const CONTRACT_UTILITIES = ['strom', 'gas', 'fernwaerme', 'wasser'];
     public const FORMATS = ['text', 'pdf'];
+    /** v3.15.0 (N4, E48) — Vorlagen mit dem Satz zum Zugang im Dialog, und die Regel dazu (im Länderkern). */
+    public const ARRIVAL_KINDS = ['termination', 'special_termination'];
+    private const ARRIVAL_RULE = 'de.bgb.130.1';
 
     /** Höchstens so viele Zeilen je Anschrift (DIN 5008: Anschriftzone mit sechs Zeilen). */
     public const ADDRESS_LINES = 6;
@@ -533,9 +536,29 @@ final class LetterService
                              + (is_string($facts['known_basis'] ?? null) ? ['known_basis' => $facts['known_basis']] : [])
                              + (is_string($facts['soft_until'] ?? null) ? ['soft_until' => $facts['soft_until']] : []),
         ];
+        // v3.15.0 (N4, E48) — Kündigung und Sonderkündigung: Der Dialog sagt, dass der Brief bis zum Stichtag ankommen
+        // muss (Zugang, § 130 Abs. 1 Satz 1 BGB). Nur im Land mit dieser Regel (Länderkern); sonst fehlt das Feld.
+        $arrival = $this->arrival($kind, $country, $u, $contract);
+        if ($arrival !== null) $model['arrival'] = $arrival;
         $model['lines'] = $this->textLines($model, $t);
         $model['text'] = implode("\n", $model['lines']);
         return $model;
+    }
+
+    /**
+     * v3.15.0 (N4, E48) — die Regel zum Zugang einer Kündigung (Schlüssel, Norm, Quelle, Stand, Status) für den Satz im
+     * Dialog, oder null: andere Vorlage, oder das Land kennt die Regel nicht bzw. darf sie nicht nennen (Rights::citable).
+     * v3.15.0 (N4-F3, Lead) — nicht bei der Kündigung der Grundversorgung: Dort gibt es keinen Stichtag, die zwei Wochen
+     * laufen ab dem Zugang (§ 20 Abs. 1 StromGVV/GasGVV), und der Dialog sagt das schon (`term_gap` basic_supply).
+     *
+     * @param array<string,mixed>|null $contract
+     * @return array<string,mixed>|null
+     */
+    private function arrival(string $kind, string $country, string $u, ?array $contract): ?array
+    {
+        if (!in_array($kind, self::ARRIVAL_KINDS, true) || !Rights::citable($country, self::ARRIVAL_RULE)) return null;
+        if ($kind === 'termination' && $contract !== null && $this->basicSupply($u, $contract)) return null;
+        return array_intersect_key((array)Rights::rule($country, self::ARRIVAL_RULE), array_flip(['key', 'norm', 'url', 'checked_on', 'status']));
     }
 
     /** Das Modell als JSON-Antwort: Objekte bleiben Objekte, auch leer. */

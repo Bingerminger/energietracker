@@ -178,6 +178,36 @@ export function versionMindestens(a, b) {
 }
 /** Sensoren von „Zu tun“ am Gerät „Energietracker“ ohne Wert aus der Übersicht (todo_count prüft der Vergleich selbst). */
 const TODO_OHNE_WERT = new Set(['todo_next', 'todo_next_date', 'todo_upcoming', 'todo_upcoming_date']);
+/** v3.15.0 (Integration 1.3.0) — Kalender und Aufgabenlisten am Gerät „Energietracker“ (logic.py CALENDARS, TODO_LISTS):
+ *  immer da, ohne Zahl; ihre Einträge prüft die Farm nicht hier. */
+const LISTEN_13 = ['calendar_deadlines', 'calendar_payments', 'todo_list', 'notices'];
+/** v3.15.0 (Integration 1.3.0, F1048) — Preis-Sensoren je Zähler (logic.py PRICE_FIELDS, price_sensor_keys, PRICE_LEAD). */
+const PREIS_FELD = { working_price: 'working_price', feed_in_tariff: 'working_price', working_price_m3: 'working_price_m3', base_price_day: 'base_price_day' };
+const PREIS_VORLAUF_MS = { base_price_day: 10_000 };
+const zahl = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
+function preisSchluessel(m) {
+    const p = isObj(m.price) ? m.price : null;
+    if (!p) return [];
+    const n = isObj(p.next) ? p.next : {};
+    const hat = (f) => zahl(p[f]) !== null || zahl(n[f]) !== null;
+    const keys = [];
+    if (hat('working_price')) keys.push(m.utility === 'pv_einspeisung' ? 'feed_in_tariff' : 'working_price');
+    if (hat('working_price_m3')) keys.push('working_price_m3');
+    if (hat('base_price_day')) keys.push('base_price_day');
+    return keys;
+}
+function preisWert(m, key, jetzt) {
+    const p = isObj(m.price) ? m.price : {};
+    const n = isObj(p.next) ? p.next : {};
+    const at = n.at ? Date.parse(n.at) : NaN;
+    const block = Number.isFinite(at) && jetzt >= at - (PREIS_VORLAUF_MS[key] ?? 0) ? n : p;
+    return zahl(block[PREIS_FELD[key]]);
+}
+function preisEinheit(m, key, waehrung) {
+    if (key === 'working_price_m3') return `${waehrung}/m³`;
+    if (key === 'base_price_day') return `${waehrung}/day`;
+    return `${waehrung}/${m.consumption_unit || 'kWh'}`;
+}
 
 /**
  * Was die Integration aus der Übersicht macht (logic.py: all_meters, meter_sensor_keys, meter_value, meter_kind).
@@ -189,8 +219,9 @@ const TODO_OHNE_WERT = new Set(['todo_next', 'todo_next_date', 'todo_upcoming', 
  * `werte`: Suffix der unique_id → Wert; `einheiten`: Suffix → erwartete Einheit (nur die Sensoren ab 1.1.0);
  * `neu`: Zahl der neuen Sensoren je Art.
  */
-export function erwartung(summary, version = null) {
+export function erwartung(summary, version = null, jetzt = Date.now()) {
     const ab11 = versionMindestens(version, '1.1.0');
+    const ab13 = versionMindestens(version, '1.3.0');
     const waehrung = String(summary?.currency || 'EUR');
     const meters = (summary?.meters ?? []).filter((m) => isObj(m) && m.key);
     const gruppen = []; const seen = new Set();
@@ -200,13 +231,14 @@ export function erwartung(summary, version = null) {
         const key = `${m.utility}.group.${gc.group_id}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        const g = { key, contract: gc.contract, group: true, consumption_unit: m.consumption_unit };
+        const g = { key, contract: gc.contract, group: true, consumption_unit: m.consumption_unit, utility: m.utility };
         if (ab11 && 'group_forecast_12m' in m) g.forecast_12m = m.group_forecast_12m;
+        if (isObj(gc.price)) g.price = gc.price;   // logic.py group_meters: der Grundpreis der Gruppe am Gerät der Gruppe
         gruppen.push(g);
     }
     const werte = new Map();
     const einheiten = new Map();
-    const neu = { tank: 0, gruppenPrognose: 0, auszahlungen: 0 };
+    const neu = { tank: 0, gruppenPrognose: 0, auszahlungen: 0, preise: 0, listen: 0 };
     for (const m of [...meters, ...gruppen]) {
         let keys;
         if (m.group) {
@@ -225,6 +257,9 @@ export function erwartung(summary, version = null) {
                 : k === 'forecast_12m_cost' ? m.forecast_12m?.cost
                 : k === 'tank_stock' ? m.tank?.stock
                 : k === 'tank_level' ? m.tank?.percent
+                // v3.15.0 (Integration 1.3.0, L-ABS2): „Bereits ausgezahlt“ zeigt die Abschläge bis heute samt Auszahlungen,
+                // wenn die App sie schickt (logic.py meter_value: payouts_paid_to_date, sonst payouts_received)
+                : k === 'payouts_received' && ab13 && m.contract?.payouts_paid_to_date != null ? m.contract.payouts_paid_to_date
                 : k.startsWith('payouts_') ? m.contract?.[k]
                 : m[k]?.value;
             const sw = `${m.key}_${k}`;
@@ -235,8 +270,18 @@ export function erwartung(summary, version = null) {
             else if (m.group && k === 'forecast_12m') { einheiten.set(sw, m.consumption_unit || null); neu.gruppenPrognose++; }
             else if (m.group && k === 'forecast_12m_cost') { einheiten.set(sw, waehrung); neu.gruppenPrognose++; }
         }
+        if (ab13) {
+            for (const k of preisSchluessel(m)) {
+                const sw = `${m.key}_${k}`;
+                werte.set(sw, preisWert(m, k, jetzt));
+                einheiten.set(sw, preisEinheit(m, k, waehrung));
+                neu.preise++;
+            }
+        }
     }
-    return { geraete: 1 + meters.length + gruppen.length, sensoren: 5 + werte.size, werte, einheiten, neu, ab11 };
+    const listen = ab13 ? LISTEN_13.length : 0;
+    neu.listen = listen;
+    return { geraete: 1 + meters.length + gruppen.length, sensoren: 5 + werte.size + listen, werte, einheiten, neu, ab11, ab13 };
 }
 
 /**
@@ -258,6 +303,7 @@ export function sensorAbweichungen(sensoren, zustand, summary, todo, version = n
             continue;
         }
         if (TODO_OHNE_WERT.has(sw)) continue;
+        if (soll.ab13 && LISTEN_13.includes(sw)) continue;
         if (!soll.werte.has(sw)) { falsch.push(`${sw} unerwartet`); continue; }
         const wert = soll.werte.get(sw);
         if (wert === null) {

@@ -522,7 +522,11 @@ final class Evidence
     // ── Netto und Steuersatz (v3.7.0, treffsicher, Nachbesserung 2) ──────
 
     /** v3.9.0 (F1034) — Listen mit Preisen je Eintrag und das Unterfeld des Preises (netto/brutto und Satz je Eintrag). */
-    public const PRICE_ITEM_KEY = ['working_prices' => 'ct', 'water_prices' => 'price'];
+    public const PRICE_ITEM_KEY = ['working_prices' => 'ct', 'water_prices' => 'price',
+        'quantity_parts' => 'ct'];   // v3.15.0 (E15) — Teilmengen: Satz aus Zeile, Spalte oder Umsatzsteuerzeile wie die Preise
+
+    /** v3.15.0 (E41) — Teilmengen bei Wasser: der Preis steht in € je m³ (InboxSchema QUANTITY_PARTS `eur_per_m3`). */
+    public const WATER_PRICE_ITEM_KEY = ['quantity_parts' => 'eur_per_m3'];
 
     /** Wörter, mit denen ein Dokument einen Preis ohne Umsatzsteuer ausweist (normalisiert). */
     private const NET_WORDS = ['netto', 'zzgl', 'zuzügl', 'exkl', 'ohne ust', 'ohne mwst', 'ohne umsatzsteuer', 'ohne mehrwertsteuer'];
@@ -605,6 +609,7 @@ final class Evidence
     public static function itemTax(array $item): ?array
     {
         $v = (array)($item['value'] ?? []);
+        if (self::againstHead(self::foundQuote($item), $v['basis'] ?? null, $item)) return null;   // v3.15.0
         return self::taxOf(self::foundQuote($item), $v['basis'] ?? null, $v['vat_pct'] ?? null, self::readOf($item));
     }
 
@@ -646,6 +651,26 @@ final class Evidence
     }
 
     /**
+     * v3.15.0 (Netto-Rechnung) — Widerspricht der Kopf der Preistabelle (`basis_read`, beim Prüfen gelesen,
+     * headerBasis()) der Angabe des Modells, und das Zitat selbst sagt weder netto noch brutto? Dann ist die Steuer
+     * nicht erkannt (itemTax/fieldTax: null) wie bei einem Widerspruch im Zitat (taxOf): Eine Netto-Rechnung ging
+     * sonst mit „brutto“ des Modells ohne Belegstelle unmarkiert als brutto in den Vertrag. Ohne Angabe des Modells
+     * rechnet der Kopf allein nichts um (InboxMarksTest::testTheModelsNetBasisCountsWhenTheRateStandsInTheQuote).
+     * Hat der Nutzer den Eintrag korrigiert (ItemEdits, `origin: corrected`), gilt seine Angabe.
+     *
+     * @param array<string,mixed> $f Feld bzw. Eintrag mit `basis_read`
+     */
+    private static function againstHead(?string $quote, mixed $basis, array $f): bool
+    {
+        $head = $f['basis_read'] ?? null;
+        if (($f['origin'] ?? null) === 'corrected') return false;
+        if (!in_array($head, ['net', 'gross'], true) || !in_array($basis, ['net', 'gross'], true) || $basis === $head) return false;
+        $q = self::normalizeText((string)$quote);
+        $has = fn(array $words): bool => array_filter($words, fn($w) => str_contains($q, $w)) !== [];
+        return !$has(self::NET_WORDS) && !$has(self::GROSS_WORDS);
+    }
+
+    /**
      * Steuer eines einzelnen Preisfelds (Grundpreis): sein Zitat samt dem Zitat
      * des Steuersatzes, netto/brutto und Satz aus den Hilfsfeldern
      * `<feld>_basis` und `<feld>_vat_pct`.
@@ -657,6 +682,7 @@ final class Evidence
     {
         // Nachbesserung 5 — nur gefundene Zitate (foundQuote)
         $quotes = array_filter([self::foundQuote((array)($fields[$name] ?? [])), self::foundQuote((array)($fields[$name . '_vat_pct'] ?? []))], 'is_string');
+        if (self::againstHead(implode(' | ', $quotes), $fields[$name . '_basis']['value'] ?? null, (array)($fields[$name] ?? []))) return null;   // v3.15.0
         return self::taxOf(implode(' | ', $quotes), $fields[$name . '_basis']['value'] ?? null, $fields[$name . '_vat_pct']['value'] ?? null,
             self::readOf((array)($fields[$name] ?? [])));
     }
@@ -670,8 +696,10 @@ final class Evidence
      * (01.07. bis 31.12.2020, § 28 Abs. 1 und 2), 0 % (§ 12 Abs. 3, u. a.
      * Photovoltaik). Welcher Satz gilt, liest die App; diese Liste schließt nur
      * Zahlen aus, die kein Satz sein können.
+     * v3.15.0 (N1027) — Alias auf den Länderkern (De\DeData::VAT_RATES_PCT); gilt bis F1042 in jedem Land
+     * (Inventar der Vorklärung P2, Nr. 32: Sätze aus AT und CH sind nicht dabei).
      */
-    private const USUAL_RATES = [0.0, 5.0, 7.0, 16.0, 19.0];
+    private const USUAL_RATES = \Energietracker\Country\De\DeData::VAT_RATES_PCT;
 
     /** Wort für die Umsatzsteuer (normalisiert, als ganzes Wort: nicht in „August“, nicht „USt-IdNr.“). */
     private const TAX_WORD = '(?<!\p{L})(?:umsatzsteuer|mehrwertsteuer|ust|mwst)(?!\p{L})(?!\.?\s?-?\s?id)';
@@ -751,11 +779,15 @@ final class Evidence
         $norm = array_map([self::class, 'normalizeText'], $pages);
         $line = self::vatLineRate($norm);
         $set = function (array &$f, mixed $price, string $quotes, mixed $basis, mixed $vat) use ($norm, $pages, $line): void {
-            unset($f['vat_read']);
+            unset($f['vat_read'], $f['basis_read']);
             $q = is_string($f['quote'] ?? null) ? $f['quote'] : '';
-            if ($q === '' || !is_numeric($price) || self::percentsIn($quotes) !== []) return;
+            if ($q === '' || !is_numeric($price)) return;
             if (self::foundQuote($f) !== $q) return;   // Nachbesserung 5 — nur zu einem gefundenen Zitat
             $page = is_numeric($f['page'] ?? null) ? (int)$f['page'] : null;
+            // v3.15.0 — netto oder brutto laut Kopf der Preistabelle (againstHead: nur gegen eine andere Angabe des Modells)
+            $head = $page !== null && isset($pages[$page - 1]) ? self::headerBasis((string)$pages[$page - 1], $q) : null;
+            if ($head !== null) $f['basis_read'] = $head;
+            if (self::percentsIn($quotes) !== []) return;
             $row = in_array($basis, ['net', 'gross'], true) && is_numeric($vat) ? self::rowRate($q, $page, $pages, (float)$vat) : null;
             $col = $row === null ? self::columnRate($q, $page, $norm, (float)$price) : null;
             if ($row !== null) $f['vat_read'] = ['vat_pct' => $row, 'from' => 'row'];
@@ -766,7 +798,8 @@ final class Evidence
         foreach (self::PRICE_ITEM_KEY as $list => $pk) {
             foreach (array_keys((array)($out[$list]['items'] ?? [])) as $i) {
                 $it = &$out[$list]['items'][$i];
-                $set($it, $it['value'][$pk] ?? null, (string)($it['quote'] ?? ''), $it['value']['basis'] ?? null, $it['value']['vat_pct'] ?? null);
+                $price = $it['value'][$pk] ?? $it['value'][self::WATER_PRICE_ITEM_KEY[$list] ?? ''] ?? null;   // v3.15.0 (E41)
+                $set($it, $price, (string)($it['quote'] ?? ''), $it['value']['basis'] ?? null, $it['value']['vat_pct'] ?? null);
                 unset($it);
             }
         }
@@ -1102,6 +1135,34 @@ final class Evidence
         return false;
     }
 
+    /** v3.15.0 — so viele Zeilen über der Preiszeile darf der Kopf der Tabelle stehen (headerBasis()). */
+    private const HEADER_LINES = 15;
+
+    /**
+     * v3.15.0 (Netto-Rechnung) — netto oder brutto laut Kopf der Preistabelle: Von der Zeile, in der das Zitat
+     * beginnt, aufwärts über die Zeilen mit Ziffern (Preis- und Betragszeilen) bis zur ersten ohne Ziffer. Dieser
+     * Kopf muss netto oder brutto nennen, nicht beides („Position Menge Preis netto USt % Betrag netto“). Höchstens
+     * HEADER_LINES Zeilen weit, nur auf derselben Seite (wie headerAbove()). Sonst null.
+     */
+    private static function headerBasis(string $page, string $quote): ?string
+    {
+        $lines = array_values(array_filter(array_map([self::class, 'normalizeText'], preg_split('/\R/u', $page) ?: []), fn($l) => $l !== ''));
+        $first = (self::quoteParts(self::normalizeText($quote)) ?? [self::normalizeText($quote)])[0];
+        if ($first === '') return null;
+        $has = fn(string $line, array $words): bool => array_filter($words, fn($w) => str_contains($line, $w)) !== [];
+        foreach ($lines as $i => $l) {
+            if (!str_contains($l, $first) && !str_contains(self::squeeze($l), self::squeeze($first))) continue;
+            for ($k = $i - 1, $steps = 0; $k >= 0 && $steps < self::HEADER_LINES; $k--, $steps++) {
+                if (preg_match('/\d/u', $lines[$k])) continue;   // noch eine Zeile der Tabelle
+                $net = $has($lines[$k], self::NET_WORDS);
+                $gross = $has($lines[$k], self::GROSS_WORDS);
+                return $net === $gross ? null : ($net ? 'net' : 'gross');
+            }
+            return null;
+        }
+        return null;
+    }
+
     /**
      * v3.9.0 (F1034) — Auswahl aus der Überschrift: Eine Preiszeile der
      * Wasserrechnung („Basispreis 01.04.2025 - 30.09.2025 …“) nennt ihre Sparte
@@ -1182,9 +1243,12 @@ final class Evidence
     public static function check(string $type, array $raw, array $pages): array
     {
         $out = [];
+        // v3.15.0 (E41) — die Art laut Dokument, für Unterfelder nur einer Art (InboxSchema QUANTITY_PARTS); unbekannt: alle
+        $u = is_array($raw['utility'] ?? null) ? ($raw['utility']['value'] ?? null) : ($raw['utility'] ?? null);
+        $u = is_string($u) && in_array(strtolower(trim($u)), InboxSchema::UTILITIES, true) ? strtolower(trim($u)) : null;
         foreach (InboxSchema::fields($type) as $name => $def) {
             $f = is_array($raw[$name] ?? null) ? $raw[$name] : ['value' => $raw[$name] ?? null];
-            $out[$name] = $def['kind'] === 'list' ? self::checkList($def, $f, $pages) : self::checkScalar($def, $f, $pages);
+            $out[$name] = $def['kind'] === 'list' ? self::checkList($def, $f, $pages, $u) : self::checkScalar($def, $f, $pages);
             if ($out[$name]['status'] !== 'empty') {
                 // Nachbesserung 5 — Hilfsangaben (Datum, Titel) nimmt refine() aus der Pflichtprüfung (auch im Bestand)
                 $must = in_array($type, InboxSchema::REVIEW_ALL, true) ? 'mandatory' : (!empty($def['review']) ? 'price_from_invoice' : null);
@@ -1200,6 +1264,7 @@ final class Evidence
             self::readEstimates($out, $pages);   // Nachbesserung 4 — geschätzte Zählerstände
             self::mergeReadings($out);           // Nachbesserung 5 — Einträge derselben Nummer zusammen
         }
+        if ($type === FeedInCredit::TYPE) self::crossCheckFeedIn($out);   // v3.15.0 (#82)
         // v3.7.0 (treffsicher) — leere Felder und Hinweise wie beim Bauen der Vorschläge (ohne Bestand)
         return self::refine($type, $out);
     }
@@ -1357,6 +1422,9 @@ final class Evidence
             if (($ctx['utility'] ?? null) === $value && !empty($ctx['utility_by_bestand'])) return true;
             return self::utilityEvidence($text) === [$value];
         }
+        // v3.15.0 (#82) — Gutschrift des Netzbetreibers: nur die Rechnung stützt die Richtung, nie ein Wort von anderswo
+        // („Gutschrift“ steht im Titel, auch wenn unten eine Forderung steht)
+        if ($type === FeedInCredit::TYPE && $name === 'result_kind') return FeedInCredit::computedDirection($fields) === $value;
         if ($type === 'invoice' && $name === 'result_kind') {
             $total = $fields['total_amount']['value'] ?? null;
             $adv = $fields['advances_total']['value'] ?? ($fields['advances_paid']['sum'] ?? null);
@@ -1473,7 +1541,7 @@ final class Evidence
      * @param list<string> $pages
      * @return array<string,mixed>
      */
-    private static function checkList(array $def, array $f, array $pages): array
+    private static function checkList(array $def, array $f, array $pages, ?string $utility = null): array
     {
         $items = $f['value'] ?? ($f['items'] ?? null);
         $res = ['value' => [], 'raw' => null, 'quote' => null, 'page' => null, 'status' => 'ok', 'reasons' => [], 'items' => []];
@@ -1487,6 +1555,9 @@ final class Evidence
             $raws = [];
             foreach ($def['items'] as $sub => $subDef) {
                 $raws[$sub] = $item[$sub] ?? (is_array($item['value'] ?? null) ? ($item['value'][$sub] ?? null) : null);
+                // v3.15.0 (E41) — Unterfelder nur für Wasser (`water: true`) bzw. nur für die anderen Arten (`water: false`):
+                // bei der anderen Art nicht gelesen, sonst markierte ein fremder Wert die ganze Zeile
+                if ($utility !== null && array_key_exists('water', $subDef) && $subDef['water'] !== ($utility === 'wasser')) $raws[$sub] = null;
             }
             $found = $quote !== '' ? self::locate($quote, $pages, $page) : null;
             $valueQuote = self::quoteForValue($quote);
@@ -1583,6 +1654,19 @@ final class Evidence
     }
 
     /**
+     * v3.15.0 (E74 F6) — Geht die Ergebnisrechnung einer Rechnung auf: Gesamtbetrag minus Abschläge ergibt das
+     * Ergebnis (ohne Vorzeichen, auf 5 Cent)? null, wenn eine der drei Zahlen fehlt. Eine Formel für die
+     * Gegenrechnung beim Auslesen (crossCheckInvoice) und die gezahlten Abschläge im Vertrag aus der Rechnung
+     * (InvoicePrices::paidTotal).
+     */
+    public static function resultAddsUp(mixed $total, mixed $advances, mixed $result): ?bool
+    {
+        if (!is_numeric($total) || !is_numeric($advances) || !is_numeric($result)) return null;
+        $result = abs((float)$result);   // der Betrag des Ergebnisses, ohne Vorzeichen
+        return !(abs(abs((float)$total - (float)$advances) - (float)$result) > 0.05);
+    }
+
+    /**
      * Gegenrechnungen der Rechnung: Die Summe der genannten Abschläge bildet
      * der Server (stehen oft auf mehreren Zeilen); steht eine Summe im
      * Dokument, muss sie dazu passen. Das Ergebnis muss Gesamtbetrag minus
@@ -1601,7 +1685,7 @@ final class Evidence
         $advances = $stated ?? $sum;
         $total = $out['total_amount']['value'] ?? null;
         $result = $out['result_amount']['value'] ?? null;
-        if ($advances !== null && $total !== null && $result !== null && abs(abs((float)$total - (float)$advances) - (float)$result) > 0.05) {
+        if (self::resultAddsUp($total, $advances, $result) === false) {
             // v3.7.0 (treffsicher, Nachbesserung 5) — alle beteiligten Felder: Welcher Wert falsch ist (oft ein
             // Teilbetrag statt des Gesamtbetrags), sagt die Rechnung nicht; bisher ging der Gesamtbetrag unmarkiert durch
             self::flag($out['result_amount'], 'inconsistent');
@@ -1618,6 +1702,35 @@ final class Evidence
                 if (is_numeric($amt) && abs(abs((float)$amt) - abs((float)$result)) < 0.005) self::flag($out['credits']['items'][$i], 'credit_is_result');
             }
         }
+    }
+
+    /**
+     * v3.15.0 (#82) — Gegenrechnungen der Gutschrift des Netzbetreibers: Summe der Abschläge wie bei der Rechnung;
+     * Gesamtbetrag (nach Abzug eines eigenen Blocks für die Messung) minus Abschläge ergibt das Ergebnis, ohne
+     * Abschläge ist er das Ergebnis; netto plus Steuer ergibt den Gesamtbetrag, nur wenn beides dasteht (ohne Steuer
+     * ist nichts zu prüfen); die Richtung nach FeedInCredit.
+     *
+     * @param array<string,array<string,mixed>> $out
+     */
+    private static function crossCheckFeedIn(array &$out): void
+    {
+        $v = fn(string $n) => $out[$n]['value'] ?? null;
+        $printed = $v('total_amount');
+        $paid = array_filter(array_column((array)$v('advances_paid'), 'amount'), 'is_numeric');
+        $advances = $v('advances_total') ?? ($paid !== [] ? array_sum($paid) : null);
+        $out['total_amount']['value'] = $total = FeedInCredit::total($printed, $v('metering_fee'), $advances, $v('result_amount'));
+        self::crossCheckInvoice($out);
+        $out['total_amount']['value'] = $printed;
+        if ($advances === null && self::resultAddsUp($total, 0.0, $v('result_amount')) === false) {
+            foreach (['result_amount', 'total_amount'] as $n) self::flag($out[$n], 'inconsistent');
+        }
+        if (is_numeric($v('total_amount')) && is_numeric($v('amount_net')) && is_numeric($v('vat_amount'))
+            && abs((float)$v('amount_net') + (float)$v('vat_amount') - (float)$v('total_amount')) > 0.05) self::flag($out['total_amount'], 'vat_inconsistent');
+        $kind = $v('result_kind');
+        if ($kind === null) return;
+        $computed = FeedInCredit::computedDirection($out);
+        if ($computed !== null && $computed !== $kind) self::flag($out['result_kind'], 'inconsistent');
+        elseif ($computed === null && FeedInCredit::wordDirection(self::foundQuote($out['result_kind'])) !== $kind) self::flag($out['result_kind'], 'direction_unclear');
     }
 
     /**

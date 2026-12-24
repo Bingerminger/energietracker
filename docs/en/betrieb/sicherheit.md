@@ -149,6 +149,7 @@ With sign-in switched on, scripts and other programs need a key: Connections →
 | Permission | may |
 |---|---|
 | Read (`read`) | fetch only (`GET`) — e.g. for the REST sensors in Home Assistant (`/api/summary`) or an evaluation |
+| Read and tick off (`read_todo`, since v3.15.0) | fetch like “Read”, plus only tick off an item of “To do” (`POST /api/todo/done`) — for the [to-do list of the integration in Home Assistant](../anleitungen/home-assistant.md#calendars-and-to-do-lists-v3150-integration-130); any other writing route `403` |
 | Manage (`admin`) | everything, including changing and deleting — e.g. for a backup script that also restores |
 | Calendar (`calendar`, since v3.1.0) | only the calendar subscription `GET /api/calendar.ics`, and only as `?token=…` in the link |
 | Inbox only (`inbox`, since v3.7.0) | only put a PDF into the inbox (`POST /api/inbox`) — for the [shortcut](../anleitungen/posteingang.md#with-a-shortcut-from-the-iphone-or-ipad) and [email via Home Assistant](../anleitungen/posteingang.md#by-email-via-home-assistant); any other route `401` |
@@ -372,7 +373,7 @@ switched on, only signed-in users and `admin` keys. Setup:
 [Text recognition in the home network](../anleitungen/texterkennung.md).
 
 **Outgoing connections** *(v3.4.0)*: weather (Open-Meteo), exchange prices
-(SMARD) and — only when switched on, once a day — the note about new versions
+(SMARD, *v3.15.0* Energy-Charts as the fallback source) and — only when switched on, once a day — the note about new versions
 (GitHub, *v3.6.0*) only via HTTPS, also after a redirect, and at most two redirects; text
 recognition and evcc in the home network without redirects; reading in the
 cloud (only when switched on, *v3.7.0*) only via HTTPS and without redirects.
@@ -624,19 +625,24 @@ sign-in brought a NAS to its memory limit.
 | Route | At most |
 |---|---|
 | reachable without sign-in: `POST /api/ingest`, `POST /api/session` | 1 MB |
-| backup import, receipts, inbox (`POST /api/inbox`, *v3.7.0*), CSV and time-series imports (`…/import-csv`, `…/import-series`, `…/import-evcc`) | 256 MB |
+| receipts, inbox (`POST /api/inbox`, *v3.7.0*), CSV and time-series imports (`…/import-csv`, `…/import-series`, `…/import-evcc`) | 256 MB |
+| backup import (`POST /api/backup/import`) *(v3.15.0, 256 MB before)* | 1 GB |
 | all others | 8 MB |
 
 Above that the app answers `413`. In the Docker image nginx sets the same
-limits (`client_max_body_size` 8 MB, 256 MB only for these routes). With
+limits (`client_max_body_size` 8 MB, 256 MB or 1 GB only for these routes). *(v3.15.0)* The app reads the receipts
+of a backup file by file; memory does not grow with them. With
 **Apache** the equivalent belongs in the server or VirtualHost configuration —
 `LimitRequestBody` is only allowed in `.htaccess` with `AllowOverride All` and
 would otherwise answer every request with `500`:
 
 ```apache
 LimitRequestBody 8388608
-<LocationMatch "/api(\.php/api)?/(backup/import|attachments|inbox|.+/import-(csv|series|evcc))$">
+<LocationMatch "/api(\.php/api)?/(attachments|inbox|.+/import-(csv|series|evcc))$">
     LimitRequestBody 268435456
+</LocationMatch>
+<LocationMatch "/api(\.php/api)?/backup/import$">
+    LimitRequestBody 1073741824
 </LocationMatch>
 ```
 

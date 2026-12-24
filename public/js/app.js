@@ -6,7 +6,7 @@ import { startRouter } from './router.js';
 import { getUtilities, getSettings, getCountries } from './state.js';
 import { toastErr, toastOk, showPendingToast } from './components/toast.js';
 import { mountThemeToggle, refreshThemeToggle, reapplyStoredTheme } from './lib/theme.js';
-import { buildSidebar, refreshSidebarBadges } from './lib/sidebar.js';
+import { buildSidebar, startSidebarBadges } from './lib/sidebar.js';
 // v2.11.0 — Tab-Leiste, Menü und Erfassen-Blatt (hängen sich an die Ereignisse)
 import './lib/mobile-nav.js';
 import { initI18n, t, tp, getLocale, getLanguages, setCurrencyParams, deviceLanguage, presetLocale, resolveLanguage } from './lib/i18n.js';
@@ -19,7 +19,7 @@ import { installInfoPopovers, setBillContext } from './components/info.js';
 // v3.0.0 — öffentliche Demo: Sprache vom Browser, Kennzeichen und Hinweisleiste
 import { DEMO, demoFreshStart, demoLanguage, mountDemoUi, mountEnvBadge } from './lib/demo-mode.js';
 // v3.2.0 (F1019, F1023) — Nutzungsstufe und Person dieser Sitzung
-import { setSession, resolveLevel, applyLevel } from './lib/levels.js';
+import { setSession, resolveLevel, applyLevel, resolveTech, applyTech } from './lib/levels.js';
 import { mountLevelSwitch, refreshLevelSwitch } from './lib/level-switch.js';
 import { maybeStartSetup } from './components/setup-wizard.js';
 import { showReleaseNotices } from './lib/release-notice.js';
@@ -165,7 +165,8 @@ const boot = (session = null) => Promise.all([getSettings(), getCountries()])
       // Namen der Server übersetzt. Vorher geschah das noch in der
       // Voreinstellung „de“, und eine englische Installation mit Stufe
       // „Erfahren“ zeigte bis zum Sprachwechsel „Strom“ und „Wasser“.
-      .then(() => applyLevel(resolveLevel(s, session)));
+      // v3.15.0 (#104) — „Technik und Anbindungen zeigen“: die eigene Wahl vor der Stufe (ohne Wahl folgt es der Stufe)
+      .then(() => { applyTech(resolveTech(s, session)); applyLevel(resolveLevel(s, session)); });
   })
   .catch(() => initI18n(DEMO ? demoLanguage() : 'de'))
   .finally(async () => {
@@ -203,8 +204,8 @@ const boot = (session = null) => Promise.all([getSettings(), getCountries()])
     // v3.6.0 — „Was ist neu“ nach einem Update, Hinweis auf neue Versionen
     showReleaseNotices().catch(() => {});
     // Badges nachreichen — sie sind Beiwerk und dürfen den ersten Inhalt
-    // nicht aufhalten.
-    refreshSidebarBadges().catch(() => {});
+    // nicht aufhalten. v3.15.0 (C2) — auf der Startseite aus deren Sammelanfrage, sonst mit einer eigenen
+    startSidebarBadges();
     // v3.1.0 (Paket H2, FE-32) — offline erfasste Stände nachsenden (online,
     // Server antwortet wieder, App-Start, Seite wieder sichtbar)
     if (!DEMO) {

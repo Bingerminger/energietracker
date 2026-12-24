@@ -34,13 +34,13 @@ final class McpDocsTest extends McpTestCase
     /** Die Werkzeuge von v3.12.0 (Konzept §3.2, §3.3) in der Reihenfolge der Doku. */
     public const TOOLS = [
         'get_overview', 'list_meters', 'get_deadlines', 'get_contracts', 'get_consumption', 'get_forecast',
-        'run_scenario', 'list_readings', 'list_bills', 'check_bill', 'get_insights', 'get_yearly_report',
+        'get_dynamic_tariff_check', 'run_scenario', 'run_house_scenario', 'get_workshop_stages', 'list_readings', 'list_bills', 'check_bill', 'get_insights', 'get_yearly_report',
         'list_documents', 'get_document', 'get_document_schema',
-        'read_document', 'propose_reading', 'propose_document', 'apply_proposal', 'cancel_proposal',
+        'read_document', 'propose_reading', 'propose_document', 'propose_workshop_scenario', 'apply_proposal', 'cancel_proposal',
     ];
 
-    /** Bereich `mcp_write`; alle anderen `mcp`. */
-    public const WRITE_TOOLS = ['read_document', 'propose_reading', 'propose_document', 'apply_proposal', 'cancel_proposal'];
+    /** Bereich `mcp_write`; alle anderen `mcp`. v3.15.0 (W5) dazu propose_workshop_scenario */
+    public const WRITE_TOOLS = ['read_document', 'propose_reading', 'propose_document', 'propose_workshop_scenario', 'apply_proposal', 'cancel_proposal'];
 
     /**
      * Werkzeuge der Fachpakete „lesen“ und „schreiben“, die beim parallelen Bau
@@ -250,7 +250,9 @@ final class McpDocsTest extends McpTestCase
         foreach (['de' => $de, 'en' => $en] as $l => $text) {
             // v3.12.0 (Skeptiker M1, H4, M3 bis M5) — Konzept §3.7 sagte 1500; dazu kamen Bestätigung und Klartext am Saldo
             // v3.14.0 (Onboarding O3) — dazu der Satz, dass Neu anfangen nur in der App geht und wo (deutsch 1867 Zeichen)
-            self::assertLessThanOrEqual(1900, mb_strlen($text), "$l: Server-Anweisungen höchstens 1900 Zeichen");
+            // v3.15.0 (E79, #122, Auftrag Feinschliff) — dazu der Satz, dass Prognose und Stand über den Abschlag sprechen, und
+            // `no_advance` (deutsch 2137 Zeichen); Grenze 2200 bis zur Entscheidung des Lead (Frage fs-F5)
+            self::assertLessThanOrEqual(2200, mb_strlen($text), "$l: Server-Anweisungen höchstens 2200 Zeichen");
             foreach ([...Provenance::SIGNS, 'untrusted', 'count', 'propose_*', 'apply_proposal', 'get_overview', 'list_documents', 'awaiting_confirmation',
                       'meaning', 'revenue', 'no_contract', 'no_price', Resources::HELP . 'herkunft'] as $part) {
                 self::assertStringContainsString($part, $text, "$l: $part");
@@ -258,8 +260,9 @@ final class McpDocsTest extends McpTestCase
             preg_match_all('/\b(?:get|list|check|run|read|propose|apply|cancel)_[a-z_]+\b/', $text, $m);
             self::assertSame([], array_values(array_diff($m[0], self::TOOLS)), "$l: unbekanntes Werkzeug");
         }
-        self::assertStringContainsString(implode(', ', array_slice(Provenance::BASES, 0, 4)) . ' or ' . Provenance::BASES[4], $en);
-        self::assertStringContainsString('gemessen, eingetragen, verteilt, angenommen oder geschätzt', $de);
+        // v3.15.0 (st27, L-ST27-2 F11) — sechs Herkünfte: alle außer der letzten, dann „or“ und die letzte
+        self::assertStringContainsString(implode(', ', array_slice(Provenance::BASES, 0, -1)) . ' or ' . Provenance::BASES[count(Provenance::BASES) - 1], $en);
+        self::assertStringContainsString('gemessen, eingetragen, gesetzlich, verteilt, angenommen oder geschätzt', $de);
         self::assertStringContainsString('keine Rechtsberatung', $de);
         self::assertStringContainsString('not legal advice', $en);
         // so kommen sie beim Client an
@@ -278,7 +281,7 @@ final class McpDocsTest extends McpTestCase
             preg_match_all('/^\| `(positive_is_[a-z_]+)` \|/m', self::file($rel), $s);
             self::assertSame(Provenance::SIGNS, $s[1], "$rel: Vorzeichen");
         }
-        self::assertSame(Provenance::BASES[4], Provenance::weakest(...Provenance::BASES), 'schwächste = letzte');
+        self::assertSame(Provenance::BASES[count(Provenance::BASES) - 1], Provenance::weakest(...Provenance::BASES), 'schwächste = letzte');
     }
 
     /** Jedes Programm aus der Tabelle der Anleitung steht in TRADEMARKS.md (beschreibende Nennung). */

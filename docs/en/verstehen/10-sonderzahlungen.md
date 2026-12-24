@@ -7,8 +7,10 @@
 > ([#34](https://github.com/Bingerminger/energietracker/issues/34)); up to v3.4
 > the section was missing there, although the water bill also ends with a
 > back-payment or a refund. No special payments for the delivery-based utilities
-> heating oil/pellets (no advance balancing) and for PV feed-in (paid by
-> generation, no advance plan).
+> heating oil/pellets (no advance balancing) and for PV feed-in (remuneration
+> instead of costs; it knows its advance plan since v3.15.0, you enter the final
+> settlement as a payout, see
+> [PV, section 13a](12-pv.md#13a-the-grid-operators-advance-plan-v3150)).
 
 ## Purpose
 
@@ -45,13 +47,38 @@ credit back balances the overpayment — the balance moves up towards zero. A
 additional **advance payment** acts like a further advance and reduces the open
 debt.
 
+## Which special payments count in the balance
+
+<!-- doc-claim: special-payments-which-count (SpecialPaymentsLikeTheBillingYearTest) -->
+The formula applies to the special payments **within the period of the
+balance**. With meter readings, a contract's balance runs over a billing year:
+the running billing period or the billing year its end falls in. There, **as in
+the billing year, only additional advance payments up to the end of the
+contract** count:
+
+- **Refunds and back-payments never count there.** They are the result of a
+  bill and settle it; they do not belong in the balance up to the next bill.
+- **Payments after the end of the contract do not count.**
+- An **ended contract** is settled (€0.00, “Settled: billed with the bill up to
+  …”) as soon as its final bill
+  is captured and booked (*Check a bill* → “Book as special payment”). A refund
+  entered by hand does not settle it on its own.
+
+Without a billing year (meters with consumption per period, meters without a
+reading yet) all special payments count from the start of the balance. Up to
+v3.14 the rule applied only to a contract that started before its period; one
+that started with it or within it counted all special payments
+([#114](https://github.com/Bingerminger/energietracker/issues/114)).
+<!-- /doc-claim -->
+
 ## Where special payments appear (since v2.5.1)
 
-- **Balance card** of the current contract: refunds, back-payments and
-  advance payments listed individually below the advance.
+- **Balance card** of the current contract: the special payments that count in
+  the balance (see above), listed individually below the advance.
 - **"Contracts & advances" table** (consumption view): column **Special
   payments** next to *Bonus*, for every contract in the history. It shows
-  the **net from the customer's perspective** — refunds received count
+  the **net from the customer's perspective** of the special payments that
+  count in the balance (see above) — refunds received count
   positive (`+142.50 €`), back-payments and advance payments made count
   negative; with several items the count follows. Tapping expands every item
   with date, type, amount and note (up to v2.12 a tooltip). A hint below the
@@ -59,7 +86,7 @@ debt.
 - The column exists for gas, electricity, water (since v3.5.0) and district
   heating. PV feed-in has no special payments; there it is omitted.
 - **Overview and projection:** today's balance and the expected balance at the
-  end of the contract include the net of the special payments — for water just
+  end of the contract include the net of the special payments that count in the balance — for water just
   as for gas, electricity and district heating. A *with-effect* type sets the
   advance from its effective date, in the **forecast** too.
 - **Booking a supplier bill:** “Book as special payment” under *Check a bill*

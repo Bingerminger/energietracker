@@ -62,8 +62,10 @@
 </IfModule>
 
 <IfModule mod_headers.c>
-  # Anwendungscode und Kataloge: immer revalidieren.
-  <FilesMatch "\.(js|mjs|json)$">
+  # Anwendungscode, Stile und Kataloge: immer revalidieren. v3.15.0 (#127): Stile
+  # dazu; ohne Regel schätzte der Browser ihre Frische aus Last-Modified, und nach
+  # einem Update kamen alte Stile zur neuen Oberfläche.
+  <FilesMatch "\.(css|js|mjs|json)$">
     Header set Cache-Control "no-cache, must-revalidate"
   </FilesMatch>
 

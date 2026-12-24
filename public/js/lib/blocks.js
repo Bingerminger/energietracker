@@ -4,9 +4,13 @@
 //   • Kachel mit Summe            tileHtml(), tilesHtml()
 //   • Legende als Infobox         legendHtml()
 //   • aufklappbarer Abschnitt     foldHtml(), foldByHeading(), setFold(), revealIn()
+//   • Teile einer Zeile mit ·     partsHtml() (v3.15.0, Feinschliff fs3)
 //   • Suchfeld oben mit Treffern  searchBarHtml()
 //   • „Alle auf-/zuklappen“       in der Suchleiste
 //   • das Verhalten dazu          wireBlocks()
+//   • v3.15.0 (a4): derselbe Abschnitt in jeder Ansicht, auch in Karten (`flat`), mit gemerktem Zustand (`key`);
+//     Verhalten ohne Suchleiste über wireFolds(). Das ist der eine Aufklapper der App (Feinschliff F3 ersetzt damit
+//     components/disclosure.js und die übrigen `<details>`).
 //
 // Ein Abschnitt ist eine Überschrift mit einem Knopf (aria-expanded, aria-controls) und darunter sein Inhalt. Die
 // Überschrift bleibt eine Überschrift (Vorleser springen von Überschrift zu Überschrift), der Knopf geht mit Enter und
@@ -66,21 +70,63 @@ export function legendHtml({ lead = '', items = [], tone = 'info' } = {}) {
   </div>`;
 }
 
+// ── Teile einer Zeile mit Mittelpunkt ────────────────────────────────
+
+/**
+ * v3.15.0 (Feinschliff fs3) — Teile einer Zeile, dazwischen ein Mittelpunkt, der nur zwischen zwei Teilen derselben Zeile
+ * steht (CSS `.punkt-reihe`): Rutscht ein Teil in die nächste Zeile, entfällt sein Punkt. Leere Teile fallen weg.
+ * @param {string[]} parts  fertiges HTML je Teil
+ * @param {{cls?: string, role?: string}} [o]  Klasse und `data-role` am Behälter
+ */
+export function partsHtml(parts, { cls = '', role = '' } = {}) {
+  const items = (parts || []).filter(Boolean);
+  return `<span class="punkt-reihe${cls ? ` ${escapeHtml(cls)}` : ''}"${role ? ` data-role="${escapeHtml(role)}"` : ''}><span class="punkt-reihe__teile">${items.map(p => `<span>${p}</span>`).join('')}</span></span>`;
+}
+
 // ── Aufklappbarer Abschnitt ──────────────────────────────────────────
 
 /**
  * Ein Abschnitt zum Aufklappen, zugeklappt, solange `open` nicht gesetzt ist.
+ * v3.15.0 (a4, Feinschliff F3) — der eine Aufklapper der App, auch außerhalb der Hilfe:
+ *   key   merkt sich auf diesem Gerät, ob offen (localStorage, '1'/'0' wie components/disclosure.js; derselbe Schlüssel
+ *         übernimmt also einen gemerkten Zustand von dort). Geschrieben wird nur nach einem Klick, nie durch Suche, Druck
+ *         oder „Alle aufklappen“. Ohne Eintrag gilt `open`.
+ *   flat  ohne eigenen Rahmen, für einen Abschnitt in einer Karte (Linie oben, Kopf bündig mit dem Text der Karte).
+ * Verhalten: wireFolds(root) in jeder Ansicht (oder wireBlocks() mit Suchleiste).
  * @param {{id: string, level?: number, icon?: string, title: string, count?: string, body: string, open?: boolean,
- *          cls?: string, role?: string}} o  id: die der Überschrift (Sprungziel); title roh, count roh, body fertiges HTML
+ *          cls?: string, role?: string, key?: string, flat?: boolean}} o  id: die der Überschrift (Sprungziel); title roh,
+ *          count roh, body fertiges HTML
  */
-export function foldHtml({ id, level = 2, icon: name = '', title, count = '', body, open = false, cls = '', role = '' }) {
+export function foldHtml({ id, level = 2, icon: name = '', title, count = '', body, open = false, cls = '', role = '', key = '', flat = false, boxId = '',
+  titleHtml = '', headCls = '', data = null }) {
   const bodyId = `${id}-body`;
-  return `<section class="fold${open ? ' fold--open' : ''}${cls ? ` ${escapeHtml(cls)}` : ''}" aria-labelledby="${escapeHtml(id)}"${role ? ` data-fold="${escapeHtml(role)}"` : ''}>
-    <h${level} class="fold__head" id="${escapeHtml(id)}"><button type="button" class="fold__btn" aria-expanded="${open}" aria-controls="${escapeHtml(bodyId)}">
-      <span class="fold__arrow" aria-hidden="true">${icon('rechts', { size: 16 })}</span>${name ? `<span class="fold__icon" aria-hidden="true">${icon(name, { size: 22 })}</span>` : ''}<span class="fold__title">${escapeHtml(title)}</span>${count !== '' ? `<span class="fold__count" data-role="fold-count">${escapeHtml(String(count))}</span>` : ''}
+  const on = key ? (storedFold(key) ?? open) : open;
+  // v3.15.0 (Feinschliff fs3, fs-F7) — additiv: `titleHtml` (fertiges HTML im Kopf, nur Text-Bausteine, kein Link oder Knopf),
+  // `headCls` (Klasse der Überschrift), `data` (weitere data-Attribute des Abschnitts, etwa data-group)
+  const extra = data ? Object.entries(data).map(([k, v]) => ` data-${escapeHtml(k)}="${escapeHtml(String(v))}"`).join('') : '';
+  // v3.15.0 (Feinschliff F3) — `boxId`: Kennung des ganzen Abschnitts (für Aufrufer, die ihn suchen, etwa #fc-classic)
+  return `<section${boxId ? ` id="${escapeHtml(boxId)}"` : ''} class="fold${on ? ' fold--open' : ''}${flat ? ' fold--flat' : ''}${cls ? ` ${escapeHtml(cls)}` : ''}" aria-labelledby="${escapeHtml(id)}"${role ? ` data-fold="${escapeHtml(role)}"` : ''}${key ? ` data-fold-key="${escapeHtml(key)}"` : ''}${extra}>
+    <h${level} class="fold__head${headCls ? ` ${escapeHtml(headCls)}` : ''}" id="${escapeHtml(id)}"><button type="button" class="fold__btn" aria-expanded="${on}" aria-controls="${escapeHtml(bodyId)}">
+      <span class="fold__arrow" aria-hidden="true">${icon('rechts', { size: 16 })}</span>${name ? `<span class="fold__icon" aria-hidden="true">${icon(name, { size: 22 })}</span>` : ''}<span class="fold__title">${titleHtml || escapeHtml(title)}</span>${count !== '' ? `<span class="fold__count" data-role="fold-count">${escapeHtml(String(count))}</span>` : ''}
     </button></h${level}>
-    <div class="fold__body" id="${escapeHtml(bodyId)}"${open ? '' : ' hidden'}>${body}</div>
+    <div class="fold__body" id="${escapeHtml(bodyId)}"${on ? '' : ' hidden'}>${body}</div>
   </section>`;
+}
+
+/** v3.15.0 (a4) — gemerkter Zustand eines Abschnitts: true/false, null ohne Eintrag (oder ohne Speicher). */
+export function storedFold(key) {
+  if (!key) return null;
+  try {
+    const v = localStorage.getItem(key);
+    return v === '1' ? true : v === '0' ? false : null;
+  } catch { return null; }   // privater Modus
+}
+
+/** Nach einem Klick: den Zustand merken, wenn der Abschnitt einen Schlüssel trägt. */
+function rememberFold(fold, open) {
+  const key = fold?.getAttribute?.('data-fold-key');
+  if (!key) return;
+  try { localStorage.setItem(key, open ? '1' : '0'); } catch { /* privat */ }
 }
 
 const partsOf = (fold) => ({
@@ -98,6 +144,7 @@ export function setFold(fold, open) {
   if (fold.matches('details')) { fold.open = !!open; return; }
   const { btn, body } = partsOf(fold);
   if (!btn || !body) return;
+  const was = fold.classList.contains('fold--open');
   fold.classList.toggle('fold--open', !!open);
   btn.setAttribute('aria-expanded', open ? 'true' : 'false');
   const findable = !open && untilFound(fold.ownerDocument);
@@ -107,6 +154,11 @@ export function setFold(fold, open) {
   // soll, muss aber im Layout bleiben (der Browser blendet es über content-visibility aus): Anzeige am Element selbst.
   if (findable) body.style.setProperty('display', 'block', 'important');
   else body.style.removeProperty('display');
+  // v3.15.0 (Feinschliff fs3, fs-F7) — wie `toggle` eines <details>: wer erst beim Aufklappen lädt (Akte), hört `fold-toggle`
+  if (was !== !!open) {
+    const Ev = fold.ownerDocument?.defaultView?.CustomEvent;
+    if (Ev) fold.dispatchEvent(new Ev('fold-toggle', { bubbles: true, detail: { open: !!open } }));
+  }
 }
 
 /** Alles aufklappen, worin `el` steht (Abschnitte und `<details>`), damit ein Sprung dorthin etwas zeigt. */
@@ -336,7 +388,9 @@ export function wireBlocks(root, { filter = '', onQuery = null } = {}) {
     const btn = ev.target?.closest?.('.fold__btn');
     if (btn && root.contains(btn)) {
       const fold = btn.closest('.fold');
-      setFold(fold, !isOpen(fold));
+      const open = !isOpen(fold);
+      setFold(fold, open);
+      rememberFold(fold, open);   // v3.15.0 (a4) — nur der Klick wird gemerkt
       return;
     }
     const all = ev.target?.closest?.('[data-act="fold-open-all"], [data-act="fold-close-all"]');
@@ -365,6 +419,8 @@ export function wireBlocks(root, { filter = '', onQuery = null } = {}) {
 
   // zugeklappt aus foldHtml() kommt mit `hidden`: hier auf die Art des Browsers stellen
   for (const f of root.querySelectorAll('.fold')) if (!isOpen(f)) setFold(f, false);
+  // v3.15.0 (a4) — diese Wurzel bedient ihre Abschnitte selbst; wireFolds() an einem Behälter darüber lässt sie aus
+  root.setAttribute('data-blocks', '');
   root.addEventListener('click', onClick);
   root.addEventListener('beforematch', onMatch);
   input?.addEventListener('input', onInput);
@@ -376,6 +432,7 @@ export function wireBlocks(root, { filter = '', onQuery = null } = {}) {
     search, next, setAll,
     reveal: (el) => revealIn(el),
     destroy() {
+      root.removeAttribute('data-blocks');
       root.removeEventListener('click', onClick);
       root.removeEventListener('beforematch', onMatch);
       input?.removeEventListener('input', onInput);
@@ -384,4 +441,48 @@ export function wireBlocks(root, { filter = '', onQuery = null } = {}) {
       win?.removeEventListener('afterprint', afterPrint);
     },
   };
+}
+
+// ── Ein Aufklapper für alle Ansichten (v3.15.0, a4; Feinschliff F3) ──
+
+const wiredDocs = new WeakSet();
+
+/**
+ * Das Verhalten der Abschnitte aus foldHtml() in einer Ansicht ohne Suchleiste: Klick auf den Kopf (Enter, Leertaste),
+ * gemerkter Zustand nach dem Klick (`key`), Fund der Browsersuche (`beforematch`), Druck (alles offen, danach wie vorher).
+ *
+ * Nach jedem Zeichnen aufrufen, an jedem Behälter, auch verschachtelt; mehrfach ist ohne Folgen: Klick, Fund und Druck
+ * hängen einmal je Dokument (Delegation), Abmelden ist nicht nötig, und ein Abschnitt schaltet nie zweimal. Der Aufruf
+ * stellt nur die zugeklappten Abschnitte des Behälters auf die Art des Browsers (`hidden="until-found"`). Abschnitte
+ * unter einer Wurzel von wireBlocks() (Suche, `data-blocks`) bedient diese selbst.
+ * @param {Element} root  Behälter der Ansicht
+ */
+export function wireFolds(root) {
+  if (!root?.querySelectorAll) return;
+  for (const f of root.querySelectorAll('.fold')) if (!isOpen(f) && !f.closest('[data-blocks]')) setFold(f, false);
+  const doc = root.ownerDocument;
+  if (!doc || wiredDocs.has(doc)) return;
+  wiredDocs.add(doc);
+  doc.addEventListener('click', (ev) => {
+    const btn = ev.target?.closest?.('.fold__btn');
+    if (!btn || btn.closest('[data-blocks]')) return;
+    const fold = btn.closest('.fold');
+    if (!fold) return;
+    const open = !isOpen(fold);
+    setFold(fold, open);
+    rememberFold(fold, open);
+  });
+  doc.addEventListener('beforematch', (ev) => { if (!ev.target?.closest?.('[data-blocks]')) revealIn(ev.target); });
+  // Druck: alle Abschnitte außerhalb einer Suchseite (die druckt selbst) offen, danach wie vorher
+  const win = doc.defaultView;
+  let printed = null;
+  win?.addEventListener('beforeprint', () => {
+    if (printed) return;
+    printed = [...doc.querySelectorAll('.fold:not(.fold--open)')].filter(f => !f.closest('[data-blocks]'));
+    for (const f of printed) setFold(f, true);
+  });
+  win?.addEventListener('afterprint', () => {
+    for (const f of printed || []) if (f.isConnected) setFold(f, false);
+    printed = null;
+  });
 }

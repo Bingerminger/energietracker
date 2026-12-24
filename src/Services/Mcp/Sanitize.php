@@ -40,10 +40,19 @@ final class Sanitize
         'contract_number' => [self::NAME_MAX, false],
         'customer_number' => [self::NAME_MAX, false],
         'meter_number'    => [self::NAME_MAX, false],
+        // v3.15.0 (W5) — der Satz der KI, warum sie der Werkstatt etwas vorschlägt: Fremdtext, nie in der Zusammenfassung
+        'reason'   => [self::QUOTE_MAX, false],
     ];
 
     /** Sondermarken gängiger Chat-Vorlagen (<|im_start|>, [INST], <<SYS>> …) */
     private const TOKENS = '/<\|[^|>]{0,40}\|>|\[\/?INST\]|<<\/?SYS>>|<\/?s>|<\/?(?:system|assistant|user|developer|tool)>/iu';
+    /**
+     * v3.15.0 — Härtung: ignorierbare Zeichen außerhalb der Formatzeichen (Variantenwähler, Verbinder, Füllzeichen,
+     * reservierte Stellen) fallen weg. Dieselbe Liste wie die Maske (IdentifierMask::IGNORABLE), keine zweite. Die
+     * Formatzeichen darin werden wie bisher zu Leerzeichen (unten, je Zeile). Läuft vor TOKENS und ROLE_LINE: Ein
+     * solches Zeichen verdeckt keine Marke.
+     */
+    private const IGNORABLE = '/(?:(?!\p{Cf})[' . IdentifierMask::IGNORABLE . '])+/u';
     /** Zeile, die mit einer Rollenmarke beginnt */
     private const ROLE_LINE = '/^\s*(?:[#>*\-\s]*)(?:system|assistant|user|human|developer|tool|instructions?|anweisungen?|ki|ai)\s*:/iu';
 
@@ -55,6 +64,7 @@ final class Sanitize
         if ($s === null || $s === '') return '';
         if (!mb_check_encoding($s, 'UTF-8')) $s = mb_convert_encoding($s, 'UTF-8', 'UTF-8');
         $s = str_replace(["\r\n", "\r"], "\n", $s);
+        $s = (string)preg_replace(self::IGNORABLE, '', $s);
         $s = (string)preg_replace(self::TOKENS, ' ', $s);
         $lines = [];
         foreach (explode("\n", $s) as $line) {

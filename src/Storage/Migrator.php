@@ -160,6 +160,154 @@ final class Migrator
     }
 
     /**
+     * v3.15.0 (#111) — Reparaturen des Bestands **ohne Schemaschritt** (das Schema bleibt 1.8.0, der Datensatz behält
+     * seine Form): Name → Methode, die [Datei → Inhalt, Zahl der Änderungen] plant und nichts schreibt. Erledigte
+     * stehen in `meta.json` unter `repairs` (additiv). Der Merker fehlt nach einer Migration (`migrate()` schreibt
+     * `meta.json` neu) und nach dem Einspielen einer Sicherung mit älterem `meta`; dann läuft die Reparatur dort erneut,
+     * idempotent. Neue Reparatur = ein Eintrag hier.
+     *
+     * - `reading_devices`: Ablesungen, deren Gerät nicht zu Tag und Stand passt, bekommen das richtige
+     *   (MeterService::alignReadings). Bis v3.14 ordnete ein Zählertausch, der nach den Ablesungen erfasst wurde, die
+     *   Ablesungen ab dem Tauschtag nicht dem neuen Gerät zu (#111).
+     * - `inbox_assignments`: Abgelegte Dokumente ohne gespeicherte Zuordnung bekommen sie, wenn eine Kennung im Dokument
+     *   genau ein Ziel hat (Inbox\AssignmentRepair). Bis v3.14 ging sie beim Ablegen verloren (#123).
+     */
+    private const REPAIRS = [self::REPAIR_READING_DEVICES => 'planReadingDevices', self::REPAIR_INBOX_ASSIGNMENTS => 'planInboxAssignments'];
+
+    /** v3.15.0 (#123) — Name der Reparatur der Zuordnungen; die App nennt ihre Zahl im Verlauf. */
+    public const REPAIR_INBOX_ASSIGNMENTS = 'inbox_assignments';
+
+    /** v3.15.0 (#111) — Name der Reparatur der Gerätezuordnung; BackupService::import erledigt sie beim Einspielen selbst. */
+    public const REPAIR_READING_DEVICES = 'reading_devices';
+
+    /**
+     * v3.15.0 (#111) — `meta.json` mit einer erledigten Reparatur (für Wege, die sie selbst ausführen, etwa das
+     * Einspielen einer Sicherung): Die nächste Anfrage muss dann nicht schreiben.
+     *
+     * @param array<string,mixed> $meta
+     * @return array<string,mixed>
+     */
+    public static function withRepairDone(array $meta, string $name): array
+    {
+        $done = is_array($meta['repairs'] ?? null) ? array_values(array_filter($meta['repairs'], 'is_string')) : [];
+        $meta['repairs'] = array_values(array_unique([...$done, $name]));
+        return $meta;
+    }
+
+    /** @return list<string> Namen der Reparaturen, die für diese Daten noch ausstehen */
+    private static function pendingRepairs(array $meta): array
+    {
+        $done = is_array($meta['repairs'] ?? null) ? array_filter($meta['repairs'], 'is_string') : [];
+        return array_values(array_diff(array_keys(self::REPAIRS), $done));
+    }
+
+    /**
+     * v3.15.0 (#111) — Steht eine Reparatur aus? Nur auf Daten im aktuellen Schema (ältere migriert runOnStartup zuerst,
+     * neuere fasst die App nicht an) und nur, wenn das Datenverzeichnis beschreibbar ist (sonst rechnet die App wie
+     * bisher, statt bei jeder Anfrage auf die Sperre zu warten). Liest nur `meta.json`.
+     */
+    public function needsRepair(): bool
+    {
+        $meta = $this->store->read('meta.json', []);
+        if (!is_array($meta) || ($meta['schema_version'] ?? '') !== self::SCHEMA_VERSION) return false;
+        return self::pendingRepairs($meta) !== [] && is_writable($this->store->rootDir());
+    }
+
+    /**
+     * v3.15.0 (#111) — die ausstehenden Reparaturen ausführen. Ändert sich etwas, legt `$snapshot` vorher eine
+     * Sicherung an, wie vor einer Migration; scheitert sie, läuft die Reparatur trotzdem (wie runOnStartup), der
+     * Fehler steht im Ergebnis. Der Merker kommt auch ohne Änderung, damit der Start nicht bei jeder Anfrage prüft.
+     * Alles in einem Stapel (JsonStore::batch).
+     *
+     * @param (callable(string):string)|null $snapshot bekommt die Schemaversion, liefert den Namen der Sicherung
+     * @return array{repaired: array<string,int>, snapshot: ?string, snapshot_error: ?string}|null null = nichts geändert
+     */
+    public function repair(?callable $snapshot = null): ?array
+    {
+        $meta = $this->store->read('meta.json', []);
+        if (!is_array($meta)) $meta = [];
+        $pending = self::pendingRepairs($meta);
+        if ($pending === []) return null;
+        $writes = [];
+        $counts = [];
+        foreach ($pending as $name) {
+            [$w, $n] = $this->{self::REPAIRS[$name]}();
+            $writes = $w + $writes;
+            if ($n > 0) $counts[$name] = $n;   // v3.15.0 (#123) — nur, was etwas geändert hat
+        }
+        $changed = array_sum($counts) > 0;
+        $file = null;
+        $error = null;
+        if ($changed && $snapshot !== null) {
+            try {
+                $file = $snapshot((string)($meta['schema_version'] ?? self::SCHEMA_VERSION));
+            } catch (\Throwable $e) {
+                $error = $e->getMessage();
+            }
+        }
+        $done = is_array($meta['repairs'] ?? null) ? array_values(array_filter($meta['repairs'], 'is_string')) : [];
+        $meta['repairs'] = array_values(array_unique([...$done, ...$pending]));
+        $this->store->batch(function () use ($writes, $meta): void {
+            foreach ($writes as $f => $data) $this->store->write($f, $data);
+            $this->store->write('meta.json', $meta);
+        });
+        return $changed ? ['repaired' => $counts, 'snapshot' => $file, 'snapshot_error' => $error] : null;
+    }
+
+    /**
+     * v3.15.0 (#111) — Reparatur `reading_devices` planen: je Verbrauchsart mit Zählerständen die Ablesungen gegen die
+     * Zähler zuordnen. Eine beschädigte Datei bleibt, wie sie ist (die Rechnung meldet sie selbst).
+     *
+     * @return array{0: array<string,mixed>, 1: int}
+     */
+    private function planReadingDevices(): array
+    {
+        $writes = [];
+        $n = 0;
+        foreach (Utilities::keys() as $key) {
+            if (Utilities::isDelivery($key) || !$this->store->exists("$key/readings.json")) continue;
+            try {
+                $meters = $this->store->read("$key/meters.json", []);
+                $readings = $this->store->read("$key/readings.json", []);
+            } catch (StorageCorruptedException) {
+                continue;
+            }
+            if (!is_array($meters) || !is_array($readings) || $readings === []) continue;
+            [$aligned, $k] = \Energietracker\Services\MeterService::alignReadings($meters, $readings);
+            if ($k > 0) {
+                $writes["$key/readings.json"] = $aligned;
+                $n += $k;
+            }
+        }
+        return [$writes, $n];
+    }
+
+    /**
+     * v3.15.0 (#123) — Reparatur `inbox_assignments` planen. Was auch schiefgeht (beschädigte Datei, unerwartete Form):
+     * Dann bleibt der Posteingang, wie er ist, und der Start läuft weiter.
+     *
+     * @return array{0: array<string,mixed>, 1: int}
+     */
+    private function planInboxAssignments(): array
+    {
+        $file = \Energietracker\Services\InboxService::FILE;
+        if (!$this->store->exists($file)) return [[], 0];
+        try {
+            $entries = $this->store->read($file, []);
+            if (!is_array($entries) || $entries === []) return [[], 0];
+            $meters = $contracts = [];
+            foreach (Utilities::keys() as $u) {
+                $meters[$u] = array_values(array_filter((array)$this->store->read("$u/meters.json", []), 'is_array'));
+                $contracts[$u] = array_values(array_filter((array)$this->store->read("$u/contracts.json", []), 'is_array'));
+            }
+            [$next, $n] = \Energietracker\Services\Inbox\AssignmentRepair::plan(array_values($entries), $meters, $contracts);
+        } catch (\Throwable) {
+            return [[], 0];
+        }
+        return $n > 0 ? [[$file => $next], $n] : [[], 0];
+    }
+
+    /**
      * v1.4.0 → v1.5.0 — Datierte Gas-Umrechnungsfaktoren (F1012).
      * Trägt `settings.json` noch den alten Skalar `gas_conversion_factor`
      * oder fehlt die Liste `gas_conversion_factors`? Idempotent.
@@ -394,7 +542,10 @@ final class Migrator
      *
      * @param (callable(string):string)|null $snapshot bekommt die bisherige
      *        Schemaversion, liefert den Dateinamen der Sicherung
-     * @return array{action:string, from?:string, snapshot?:?string, snapshot_error?:?string}|null
+     * v3.15.0 (#111) — danach die Reparaturen ohne Schemaschritt (needsRepair/repair): `repaired` je Reparatur die
+     * Zahl der Änderungen, Aktion `repaired`, wenn sonst nichts zu tun war.
+     *
+     * @return array{action:string, from?:string, snapshot?:?string, snapshot_error?:?string, repaired?:array<string,int>}|null
      *         null = nichts zu tun
      */
     public function runOnStartup(?callable $snapshot = null): ?array
@@ -422,11 +573,19 @@ final class Migrator
                 }
             }
             $this->migrate();
-            return ['action' => 'migrated', 'from' => $from, 'snapshot' => $name, 'snapshot_error' => $error];
+            // v3.15.0 (#111) — ausstehende Reparaturen gleich danach; die Sicherung vor der Migration deckt sie ab
+            $repaired = $this->needsRepair() ? $this->repair() : null;
+            return ['action' => 'migrated', 'from' => $from, 'snapshot' => $name, 'snapshot_error' => $error]
+                + ($repaired !== null ? ['repaired' => $repaired['repaired']] : []);
         }
         if (!$this->isAlreadyMigrated()) {
             $this->initFresh();
             return ['action' => 'fresh'];
+        }
+        // v3.15.0 (#111) — Reparatur ohne Schemaschritt (REPAIRS), mit Sicherung, wenn sich etwas ändert
+        if ($this->needsRepair()) {
+            $repaired = $this->repair($snapshot);
+            return $repaired === null ? null : ['action' => 'repaired'] + $repaired;
         }
         return null;
     }
@@ -859,6 +1018,9 @@ final class Migrator
      */
     public function initFresh(): void
     {
+        // v3.15.0 (#111) — ein leeres Verzeichnis hat nichts zu reparieren (REPAIRS gelten als erledigt); mit Daten
+        // (Zweig „fehlender Stempel“ in runOnStartup) prüft die Reparatur beim nächsten Start
+        $empty = $this->isPristine();
         foreach (Utilities::keys() as $key) {
             $u = Utilities::get($key);
             $isDelivery = ($u['reading_kind'] ?? 'cumulative') === 'delivery';
@@ -903,7 +1065,7 @@ final class Migrator
         $this->store->write('meta.json', [
             'schema_version' => self::SCHEMA_VERSION,
             'created_at'     => date('c'),
-        ]);
+        ] + ($empty ? ['repairs' => array_keys(self::REPAIRS)] : []));
     }
 
     private function earliestDate(array $readings): ?string

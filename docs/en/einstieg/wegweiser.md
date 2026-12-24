@@ -311,7 +311,7 @@ You ask in your own words. Model and figures stay at home.
 **What you get**
 
 - Answers to questions like “What is my gas balance?”, with the same figures as in the app.
-- **The source of every figure:** measured, entered, spread, assumed or estimated.
+- **The source of every figure:** measured, entered, law, spread, assumed or estimated.
 - Ready-made tasks for the monthly report, annual report, bill check and deadlines.
 - **Proposals instead of changes:** the AI enters nothing itself, you confirm in the app.
 

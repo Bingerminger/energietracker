@@ -114,4 +114,31 @@ final class SettingsTypesTest extends ServiceTestCase
         self::assertFalse($s['support_hint']);
         self::assertFalse($s['home_tls_insecure'], 'Unlesbares = Vorgabe (aus)');
     }
+
+    /**
+     * v3.15.0 — `min_temp_days_forecast` und `baujahr` sind seit v2.9.0 ohne Wirkung, keine Rechnung liest sie. Einstellungen
+     * sind aber Klasse A der Stabilitätszusage: Entfernen erst mit einer Major-Version. Bis dahin stehen beide in den
+     * Vorgaben, werden geliefert und angenommen, und Kommentar und Doku sagen „frühestens mit v4.0.0“. Bis v3.15 stand dort
+     * „entfällt mit v3.0.0“, obwohl beide über 3.0.0 hinaus blieben.
+     * v3.15.0 (K3) — `baujahr` wirkt wieder (Werkstatt in drei Stufen: Heizflächen aus dem Baujahr) und steht unter Haus; veraltet
+     * bleibt nur `min_temp_days_forecast`. Die Doku nennt `baujahr` mit seiner Wirkung (Lektion 49).
+     */
+    public function testDeprecatedKeysStayUntilTheNextMajor(): void
+    {
+        $root = dirname(__DIR__, 3);
+        $major = (int)explode('.', trim((string)file_get_contents($root . '/VERSION')))[0];
+        self::assertLessThan(4, $major, 'v4.0.0: entfernen (Migration, Backup-Rundreise) oder Doku und Test neu fassen');
+        $defaults = (array)(new \ReflectionClassConstant(SettingsService::class, 'DEFAULTS'))->getValue();
+        self::assertArrayHasKey('min_temp_days_forecast', $defaults);
+        self::assertArrayHasKey('baujahr', $defaults);
+        $all = $this->settings->all();
+        self::assertSame([20, null], [$all['min_temp_days_forecast'], $all['baujahr']], 'geliefert mit der Vorgabe');
+        self::assertSame(30, $this->settings->set(['min_temp_days_forecast' => 30])['min_temp_days_forecast'], 'angenommen');
+        foreach (['docs/referenz/api.md', 'docs/en/referenz/api.md', 'docs/referenz/datenmodell.md', 'docs/en/referenz/datenmodell.md'] as $f) {
+            $text = (string)preg_replace('/\s+/u', ' ', (string)file_get_contents("$root/$f"));
+            self::assertSame(1, preg_match('/`min_temp_days_forecast`.{0,200}?(?:entfällt|entfallen|dropped)([^;|)]*)/u', $text, $m), "$f nennt den Schlüssel als veraltet");
+            self::assertStringContainsString('v4.0.0', $m[1], "$f: wann er entfällt");
+            self::assertSame(1, preg_match('/`baujahr`(?:[^|]{0,40}\|){0,2}[^|]{0,400}?(?:Heizfläche|heating surface)/u', $text), "$f nennt die Wirkung von baujahr");
+        }
+    }
 }

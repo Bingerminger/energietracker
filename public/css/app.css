@@ -220,7 +220,9 @@ h1, h2, h3, h4 { margin: 0; }
    entfernt: Formularfelder bleiben im Formular (lib/levels.js). */
 html[data-level="beginner"] [data-min-level="advanced"],
 html[data-level="beginner"] [data-min-level="expert"],
-html[data-level="advanced"] [data-min-level="expert"] { display: none !important; }
+html[data-level="advanced"] [data-min-level="expert"],
+/* v3.15.0 (#104) — Technik und Anbindungen folgen dem Schalter, nicht der Stufe (lib/levels.js, `data-tech`) */
+html[data-tech="off"] [data-tech] { display: none !important; }
 
 /* Hinweis über einer Seite der höheren Stufe, und Vorschläge zum Hochstufen */
 
@@ -369,6 +371,11 @@ html[data-level="advanced"] [data-min-level="expert"] { display: none !important
   margin-bottom: var(--sp-3);
   display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2);
 }
+/* v3.15.0 (Feinschliff F2, A5-04) — Das Symbol steht nicht mehr allein über einem langen Titel: Ohne Knopf im Kopf bricht
+   der Text neben dem Symbol um, statt als Ganzes in die nächste Zeile zu rutschen. Mit Knopf darf der Kopf umbrechen. */
+.card__title > svg:first-child { flex: none; }
+.card__title:not(:has(> .btn, > button:not(.info-btn), > .card__title-action, > .seg, > select, > a)) { flex-wrap: nowrap; align-items: flex-start; }
+.card__title:not(:has(> .btn, > button:not(.info-btn), > .card__title-action, > .seg, > select, > a)) > svg:first-child { margin-top: 0.15em; }
 .card h2:not(.card__title), .card h3:not(.card__title) { font-size: var(--fs-base); font-weight: 600; color: var(--text-1); }
 .card h4 { font-size: var(--fs-body); font-weight: 600; color: var(--text-1); }
 .card > p:not(.infobox), .view p:not(.infobox) { max-width: 72ch; }
@@ -400,6 +407,8 @@ html[data-level="advanced"] [data-min-level="expert"] { display: none !important
 .ton-ok     { color: var(--ton-erfolg); }
 .ton-warn   { color: var(--ton-achtung); }
 .ton-fehler { color: var(--ton-fehler); }
+/* v3.15.0 (E79) — Prognose „fehlt“: ruhig, Rot bleibt echten Forderungen (Ergebnissen) vorbehalten */
+.ton-info   { color: var(--ton-info); }
 
 /* Ein Leerzustand für alle Listen (lib/empty.js): Grafik 48 px, Titel in
    Textgröße statt einer zweiten Seitenüberschrift, ein Satz in Lesebreite. */
@@ -434,6 +443,11 @@ html[data-level="advanced"] [data-min-level="expert"] { display: none !important
 .section-tabs__tab.active .sidebar__badge, .pill.active .sidebar__badge { background: transparent; color: inherit; border: 1px solid currentColor; }
 /* Die Verbrauchsarten stehen am Mac in der Seitenleiste */
 .section-tabs--mobile { display: none; }
+/* v3.15.0 (Feinschliff F1, E76 R5) — wischbarer Streifen: Verlauf am Rand, solange es weitergeht (lib/tab-strip.js
+   setzt die Klassen nur, wenn der Streifen überläuft; breit bricht er um) */
+.tabs-more-end { -webkit-mask-image: linear-gradient(to right, black calc(100% - 40px), transparent); mask-image: linear-gradient(to right, black calc(100% - 40px), transparent); }
+.tabs-more-start { -webkit-mask-image: linear-gradient(to right, transparent, black 40px); mask-image: linear-gradient(to right, transparent, black 40px); }
+.tabs-more-start.tabs-more-end { -webkit-mask-image: linear-gradient(to right, transparent, black 40px, black calc(100% - 40px), transparent); mask-image: linear-gradient(to right, transparent, black 40px, black calc(100% - 40px), transparent); }
 
 /* Kartenkopf mit Aktion daneben (die Aktion steht nicht in der Überschrift) */
 .card__head {
@@ -536,6 +550,13 @@ html[data-level="advanced"] [data-min-level="expert"] { display: none !important
   .section-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .section-tabs::-webkit-scrollbar { display: none; }
   .section-tabs__tab { flex: none; }
+}
+/* v3.15.0 (Feinschliff F1, A5-02) — am Tablet eine Reiterzeile wie am Handy statt zwei Zeilen (Einstellungen, sieben
+   Reiter): wischen, der aktive Reiter rollt in den Streifen, Verlauf am Rand (lib/tab-strip.js). Mit Maus bricht sie um. */
+@media (pointer: coarse) {
+  .section-tabs, .sichten { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .section-tabs::-webkit-scrollbar, .sichten::-webkit-scrollbar { display: none; }
+  .section-tabs__tab, .sichten .seg__btn { flex: none; }
 }
 /* Tippziel: dieselbe Form, nur höher */
 @media (pointer: coarse), (max-width: 899.98px) {

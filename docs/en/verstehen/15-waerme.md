@@ -134,6 +134,15 @@ contracts), CSV monthly overview, annual report.
   The measured balance (“Balance on …”) does not contain it. A period ending on
   31 March followed by one starting on 1 April is no gap.
   <!-- /doc-claim -->
+  <!-- doc-claim: plan-advances-tile (PeriodPlanAdvancesTest) -->
+  *(v3.15.0)* **For a whole month without a period after the first period, the
+  “Advances” tile counts the advances** from the contract’s plan, up to today,
+  in earlier years and when the balance card begins in the previous year. The
+  tile does not know the cost of these months. So instead of the balance it says
+  “the consumption is missing for n months”, or “see the balance card” when the
+  card begins in the previous year. A year without any period gets its year
+  button; consumption, cost and CO₂ show “—” there.
+  <!-- /doc-claim -->
 - **No overlap.** Two periods of the same meter must not overlap; the second is
   rejected.
 - **Gas:** a period can be given in kWh (consumption) or in m³ (meter unit). The

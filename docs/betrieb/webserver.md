@@ -42,13 +42,13 @@ Die mitgelieferte `.htaccess` setzt Punkt 1, 2 (`/api/…`), 4 und 5 um,
 - `AllowOverride` mindestens `FileInfo` für das Projektverzeichnis,
 - die Module `mod_rewrite` (oder ersatzweise `mod_alias`, seit v3.4.0; dann
   geht die API nur über `api.php/api/…`), `mod_headers` und `mod_setenvif`,
-- PHP 8.4 oder neuer (PHP-FPM oder `mod_php`; geprüft mit 8.4 und 8.5).
+- PHP 8.4 oder neuer (PHP-FPM oder `mod_php`; geprüft mit 8.4 bis 8.6).
   Ubuntu 24.04 und RHEL, AlmaLinux oder Rocky Linux 10 bringen PHP 8.3 mit:
   Unter Ubuntu 24.04 kommt 8.4 aus dem PPA `ppa:ondrej/php` (zum Umzug nach
   packages.sury.org stehen Hinweise des Betreuers auf der Seite des PPA),
   unter RHEL 10, AlmaLinux 10 und Rocky Linux 10 ab 10.2 aus AppStream (Paket
   `php8.4`) oder aus dem Remi-Repository. Sonst nimm das
-  [Docker-Image](docker.md), es bringt PHP 8.5 mit.
+  [Docker-Image](docker.md), es bringt PHP 8.6 mit.
 
 Ein VirtualHost dafür:
 
@@ -73,8 +73,12 @@ Ein VirtualHost dafür:
 
     # v3.4.0 — Größengrenzen wie die App: 8 MB, groß nur für die Importe
     LimitRequestBody 8388608
-    <LocationMatch "/api(\.php/api)?/(backup/import|attachments|inbox|.+/import-(csv|series|evcc))$">
+    <LocationMatch "/api(\.php/api)?/(attachments|inbox|.+/import-(csv|series|evcc))$">
         LimitRequestBody 268435456
+    </LocationMatch>
+    # v3.15.0 — eine Sicherung einspielen bis 1 GB
+    <LocationMatch "/api(\.php/api)?/backup/import$">
+        LimitRequestBody 1073741824
     </LocationMatch>
 </VirtualHost>
 ```
@@ -111,7 +115,7 @@ server {
     server_name energietracker.example;
     root /var/www/energietracker;
     index index.php;
-    client_max_body_size 256m;             # Backup-Import mit Belegen, CSV-Upload (v3.1.0; vorher 32m)
+    client_max_body_size 256m;             # Belege, CSV-Upload (v3.1.0; vorher 32m); eine Sicherung bis 1 GB: 1024m (v3.15.0, Tabelle unten)
 
     # 1. nur Auslieferungsgut
     location ~ ^/(data|src|tests|scripts|docker|docs|vendor|demo-data|tools|dist|deploy)/ { return 404; }
@@ -143,7 +147,7 @@ server {
     location ~ \.php$ { return 404; }
 
     # 4. Cache-Header; nosniff in jeder location mit Dateien (v3.12.0)
-    location ~ ^/public/(js|locales)/ {
+    location ~ ^/public/(js|css|locales)/ {
         add_header Cache-Control "no-cache, must-revalidate" always;
         add_header X-Content-Type-Options "nosniff" always;
         try_files $uri =404;
@@ -184,11 +188,33 @@ setzt du dieselben Werte:
 
 | Wo | Einstellung | Docker-Image | Wozu |
 |---|---|---|---|
-| PHP | `post_max_size`, `upload_max_filesize` | `256M` | größte Sicherung zum Einspielen, PDF-Beleg bis 10 MB |
-| PHP | `memory_limit` | `768M` | Der Import einer großen Sicherung braucht etwa die doppelte Größe an PHP-Speicher; auch viele Jahre Tageswerte brauchen mehr (unten) *(v3.14.0)* |
+| PHP | `post_max_size` | `1024M` *(v3.15.0, vorher `256M`)* | größte Sicherung zum Hochladen (die App selbst nimmt dort höchstens 1 GB an, alle anderen großen Routen 256 MB) |
+| PHP | `upload_max_filesize` | `256M` | Datei in einem Formular, etwa ein PDF-Beleg bis 10 MB |
+| PHP | `memory_limit` | `768M` | Viele Jahre Tageswerte brauchen mehr als die PHP-Vorgabe (unten) *(v3.14.0)*. *(v3.15.0)* Die Belege einer Sicherung spielt die App Datei für Datei ein, der Speicher wächst nicht mehr mit ihnen; Töpfe und Viertelstundenreihen liest sie wie bisher auf einmal ([Messung](../entwicklung/messung-grosse-daten.md#v3150-sicherung-einspielen-datei-für-datei)); bis v3.14 brauchte das Einspielen rund das Zweieinhalbfache der Sicherung |
 | PHP | `max_execution_time` | `120` | große Importe |
-| nginx | `client_max_body_size` | `8m`, `256m` nur für das Einspielen einer Sicherung, Belege und Importe *(v3.4.0)* | sonst `413 Request Entity Too Large` vor PHP |
+| nginx | `client_max_body_size` | `8m`, `256m` nur für Belege und Importe *(v3.4.0)*, `1024m` nur für das Einspielen einer Sicherung *(v3.15.0)* | sonst `413 Request Entity Too Large` vor PHP |
 | nginx | `fastcgi_read_timeout` | `310s`; `660s` nur für Erkennen und Auslesen im Posteingang *(v3.7.0)* | große Importe, Texterkennung: Ihr Zeitlimit (`ocr_timeout_s`) reicht bis 300 s; vorher `120s`, dann brach nginx eine langsame Erkennung vor PHP ab. Der Posteingang wartet auf einen Cloud-Dienst bis 600 s (`inbox_cloud_timeout_s`), PHP hebt seine Grenze dafür auf 660 s — nginx wartet auf diesen zwei Routen genauso lange (`/api/inbox/{id}/classify`, `/extract`) |
+
+**Eine Sicherung hochladen: Grenze je Installation** *(v3.15.0)*. Die Seite „Daten und Sicherung“ kennt die Grenze, die
+PHP kennt, und warnt vorher, wenn eine Sicherung dieses Haushalts größer wird. Lehnt eine Stelle davor ab (Webserver,
+Proxy, Ingress von Home Assistant), meldet die Seite das mit demselben Weg.
+
+| Installation | Grenze beim Hochladen | Wo sie steht | Ist die Sicherung größer |
+|---|---|---|---|
+| Docker-Image | 1 GB | nginx (eigene Location für `/api/backup/import`), PHP `post_max_size` | Datei in `data/backups/` im Volume legen |
+| App für Home Assistant | 1 GB, auch über den Ingress (geprüft mit Home Assistant 2026.12 und 900 MB) | im Image (nginx, PHP); der Ingress setzt keine kleinere Grenze | ohne Upload kein Weg: Der Datenordner der App ist von außen nicht erreichbar |
+| Apache mit PHP (etwa ein NAS) | die kleinste von `post_max_size`, `LimitRequestBody` und 1 GB der App | `php.ini` bzw. PHP-Profil, VirtualHost (Vorlage oben) | Datei in `data/backups/` legen |
+| eigener nginx mit PHP-FPM | die kleinste von `client_max_body_size`, `post_max_size` und 1 GB der App | Locations aus `docker/nginx.conf`, PHP-FPM-Pool | Datei in `data/backups/` legen |
+
+Eine Datei in `data/backups/` erscheint unter „Gespeicherte Sicherungen“, wenn ihr Name so aussieht wie
+`backup_2026-12-21_120000.json` (Datum und Uhrzeit beliebig); von dort lässt sie sich einspielen, ohne Upload und ohne
+Grenze der Größe.
+
+**Platz beim Hochladen:** Während der Anfrage liegt die Sicherung zweimal im Temp-Bereich: nginx puffert den Körper,
+PHP legt ihn als Temp-Datei ab. Gemessen im Docker-Image für eine Sicherung von 700 MB: 667 MB unter `/tmp` und 667 MB
+unter `/var/lib/nginx/tmp` (in der Variante ohne root beides unter `/tmp`). Im gehärteten Betrieb (`read_only: true`,
+[Docker](docker.md)) sind das `tmpfs`, also Arbeitsspeicher: Für eine Sicherung von 1 GB braucht das Gerät dann rund
+2 GB freien Arbeitsspeicher, sonst die Datei in `data/backups/` legen.
 
 - **PHP-Werte** stehen in der `php.ini` bzw. im PHP-FPM-Pool
   (`php_admin_value[post_max_size] = 256M`); in der Synology Web Station im
@@ -237,7 +263,9 @@ setzt du dieselben Werte:
     Server `php -S`.
 - Ein Upload über `post_max_size` kommt bei PHP leer an; die App erkennt das
   und antwortet mit `400` und `errors.attachment.size` samt der Grenze („Die
-  Datei ist zu groß – höchstens … MB.“).
+  Datei ist zu groß – höchstens … MB.“). *(v3.15.0)* Eine Sicherung über `post_max_size` beantwortet sie mit `413` und
+  `errors.backup.uploadTooLarge`: Größe, Grenze und der Weg über `data/backups/` (bis v3.14 hieß das „Kein
+  backup_version-Feld“).
 - Steht ein Reverse-Proxy davor, braucht auch er ein Zeitlimit über 300
   Sekunden, wenn die Texterkennung lange rechnen darf — für das Auslesen im
   Posteingang über einen Cloud-Dienst bis zu 660 Sekunden *(v3.7.0)*.

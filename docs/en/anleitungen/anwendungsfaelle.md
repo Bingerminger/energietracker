@@ -19,17 +19,18 @@ used in concrete living situations. Each case names the **meters**, the
 | [F — District heating or heat?](#f--district-heating-or-heat) | the right utility | v3.1.0, F1018 | Renting · Flat with district heating · House with heat pump and PV |
 | [G — Control with evcc or Home Assistant](#g--control-with-evcc-or-home-assistant--check-the-numbers-in-energietracker) | check the numbers, not control | F1009, F1021, F1022 | House with heat pump and PV |
 | [H — Cascade with heat pump, HT/NT and solar](#h--cascade-with-heat-pump-htnt-and-solar-v390) | meters one behind the other, remainder billing | F1006, F1032 | — |
+| [I — Plug-in solar](#i--plug-in-solar-v3150) | saving and payback | F1052 | Flat with plug-in solar |
 
 ## Sample households to look at *(v3.2.0)*
 
-Four households come ready-made, with made-up data. To load one:
+Five households come ready-made, with made-up data. To load one:
 
 1. **“View a sample household”** in the assistant (station “Look or set up”) or on the
    empty overview;
    with data via Settings → For you → **“Set up again”**, there in small print
    “View a sample household”.
 2. In the “Sample household” step pick the household: “Renting”,
-   “Flat with district heating”, “House with gas heating” or
+   “Flat with district heating”, “Flat with plug-in solar”, “House with gas heating” or
    “House with heat pump and PV”. “Showcase” loads the household with almost
    every utility.
 3. Confirm the level and click **“View a sample household”**.
@@ -100,7 +101,8 @@ meter). Nobody wants to type values anymore.
    **API token** (copy it once).
 2. Give each meter an **alias**: `strom_haus`, `gas_haus`, `wasser_haus`.
 3. In HA, insert the ready-made `rest_command` YAML (copyable from the settings)
-   and build an automation that pushes all meters at 23:55 in the evening.
+   and build an automation that pushes all meters at 0:00 (the reading at the
+   start of the day, since v3.15.0; before that 23:55).
 
 **HA automation (abbreviated):**
 
@@ -108,7 +110,7 @@ meter). Nobody wants to type values anymore.
 alias: "Energy → Energietracker"
 triggers:
   - trigger: time
-    at: "23:55:00"
+    at: "00:00:00"
 actions:
   - action: rest_command.energietracker_push
     data: { utility: "strom",  meter: "strom_haus",  sensor_entity: "sensor.strom_total_kwh" }
@@ -388,7 +390,7 @@ Energietracker **checks the numbers** of what came out of it:
 
 | Question | In Energietracker | Where the values come from |
 |---|---|---|
-| How much did the car charge, how much of it from the sun, at what price? | wallbox → card “Charging sessions from evcc” (from level “Experienced”) | CSV export from evcc or “Fetch from evcc” ([Charging sessions from evcc](evcc.md)) |
+| How much did the car charge, how much of it from the sun, at what price? | wallbox → card “Charging sessions from evcc” (with “Show technology and connections”) | CSV export from evcc or “Fetch from evcc” ([Charging sessions from evcc](evcc.md)) |
 | What does the company car’s charging electricity cost? | wallbox → card “Charging record (company car)” | readings from evcc, Home Assistant or by hand ([use case E](#e--wallbox-and-company-car)) |
 | Would a dynamic tariff have paid off? | Costs & contracts → Tariff switch → “Wholesale electricity prices” and an offer “Dynamic tariff”; since v3.3.0 with your own load profile when looking back | wholesale prices from SMARD, only when you tap it ([Electricity → Dynamic tariffs](../verstehen/02-strom.md#dynamic-tariffs-v310)); quarter hours as in the next row |
 | Did shifting into cheap quarter hours pay off? What do the battery and § 14a module 3 bring? | Insights → Flexibility (since v3.3.0) | consumption per quarter hour from a portal file or from Home Assistant, wholesale prices per quarter hour from SMARD ([Valuing flexibility](flexibilitaet.md)) |
@@ -462,7 +464,9 @@ your grid operator’s price sheets. The rules are German.
   example to heat pumps and private wallboxes: the grid operator
   may throttle them during bottlenecks, and in return the grid fee drops.
   **Module 1** is a flat reduction per year. **Module 2** lowers the grid-fee
-  unit price to 40 % with a meter of its own. **Module 3** is a time-variable
+  unit price to 40 % with a meter of its own; whether it pays off is worked out
+  *(v3.15.0)* by the card “§ 14a: module 1 or 2?” under Tariff switch
+  ([Electricity](../verstehen/02-strom.md#module-1-or-2-v3150)). **Module 3** is a time-variable
   grid fee in three stages (high load, standard, low load) — only on top of
   module 1 and with a smart metering system. Grid operators have had to offer
   and bill module 3 since 1 April 2025; in May 2026 the Federal Network Agency
@@ -592,7 +596,7 @@ register with OBIS code, both groups, feed-in, solar generation and the three
 contracts; existing meters you assign instead of creating them twice. Since
 v3.10.0 it also creates the feed-in register of Z2 and gives solar generation
 (Z3) the code 2.8.0; the diagram shows the solar system behind Z2. Before that
-the app saves a snapshot. By hand it goes like this:
+the app makes a backup. By hand it goes like this:
 
 1. Under **Household → Utilities → Active utilities** activate
    electricity, solar feed-in and solar generation.
@@ -701,6 +705,42 @@ Household total  250 kWh from the grid           + 200 kWh solar = 450 kWh
 
 ---
 
+<a id="case-balcony"></a>
+## I — Plug-in solar *(v3.15.0)*
+
+**Situation:** a flat, often rented, with a plug-in solar device at the socket.
+There is no feed-in meter; the question is **how much it saves and when it has
+paid for itself**. Nobody counts the feed-in.
+
+**Setting up:**
+
+1. In the assistant under “What else do you have?” choose **“Plug-in solar”**. It
+   creates the PV generation meter with the tick “plug-in solar”.
+2. “Getting started” leads to **“Assume self-consumption”**: enter the share of
+   generation you use yourself. With a battery it is usually higher; if your
+   old meter runs backwards, enter 100 %
+   ([PV §8](../verstehen/12-pv.md#8-plug-in-solar-v310)).
+3. Then **“Enter the purchase price”**: the item opens the meter dialog with
+   “Purchase price (incl. VAT)” and “In operation since”.
+4. Read the generation by hand (inverter display, the device’s app) or send it
+   from a metering smart plug in Home Assistant
+   ([guide](home-assistant.md#plug-in-solar-with-a-metering-smart-plug-v3150)).
+
+**What you see:** on the overview, at every level, the answer **“Has the
+plug-in solar paid for itself?”** with the saving since commissioning and “Paid
+back since …” or “Paid back probably by …”. In the PV generation view the card
+“Payback” comes first. The saving is an **assumption** (generation × share ×
+unit price) and is shown as one. What the device changes in your grid purchase
+is measured by the baseline date “Plug-in solar in operation” on the
+electricity meter.
+
+**To look at:** the sample household **“Flat with plug-in solar”**: two people
+renting, one 800 VA device since April 2025, daily readings from Home
+Assistant, purchase price and baseline date. The generator calculated its share
+from a model of its own (generation and consumption per hour), not from the app.
+
+---
+
 ## Which use case fits me?
 
 | If you say … | Use case | To look at ([load](#sample-households-to-look-at-v320)) |
@@ -715,6 +755,7 @@ Household total  250 kWh from the grid           + 200 kWh solar = 450 kWh
 | “I heat with gas, heating oil or pellets.” | [Set up an empty house](../einstieg/tutorial-haus-einrichten.md) | “House with gas heating” (gas), “Showcase” (heating oil and pellets) |
 | “evcc or Home Assistant control my car, battery or heat pump.” | G (+ B) | “House with heat pump and PV” |
 | “My meters hang one behind the other (cascade), with HT/NT and solar.” | H | — |
+| “I have plug-in solar and want to know when it pays for itself.” | I | “Flat with plug-in solar” |
 | “I just want to see everything first.” | — | “Showcase” (all nine utilities) |
 
 All cases can be combined — e.g. a landlord (D) with an HA push (B) per unit.

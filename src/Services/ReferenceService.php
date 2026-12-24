@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Energietracker\Services;
 
 use Energietracker\Config\Utilities;
+use Energietracker\Country\Registry;
 
 /**
  * v3.1.0 (Paket H8, MKT-11) — Einordnung des eigenen Verbrauchs.
@@ -62,7 +63,7 @@ final class ReferenceService
         $isActive = fn(string $u) => in_array($u, $active, true);
         // v3.6.0 — der Default 100 m² ordnet nichts ein (nur eine eingetragene Fläche)
         $area = $this->settings->isEntered('wohnflaeche_m2') ? (float)$this->settings->get('wohnflaeche_m2', 0) : 0.0;
-        $de = (string)$this->settings->get('country', 'DE') === 'DE';
+        $de = Registry::for((string)$this->settings->get('country', 'DE'))->has('reference_links');   // v3.15.0 (N1027)
 
         // Haushaltsstrom
         $kwh = 0.0; $months = []; $special = false;

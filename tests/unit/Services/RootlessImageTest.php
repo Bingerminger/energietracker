@@ -44,7 +44,7 @@ final class RootlessImageTest extends TestCase
     {
         $src = self::file('Dockerfile');
         preg_match_all('/^FROM (\S+) AS (\w+)$/m', $src, $from, PREG_SET_ORDER);
-        self::assertSame([['php:8.5-fpm-alpine', 'base'], ['base', 'rootless'], ['base', 'standard']],
+        self::assertSame([['php:8.6-fpm-alpine', 'base'], ['base', 'rootless'], ['base', 'standard']],
             array_map(fn($f) => [$f[1], $f[2]], $from), 'gemeinsame Stufe base; standard zuletzt = Ziel von `docker build .`');
         self::assertFileDoesNotExist(dirname(__DIR__, 3) . '/Dockerfile.rootless', 'eine Datei, keine zweite');
 

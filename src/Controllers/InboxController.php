@@ -94,7 +94,8 @@ final class InboxController
 
     public function destroy(Request $req): never
     {
-        $this->inbox->delete($this->id($req));
+        // v3.15.0 (#123) — hängt das Dokument irgendwo, nur mit `?confirm=1`; sonst 409 mit der Liste (`detail.links`)
+        $this->inbox->delete($this->id($req), $req->flag('confirm'));
         Response::json(['deleted' => true]);
     }
 

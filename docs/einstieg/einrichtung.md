@@ -127,10 +127,14 @@ fragt der Assistent „Weitermachen bei Schritt n?“.
 5. **„Stufe“** — zuletzt, mit Vorschlag aus „Mein Zuhause“ und „Daten“:
    Einsteiger, Erfahren oder Experte, je mit einem Satz, was sie zeigt
    ([§ 3](#3-nutzungsstufen)). Zur Miete und in der Eigentumswohnung
-   „Einsteiger“, im eigenen Haus oder mit Home Assistant „Erfahren“; mit
+   „Einsteiger“, im eigenen Haus „Erfahren“; mit
    Wärmepumpe, PV und Speicher „Erfahren“ mit dem Hinweis, dass sich später
    „Experte“ lohnt. Hat das Haus Zähler, bleibt die eingestellte Stufe
-   vorgewählt.
+   vorgewählt. *(v3.15.0)* Darunter steht der Schalter **„Technik und Anbindungen
+   zeigen“**, vorbelegt nach der Stufe (aus bei Einsteiger, an ab Erfahren);
+   gespeichert wird er nur, wenn du ihn änderst. Mit dem Weg **Home Assistant**
+   (Schritt „Daten“) ist er an und wird so gespeichert, in jeder Stufe; bis v3.14
+   schlug dieser Weg stattdessen „Erfahren“ vor.
 6. **„Fertig“** — die Zusammenfassung: Haushalt, Stufe, die neuen Zähler, ein
    Tank für später und *(v3.14.0)* „Heizwärme kommt aus: …“, wenn „Einrichten“
    die Heizung oder die Antwort auf „Womit wird die Wärme erzeugt?“ dort
@@ -195,7 +199,8 @@ eigenen Sprache und Stufe.
 
 ## 2. Die Beispielhaushalte
 
-Fünf Beispielhaushalte stehen zur Wahl — vier zu den häufigen Fällen und
+Sechs Beispielhaushalte stehen zur Wahl — fünf zu den häufigen Fällen *(seit v3.15.0
+auch die Wohnung mit Balkonkraftwerk)* und
 das **Schaufenster**, der bisherige Demo-Haushalt mit fast allen
 Verbrauchsarten. Alle sind erfunden: Namen, Anbieter und Zählernummern sind
 Beispiele. Standort ist Leipzig, die Daten reichen über drei Jahre und werden
@@ -284,7 +289,7 @@ der Haushalt mitbringt) und **„Stufe“** (der Vorschlag des Haushalts ist
 vorgewählt). Der letzte Knopf heißt ebenfalls „Beispielhaushalt ansehen“.
 
 **Deine Daten bleiben unberührt:** Vorher sichert die App den jetzigen Stand
-als Snapshot („vor Beispielhaushalt“) und merkt ihn sich. Sind schon Daten da,
+als Sicherung („vor Beispielhaushalt“) und merkt sie sich. Sind schon Daten da,
 fragt sie erst nach; bricht man dort ab, ist nichts gespeichert. Der
 Beispielhaushalt tritt dann an die Stelle deiner Zähler, Stände, Verträge,
 Termine und Einstellungen des Haushalts. Er bringt seine Verbrauchsarten mit,
@@ -328,7 +333,7 @@ Installation verwaltet. Schritt für Schritt:
 Über die API: `GET /api/demo/status` nennt unter `personas` die vorhandenen
 Beispielhaushalte, `POST /api/demo/import` lädt mit `{"persona": "mieterin",
 "force": true}` einen davon (`mieterin`, `etw-fernwaerme`,
-`eigenheim-klassisch`, `eigenheim-modern`, `showcase`). Ein unbekannter Name
+`eigenheim-klassisch`, `eigenheim-modern`, `wohnung-balkonkraftwerk` *(v3.15.0)*, `showcase`). Ein unbekannter Name
 endet mit „Einen Beispielhaushalt „…“ gibt es nicht.“
 ([API-Referenz](../referenz/api.md)).
 
@@ -338,25 +343,34 @@ endet mit „Einen Beispielhaushalt „…“ gibt es nicht.“
 ## 3. Nutzungsstufen
 
 Drei Stufen: **Einsteiger**, **Erfahren** und **Experte**. Sie
-bestimmen, was du siehst — nicht, was die App rechnet. Seit v3.7.0 entscheiden
-drei Sätze: Einsteiger wollen wissen, was sie verbrauchen, was es kostet und ob
-der Abschlag reicht, und lassen die Post vom Versorger auslesen. Erfahrene
-vergleichen und prüfen. Experten sehen alles und binden an. Wer PV, Speicher,
-Wärmepumpe oder Wallbox hat, sieht deren Seiten in jeder Stufe. Jede Funktion
-einzeln, mit drei Haushalten zum Wählen:
+bestimmen, wie viel Energie-Fachliches du siehst — nicht, was die App rechnet,
+und nicht, wie technisch du bist. Seit v3.7.0 entscheiden drei Sätze:
+Einsteiger wollen wissen, was sie verbrauchen, was es kostet und ob der
+Abschlag reicht, und lassen die Post vom Versorger auslesen. Erfahrene
+vergleichen und prüfen. Experten wollen alles Fachliche sehen und selbst
+einstellen. Wer PV, Speicher, Wärmepumpe oder Wallbox hat, sieht deren Seiten
+in jeder Stufe. Jede Funktion einzeln, mit drei Haushalten zum Wählen:
 **[Was kann ich auf welcher Stufe?](../referenz/stufen.md)**
+
+**Technik und Anbindungen (v3.15.0):** Home Assistant, KI-Assistenten,
+Schlüssel, evcc, Sicherheit im Heimnetz, Zugang und System hängen nicht an der
+Stufe, sondern am Schalter **„Technik und Anbindungen zeigen“** (Einstellungen →
+Übersicht, Karte „Nutzungsstufe und Einrichtung“). Ohne eigene Wahl folgt er
+der Stufe: aus bei Einsteiger, an ab Erfahren. Wer IT-kundig ist, aber nur
+Verbrauch, Stände und Kosten sehen will, bleibt bei Einsteiger und schaltet ihn
+ein ([§ 4 der Funktionstabelle](../referenz/stufen.md#4-technik-und-anbindungen-v3150)).
 
 | Bereich | Einsteiger | Erfahren | Experte |
 |---|---|---|---|
-| Übersicht | drei Antworten: Bekomme ich Geld zurück? Mehr oder weniger als im Vorjahr? Was ist zu tun? — mit einem Schaubild | dazu Kacheln je Art und Zahlen; die Karten und „Schaubilder“ unter Auswertungen › Kennzahlen | wie Erfahren |
+| Übersicht | drei Antworten: Reicht mein Abschlag? Mehr oder weniger als im Vorjahr? Was ist zu tun? — mit einem Schaubild | dazu Kacheln je Art und Zahlen; die Karten und „Schaubilder“ unter Auswertungen › Kennzahlen | wie Erfahren |
 | Zählerstände | erfassen, Foto als Beleg | dazu CSV-Import | dazu Zeitreihen aus Portalen |
-| Verbrauch je Art | Monatsverlauf, Saldo, Schaubilder — auch für PV, Wallbox und Wärmepumpe | dazu Vorjahr, witterungsbereinigt, Tabelle; seit v3.7.0 Jahresarbeitszahl, Speicher und Amortisation, Ladestrom-Nachweis | dazu Warmwasser-Wärme und CO₂-Preis im Brennstoff |
+| Verbrauch je Art | Monatsverlauf, Saldo, Schaubilder — auch für PV, Wallbox und Wärmepumpe | dazu Vorjahr (seit v3.15.0 ein Vergleichsjahr nach Wahl), witterungsbereinigt, Tabelle; seit v3.7.0 Jahresarbeitszahl, Speicher und Amortisation, Ladestrom-Nachweis | dazu Warmwasser-Wärme und CO₂-Preis im Brennstoff |
 | Verträge | Arbeitspreis, Grundpreis, Abschlag; seit v3.7.0 die Kündigungsfrist und bei Fernwärme Leistungs- und Messpreis | dazu Preiswechsel, Boni, Kündigungsweise, Mindestlaufzeit, Sonderzahlungen | dazu Gruppen und HT/NT, § 14a, Monatspreise, Kennwerte der Fernwärme |
 | Wechsel prüfen, Rechnung prüfen | ausgeblendet — die Empfehlungen verweisen darauf | ja | dazu Dynamik-Check und Börsenpreise |
 | Mietverhältnis (zur Miete) | „Reicht die Vorauszahlung?“ auf der Übersicht | die ganze Seite, seit v3.7.0 mit „CO₂-Kosten teilen“ | wie Erfahren |
 | Auswertungen | Prognose-Werkstatt mit drei Reglern, Flexibilität mit Ergebnis, Jahresbericht | dazu Analyse, Wetterdaten, mehr Stellschrauben (seit v3.7.0 auch E-Auto und Jahresarbeitszahl) | dazu Zäsur, Modelle, Budget |
 | Zähler-Aufbau | ausgeblendet | Subzähler, Rollen, seit v3.7.0 PV-Anlage und Stromzähler der Wärmepumpe | dazu Gruppen, Zäsuren, Zeitreihen |
-| Einstellungen und Verbindungen | Übersicht, Region und Sprache, Anzeige und Erinnerungen, Daten und Sicherung; Haushalt mit Zählern, Personen, Gebäude und Verbrauchsarten; Post und Fotos auslesen, Kalender | dazu Wetterdaten, Home Assistant, KI-Assistenten | alles, auch Zugang und Sicherheit, Rechnen, System, Schlüssel, evcc, Sicherheit im Heimnetz |
+| Einstellungen und Verbindungen | Übersicht, Region und Sprache, Anzeige und Erinnerungen, Daten und Sicherung; Haushalt mit Zählern, Personen, Gebäude und Verbrauchsarten; Post und Fotos auslesen, Kalender | dazu Wetterdaten | dazu Rechnen; Zugang, System, Home Assistant, KI, Schlüssel, evcc und Heimnetz nach dem Schalter „Technik und Anbindungen zeigen“ |
 
 ### Ausblenden ist nicht abschalten
 
@@ -392,7 +406,7 @@ Einstellung `ui_level` bzw. als Einstellung der Person
 Sobald Verbrauchsdaten da sind, zeigt die Übersicht in der Stufe
 „Einsteiger“ drei Antworten statt aller Kennzahlen:
 
-- **„Bekomme ich Geld zurück?“** — je Vertrag mit Abschlag „rund … zurück“,
+- **„Reicht mein Abschlag?“** — je Vertrag mit Abschlag „rund … zurück“,
   „rund … Nachzahlung“ oder „etwa ausgeglichen“, mit dem Tag der Abrechnung.
   Ohne Vertrag: „Noch kein Vertrag mit Abschlag erfasst.“ und der Link
   „Vertrag eintragen“.
@@ -416,8 +430,9 @@ blendet es ein.“
 
 | Stufe | Anlass im Haushalt | Vorschlag |
 |---|---|---|
-| Einsteiger | seit v3.7.0 eine PV-Anlage oder ein Zähler mit der Rolle Speicher, Wärmepumpe oder Wallbox; Subzähler, Werte von Home Assistant (ein Zähler mit Alias), mehrere Zähler einer Verbrauchsart | Erfahren |
+| Einsteiger | seit v3.7.0 eine PV-Anlage oder ein Zähler mit der Rolle Speicher, Wärmepumpe oder Wallbox; Subzähler, mehrere Zähler einer Verbrauchsart | Erfahren |
 | Erfahren | seit v3.7.0 Viertelstundenwerte (bis v3.6 Wärmepumpe, Speicher oder Wallbox) | Experte |
+| jede Stufe, Technik aus | *(v3.15.0)* Werte von Home Assistant (ein Zähler mit Alias); bis v3.14 ein Anlass für „Erfahren“ | „Technik und Anbindungen zeigen“ |
 
 „Auf „…“ umstellen“ stuft mit einem Klick hoch. Seit v3.7.0 erscheint jeder
 Anlass **höchstens einmal** je Gerät und Stufe: Wer ihn gesehen hat, bekommt

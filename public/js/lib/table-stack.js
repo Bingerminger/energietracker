@@ -22,14 +22,18 @@ export function stackTable(table) {
   const heads = [...(table.tHead?.rows[table.tHead.rows.length - 1]?.cells || [])];
   const labels = heads.flatMap(th => Array.from({ length: th.colSpan || 1 }, () => headText(th)));
   table.classList.add('tabelle-stapel');
-  for (const body of table.tBodies) {
+  // v3.15.0 (Feinschliff fs3, A5-22) — auch die Summenzeile (tfoot) trägt die Spaltennamen; bis dahin stand sie am Handy
+  // als schmalere Karte ohne Beschriftung unter den Monaten
+  for (const body of [...table.tBodies, ...(table.tFoot ? [table.tFoot] : [])]) {
     for (const row of body.rows) {
       if (row.dataset.gestapelt) continue;
       row.dataset.gestapelt = '1';
       let col = 0;
       for (const cell of row.cells) {
         const span = cell.colSpan || 1;
-        cell.dataset.label = span > 1 ? '' : labels[col] || '';
+        // eine leere Zelle der Summenzeile (Spalten ohne Summe) bekommt keine Beschriftung
+        const empty = body === table.tFoot && !(cell.textContent || '').trim();
+        cell.dataset.label = span > 1 || empty ? '' : labels[col] || '';
         col += span;
       }
     }

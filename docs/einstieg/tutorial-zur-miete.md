@@ -74,7 +74,7 @@ Betriebskosten, der Abrechnungsstichtag und die Zähler aus der Verbrauchsinform
 
 ## Ergebnis
 
-- **Übersicht für Einsteiger:** „Bekomme ich Geld zurück?“ für den Strom und, mit dem Mietverhältnis, **„Reicht die
+- **Übersicht für Einsteiger:** „Reicht mein Abschlag?“ für den Strom und, mit dem Mietverhältnis, **„Reicht die
   Vorauszahlung?“** mit der passenden Vorauszahlung je Monat, wenn es knapp wird.
 - **Keine Zähler, die du nicht hast:** kein Gas, keine Fernwärme, kein „Hauptzähler“ für Arten, die die Wohnung nicht
   hat.

@@ -60,6 +60,23 @@ final class Request
         unset($this->body, $this->rawBody);
     }
 
+    /**
+     * v3.15.0 (B-64) — eine Leseanfrage im selben Prozess (Sammelanfrage der Startseite): Methode GET, Pfad und
+     * Abfrage wie angegeben, ohne Körper. Anmeldung und Rechte hat die äußere Anfrage schon geprüft.
+     *
+     * @param array<string,string> $query
+     */
+    public static function internalGet(string $path, array $query = []): self
+    {
+        $r = (new \ReflectionClass(self::class))->newInstanceWithoutConstructor();
+        $r->method = 'GET';
+        $r->path = $path;
+        $r->query = $query;
+        $r->body = null;
+        $r->rawBody = '';
+        return $r;
+    }
+
     /** Liest den Körper beim ersten Zugriff auf `body` oder `rawBody`. */
     public function __get(string $name): mixed
     {
@@ -96,6 +113,37 @@ final class Request
         $this->bodyLimit = $bytes;
         $declared = self::declaredLength();
         if ($declared !== null && $declared > $bytes) throw self::tooLarge($bytes);
+    }
+
+    /** v3.15.0 (Paket res) — die gesetzte Obergrenze des Körpers in Bytes (null = keine eigene). */
+    public function bodyLimitBytes(): ?int
+    {
+        return $this->bodyLimit;
+    }
+
+    /**
+     * v3.15.0 (Paket res) — der Körper als Strom, ohne ihn ganz zu lesen (Sicherung einspielen, Datei für Datei). Die
+     * Grenze setzt der Leser beim Lesen durch (bodyLimitBytes, tooLargeException). `php://input` lässt sich seit PHP 5.6
+     * mehrmals öffnen und zurückspulen; ist der Körper schon gelesen, kommt er aus dem Speicher.
+     *
+     * @return resource
+     */
+    public function bodyStream(): mixed
+    {
+        if ((new \ReflectionProperty(self::class, 'rawBody'))->isInitialized($this)) {
+            $fp = fopen('php://temp', 'w+b');
+            fwrite($fp, $this->rawBody);
+            rewind($fp);
+            return $fp;
+        }
+        $fp = @fopen('php://input', 'rb');
+        return $fp !== false ? $fp : fopen('php://memory', 'rb');
+    }
+
+    /** v3.15.0 (Paket res) — 413 wie bei limitBody, für Leser, die den Körper selbst lesen (bodyStream). */
+    public static function tooLargeException(int $bytes): HttpStatusException
+    {
+        return self::tooLarge($bytes);
     }
 
     private static function tooLarge(int $bytes): HttpStatusException

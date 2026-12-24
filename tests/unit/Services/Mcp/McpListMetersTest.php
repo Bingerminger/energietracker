@@ -51,8 +51,9 @@ final class McpListMetersTest extends McpTestCase
             'eingeschaltete Arten (gas, strom, wasser) in der Reihenfolge der SSOT, stillgelegter Zähler fehlt');
 
         self::assertSame([
+            // v3.15.0 (#102) — Gas hat Rollen; ohne Angabe die Standardrolle `heating` (bis v3.14 ohne Feld)
             'utility' => 'gas', 'utility_label' => 'Gas', 'id' => 'm_gas_keller', 'untrusted' => ['name' => 'Keller'], 'active' => true,
-            'group_id' => 'g_gas_haus', 'external_id' => 'sensor.gaszaehler', 'counts_in_totals' => true, 'capture' => 'readings',
+            'role' => 'heating', 'group_id' => 'g_gas_haus', 'external_id' => 'sensor.gaszaehler', 'counts_in_totals' => true, 'capture' => 'readings',
             'unit' => 'm³', 'consumption_unit' => 'kWh',
             // r3 verdächtig, r4 geplant: zählen nicht; r2 geschätzt, auf drei Stellen
             'last_reading' => ['date' => '2027-01-10', 'counter' => ['value' => 12345.679, 'unit' => 'm³', 'basis' => 'estimated', 'as_of' => '2027-01-10']],
@@ -65,6 +66,16 @@ final class McpListMetersTest extends McpTestCase
         self::assertSame([['utility' => 'gas', 'utility_label' => 'Gas', 'id' => 'g_gas_haus', 'untrusted' => ['name' => 'Haus'],
             'members' => ['m_gas_keller', 'm_gas_werkstatt']]], $out['groups']);
         $this->assertEveryNumberHasProvenance($out);
+    }
+
+    /** v3.15.0 (#102, Regel „lesen oder vorschlagen über MCP?“: lesend) — die KI liest die Rolle „nur Warmwasser“. */
+    public function testTheHotWaterRoleOfAGasMeterIsReadable(): void
+    {
+        $all = $this->store->read('gas/meters.json', []);
+        $all[1]['role'] = 'hot_water';
+        $this->store->write('gas/meters.json', $all);
+        $out = $this->callTool('list_meters', ['utility' => 'gas']);
+        self::assertSame(['heating', 'hot_water'], array_column($out['meters'], 'role'));
     }
 
     public function testFiltersInactiveAndUtility(): void
@@ -81,6 +92,19 @@ final class McpListMetersTest extends McpTestCase
         self::assertSame('errors.mcp.invalidArguments', $err['code']);
         self::assertStringContainsString('/utility enum', $err['message']);
         self::assertSame('errors.mcp.invalidArguments', $this->callToolError('list_meters', ['include_inactive' => 'ja'])['code']);
+    }
+
+    /** v3.15.0 — Härtung der Bereinigung von Texten an die KI, beim Lesen; gespeichert bleibt, was eingegeben ist */
+    public function testHardeningOfTheCleaningWhenReading(): void
+    {
+        $serial = "GZ\u{FE0F}-47\u{E0100}\u{E0101}11\u{3164}";
+        $meters = (array)$this->store->read('gas/meters.json', []);
+        $meters[0]['devices'][1]['serial'] = $serial;
+        $this->store->write('gas/meters.json', $meters);
+        $this->settings->set(['mcp_share_identifiers' => true]);
+        self::assertSame('GZ-4711', $this->callTool('list_meters', ['utility' => 'gas'])['meters'][0]['untrusted']['meter_number']);
+        $stored = (array)$this->store->read('gas/meters.json', []);
+        self::assertSame($serial, $stored[0]['devices'][1]['serial'], 'gespeichert unverändert');
     }
 
     public function testIdentifiersOnlyWithTheirSwitch(): void

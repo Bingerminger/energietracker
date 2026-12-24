@@ -111,6 +111,9 @@ class Resources
             ]]];
         }
         if (preg_match('#^' . preg_quote(self::DOCUMENT, '#') . '(inb_[0-9a-f]{12})\.pdf$#', $uri, $m)) {
+            // v3.15.0 (#104) — Posteingang ausgeblendet: ein Satz statt des Originals, kein Fehler (wie die Werkzeuge)
+            $hidden = Tools\DocumentTools::hiddenAnswer($this->services, $ctx);
+            if ($hidden !== null) return ['contents' => [['uri' => $uri, 'mimeType' => 'text/plain', 'text' => (string)$hidden['message']]]];
             return $this->document($uri, $m[1]);
         }
         return null;

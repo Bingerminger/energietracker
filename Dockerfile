@@ -8,12 +8,13 @@
 # Die Laufzeit bleibt Composer-frei (Hand-rolled-Autoloader in
 # src/bootstrap.php) — es wird KEIN `composer install` ausgeführt.
 # v3.4.0 — PHP 8.5 (Dependabot #27); die CI prüft 8.4 und 8.5 (Mindestversion 8.4 seit v3.13.0).
+# v3.15.0 — PHP 8.6 (#97); die CI prüft 8.4 bis 8.6. Das Basis-Image bringt mbstring nicht mehr mit (s. u.).
 #
 # v3.5.0 (N1024) — zwei Ziele aus dieser einen Datei, mit gemeinsamer Stufe
 # `base` (Pakete, PHP-Konfiguration, App-Code):
 #   docker build .                    → Standard (letzte Stufe, wie bisher)
 #   docker build --target rootless .  → ohne root: UID 10001, Gruppe 0, Port 8080
-FROM php:8.5-fpm-alpine AS base
+FROM php:8.6-fpm-alpine AS base
 
 # v3.0.0 — Lizenz und Quelle auch bei lokal gebauten Images (das GHCR-Image
 # bekommt dieselben Angaben zusätzlich aus docker/metadata-action).
@@ -28,9 +29,17 @@ LABEL org.opencontainers.image.title="Energietracker" \
 # weniger Pakete, weniger Befunde im Scan.
 # v3.10.1 — `apk upgrade`: das PHP-Basis-Image hinkt den Sicherheitskorrekturen von Alpine
 # hinterher (3.10.0 enthielt curl 8.22.0, Alpine bot 8.23.0); jeder Bau holt sie jetzt nach.
+# v3.15.0 — `php:8.6-fpm-alpine` enthält mbstring nicht mehr (bis 8.5 eingebaut, nur noch für PECL nötig); die App
+# braucht es (Zeichen statt Bytes, etwa bei Namen und Dateinamen). Gebaut wie bis 8.5 gegen oniguruma (Laufzeit
+# `oniguruma`, zum Bauen `oniguruma-dev`); die Bauwerkzeuge fliegen danach wieder raus. Zum Schluss prüft der Bau jede
+# Erweiterung, die der App-Code aufruft (ImageExtensionsTest hält die Liste am Code), und bricht ab, wenn eine fehlt.
 RUN apk upgrade --no-cache \
-    && apk add --no-cache nginx \
-    && if ! php -r 'exit(extension_loaded("Zend OPcache") ? 0 : 1);'; then docker-php-ext-enable opcache; fi
+    && apk add --no-cache nginx oniguruma \
+    && apk add --no-cache --virtual .mbstring-build $PHPIZE_DEPS oniguruma-dev \
+    && docker-php-ext-install mbstring \
+    && apk del --no-network .mbstring-build \
+    && if ! php -r 'exit(extension_loaded("Zend OPcache") ? 0 : 1);'; then docker-php-ext-enable opcache; fi \
+    && php -r 'foreach (["ctype", "curl", "filter", "iconv", "mbstring", "openssl", "posix"] as $e) if (!extension_loaded($e)) { fwrite(STDERR, "PHP-Erweiterung fehlt: $e\n"); exit(1); }'
 
 WORKDIR /app
 

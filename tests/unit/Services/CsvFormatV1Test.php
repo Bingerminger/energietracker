@@ -44,7 +44,8 @@ final class CsvFormatV1Test extends ServiceTestCase
         $this->setReadings('strom', $meterId, [
             ['date' => '2025-01-01', 'counter' => 0.0, 'device_id' => 'd1'],
             ['date' => '2025-02-01', 'counter' => 310.5, 'device_id' => 'd1', 'is_estimated' => true, 'note' => '=HYPERLINK("x")'],
-            ['date' => '2025-03-01', 'counter' => 590.25, 'device_id' => 'd1', 'price_cents' => 31.5, 'note' => 'Notiz; mit "Zeichen"'],
+            // v3.15.0 (E44) — mit der Uhrzeit des Werts (Push um Mitternacht, 23:58 am Vorabend)
+            ['date' => '2025-03-01', 'counter' => 590.25, 'device_id' => 'd1', 'price_cents' => 31.5, 'note' => 'Notiz; mit "Zeichen"', 'time_of_day' => '23:58'],
             ['date' => '2025-04-01', 'counter' => 1234.5678, 'device_id' => 'd1', 'is_future' => true],
         ]);
         $this->contracts->create('strom', [
@@ -87,7 +88,10 @@ final class CsvFormatV1Test extends ServiceTestCase
         $readings = $csv->readings('strom');
         // v3.13.0 (K2d) — bewusst und nur additiv (Stabilitätsklasse A): drei Spalten hinten an, die ersten neun bleiben
         // Byte für Byte; ohne sie war die Rundreise nicht verlustfrei (Vergleichsdatei readings-strom.csv neu geschrieben)
-        self::assertStringStartsWith("\u{FEFF}Zaehler-ID;Zaehler;Geraet-ID;Datum;Zaehlerstand;Preis (ct);Notiz;Geschaetzt;Zukunft;Nur-Abrechnung;Gemeldet-am;Bestaetigt\r\n", $readings);
+        // v3.15.0 (E44) — ebenso eine 13. Spalte „Uhrzeit“ (`HH:MM`, leer ohne); die ersten zwölf bleiben Byte für Byte
+        // (Vergleichsdatei readings-strom.csv neu geschrieben, die alte liegt als tests/fixtures/import-formats/own-readings-csv1-12.csv)
+        self::assertStringStartsWith("\u{FEFF}Zaehler-ID;Zaehler;Geraet-ID;Datum;Zaehlerstand;Preis (ct);Notiz;Geschaetzt;Zukunft;Nur-Abrechnung;Gemeldet-am;Bestaetigt;Uhrzeit\r\n", $readings);
+        self::assertStringContainsString(";nein;;nein;23:58\r\n", $readings, 'die Uhrzeit wie gespeichert');
         self::assertStringContainsString(";1234,5678;", $readings, 'Dezimalkomma, bis 4 Stellen');
         self::assertStringContainsString(';"\'=HYPERLINK(""x"")";ja;nein', $readings, 'Formelschutz, Quoting und ja/nein');
     }

@@ -72,6 +72,17 @@ final class IngestService
     {
         // v3.12.0 — eine Liste statt Text (utility, meter, date, timestamp) ergab bisher 500
         \Energietracker\Support\Input::assertTexts($input, ['utility', 'meter', 'meter_id', 'date', 'timestamp', 'obis']);
+        \Energietracker\Support\Input::assertTexts($input, ['day']);   // v3.15.0 (B-12)
+        // v3.15.0 (B-12, E22) — `"day": "midnight"`: Der Wert ist der Stand zu Beginn des Tags, dessen Mitternacht ihm am
+        // nächsten liegt, nur im Fenster [22:00, 02:00) Ortszeit; `date` gewinnt dann nicht. Ohne das Feld wie bisher.
+        $dayRaw = trim((string)($input['day'] ?? ''));
+        if ($dayRaw !== '' && $dayRaw !== self::DAY_MIDNIGHT) {
+            throw new LocalizedException('errors.common.valueInvalid', ['field' => 'day', 'value' => mb_substr($dayRaw, 0, 40)], 'ingest day');
+        }
+        $midnight = $dayRaw === self::DAY_MIDNIGHT;
+        if ($midnight && trim((string)($input['timestamp'] ?? '')) === '') {
+            throw new LocalizedException('errors.ingest.dayNeedsTimestamp', [], 'ingest day without timestamp');
+        }
         $utility = (string)($input['utility'] ?? '');
         if ($utility === '' || !Utilities::exists($utility)) {
             throw new \InvalidArgumentException($this->i18n->t('errors.ingest.unknownUtility', ['utility' => $utility]));
@@ -111,6 +122,9 @@ final class IngestService
                 $input['date'] = $at->setTimezone($this->intervals->tz())->format('Y-m-d');
             }
         }
+        // v3.15.0 (B-12) — mit `day: midnight` bestimmt der Zeitstempel den Tag (oder keinen: außerhalb des Fensters)
+        $window = $midnight && $at !== null ? self::midnightWindow($at, $this->tz()) : null;
+        if ($midnight) $input['date'] = $window['date'] ?? $at->setTimezone($this->tz())->format('Y-m-d');
 
         // Datum: optional, Default heute. Akzeptiert YYYY-MM-DD; ein voller
         // ISO-Zeitstempel (HA `now().isoformat()`) wird auf das Datum gekürzt.
@@ -152,6 +166,8 @@ final class IngestService
             throw new \Energietracker\Support\LocalizedException('errors.ingest.periodMeter', ['meter' => $meterRef], 'ingest to period meter');
         }
         $meterId = (string)$meter['id'];
+        // v3.15.0 (B-12) — ein Stand eines Pushs vor Mitternacht, dessen Tag inzwischen begonnen hat, zählt jetzt
+        $this->readings->settleMidnight($utility, $meterId);
 
         // Upsert-by-date: existiert schon eine Ablesung dieses Zählers am
         // selben Tag, wird sie aktualisiert; sonst neu angelegt.
@@ -162,6 +178,9 @@ final class IngestService
             if (($r['date'] ?? null) === $date) { $existing = $r; break; }
         }
         $readings = $this->readings->list($utility, $meterId);
+        // v3.15.0 (B-12) — mit `day: midnight` schreibt nur ein Push im Fenster, und nur, wenn er näher an Mitternacht liegt
+        // als der gespeicherte Stand des Tags (bei Gleichstand der spätere); sonst füttert er nur die Viertelstunden
+        $touch = !$midnight || ($window !== null && ($existing === null || self::pushWins($window['offset'], self::storedOffset($existing))));
 
         // v2.6.0 — Ein Stand unter dem letzten desselben Geräts wird
         // angenommen, aber als verdächtig markiert: Die Antwort bleibt 201 bzw.
@@ -169,26 +188,36 @@ final class IngestService
         // ihn und zeigt eine Warnung, bis er bestätigt oder gelöscht ist.
         // Typischer Auslöser: ein nicht verfügbarer Sensor, den eine alte
         // Vorlage mit `float(0)` zur 0 machte.
-        $previous = $this->previousOnSameDevice($readings, $meter, $date);
-        // v3.14.0 — mit Zeitstempel zählt auch der Stützwert der Viertelstunden als voriger Stand (withSample)
-        $device = $this->meters->deviceOnDate($meter, $date);
+        // v3.15.0 (#111) — das Gerät nach Tag und Stand wie beim Speichern (MeterService::deviceFor): Ein Wert am Tauschtag
+        // nahe dem Endstand ist ein Stand des alten Zählers und wird mit dessen letztem verglichen
+        $device = MeterService::deviceFor($meter, $date, $value);
         $deviceId = is_scalar($device['id'] ?? null) ? (string)$device['id'] : null;
+        // v3.15.0 (B-12) — mit `day: midnight` ist der Stand des Tags der zu Beginn des Tags: verglichen wird mit dem Stand davor
+        // (Vortag und früher), nicht mit dem Stand desselben Tags, den der Push ersetzen kann. Der ist vielleicht später gemessen
+        // (01:30 angekommen vor 23:58), ein früher gemessener, niedrigerer Wert ist kein fallender Zähler. Bis dahin hing so das
+        // Ergebnis an der Reihenfolge der Ankunft: 23:58 galt als Verdacht, und jeder weitere Push im Fenster ersetzte ihn.
+        $previous = $this->previousOnSameDevice($readings, $deviceId, $midnight ? (new \DateTimeImmutable($date))->modify('-1 day')->format('Y-m-d') : $date);
+        // v3.14.0 — mit Zeitstempel zählt auch der Stützwert der Viertelstunden als voriger Stand (withSample)
         if ($at !== null) $previous = $this->withSample($previous, $utility, $meterId, $deviceId, $date, $at->getTimestamp());
         // Ein Überlauf des Zählwerks (99.998 → 12) mit gepflegter Stellenzahl
         // ist kein Verdacht — die Verbrauchsrechnung zählt ihn richtig.
         $suspect  = $previous !== null && $value < (float)$previous['counter']
-            && ConsumptionService::rolloverAmount((float)$previous['counter'], $value, $this->meters->deviceOnDate($meter, $date)) === null;
+            && ConsumptionService::rolloverAmount((float)$previous['counter'], $value, $device) === null;
 
         // v3.13.0 — erst die Ablesung (sie prüft Stand und Tag), dann die Viertelstunden. Bisher setzte der Weg
         // den Stützwert und verteilte Viertelstunden, bevor die Prüfung des Stands warf: Ein abgewiesener Stand
         // (400, etwa negativ oder über 10¹²) hinterließ trotzdem einen Stützwert, und die Viertelstunde davor
         // bzw. danach bekam die Differenz zum Störwert.
+        // v3.15.0 (B-12) — mit `day: midnight` und ohne Ablesung (verliert im Fenster, liegt außerhalb): nur die Viertelstunden
+        if (!$touch) return $this->untouched($utility, $meterId, $date, $value, $existing, $window, $suspect, $previous, $at, $deviceId);
+        // v3.15.0 (B-12) — mit `day: midnight` dazu die Uhrzeit des Werts (Ortszeit)
+        $tod = $midnight ? ['time_of_day' => $window['time']] : [];
         if ($existing !== null) {
             $saved = $this->readings->update($utility, (string)$existing['id'], [
                 'counter'    => $value,
                 'is_suspect' => $suspect,
                 'source'     => 'ingest',
-            ]);
+            ] + $tod);
             $status = 'updated';
         } else {
             $saved = $this->readings->create($utility, [
@@ -198,14 +227,95 @@ final class IngestService
                 'note'       => 'Home Assistant',
                 'source'     => 'ingest',
                 'is_suspect' => $suspect,
-            ]);
+            ] + $tod);
             $status = 'created';
         }
 
         // v3.3.0 (F1021) — mit Zeitstempel: Verbrauch je Viertelstunde (nicht bei Verdacht)
         $slots = ($at !== null && !$suspect && $this->intervals !== null)
             ? $this->intervals->addCounterSample($utility, $meterId, $at->getTimestamp(), $value, $deviceId) : null;
-        return $this->result($status, $utility, $meterId, $date, $saved, $suspect, $previous) + ($slots !== null ? ['intervals' => $slots] : []);
+        return $this->result($status, $utility, $meterId, $date, $saved, $suspect, $previous) + ($slots !== null ? ['intervals' => $slots] : [])
+            + ($midnight ? ['time_of_day' => (string)$window['time']] : []);
+    }
+
+    /**
+     * v3.15.0 (B-12) — Push mit `day: midnight`, der keine Ablesung schreibt: im Fenster, aber ein Stand näher an
+     * Mitternacht bleibt (`kept`, mit dem gespeicherten Stand), oder außerhalb des Fensters (`outside_window`, ohne Tag und
+     * Ablesung). Verdachtsprüfung und Viertelstunden wie bei jedem Push.
+     *
+     * @param array<string,mixed>|null $existing gespeicherter Stand des Tags
+     * @param array{date:string, offset:int, time:string}|null $window
+     * @param array<string,mixed>|null $previous
+     * @return array<string,mixed>
+     */
+    private function untouched(string $utility, string $meterId, string $date, float $value, ?array $existing, ?array $window, bool $suspect,
+        ?array $previous, ?\DateTimeImmutable $at, ?string $deviceId): array
+    {
+        $sampled = $at !== null && !$suspect && $this->intervals !== null
+            ? $this->intervals->addCounterSample($utility, $meterId, $at->getTimestamp(), $value, deviceId: $deviceId) : null;
+        $more = $sampled !== null ? ['intervals' => $sampled] : [];
+        if ($window === null || $existing === null) {
+            return ['status' => 'outside_window', 'utility' => $utility, 'meter_id' => $meterId, 'date' => null, 'counter' => $value,
+                    'reading_id' => null, 'suspect' => $suspect] + $more;
+        }
+        return $this->result('kept', $utility, $meterId, $date, $existing, $suspect, $previous) + $more
+            + (is_string($existing['time_of_day'] ?? null) ? ['time_of_day' => $existing['time_of_day']] : []);
+    }
+
+    /** v3.15.0 (B-12, E22) — Wert des Ingest-Felds `day`: der Stand zu Beginn des Tags, dessen Mitternacht am nächsten liegt. */
+    public const DAY_MIDNIGHT = 'midnight';
+
+    /** Fenster um Mitternacht in Minuten der Ortszeit, halboffen [22:00, 02:00). */
+    public const WINDOW_FROM = 22 * 60;
+    public const WINDOW_TO = 2 * 60;
+
+    /**
+     * v3.15.0 (B-12) — Tag, Abstand und Uhrzeit eines Zeitstempels im Fenster um Mitternacht, in der Zeitzone der
+     * Installation: ab 22:00 gehört er zum Folgetag (Abstand negativ, Minuten vor 0 Uhr), bis 01:59 zum eigenen Tag. Gerechnet
+     * auf der Uhr (Ortszeit), nicht in Sekunden: Am Tag der Zeitumstellung zählt 01:30 als 90 Minuten nach Mitternacht, auch
+     * wenn die Stunde doppelt vorkommt (Europe/London im Oktober); 02:00 bis 02:59 liegt in Mitteleuropa immer außerhalb.
+     * Außerhalb des Fensters: null.
+     *
+     * @return array{date:string, offset:int, time:string}|null
+     */
+    public static function midnightWindow(\DateTimeImmutable $at, \DateTimeZone $tz): ?array
+    {
+        $l = $at->setTimezone($tz);
+        $min = (int)$l->format('G') * 60 + (int)$l->format('i');
+        $day = $l->format('Y-m-d');
+        if ($min >= self::WINDOW_FROM) {
+            return ['date' => (new \DateTimeImmutable($day))->modify('+1 day')->format('Y-m-d'), 'offset' => $min - 1440, 'time' => $l->format('H:i')];
+        }
+        return $min < self::WINDOW_TO ? ['date' => $day, 'offset' => $min, 'time' => $l->format('H:i')] : null;
+    }
+
+    /**
+     * v3.15.0 (B-12) — Abstand der gespeicherten Uhrzeit (`time_of_day`) zur Mitternacht ihres Tags; null ohne lesbare
+     * Uhrzeit im Fenster und bei einem Stand unter Verdacht (dann gewinnt jeder Push wie bisher beim Upsert je Tag).
+     */
+    public static function storedOffset(array $reading): ?int
+    {
+        $t = $reading['time_of_day'] ?? null;
+        if (!is_string($t) || !preg_match(\Energietracker\Support\FieldRules::TIME_PATTERN, $t) || !empty($reading['is_suspect'])) return null;
+        $min = (int)substr($t, 0, 2) * 60 + (int)substr($t, 3, 2);
+        if ($min >= self::WINDOW_FROM) return $min - 1440;
+        return $min < self::WINDOW_TO ? $min : null;
+    }
+
+    /**
+     * v3.15.0 (B-12) — Gewinnt ein Push mit dem Abstand `$new` gegen den gespeicherten Stand (Abstand `$stored`)? Näher an
+     * Mitternacht gewinnt; gleich nah der spätere (00:05 gegen 23:55), in derselben Minute der neue. Unabhängig von der
+     * Reihenfolge, in der die Pushes ankommen.
+     */
+    public static function pushWins(int $new, ?int $stored): bool
+    {
+        if ($stored === null) return true;
+        return abs($new) < abs($stored) || (abs($new) === abs($stored) && $new >= $stored);
+    }
+
+    private function tz(): \DateTimeZone
+    {
+        return $this->intervals?->tz() ?? new \DateTimeZone(date_default_timezone_get());
     }
 
     /** Obergrenze eines Stapels (API-34). */
@@ -263,7 +373,9 @@ final class IngestService
         $results = array_values($results);
         $count = fn(string $s) => count(array_filter($results, fn($r) => $r['status'] === $s));
         // v3.14.0 — `held`: zurückgestellt, solange ein Beispielhaushalt geladen ist (additiv)
-        return ['results' => $results, 'created' => $count('created'), 'updated' => $count('updated'), 'failed' => $count('error'), 'held' => $count('held')];
+        // v3.15.0 (B-12) — `kept` (ein Stand näher an Mitternacht bleibt), `outside_window` (nur Viertelstunden), additiv
+        return ['results' => $results, 'created' => $count('created'), 'updated' => $count('updated'), 'failed' => $count('error'), 'held' => $count('held'),
+                'kept' => $count('kept'), 'outside_window' => $count('outside_window')];
     }
 
     /** @return array<string,mixed> */
@@ -296,10 +408,9 @@ final class IngestService
      * wurde ein solcher Stand Stützwert der Viertelstunden, und der nächste
      * Stand verteilte die Differenz zu ihm.
      */
-    private function previousOnSameDevice(array $readings, array $meter, string $date): ?array
+    private function previousOnSameDevice(array $readings, ?string $deviceId, string $date): ?array
     {
-        $device = $this->meters->deviceOnDate($meter, $date);
-        $deviceId = $device['id'] ?? null;
+        // v3.15.0 (#111) — das Gerät kommt von ingest() (nach Tag und Stand), bis v3.14 hier nur nach dem Datum
         $prev = null;
         foreach ($readings as $r) {
             if (($r['date'] ?? '') > $date) break;   // nach Datum sortiert; derselbe Tag zählt mit

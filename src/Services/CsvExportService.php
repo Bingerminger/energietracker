@@ -170,6 +170,9 @@ final class CsvExportService
                     'billingOnly', 'reportedOn', 'verified'])
                 : ['Zaehler-ID', 'Zaehler', 'Geraet-ID', 'Datum', 'Zaehlerstand', 'Preis (ct)', 'Notiz', 'Geschaetzt', 'Zukunft',
                     'Nur-Abrechnung', 'Gemeldet-am', 'Bestaetigt']];
+            // v3.15.0 (E44) — eine 13. Spalte hinten an: die Uhrzeit des Werts (`time_of_day`, `HH:MM`, leer ohne), die der
+            // Push um Mitternacht schreibt. Ohne sie verlor die Rundreise, welcher Push derselben Nacht gewonnen hatte
+            $rows[0][] = $this->d['local'] ? $this->headers('csvLocal.readings.', ['timeOfDay'])[0] : 'Uhrzeit';
             $yes = fn(array $r, string $f): bool => \Energietracker\Support\Input::bool($r[$f] ?? false) === true;
             foreach ($this->readings->stored($utility) as $r) {   // v3.13.0 (K2d) — alles, was gespeichert ist
                 // v3.13.0 (K2d) — gespeichert heißt auch: eine Liste oder ein Objekt aus einer älteren Version; die Zelle
@@ -189,6 +192,7 @@ final class CsvExportService
                     $this->bool($yes($r, 'is_billing_only')),
                     is_string($r['reported_on'] ?? null) ? $this->date($r['reported_on']) : '',
                     $this->bool($yes($r, 'is_verified')),
+                    is_string($r['time_of_day'] ?? null) ? $r['time_of_day'] : '',   // v3.15.0 (E44)
                 ];
             }
             return $this->build($rows);

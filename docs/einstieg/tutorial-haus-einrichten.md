@@ -114,7 +114,7 @@ Hilfe steht die Liste weiter, mit **„Die Grundlagen stehen.“**
 ## Ergebnis
 
 - **Drei Zähler,** keine anderen: Strom, Wasser und Holzpellets mit Tank.
-- **Die Übersicht antwortet:** „Bekomme ich Geld zurück?“ rechnet mit deinem Abschlag, „Mehr oder weniger als im
+- **Die Übersicht antwortet:** „Reicht mein Abschlag?“ rechnet mit deinem Abschlag, „Mehr oder weniger als im
   Vorjahr?“ erscheint, sobald sechs Monate vergleichbar sind
   ([Die Übersicht für Einsteiger](einrichtung.md#die-übersicht-für-einsteiger)).
 - **Die Seiten je Verbrauchsart** zeigen Verbrauch, Kosten und Saldo; bei den Pellets den Bestand im Tank.

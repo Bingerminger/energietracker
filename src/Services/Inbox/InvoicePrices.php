@@ -158,6 +158,18 @@ final class InvoicePrices
     }
 
     /**
+     * Angenommener Beginn eines neuen Abschlags, wenn die Rechnung keinen nennt: der Monatserste des Monats nach dem
+     * Tag nach dem Zeitraum (Zeitraum bis 31.12. → 01.02.). v3.15.0 (N4, Lektion 26) — vom Monatsersten aus gerechnet:
+     * Bis v3.14 rechnete PHP `bis + 1 Tag + 1 Monat` und sprang bei einem Ende am 28. bis 30.01. (im Schaltjahr 29. und
+     * 30.01.) über den Februar hinaus auf den 01.03. Kein gültiges Datum: wie bisher. Proposals und HouseholdDraft.
+     */
+    public static function assumedAdvanceFrom(string $periodTo): string
+    {
+        if (!\Energietracker\Support\Dates::isIsoDate($periodTo)) return date('Y-m-01', (int)strtotime($periodTo . ' +1 day +1 month'));
+        return ContractService::addMonthsClamped(substr(\Energietracker\Support\Dates::plusDays($periodTo, 1), 0, 7) . '-01', 1);
+    }
+
+    /**
      * Der neue Abschlag einer Rechnung als Zeile eines Abschlagsplans: Betrag je
      * Termin; ab `advance_new_from`, sonst ab dem ersten genannten Termin (der
      * frühere gilt); mit den genannten Terminen. Der Rhythmus folgt aus den
@@ -214,24 +226,16 @@ final class InvoicePrices
      * (mindestens zwei, alle im Zeitraum, Summe wie die Gesamtsumme): Betrag je
      * Termin an diesen Terminen (Rhythmus aus ihnen); sonst die Summe gleichmäßig
      * je Monat des Zeitraums (auf vier Stellen, die Summe geht auf den Cent auf).
-     * Unsichere Angaben zählen nicht. Ohne Summe: leer.
+     * Unsichere Angaben zählen nicht. Ohne Summe: leer. v3.15.0 (E74 F6): welche
+     * Summe gilt, entscheidet paidTotal().
      *
      * @param array<string,mixed> $entry Eintrag des Posteingangs
      * @return array{from: string, amount_eur: float, every_months?: int, due_dates?: list<string>, total: float}|null
      */
     public static function paidPlan(array $entry, string $from, string $to): ?array
     {
-        $fields = (array)($entry['extraction']['fields'] ?? []);
-        $edits = (array)($entry['edits'] ?? []);
-        $items = [];
-        foreach ((array)($fields['advances_paid']['items'] ?? []) as $it) {
-            if (($it['status'] ?? '') === 'check' || !is_numeric($it['value']['amount'] ?? null)) continue;
-            $items[] = ['amount' => (float)$it['value']['amount'], 'date' => is_string($it['value']['date'] ?? null) ? (string)$it['value']['date'] : null];
-        }
-        $totalSure = array_key_exists('advances_total', $edits) || ($fields['advances_total']['status'] ?? '') !== 'check';
-        $total = $totalSure && is_numeric(Proposals::value($entry, 'advances_total')) ? (float)Proposals::value($entry, 'advances_total')
-            : ($items !== [] ? array_sum(array_column($items, 'amount')) : null);
-        if ($total === null || $total <= 0) return null;
+        ['total' => $total, 'items' => $items] = self::paidTotal($entry);
+        if ($total === null) return null;
         $dates = array_values(array_filter(array_column($items, 'date'), fn($d) => is_string($d) && $d >= $from && $d <= $to));
         sort($dates);
         $amounts = array_column($items, 'amount');
@@ -243,6 +247,60 @@ final class InvoicePrices
         $days = (int)round((strtotime($to) - strtotime($from)) / 86400) + 1;
         $months = max(1, (int)round($days / (365.25 / 12)));
         return ['from' => $from, 'amount_eur' => round($total / $months, 4), 'total' => round($total, 2)];
+    }
+
+    /** Gründe der Gegenrechnung beim Auslesen (Evidence::crossCheckInvoice); paidTotal() rechnet sie aus den Werten neu. */
+    private const CROSS_CHECK = ['sum_mismatch', 'inconsistent'];
+
+    /**
+     * v3.15.0 (E74 F6, #115) — Welche Summe der gezahlten Abschläge trägt die Zeile im Vertrag aus der Rechnung?
+     * Aus den Werten entschieden, nicht aus den Marken der Gegenrechnung (eine ältere Auslesung trägt sie nach der
+     * alten Regel). „Geht auf“: Gesamtbetrag minus Summe ergibt das Ergebnis (Evidence::resultAddsUp).
+     *   - eine vom Nutzer bestätigte oder korrigierte Summe gilt;
+     *   - sonst eine Liste, deren Einträge der Nutzer alle bestätigt oder korrigiert hat (ItemEdits: `confirmed`,
+     *     `origin: corrected`), auch wenn die Rechnung nicht aufgeht: Die Bestätigung ist die Angabe der Person
+     *     (Entscheidung L-T4b, wie E74 F3);
+     *   - weicht die Liste der Abschläge um mehr als 5 Cent von der genannten Summe ab, gilt die Summe nur, wenn die
+     *     Rechnung mit ihr aufgeht; sonst keine, auch wenn die Liste aufginge. Bis v3.14 nahm der Vorschlag die
+     *     Liste: Aus einem einzeln gelesenen Abschlag („140“ aus „12 × 140,00 €“) wurde die Jahressumme;
+     *   - sonst die genannte Summe, ohne sie die Summe der sicheren Einträge, solange die Rechnung damit nicht
+     *     nachweislich nicht aufgeht (fehlt Gesamtbetrag oder Ergebnis, gilt sie wie bisher).
+     * Eine Summe mit eigenem Zweifel (etwa Zitat nicht gefunden) zählt nicht als genannt: Das Modell kann sie aus
+     * Gesamtbetrag minus Ergebnis gerechnet haben, dann ginge sie immer auf. `withheld`: Die Rechnung nennt
+     * Abschläge, aber keine Summe ist sicher; der Vorschlag sagt es (Hinweis `advances_unclear`). Eine Summe von
+     * 0 € ergibt wie bisher keine Zeile und keinen Hinweis.
+     *
+     * @param array<string,mixed> $entry Eintrag des Posteingangs (nach ItemEdits::apply)
+     * @return array{total: ?float, withheld: bool, items: list<array{amount: float, date: ?string}>}
+     *   items: die sicheren Einträge der Liste (für die Termine in paidPlan)
+     */
+    public static function paidTotal(array $entry): array
+    {
+        $fields = (array)($entry['extraction']['fields'] ?? []);
+        $doubt = fn(array $f): bool => ($f['status'] ?? '') === 'check'
+            && array_diff((array)($f['reasons'] ?? []), Evidence::HINTS, self::CROSS_CHECK) !== [];
+        $all = []; $items = []; $decided = true;
+        foreach ((array)($fields['advances_paid']['items'] ?? []) as $it) {
+            if (!is_numeric($it['value']['amount'] ?? null)) continue;
+            $all[] = (float)$it['value']['amount'];
+            $decided = $decided && (!empty($it['confirmed']) || ($it['origin'] ?? null) === 'corrected');
+            if (!$doubt((array)$it)) $items[] = ['amount' => (float)$it['value']['amount'], 'date' => is_string($it['value']['date'] ?? null) ? (string)$it['value']['date'] : null];
+        }
+        $edited = array_key_exists('advances_total', (array)($entry['edits'] ?? []));
+        $raw = Proposals::value($entry, 'advances_total');
+        $stated = is_numeric($raw) && ($edited || !$doubt((array)($fields['advances_total'] ?? []))) ? (float)$raw : null;
+        $fits = fn(float $sum): ?bool => Evidence::resultAddsUp(Proposals::value($entry, 'total_amount'), $sum, Proposals::value($entry, 'result_amount'));
+        $listSum = $all !== [] ? round(array_sum($all), 2) : null;
+        if ($edited && $stated !== null) $total = $stated;
+        elseif ($listSum !== null && $decided) $total = $listSum;   // L-T4b — jeden Abschlag bestätigt: die Angabe der Person
+        elseif ($stated !== null && $listSum !== null && abs($listSum - $stated) > 0.05) $total = $fits($stated) === true ? $stated : null;
+        else {
+            $total = $stated ?? ($items !== [] ? array_sum(array_column($items, 'amount')) : null);
+            if ($total !== null && $fits($total) === false) $total = null;
+        }
+        $present = is_numeric($raw) || $all !== [];
+        if ($total !== null && $total <= 0) return ['total' => null, 'withheld' => false, 'items' => $items];
+        return ['total' => $total, 'withheld' => $total === null && $present, 'items' => $items];
     }
 
     /** Auswahl des Felds `advance_new_every` je Rhythmus in Monaten. */

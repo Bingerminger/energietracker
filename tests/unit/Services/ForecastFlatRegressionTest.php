@@ -55,6 +55,9 @@ final class ForecastFlatRegressionTest extends ServiceTestCase
                 $means[date('Y-m-d', $t)] = self::TEMP[(int)date('n', $t)] + (($y % 3) - 1) * 1.5;
             }
         }
+        // v3.15.0 (#112) — am Standort des Hauses (vorher 50,0/8,0 bei Standort Leipzig): nur ein Normal am eingestellten
+        // Ort rechnet mit (ClimateNormalService::get)
+        $this->settings->set(['latitude' => 50.0, 'longitude' => 8.0]);
         (new ClimateNormalService($this->store, $this->settings))
             ->save(ClimateNormalService::compute($means, 50.0, 8.0, ['from' => '1996-01-01', 'to' => '2025-12-31']));
         $id = $this->setMeterDevices('gas', [['id' => 'd1', 'serial' => null, 'installed_on' => '2023-10-01', 'initial_counter' => 0.0,

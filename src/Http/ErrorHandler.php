@@ -17,9 +17,38 @@ final class ErrorHandler
      */
     private static $translate = null;
 
-    public static function attachTranslator(?callable $translate): void
+    /**
+     * v3.15.0 — Rückfall ohne Daten (I18nService::catalogText), wenn die Übersetzung selbst scheitert.
+     *
+     * @var (callable(string, array<string,mixed>): string)|null
+     */
+    private static $fallback = null;
+
+    public static function attachTranslator(?callable $translate, ?callable $fallback = null): void
     {
         self::$translate = $translate;
+        self::$fallback = $fallback;
+    }
+
+    /**
+     * v3.15.0 — Katalogtext für eine Fehlerantwort; scheitert die Übersetzung, der Rückfall, sonst `$otherwise`. Die
+     * Übersetzung liest Einstellungen, und die Einstellungen können an derselben beschädigten Datei scheitern, die den
+     * Fehler ausgelöst hat (Haus mit offener Einrichtung). Bis dahin fiel die zweite Ausnahme im Handler selbst, und die
+     * Antwort war 500 mit leerem Körper statt 503 mit Meldung.
+     *
+     * @param array<string,mixed> $params
+     */
+    private static function translated(string $key, array $params, string $otherwise): string
+    {
+        foreach ([self::$translate, self::$fallback] as $fn) {
+            if ($fn === null) continue;
+            try {
+                return $fn($key, $params);
+            } catch (\Throwable) {
+                // nächster Weg; die Ausnahme, um die es geht, protokolliert der Aufrufer
+            }
+        }
+        return $otherwise;
     }
 
     /**
@@ -72,8 +101,7 @@ final class ErrorHandler
     public static function payload(int $status, string $message, array $detail, ?string $errorId, ?string $code = null, ?array $publicDetail = null): array
     {
         $masked = $errorId !== null && $status >= 500 && $status !== 503;
-        $public = !$masked ? $message
-            : (self::$translate ? (self::$translate)('errors.http.internal', ['id' => $errorId]) : "Internal error ({$errorId})");
+        $public = !$masked ? $message : self::translated('errors.http.internal', ['id' => $errorId], "Internal error ({$errorId})");
         $payload = ['success' => false, 'error' => $public, 'code' => $code ?? Response::codeFor($public, $status)];
         if ($masked) $payload['error_id'] = $errorId;
         // v3.13.0 — fachliche Angaben zum Fehler (Feld, Grenze, Länge) stehen immer da, die technischen nur mit ET_DEBUG
@@ -123,20 +151,21 @@ final class ErrorHandler
         $public = null;
         // v3.1.0 (Review I18N-14) — Schlüssel statt Rohtext: in der Sprache der Anfrage
         // v3.4.0 (N1020) — 413/503 mit Schlüssel und Kopfzeilen (Retry-After)
+        // v3.15.0 — übersetzt über translated(): Scheitert die Übersetzung (beschädigte Datei), der Rückfall ohne Daten
         if ($e instanceof HttpStatusException) {
             $code = $e->key;
-            if (self::$translate) $message = (self::$translate)($e->key, $e->params);
+            $message = self::translated($e->key, $e->params, $message);
             $headers = $e->headers;
             $public = $e->detail;   // v3.14.0 — Angaben zum Fehler im Körper (Rücknahme: `detail.changed`), nicht als Kopfzeile
         } elseif ($e instanceof \Energietracker\Support\LocalizedException) {
             $code = $e->key;
-            if (self::$translate) $message = (self::$translate)($e->key, $e->params);
+            $message = self::translated($e->key, $e->params, $message);
             $public = self::fieldDetail($e);   // v3.13.0 — Feld, Grenze, Länge maschinenlesbar
-        } elseif ($e instanceof \Energietracker\Storage\StorageCorruptedException && self::$translate) {
-            $message = (self::$translate)('errors.storage.' . $e->kind, ['file' => $e->dataFile, 'copy' => (string)$e->copy]);
+        } elseif ($e instanceof \Energietracker\Storage\StorageCorruptedException) {
+            $message = self::translated('errors.storage.' . $e->kind, ['file' => $e->dataFile, 'copy' => (string)$e->copy], $message);
         } elseif ($e instanceof \Energietracker\Storage\StorageNotWritableException) {
             $code = 'errors.storage.notWritable';   // v3.13.0 (K2d)
-            if (self::$translate) $message = (self::$translate)($code, []);
+            $message = self::translated($code, [], $message);
         }
         return [
             'status'  => $status,
@@ -145,6 +174,35 @@ final class ErrorHandler
             'level'   => $expected ? Logger::WARNING : Logger::ERROR,
             'context' => $detail + ['status' => $status] + ($expected ? ['code' => $code] : ['error_id' => $errorId]),
         ];
+    }
+
+    /**
+     * v3.15.0 (B-64) — eine Ausnahme einer Teilanfrage (Sammelanfrage der Startseite): ins Protokoll wie der Handler
+     * einer ganzen Anfrage, Status und Körper zurück statt gesendet.
+     *
+     * @return array{status:int, body:array<string,mixed>}
+     */
+    public static function captured(\Throwable $e): array
+    {
+        $d = self::describe($e, 'err_' . bin2hex(random_bytes(4)));
+        self::$logger?->log($d['level'], $e->getMessage(), $d['context']);
+        return ['status' => $d['status'], 'body' => $d['payload']];
+    }
+
+    /**
+     * v3.15.0 (B-64) — eine Route im selben Prozess: ihre Antwort aufgefangen (Response::capture), eine Ausnahme der Route
+     * wie bei einer ganzen Anfrage abgebildet (captured()).
+     *
+     * @param callable():void $fn
+     * @return array{status:int, body:array<string,mixed>}
+     */
+    public static function run(callable $fn): array
+    {
+        try {
+            return Response::capture($fn);
+        } catch (\Throwable $e) {
+            return self::captured($e);
+        }
     }
 
     /**

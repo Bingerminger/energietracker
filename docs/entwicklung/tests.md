@@ -8,6 +8,15 @@ Bewusst **kein** Test-Framework — konsistent mit der dependency-freien
 Philosophie. Zwei sich ergänzende Harnesses unter `tests/`, Node ≥ 20 +
 `jsdom` genügen.
 
+**Feste Versionen der Testwerkzeuge (seit v3.15.0).** `tests/package.json` und
+`tests/package-lock.json` legen jsdom und Playwright auf genau eine Version fest;
+`npm ci --prefix tests` installiert sie nach `tests/node_modules/`, so wie die CI
+und der Workflow **Zeitreise**. Bis v3.14.0 holte die CI mit `npm install jsdom` die
+jeweils neueste Fassung, und eine neue jsdom-Version machte die CI erst beim
+Release-Commit rot. Eine neue Version kommt jetzt nur mit einer Änderung am
+Lockfile. Die App selbst bleibt ohne `package.json` und ohne Build; wer lokal
+jsdom und Playwright schon über `NODE_PATH` hat, kann dabei bleiben.
+
 ---
 
 ## 1. `frontend-api-shape.test.js`
@@ -704,7 +713,7 @@ dieselbe Runde brauchte lokal **24 statt 39 Minuten** (gemessen am 24.11.2026 au
 einem Rechner mit zehn Kernen). Lokal läuft vor jedem Release dasselbe Werkzeug
 über elf Stichtage. **lint-php** und
 **phpunit** laufen seit v3.13.0 je unter PHP 8.4 und 8.5: der Mindestversion
-(etwa in der Synology Web Station und in Debian 13) und 8.5 wie im Docker-Image. Der Job **docker** prüft seit v3.4.0
+(etwa in der Synology Web Station und in Debian 13) und 8.5, seit v3.15.0 dazu 8.6 wie im Docker-Image. Der Job **docker** prüft seit v3.4.0
 zusätzlich, dass php-fpm nur im Container erreichbar ist, und startet das Image
 gehärtet (Beispiel aus [Docker-Betrieb](../betrieb/docker.md#gehärteter-betrieb-v340)),
 seit v3.5.0 auch die Variante ohne root (`--target rootless`: ohne
@@ -790,6 +799,17 @@ composer test:parallel                                        # ganze Suite, ein
   einen eigenen Block, damit mehrere Läufe auf einem Rechner nebeneinander
   gehen), Daten nur in einem eigenen Temp-Verzeichnis, Umgebungsvariablen nach
   dem Test zurücksetzen.
+- **Abbruch (seit v3.15.0):** Wer im Test selbst einen Server startet
+  (`proc_open` mit `php -S`), meldet ihn mit `ServerWatch::add($proc)` an; bricht
+  der Lauf ab (SIGTERM, Strg+C, ein fataler Fehler), beendet PHPUnit ihn selbst
+  (`ServerWatchTest` hält fest, dass jeder solche Test es tut). Node-Suiten
+  melden ihren Server ebenso an (`guardServer(proc)` aus `tests/server-guard.mjs`);
+  endet die Suite, auch mit einer Ausnahme oder per Signal, endet ihr Server. Den Block des
+  parallelen Läufers hält nur der Läufer selbst, kein gestarteter Prozess erbt die
+  Sperre; endet er, auch hart (SIGKILL), ist der Block frei. Wer ihn hält, steht
+  in der Sperrdatei. Beides prüft `ParallelRunnerAbortTest`. In der CI sind die
+  Abbruch-Tests Pflicht: Fehlt dort pcntl, schlagen sie fehl, statt übersprungen
+  zu werden.
 - **Die CI** teilt den Job `test` in vier gleichzeitige Gruppen (§3, CI-Pipeline).
 
 ---

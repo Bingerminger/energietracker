@@ -21,4 +21,10 @@ final class HouseholdImportController
         if (isset($body['mapping']) && !is_array($body['mapping'])) throw \Energietracker\Support\Input::objectExpected('mapping');
         Response::json($this->import->import($body, $req->flag('dry_run')));
     }
+
+    /** v3.15.0 (Paket P6) — POST /api/household/import-format {csv}: bekanntes Format und vorbelegte Zuordnung, schreibt nichts. */
+    public function detect(Request $req): never
+    {
+        Response::json($this->import->detect((array)$req->body));
+    }
 }

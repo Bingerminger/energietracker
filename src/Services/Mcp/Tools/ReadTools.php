@@ -48,7 +48,8 @@ final class ReadTools extends ToolGroup
     /** Kennzahlen an Hinweisen, die jemand eingetragen hat (oder Zähler aus dem Kalender), keine Schätzungen */
     private const ENTERED_FIGURES = ['amount_eur', 'months', 'days'];
     /** Felder aus `ref` einer Frist, die die KI braucht (nur Kennungen, kein Text) */
-    private const REF_KEYS = ['utility', 'meter_id', 'contract_id', 'bill_id', 'reminder_id', 'tenancy_id', 'check', 'conflict', 'category'];
+    private const REF_KEYS = ['utility', 'meter_id', 'contract_id', 'bill_id', 'reminder_id', 'tenancy_id', 'check', 'conflict', 'category',
+                              'trigger'];   // v3.15.0 (st27) — Auslöser von `price_change_reading` (price, tax, new_year_price)
 
     public function tools(): array
     {
@@ -129,7 +130,56 @@ final class ReadTools extends ToolGroup
                                                 'untrusted' => Sanitize::untrusted(['title' => $this->maskedName((string)$next['title'])])] : null,
             ]),
             'suspect_readings' => ['count' => (int)$summary['warnings']],
-        ];
+        ] + (($pv = $this->overviewPv()) !== null ? ['pv_payback' => $pv] : []);
+    }
+
+    /**
+     * v3.15.0 (F1052, #100; E11 lesend) — Ersparnis und Amortisation der PV wie Startseite und Ansicht PV-Erzeugung
+     * (PvSummaryService, dieselbe Rechnung, keine zweite). Nur mit einem Balkonkraftwerk ohne Einspeisezähler oder mit
+     * eingetragener Investition, sonst fehlt der Block.
+     *
+     * `benefit_*` = vermiedener Bezug (Eigenverbrauch × Arbeitspreis) plus Einspeisevergütung; beim Balkonkraftwerk ohne
+     * Einspeisezähler nur der vermiedene Bezug. `benefit_per_year` ist der Nutzen der letzten (höchstens zwölf) Monate,
+     * aufs Jahr hochgerechnet: mit weniger als zwölf Monaten `uncertain: ["annualised"]`.
+     *
+     * @return array<string,mixed>|null
+     */
+    private function overviewPv(): ?array
+    {
+        $pv = $this->services->get(\Energietracker\Services\PvSummaryService::class)->compute();
+        $plugIn = isset($pv['plug_in']);
+        $pb = is_array($pv['payback'] ?? null) ? $pv['payback'] : null;
+        if (!$plugIn && $pb === null) return null;
+        $pct = $pv['self_consumption_assumed_pct'] ?? null;
+        $cur = $this->currency();
+        // Herkunft des Eigenverbrauchs: angenommen (Balkonkraftwerk mit Anteil), gemessen (ein Monat mit Erzeugung, Einspeisung
+        // und Bezug) oder fehlt (etwa eine Anlage ohne Einspeisezähler und ohne Haken: kein Monat gerechnet)
+        $covered = array_filter($pv['monthly'] ?? [], fn($r) => !empty($r['covered']));
+        $source = $pct !== null ? 'assumed' : ($plugIn || $covered === [] ? 'missing' : 'measured');
+        $out = ['plug_in' => $plugIn, 'self_consumption' => array_filter([
+            'source' => $source,
+            'assumed_share' => $pct !== null ? Num::of((float)$pct, '%', 'entered', ['decimals' => 1]) : null,
+        ], fn($v) => $v !== null)];
+        if ($plugIn && $pb === null) return $out + ['investment_missing' => true];
+        // der Nutzen ist so stark wie seine schwächste Zutat: Preis eingetragen, Eigenverbrauch angenommen, Monate verteilt
+        $basis = Provenance::weakest('entered', ...array_filter([$pct !== null ? 'assumed' : null, ($pv['interpolation'] ?? null) !== null ? 'distributed' : null]));
+        $since = $pb['commissioned_on'] ?? null;
+        $months = count(array_filter($pv['monthly'] ?? [], fn($r) => $since === null || (string)$r['ym'] >= substr((string)$since, 0, 7)));
+        $years = $pb['years_to_break_even'] ?? null;
+        return $out + array_filter([
+            'investment' => Num::money((float)$pb['investment_eur'], $cur, 'entered'),
+            'commissioned_on' => $since,
+            'benefit_since_commissioning' => Num::money((float)$pb['benefit_to_date_eur'], $cur, $basis, ['derived' => true]),
+            'benefit_per_year' => ($pb['avg_benefit_12m_eur'] ?? null) !== null
+                ? Num::money((float)$pb['avg_benefit_12m_eur'], $cur, $months < 12 ? 'estimated' : $basis,
+                    ['derived' => true] + ($months < 12 ? ['uncertain' => ['annualised']] : [])) : null,
+            'break_even' => ($pb['break_even_ym'] ?? null) !== null ? array_filter([
+                'month' => (string)$pb['break_even_ym'],
+                'reached' => !$pb['break_even_projected'],
+                'projected' => (bool)$pb['break_even_projected'],
+                'years' => $years !== null ? Num::of((float)$years, 'years', 'estimated', ['derived' => true, 'decimals' => 1]) : null,
+            ], fn($v) => $v !== null) : null,
+        ], fn($v) => $v !== null);
     }
 
     /**
@@ -189,8 +239,38 @@ final class ReadTools extends ToolGroup
             // v3.14.0 (#69) — additiv: letzte Änderung des Stands (wie /api/summary und der Hinweis „Stand steht“)
             'last_change_date'   => $row['last_change_date'] ?? null,
             'days_since_change'  => $row['days_since_change'] ?? null,
+            // v3.15.0 (F1048, E11) — lesend: die Preise des Tags für das Energie-Dashboard von Home Assistant (/api/summary `price`)
+            'dashboard_price'    => is_array($row['price'] ?? null) ? $this->overviewPrice($row['price'], $u, $id, $cu, $today) : null,
         ];
         return self::compact($out);
+    }
+
+    /**
+     * v3.15.0 (F1048) — Preise des Tags wie `price` in /api/summary: Arbeitspreis je Einheit des Verbrauchs, Gas auch je m³,
+     * Grundpreis je Tag (am Zählwerk eines Gruppenvertrags keiner), der Tag des nächsten Wechsels. Herkunft wie die Preise
+     * des Vertrags (Provenance::price: nach dem Ende eines verlängerten Vertrags oder der Preisgarantie angenommen); ohne
+     * Wert null.
+     *
+     * @param array<string,mixed> $p `price` eines Zählers aus SummaryService
+     * @return array<string,mixed>|null
+     */
+    private function overviewPrice(array $p, string $utility, string $meterId, string $unit, string $today): ?array
+    {
+        $cur = $this->currency();
+        $raw = $this->storedContract($utility, (string)($p['contract_id'] ?? ''));
+        $status = $raw + ['renewed' => !empty($p['assumed'])];
+        $lists = $utility === 'wasser' ? (array)($raw['trinkwasser'] ?? []) : $raw;
+        $basis = fn(array $rows): string => Provenance::price($status, $today, self::priceFrom($rows, $today));
+        $wp = $basis((array)(\Energietracker\Services\ContractService::workingPricesFor($lists, $meterId)));
+        $bp = $basis((array)($lists['base_prices'] ?? []));
+        $num = fn(mixed $v, string $u, string $b) => is_int($v) || is_float($v) ? Num::of($v, $u, $b, ['decimals' => 6]) : null;
+        $out = self::compact([
+            'working_price'    => $num($p['working_price'] ?? null, "$cur/$unit", $wp),
+            'working_price_m3' => $num($p['working_price_m3'] ?? null, "$cur/m³", $wp),
+            'base_price_day'   => $num($p['base_price_day'] ?? null, "$cur/day", $bp),
+            'next_change'      => is_string($p['next']['date'] ?? null) ? $p['next']['date'] : null,
+        ]);
+        return $out === [] ? null : $out;
     }
 
     /** @param array{group_id:string,value:?float,cost:?float,low:?float,high:?float} $f */
@@ -304,6 +384,8 @@ final class ReadTools extends ToolGroup
             foreach (self::REF_KEYS as $k) {
                 if (is_string($e['ref'][$k] ?? null) && $e['ref'][$k] !== '') $ref[$k] = $e['ref'][$k];
             }
+            // v3.15.0 (st27, E102, E11 lesend) — eine Steueränderung als eigenes Feld (Lektion 118): was „Zu tun“ als Satz zeigt
+            $tc = is_array($e['ref']['tax_change'] ?? null) ? $e['ref']['tax_change'] : null;
             $events[] = self::compact([
                 'uid'         => (string)$e['uid'],
                 'kind'        => (string)$e['kind'],
@@ -313,6 +395,16 @@ final class ReadTools extends ToolGroup
                 'due_now'     => (bool)$e['due_now'],
                 'done'        => $done !== null ? true : null,
                 'ref'         => $ref,
+                // Sätze aus dem Länderkern (Gesetz, datiert, mit Quelle): `law` (L-ST27-2 F11); der Unterschied je kWh ist daraus abgeleitet
+                'tax_change'  => $tc === null ? null : self::compact(['tax' => (string)($tc['tax'] ?? ''), 'on' => (string)($tc['on'] ?? ''),
+                    'direction' => (string)($tc['direction'] ?? ''),
+                    'rate_before' => Num::of((float)($tc['rate_before'] ?? 0), (string)($tc['unit'] ?? ''), 'law', ['decimals' => 2]),
+                    'rate_after' => Num::of((float)($tc['rate_after'] ?? 0), (string)($tc['unit'] ?? ''), 'law', ['decimals' => 2]),
+                    'ct_per_kwh_net' => is_numeric($tc['ct_per_kwh_net'] ?? null)
+                        ? Num::of((float)$tc['ct_per_kwh_net'], 'ct/kWh', 'law', ['derived' => true, 'decimals' => 2]) : null,
+                    'ct_per_kwh_gross' => is_numeric($tc['ct_per_kwh_gross'] ?? null)
+                        ? Num::of((float)$tc['ct_per_kwh_gross'], 'ct/kWh', 'law', ['derived' => true, 'decimals' => 2]) : null,
+                    'pass_on' => is_array($tc['pass_on'] ?? null)]),
                 // v3.14.0 — „Zuständig“ ist ein Name wie der Titel daneben (freier Text oder eine Person): Kennnummern-Maske
                 'untrusted'   => Sanitize::untrusted(['title' => $this->maskedName((string)$e['title']),
                     'assignee' => is_string($e['assignee'] ?? null) ? $this->maskedPerson($e['assignee']) : null]),
@@ -613,11 +705,23 @@ final class ReadTools extends ToolGroup
                     'price_missing' => self::bool(), 'price_missing_days' => self::int(1), 'same_as' => self::str()], ['group_id']),   // v3.14.0 (Paket D4b)
                 'tank' => self::obj(['stock' => $num, 'capacity' => $num, 'percent' => $num, 'estimated_from' => self::date()], ['stock']),
                 'last_change_date' => self::date(), 'days_since_change' => ['type' => 'integer'],   // v3.14.0 (#69)
+                // v3.15.0 (F1048) — Preise des Tags für das Energie-Dashboard
+                'dashboard_price' => self::obj(['working_price' => $num, 'working_price_m3' => $num, 'base_price_day' => $num, 'next_change' => self::date()]),
             ], ['utility', 'id', 'capture', 'reading_due'])),
             'deadlines' => self::obj(['due' => $count, 'overdue' => $count,
                 'next' => self::obj(['kind' => self::str(AgendaService::KINDS), 'date' => self::date(), 'untrusted' => self::untrustedSchema('title')],
                     ['kind', 'date'])], ['due', 'overdue']),
             'suspect_readings' => $count,
+            // v3.15.0 (F1052, #100) — nur mit Balkonkraftwerk ohne Einspeisezähler oder eingetragener Investition
+            'pv_payback' => self::obj([
+                'plug_in' => self::bool(),
+                'self_consumption' => self::obj(['source' => self::str(['assumed', 'measured', 'missing']), 'assumed_share' => $num], ['source']),
+                'investment_missing' => self::bool(),
+                'investment' => $num, 'commissioned_on' => self::date(),
+                'benefit_since_commissioning' => $num, 'benefit_per_year' => $num,
+                'break_even' => self::obj(['month' => self::str(), 'reached' => self::bool(), 'projected' => self::bool(), 'years' => $num],
+                    ['month', 'reached', 'projected']),
+            ], ['plug_in', 'self_consumption']),
         ], ['as_of', 'currency', 'meters', 'deadlines']);
     }
 
@@ -630,6 +734,10 @@ final class ReadTools extends ToolGroup
                 'date_source' => self::str(['entered', 'derived']), 'severity' => self::str(['overdue', 'urgent', 'due', 'upcoming']),
                 'due_now' => self::bool(), 'done' => self::bool(),
                 'ref' => self::obj(array_fill_keys(self::REF_KEYS, self::str())),
+                // v3.15.0 (st27) — Steueränderung am Tag (Länderkern); `pass_on`: Pflicht zur Weitergabe ohne Ausnahme für Preisgarantien
+                'tax_change' => self::obj(['tax' => self::str(), 'on' => self::date(), 'direction' => self::str(['down', 'up']),
+                    'rate_before' => Num::schema(), 'rate_after' => Num::schema(), 'ct_per_kwh_net' => Num::schema(),
+                    'ct_per_kwh_gross' => Num::schema(), 'pass_on' => self::bool()], ['tax', 'on', 'direction', 'rate_before', 'rate_after', 'pass_on']),
                 'untrusted' => self::untrustedSchema('title', 'assignee'),
             ], ['uid', 'kind', 'date', 'date_source', 'severity', 'due_now']), self::MAX_EVENTS),
             'truncated' => self::bool(),

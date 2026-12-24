@@ -55,8 +55,10 @@ final class HouseholdService
     public const KEEP_SETTINGS = [
         // Sprache, Land, Region (wie DemoService::KEEP_SETTINGS) und der Hinweis auf neue Versionen
         'language', 'country', 'currency', 'timezone', 'gas_cv_unit', 'update_check',
-        // die Person und die Installation
-        'ui_level', 'env_name', 'support_hint',
+        // die Person und die Installation (v3.15.0 (#104): dazu „Technik und Anbindungen zeigen“, wie die Stufe)
+        'ui_level', 'ui_tech', 'env_name', 'support_hint',
+        // v3.15.0 (#104) — Posteingang ausgeblendet: eine Einstellung der Verwalter wie die übrigen dieser Liste
+        'inbox_hidden',
         // Zugänge, Verbindungen, Sicherheit (die Verwalter-Einstellungen ohne den Standort)
         'frame_ancestors', 'allowed_hosts', 'attachments_max_mb', 'activity_keep_months', 'letters_admin_only', 'weather_auto_fill',
         'ocr_endpoint', 'ocr_api', 'ocr_model', 'ocr_timeout_s',
@@ -112,7 +114,7 @@ final class HouseholdService
     public const STRUCTURE_UTILITY = ['meters' => 'values', 'readings' => 'clear', 'contracts' => 'keep', 'deliveries' => 'clear',
         'meter_groups' => 'keep', 'periods' => 'clear', 'bills' => 'clear'];
 
-    /** Verweisarten von Belegen, deren Datensatz `keep_structure` löscht (AttachmentService::recordFile) */
+    /** Verweisarten von Belegen, deren Datensatz `keep_structure` löscht (DocumentLinks) */
     private const VALUE_REFS = ['reading', 'period', 'bill', 'tenancy_statement', 'activity'];
 
     /**
@@ -321,6 +323,8 @@ final class HouseholdService
      * `settings.alert_days_since_reading`; dieselbe Regel wie „Ablesung fällig“ in „Zu tun“, AgendaService::readingDue).
      * Dann fehlt nur noch Zeit: Die Grundlagen stehen ab dem ersten Tag, ohne Rückfall am Tag danach, bis „Zu tun“ an die
      * Ablesung erinnert (im Browser dieselbe Regel: waitsForTime in lib/onboarding-steps.js).
+     * v3.15.0 (#117, E74 F5) — und danach: Stehen die übrigen Grundlagen, zählt der zweite Stand auch nach der
+     * Fälligkeit (`settled`); eingerichtet bleibt eingerichtet.
      *
      * @param array<string,mixed> $f
      * @return array{done:int, total:int, complete:bool}
@@ -340,6 +344,7 @@ final class HouseholdService
         $cum = array_values(array_filter($act, fn($k) => !$isDelivery($k)));
         $del = array_values(array_filter($act, $isDelivery));
         $status = [];
+        $second = null;   // v3.15.0 (#117) — Stelle des Punkts „zweiter Stand“ in $status
         // Arten und Zähler: keine Art gewählt (leer angefangen) oder nur die Vorgabe ohne Zähler → erst die Wahl
         $unchosen = $act === [] || (in_array('active_utilities', (array)($settings['default_keys'] ?? []), true)
             && array_filter($act, fn($k) => $meters($k) !== []) === []);
@@ -366,6 +371,7 @@ final class HouseholdService
                 }
                 return $one;
             };
+            $second = count($status);
             $status[] = $withMeter !== [] && $lack === [] ? 'done'
                 : (!$anyFirst ? 'blocked' : (array_filter($lack, fn($k) => !$waits($k)) === [] ? 'waiting' : 'open'));
         }
@@ -374,8 +380,16 @@ final class HouseholdService
             $status[] = (int)($f['contracts'][$k]['count'] ?? 0) > 0 ? 'done'
                 : ($rent && in_array($k, ['wasser', 'fernwaerme'], true) ? 'optional' : ($meters($k) !== [] ? 'open' : 'blocked'));
         }
+        // v3.15.0 (#117, E74 F5) — einmal eingerichtet bleibt eingerichtet: Stehen alle übrigen Grundlagen, zählt der zweite
+        // Stand als geschafft (`settled`), auch wenn seine Ablesung schon fällig ist. Das Haus fällt so nie mehr auf
+        // „Einrichtung n von m“ zurück; an die Ablesung erinnern „Zu tun“ (Ablesung fällig) und die Liste, wo der Punkt
+        // offen bleibt (lib/onboarding-steps.js, `settled` am Punkt). Bis v3.14 war er ab dem Tag der Fälligkeit wieder offen.
+        if ($second !== null && $status[$second] === 'open'
+            && array_filter($status, fn($s, $i) => $i !== $second && !in_array($s, ['done', 'waiting', 'optional'], true), ARRAY_FILTER_USE_BOTH) === []) {
+            $status[$second] = 'settled';
+        }
         $counted = array_values(array_filter($status, fn($s) => $s !== 'optional'));
-        $done = count(array_filter($counted, fn($s) => $s === 'done' || $s === 'waiting'));
+        $done = count(array_filter($counted, fn($s) => $s === 'done' || $s === 'waiting' || $s === 'settled'));
         return ['done' => $done, 'total' => count($counted), 'complete' => $done === count($counted)];
     }
 
@@ -638,8 +652,11 @@ final class HouseholdService
         if (!is_string($confirm) || mb_strtoupper(trim($confirm)) !== mb_strtoupper(trim($word))) {
             throw new HttpStatusException(422, 'errors.household.confirmWrong', ['word' => $word], [], 'reset confirm word', ['word' => $word]);
         }
+        // v3.15.0 (B-50) — „Ganz leer“ im Beispielhaushalt: das eigene Haus darunter bleibt dauerhaft (wie beim Verlassen)
+        $before = $mode === 'empty' ? $this->store->read('settings.json', []) : null;
         $snapshot = $this->snapshot(self::RESET_PREFIX);
         $mode === 'empty' ? $this->resetEmpty() : $this->resetKeepStructure();
+        if (is_array($before)) $this->backups->keepOwnHouse($before);
         return ['mode' => $mode, 'snapshot' => $snapshot, 'setup_pending' => $mode === 'empty'];
     }
 
@@ -705,6 +722,9 @@ final class HouseholdService
         });
         $this->dropIntervalFilesWithoutEntry();
         if ($this->store->exists(TemperatureService::META_FILE)) $this->store->delete(TemperatureService::META_FILE);
+        // v3.15.0 (#112) — die Ablage des Klimanormals von vor einem Beispiel geht mit der Markierung (das Normal selbst
+        // bleibt wie bisher; „Leer anfangen“ hat sie vorher gelesen, DemoService::leave)
+        if ($this->store->exists(DemoService::CLIMATE_BEFORE)) $this->store->delete(DemoService::CLIMATE_BEFORE);
         // v3.14.0 (Onboarding O3, Nachtrag O1) — nach dem Stapel: offene Vorschläge der KI zeigen auf den alten Haushalt
         $this->discardProposals();
     }
@@ -726,6 +746,8 @@ final class HouseholdService
     /**
      * Stammdaten bleiben, Werte gehen (STRUCTURE_TOP, STRUCTURE_UTILITY). v3.14.0 — der Merker READY_KEY geht mit den
      * Werten: Danach beginnt die Einrichtung der Werte neu („Einrichtung n von m“).
+     * v3.15.0 (#117) — offene Vorschläge der KI gehen auch hier: Sie sind Werte zum alten Stand (eine Ablesung, eine
+     * Rechnung) und schrieben beim Übernehmen in den geleerten Zähler. Bis v3.14 blieben sie gültig.
      */
     private function resetKeepStructure(): void
     {
@@ -759,6 +781,8 @@ final class HouseholdService
             }
         });
         $this->dropIntervalFilesWithoutEntry();
+        // v3.15.0 (#117) — nach dem Stapel, wie bei „Ganz leer“ (resetEmpty)
+        $this->discardProposals();
     }
 
     // ── Zähler samt Daten löschen ───────────────────────────────────────
@@ -907,6 +931,9 @@ final class HouseholdService
             if (!is_array($a) || !is_array($a['ref'] ?? null) || !$match($a['ref'])) continue;
             $all[$i]['ref'] = null;
             $all[$i]['unlinked_at'] = date('c');
+            // v3.15.0 (#124) — Unterlagen (PDF) bleiben unter „Dokumente“ ohne Bezug; Fotos von Ständen gehen mit den Werten
+            // (nach 24 h, die Sicherung davor hat sie)
+            if (($a['mime'] ?? '') === 'application/pdf') $all[$i]['unlinked_from'] = (string)($a['ref']['type'] ?? '');
             $changed = true;
         }
         if ($changed) $this->store->write(AttachmentService::INDEX, array_values($all));

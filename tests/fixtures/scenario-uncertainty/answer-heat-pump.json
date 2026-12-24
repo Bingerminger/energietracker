@@ -1,0 +1,592 @@
+{
+    "persona": "eigenheim-klassisch",
+    "request": {
+        "heat": {
+            "surface": "old"
+        },
+        "saving": {
+            "room_delta": -1
+        },
+        "ev": {
+            "km": 10000,
+            "kwh_per_100km": 18,
+            "fuel_saved_eur_year": 1200,
+            "invest_eur": 1500
+        },
+        "invest": {
+            "heating": "heat_pump",
+            "surface_new": "large",
+            "pv_kwp": 8,
+            "battery_kwh": 5,
+            "feed_in_ct": 7.5
+        },
+        "costs": {
+            "heat_pump_eur": 28000,
+            "hybrid_eur": 12000,
+            "district_eur": 15000,
+            "surface_eur": 6000,
+            "roof_eur": 20000,
+            "pv_eur_per_kwp": 1500,
+            "battery_eur_per_kwh": 600,
+            "plug_eur": 600,
+            "boiler_new_eur": 11000,
+            "subsidy_eur": 9000
+        },
+        "boiler_due": true,
+        "money": {
+            "mode": "mix",
+            "own_eur": 5000,
+            "loan_interest_pct": 4,
+            "loan_years": 15,
+            "power_pct_year": 2,
+            "fuel_pct_year": 3,
+            "discount_pct": 3,
+            "maintenance_eur_year": 60,
+            "replacements": [
+                {
+                    "key": "battery",
+                    "after_years": 15,
+                    "eur": 3000
+                }
+            ]
+        }
+    },
+    "as_of": "2026-06-10",
+    "response": {
+        "form": "stages_uncertainty",
+        "as_of": "2026-06-10",
+        "n": 1024,
+        "r": 8,
+        "seed": 1,
+        "valid": true,
+        "reason_code": null,
+        "ms": 0,
+        "horizon_years": 20,
+        "dims": [
+            {
+                "key": "fuel_growth",
+                "dist": "normal",
+                "mean": 3.0,
+                "sd": 3.2402,
+                "unit": "pct_year",
+                "center": "mean",
+                "active": true,
+                "origin": {
+                    "origin": "source",
+                    "basis": "price_history_random_walk",
+                    "source": "de.destatis.energy_prices",
+                    "source_name": "Destatis",
+                    "source_url": "https://www.destatis.de/DE/Themen/Wirtschaft/Preise/Publikationen/Energiepreise/statistischer-bericht-energiepreisentwicklung-5619001.html",
+                    "as_of": "2026-11-30",
+                    "checked_on": "2026-12-22",
+                    "source_status": "W",
+                    "derived": true,
+                    "detail": {
+                        "sigma_year_pct": 12.25,
+                        "years": [
+                            2005,
+                            2025
+                        ],
+                        "horizon_years": 20,
+                        "calibration": 0.2645,
+                        "carrier": "gas"
+                    }
+                },
+                "carrier": "gas",
+                "coord": 1
+            },
+            {
+                "key": "jaz",
+                "dist": "lognormal",
+                "mean": 1.0,
+                "sd": 0.1584,
+                "unit": "factor",
+                "center": "median",
+                "active": true,
+                "origin": {
+                    "origin": "assumption",
+                    "basis": "field_test_range_as_4_sd",
+                    "source": "de.ise.wp_qs_bestand",
+                    "source_name": "Fraunhofer ISE",
+                    "source_url": "https://www.ise.fraunhofer.de/de/forschungsprojekte/wp-qs-im-bestand.html",
+                    "as_of": null,
+                    "checked_on": "2026-12-10",
+                    "source_status": "W",
+                    "derived": false,
+                    "detail": {
+                        "min": 2.6,
+                        "max": 4.9,
+                        "mean": 3.4,
+                        "systems": 49
+                    }
+                },
+                "coord": 2
+            },
+            {
+                "key": "pv_yield",
+                "dist": "normal",
+                "mean": 1081.0,
+                "sd": 80.3713,
+                "unit": "kwh_per_kwp",
+                "center": "mean",
+                "active": true,
+                "origin": {
+                    "origin": "assumption",
+                    "basis": "best_roof_as_p90",
+                    "source": "de.ise.lcoe_2024",
+                    "source_name": "Fraunhofer ISE",
+                    "source_url": "https://www.ise.fraunhofer.de/content/dam/ise/de/documents/publications/studies/DE2024_ISE_Studie_Stromgestehungskosten_Erneuerbare_Energien.pdf",
+                    "as_of": "2024-07",
+                    "checked_on": "2026-12-21",
+                    "source_status": "W",
+                    "derived": false,
+                    "detail": {
+                        "best_kwh_per_kwp": 1184.0,
+                        "suggested_kwh_per_kwp": 1081.0
+                    }
+                },
+                "coord": 3
+            },
+            {
+                "key": "power_growth",
+                "dist": "normal",
+                "mean": 2.0,
+                "sd": 1.4001,
+                "unit": "pct_year",
+                "center": "mean",
+                "active": true,
+                "origin": {
+                    "origin": "source",
+                    "basis": "price_history_random_walk",
+                    "source": "de.destatis.energy_prices",
+                    "source_name": "Destatis",
+                    "source_url": "https://www.destatis.de/DE/Themen/Wirtschaft/Preise/Publikationen/Energiepreise/statistischer-bericht-energiepreisentwicklung-5619001.html",
+                    "as_of": "2026-11-30",
+                    "checked_on": "2026-12-22",
+                    "source_status": "W",
+                    "derived": true,
+                    "detail": {
+                        "sigma_year_pct": 5.34,
+                        "years": [
+                            2005,
+                            2024
+                        ],
+                        "horizon_years": 20,
+                        "calibration": 0.2622,
+                        "carrier": "strom"
+                    }
+                },
+                "corr": {
+                    "with": "fuel_growth",
+                    "rho": 0.73,
+                    "method": "normal_copula"
+                },
+                "coord": 4
+            },
+            {
+                "key": "maintenance",
+                "dist": "lognormal",
+                "mean": 1.0,
+                "sd": 0.3,
+                "unit": "factor",
+                "center": "median",
+                "active": true,
+                "origin": {
+                    "origin": "assumption",
+                    "basis": "app",
+                    "source": null,
+                    "source_name": null,
+                    "source_url": null,
+                    "as_of": null,
+                    "checked_on": null,
+                    "source_status": null,
+                    "derived": false,
+                    "detail": null
+                },
+                "coord": 5
+            },
+            {
+                "key": "interest",
+                "dist": "normal",
+                "mean": 4.0,
+                "sd": 0.145,
+                "unit": "pct",
+                "center": "mean",
+                "active": true,
+                "origin": {
+                    "origin": "source",
+                    "basis": "range_as_4_sd",
+                    "source": "de.bbk.sud119",
+                    "source_name": "Deutsche Bundesbank",
+                    "source_url": "https://api.statistiken.bundesbank.de/rest/data/BBIM1/M.DE.B.A2C.P.R.A.2250.EUR.N",
+                    "as_of": "2026-12-02",
+                    "checked_on": "2026-12-21",
+                    "source_status": "W",
+                    "derived": false,
+                    "detail": {
+                        "low": 3.72,
+                        "high": 4.3,
+                        "period": "2026-10"
+                    }
+                },
+                "coord": 6
+            },
+            {
+                "key": "heat",
+                "dist": "normal",
+                "mean": 0.0,
+                "sd": 2.7707,
+                "unit": "pct",
+                "center": "mean",
+                "active": true,
+                "origin": {
+                    "origin": "house",
+                    "basis": "climate_normal_mean_over_horizon",
+                    "source": null,
+                    "source_name": null,
+                    "source_url": null,
+                    "as_of": null,
+                    "checked_on": null,
+                    "source_status": null,
+                    "derived": true,
+                    "detail": {
+                        "year_sd_pct": 12.39,
+                        "limit_c": 15.0,
+                        "horizon_years": 20
+                    }
+                },
+                "coord": 7
+            }
+        ],
+        "variants": [
+            {
+                "key": "chosen",
+                "choice": {
+                    "heating": "heat_pump",
+                    "hybrid_mode": null,
+                    "surface_new": "large",
+                    "roof": false,
+                    "pv_kwp": 8.0,
+                    "battery_kwh": 5.0,
+                    "plug": false
+                },
+                "tags": null,
+                "same_as": null,
+                "reason_code": null,
+                "jaz": 3.08,
+                "yield_kwh": 8651.2,
+                "saving_eur": {
+                    "p10": -12081.65,
+                    "p25": -5813.27,
+                    "p50": 2625.73,
+                    "p75": 13485.69,
+                    "p90": 25931.63,
+                    "mean": 5305.01,
+                    "err": 112.46,
+                    "err_by": {
+                        "p10": 52.98,
+                        "p25": 44.28,
+                        "p50": 48.19,
+                        "p75": 38.18,
+                        "p90": 112.46,
+                        "mean": 4.54
+                    }
+                },
+                "pays_off": {
+                    "share": 0.5785,
+                    "lo": 0.5758,
+                    "hi": 0.5812
+                },
+                "paid_year": {
+                    "p50": 19,
+                    "hist": {
+                        "7": 0.0005,
+                        "8": 0.0054,
+                        "9": 0.0106,
+                        "10": 0.0243,
+                        "11": 0.0287,
+                        "12": 0.0367,
+                        "13": 0.019,
+                        "14": 0.0002,
+                        "15": 0.0757,
+                        "16": 0.1011,
+                        "17": 0.0981,
+                        "18": 0.0908,
+                        "19": 0.0796,
+                        "20": 0.0077,
+                        "beyond": 0.4215
+                    }
+                },
+                "month_eur": {
+                    "p10": 250.4,
+                    "p50": 291.93,
+                    "p90": 344.29
+                },
+                "fan": [
+                    {
+                        "year": 0,
+                        "p10": -5000.0,
+                        "p25": -5000.0,
+                        "p50": -5000.0,
+                        "p75": -5000.0,
+                        "p90": -5000.0
+                    },
+                    {
+                        "year": 1,
+                        "p10": -5764.38,
+                        "p25": -5625.49,
+                        "p50": -5482.65,
+                        "p75": -5350.84,
+                        "p90": -5241.37
+                    },
+                    {
+                        "year": 2,
+                        "p10": -6499.95,
+                        "p25": -6211.21,
+                        "p50": -5924.28,
+                        "p75": -5653.27,
+                        "p90": -5431.57
+                    },
+                    {
+                        "year": 3,
+                        "p10": -7207.15,
+                        "p25": -6766.76,
+                        "p50": -6323.58,
+                        "p75": -5902.44,
+                        "p90": -5558.43
+                    },
+                    {
+                        "year": 4,
+                        "p10": -7898.37,
+                        "p25": -7289.16,
+                        "p50": -6678.57,
+                        "p75": -6093.01,
+                        "p90": -5593.85
+                    },
+                    {
+                        "year": 5,
+                        "p10": -8569.24,
+                        "p25": -7781.65,
+                        "p50": -6982.44,
+                        "p75": -6214.99,
+                        "p90": -5524.42
+                    },
+                    {
+                        "year": 6,
+                        "p10": -9245.27,
+                        "p25": -8253.45,
+                        "p50": -7230.35,
+                        "p75": -6248.53,
+                        "p90": -5357.76
+                    },
+                    {
+                        "year": 7,
+                        "p10": -9911.36,
+                        "p25": -8725.56,
+                        "p50": -7433.27,
+                        "p75": -6198.72,
+                        "p90": -5061.43
+                    },
+                    {
+                        "year": 8,
+                        "p10": -10601.27,
+                        "p25": -9151.23,
+                        "p50": -7600.91,
+                        "p75": -6054.01,
+                        "p90": -4598.96
+                    },
+                    {
+                        "year": 9,
+                        "p10": -11296.85,
+                        "p25": -9584.54,
+                        "p50": -7715.51,
+                        "p75": -5806.35,
+                        "p90": -3965.82
+                    },
+                    {
+                        "year": 10,
+                        "p10": -11984.55,
+                        "p25": -10008.51,
+                        "p50": -7773.2,
+                        "p75": -5429.94,
+                        "p90": -3178.31
+                    },
+                    {
+                        "year": 11,
+                        "p10": -12675.07,
+                        "p25": -10410.73,
+                        "p50": -7772.01,
+                        "p75": -4950.95,
+                        "p90": -2196.37
+                    },
+                    {
+                        "year": 12,
+                        "p10": -13393.07,
+                        "p25": -10794.78,
+                        "p50": -7698.26,
+                        "p75": -4355.25,
+                        "p90": -1047.39
+                    },
+                    {
+                        "year": 13,
+                        "p10": -14136.59,
+                        "p25": -11175.96,
+                        "p50": -7564.85,
+                        "p75": -3629.59,
+                        "p90": 358.07
+                    },
+                    {
+                        "year": 14,
+                        "p10": -14902.28,
+                        "p25": -11509.35,
+                        "p50": -7403.41,
+                        "p75": -2813.71,
+                        "p90": 2027.52
+                    },
+                    {
+                        "year": 15,
+                        "p10": -15675.91,
+                        "p25": -11872.97,
+                        "p50": -7144.38,
+                        "p75": -1815.67,
+                        "p90": 3917.52
+                    },
+                    {
+                        "year": 16,
+                        "p10": -17331.69,
+                        "p25": -13096.95,
+                        "p50": -7709.78,
+                        "p75": -1498.93,
+                        "p90": 5299.34
+                    },
+                    {
+                        "year": 17,
+                        "p10": -15972.5,
+                        "p25": -11284.79,
+                        "p50": -5205.85,
+                        "p75": 1980.63,
+                        "p90": 9894.79
+                    },
+                    {
+                        "year": 18,
+                        "p10": -14669.52,
+                        "p25": -9491.31,
+                        "p50": -2643.03,
+                        "p75": 5647.82,
+                        "p90": 14873.95
+                    },
+                    {
+                        "year": 19,
+                        "p10": -13350.94,
+                        "p25": -7653.99,
+                        "p50": -54.53,
+                        "p75": 9444.51,
+                        "p90": 20213.12
+                    },
+                    {
+                        "year": 20,
+                        "p10": -12081.65,
+                        "p25": -5813.27,
+                        "p50": 2625.73,
+                        "p75": 13485.69,
+                        "p90": 25931.63
+                    }
+                ]
+            }
+        ],
+        "tornado": [
+            {
+                "key": "fuel_growth",
+                "low": {
+                    "at": -0.2402,
+                    "saving_eur": -8535.98
+                },
+                "high": {
+                    "at": 6.2402,
+                    "saving_eur": 20050.94
+                },
+                "span_eur": 28586.92
+            },
+            {
+                "key": "jaz",
+                "low": {
+                    "at": 0.8535,
+                    "saving_eur": -2039.23
+                },
+                "high": {
+                    "at": 1.1716,
+                    "saving_eur": 7208.14
+                },
+                "span_eur": 9247.37
+            },
+            {
+                "key": "pv_yield",
+                "low": {
+                    "at": 1000.6287,
+                    "saving_eur": 1518.76
+                },
+                "high": {
+                    "at": 1161.3713,
+                    "saving_eur": 4353.18
+                },
+                "span_eur": 2834.42
+            },
+            {
+                "key": "power_growth",
+                "low": {
+                    "at": 0.5999,
+                    "saving_eur": 3653.57
+                },
+                "high": {
+                    "at": 3.4001,
+                    "saving_eur": 2142.64
+                },
+                "span_eur": 1510.93
+            },
+            {
+                "key": "maintenance",
+                "low": {
+                    "at": 0.7408,
+                    "saving_eur": 3273.29
+                },
+                "high": {
+                    "at": 1.3499,
+                    "saving_eur": 2542.44
+                },
+                "span_eur": 730.85
+            },
+            {
+                "key": "interest",
+                "low": {
+                    "at": 3.855,
+                    "saving_eur": 3275.26
+                },
+                "high": {
+                    "at": 4.145,
+                    "saving_eur": 2647.46
+                },
+                "span_eur": 627.8
+            },
+            {
+                "key": "heat",
+                "low": {
+                    "at": -2.7707,
+                    "saving_eur": 2746.03
+                },
+                "high": {
+                    "at": 2.7707,
+                    "saving_eur": 3177.77
+                },
+                "span_eur": 431.74
+            }
+        ],
+        "tornado_for": "chosen",
+        "not_included": [
+            "climate_trend",
+            "co2_path_after_2027",
+            "water_price",
+            "feed_in_rate",
+            "quantity_interactions"
+        ]
+    }
+}

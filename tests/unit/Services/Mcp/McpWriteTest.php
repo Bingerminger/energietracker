@@ -260,6 +260,21 @@ final class McpWriteTest extends McpInboxTestCase
         self::assertSame(['name' => 'Keller', 'note' => 'Foto am Zähler'], $p['untrusted'], 'Fremdtext nur bereinigt unter untrusted');
     }
 
+    /**
+     * v3.15.0 — Härtung der Bereinigung von Texten an die KI, beim Schreiben: Die Notiz der KI kommt bereinigt in den
+     * Vorschlag und in die Ablesung. Was in der App eingegeben ist, bleibt, wie es ist.
+     */
+    public function testHardeningOfTheCleaningWhenWriting(): void
+    {
+        $this->meters->update('gas', 'm_gas_default', ['name' => "Keller \u{2600}\u{FE0F}"]);
+        self::assertSame("Keller \u{2600}\u{FE0F}", $this->meters->get('gas', 'm_gas_default')['name'] ?? null, 'Eingabe in der App unverändert');
+        $p = $this->propose(['note' => "Foto\u{FE0F}\u{E0100}\u{E0101} am Zähler\u{3164}"]);
+        self::assertSame(['name' => "Keller \u{2600}", 'note' => 'Foto am Zähler'], $p['untrusted']);
+        $this->callTool('apply_proposal', ['proposal_id' => $p['proposal_id'], 'summary' => $p['summary']], $this->writer());
+        $new = array_values(array_filter($this->gasReadings(), fn($x) => $x['date'] === '2026-02-01'));
+        self::assertSame('Foto am Zähler', $new[0]['note'] ?? null, 'in der Ablesung');
+    }
+
     /** v3.12.0 — der Zählername im Vorschlag trägt dieselbe Maske wie in list_meters (hier die Gerätenummer im Namen). */
     public function testTheMeterNameInAProposalIsMasked(): void
     {

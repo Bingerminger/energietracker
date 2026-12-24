@@ -157,6 +157,9 @@ final class HouseholdDraft
             if ($only !== null && !in_array($e['id'], $only, true)) continue;
             $type = (string)($e['type'] ?? '');
             if (($e['status'] ?? '') !== 'read' || !InboxSchema::extracts($type) || !is_array($e['extraction']['fields'] ?? null)) continue;
+            // v3.15.0 (#82) — die Gutschrift des Netzbetreibers ist keine Versorgerpost: Sie bleibt im Posteingang und
+            // wird dort übernommen, sobald der Zähler der Einspeisung da ist
+            if ($type === FeedInCredit::TYPE) continue;
             // v3.7.0 (treffsicher) — Marken nach dem heutigen Bestand, wie Liste und
             // Vorschau (gespeicherte Zuordnung, sonst die Vorbelegung); die offenen
             // Punkte der Vorschläge (fehlt / unsicher) für „Fehlt noch“
@@ -2383,7 +2386,7 @@ final class HouseholdDraft
                         $f = $this->date($id, 'advance_new_from') ?? ($rhythm !== [] ? $plan['from'] : null);
                         $assumed = $f === null;
                         $to = $this->date($id, 'period_to');
-                        if ($assumed && $to !== null) $f = date('Y-m-01', (int)strtotime($to . ' +1 day +1 month'));
+                        if ($assumed && $to !== null) $f = InvoicePrices::assumedAdvanceFrom($to);   // v3.15.0 (N4, Lektion 26)
                         if ($f !== null && $f >= $c['start'] && $f <= $end) {
                             $o = self::obs($v, array_filter([$this->src($id, 'advance_new'), $assumed ? null : $this->src($id, 'advance_new_from')]), 5);
                             if ($assumed) { $o['flagged'] = true; $o['reasons'][] = 'assumed_date'; }
@@ -2589,6 +2592,22 @@ final class HouseholdDraft
                 self::field('advances_paid', 'money', $advObs),
                 self::field('result', 'money', $o('result_amount', $result)),
             ]));
+            // v3.15.0 (E43) — Teilmengen der Rechnung nach derselben Regel wie der Vorschlag „Rechnung“ (Proposals::quantityParts,
+            // bei Wasser je Sparte): je Dokument eine Beobachtung, belegt mit seinen Zeilen; zwei Fassungen mit anderen
+            // Teilmengen sind eine Entscheidung
+            $partsObs = [];
+            foreach ($list as $id) {
+                $fx = (array)($this->docs[$id]['entry']['extraction']['fields'] ?? []);
+                [$parts] = Proposals::quantityParts($u, $fx, $from, $to);
+                if ($parts === null) continue;
+                $src = [];
+                foreach ((array)($fx['quantity_parts']['items'] ?? []) as $i => $it) {
+                    if (is_array($it) && ($it['status'] ?? '') !== 'discarded') $src[] = $this->src($id, 'quantity_parts', (int)$i);
+                }
+                $partsObs[] = self::obs($parts, $src, 5);
+            }
+            $partsField = self::field('quantity_parts', 'parts', $partsObs);
+            if ($partsField !== null) $fields[] = $partsField;
             $res = self::fieldValue($fields, 'result');
             $cand = null;
             foreach ($all as $id) if ($this->docs[$id]['cand'] !== null) { $cand = $this->docs[$id]['cand']; break; }
@@ -2620,6 +2639,14 @@ final class HouseholdDraft
                         $map = ['consumption' => $u === 'wasser' ? 'volume_m3' : 'energy_kwh', 'total_amount' => 'amount_eur', 'advances_paid' => 'advances_paid_eur', 'result' => 'result_eur'];
                         foreach ($item['fields'] as $i => $f) {
                             if (in_array($f['name'], ['period_from', 'period_to'], true) || ($f['name'] === 'kind' && ($b['kind'] ?? null) === $f['value'])) { $item['fields'][$i]['status'] = 'exists'; continue; }
+                            // v3.15.0 (E43) — Teilmengen: dieselben schon an der Rechnung (vorhanden), andere (Widerspruch); hat
+                            // die Rechnung keine, ergänzt der Eintrag sie
+                            if ($f['name'] === 'quantity_parts') {
+                                $have = array_values(array_filter((array)($b['quantity_parts'] ?? []), 'is_array'));
+                                if ($have !== [] && self::same('parts', $have, $f['value'])) $item['fields'][$i]['status'] = 'exists';
+                                elseif ($have !== []) self::conflict($item['fields'][$i], $have);
+                                continue;
+                            }
                             $cur = $map[$f['name']] ?? null;
                             if ($cur === null || !isset($inv[$cur])) continue;
                             if (self::same('money', (float)$inv[$cur], $f['value'])) $item['fields'][$i]['status'] = 'exists';
@@ -2844,8 +2871,27 @@ final class HouseholdDraft
             'money' => abs((float)$a - (float)$b) < 0.005,
             'price_ct' => abs((float)$a - (float)$b) < 0.00005,
             'factor' => is_array($a) && is_array($b) && abs((float)$a['z'] - (float)$b['z']) < 0.00005 && abs((float)$a['hs'] - (float)$b['hs']) < 0.0005,
+            // v3.15.0 (E43) — Teilmengen: dieselben Zeilen mit denselben Werten (Zahlen auf 4 Stellen; JSON liest 45.0 als 45)
+            'parts' => is_array($a) && is_array($b) && self::partRows($a) === self::partRows($b),
             default => abs((float)$a - (float)$b) <= max(0.0005, 1e-6 * abs((float)$a)),
         };
+    }
+
+    /**
+     * v3.15.0 (E43) — Teilmengen zum Vergleichen: je Zeile die Schlüssel sortiert, Zahlen als Kommazahl auf 4 Stellen.
+     *
+     * @param array<array-key,mixed> $parts
+     * @return list<array<string,mixed>>
+     */
+    private static function partRows(array $parts): array
+    {
+        $out = [];
+        foreach (array_values($parts) as $p) {
+            $row = array_map(fn($v) => is_int($v) || is_float($v) ? round((float)$v, 4) : $v, is_array($p) ? $p : ['' => $p]);
+            ksort($row);
+            $out[] = $row;
+        }
+        return $out;
     }
 
     /** Tage von `$a` bis `$b` (ganze Tage, über den Mittag gerechnet — Zeitumstellung zählt nicht). */

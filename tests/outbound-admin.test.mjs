@@ -197,5 +197,99 @@ for (const [who, session] of [['Mitglied', member], ['Verwalter', { ...member, r
 L.setSession(null);
 t('Texterkennung: jede Taste der Gruppe steht in ADMIN_SETTINGS', ocrGroup.fields.every(f => admin.has(f.key)));
 
+// ── v3.15.0 (B-59, P5-F2: Server gleich Oberfläche, nur Verwaltung) ─────────────────────────────────
+// Zähler anlegen, Verbrauchsarten wählen und der Wetterabgleich von Hand: Mitglieder sehen es gesperrt bzw. den Satz,
+// wer es einrichtet (der Server antwortet 403, MemberRightsLikeTheInterfaceTest)
+console.log('Rechte der Mitglieder wie am Server (v3.15.0)');
+const metersSrc = readFileSync(resolve(JS, 'views', 'meters.js'), 'utf8');
+t('Wetterabgleich von Hand für Mitglieder gesperrt (Knopf und „neu laden“)', /id="btn-sync"\$\{dis\}/.test(temps) && /id="sync-reload"\$\{dis\}/.test(temps));
+t('Verbrauchsarten: active_utilities in ADMIN_SETTINGS', admin.has('active_utilities'));
+t('Verbrauchsarten: Kästchen für Mitglieder gesperrt, mit Hinweis', /data-active-util="\$\{u\.key\}"[^>]*\$\{isAdmin \? '' : ' disabled'\}/.test(settingsSrc)
+  && /isAdmin \? '' : `<span class="settings-field__hint" data-role="admin-only">\$\{escapeHtml\(t\('settings\.region\.adminOnly'\)\)\}<\/span>`/.test(settingsSrc));
+const newMeterButtons = [...metersSrc.matchAll(/data-action="new-meter"/g)].length;
+const gated = [...metersSrc.matchAll(/canAddMeter \? `<button type="button" class="btn btn--primary" data-action="new-meter">/g)].length;
+t('Zähler anlegen: jeder Knopf nur für die Verwaltung', newMeterButtons === 3 && gated === 2 && /const canAddMeter = sessionRole\(\) === 'admin';/.test(metersSrc),
+  `${newMeterButtons} Stellen, ${gated} gesperrt`);
+t('Zähler anlegen: Mitglieder sehen, wer es einrichtet', metersSrc.includes(`\${canAddMeter ? '' : \`<p class="settings-field__hint" data-role="meter-admin-only">\${escapeHtml(t('settings.adminOnlyCard'))}</p>\`}`));
+const adminOnlySrc = boot.slice(boot.indexOf('private function adminOnly'), boot.indexOf('public static function adminSettingChanged'));
+t('Server: POST …/meters und Abgleich von Hand in adminOnly', adminOnlySrc.includes("'#^/api/utility/[^/]+/meters$#'") && adminOnlySrc.includes("'/api/temperatures/sync-open-meteo'"));
+
+// ── v3.15.0 (E29) — die Wege, die mehrere Zähler auf einmal anlegen, nur für die Verwaltung ───────────────────────
+// „Messkonzept einrichten“ und „Haushalt aus Dokumenten“: Mitglieder sehen die Vorschau bzw. den Entwurf, übernehmen nicht
+// (der Server antwortet 403, MemberRightsLikeTheInterfaceTest)
+console.log('Messkonzept und Haushalt aus Dokumenten übernehmen nur die Verwaltung (v3.15.0)');
+{
+  const D = await import(`${JS}/views/inbox-draft.js`);
+  const sel = { items: new Set(['a', 'b']) };
+  const bar = (can) => frag(D.applyBarHtml(sel, can));
+  t('Haushalt aus Dokumenten: Mitglied sieht „Übernehmen“ gesperrt und wer es einrichtet',
+    bar(false).querySelector('#draft-apply')?.disabled === true && bar(false).textContent.includes(I.t('settings.adminOnlyCard')));
+  t('Haushalt aus Dokumenten: die Verwaltung übernimmt wie bisher',
+    bar(true).querySelector('#draft-apply')?.disabled === false && bar(true).textContent.includes(I.t('inboxDraft.applyHint')));
+  const draftSrc = readFileSync(resolve(JS, 'views', 'inbox-draft.js'), 'utf8');
+  t('Haushalt aus Dokumenten: die Rolle entscheidet, auch nach jeder Auswahl', /const canApply = sessionRole\(\) === 'admin';/.test(draftSrc)
+    && draftSrc.includes('btn.disabled = DEMO || busy || sel.items.size === 0 || !canApply;') && draftSrc.includes('applyBarHtml(sel, canApply)'));
+  t('Messkonzept: Knopf an der Zählerseite und Link aus „Erste Schritte“ nur für die Verwaltung',
+    metersSrc.includes('${conceptOffered(u.key) && canAddMeter ? `<button type="button" class="btn btn--ghost" data-action="concept">')
+    && metersSrc.includes("    if (sessionRole() === 'admin') openConceptWizard().then(done => { if (done && container.isConnected) refresh(container, u); })"));
+  t('Messkonzept: Karte in den Einstellungen für Mitglieder gesperrt, mit Hinweis', settingsSrc.includes(`id="btn-concept-wizard"\${isAdmin ? '' : ' disabled'}>`)
+    && settingsSrc.includes(`data-role="concept-admin-only">\${escapeHtml(t('settings.adminOnlyCard'))}</p>`));
+  t('Server: Messkonzept und Haushalt aus Dokumenten übernehmen in adminOnly, die Vorschau nicht',
+    adminOnlySrc.includes("$p === '/api/metering-concept' || $p === '/api/inbox/draft/apply'") && !adminOnlySrc.includes("'/api/metering-concept/preview'")
+    && !adminOnlySrc.includes("'/api/inbox/draft'"));
+}
+
+// ── v3.15.0 (E30) — die Meldung nach dem CSV-Import je Zähler nennt „unverändert“ ────────────────────────────────
+console.log('CSV-Import je Zähler: Meldung mit „unverändert“ (v3.15.0)');
+{
+  const M = await import(`${JS}/views/meters.js`);
+  const txt = (res) => frag(M.importResultText(res)).textContent;
+  const full = txt({ imported: 2, overwritten: 1, unchanged: 3, skipped: 0 });
+  t('Meldung: neu, überschrieben, unverändert, übersprungen', full === '2 neu importiert · 1 überschrieben · 3 unverändert · 0 übersprungen', full);
+  const old = txt({ imported: 1, overwritten: 0, skipped: 0 });
+  t('Antwort ohne `unchanged`: 0 statt „undefined“', !/undefined/.test(old) && old.includes('0 unverändert'), old);
+  const missing = ['de', 'en', 'es', 'fr', 'it', 'nl', 'pt']
+    .filter(l => !String(JSON.parse(readFileSync(resolve(ROOT, 'public', 'locales', `${l}.json`), 'utf8')).meters?.import?.result).includes('{unchanged}'));
+  t('jede Sprache nennt {unchanged}', missing.length === 0, missing.join(', '));
+  t('der Import zeigt die Meldung über importResultText', metersSrc.includes('<div>${importResultText(res)}</div>'));
+}
+
+// ── v3.15.0 (F1052, #100, L4, L5) — Zählerdialog beim Balkonkraftwerk ───────────────────────────────────────────
+console.log('Zählerdialog: Balkonkraftwerk (v3.15.0)');
+{
+  const M = await import(`${JS}/views/meters.js`);
+  const plug = M.pvPlantTexts(true), plant = M.pvPlantTexts(false);
+  t('mit Haken: „Balkonkraftwerk“ und „Anschaffungspreis (brutto)“, ohne wie bisher „PV-Anlage“ und „Investition (brutto)“',
+    plug.title === 'Balkonkraftwerk' && plug.investment === 'Anschaffungspreis (brutto)' && plant.title === 'PV-Anlage'
+    && plant.investment === 'Investition (brutto)' && plug.hint !== plant.hint, JSON.stringify([plug, plant]));
+  // derselbe Abschnitt wie im Dialog: ab Erfahren; ein Zähler mit Haken zeigt ihn in jeder Stufe, die Speicherkapazität bleibt ab Erfahren
+  const box = (checked) => frag(`<fieldset data-role="pv-plant" data-min-level="advanced"><legend data-role="pv-plant-title">${M.pvPlantTexts(checked).title}</legend>
+    <input type="checkbox" name="plug_in" ${checked ? 'checked' : ''}><label data-role="pv-plant-investment">${M.pvPlantTexts(checked).investment}</label>
+    <div data-min-level="advanced"><input name="battery_capacity_kwh"></div><p data-role="pv-plant-hint">${M.pvPlantTexts(checked).hint}</p></fieldset>`);
+  const on = box(true);
+  M.wirePvPlant(on, { plug_in: true });
+  t('Balkonkraftwerk: Abschnitt für jede Stufe, Speicherkapazität weiter ab Erfahren', !on.querySelector('[data-role="pv-plant"]').hasAttribute('data-min-level')
+    && on.querySelector('[name="battery_capacity_kwh"]').closest('[data-min-level]')?.getAttribute('data-min-level') === 'advanced');
+  const off = box(false);
+  M.wirePvPlant(off, { plug_in: false });
+  t('ohne Haken: ab Erfahren wie bisher', off.querySelector('[data-role="pv-plant"]').getAttribute('data-min-level') === 'advanced');
+  const cb = off.querySelector('[name="plug_in"]');
+  cb.checked = true; cb.dispatchEvent(new window.Event('change'));
+  t('Haken setzen wechselt die Bezeichnungen sofort', off.querySelector('[data-role="pv-plant-title"]').textContent === 'Balkonkraftwerk'
+    && off.querySelector('[data-role="pv-plant-investment"]').textContent === 'Anschaffungspreis (brutto)');
+  t('der Dialog nutzt die Bezeichnungen und den Abschnitt (Feld und Prüfung unverändert: investment_eur)',
+    metersSrc.includes('wirePvPlant(modalEl, existing);') && metersSrc.includes("${pvPlantTexts(!!existing?.plug_in).investment}")
+    && metersSrc.includes('name="investment_eur"') && metersSrc.includes("for (const k of ['investment_eur', 'battery_capacity_kwh'])"));
+  t('im Dialog bleibt die Speicherkapazität ab Erfahren', metersSrc.includes('<div class="field field--s" data-min-level="advanced"><label for="mf-batcap">'));
+  // L7, L8 — der Hinweis am Feld „Eigenverbrauch angenommen“ nennt Speicher und den rückwärts laufenden Zähler (100 %), in jeder Sprache
+  const hints = ['de', 'en', 'es', 'fr', 'it', 'nl', 'pt'].map(l => [l, String(JSON.parse(readFileSync(resolve(ROOT, 'public', 'locales', `${l}.json`), 'utf8'))
+    .settings?.field?.pv_assumed_self_consumption_pct?.hint || '')]);
+  const bad = hints.filter(([, h]) => !/100\s?%/.test(h));
+  t('Hinweis am Anteil: 100 % beim rückwärts laufenden Zähler, in jeder Sprache', bad.length === 0, bad.map(([l]) => l).join(', '));
+  t('… und der Speicher (de)', /Speicher/.test(hints[0][1]) && /rückwärts/.test(hints[0][1]), hints[0][1]);
+  t('?edit=<id> öffnet den Dialog des Zählers und nimmt `edit` aus der Adresse', metersSrc.includes("const editId = q?.get('edit');")
+    && metersSrc.includes("[...container.querySelectorAll('[data-edit-meter]')].find(b => b.getAttribute('data-edit-meter') === editId)?.click();"));
+}
+
 console.log(`\n${pass} bestanden, ${fail} fehlgeschlagen`);
 process.exit(fail ? 1 : 0);

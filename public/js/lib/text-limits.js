@@ -38,6 +38,7 @@ export const LIMITS = {
   people: { name: PERSON },
   inbox: { name: NAME, note: SHORT_NOTE },
   activity: { note: SHORT_NOTE },
+  attachments: { label: NAME },   // v3.15.0 (#124)
   settings: { location_name: NAME },
   feed_in_payouts: { note: SHORT_NOTE },
 };

@@ -43,6 +43,32 @@ final class PdfWriterTest extends TestCase
         self::assertStringContainsString('/Info 3 0 R', $pdf);
     }
 
+    /**
+     * v3.15.0 (K3b, Befund am Bericht der Werkstatt) — die eingebauten Schriften tragen ihre Breiten, das Euro-Zeichen mit 667:
+     * Vorschau am Mac und am iPad setzte es aus der Helvetica des Systems über das folgende Zeichen („985 €und“, nachgestellt mit
+     * sips). Mit den Breiten aus Metrics setzt jeder Betrachter wie der Umbruch der App.
+     */
+    public function testFontsCarryTheirWidthsSoTheEuroSignKeepsItsSpace(): void
+    {
+        $w = new PdfWriter();
+        $w->addPage();
+        $w->text(48, 80, '985 € und rund 4 € voneinander', 10);
+        $w->text(48, 100, '985 € und', 10, true);
+        $pdf = $w->output();
+        foreach (['Helvetica' => false, 'Helvetica-Bold' => true] as $font => $bold) {
+            self::assertMatchesRegularExpression('/\/BaseFont \/' . $font . ' \/Encoding \/WinAnsiEncoding \/FirstChar 32 \/LastChar 255 \/Widths \[([\d ]+)\]/', $pdf, "$font mit Breiten");
+            preg_match('/\/BaseFont \/' . $font . ' \/Encoding \/WinAnsiEncoding \/FirstChar 32 \/LastChar 255 \/Widths \[([\d ]+)\]/', $pdf, $m);
+            $widths = array_map('intval', explode(' ', trim($m[1])));
+            self::assertCount(224, $widths, "$font: eine Breite je Code 32 bis 255");
+            // breiter als in Nimbus Sans (556): Vorschau am Mac und iPad setzt das Zeichen aus der Helvetica des Systems (bis 0,65 em)
+            self::assertSame(667, $widths[0x80 - 32], "$font: Euro-Zeichen 667");
+            foreach ([' ', 'W', "\xA0", "\x80", 'i'] as $ch) {
+                self::assertEqualsWithDelta(Metrics::width($ch, 1000, $bold), (float)$widths[ord($ch) - 32], 0.001, "$font: Breite wie der Umbruch");
+            }
+        }
+        self::assertSame([], PdfInspector::structureIssues($pdf));
+    }
+
     public function testInvalidLanguageTagIsLeftOut(): void
     {
         $w = new PdfWriter();

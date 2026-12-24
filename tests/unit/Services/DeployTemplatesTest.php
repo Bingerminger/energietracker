@@ -123,6 +123,8 @@ final class DeployTemplatesTest extends TestCase
             'ET_MCP'       => 'feste Sperre der KI-Schnittstelle, ab Werk ohnehin aus',
             // v3.14.0 (Paket C5) — feste Sperre des Wetterabrufs für Tests und Betreiber ohne Abruf nach außen, wie ET_MCP
             'ET_WEATHER'   => 'feste Sperre des Wetterabrufs, ab Werk läuft der Abgleich wie eingestellt',
+            // v3.15.0 (b4c) — feste Sperre des Abrufs von Börsenpreisen, wie ET_WEATHER; ab Werk nur auf Knopfdruck
+            'ET_MARKET_PRICES' => 'feste Sperre des Abrufs von Börsenpreisen, ab Werk nur auf Knopfdruck',
             // v3.14.0 (Paket B1, W2-5) — Schalter für Fehlersuche und Vergleiche, ab Werk merkt sich die App die Ergebnisse
             'ET_CACHE'     => 'Schalter für Fehlersuche und Vergleiche, ab Werk an',
         ];
@@ -143,7 +145,8 @@ final class DeployTemplatesTest extends TestCase
     {
         preg_match_all('/Target="(ET_[A-Z_]+)"/', self::file('deploy/unraid/energietracker.xml'), $m);
         self::assertNotEmpty($m[1]);
-        $code = self::file('src/bootstrap.php') . self::file('index.php') . self::file('docker/entrypoint.sh');
+        // v3.15.0 (B-64) — `ET_FPM_MAX_CHILDREN` liest das Startskript des Containers (vor PHP)
+        $code = self::file('src/bootstrap.php') . self::file('index.php') . self::file('docker/entrypoint.sh') . self::file('docker/start.sh');
         foreach (glob(dirname(__DIR__, 3) . '/src/{Services,Logging,Http,Storage}/*.php', GLOB_BRACE) ?: [] as $f) $code .= file_get_contents($f);
         foreach ($m[1] as $var) self::assertStringContainsString($var, $code, "$var wird nirgends gelesen");
     }

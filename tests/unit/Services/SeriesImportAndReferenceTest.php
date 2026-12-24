@@ -71,11 +71,24 @@ final class SeriesImportAndReferenceTest extends ServiceTestCase
             'value_kind' => 'consumption', 'unit_factor' => 0.001, 'interval_stamp' => 'end', 'start_counter' => 0], true);
         self::assertSame([9.6, 10.0], array_column($r['preview'], 'value'), '26.10.: 25 Stunden; 00:00 gehört zum Vortag');
 
-        // Zählerstand: der letzte Wert des Tages
-        $csv = "2025-01-01T08:00:00+01:00;100,5\n2025-01-01T23:45:00+01:00;101,5\n2025-01-02T12:00:00Z;104\n";
-        $r = $this->series()->import('strom', $id, $csv, ['date_col' => 0, 'value_col' => 1, 'value_kind' => 'counter']);
+        // Zählerstand, einzelne Stände (v3.15.0, E46): der Wert mit dem spätesten Stempel des Tages, auf demselben Tag
+        $csv = "2025-01-01T08:00:00+01:00;100,5\n2025-01-01T23:45:00+01:00;101,5\n2025-01-02T12:00:00Z;104\n2025-01-03T00:00:00+01:00;104,6\n";
+        $r = $this->series()->import('strom', $id, $csv, ['date_col' => 0, 'value_col' => 1, 'value_kind' => 'counter'], false, '2026-12-09');
+        self::assertSame(3, $r['readings']);
+        self::assertEquals(['2025-01-01' => 101.5, '2025-01-02' => 104.0, '2025-01-03' => 104.6], array_column($this->readings->list('strom', $id), 'counter', 'date'));
+
+        // Zählerstand, dichte Reihe (v3.15.0, B-12, E46): der Stand um 0 Uhr, also der späteste Wert bis zur Mitternacht zu
+        // Beginn des Tags. Alle 30 Minuten vom 01.02. 00:00 bis 23:30 (48 Werte), je +0,5 ab 200: Stand des 01.02. = 200 (00:00),
+        // des 02.02. = 223,5 (23:30); als einzelne Stände wäre es 01.02. = 223,5
+        $tz = new \DateTimeZone('Europe/Berlin');
+        $lines = [];
+        for ($i = 0, $t = new \DateTimeImmutable('2025-02-01 00:00', $tz); $i < 48; $i++, $t = $t->modify('+30 minutes')) {
+            $lines[] = $t->format('d.m.Y H:i') . ';' . number_format(200 + $i * 0.5, 1, ',', '');
+        }
+        $r = $this->series()->import('strom', $id, implode("\n", $lines), ['date_col' => 0, 'value_col' => 1, 'value_kind' => 'counter'], false, '2026-12-09');
         self::assertSame(2, $r['readings']);
-        self::assertEquals(['2025-01-01' => 101.5, '2025-01-02' => 104.0], array_column($this->readings->list('strom', $id), 'counter', 'date'));
+        $c = array_column($this->readings->list('strom', $id), 'counter', 'date');
+        self::assertEquals([200.0, 223.5], [$c['2025-02-01'], $c['2025-02-02']]);
     }
 
     /**
@@ -96,17 +109,20 @@ final class SeriesImportAndReferenceTest extends ServiceTestCase
             . "05.07.2027 23:59:59;96\n"           // gültig: 05.07.2027
             . "05.07.2027 23:60;97\n"              // Zeile 9: Minute 60
             . "05.07.2027 23:59:60;98\n"           // Zeile 10: Sekunde 60 (rollte auf den 06.07.)
-            . "2028-02-29T10:00:00Z;100\n";        // gültig: Schaltjahr
+            . "2028-02-29T10:00:00Z;100\n"         // gültig: Schaltjahr
+            . "2028-03-01T00:00:00+01:00;100,5\n"; // gültig: Mitternacht zu Beginn des 01.03.2028
+        // v3.15.0 (E46): einzelne Stände, je Tag der späteste Stempel auf seinem Tag: 02.07. 10:00, 04.07. 02:00 (Ortszeit),
+        // 05.07. 23:59:59, 29.02. 11:00, 01.03. 00:00
         $map = ['skip_rows' => 1, 'date_col' => 0, 'value_col' => 1, 'value_kind' => 'counter'];
-        $dry = $this->series()->import('strom', $id, $csv, $map, true);
+        $dry = $this->series()->import('strom', $id, $csv, $map, true, '2026-12-09');
         self::assertSame(6, $dry['skipped']);
         self::assertSame(array_map(fn(int $line, string $raw) => $this->i18n->t('errors.import.seriesRow', ['line' => $line, 'value' => $raw]),
             [2, 3, 5, 7, 9, 10], ['2027-02-29T10:00:00Z;50', '2027-06-31T10:00:00+02:00;60', '2027-07-02T24:01:00Z;80', '04.07.2027 24:30;95',
                                   '05.07.2027 23:60;97', '05.07.2027 23:59:60;98']),
             $dry['errors']);
-        self::assertSame(['2027-07-02', '2027-07-04', '2027-07-05', '2028-02-29'], array_column($dry['preview'], 'date'));
-        $this->series()->import('strom', $id, $csv, $map);
-        self::assertEquals(['2027-07-02' => 70.0, '2027-07-04' => 90.0, '2027-07-05' => 96.0, '2028-02-29' => 100.0],
+        self::assertSame(['2027-07-02', '2027-07-04', '2027-07-05', '2028-02-29', '2028-03-01'], array_column($dry['preview'], 'date'));
+        $this->series()->import('strom', $id, $csv, $map, false, '2026-12-09');
+        self::assertEquals(['2027-07-02' => 70.0, '2027-07-04' => 90.0, '2027-07-05' => 96.0, '2028-02-29' => 100.0, '2028-03-01' => 100.5],
             array_column($this->readings->list('strom', $id), 'counter', 'date'), 'kein Stand an einem weitergerollten Tag');
     }
 

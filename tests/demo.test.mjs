@@ -17,6 +17,8 @@ import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve, normalize } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildDemo } from '../tools/build-demo.mjs';
+import { demoFileName } from '../public/js/lib/demo-key.js';   // v3.15.0 (K5) — Bericht der Werkstatt als fertige Datei
+import { DEMO_REPORT_DETAILS } from '../public/js/lib/werkstatt.js';
 import { brokenText } from './view-broken.mjs';   // v3.14.0 — Fehlerbox, ohne die Erinnerung an das Vertragsende
 
 const require = createRequire(import.meta.url);
@@ -60,6 +62,20 @@ function checkPeople(out, meta) {
 }
 
 /**
+ * v3.15.0 (K3b) — die Demo rechnet weder die Werkstatt je Zähler (POST /api/forecast/scenario) noch die Haushaltsrechnung
+ * (…/household) vor: Beide haben keine Oberfläche mehr. Im Index stehen nur die drei Stufen und „Wie sicher ist das?“.
+ */
+function checkNoOldScenarios(out, meta) {
+  for (const persona of meta.personas || ['showcase']) {
+    const dir = persona === 'showcase' ? join(out, 'demo-api') : join(out, 'demo-api', 'p', persona);
+    const keys = Object.keys(JSON.parse(readFileSync(join(dir, 'scenarios.json'), 'utf8')));
+    const old = keys.filter(k => k.startsWith('POST /api/forecast/scenario ') || k.startsWith('POST /api/forecast/scenario/household '));
+    t(`Demo ${persona}: nur die drei Stufen vorgerechnet, keine Werkstatt je Zähler und keine Haushaltsrechnung`, old.length === 0
+      && keys.some(k => k.startsWith('POST /api/forecast/scenario/stages ')), `${old.length} alte von ${keys.length}`);
+  }
+}
+
+/**
  * v3.6.0 (Paket einpers) — Einordnung in der gebauten Demo: Eigenheim klassisch
  * trägt eigene Vergleichswerte und zeigt die volle Ampel (jede Zeile bewertet,
  * keine Einladung); Wohnfläche und Personen gelten in jedem Haushalt als
@@ -81,6 +97,57 @@ function checkComparison(out, meta) {
       (complete ? ratings.every(Boolean) : c.strom?.own_value != null && (c.heating || []).some(h => h.own_value != null)) && c.missing.length === 0,
       `${c.year}: ${ratings.join(',')} · ${c.missing.join(',')} · vollständig ${complete}`);
   }
+}
+
+/**
+ * v3.15.0 (#112) — In der Demo ist das Klimanormal der Beispiele richtig: Der Hinweis „Das Klimanormal stammt vermutlich
+ * aus dem Beispielhaushalt“ (Art `climate_normal_sample`) steht in keiner gespeicherten Antwort von Agenda, Übersicht und
+ * „Zu tun“, in keinem Haushalt und keiner Sprache. Der Bau lädt jeden Haushalt über `POST /api/demo/import`; die
+ * Markierung (`demo_household`) unterdrückt den Hinweis, dieselbe Regel wie für jeden, der ein Beispiel ansieht.
+ */
+function checkSampleHint(out, meta, langs) {
+  for (const persona of meta.personas || ['showcase']) {
+    const dir = persona === 'showcase' ? join(out, 'demo-api') : join(out, 'demo-api', 'p', persona);
+    const found = [];
+    let agenda = 0, marked = true;
+    for (const lang of langs) {
+      const idx = JSON.parse(readFileSync(join(dir, `index-${lang}.json`), 'utf8'));
+      const raw = (key) => readFileSync(join(out, 'demo-api/r', idx[key]), 'utf8');
+      if (!JSON.parse(raw('/api/settings')).data?.demo_household) marked = false;
+      for (const key of Object.keys(idx).filter(k => /^\/api\/(agenda|dashboard|todo)\b/.test(k))) {
+        if (key.startsWith('/api/agenda')) agenda++;
+        if (raw(key).includes('"climate_normal_sample"')) found.push(`${lang} ${key}`);
+      }
+    }
+    t(`Demo ${persona}: Beispiel markiert, kein Hinweis auf das Klimanormal der Beispiele`, marked && agenda >= langs.length && found.length === 0,
+      `markiert ${marked} · ${agenda} Agenda-Antworten · ${found.slice(0, 3).join(', ')}`);
+  }
+}
+
+/**
+ * v3.15.0 (K5, E87) — Bericht der Werkstatt in der Demo: wie der Jahresbericht eine fertige Datei je Haushalt und Sprache, für
+ * den Start der Seite, ausführlich und kurz; „Beispielhaushalt“ in der Fußzeile. Die Größe steht in der Meldung (Lead: über
+ * 5 MB nur ausführlich).
+ */
+function checkWorkshopReport(out, meta, langs) {
+  let bytes = 0, n = 0;
+  const bad = [];
+  for (const persona of meta.personas || ['showcase']) {
+    const dir = persona === 'showcase' ? join(out, 'demo-api') : join(out, 'demo-api', 'p', persona);
+    for (const lang of langs) {
+      for (const detail of DEMO_REPORT_DETAILS) {
+        const file = join(dir, 'files', lang, demoFileName(`/api/forecast/scenario/stages/report.pdf?detail=${detail}`));
+        let buf = null;
+        try { buf = readFileSync(file); } catch { bad.push(`${persona} ${lang} ${detail} fehlt`); continue; }
+        if (buf.subarray(0, 5).toString() !== '%PDF-') bad.push(`${persona} ${lang} ${detail} kein PDF`);
+        if (lang === 'de' && !buf.includes('Beispielhaushalt')) bad.push(`${persona} de ${detail} ohne „Beispielhaushalt“`);
+        bytes += buf.length; n++;
+      }
+    }
+  }
+  t('Demo: Bericht der Werkstatt je Haushalt und Sprache, kurz und ausführlich', bad.length === 0 && n > 0,
+    `${n} Dateien, ${(bytes / 1048576).toFixed(2)} MB${bad.length ? ` · ${bad.slice(0, 4).join(', ')}` : ''}`);
+  console.log(`  Bericht der Werkstatt in der Demo: ${n} Dateien, ${(bytes / 1048576).toFixed(2)} MB`);
 }
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css',
@@ -118,6 +185,9 @@ function serve(dir, port) {
     t('Index je Sprache vollständig', sameKeys, langs.join(' '));
     checkPeople(out, meta);
     checkComparison(out, meta);   // v3.6.0 (Paket einpers)
+    checkNoOldScenarios(out, meta);   // v3.15.0 (K3b) — nur die drei Stufen vorgerechnet (bis dahin checkHousehold, W1)
+    checkSampleHint(out, meta, langs);   // v3.15.0 (#112) — kein Hinweis auf das Klimanormal der Beispiele
+    checkWorkshopReport(out, meta, langs);   // v3.15.0 (K5) — Bericht der Werkstatt als fertige Datei
     // v3.1.0 — Server-Texte in der Sprache der Demo (X-ET-Language), nicht in der Standardsprache
     const labelOf = (lang) => {
       const idx = JSON.parse(readFileSync(join(out, `demo-api/index-${lang}.json`), 'utf8'));
@@ -231,6 +301,8 @@ function serve(dir, port) {
     const settings = await api.settings();
     const active = utilities.filter(u => (settings.active_utilities || []).includes(u.key));
     const year = new Date().getFullYear();
+    // v3.15.0 (kf) — das Schaufenster hat neben dem offenen Beispieldokument abgelegte (Dokumente, #124)
+    const inboxEntries = (await api.inbox()).entries;
     const routes = ['#/dashboard', '#/zaehlerstaende',
       ...active.flatMap(u => [`#/utility/${u.key}`, `#/household/meters?art=${u.key}`, `#/utility/${u.key}/contracts`]),
       `#/utility/gas?year=${year - 1}`,
@@ -243,7 +315,9 @@ function serve(dir, port) {
       '#/help/map', '#/help/map/u-d', '#/help/doc/einstieg/so-richtest-du-ein.md',
       '#/help/functions', '#/help/doc/referenz/funktionsliste.md',   // v3.14.0 — Funktionsliste
       // v3.7.0 — Posteingang: Liste, Prüfliste und die Vorschau des Beispieldokuments
-      '#/inbox', '#/inbox?view=review', ...(await api.inbox()).entries.map(e => `#/inbox/${e.id}`), '#/inbox/draft',
+      '#/inbox', '#/inbox?view=review', ...inboxEntries.map(e => `#/inbox/${e.id}`), '#/inbox/draft', '#/documents',
+      // v3.15.0 (kf) — Sprung der Folie „Kann ich meine Stände mitnehmen?“ der Projektseite (die Demo zieht nicht um)
+      '#/help/doc/anleitungen/umzug.md', '#/help/doc/en/anleitungen/umzug.md',
       // v3.4.0 (N1019) — Handbuch: Index, Sprung in einen Abschnitt, Seite mit Bildern, Datei im Wurzelverzeichnis
       '#/help/doc/README.md', '#/help/doc/anleitungen/anwendungsfaelle.md?h=case-heat',
       '#/help/doc/en/referenz/ansichten.md', '#/help/doc/root/CHANGELOG.md',
@@ -264,56 +338,20 @@ function serve(dir, port) {
         await settle();
         t('Rechnungsprüfung mit Vorbelegung rechnet', !!view.querySelector('#bc-result table'));
       }
-      // v3.6.0 (F1031) — Prognose-Werkstatt: Ausgangsfall und Beispielszenarien
-      // vorgerechnet; ein eigener Reglerwert sagt freundlich „nur Beispiele“
+      // v3.15.0 (K3b, E91) — die Werkstatt je Zähler (Ausgangsfall, Beispielszenarien; seit v3.6.0) und der Einstieg W2b sind
+      // entfallen. Es bleiben die drei Stufen und „Prognose im Detail“ (GET …/forecast, mit den Vorgaben vorgerechnet)
       if (r === '#/forecast') {
-        t('Werkstatt in der Demo: Ergebniskarte zum Ausgangsfall', !!view.querySelector('#ws-card .ws-card__big'));
-        const chips = [...view.querySelectorAll('#ws-presets [data-preset]')].filter(b => b.dataset.preset);
-        t('Werkstatt in der Demo: Beispielszenarien angeboten', chips.length >= 2, chips.map(b => b.dataset.preset).join(','));
-        const before = view.querySelector('#ws-card')?.textContent;
-        chips[0]?.click();
-        await settle(); await sleep(150);
-        t('Werkstatt in der Demo: Beispielszenario rechnet (vorgerechnet)', !view.querySelector('#ws-banner .infobox')
-          && view.querySelector('#ws-card')?.textContent !== before, view.querySelector('#ws-banner')?.textContent || '');
-        const slider = view.querySelector('#ws-saving');
-        slider.value = '7';
-        slider.dispatchEvent(new w.Event('input', { bubbles: true }));
-        await sleep(400); await settle();
-        t('Werkstatt in der Demo: eigener Wert → Hinweis statt Fehler', /Beispielszenarien/.test(view.querySelector('#ws-banner')?.textContent || ''));
-        for (const k of [...(w.__etDemoMisses || [])]) if (k.startsWith('POST /api/forecast/scenario') && k.includes('"saving_pct":7')) w.__etDemoMisses.delete(k);
-        // v3.12.0 (F1040) — jede Art zeigt ihre eigenen Beispiele, auch in der Demo
-        view.querySelector('#ws-presets [data-preset=""]')?.click();
-        await settle(); await sleep(150);
-        const pick = view.querySelector('#util-select');
-        if ([...pick.options].some(o => o.value === 'wasser')) {
-          pick.value = 'wasser';
-          pick.dispatchEvent(new w.Event('change', { bubbles: true }));
-          await sleep(400); await settle();
-          const ids = [...view.querySelectorAll('#ws-presets [data-preset]')].map(b => b.dataset.preset).filter(Boolean);
-          t('Werkstatt in der Demo: Wasser mit eigenen Beispielen', ids.includes('shower') && !ids.includes('cold_winter'), ids.join(','));
-          view.querySelector('#ws-presets [data-preset="shower"]')?.click();
-          await settle(); await sleep(150);
-          t('Werkstatt in der Demo: Sparbrause rechnet (vorgerechnet)', !view.querySelector('#ws-banner .infobox'), view.querySelector('#ws-banner')?.textContent || '');
-          t('Werkstatt in der Demo: Wasser sagt, warum es keinen Tarif gibt', !view.querySelector('#ws-tariff-none').hidden && view.querySelector('#ws-tariff').closest('[data-cap]').hidden);
-        }
-        // v3.12.0 (F1040, Phase 2) — Heizöl, Pellets und PV rechnet die Werkstatt jetzt, auch in der Demo vorgerechnet
-        for (const [u, preset, want] of [['heizoel', 'heat_pump', /Wärmepumpe/], ['pellets', 'fuel_price_up', /Preis/], ['pv_erzeugung', 'battery', /Speicher/]]) {
-          if (![...pick.options].some(o => o.value === u)) continue;
-          // erst zurücksetzen: ein Beispiel der vorigen Art (Sparbrause) ist in der Demo für diese Art nicht vorgerechnet
-          view.querySelector('#ws-presets [data-preset=""]')?.click();
-          await settle(); await sleep(150);
-          pick.value = u;
-          pick.dispatchEvent(new w.Event('change', { bubbles: true }));
-          await sleep(400); await settle();
-          const ids = [...view.querySelectorAll('#ws-presets [data-preset]')].map(b => b.dataset.preset).filter(Boolean);
-          t(`Werkstatt in der Demo: ${u} mit eigenen Beispielen`, ids.includes(preset), ids.join(','));
-          view.querySelector(`#ws-presets [data-preset="${preset}"]`)?.click();
-          await settle(); await sleep(150);
-          t(`Werkstatt in der Demo: ${u}/${preset} rechnet (vorgerechnet)`, !view.querySelector('#ws-banner .infobox') && want.test(view.querySelector('#ws-card')?.textContent || ''),
-            (view.querySelector('#ws-banner')?.textContent || '') + (view.querySelector('#ws-card')?.textContent || '').slice(0, 120));
-          view.querySelector('#ws-presets [data-preset=""]')?.click();
-          await settle(); await sleep(150);
-        }
+        // v3.15.0 (K3) — Werkstatt in drei Stufen: der Start und die Wahl sind vorgerechnet (lib/werkstatt.js demoWalk), kein „nur Beispiele“
+        const stairs = [...view.querySelectorAll('#ws-stages .wk-stair b')].map(b => b.textContent);
+        t('Drei Stufen in der Demo: Treppe mit Beträgen, ohne Hinweis', stairs.length >= 3 && stairs.slice(0, 2).every(x => /\d/.test(x)) && !view.querySelector('#ws-stages [data-role="wk-alerts"] .infobox'),
+          `${stairs.join(' | ')} ${view.querySelector('#ws-stages [data-role="wk-alerts"]')?.textContent || ''}`);
+        view.querySelector('#ws-stages [data-stage="3"]')?.click();
+        await settle();
+        t('Drei Stufen in der Demo: Stufe 3 ohne „nur Beispiele“', !!view.querySelector('#ws-stages [data-role="wk-answer"]') && !view.querySelector('#ws-stages [data-role="wk-alerts"] .infobox'),
+          view.querySelector('#ws-stages [data-role="wk-alerts"]')?.textContent || '');
+        t('Prognose in der Demo: ohne Werkstatt je Zähler, „Prognose im Detail“ mit Monatstabelle und CO₂-Preis',
+          !view.querySelector('#ws-form, #ws-decision, #ws-presets, [data-act="permeter"]') && !!view.querySelector('#fc-classic #fc-table table')
+          && !!view.querySelector('#fc-classic #co2-scenario'), view.querySelector('#fc-info')?.textContent || '');
       }
       // v3.7.0 — In der Demo liest niemand aus: vorbereitete Auslesung, Übernehmen gesperrt, das PDF als Datei
       // v3.7.0 (Haushalt aus Dokumenten) — der Entwurf aus der vorbereiteten Auslesung, Übernehmen gesperrt
@@ -322,13 +360,29 @@ function serve(dir, port) {
           && view.querySelectorAll('.draft-item').length > 0 && (!view.querySelector('#draft-apply') || view.querySelector('#draft-apply').disabled)
           && [...view.querySelectorAll('input[data-pick]')].every(c => c.disabled));
       } else if (r.startsWith('#/inbox/')) {
-        t('Posteingang in der Demo: Vorschau mit vorbereiteter Auslesung und Vorschlägen', !!view.querySelector('#inbox-fields .inbox-field--check')
-          && view.querySelectorAll('#inbox-proposals input[data-proposal]').length > 3 && !!view.querySelector('#inbox-apply[disabled]')
-          && !view.querySelector('#inbox-read'));
+        const entry = inboxEntries.find(e => r === `#/inbox/${e.id}`);
+        if (entry?.status === 'filed') {
+          // v3.15.0 (kf) — abgelegtes Beispieldokument: Zuordnung mit Vertrag zu sehen, nichts zu übernehmen, kein Auslesen
+          t('Posteingang in der Demo: abgelegtes Beispieldokument mit Vertrag, ohne Übernehmen', !!view.querySelector('#inbox-contract')?.value
+            && !view.querySelector('#inbox-apply:not([disabled])') && !view.querySelector('#inbox-read'), `${entry.name}: ${view.querySelector('#inbox-contract')?.value || 'kein Vertrag'}`);
+        } else {
+          t('Posteingang in der Demo: Vorschau mit vorbereiteter Auslesung und Vorschlägen', !!view.querySelector('#inbox-fields .inbox-field--check')
+            && view.querySelectorAll('#inbox-proposals input[data-proposal]').length > 3 && !!view.querySelector('#inbox-apply[disabled]')
+            && !view.querySelector('#inbox-read'));
+        }
         const href = view.querySelector('#inbox-doc a')?.getAttribute('href') || '';
         const pdfRes = href ? await browserFetch(href) : null;
         const head = pdfRes?.ok ? Buffer.from(await pdfRes.arrayBuffer()).subarray(0, 5).toString() : '';
         t('Posteingang in der Demo: das Beispieldokument liegt als Datei bereit', head === '%PDF-', href);
+      }
+      // v3.15.0 (kf, E88) — „Dokumente“ in der Demo: die Beispieldokumente des Schaufensters mit lesbarem Namen, und der
+      // Filter hat etwas zu filtern (je mehr als ein Wert für Art, Verbrauchsart, Vertrag, Anbieter und Jahr)
+      if (r === '#/documents') {
+        const rows = [...view.querySelectorAll('#documents-list .documents__row')];
+        const choices = ['type', 'utility', 'contract', 'provider', 'year'].map(k => view.querySelectorAll(`#doc-${k} option`).length - 1);
+        t('Dokumente in der Demo: Beispieldokumente mit lesbarem Namen, Filter mit Auswahl', rows.length >= 4
+          && rows.every(x => !/\.pdf\b/.test(x.querySelector('.documents__title')?.textContent || '')) && choices.every(n => n >= 2),
+          `${rows.length} Dokumente, Auswahl ${choices.join('/')}`);
       }
       // v3.10.0 — Danke sagen: nie in der Demo, auch nicht beim fertigen Jahresbericht
       if (r === '#/report/print') {
@@ -387,6 +441,10 @@ function serve(dir, port) {
       if (r === '#/help/doc/README.md') {
         t('Handbuch in der Demo: Index mit Inhalt und Sprachumschalter', !!view.querySelector('.doc-body h1')
           && !!view.querySelector('.doc-langs a[href="#/help/doc/en/README.md"]'), w.document.title);
+      }
+      if (r.endsWith('/anleitungen/umzug.md')) {
+        t(`Handbuch in der Demo: Anleitung „Umzug“ (${r.includes('/en/') ? 'en' : 'de'})`, !!view.querySelector('.doc-body h1'),
+          view.querySelector('.doc-body h1')?.textContent || w.document.title);
       }
       if (r.startsWith('#/help/doc/anleitungen/anwendungsfaelle.md')) {
         t('Handbuch in der Demo: Sprungmarke des Anwendungsfalls', !!view.querySelector('#d-case-heat'));
@@ -541,7 +599,8 @@ function serve(dir, port) {
           w.location.hash = '#/settings/integrations?mcp=value';   // alte Adresse: die Weiterleitung nimmt die Sprungmarke mit
           await settle(); await sleep(50);
           const value = w.document.querySelector('#view #mcp-value');
-          t('Demo: „Neu in“ öffnet „Was bringt dir das?“ und springt danach dorthin', value?.open === true && seen.at(-1) === 'mcp-value', seen.join(' '));
+          // v3.15.0 (Feinschliff fs3, fs-F7) — der Aufklapper der App (section.fold#mcp-value)
+          t('Demo: „Neu in“ öffnet „Was bringt dir das?“ und springt danach dorthin', !!value?.classList.contains('fold--open') && seen.at(-1) === 'mcp-value', seen.join(' '));
           w.scrollTo = realScroll; w.Element.prototype.scrollIntoView = realInto;
         }
 
@@ -607,7 +666,7 @@ function serve(dir, port) {
     w.document.querySelector('.modal [data-act="path-demo"]')?.click();
     await settle();
     const choices = w.document.querySelectorAll('.modal input[name="setup-household"]').length;
-    t('Einrichtungsassistent mit fünf Beispielhaushalten', choices === 5, String(choices));
+    t('Einrichtungsassistent mit sechs Beispielhaushalten', choices === 6, String(choices));   // v3.15.0 (F1052) + Balkonkraftwerk
     w.document.querySelector('.modal .modal__close')?.click();
     await settle();
     // Stufe 2: „Mein Zuhause“, dann der passende Haushalt vorgewählt; am Ende der Hinweis, wie man installiert

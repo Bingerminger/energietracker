@@ -55,13 +55,24 @@ final class McpWeakestInputTest extends McpHouseholdTestCase
     {
         if (!is_array($data)) return [];
         $out = [];
-        $weak = fn(?string $b): bool => $b !== null && Provenance::rank($b) >= Provenance::rank('assumed');
+        // v3.15.0 (st27, L-ST27-2 F11) — ein Wert aus dem Gesetz (`law`, etwa der Stromsteuersatz) stammt aus keinem Preis
+        // des Haushalts: weder gemessen noch eingetragen, also nie zu stark
+        $weak = fn(?string $b): bool => $b !== null && ($b === 'law' || Provenance::rank($b) >= Provenance::rank('assumed'));
         if (Num::isNum($data)) {
             $money = str_starts_with((string)$data['unit'], 'EUR') || str_starts_with((string)$data['unit'], 'ct/');
             // ausgenommen: was die Person selbst als Betrag einträgt (Kosten einer Maßnahme, Beträge und Posten einer
             // erfassten Rechnung, ein Bonus); diese Beträge kommen aus keinem Preis
             $own = ['/optimization/cost', '/invoice/', '/ours/bonus', '/ours/items_total'];
-            if ($money && !$weak($data['basis']) && array_filter($own, fn($p) => str_contains($path, $p)) === []) $out[] = "$path: {$data['basis']}";
+            // v3.15.0 (W1) — die Anschaffung der Haushaltsrechnung trägt die Person ebenso selbst ein; genau dieser Pfad,
+            // nicht etwa `/pv_payback/investment` aus get_overview
+            $ownExact = ['/invest'];
+            // Stufe 3 — das Budget und die Kosten seiner Posten und Vorschläge (Summen eingetragener Kosten), nicht die Ersparnis
+            $ownBudget = $path === '/budget/limit' || (bool)preg_match('#^/budget/(candidates/\d+|max_saving|fastest_payback)/cost$#', $path);
+            // v3.15.0 (K1-2) — get_workshop_stages: die Werte, die die Person selbst eingibt (Kosten, Vergütung, Preis je kg), sind
+            // eingegeben; Richtwerte stehen dort als angenommen
+            $ownValues = (bool)preg_match('#^/values/\d+/value$#', $path) && $data['basis'] === 'entered';
+            if ($money && !$weak($data['basis']) && array_filter($own, fn($p) => str_contains($path, $p)) === []
+                && !in_array($path, $ownExact, true) && !$ownBudget && !$ownValues) $out[] = "$path: {$data['basis']}";
             return $out;
         }
         if (Provenance::isBasis($data['basis'] ?? null)) {

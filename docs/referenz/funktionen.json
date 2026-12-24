@@ -1,6 +1,6 @@
 {
  "hinweis": "Quelle der Funktionsliste, von Hand gepflegt. Daraus schreibt tools/build-funktionen.mjs die Handbuchseite (docs/referenz/funktionsliste.md, deutsch und englisch), die Daten der Ansicht in der Hilfe (public/data/) und den Abschnitt der Projektseite (site/src/funktionen.mjs). tests/unit/Docs/FunktionslisteTest.php hält sie gegen den Code.",
- "version": "3.14.0",
+ "version": "3.15.0",
  "titel": {
   "de": "Funktionsliste: Was Energietracker kann",
   "en": "Feature list: What Energietracker can do"
@@ -1051,8 +1051,8 @@
       "en": "Reading unchanged"
      },
      "text": {
-      "de": "Bleibt ein automatisch gelieferter Stand drei Tage stehen, sagt es die App und räumt die stehenden Stände weg, sobald der Zähler wieder zählt.",
-      "en": "If an automatically sent reading stays the same for three days, the app tells you and removes the unchanged readings as soon as the meter counts again."
+      "de": "Bleibt ein automatisch gelieferter Stand drei Tage stehen, sagt es die App und räumt die stehenden Stände weg, sobald der Zähler wieder zählt. Bei Einspeisung, Speicher, Wallbox und Garten kommt der Hinweis nur, wenn er am Zähler eingeschaltet ist.",
+      "en": "If an automatically sent reading stays the same for three days, the app tells you and removes the unchanged readings as soon as the meter counts again. For feed-in, battery, EV charger and garden meters, the note only appears when switched on at the meter."
      },
      "seit": "3.14.0",
      "stichwort": "Stehende Stände",
@@ -1082,10 +1082,12 @@
        }
       }
      ],
+     "anker_stufen": ["tech-el-meter-stale-alert"],
      "belege": [
       { "datei": "src/Controllers/StandingReadingController.php", "symbol": "index" },
       { "datei": "src/Controllers/StandingReadingController.php", "symbol": "remove" },
-      { "datei": "public/js/lib/standing-readings.js", "symbol": "removeStanding" }
+      { "datei": "public/js/lib/standing-readings.js", "symbol": "removeStanding" },
+      { "datei": "src/Services/StandingReadingService.php", "symbol": "watches" }
      ]
     },
     {
@@ -1914,8 +1916,11 @@
       "wege": []
      },
      "anbindungen": [],
-     "anker_stufen": ["level-el-dossier"],
+     "anker_stufen": ["level-el-dossier", "level-documents"],
      "belege": [
+      { "datei": "src/Controllers/DocumentController.php", "symbol": "index" },
+      { "datei": "src/Services/DocumentArchive.php", "symbol": "DocumentArchive" },
+      { "datei": "public/js/views/documents.js", "symbol": "render" },
       { "datei": "src/Controllers/DossierController.php", "symbol": "show" },
       { "datei": "src/Services/DossierService.php", "symbol": "DossierService" },
       { "datei": "public/js/components/dossier.js", "symbol": "dossierHtml" }
@@ -2417,9 +2422,13 @@
       "en": "Consumption › PV generation"
      },
      "mcp": {
-      "stufe": "nein",
-      "werkzeuge": [],
-      "luecke": "offen"
+      "stufe": "lesen",
+      "teilweise": true,
+      "werkzeuge": ["get_overview"],
+      "hinweis": {
+       "de": "Seit v3.15.0 liest die KI Ersparnis und Amortisation (`pv_payback`); Verluste, Wirkungsgrad und Vollzyklen des Speichers nicht.",
+       "en": "Since v3.15.0 the AI reads saving and payback (`pv_payback`); the battery’s losses, efficiency and full cycles it does not."
+      }
      },
      "ha": {
       "stufe": "nein",
@@ -2439,8 +2448,8 @@
       "en": "Feed-in payouts"
      },
      "text": {
-      "de": "Du hältst fest, was der Netzbetreiber für die Einspeisung schon ausgezahlt hat, und siehst, was noch offen ist.",
-      "en": "You record what the grid operator has already paid out for the feed-in and see what is still outstanding."
+      "de": "Du hältst fest, was der Netzbetreiber für die Einspeisung schon ausgezahlt hat, und siehst, was noch offen ist. Seit 3.15 auch mit seinem Abschlagsplan am Vertrag: Die Karte rechnet die Abschläge selbst und sagt, ob sie reichen. Seine Gutschrift liest auf Wunsch der Posteingang aus (seit 3.15, experimentell).",
+      "en": "You record what the grid operator has already paid out for the feed-in and see what is still outstanding. Since 3.15 also with its advance plan at the contract: the card counts the advances itself and tells you whether they are enough. The inbox can read its credit statement (since 3.15, experimental)."
      },
      "seit": "3.13.0",
      "stichwort": "Auszahlung",
@@ -3059,7 +3068,9 @@
      "belege": [
       { "datei": "public/js/views/tariff.js", "symbol": "render" },
       { "datei": "src/Controllers/TariffSwitchController.php", "symbol": "analyze" },
-      { "datei": "src/Services/TariffSwitchService.php", "symbol": "TariffSwitchService" }
+      { "datei": "src/Services/TariffSwitchService.php", "symbol": "TariffSwitchService" },
+      { "datei": "src/Controllers/Para14aController.php", "symbol": "evaluate" },
+      { "datei": "public/js/components/para14a-card.js", "symbol": "mountPara14a" }
      ]
     },
     {
@@ -3100,8 +3111,8 @@
       "en": "Dynamic tariff check with wholesale prices"
      },
      "text": {
-      "de": "Die App rechnet nach, was ein dynamischer Stromtarif gekostet hätte, mit Börsenpreisen und, wo vorhanden, deinem eigenen Lastgang.",
-      "en": "The app works out what a dynamic electricity tariff would have cost, using wholesale prices and, where available, your own load profile."
+      "de": "Die App rechnet nach, was ein dynamischer Stromtarif gekostet hätte, mit Börsenpreisen und, wo vorhanden, deinem eigenen Lastgang. Seit 3.15 antwortet die Karte „Lohnt sich ein dynamischer Tarif?“ mit einer Spanne gegen deine Rechnung.",
+      "en": "The app works out what a dynamic electricity tariff would have cost, using wholesale prices and, where available, your own load profile. Since 3.15 the card “Is a dynamic tariff worth it?” answers with a range against your bill."
      },
      "seit": "3.1.0",
      "stichwort": "Dynamik-Check",
@@ -3110,9 +3121,8 @@
       "en": "Costs & contracts › Tariff switch"
      },
      "mcp": {
-      "stufe": "nein",
-      "werkzeuge": [],
-      "luecke": "offen"
+      "stufe": "lesen",
+      "werkzeuge": ["get_dynamic_tariff_check"]
      },
      "ha": {
       "stufe": "nein",
@@ -3126,10 +3136,13 @@
        "weg": "csv"
       }
      ],
-     "anker_stufen": ["level-el-market"],
+     "anker_stufen": ["level-el-market", "level-el-dyn-tariff"],
      "belege": [
       { "datei": "src/Controllers/MarketPriceController.php", "symbol": "index" },
-      { "datei": "src/Services/MarketPriceService.php", "symbol": "MarketPriceService" }
+      { "datei": "src/Services/MarketPriceService.php", "symbol": "MarketPriceService" },
+      { "datei": "src/Controllers/TariffComparisonController.php", "symbol": "dynamicCheck" },
+      { "datei": "src/Services/DynamicTariffService.php", "symbol": "DynamicTariffService" },
+      { "datei": "public/js/components/dynamic-tariff-card.js", "symbol": "mountDynamicTariff" }
      ]
     },
     {
@@ -3634,14 +3647,64 @@
       "en": "Forecast workshop: what if?"
      },
      "text": {
-      "de": "Mit Reglern für Winter, Sparen und Tarif spielst du durch, was sich an Verbrauch, Kosten, Saldo und CO₂ ändert.",
-      "en": "Sliders for winter, savings and tariff let you try out what changes in consumption, costs, balance and CO₂."
+      "de": "Das Haus in drei Stufen: was es heute kostet, was Sparen ohne Geld bringt und wie ein Budget am meisten spart.",
+      "en": "The house in three stages: what it costs today, what saving without money brings and how a budget saves the most."
      },
      "seit": "3.6.0",
      "stichwort": "Prognose-Werkstatt",
      "ort": {
       "de": "Auswertungen › Prognose",
       "en": "Insights › Forecast"
+     },
+     "mcp": {
+      "stufe": "vorschlag",
+      "werkzeuge": ["run_scenario", "run_house_scenario", "get_workshop_stages", "propose_workshop_scenario"],
+      "prompts": ["workshop_proposal"],
+      "hinweis": {
+       "de": "Die KI rechnet wie die Werkstatt und schlägt ihr eine Auswahl vor. Übernommen wird nur in der Werkstatt, das setzt die Eingaben der Seite; gespeichert wird nichts.",
+       "en": "The AI calculates like the workshop and proposes a selection to it. It is only taken over in the workshop, which sets the inputs of the page; nothing is saved."
+      }
+     },
+     "ha": {
+      "stufe": "nein",
+      "wege": []
+     },
+     "anbindungen": [],
+     "anker_stufen": ["level-forecast"],
+     "belege": [
+      { "datei": "src/Controllers/ScenarioController.php", "symbol": "compute" },
+      { "datei": "src/Services/ScenarioService.php", "symbol": "compute" },
+      { "datei": "src/Controllers/ScenarioController.php", "symbol": "household" },
+      { "datei": "src/Services/ScenarioHousehold.php", "symbol": "compute" },
+      { "datei": "public/js/views/werkstatt.js", "symbol": "mountWerkstatt" },
+      { "datei": "public/js/lib/werkstatt.js", "symbol": "stagesBody" },
+      { "datei": "src/Controllers/ScenarioController.php", "symbol": "uncertainty" },
+      { "datei": "src/Services/ScenarioUncertainty.php", "symbol": "compute" },
+      { "datei": "public/js/views/werkstatt-sure.js", "symbol": "sureController" },
+      { "datei": "src/Controllers/WorkshopReportController.php", "symbol": "pdf" },
+      { "datei": "src/Services/WorkshopReportService.php", "symbol": "build" },
+      { "datei": "public/js/lib/werkstatt.js", "symbol": "reportBody" },
+      { "datei": "public/js/lib/scenario.js", "symbol": "scenarioBody" },
+      { "datei": "src/Services/Mcp/Tools/WorkshopProposalTool.php", "symbol": "selection" },
+      { "datei": "public/js/views/werkstatt-ki.js", "symbol": "kiController" },
+      { "datei": "public/js/lib/werkstatt.js", "symbol": "withProposal" }
+     ]
+    },
+    {
+     "id": "auswertung-massnahmen",
+     "name": {
+      "de": "Maßnahmen vergleichen",
+      "en": "Compare measures"
+     },
+     "text": {
+      "de": "Dämmung, neue Heizung, PV-Anlage, Speicher oder E-Auto: Die Werkstatt rechnet jede Kombination im Rahmen und schlägt drei vor.",
+      "en": "Insulation, new heating, a solar system, a battery or an electric car: the workshop calculates every combination within the limits and suggests three."
+     },
+     "seit": "3.6.0",
+     "stichwort": "Maßnahmen",
+     "ort": {
+      "de": "Auswertungen › Prognose › Investieren",
+      "en": "Insights › Forecast › Invest"
      },
      "mcp": {
       "stufe": "lesen",
@@ -3654,52 +3717,20 @@
      "anbindungen": [],
      "anker_stufen": ["level-forecast"],
      "belege": [
-      { "datei": "src/Controllers/ScenarioController.php", "symbol": "compute" },
-      { "datei": "src/Services/ScenarioService.php", "symbol": "compute" },
-      { "datei": "public/js/lib/scenario.js", "symbol": "scenarioBody" }
-     ]
-    },
-    {
-     "id": "auswertung-massnahmen",
-     "name": {
-      "de": "Maßnahmen vergleichen",
-      "en": "Compare measures"
-     },
-     "text": {
-      "de": "Dämmung, neue Heizung, E-Auto, größere PV-Anlage oder Speicher stehen als Rangliste nebeneinander, Monat für Monat.",
-      "en": "Insulation, new heating, an electric car, a larger solar system or a battery, ranked side by side, month by month."
-     },
-     "seit": "3.6.0",
-     "stichwort": "Maßnahmen",
-     "ort": {
-      "de": "Auswertungen › Prognose › Mehr Stellschrauben",
-      "en": "Insights › Forecast › More levers"
-     },
-     "mcp": {
-      "stufe": "lesen",
-      "werkzeuge": ["run_scenario"]
-     },
-     "ha": {
-      "stufe": "nein",
-      "wege": []
-     },
-     "anbindungen": [],
-     "anker_stufen": ["level-el-ws-advanced", "level-el-ws-results"],
-     "belege": [
-      { "datei": "src/Services/ScenarioService.php", "symbol": "normalize" },
-      { "datei": "src/Services/ScenarioPv.php", "symbol": "ScenarioPv" },
-      { "datei": "public/js/lib/scenario.js", "symbol": "measureView" }
+      { "datei": "src/Services/ScenarioStages.php", "symbol": "search" },
+      { "datei": "public/js/lib/werkstatt.js", "symbol": "comboRows" },
+      { "datei": "src/Services/ScenarioService.php", "symbol": "normalize" }
      ]
     },
     {
      "id": "auswertung-ergebnis",
      "name": {
-      "de": "Ergebnis drucken oder als Bild",
-      "en": "Print the result or save it as an image"
+      "de": "Ergebnis als Bericht",
+      "en": "The result as a report"
      },
      "text": {
-      "de": "Das Ergebnis eines Szenarios druckst du aus oder lädst es als Bild, um es weiterzugeben.",
-      "en": "You print a scenario’s result or download it as an image to pass on."
+      "de": "Die Werkstatt gibt ihr Ergebnis als Bericht im PDF weiter; ein gespeichertes Szenario hängt der Jahresbericht an.",
+      "en": "The workshop passes on its result as a report in a PDF; the annual report attaches a saved scenario."
      },
      "seit": "3.6.0",
      "stichwort": "Ergebniskarte",
@@ -3712,8 +3743,8 @@
       "werkzeuge": [],
       "luecke": "entfaellt",
       "hinweis": {
-       "de": "Die Zahlen liefert run_scenario, das Bild entsteht in der App.",
-       "en": "run_scenario returns the figures; the image is made in the app."
+       "de": "Die Zahlen liefert get_workshop_stages, den Bericht setzt der Server als PDF.",
+       "en": "get_workshop_stages returns the figures; the server sets the report as a PDF."
       }
      },
      "ha": {
@@ -3721,27 +3752,27 @@
       "wege": []
      },
      "anbindungen": [],
-     "anker_stufen": ["level-scenario-print"],
+     "anker_stufen": ["level-forecast"],
      "belege": [
-      { "datei": "public/js/views/scenario-print.js", "symbol": "render" },
-      { "datei": "public/js/components/result-card.js", "symbol": "downloadResultCard" }
+      { "datei": "src/Controllers/WorkshopReportController.php", "symbol": "pdf" },
+      { "datei": "public/js/views/scenario-print.js", "symbol": "scenarioHtml" }
      ]
     },
     {
      "id": "auswertung-fachleute",
      "name": {
-      "de": "Für Fachleute: Modell, Budget, Rohdaten",
-      "en": "For experts: model, budget, raw data"
+      "de": "Für Fachleute: Annahmen, Modell, Streuung",
+      "en": "For experts: assumptions, model, spread"
      },
      "text": {
-      "de": "Wer es genau wissen will, sieht das Regressionsmodell, lässt die beste Kombination für ein Budget suchen und lädt die Reihen als Tabelle.",
-      "en": "If you want the details, you see the regression model, search for the best combination within a budget and download the series as a table."
+      "de": "Wer es genau wissen will, sieht jede Annahme mit Herkunft, wählt Modell und Heizkurve, stellt die Streuungen ein und sieht alle Kombinationen.",
+      "en": "If you want the details, you see every assumption with its origin, choose the model and heating curve, set the spreads and see all combinations."
      },
      "seit": "3.6.0",
      "stichwort": "Budget",
      "ort": {
-      "de": "Auswertungen › Prognose › Für Fachleute",
-      "en": "Insights › Forecast › For experts"
+      "de": "Auswertungen › Prognose › Experte",
+      "en": "Insights › Forecast › Expert"
      },
      "mcp": {
       "stufe": "nein",
@@ -3752,15 +3783,12 @@
       "stufe": "nein",
       "wege": []
      },
-     "anbindungen": [
-      {
-       "weg": "csv"
-      }
-     ],
-     "anker_stufen": ["level-el-ws-expert"],
+     "anbindungen": [],
+     "anker_stufen": ["level-forecast"],
      "belege": [
-      { "datei": "src/Support/Simplex.php", "symbol": "Simplex" },
-      { "datei": "src/Services/ScenarioService.php", "symbol": "compute" }
+      { "datei": "src/Services/ScenarioUncertainty.php", "symbol": "compute" },
+      { "datei": "public/js/lib/werkstatt.js", "symbol": "withUncertainty" },
+      { "datei": "src/Services/ScenarioStages.php", "symbol": "search" }
      ]
     },
     {
@@ -4396,7 +4424,7 @@
       "wege": ["staende"]
      },
      "anbindungen": [],
-     "anker_stufen": ["level-connections-homeassistant"],
+     "anker_stufen": ["tech-connections-homeassistant"],
      "belege": [
       { "datei": "src/Controllers/IngestController.php", "symbol": "store" },
       { "datei": "src/Services/IngestService.php", "symbol": "ingestMany" },
@@ -4793,7 +4821,7 @@
        "weg": "evcc"
       }
      ],
-     "anker_stufen": ["level-connections-evcc", "level-el-evcc"],
+     "anker_stufen": ["tech-connections-evcc", "tech-el-evcc"],
      "belege": [
       { "datei": "src/Controllers/EvccController.php", "symbol": "importCsv" },
       { "datei": "src/Controllers/EvccController.php", "symbol": "sync" },
@@ -4875,7 +4903,7 @@
       "wege": []
      },
      "anbindungen": [],
-     "anker_stufen": ["level-connections-ai"],
+     "anker_stufen": ["tech-connections-ai"],
      "belege": [
       { "datei": "src/Controllers/McpController.php", "symbol": "handle" },
       { "datei": "src/Controllers/McpController.php", "symbol": "status" },
@@ -4985,7 +5013,7 @@
        "weg": "api"
       }
      ],
-     "anker_stufen": ["level-connections-keys"],
+     "anker_stufen": ["tech-connections-keys"],
      "belege": [
       { "datei": "src/Controllers/SessionController.php", "symbol": "createKey" },
       { "datei": "src/Controllers/SessionController.php", "symbol": "revokeKey" },
@@ -5084,7 +5112,7 @@
        }
       }
      ],
-     "anker_stufen": ["level-connections-homenet"],
+     "anker_stufen": ["tech-connections-homenet"],
      "belege": [
       { "datei": "src/Support/HomeTls.php", "symbol": "HomeTls" },
       { "datei": "src/Support/Outbound.php", "symbol": "Outbound" }
@@ -5331,8 +5359,8 @@
       "en": "Backup and restore"
      },
      "text": {
-      "de": "Alle Daten samt Fotos gehen in eine Datei, vor dem Einspielen geprüft und als Vorschau gezeigt, und vor jedem Einspielen legt die App einen Snapshot an.",
-      "en": "All data including photos goes into one file, checked and shown as a preview before restoring, and before every restore the app takes a snapshot."
+      "de": "Alle Daten samt Fotos gehen in eine Datei, vor dem Einspielen geprüft und als Vorschau gezeigt, und vor jedem Einspielen legt die App eine Sicherung des Stands an.",
+      "en": "All data including photos goes into one file, checked and shown as a preview before restoring, and before every restore the app makes a backup of the current state."
      },
      "seit": "1.0.2",
      "stichwort": "Backup & Restore",
@@ -5508,6 +5536,7 @@
       "wege": []
      },
      "anbindungen": [],
+     "anker_stufen": ["tech-el-attachments"],
      "belege": [
       { "datei": "src/Controllers/AttachmentController.php", "symbol": "index" },
       { "datei": "src/Controllers/AttachmentController.php", "symbol": "destroy" },
@@ -5548,7 +5577,7 @@
        "weg": "proxy"
       }
      ],
-     "anker_stufen": ["level-settings-access"],
+     "anker_stufen": ["tech-settings-access"],
      "belege": [
       { "datei": "src/Controllers/SessionController.php", "symbol": "login" },
       { "datei": "src/Controllers/SessionController.php", "symbol": "setPassword" },
@@ -5590,7 +5619,7 @@
       }
      },
      "anbindungen": [],
-     "anker_stufen": ["level-el-users"],
+     "anker_stufen": ["tech-el-users"],
      "belege": [
       { "datei": "src/Controllers/SessionController.php", "symbol": "createUser" },
       { "datei": "src/Controllers/SessionController.php", "symbol": "updateUser" },
@@ -5708,7 +5737,7 @@
        }
       }
      ],
-     "anker_stufen": ["level-settings-system"],
+     "anker_stufen": ["tech-settings-system"],
      "belege": [
       { "datei": "public/js/views/settings-system.js", "symbol": "renderDiagnostics" },
       { "datei": "src/Controllers/DiagnosticsController.php", "symbol": "index" },
@@ -5879,8 +5908,8 @@
       "en": "View sample households"
      },
      "text": {
-      "de": "Vier Beispielhaushalte und ein Schaufenster zeigen die App mit Daten, deine eigenen bleiben unberührt, und „Verlassen“ führt zum Stand davor.",
-      "en": "Four sample households and a showcase show the app with data; your own data stays untouched, and “Leave” takes you back to where you were."
+      "de": "Fünf Beispielhaushalte und ein Schaufenster zeigen die App mit Daten, deine eigenen bleiben unberührt, und „Verlassen“ führt zum Stand davor.",
+      "en": "Five sample households and a showcase show the app with data; your own data stays untouched, and “Leave” takes you back to where you were."
      },
      "seit": "3.2.0",
      "stichwort": "Beispielhaushalten",

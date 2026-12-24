@@ -340,10 +340,13 @@ export function meterBlock(u, meter, contracts, showMeter, who = {}, group = nul
   // mit Weg zum Vertrag (priceMissingHtml), ohne Betrag, Wort und Spanne (dem Saldo fehlen die Verbrauchskosten). Bis dahin
   // „Nachzahlung ≈ …“ mit einem zu niedrigen Betrag. Dann gibt es hier keinen erwarteten Saldo.
   const priceMissing = !!expectedBalance(c) && !!c.price_missing && !isFeedIn(u);
-  const exp = priceMissing ? null : expectedBalance(c);
+  // v3.15.0 (E79, #122) — ebenso ohne Abschlag im laufenden Zeitraum (`advance_missing`): kein Saldo, der Hinweis mit Weg zum Vertrag
+  const noAdvance = !priceMissing && !!expectedBalance(c) && !!c.advance_missing && !isFeedIn(u);
+  const exp = priceMissing || noAdvance ? null : expectedBalance(c);
   const verdict = c.settle_verdict || c.verdict;
   // v3.12.0 (Sichtung S1) — Farbe und Wort nach dem Vorzeichen, neutral nur bei genau 0
-  const bv = exp ? balanceView(exp.value, u) : null;
+  // v3.15.0 (E79) — erwartet ist eine Prognose: über den Abschlag („85,00 € fehlen“), ruhig statt Rot; mit Breite auf den Euro
+  const bv = exp ? balanceView(exp.value, u, exp.band && Math.abs(exp.value) >= 1 ? (n) => `≈ ${fmt.eur0(n)}` : fmt.eur, 'outlook') : null;
   const even = !bv || bv.credit === null;
   // v3.7.0 (Nachlauf vor dem Release) — unsichere Schätzung: die Spanne der Saldo-Karte statt eines Betrags
   const expected = exp && exp.unc
@@ -354,8 +357,7 @@ export function meterBlock(u, meter, contracts, showMeter, who = {}, group = nul
     : exp && verdict
     ? `<div class="contract-overview__expected">
         ${escapeHtml(t('contractsOverview.expected', { date: fmt.date(c.settle_on || c.effective_end) }))}
-        <strong class="${even ? '' : bv.cls}">${escapeHtml(t('utility.verdict.' + verdictKey(exp.value, u)))} ${
-          even ? '' : exp.band && bv.amount >= 1 ? `≈ ${fmt.eur0(bv.amount)}` : fmt.eur(bv.amount)}</strong>
+        <strong class="${even ? '' : bv.cls}" data-saldo-kind="outlook">${escapeHtml(even ? t('utility.verdict.balanced') : bv.phrase)}</strong>
         ${exp.band ? `<span class="muted small" data-role="expected-band">${escapeHtml(bandText(exp.band))}</span>` : ''}
       </div>`
     : '';
@@ -375,6 +377,12 @@ export function meterBlock(u, meter, contracts, showMeter, who = {}, group = nul
         ${escapeHtml(t('contractsOverview.expected', { date: fmt.date(c.settle_on || c.effective_end) }))}
         <strong>${escapeHtml(t('priceMissing.short'))}</strong>
         <a class="small" href="#/utility/${escapeHtml(encodeURIComponent(u.key))}/contracts">${escapeHtml(t('priceMissing.add'))}</a>
+      </div>`
+    : noAdvance
+    ? `<div class="contract-overview__expected" data-role="expected-no-advance">
+        ${escapeHtml(t('contractsOverview.expected', { date: fmt.date(c.settle_on || c.effective_end) }))}
+        <strong>${escapeHtml(t('utility.tiles.noAdvanceTitle'))}</strong>
+        <a class="small" href="#/utility/${escapeHtml(encodeURIComponent(u.key))}/contracts">${escapeHtml(t('utility.tiles.addAdvance'))}</a>
       </div>`
     : '';
   // v3.9.0 (Skeptiker M7) — passt der Stichtag nicht zur letzten Rechnung: derselbe Hinweis wie an der Karte

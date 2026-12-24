@@ -84,7 +84,7 @@ den aktuellen Stand — das ist Absicht und prüft nebenbei die Migration.
 
 ## Beispielhaushalte je Persona *(v3.2.0)*
 
-Unter [`personas/`](personas/) liegen vier Haushalte, wie sie die Wahl
+Unter [`personas/`](personas/) liegen fünf Haushalte, wie sie die Wahl
 „Beispielhaushalt ansehen“ und die öffentliche Demo zeigen
 ([Einrichten und Nutzungsstufen](../docs/einstieg/einrichtung.md#2-die-beispielhaushalte)):
 
@@ -93,6 +93,7 @@ Unter [`personas/`](personas/) liegen vier Haushalte, wie sie die Wahl
 | `personas/mieterin.json` | Mietwohnung, 62 m², eine Person | Strom, Heizwärme, Wasser | Heizwärme als Monatswerte der Verbrauchsinfo, Kalt- und Warmwasserzähler, Mietverhältnis mit zwei Nebenkostenabrechnungen; Strom mit Anbieterwechsel, zwei Versorgerrechnungen, Verlängerung läuft weiter, ihre Jahresabrechnung ist erwartet |
 | `personas/etw-fernwaerme.json` | Eigentumswohnung, 85 m², zwei Personen | Strom, Fernwärme | Fernwärmevertrag mit Leistungs- und Messpreis, Jahresrechnungen 2024 und 2025; Strom mit zwei Anbieterwechseln (Schlussrechnungen erfasst), jetzt unbefristet mit Mindestlaufzeit und Preisgarantie, Abrechnung erwartet |
 | `personas/eigenheim-klassisch.json` | Einfamilienhaus, 140 m², vier Personen | Gas, Strom, Wasser | Gasvertragswechsel, Sonderzahlungen, Zäsur „Hydraulischer Abgleich“, Gartenzähler als Subzähler; Rechnungen für Gas, Strom und Wasser, Gas-Jahresabrechnung überfällig; seit v3.6.0 Einliegerwohnung mit Doppeltarifzähler (HT/NT) als Zählergruppe mit Gruppenvertrag, stillgelegter Zähler, Home-Assistant-Alias, geschätzte Ablesung |
+| `personas/wohnung-balkonkraftwerk.json` | *(v3.15.0)* Mietwohnung, 58 m², zwei Personen | Strom, PV-Erzeugung | Balkonkraftwerk 800 VA seit April 2025 ohne Einspeisezähler, Erzeugung als Tagesstände aus Home Assistant (Messsteckdose), Anschaffungspreis, angenommener Eigenverbrauch aus dem Stundenmodell des Generators (Wahrheit in `tests/fixtures/plug-in-truth/`), Zäsur „Balkonkraftwerk in Betrieb“ am Stromzähler; Strom mit Anbieterwechsel, Schluss- und Jahresrechnung, Vertrag läuft weiter |
 | `personas/eigenheim-modern.json` | Einfamilienhaus, 150 m², vier Personen | Strom, PV-Einspeisung, PV-Erzeugung, Heizwärme | Wärmepumpe mit eigenem Tarif (§ 14a EnWG, Modul 1, gekündigt zum 30.09.2026, Folgevertrag), PV 9,8 kWp, Speicher 10 kWh, Wallbox mit Ladevorgängen aus evcc, dynamischer Tarif als Angebot; Viertelstunden für den Tagesfilm |
 
 Seit v3.5.0 (N1026) zeigen alle vier dazu den Verlauf „Erledigt“ mit

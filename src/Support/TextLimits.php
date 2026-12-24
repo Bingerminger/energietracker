@@ -78,6 +78,7 @@ final class TextLimits
         'people'             => ['name' => self::PERSON],
         'inbox'              => ['name' => self::NAME, 'note' => self::SHORT_NOTE],
         'activity'           => ['note' => self::SHORT_NOTE],
+        'attachments'        => ['label' => self::NAME],   // v3.15.0 (#124) — Name eines Dokuments von Hand
         'settings'           => ['location_name' => self::NAME],
         // v3.13.0 (Paket B) — Auszahlungen der Einspeisung: die Notiz wie bisher bis 500 Zeichen, jetzt ohne stilles Kürzen
         'feed_in_payouts'    => ['note' => self::SHORT_NOTE],

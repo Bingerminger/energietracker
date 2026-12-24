@@ -15,13 +15,13 @@ use Energietracker\Support\LocalizedException;
  * Dateien liegen unter `data/attachments/<id>.<ext>` (das Datenverzeichnis ist
  * für den Webserver gesperrt; ausgeliefert wird nur über die API), der Index
  * im Topf `attachments.json`:
- *   {id, kind, mime, size, sha256, created_at, ref: {type, utility?, id}|null, original_name?}
+ *   {id, kind, mime, size, sha256, created_at, ref: {type, utility?, id}|null, original_name?, label? (v3.15.0)}
  *
  * Geprüft wird der Inhalt, nicht die Endung: JPEG, PNG, WebP oder PDF anhand
  * der ersten Bytes; SVG und HTML werden nie angenommen. Grenzen: Foto 3 MB,
- * PDF 10 MB, insgesamt `attachments_max_mb` (Standard 500). Ein Beleg ohne
- * Verweis (Ablesung gelöscht, Upload ohne Speichern) wird nach 24 Stunden
- * aufgeräumt — so bleibt „Rückgängig" möglich.
+ * PDF 10 MB, insgesamt `attachments_max_mb` (Standard 500). Ein Upload ohne
+ * Speichern wird nach 24 Stunden aufgeräumt. v3.15.0 (#124) — was einmal an einem
+ * Datensatz hing, bleibt nach dessen Löschen unter „Dokumente“ (ohne Bezug).
  */
 final class AttachmentService
 {
@@ -101,7 +101,7 @@ final class AttachmentService
         if ($mime === null) {
             throw new LocalizedException('errors.attachment.type', [], 'Attachment: unsupported content');
         }
-        $limit = $mime === 'application/pdf' ? self::PDF_MAX : self::IMAGE_MAX;
+        $limit = self::maxBytes($mime);
         if (strlen($bytes) > $limit) {
             throw new LocalizedException('errors.attachment.size', ['max' => (int)($limit / 1048576)], 'Attachment too large');
         }
@@ -146,79 +146,64 @@ final class AttachmentService
         return rtrim(mb_substr($name, 0, $max));
     }
 
-    /** Löscht Datei und Indexeintrag; der Verweis im Datensatz verschwindet mit. */
-    public function delete(string $id): void
+    /**
+     * Löscht Datei und Indexeintrag; der Verweis im Datensatz verschwindet mit.
+     * v3.15.0 (#123) — Hängt der Beleg an mehr als einer Stelle (Vertrag und Rechnung, Posteingang), nimmt das Löschen ihn
+     * nicht still überall weg: ohne `$confirmed` 409 `errors.inbox.linked` mit der Liste. Bestätigt verschwindet jeder
+     * Verweis (bis v3.14 nur der eine aus dem Index, die anderen zeigten ins Leere).
+     */
+    public function delete(string $id, bool $confirmed = false): void
     {
         $a = $this->get($id) ?? throw new NotFoundException($this->i18n->t('errors.attachment.notFound'));
-        if (is_array($a['ref'] ?? null)) $this->detach($a['ref'], $id);
+        if (!$confirmed) {
+            $links = DocumentLinks::ofFile($this->store, $id);
+            foreach ((array)$this->store->read(InboxService::FILE, []) as $e) {
+                if (is_array($e) && ($e['attachment_id'] ?? null) === $id) $links[] = ['type' => 'inbox', 'id' => (string)($e['id'] ?? ''), 'keeps_file' => true, 'name' => (string)($e['name'] ?? '')];
+            }
+            if (count($links) > 1) throw self::linked($links, (string)($a['original_name'] ?? ''));
+        }
+        DocumentLinks::detachFile($this->store, $id);
         @unlink($this->store->path('attachments/' . $id . '.' . (self::EXT[$a['mime']] ?? 'bin')));
         $this->store->write(self::INDEX, array_values(array_filter($this->list(), fn($x) => ($x['id'] ?? '') !== $id)));
     }
 
-    /** Datei eines Datensatzes je Verweisart; null = unbekannt (dann bleibt der Datensatz, wie er ist). */
-    public static function recordFile(array $ref): ?string
+    /** v3.15.0 (#124) — Name von Hand (`label`); leer nimmt ihn zurück. Der Dateiname bleibt. */
+    public function setLabel(string $id, string $label): void
     {
-        $u = (string)($ref['utility'] ?? '');
-        return match ((string)($ref['type'] ?? '')) {
-            'reading' => Utilities::exists($u) ? "$u/readings.json" : null,
-            'period'  => Utilities::exists($u) ? "$u/periods.json" : null,
-            'bill'    => Utilities::exists($u) ? "$u/bills.json" : null,
-            'tenancy_statement' => 'tenancy_statements.json',
-            'activity' => ActivityService::FILE,   // v3.4.0 (F1024) — Beleg eines erledigten Hinweises
-            // v3.7.0 (Posteingang) — Dokument im Posteingang, Beleg am Vertrag
-            'inbox'    => InboxService::FILE,
-            'contract' => Utilities::exists($u) ? "$u/contracts.json" : null,
-            default   => null,
-        };
+        $all = $this->list();
+        foreach ($all as $i => $a) {
+            if (($a['id'] ?? '') !== $id) continue;
+            if ($label === '') unset($all[$i]['label']); else $all[$i]['label'] = $label;
+            $this->store->write(self::INDEX, $all);
+            return;
+        }
+        throw new NotFoundException($this->i18n->t('errors.attachment.notFound'));
+    }
+
+    /** v3.15.0 (#123) — 409 „hängt an …“ mit der Liste unter `detail.links` (Posteingang und Belege, dieselbe Antwort). */
+    public static function linked(array $links, string $name): \Energietracker\Http\HttpStatusException
+    {
+        return new \Energietracker\Http\HttpStatusException(409, 'errors.inbox.linked', ['name' => $name], [],
+            'document is linked', ['links' => $links]);
     }
 
     /**
-     * v3.7.0 (Posteingang) — Belege, auf die ein Datensatz zeigt, auch wenn ihr
-     * Verweis woandershin ging oder gelöst wurde: Ein Dokument kann an Eintrag
-     * im Posteingang, Vertrag und Rechnung zugleich hängen, der Index kennt nur
+     * v3.7.0 (Posteingang) — Belege, auf die ein Datensatz zeigt, auch wenn ihr Verweis woandershin ging oder gelöst
+     * wurde: Ein Dokument kann an Eintrag im Posteingang, Vertrag und Rechnung zugleich hängen, der Index kennt nur
      * einen Verweis. Diese räumt das Aufräumen nicht weg.
+     * v3.15.0 (#123) — alle Datensätze mit Belegen (DocumentLinks), auch Mietabrechnung, Ablesung, Zeitraum und Verlauf:
+     * Ein PDF an Mietabrechnung und Rechnung ging 24 Stunden nach dem Löschen der Rechnung verloren.
      *
      * @return array<string,true>
      */
     private static function referenced(JsonStore $store): array
     {
-        $ids = [];
-        $collect = function (mixed $rows) use (&$ids): void {
-            foreach (is_array($rows) ? $rows : [] as $r) {
-                if (!is_array($r)) continue;
-                if (!empty($r['attachment_id']) && is_string($r['attachment_id'])) $ids[$r['attachment_id']] = true;
-                foreach ((array)($r['attachment_ids'] ?? []) as $a) if (is_string($a)) $ids[$a] = true;
-            }
-        };
         try {
-            $collect($store->read(InboxService::FILE, []));
-            foreach (Utilities::keys() as $u) {
-                foreach (['contracts', 'bills'] as $pot) if ($store->exists("$u/$pot.json")) $collect($store->read("$u/$pot.json", []));
-            }
+            return DocumentLinks::referenced($store);
         } catch (\Throwable) {
             // eine beschädigte Datei: lieber nichts als zu viel aufräumen
             return ['*' => true];
         }
-        return $ids;
-    }
-
-    /** Entfernt `attachment_id` bzw. den Eintrag in `attachment_ids` am Datensatz. */
-    private function detach(array $ref, string $id): void
-    {
-        $file = self::recordFile($ref);
-        if ($file === null || !$this->store->exists($file)) return;
-        $rows = $this->store->read($file, []);
-        if (!is_array($rows)) return;
-        $changed = false;
-        foreach ($rows as $i => $r) {
-            if (!is_array($r) || ($r['id'] ?? null) !== ($ref['id'] ?? '')) continue;
-            if (($r['attachment_id'] ?? null) === $id) { unset($rows[$i]['attachment_id']); $changed = true; }
-            if (is_array($r['attachment_ids'] ?? null) && in_array($id, $r['attachment_ids'], true)) {
-                $rows[$i]['attachment_ids'] = array_values(array_diff($r['attachment_ids'], [$id]));
-                $changed = true;
-            }
-        }
-        if ($changed) $this->store->write($file, array_values($rows));
     }
 
     /** @return array{count:int, bytes:int, max_bytes:int} */
@@ -248,6 +233,9 @@ final class AttachmentService
         foreach (is_array($idx) ? array_filter($idx, 'is_array') : [] as $a) {
             $since = (string)($a['unlinked_at'] ?? $a['created_at'] ?? '');
             $orphan = empty($a['ref']) && strtotime($since) < $now - self::ORPHAN_AFTER;
+            // v3.15.0 (#124) — was einmal an einem Datensatz hing (`unlinked_from`), verschwindet nicht von selbst: Es steht unter
+            // „Dokumente“ ohne Bezug, bis jemand es löscht. Nur ein nie gespeicherter Upload geht nach 24 Stunden.
+            if ($orphan && !empty($a['unlinked_from'])) $orphan = false;
             if ($orphan) {
                 $referenced ??= self::referenced($store);
                 if (isset($referenced['*']) || isset($referenced[(string)($a['id'] ?? '')])) $orphan = false;
@@ -286,7 +274,7 @@ final class AttachmentService
                 throw new LocalizedException('errors.attachment.wrongKind', ['kind' => $kind], "Attachment $id is not $kind");
             }
             $all[$i]['ref'] = $ref;
-            unset($all[$i]['unlinked_at']);
+            unset($all[$i]['unlinked_at'], $all[$i]['unlinked_from'], $all[$i]['unlinked_id']);
             $store->write(self::INDEX, array_values($all));
             return;
         }
@@ -302,11 +290,19 @@ final class AttachmentService
         foreach ($all as $i => $a) {
             if (is_array($a) && ($a['ref']['type'] ?? null) === $type && ($a['ref']['id'] ?? null) === $refId) {
                 $all[$i]['ref'] = null;
-                $all[$i]['unlinked_at'] = date('c');   // ab jetzt 24 h bis zum Aufräumen
+                $all[$i]['unlinked_at'] = date('c');
+                $all[$i]['unlinked_from'] = $type;   // v3.15.0 (#124) — Grund unter „Ohne Bezug“; bis v3.14 ging der Beleg nach 24 h
+                $all[$i]['unlinked_id'] = $refId;    // gibt es den Datensatz noch, wurde nur gelöst (DocumentArchive)
                 $changed = true;
             }
         }
         if ($changed) $store->write(self::INDEX, array_values($all));
+    }
+
+    /** v3.15.0 (Paket res) — größter Beleg je Art, eine Regel für Ablegen (store) und Einspielen einer Sicherung. */
+    public static function maxBytes(string $mime): int
+    {
+        return $mime === 'application/pdf' ? self::PDF_MAX : self::IMAGE_MAX;
     }
 
     /** Datei-Endung je MIME-Typ (für Backup/Restore). */

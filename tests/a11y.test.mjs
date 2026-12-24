@@ -36,6 +36,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { guardServer } from './server-guard.mjs';   // v3.15.0 — Server endet mit der Suite
 
 const require = createRequire(import.meta.url);
 const { JSDOM, VirtualConsole } = require('jsdom');
@@ -422,6 +423,7 @@ const freePort = () => new Promise((res, rej) => {
   const proc = spawn('php', ['-S', `127.0.0.1:${port}`, 'router.php'], {
     cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null', ET_WEATHER: 'off' }, stdio: 'ignore',   // v3.14.0 (E6): ohne Open-Meteo
   });
+  guardServer(proc);
   const BASE = `http://127.0.0.1:${port}/`;
   const watchdog = setTimeout(() => { console.log('  ✗ Zeitlimit (15 min) überschritten'); proc.kill(); process.exit(1); }, 15 * 60 * 1000);
   try {
@@ -741,6 +743,12 @@ const freePort = () => new Promise((res, rej) => {
       for (const bd of backdrops()) await checkDialog(bd, null, 0, `${route} beim Laden`);
       modal.closeAllModals('navigation');
       doc.querySelectorAll('#view details:not([open])').forEach(d => { d.open = true; });
+      // v3.15.0 (Feinschliff fs3, fs-F7) — ebenso die Aufklapper der App (lib/blocks.js), damit ihr Inhalt mitgeprüft wird
+      doc.querySelectorAll('#view section.fold:not(.fold--open)').forEach(f => {
+        f.classList.add('fold--open');
+        f.querySelector(':scope > .fold__body')?.removeAttribute('hidden');
+        f.querySelector(':scope > .fold__head .fold__btn')?.setAttribute('aria-expanded', 'true');
+      });
       layoutEpoch++;
     };
     const normRoute = (href) => {

@@ -220,6 +220,7 @@ Liste der erfassten Rechnungen. Seit v3.4.0 gilt dort der Zeitraum von oben
 | Gezahlte Abschläge | 1.800,00 |
 | Nachzahlung / Guthaben | leer lassen: Die App rechnet Betrag − Abschläge = −145,00. **Positiv = Nachzahlung**, negativ = Guthaben |
 | Laut Rechnung geschätzt | *(v3.11.0)* „Anfangsstand“ bzw. „Endstand“ anhaken, wenn die Rechnung den Stand als geschätzt ausweist. Den geschätzten Endstand trägst du zusätzlich als Ablesung mit „geschätzt“ am letzten Tag des Zeitraums ein; der Posteingang tut beides selbst |
+| Teilmengen der Rechnung | *(v3.15.0)* weist die Rechnung den Verbrauch in mehreren Zeilen „Arbeitspreis“ mit eigenem Zeitraum aus, etwa vor und nach einem Preiswechsel: je Zeile Von, Bis, Menge in kWh, Preis, Betrag, netto/brutto und Steuersatz, wie gedruckt. **Bei Wasser** je Zeile zuerst die **Sparte** (Trinkwasser oder Schmutzwasser), die Menge in m³ und der Preis in ct je m³ wie im Vertrag. Ergeben sie zusammen nicht die Menge der Rechnung (bei Wasser die Zeilen Trinkwasser), fragt die App vor dem Speichern nach. Der Posteingang und der Entwurf „Haushalt aus Dokumenten“ tragen sie selbst ein |
 | Weitere Posten | Umlagen, Gebühren, Gutschriften mit Bezeichnung und Betrag (Gutschrift negativ) — die App rechnet sie nicht nach, sondern zählt sie zur eigenen Summe. Seit v3.11.0 mit Art (Umlage, Gebühr, Gutschrift, Messstellenbetrieb, Sonstiges), netto/brutto und Steuersatz. Eine Gutschrift, die der Vertrag schon als datierten Bonus abzieht, zählt nicht doppelt |
 | Gebührenbescheid | *(v3.11.0, nur Wasser)* ist die Rechnung ein Bescheid einer Behörde oder Gemeinde mit Rechtsbehelfsbelehrung: Haken, Bescheiddatum, „Zugestellt am“ nur bei einer Zustellungsurkunde, der Rechtsbehelf laut Belehrung (Widerspruch oder Klage) und das Aktenzeichen |
 | Emissionen (kg CO₂), CO₂-Kosten laut Rechnung | nur bei Gas: die CO₂-Angaben der Rechnung, den Betrag so, wie er dort steht (mit Umsatzsteuer, CO2KostAufG § 3 Abs. 3). Sie gehen dem Standardfaktor vor ([CO₂-Preis](../verstehen/16-co2-preis.md)) und setzen zur Miete die Frist für die Erstattung ([CO₂-Kosten teilen](co2-aufteilung.md)) |
@@ -253,6 +254,49 @@ nicht als Schätzung, und ein Brennwertwechsel, den die Gas-Umrechnung so kennt,
 wie die Rechnung ihn aufteilt, ist kein Grund. Nachgerechnet heißt:
 Verbrauchskosten + feste Kosten − Bonus + weitere Posten; an dieser Rechnung
 ändert die Einstufung nichts.
+
+**Teilmengen *(v3.15.0)*.** Wechselt der Preis im Zeitraum, teilt der Versorger
+den Verbrauch auf alten und neuen Preis auf. Welches Verfahren und welchen
+Zählerstand er dafür nimmt, steht oft nicht auf der Rechnung; er kann zum
+Beispiel einen Stand verwenden, den du kurz nach dem Wechsel gemeldet hast.
+Hast du die Teilmengen eingetragen, rechnet „Rechnung prüfen“ **mit ihnen**:
+
+- je Teilmenge eine Zeile mit der Menge laut Rechnung, dem Preis laut Rechnung
+  und laut Vertrag, dem Betrag laut Rechnung und nachgerechnet (Menge der
+  Rechnung × Preis deines Vertrags); netto zählt nur mit Steuersatz;
+- **„Deine Stände sagen“** daneben: die Schätzung aus deinen eigenen
+  Ablesungen über die Tage der Teilmenge, dieselbe Aufteilung wie im Saldo;
+- darunter die Summe der Teilmengen gegen deine Messung über den ganzen
+  Zeitraum.
+
+Die Verbrauchskosten rechnet die App dann mit den Teilmengen, die Menge bleibt
+deine Messung. Weicht in einer Teilmenge der Preis vom Vertrag ab oder ergibt
+Menge × Preis nicht den Betrag, steht das **als Grund** unter dem Vergleich, und
+die Zeile ist markiert. Das Urteil folgt **der Summe** wie ohne Teilmengen (1 %
+oder 2 €). Decken die Teilmengen
+den Zeitraum nicht lückenlos, zeigt die App sie trotzdem, rechnet aber ohne
+sie. Saldo, Abrechnungsjahr und Prognose schätzen weiter mit deinen Ständen.
+
+**Teilmengen bei Wasser *(v3.15.0)*.** Ändert sich der Preis im Zeitraum, weist
+die Rechnung eines Wasserversorgers die Menge **je Sparte** in mehreren Zeilen
+aus, etwa Trinkwasser und Schmutzwasser je zwei Zeilen, getrennt am Tag der
+Preisänderung. Für Verträge nach der AVBWasserV ist der Verbrauch dann
+**zeitanteilig** zu teilen, jahreszeitliche Schwankungen sind nach
+Erfahrungswerten angemessen zu berücksichtigen (§ 24 Abs. 2 AVBWasserV); oft
+steht dort ein geschätzter Stand.
+Trag jede Zeile mit ihrer Sparte ein. „Rechnung prüfen“ prüft dann je Zeile den
+Preis gegen den Preis **dieser Sparte** in deinem Vertrag an den Tagen der Zeile
+und rechnet die Verbrauchskosten mit den Mengen der Rechnung, sobald **jede
+Sparte**, die dein Vertrag berechnet, ihre Zeilen hat. Fehlt eine Sparte, sagt es
+ein Grund, und die App rechnet ohne Teilmengen. Niederschlagswasser rechnet nach
+Fläche, Grund- und Bereitstellungspreise nach Kalendertagen; sie gehören nicht
+zu den Teilmengen. Ein Gebührenbescheid ohne solche Zeilen bleibt, wie er war.
+
+**„Deine Stände sagen“** teilt bei Wasser nach Tagen, wie die App es auch in der
+Monatsansicht tut; ein Preis gilt ab dem Tag, den der Vertrag nennt, auch mitten
+im Monat. Die Zeilen der Rechnung können davon abweichen, wenn der Versorger
+nach Jahreszeit gewichtet. Die Monatswerte, der Saldo und das Abrechnungsjahr
+bleiben bei deinen Ständen; die Teilmengen wirken nur in „Rechnung prüfen“.
 
 **Gezahlte Abschläge *(v3.14.0)*.** Die App zählt die Abschläge aus dem Plan des
 Vertrags **ab Beginn des Zeitraums**, wie den Grundpreis, auch vor deiner ersten

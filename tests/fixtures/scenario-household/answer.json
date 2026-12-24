@@ -1,0 +1,1368 @@
+{
+    "request": {
+        "heat": {
+            "utility": "gas",
+            "meter_id": "m_gas",
+            "measures": [
+                {
+                    "id": "dach",
+                    "kind": "roof",
+                    "heat_pct": 10
+                }
+            ],
+            "replace": {
+                "to": "heat_pump",
+                "jaz": 3.2,
+                "invest_eur": 26000,
+                "subsidy_eur": 18200,
+                "gas_disconnect": true,
+                "disconnect_eur": 800
+            }
+        },
+        "pv": {
+            "self_use_pct": 10
+        },
+        "battery": {
+            "kwh": 6,
+            "invest_eur": 5500
+        },
+        "prices": {
+            "change_pct_year": 2
+        }
+    },
+    "as_of": "2026-11-09",
+    "response": {
+        "form": "household",
+        "basis": "normal_year",
+        "as_of": "2026-11-09",
+        "inputs": {
+            "heat": {
+                "utility": "gas",
+                "meter_id": "m_gas",
+                "measures": [
+                    {
+                        "id": "dach",
+                        "kind": "roof",
+                        "label": "",
+                        "heat_pct": 10.0,
+                        "base_pct": 0.0,
+                        "cost_eur": null,
+                        "active": true
+                    }
+                ],
+                "replace": {
+                    "to": "heat_pump",
+                    "jaz": 3.2,
+                    "efficiency_old": null,
+                    "invest_eur": 26000.0,
+                    "subsidy_eur": 18200.0,
+                    "gas_disconnect": true,
+                    "disconnect_eur": 800.0
+                }
+            },
+            "power": {
+                "meter_id": null,
+                "working_price_ct": null,
+                "ev_km": 0.0,
+                "ev_kwh_per_100km": null,
+                "ev_charging": "night",
+                "supply": "household"
+            },
+            "pv": {
+                "size_pct": 0.0,
+                "self_use_pct": 10.0,
+                "feed_in_ct": null,
+                "invest_eur": null,
+                "new": null
+            },
+            "battery": {
+                "kwh": 6.0,
+                "invest_eur": 5500.0
+            },
+            "prices": {
+                "change_pct_year": 2.0,
+                "interest_pct": 3.0
+            },
+            "years": 20,
+            "budget_eur": null
+        },
+        "valid": true,
+        "carriers": {
+            "heat": {
+                "utility": "gas",
+                "meter_id": "m_gas",
+                "unit": "kWh"
+            },
+            "power": {
+                "utility": "strom",
+                "meter_id": "m_strom",
+                "unit": "kWh"
+            },
+            "feed_in": {
+                "utility": "pv_einspeisung",
+                "unit": "kWh"
+            }
+        },
+        "pv": {
+            "source": "months",
+            "year": null,
+            "normal_sun": false
+        },
+        "pv_new": null,
+        "months": [
+            {
+                "m": 1,
+                "days": 31,
+                "base": {
+                    "eur_by_carrier": {
+                        "gas": 270.67,
+                        "strom": 121.18,
+                        "pv_einspeisung": -5.95
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 2606.7,
+                        "strom": 363.9,
+                        "pv_einspeisung": 74.4
+                    },
+                    "co2_kg": 599.6
+                },
+                "scen": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 312.48,
+                        "pv_einspeisung": -2.79
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 1001.6,
+                        "pv_einspeisung": 34.9
+                    },
+                    "co2_kg": 344.5,
+                    "hp_kwh": 677.2,
+                    "ev_kwh": 0.0,
+                    "heat_kwh": 2167.0,
+                    "jaz": 3.2,
+                    "load_kwh": 677.2,
+                    "load_from_pv_kwh": 3.5,
+                    "load_from_grid_kwh": 673.7,
+                    "pv_to_hp_kwh": 3.5,
+                    "pv_new_kwh": 0.0,
+                    "pv_new_self_use_kwh": 0.0
+                },
+                "scen_low": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 302.02,
+                        "pv_einspeisung": 0.0
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 966.7,
+                        "pv_einspeisung": 0.0
+                    },
+                    "co2_kg": 332.6,
+                    "load_from_pv_kwh": 7.0
+                },
+                "scen_high": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 322.94,
+                        "pv_einspeisung": -5.58
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 1036.5,
+                        "pv_einspeisung": 69.7
+                    },
+                    "co2_kg": 356.5,
+                    "load_from_pv_kwh": 0.0
+                },
+                "delta_eur": -76.22
+            },
+            {
+                "m": 2,
+                "days": 28,
+                "base": {
+                    "eur_by_carrier": {
+                        "gas": 228.59,
+                        "strom": 115.13,
+                        "pv_einspeisung": -10.42
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 2185.9,
+                        "strom": 343.8,
+                        "pv_einspeisung": 130.2
+                    },
+                    "co2_kg": 516.1
+                },
+                "scen": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 265.04,
+                        "pv_einspeisung": -4.88
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 843.5,
+                        "pv_einspeisung": 61.0
+                    },
+                    "co2_kg": 290.2,
+                    "hp_kwh": 568.9,
+                    "ev_kwh": 0.0,
+                    "heat_kwh": 1820.5,
+                    "jaz": 3.2,
+                    "load_kwh": 568.9,
+                    "load_from_pv_kwh": 6.1,
+                    "load_from_grid_kwh": 562.8,
+                    "pv_to_hp_kwh": 6.1,
+                    "pv_new_kwh": 0.0,
+                    "pv_new_self_use_kwh": 0.0
+                },
+                "scen_low": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 246.74,
+                        "pv_einspeisung": 0.0
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 782.5,
+                        "pv_einspeisung": 0.0
+                    },
+                    "co2_kg": 269.2,
+                    "load_from_pv_kwh": 12.2
+                },
+                "scen_high": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 283.34,
+                        "pv_einspeisung": -9.77
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 904.5,
+                        "pv_einspeisung": 122.0
+                    },
+                    "co2_kg": 311.1,
+                    "load_from_pv_kwh": 0.0
+                },
+                "delta_eur": -73.15
+            },
+            {
+                "m": 3,
+                "days": 31,
+                "base": {
+                    "eur_by_carrier": {
+                        "gas": 208.49,
+                        "strom": 105.0,
+                        "pv_einspeisung": -20.83
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 1984.9,
+                        "strom": 310.0,
+                        "pv_einspeisung": 260.4
+                    },
+                    "co2_kg": 467.9
+                },
+                "scen": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 219.44,
+                        "pv_einspeisung": -9.76
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 691.5,
+                        "pv_einspeisung": 122.1
+                    },
+                    "co2_kg": 237.9,
+                    "hp_kwh": 519.8,
+                    "ev_kwh": 0.0,
+                    "heat_kwh": 1663.3,
+                    "jaz": 3.2,
+                    "load_kwh": 519.8,
+                    "load_from_pv_kwh": 38.4,
+                    "load_from_grid_kwh": 481.4,
+                    "pv_to_hp_kwh": 38.4,
+                    "pv_new_kwh": 0.0,
+                    "pv_new_self_use_kwh": 0.0
+                },
+                "scen_low": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 182.82,
+                        "pv_einspeisung": 0.0
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 569.4,
+                        "pv_einspeisung": 0.0
+                    },
+                    "co2_kg": 195.9,
+                    "load_from_pv_kwh": 76.7
+                },
+                "scen_high": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 256.06,
+                        "pv_einspeisung": -19.53
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 813.5,
+                        "pv_einspeisung": 244.1
+                    },
+                    "co2_kg": 279.9,
+                    "load_from_pv_kwh": 0.0
+                },
+                "delta_eur": -82.99
+            },
+            {
+                "m": 4,
+                "days": 30,
+                "base": {
+                    "eur_by_carrier": {
+                        "gas": 141.91,
+                        "strom": 94.46,
+                        "pv_einspeisung": -30.26
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 1319.1,
+                        "strom": 274.9,
+                        "pv_einspeisung": 378.2
+                    },
+                    "co2_kg": 334.6
+                },
+                "scen": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 139.4,
+                        "pv_einspeisung": -14.19
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 424.7,
+                        "pv_einspeisung": 177.3
+                    },
+                    "co2_kg": 146.1,
+                    "hp_kwh": 350.7,
+                    "ev_kwh": 0.0,
+                    "heat_kwh": 1122.2,
+                    "jaz": 3.2,
+                    "load_kwh": 350.7,
+                    "load_from_pv_kwh": 96.3,
+                    "load_from_grid_kwh": 254.4,
+                    "pv_to_hp_kwh": 96.3,
+                    "pv_new_kwh": 0.0,
+                    "pv_new_self_use_kwh": 0.0
+                },
+                "scen_low": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 86.2,
+                        "pv_einspeisung": 0.0
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 247.3,
+                        "pv_einspeisung": 0.0
+                    },
+                    "co2_kg": 85.1,
+                    "load_from_pv_kwh": 192.6
+                },
+                "scen_high": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 192.59,
+                        "pv_einspeisung": -28.37
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 602.0,
+                        "pv_einspeisung": 354.6
+                    },
+                    "co2_kg": 207.1,
+                    "load_from_pv_kwh": 0.0
+                },
+                "delta_eur": -80.9
+            },
+            {
+                "m": 5,
+                "days": 31,
+                "base": {
+                    "eur_by_carrier": {
+                        "gas": 84.12,
+                        "strom": 86.37,
+                        "pv_einspeisung": -37.7
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 741.2,
+                        "strom": 247.9,
+                        "pv_einspeisung": 471.2
+                    },
+                    "co2_kg": 220.2
+                },
+                "scen": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 80.27,
+                        "pv_einspeisung": -18.93
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 227.6,
+                        "pv_einspeisung": 236.6
+                    },
+                    "co2_kg": 78.3,
+                    "hp_kwh": 205.0,
+                    "ev_kwh": 0.0,
+                    "heat_kwh": 655.9,
+                    "jaz": 3.2,
+                    "load_kwh": 205.0,
+                    "load_from_pv_kwh": 112.7,
+                    "load_from_grid_kwh": 92.2,
+                    "pv_to_hp_kwh": 112.7,
+                    "pv_new_kwh": 0.0,
+                    "pv_new_self_use_kwh": 0.0
+                },
+                "scen_low": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 21.33,
+                        "pv_einspeisung": -2.47
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 31.1,
+                        "pv_einspeisung": 30.8
+                    },
+                    "co2_kg": 10.7,
+                    "load_from_pv_kwh": 225.5
+                },
+                "scen_high": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 139.2,
+                        "pv_einspeisung": -35.39
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 424.0,
+                        "pv_einspeisung": 442.3
+                    },
+                    "co2_kg": 145.9,
+                    "load_from_pv_kwh": 0.0
+                },
+                "delta_eur": -71.45
+            },
+            {
+                "m": 6,
+                "days": 30,
+                "base": {
+                    "eur_by_carrier": {
+                        "gas": 69.7,
+                        "strom": 83.13,
+                        "pv_einspeisung": -40.67
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 597.0,
+                        "strom": 237.1,
+                        "pv_einspeisung": 508.4
+                    },
+                    "co2_kg": 190.2
+                },
+                "scen": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 72.12,
+                        "pv_einspeisung": -23.58
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 200.4,
+                        "pv_einspeisung": 294.8
+                    },
+                    "co2_kg": 68.9,
+                    "hp_kwh": 167.9,
+                    "ev_kwh": 0.0,
+                    "heat_kwh": 537.3,
+                    "jaz": 3.2,
+                    "load_kwh": 167.9,
+                    "load_from_pv_kwh": 92.3,
+                    "load_from_grid_kwh": 75.6,
+                    "pv_to_hp_kwh": 92.3,
+                    "pv_new_kwh": 0.0,
+                    "pv_new_self_use_kwh": 0.0
+                },
+                "scen_low": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 20.12,
+                        "pv_einspeisung": -9.0
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 27.1,
+                        "pv_einspeisung": 112.5
+                    },
+                    "co2_kg": 9.3,
+                    "load_from_pv_kwh": 184.7
+                },
+                "scen_high": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 124.12,
+                        "pv_einspeisung": -38.17
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 373.7,
+                        "pv_einspeisung": 477.1
+                    },
+                    "co2_kg": 128.6,
+                    "load_from_pv_kwh": 0.0
+                },
+                "delta_eur": -63.62
+            },
+            {
+                "m": 7,
+                "days": 31,
+                "base": {
+                    "eur_by_carrier": {
+                        "gas": 71.69,
+                        "strom": 83.91,
+                        "pv_einspeisung": -39.68
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 616.9,
+                        "strom": 239.7,
+                        "pv_einspeisung": 496.0
+                    },
+                    "co2_kg": 194.7
+                },
+                "scen": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 73.04,
+                        "pv_einspeisung": -22.16
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 203.5,
+                        "pv_einspeisung": 277.0
+                    },
+                    "co2_kg": 70.0,
+                    "hp_kwh": 173.5,
+                    "ev_kwh": 0.0,
+                    "heat_kwh": 555.2,
+                    "jaz": 3.2,
+                    "load_kwh": 173.5,
+                    "load_from_pv_kwh": 95.4,
+                    "load_from_grid_kwh": 78.1,
+                    "pv_to_hp_kwh": 95.4,
+                    "pv_new_kwh": 0.0,
+                    "pv_new_self_use_kwh": 0.0
+                },
+                "scen_low": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 19.31,
+                        "pv_einspeisung": -7.08
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 24.4,
+                        "pv_einspeisung": 88.6
+                    },
+                    "co2_kg": 8.4,
+                    "load_from_pv_kwh": 190.8
+                },
+                "scen_high": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 126.78,
+                        "pv_einspeisung": -37.23
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 382.6,
+                        "pv_einspeisung": 465.4
+                    },
+                    "co2_kg": 131.6,
+                    "load_from_pv_kwh": 0.0
+                },
+                "delta_eur": -65.03
+            },
+            {
+                "m": 8,
+                "days": 31,
+                "base": {
+                    "eur_by_carrier": {
+                        "gas": 71.69,
+                        "strom": 89.3,
+                        "pv_einspeisung": -34.72
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 616.9,
+                        "strom": 257.7,
+                        "pv_einspeisung": 434.0
+                    },
+                    "co2_kg": 200.9
+                },
+                "scen": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 79.55,
+                        "pv_einspeisung": -17.49
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 225.2,
+                        "pv_einspeisung": 218.7
+                    },
+                    "co2_kg": 77.5,
+                    "hp_kwh": 173.5,
+                    "ev_kwh": 0.0,
+                    "heat_kwh": 555.2,
+                    "jaz": 3.2,
+                    "load_kwh": 173.5,
+                    "load_from_pv_kwh": 95.4,
+                    "load_from_grid_kwh": 78.1,
+                    "pv_to_hp_kwh": 95.4,
+                    "pv_new_kwh": 0.0,
+                    "pv_new_self_use_kwh": 0.0
+                },
+                "scen_low": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 25.81,
+                        "pv_einspeisung": -2.42
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 46.0,
+                        "pv_einspeisung": 30.3
+                    },
+                    "co2_kg": 15.8,
+                    "load_from_pv_kwh": 190.8
+                },
+                "scen_high": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 133.28,
+                        "pv_einspeisung": -32.57
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 404.3,
+                        "pv_einspeisung": 407.1
+                    },
+                    "co2_kg": 139.1,
+                    "load_from_pv_kwh": 0.0
+                },
+                "delta_eur": -64.22
+            },
+            {
+                "m": 9,
+                "days": 30,
+                "base": {
+                    "eur_by_carrier": {
+                        "gas": 75.71,
+                        "strom": 100.09,
+                        "pv_einspeisung": -24.8
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 657.1,
+                        "strom": 293.6,
+                        "pv_einspeisung": 310.0
+                    },
+                    "co2_kg": 220.6
+                },
+                "scen": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 106.96,
+                        "pv_einspeisung": -11.62
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 316.5,
+                        "pv_einspeisung": 145.3
+                    },
+                    "co2_kg": 108.9,
+                    "hp_kwh": 183.1,
+                    "ev_kwh": 0.0,
+                    "heat_kwh": 586.0,
+                    "jaz": 3.2,
+                    "load_kwh": 183.1,
+                    "load_from_pv_kwh": 59.8,
+                    "load_from_grid_kwh": 123.3,
+                    "pv_to_hp_kwh": 59.8,
+                    "pv_new_kwh": 0.0,
+                    "pv_new_self_use_kwh": 0.0
+                },
+                "scen_low": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 64.7,
+                        "pv_einspeisung": 0.0
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 175.7,
+                        "pv_einspeisung": 0.0
+                    },
+                    "co2_kg": 60.4,
+                    "load_from_pv_kwh": 119.7
+                },
+                "scen_high": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 149.21,
+                        "pv_einspeisung": -23.25
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 457.4,
+                        "pv_einspeisung": 290.6
+                    },
+                    "co2_kg": 157.3,
+                    "load_from_pv_kwh": 0.0
+                },
+                "delta_eur": -55.67
+            },
+            {
+                "m": 10,
+                "days": 31,
+                "base": {
+                    "eur_by_carrier": {
+                        "gas": 140.09,
+                        "strom": 110.58,
+                        "pv_einspeisung": -14.88
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 1300.9,
+                        "strom": 328.6,
+                        "pv_einspeisung": 186.0
+                    },
+                    "co2_kg": 349.8
+                },
+                "scen": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 184.96,
+                        "pv_einspeisung": -6.98
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 576.5,
+                        "pv_einspeisung": 87.3
+                    },
+                    "co2_kg": 198.3,
+                    "hp_kwh": 346.6,
+                    "ev_kwh": 0.0,
+                    "heat_kwh": 1109.2,
+                    "jaz": 3.2,
+                    "load_kwh": 346.6,
+                    "load_from_pv_kwh": 8.7,
+                    "load_from_grid_kwh": 337.9,
+                    "pv_to_hp_kwh": 8.7,
+                    "pv_new_kwh": 0.0,
+                    "pv_new_self_use_kwh": 0.0
+                },
+                "scen_low": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 158.77,
+                        "pv_einspeisung": 0.0
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 489.2,
+                        "pv_einspeisung": 0.0
+                    },
+                    "co2_kg": 168.3,
+                    "load_from_pv_kwh": 17.5
+                },
+                "scen_high": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 211.15,
+                        "pv_einspeisung": -13.97
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 663.8,
+                        "pv_einspeisung": 174.6
+                    },
+                    "co2_kg": 228.4,
+                    "load_from_pv_kwh": 0.0
+                },
+                "delta_eur": -57.81
+            },
+            {
+                "m": 11,
+                "days": 30,
+                "base": {
+                    "eur_by_carrier": {
+                        "gas": 196.07,
+                        "strom": 119.21,
+                        "pv_einspeisung": -6.94
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 1860.7,
+                        "strom": 357.4,
+                        "pv_einspeisung": 86.8
+                    },
+                    "co2_kg": 461.6
+                },
+                "scen": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 251.66,
+                        "pv_einspeisung": -3.24
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 798.9,
+                        "pv_einspeisung": 40.5
+                    },
+                    "co2_kg": 274.8,
+                    "hp_kwh": 487.8,
+                    "ev_kwh": 0.0,
+                    "heat_kwh": 1560.9,
+                    "jaz": 3.2,
+                    "load_kwh": 487.8,
+                    "load_from_pv_kwh": 4.1,
+                    "load_from_grid_kwh": 483.7,
+                    "pv_to_hp_kwh": 4.1,
+                    "pv_new_kwh": 0.0,
+                    "pv_new_self_use_kwh": 0.0
+                },
+                "scen_low": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 239.5,
+                        "pv_einspeisung": 0.0
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 758.3,
+                        "pv_einspeisung": 0.0
+                    },
+                    "co2_kg": 260.9,
+                    "load_from_pv_kwh": 8.1
+                },
+                "scen_high": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 263.83,
+                        "pv_einspeisung": -6.48
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 839.4,
+                        "pv_einspeisung": 81.1
+                    },
+                    "co2_kg": 288.8,
+                    "load_from_pv_kwh": 0.0
+                },
+                "delta_eur": -59.91
+            },
+            {
+                "m": 12,
+                "days": 31,
+                "base": {
+                    "eur_by_carrier": {
+                        "gas": 245.8,
+                        "strom": 123.1,
+                        "pv_einspeisung": -4.46
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 2358.0,
+                        "strom": 370.3,
+                        "pv_einspeisung": 55.8
+                    },
+                    "co2_kg": 556.5
+                },
+                "scen": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 298.48,
+                        "pv_einspeisung": -2.09
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 954.9,
+                        "pv_einspeisung": 26.2
+                    },
+                    "co2_kg": 328.5,
+                    "hp_kwh": 614.2,
+                    "ev_kwh": 0.0,
+                    "heat_kwh": 1965.5,
+                    "jaz": 3.2,
+                    "load_kwh": 614.2,
+                    "load_from_pv_kwh": 2.6,
+                    "load_from_grid_kwh": 611.6,
+                    "pv_to_hp_kwh": 2.6,
+                    "pv_new_kwh": 0.0,
+                    "pv_new_self_use_kwh": 0.0
+                },
+                "scen_low": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 290.63,
+                        "pv_einspeisung": 0.0
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 928.8,
+                        "pv_einspeisung": 0.0
+                    },
+                    "co2_kg": 319.5,
+                    "load_from_pv_kwh": 5.2
+                },
+                "scen_high": {
+                    "eur_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 306.34,
+                        "pv_einspeisung": -4.19
+                    },
+                    "kwh_by_carrier": {
+                        "gas": 0.0,
+                        "strom": 981.1,
+                        "pv_einspeisung": 52.4
+                    },
+                    "co2_kg": 337.5,
+                    "load_from_pv_kwh": 0.0
+                },
+                "delta_eur": -68.05
+            }
+        ],
+        "totals": {
+            "base": {
+                "eur": 2764.68,
+                "eur_by_carrier": {
+                    "gas": 1804.53,
+                    "strom": 1231.46,
+                    "pv_einspeisung": -271.31
+                },
+                "kwh_by_carrier": {
+                    "gas": 16845.3,
+                    "strom": 3624.9,
+                    "pv_einspeisung": 3391.4
+                },
+                "co2_kg": 4312.8
+            },
+            "scen": {
+                "eur": 1945.66,
+                "eur_by_carrier": {
+                    "gas": 0.0,
+                    "strom": 2083.39,
+                    "pv_einspeisung": -137.73
+                },
+                "kwh_by_carrier": {
+                    "gas": 0.0,
+                    "strom": 6464.6,
+                    "pv_einspeisung": 1721.6
+                },
+                "co2_kg": 2223.8
+            },
+            "delta": {
+                "eur": -819.02,
+                "eur_low": -1127.71,
+                "eur_high": -510.33,
+                "eur_by_carrier": {
+                    "gas": -1804.53,
+                    "strom": 851.93,
+                    "pv_einspeisung": 133.58
+                },
+                "co2_kg": -2088.9,
+                "co2_kg_low": -2576.8,
+                "co2_kg_high": -1601.1
+            }
+        },
+        "load": {
+            "heat_kwh": 14298.1,
+            "hp_kwh": 4468.2,
+            "ev_kwh": 0.0,
+            "load_kwh": 4468.2,
+            "from_pv_kwh": 615.4,
+            "from_pv_kwh_low": 0.0,
+            "from_pv_kwh_high": 1230.9,
+            "from_grid_kwh": 3852.7,
+            "jaz_year": 3.2,
+            "pv_new_kwh": 0.0,
+            "pv_new_self_use_kwh": 0.0,
+            "pv_new_self_use_kwh_low": 0.0,
+            "pv_new_self_use_kwh_high": 0.0
+        },
+        "invest": {
+            "items": {
+                "heat_pump": 26000.0,
+                "pv": null,
+                "battery": 5500.0,
+                "disconnect": 800.0,
+                "measures": null,
+                "pv_new": null
+            },
+            "subsidy_eur": 18200.0,
+            "total_eur": 14100.0
+        },
+        "payback": {
+            "invest_eur": 14100.0,
+            "saving_eur_year": 676.92,
+            "years": 18,
+            "years_low": 13,
+            "years_high": null,
+            "never": false,
+            "beyond_horizon": false,
+            "horizon_years": 20,
+            "change_pct_year": 2.0,
+            "interest_pct": 3.0,
+            "npv_eur": -2100.47,
+            "npv_eur_low": -7572.47,
+            "npv_eur_high": 3371.53,
+            "years_discounted": null,
+            "years_discounted_low": 16,
+            "years_discounted_high": null,
+            "curve": [
+                {
+                    "year": 0,
+                    "eur": -14100.0,
+                    "eur_low": -14100.0,
+                    "eur_high": -14100.0,
+                    "disc_eur": -14100.0,
+                    "disc_eur_low": -14100.0,
+                    "disc_eur_high": -14100.0
+                },
+                {
+                    "year": 1,
+                    "eur": -13423.08,
+                    "eur_low": -13731.77,
+                    "eur_high": -13114.39,
+                    "disc_eur": -13442.8,
+                    "disc_eur_low": -13742.49,
+                    "disc_eur_high": -13143.1
+                },
+                {
+                    "year": 2,
+                    "eur": -12732.62,
+                    "eur_low": -13356.17,
+                    "eur_high": -12109.08,
+                    "disc_eur": -12791.98,
+                    "disc_eur_low": -13388.46,
+                    "disc_eur_high": -12195.49
+                },
+                {
+                    "year": 3,
+                    "eur": -12028.36,
+                    "eur_low": -12973.06,
+                    "eur_high": -11083.65,
+                    "disc_eur": -12147.47,
+                    "disc_eur_low": -13037.86,
+                    "disc_eur_high": -11257.08
+                },
+                {
+                    "year": 4,
+                    "eur": -11310.01,
+                    "eur_low": -12582.29,
+                    "eur_high": -10037.72,
+                    "disc_eur": -11509.23,
+                    "disc_eur_low": -12690.67,
+                    "disc_eur_high": -10327.79
+                },
+                {
+                    "year": 5,
+                    "eur": -10577.29,
+                    "eur_low": -12183.71,
+                    "eur_high": -8970.87,
+                    "disc_eur": -10877.18,
+                    "disc_eur_low": -12346.84,
+                    "disc_eur_high": -9407.51
+                },
+                {
+                    "year": 6,
+                    "eur": -9829.92,
+                    "eur_low": -11777.15,
+                    "eur_high": -7882.68,
+                    "disc_eur": -10251.26,
+                    "disc_eur_low": -12006.36,
+                    "disc_eur_high": -8496.17
+                },
+                {
+                    "year": 7,
+                    "eur": -9067.59,
+                    "eur_low": -11362.46,
+                    "eur_high": -6772.73,
+                    "disc_eur": -9631.43,
+                    "disc_eur_low": -11669.18,
+                    "disc_eur_high": -7593.68
+                },
+                {
+                    "year": 8,
+                    "eur": -8290.03,
+                    "eur_low": -10939.48,
+                    "eur_high": -5640.58,
+                    "disc_eur": -9017.61,
+                    "disc_eur_low": -11335.27,
+                    "disc_eur_high": -6699.95
+                },
+                {
+                    "year": 9,
+                    "eur": -7496.91,
+                    "eur_low": -10508.04,
+                    "eur_high": -4485.78,
+                    "disc_eur": -8409.75,
+                    "disc_eur_low": -11004.61,
+                    "disc_eur_high": -5814.89
+                },
+                {
+                    "year": 10,
+                    "eur": -6687.93,
+                    "eur_low": -10067.97,
+                    "eur_high": -3307.89,
+                    "disc_eur": -7807.79,
+                    "disc_eur_low": -10677.15,
+                    "disc_eur_high": -4938.43
+                },
+                {
+                    "year": 11,
+                    "eur": -5862.77,
+                    "eur_low": -9619.09,
+                    "eur_high": -2106.45,
+                    "disc_eur": -7211.68,
+                    "disc_eur_low": -10352.88,
+                    "disc_eur_high": -4070.48
+                },
+                {
+                    "year": 12,
+                    "eur": -5021.11,
+                    "eur_low": -9161.24,
+                    "eur_high": -880.97,
+                    "disc_eur": -6621.35,
+                    "disc_eur_low": -10031.75,
+                    "disc_eur_high": -3210.96
+                },
+                {
+                    "year": 13,
+                    "eur": -4162.61,
+                    "eur_low": -8694.24,
+                    "eur_high": 369.02,
+                    "disc_eur": -6036.76,
+                    "disc_eur_low": -9713.74,
+                    "disc_eur_high": -2359.78
+                },
+                {
+                    "year": 14,
+                    "eur": -3286.94,
+                    "eur_low": -8217.89,
+                    "eur_high": 1644.0,
+                    "disc_eur": -5457.84,
+                    "disc_eur_low": -9398.82,
+                    "disc_eur_high": -1516.86
+                },
+                {
+                    "year": 15,
+                    "eur": -2393.76,
+                    "eur_low": -7732.02,
+                    "eur_high": 2944.49,
+                    "disc_eur": -4884.54,
+                    "disc_eur_low": -9086.96,
+                    "disc_eur_high": -682.13
+                },
+                {
+                    "year": 16,
+                    "eur": -1482.72,
+                    "eur_low": -7236.43,
+                    "eur_high": 4270.98,
+                    "disc_eur": -4316.81,
+                    "disc_eur_low": -8778.12,
+                    "disc_eur_high": 144.5
+                },
+                {
+                    "year": 17,
+                    "eur": -553.46,
+                    "eur_low": -6730.92,
+                    "eur_high": 5624.01,
+                    "disc_eur": -3754.59,
+                    "disc_eur_low": -8472.28,
+                    "disc_eur_high": 963.1
+                },
+                {
+                    "year": 18,
+                    "eur": 394.39,
+                    "eur_low": -6215.31,
+                    "eur_high": 7004.1,
+                    "disc_eur": -3197.83,
+                    "disc_eur_low": -8169.41,
+                    "disc_eur_high": 1773.76
+                },
+                {
+                    "year": 19,
+                    "eur": 1361.2,
+                    "eur_low": -5689.38,
+                    "eur_high": 8411.78,
+                    "disc_eur": -2646.47,
+                    "disc_eur_low": -7869.49,
+                    "disc_eur_high": 2576.54
+                },
+                {
+                    "year": 20,
+                    "eur": 2347.34,
+                    "eur_low": -5152.94,
+                    "eur_high": 9847.63,
+                    "disc_eur": -2100.47,
+                    "disc_eur_low": -7572.47,
+                    "disc_eur_high": 3371.53
+                }
+            ]
+        },
+        "sensitivity": [
+            {
+                "key": "power_price",
+                "unit": "%",
+                "low": {
+                    "change": -20.0,
+                    "delta_eur": -989.4,
+                    "payback_years": 15
+                },
+                "high": {
+                    "change": 20.0,
+                    "delta_eur": -648.63,
+                    "payback_years": null
+                }
+            },
+            {
+                "key": "fuel_price",
+                "unit": "%",
+                "low": {
+                    "change": -20.0,
+                    "delta_eur": -482.11,
+                    "payback_years": null
+                },
+                "high": {
+                    "change": 20.0,
+                    "delta_eur": -1155.92,
+                    "payback_years": 13
+                }
+            },
+            {
+                "key": "jaz",
+                "unit": "factor",
+                "low": {
+                    "change": -0.5,
+                    "delta_eur": -585.96,
+                    "payback_years": null
+                },
+                "high": {
+                    "change": 0.5,
+                    "delta_eur": -987.67,
+                    "payback_years": 15
+                }
+            }
+        ],
+        "budget": null,
+        "assumptions": [
+            {
+                "key": "efficiency_old",
+                "value": 0.9,
+                "origin": "example"
+            },
+            {
+                "key": "jaz",
+                "value": 3.2,
+                "origin": "entered"
+            },
+            {
+                "key": "jaz_months",
+                "value": "flat",
+                "origin": "example"
+            },
+            {
+                "key": "jaz_field_test",
+                "value": {
+                    "kind": "air_water",
+                    "systems": 49,
+                    "min": 2.6,
+                    "max": 4.9,
+                    "mean": 3.4,
+                    "period": 2024
+                },
+                "origin": "country",
+                "source": "de.ise.wp_qs_bestand"
+            },
+            {
+                "key": "fuel_co2_kg_per_kwh",
+                "value": 0.182,
+                "origin": "settings"
+            },
+            {
+                "key": "power_price_ct",
+                "value": 30.0,
+                "origin": "entered",
+                "from": [
+                    "contract"
+                ]
+            },
+            {
+                "key": "power_co2_kg_per_kwh",
+                "value": 0.344,
+                "origin": "settings"
+            },
+            {
+                "key": "feed_in_ct",
+                "value": 8.0,
+                "origin": "entered"
+            },
+            {
+                "key": "pv_year",
+                "value": "months",
+                "origin": "measured",
+                "normal_sun": false
+            },
+            {
+                "key": "load_days",
+                "value": "even",
+                "origin": "example"
+            },
+            {
+                "key": "load_in_day",
+                "value": "range",
+                "origin": "example"
+            },
+            {
+                "key": "battery_efficiency",
+                "value": 0.9,
+                "origin": "example"
+            },
+            {
+                "key": "price_change_pct_year",
+                "value": 2.0,
+                "origin": "entered"
+            },
+            {
+                "key": "interest_pct",
+                "value": 3.0,
+                "origin": "example"
+            },
+            {
+                "key": "years",
+                "value": 20,
+                "origin": "example"
+            }
+        ],
+        "not_included": [
+            "maintenance",
+            "chimney_sweep",
+            "financing",
+            "tax",
+            "pv_ageing"
+        ],
+        "warnings": [
+            {
+                "code": "pv_range"
+            }
+        ]
+    }
+}

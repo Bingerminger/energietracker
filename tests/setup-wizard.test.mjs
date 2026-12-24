@@ -22,7 +22,7 @@
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 
 const __file = fileURLToPath(import.meta.url);
@@ -399,8 +399,10 @@ const rows = [
   [{ home: 'house', heating: 'gas', ev: true, power: false }, 'gas,strom', 'eigenheim-modern', 'eigentum', 'advanced', false],
   [{ home: 'rent', heating: 'none', power: true }, 'strom', 'mieterin', 'miete', 'beginner', false],
   [{ home: 'flat', heating: 'heat_pump', pv: true, battery: true }, 'pv_einspeisung,pv_erzeugung,strom', 'etw-fernwaerme', 'eigentum', 'advanced', true],
-  // v3.14.0 (O6) — Vorschlag aus 2 und 4: Home Assistant als laufender Weg zeigt die Seite ab „Erfahren“
-  [{ home: 'rent', heating: 'none', flow: 'ha' }, 'strom', 'mieterin', 'miete', 'advanced', false],
+  // v3.14.0 (O6) — Vorschlag aus 2 und 4; v3.15.0 (#104, L-A3 F9): Home Assistant als laufender Weg schlägt keine Stufe
+  // mehr vor (bis v3.14 „Erfahren“), er schaltet „Technik und Anbindungen zeigen“ ein
+  [{ home: 'rent', heating: 'none', flow: 'ha' }, 'strom', 'mieterin', 'miete', 'beginner', false],
+  [{ home: 'house', heating: 'gas', flow: 'ha' }, 'gas,strom', 'eigenheim-klassisch', 'eigentum', 'advanced', false],
   // v3.14.0 — Balkonkraftwerk: nur die PV-Erzeugung (kein Einspeisezähler), Strom fest an; Persona und Stufe wie ohne
   [{ home: 'rent', heating: 'waerme', balcony: true, power: false }, 'pv_erzeugung,strom,waerme', 'mieterin', 'miete', 'beginner', false],
   [{ home: 'house', heating: 'gas', balcony: true }, 'gas,pv_erzeugung,strom', 'eigenheim-klassisch', 'eigentum', 'advanced', false],
@@ -557,6 +559,10 @@ t('Weg je Zustand: neu → ganzer Assistent, sonst Ergänzen, Mitglied „Meine 
   && ['demo', 'setup', 'ready', 'restored'].every(s => W.pathFor(s, { demo: false }) === 'extend') && W.pathFor('new', { admin: false, demo: false }) === 'member');
 t('… eingerichtet, aber ohne Daten (nach „Leer anfangen“): der ganze Assistent; der Beispielhaushalt bleibt Ergänzen',
   W.pathFor('setup', { demo: false, empty: true }) === 'setup' && W.pathFor('demo', { demo: false, empty: true }) === 'extend');
+// v3.15.0 (N1033) — Ein Mitglied kommt in jedem Zustand nur zu „Meine Einstellungen“: Darauf verlassen sich Schritt
+// „Sprache“ (Land ohne Sperre) und finishSetup (ohne eigene Prüfung der Rolle; der Server prüft ohnehin)
+t('… Mitglied in jedem Zustand, mit und ohne Daten: nur „Meine Einstellungen“',
+  ['new', 'demo', 'setup', 'ready', 'restored'].every(s => [true, false].every(empty => W.pathFor(s, { admin: false, demo: false, empty }) === 'member')));
 t('jeder Weg hat ein Ziel, ohne besonderen Weg die Übersicht', W.VALUE_WAYS.hand === '#/' && W.VALUE_WAYS.later === '#/'
   && W.VALUE_WAYS.docs === '#/inbox' && W.VALUE_WAYS.ha === '#/connections/homeassistant'
   && W.SOURCE_TARGETS.move === '#/settings/data?move=1' && W.SOURCE_TARGETS.backup === '#/settings/data?field=backup' && W.SOURCE_TARGETS.docs === '#/inbox');
@@ -590,7 +596,9 @@ t('Knöpfe: Abbrechen, Später weitermachen, Weiter (kein Zurück im ersten Schr
   && !q('[data-act="later"]').hidden && q('[data-act="later"]').textContent === 'Später weitermachen' && q('[data-act="back"]').hidden && nextText() === 'Weiter: Mein Zuhause', nextText());
 t('Vorauswahl: Sprache dieses Geräts, Land der Installation; alle Länder und Sprachen', q('#setup-lang')?.value === 'de' && q('#setup-country')?.value === 'DE'
   && q('#setup-country')?.options.length === COUNTRIES.length && q('#setup-lang')?.options.length === Object.keys(i18n.getLanguages()).length);
-t('kompakt: was das Land setzt, zugeklappt', q('details.setup-profile')?.open === false && /Eingestellt für Deutschland/.test(q('.setup-profile__title')?.textContent || '')
+// v3.15.0 (Feinschliff fs3, fs-F7) — der eine Aufklapper der App statt <details>
+const profileOpen = () => q('section.fold.setup-profile')?.classList.contains('fold--open');
+t('kompakt: was das Land setzt, zugeklappt', profileOpen() === false && /Eingestellt für Deutschland/.test(q('.setup-profile__title')?.textContent || '')
   && fact('location') === 'Leipzig Zentrum' && /Umweltbundesamt 2023–2025/.test(fact('co2_strom')));
 t('… Währung als Platzhalter: „nicht umgerechnet“', /nicht umgerechnet/.test(q('.setup-profile')?.textContent || ''));
 t('Schreibweise Deutsch/Deutschland', /1\.234,5/.test(fact('format')) && /31\.12\.2026/.test(fact('format')), fact('format'));
@@ -598,7 +606,7 @@ t('Fokus auf der Sprache', document.activeElement === q('#setup-lang'));
 q('#setup-country').focus();
 change(q('#setup-country'), 'AT');
 await tick();
-t('Land gewechselt: aufgeklappt, was das Profil setzt (Wien, Zeitzone, 103 g/kWh)', q('details.setup-profile')?.open === true
+t('Land gewechselt: aufgeklappt, was das Profil setzt (Wien, Zeitzone, 103 g/kWh)', profileOpen() === true
   && /Länderprofil Österreich setzt/.test(q('.setup-profile__title')?.textContent || '')
   && fact('location') === 'Wien' && fact('timezone') === 'Europe/Vienna' && /103 g\/kWh/.test(fact('co2_strom')), fact('co2_strom'));
 t('… Fokus bleibt am Land', document.activeElement === q('#setup-country'));
@@ -718,6 +726,8 @@ next(); await tick(150);
     && JSON.stringify(patch?.body?.active_utilities) === '["strom","wasser","pellets"]', JSON.stringify(patch?.body));
   t('… Stufe gespeichert, kein Land (unverändert), zur Übersicht', w.some(c => c.body?.ui_level === 'advanced') && !w.some(c => c.path === '/api/settings/country')
     && location.hash === '#/' && !modal(), location.hash);
+  // v3.15.0 (#104, E75 F2) — der Haken „Technik und Anbindungen zeigen“ unberührt: nichts gespeichert (Vorgabe aus der Stufe)
+  t('… „Technik und Anbindungen“ unberührt: nicht gespeichert', !w.some(c => 'ui_tech' in (c.body || {})), JSON.stringify(w.map(c => c.body)));
 }
 
 // ── Schluss mit Fehler des Servers (Tank halb ausgefüllt): zurück zu „Womit?“, Fehler am Feld ──
@@ -767,6 +777,46 @@ t('… Weg gespeichert: setup_way homeassistant (die Liste zeigt Home Assistant 
 t('… Ausstattung gespeichert: setup_equipment Wärmepumpe, Speicher, PV (die Liste empfiehlt das Messkonzept)',
   JSON.stringify(writes().find(c => c.path === '/api/settings' && 'setup_equipment' in (c.body || {}))?.body?.setup_equipment) === '["heat_pump","battery","pv"]',
   JSON.stringify(writes().find(c => c.path === '/api/settings' && 'setup_equipment' in (c.body || {}))?.body));
+// v3.15.0 (#104, L-A3 F9) — der Weg Home Assistant schaltet „Technik und Anbindungen zeigen“ ein (eigene Wahl gespeichert)
+t('… Weg Home Assistant: „Technik und Anbindungen zeigen“ als eigene Wahl an', writes().some(c => c.body?.ui_tech === true),
+  JSON.stringify(writes().map(c => c.body)));
+levels.applyTech(null);   // die Wahl gilt für die folgenden Abläufe nicht
+
+// ── v3.15.0 (#104, E75 F3/F5b) — „Technik und Anbindungen zeigen“ im Schritt „Stufe“ (vorbelegt nach der Stufe, eigene Wahl
+// gespeichert); der Weg über Dokumente bei ausgeblendetem Posteingang sagt es und blendet ihn mit dem Schluss wieder ein ──
+console.log('Technik und Anbindungen, Posteingang ausgeblendet');
+location.hash = '#/settings'; await tick(60);
+settings = withState('new', { inbox_hidden: true });
+await open({ firstRun: true });
+next(); await tick();
+q('input[name="setup-home"][value="flat"]').click(); await tick(); next(); await tick();
+q('input[name="setup-heating"][value="fernwaerme"]').click(); await tick(); next(); await tick();
+q('input[name="setup-look"][value="setup"]').click(); await tick(); next(); await tick();
+q('input[name="setup-source"][value="none"]').click(); await tick(); next(); await tick();
+q('input[name="setup-values"][value="docs"]').click(); await tick();
+t('Weg „Rechnungen“ bei ausgeblendetem Posteingang: der Satz dazu', q('[data-role="setup-inbox-hidden"]')?.textContent === i18n.t('setup.values.inboxHidden'),
+  q('[data-role="setup-docs"]')?.textContent.replace(/\s+/g, ' '));
+next(); await tick();
+t('Stufe: darunter „Technik und Anbindungen zeigen“, vorbelegt nach der Stufe (Einsteiger: aus)', step() === 'level'
+  && q('input[name="setup-level"]:checked')?.value === 'beginner' && q('#setup-tech')?.checked === false
+  && q('#setup-tech')?.closest('label')?.textContent.trim() === i18n.t('tech.switch'), step());
+q('input[name="setup-level"][value="advanced"]').click(); await tick();
+t('… folgt der Stufe, solange niemand den Haken ändert (Erfahren: an)', q('#setup-tech')?.checked === true);
+q('input[name="setup-level"][value="beginner"]').click(); await tick();
+q('#setup-tech').click(); await tick();
+q('input[name="setup-level"][value="advanced"]').click(); await tick();
+q('input[name="setup-level"][value="beginner"]').click(); await tick();
+t('… die eigene Wahl bleibt beim Wechsel der Stufe (Einsteiger mit Technik)', q('#setup-tech')?.checked === true);
+next(); await tick();
+calls.length = 0;
+next(); await tick(150);
+{
+  const w = writes();
+  const patch = w.find(c => c.path === '/api/settings' && 'setup_pending' in (c.body || {}));
+  t('… der Schluss blendet den Posteingang wieder ein', patch?.body?.inbox_hidden === false && patch?.body?.setup_way === 'docs', JSON.stringify(patch?.body));
+  t('… und speichert die eigene Wahl „Technik an“ mit der Stufe Einsteiger', w.some(c => c.body?.ui_tech === true) && w.some(c => c.body?.ui_level === 'beginner'),
+    JSON.stringify(w.map(c => c.body)));
+}
 
 // ── v3.14.0 — Balkonkraftwerk (#100): eigene Wahl neben Photovoltaik, schließen sich aus, nur die Erzeugung mit Haken ──
 console.log('Balkonkraftwerk');
@@ -892,9 +942,21 @@ console.log('Knopf, Vorschlag, Auswirkungen, Heizung, Versionen, Tank');
     const data = JSON.parse(readFileSync(resolve(ROOT, file), 'utf8'));
     const roles = Object.values(data.utilities || {}).flatMap(u => (u.meters || []).map(m => m.role));
     const heating = W.PERSONA_HEATING[p.id] || [];
-    const ok = heating.length > 0 && heating.every(id => id === 'heat_pump' ? roles.includes('heat_pump') : p.utilities.includes(W.HEATINGS.find(h => h.id === id)?.utility));
+    // v3.15.0 (F1052) — „keine eigene“ (Wohnung mit Balkonkraftwerk): der Haushalt hat keine Heizart und keine Wärmepumpe
+    const noOwn = () => !roles.includes('heat_pump') && !W.HEATINGS.some(h => h.utility && h.id !== 'heat_pump' && p.utilities.includes(h.utility));
+    const ok = heating.length > 0 && heating.every(id => id === 'heat_pump' ? roles.includes('heat_pump')
+      : id === 'none' ? noOwn() : p.utilities.includes(W.HEATINGS.find(h => h.id === id)?.utility));
     t(`${p.id}: die Heizungen des Vorschlags (${heating.join(', ')}) stecken im Beispielhaushalt`, ok);
   }
+  // v3.15.0 (F1052, #100) — Wohnung (Miete oder Eigentum) mit Balkonkraftwerk → der Haushalt mit Balkonkraftwerk, gleich welche
+  // Heizung; mit PV-Anlage oder im Haus wie bisher; die Wohnform als Einstellung bleibt
+  t('Wohnung mit Balkonkraftwerk: Vorschlag der Haushalt mit Balkonkraftwerk, PV-Anlage und Haus wie bisher',
+    W.samplePersonaFor(A({ home: 'rent', heating: 'waerme', balcony: true })) === 'wohnung-balkonkraftwerk'
+    && W.samplePersonaFor(A({ home: 'flat', heating: 'fernwaerme', balcony: true })) === 'wohnung-balkonkraftwerk'
+    && W.samplePersonaFor(A({ home: 'rent', heating: 'none', balcony: true })) === 'wohnung-balkonkraftwerk'
+    && W.samplePersonaFor(A({ home: 'rent', heating: 'waerme', balcony: true, pv: true })) === 'mieterin'
+    && W.samplePersonaFor(A({ home: 'house', heating: 'gas', balcony: true })) === 'eigenheim-klassisch'
+    && W.personaFor(A({ home: 'rent', balcony: true })) === 'mieterin');
 
   // Station 3: der Satz unter „Beispielhaushalt ansehen“ und die Wahl danach nennen denselben Haushalt
   await open({ firstRun: true });
@@ -1244,7 +1306,9 @@ for (const [source, values, target, way, src] of [['move', 'ha', '#/settings/dat
   q('input[name="setup-look"][value="setup"]').click(); await tick(); next(); await tick();
   q(`input[name="setup-source"][value="${source}"]`).click(); await tick(); next(); await tick();
   q(`input[name="setup-values"][value="${values}"]`).click(); await tick(); next(); await tick();
-  if (values === 'ha') t('Home Assistant als Weg: Vorschlag „Erfahren“ auch zur Miete', q('[data-role="level-suggested"]')?.closest('label')?.querySelector('input')?.value === 'advanced');
+  // v3.15.0 (#104, L-A3 F9) — zur Miete bleibt der Vorschlag Einsteiger (bis v3.14 „Erfahren“), der Weg schaltet die Technik ein
+  if (values === 'ha') t('Home Assistant als Weg zur Miete: Vorschlag Einsteiger, „Technik und Anbindungen zeigen“ an',
+    q('[data-role="level-suggested"]')?.closest('label')?.querySelector('input')?.value === 'beginner' && q('#setup-tech')?.checked === true);
   next(); await tick();
   calls.length = 0;
   next(); await tick(150);
@@ -1343,7 +1407,7 @@ t('Erst ansehen: Auswirkung nennt den Rückweg zu „Daten“, Weiter: Beispielh
 next(); await tick();
 t('… der Haushalt zu den Antworten vorgewählt und markiert (Haus mit Wärmepumpe → modern), die übrigen wählbar', step() === 'household'
   && q('input[name="setup-household"]:checked')?.value === 'eigenheim-modern' && !!q('input[name="setup-household"][value="eigenheim-modern"]')?.closest('label')?.querySelector('[data-role="household-match"]')
-  && qa('input[name="setup-household"]').length === 5 && progress() === 'Schritt 3 von 4 · Ansehen oder einrichten', progress());
+  && qa('input[name="setup-household"]').length === 6 && progress() === 'Schritt 3 von 4 · Ansehen oder einrichten', progress());   // v3.15.0: sechs (Balkonkraftwerk)
 next(); await tick();
 t('… dann die Stufe mit dem Vorschlag des Haushalts, letzter Knopf „Beispielhaushalt ansehen“', step() === 'level' && nextText() === 'Beispielhaushalt ansehen', nextText());
 calls.length = 0;
@@ -1382,7 +1446,11 @@ console.log('App für Home Assistant');
     q('input[name="setup-values"]:checked')?.value);
   // v3.14.0 — „Fertig“: statt „Auf neue Versionen hinweisen“ der Hinweis auf „Automatische Updates“ in Home Assistant; der
   // Schluss schreibt `update_check` nicht (in der App aktualisiert Home Assistant)
-  next(); await tick(); next(); await tick();
+  next(); await tick();
+  // v3.15.0 (#104, L-A3 F9) — der vorgewählte Weg Home Assistant schaltet die Technik ein, die Stufe bleibt Einsteiger
+  t('in der App für Home Assistant, „Stufe“: Einsteiger (Wohnung), „Technik und Anbindungen zeigen“ an', step() === 'level'
+    && q('input[name="setup-level"]:checked')?.value === 'beginner' && q('#setup-tech')?.checked === true, step());
+  next(); await tick();
   t('in der App für Home Assistant, „Fertig“: kein Haken „Auf neue Versionen hinweisen“, Hinweis auf „Automatische Updates“',
     step() === 'done' && !q('input[name="setup-update-check"]') && (q('[data-role="setup-auto-update"]')?.textContent || '').includes(`„${i18n.t('settings.haApp.autoUpdateName')}“`),
     `${step()} · ${q('[data-role="setup-auto-update"]')?.textContent}`);
@@ -1390,7 +1458,18 @@ console.log('App für Home Assistant');
   next(); await tick(150);
   const patch = writes().find(c => c.path === '/api/settings' && 'setup_pending' in (c.body || {}));
   t('… der Schluss schreibt `update_check` nicht', !!patch && !('update_check' in patch.body), JSON.stringify(patch?.body));
+  t('… und speichert „Technik an“ als eigene Wahl', writes().some(c => c.body?.ui_tech === true), JSON.stringify(writes().map(c => c.body)));
   await closeAll();
+  // L-A3 F9 — nur wo der Assistent nach dem Weg fragt: Beim Beispielhaushalt (ohne Schritt „Daten“) folgt der Schalter
+  // der Stufe, auch wenn die Antworten in der App Home Assistant vorwählen
+  levels.applyTech(null);
+  settings = withState('new');
+  await open({ start: 'demo' });
+  q('input[name="setup-household"][value="mieterin"]').click(); await tick(); next(); await tick();
+  t('in der App für Home Assistant, Beispielhaushalt: der Schalter folgt der Stufe (Mieterin, Einsteiger: aus)', step() === 'level'
+    && q('#setup-tech')?.checked === false, `${step()} · ${q('#setup-tech')?.checked}`);
+  await closeAll();
+  levels.applyTech(null);
   meta.remove();
 }
 
@@ -1399,8 +1478,8 @@ console.log('Beispielhaushalt ansehen (direkt)');
 location.hash = '#/settings'; await tick(60);
 settings = withState('new');
 await open({ start: 'demo' });
-t('Einstieg direkt in die Wahl: Schritt 1 von 2 · Beispielhaushalt, fünf Haushalte mit ihren Arten, nichts vorgewählt', progress() === 'Schritt 1 von 2 · Beispielhaushalt'
-  && qa('input[name="setup-household"]').length === 5 && qa('[data-role="household-arts"]')[0]?.textContent === 'Strom · Wasser · Heizwärme'
+t('Einstieg direkt in die Wahl: Schritt 1 von 2 · Beispielhaushalt, sechs Haushalte mit ihren Arten, nichts vorgewählt', progress() === 'Schritt 1 von 2 · Beispielhaushalt'
+  && qa('input[name="setup-household"]').length === 6 && qa('[data-role="household-arts"]')[0]?.textContent === 'Strom · Wasser · Heizwärme'
   && !q('input[name="setup-household"]:checked'), progress());
 t('… sagt, dass er seine Arten setzt, und dass die Daten unberührt bleiben', !!q('[data-role="household-sets"]')?.textContent
   && /bleiben unberührt/.test(q('[data-role="household-safe"]')?.textContent || '') && !!q('[data-role="household-safe"] strong'));
@@ -1596,14 +1675,60 @@ peopleCount = 0; remindersCount = 0;
 house = { empty: false, marker: null, utilities: { strom: { meters: 1, readings: 3 } }, meters: [{ utility: 'strom', role: 'household' }] };
 settings = withState('setup', { setup_pending: false, active_utilities: ['strom'], ui_level: 'beginner' });
 levels.applyLevel('beginner');
+levels.applyTech(null);   // die Wahl „Technik an“ aus dem Ablauf oben gilt hier nicht
 await open();
 await click('[data-act="path-setup"]');
 next(); await tick();
 q('input[name="setup-home"][value="rent"]').click(); await tick(); next(); await tick();
 q('input[name="setup-heating"][value="none"]').click(); await tick(); next(); await tick();
 q('input[name="setup-values"][value="ha"]').click(); await tick();
-t('Ergänzen als Einsteiger: Home Assistant mit dem Hinweis zur Stufe', !!q('[data-role="setup-ha-level"]') && /Erfahren/.test(q('[data-role="setup-ha-level"]')?.textContent || ''));
+// v3.15.0 (#104, L-A3 F9) — der Weg Home Assistant schaltet „Technik und Anbindungen zeigen“ ein, statt „Erfahren“
+// vorzuschlagen; die Stufe bleibt, wie die Wohnform sie vorschlägt
+t('Ergänzen als Einsteiger (Miete) mit Home Assistant: kein Hinweis, der Weg schaltet die Technik ein', !q('[data-role="setup-ha-level"]'));
+next(); await tick();
+t('… im Schritt „Stufe“ bleibt Einsteiger (kein Vorschlag „Erfahren“), der Schalter ist an', step() === 'level'
+  && q('input[name="setup-level"]:checked')?.value === 'beginner' && q('#setup-tech')?.checked === true, step());
+next(); await tick();
+calls.length = 0;
+next(); await tick(150);
+{
+  const w = writes();
+  t('… der Schluss speichert „Technik an“ als eigene Wahl und die Stufe Einsteiger', w.some(c => c.body?.ui_tech === true)
+    && w.some(c => c.body?.ui_level === 'beginner') && !w.some(c => c.body?.ui_level === 'advanced'), JSON.stringify(w.map(c => c.body)));
+}
 await closeAll();
+// wer den Schalter im Schritt „Stufe“ ausschaltet, sieht beim Weg Home Assistant den Hinweis auf den Schalter
+levels.applyLevel('beginner');
+levels.applyTech(null);
+await open();
+await click('[data-act="path-setup"]');
+next(); await tick();
+q('input[name="setup-home"][value="rent"]').click(); await tick(); next(); await tick();
+q('input[name="setup-heating"][value="none"]').click(); await tick(); next(); await tick();
+q('input[name="setup-values"][value="ha"]').click(); await tick();
+next(); await tick();
+q('#setup-tech').click(); await tick();
+q('[data-act="back"]').click(); await tick();
+t('… Schalter ausgeschaltet, zurück bei „Daten“: der Hinweis nennt den Schalter (nicht eine Stufe)', step() === 'values' && !!q('[data-role="setup-ha-level"]')
+  && /Technik und Anbindungen zeigen/.test(q('[data-role="setup-ha-level"]')?.textContent || '') && !/Erfahren/.test(q('[data-role="setup-ha-level"]')?.textContent || ''), step());
+next(); await tick(); next(); await tick();
+calls.length = 0;
+next(); await tick(150);
+t('… und der Schluss speichert „Technik aus“', writes().some(c => c.body?.ui_tech === false) && !writes().some(c => c.body?.ui_tech === true),
+  JSON.stringify(writes().map(c => c.body)));
+await closeAll();
+levels.applyTech(null);
+// v3.15.0 (#104) — Einsteiger mit eigener Wahl „Technik an“: die Seite steht schon im Menü, kein Hinweis
+levels.applyTech(true);
+await open();
+await click('[data-act="path-setup"]');
+next(); await tick();
+q('input[name="setup-home"][value="rent"]').click(); await tick(); next(); await tick();
+q('input[name="setup-heating"][value="none"]').click(); await tick(); next(); await tick();
+q('input[name="setup-values"][value="ha"]').click(); await tick();
+t('Ergänzen als Einsteiger mit Technik an: Home Assistant ohne Hinweis', !q('[data-role="setup-ha-level"]'));
+await closeAll();
+levels.applyTech(null);
 
 // ── Start der App (Triage) ──────────────────────────────────────────────
 console.log('Autostart');
@@ -1780,6 +1905,21 @@ console.log('Karte gleich Code (lib/onboarding-map.js)');
     ...M.BRANCHES.map(b => b.labelKey), ...M.SUBPROCESSES.flatMap(p => [p.titleKey, ...p.exits.map(x => x.labelKey)])];
   const missKey = keys.flatMap(k => LANGS.filter(l => typeof val(catOf[l], k) !== 'string').map(l => `${l}:${k}`));
   t('Karte: alle Namen in allen sieben Sprachen', keys.length > 40 && missKey.length === 0, missKey.slice(0, 6).join(', '));
+  // v3.15.0 — Namen einzelner Schritte (`setup.step.*`): „Weiter: …“ nennt in einer Station den nächsten Schritt
+  // (nextNameKey setzt den Schlüssel zusammen, das sieht keine Literalprüfung), dazu feste Leser im Code. Genau diese
+  // Schlüssel stehen im Katalog, in allen sieben Sprachen; bis v3.15 standen dort sechs, die nichts las.
+  const seqs = [...Object.entries(M.MODES).map(([mode, m]) => [mode, m.steps]), ...M.BRANCHES.filter(b => b.steps).map(b => ['setup', b.steps])];
+  const stepKey = /^setup\.step\.[a-z]+$/;
+  const fromNext = seqs.flatMap(([mode, steps]) => steps.slice(0, -1).map((_, i) => W.nextNameKey(mode, steps, i))).filter(k => stepKey.test(k));
+  const jsDir = resolve(ROOT, 'public/js');
+  const literal = readdirSync(jsDir, { recursive: true }).filter(f => String(f).endsWith('.js'))
+    .flatMap(f => [...readFileSync(resolve(jsDir, String(f)), 'utf8').matchAll(/['"`](setup\.step\.[a-z]+)['"`]/g)].map(m => m[1]));
+  const usedSteps = [...new Set([...fromNext, ...literal])].sort();
+  const inCatalog = LANGS.map(l => [l, Object.keys(catOf[l].setup?.step || {}).map(k => `setup.step.${k}`).sort()]);
+  t(`Karte: Schrittnamen im Katalog genau die gelesenen (${usedSteps.map(k => k.slice(11)).join(', ')}), sieben Sprachen`,
+    fromNext.length > 0 && usedSteps.includes('setup.step.values') && inCatalog.every(([, ks]) => ks.join() === usedSteps.join())
+      && usedSteps.every(k => LANGS.every(l => typeof val(catOf[l], k) === 'string')),
+    inCatalog.filter(([, ks]) => ks.join() !== usedSteps.join()).map(([l, ks]) => `${l}: ${ks.join(' ')}`).join(' | '));
   const longShort = M.STATIONS.flatMap(s => LANGS.map(l => [l, val(catOf[l], s.labelKey)])).concat(LANGS.map(l => [l, val(catOf[l], M.MODES.demo.names.look.labelKey)]))
     .filter(([, v]) => !v || v.length > 10);
   t('Karte: Kurznamen höchstens zehn Zeichen (sieben Sprachen; ganz sichtbar prüft tests/onboarding-path-layout.test.mjs)', longShort.length === 0, JSON.stringify(longShort));
@@ -1894,7 +2034,8 @@ console.log('Karte gleich Code (lib/onboarding-map.js)');
     'tank-earlier-effect'];   // v3.14.0 (Tor) — Auswirkung des früheren Bestands am Tank („Dann …“); was gilt, steht hinter ⓘ
   // v3.14.0 — einzige Ausnahme außerhalb der Liste: das Willkommen über der Frage in Schritt 1 des neuen Hauses (gewollt
   // sichtbar); an jedem anderen Schritt zählte es als lose Prosa
-  const prose = () => qa('[data-role="setup-body"] p').filter(p => !p.closest('.info-toggle__body, label, .setup-summary, details, [data-role="setup-draft"], [data-role="setup-reader"]')
+  // v3.15.0 (Feinschliff fs3, fs-F7) — was im Aufklapper der App steht (.fold__body), zählt wie der Inhalt eines <details>
+  const prose = () => qa('[data-role="setup-body"] p').filter(p => !p.closest('.info-toggle__body, label, .setup-summary, details, .fold__body, [data-role="setup-draft"], [data-role="setup-reader"]')
     && !VISIBLE_OK.includes(p.dataset.role) && !(p.dataset.role === 'setup-welcome' && step() === 'region')
     && p.id !== 'setup-power-forced' && !p.classList.contains('setup-docs__more'))
     .map(p => `${step()}:${p.dataset.role || p.className || p.textContent.slice(0, 40)}`);
@@ -1939,8 +2080,14 @@ for (const [lang, file, stepWord, demo] of [['de', 'docs/einstieg/einrichtung.md
   const names = [c.start.title, c.start.setup.title, c.start.empty.title, c.start.demo.title, c.setup.language.title, ...W.STATIONS.map(s => c.setup.station[s])];
   t(`${lang}: Stationen und Wege heißen wie im Katalog`, names.every(s => d.includes(s)), names.filter(s => !d.includes(s)).join(' | '));
   // v3.14.0 — der Knopf, wie die Doku ihn zitiert: die nächste Station, in einer Station der nächste Schritt (Katalog)
-  const knopf = [c.setup.nextTo.replace('{step}', c.setup.station.home), c.setup.nextTo.replace('{step}', c.setup.step.utilities)];
-  t(`${lang}: der Knopf „Weiter“ wie im Assistenten (${knopf.join(', ')})`, knopf.every(s => d.includes(s)) && !d.includes(c.setup.nextTo.replace('{step}', c.setup.step.home)),
+  // v3.15.0 — der Text aus nextNameKey wie im Assistenten. Der Schrittname „Haushalt“ stand bis v3.15 im Katalog
+  // (`setup.step.home`, nie auf dem Knopf) und bleibt als falsches Zitat geprüft.
+  const sSteps = W.setupSteps('setup');
+  const btn = (i) => c.setup.nextTo.replace('{step}', W.nextNameKey('setup', sSteps, i).split('.').reduce((x, p) => x?.[p], c));
+  const knopf = [btn(sSteps.indexOf('region')), btn(sSteps.indexOf('home'))];
+  const wrongQuote = c.setup.nextTo.replace('{step}', { de: 'Haushalt', en: 'Household' }[lang]);
+  t(`${lang}: der Knopf „Weiter“ wie im Assistenten (${knopf.join(', ')})`, knopf.every(s => d.includes(s)) && !d.includes(wrongQuote)
+    && knopf.join() === [c.setup.nextTo.replace('{step}', c.setup.station.home), c.setup.nextTo.replace('{step}', c.setup.step.utilities)].join(),
     knopf.filter(s => !d.includes(s)).join(' | '));
 }
 for (const [lang, file, head, stepWord, demoWord, extendWord, pubHead] of [['de', 'docs/referenz/ansichten.md', '## 16. Einrichtungsassistent', 'Schritt 1 von', 'Schritte:', 'Stationen ohne', '**Öffentliche Demo**'],

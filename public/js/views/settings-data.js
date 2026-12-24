@@ -21,6 +21,7 @@ import { openDemoLeave, demoLeaveOffered, demoName } from '../components/demo-le
 import { rich } from '../lib/rich.js';
 import { sessionRole } from '../lib/levels.js';
 import { infoNote } from '../components/info.js';   // v3.14.0 (O6b) — Vorschau: warum Zugänge und Token neu
+import { DEMO } from '../lib/demo-mode.js';   // v3.15.0 (Paket res) — öffentliche Demo ohne PHP: Herunterladen wie bisher
 
 /**
  * v3.14.0 (O5) — Einspielen (Datei, Snapshot), Snapshots löschen und den Beispielhaushalt laden darf nur, wer verwaltet
@@ -57,7 +58,8 @@ export function renderExportCard(settings, utilities) {
       <p class="muted" style="margin-bottom: var(--sp-4)">
         ${t('settings.export.hint')}
       </p>
-      <div class="field settings-field" style="margin-bottom: var(--sp-4)">
+      <!-- v3.15.0 (Feinschliff fs3, A5-20) — breitere Spalte fürs Feld und kürzere Option: Der Text stand abgeschnitten da -->
+      <div class="field settings-field settings-field--weit" style="margin-bottom: var(--sp-4)">
         <label for="csv-format">${t('settings.export.formatLabel')}</label>
         <select class="select" id="csv-format">
           <option value="local" ${fmt === 'local' ? 'selected' : ''}>${escapeHtml(t('settings.export.formatLocal', { lang: langName }))}</option>
@@ -114,13 +116,16 @@ export function renderExportCard(settings, utilities) {
 
 
 export function renderBackupCard(snapshots, attachments = null, admin = backupAdmin()) {
+  // v3.15.0 (Paket res) — Grenze fürs Hochladen, soweit der Server sie kennt (PHP, App); das Einspielen prüft die Datei davor
+  const uploadMax = Number(attachments?.backup?.upload_max_bytes) || 0;
   return `
-    <div class="card settings-card settings-card--wide" id="backup-card" data-field="backup">
+    <div class="card settings-card settings-card--wide" id="backup-card" data-field="backup"${uploadMax ? ` data-upload-max="${uploadMax}"` : ''}>
       <h2 class="card__title">${icon('diskette')} ${t('settings.backup.title')}</h2>
       <p class="muted" style="margin-bottom: var(--sp-3)">
         ${t('settings.backup.hint')}
       </p>
       ${renderAttachmentUsage(attachments)}
+      ${renderSizeOverUpload(attachments?.backup)}
       <div class="section-actions">
         <button class="btn" id="btn-export">${icon('herunter', { size: 16 })}<span>${t('settings.backup.download')}</span></button>
         <button class="btn" id="btn-snapshot">${icon('kamera', { size: 16 })}<span>${t('settings.backup.snapshot')}</span></button>
@@ -135,8 +140,9 @@ export function renderBackupCard(snapshots, attachments = null, admin = backupAd
       <hr class="settings-rule">
 
       <h3 class="settings-subhead">${t('settings.backup.snapshotsTitle')}</h3>
-      <p class="muted" style="font-size:var(--fs-xs);margin: 0 0 var(--sp-2)">
-        ${t('settings.backup.snapshotsHint')}
+      <!-- v3.15.0 (Feinschliff fs3, A5-14) — der erste Satz sichtbar, Aufräumen und Aufbewahren im ⓘ (bis dahin 383 Zeichen klein) -->
+      <p class="muted" style="font-size:var(--fs-xs);margin: 0 0 var(--sp-2)" data-role="snapshots-hint">
+        ${escapeHtml(t('settings.backup.snapshotsLead'))}\u2060${infoNote(t('settings.backup.snapshotsTitle'), t('settings.backup.snapshotsHint'))}
       </p>
       <div id="snap-list" class="snapshot-list">${renderSnapshots(snapshots, admin)}</div>
     </div>`;
@@ -189,6 +195,31 @@ function renderAttachmentUsage(a) {
 }
 
 
+/**
+ * v3.15.0 (Paket res) — vorher warnen: Eine Sicherung dieses Haushalts wird größer, als sich hier hochladen lässt. Dann geht
+ * das Einspielen über die Datei auf dem Server (data/backups/). Ohne Angabe des Servers (ältere Version) kein Hinweis.
+ */
+export function renderSizeOverUpload(b) {
+  const size = Number(b?.size_bytes) || 0;
+  const max = Number(b?.upload_max_bytes) || 0;
+  if (!size || !max || size <= max) return '';
+  return `<p class="settings-card__hint settings-card__hint--warn" data-role="backup-over-upload">
+    ${escapeHtml(t('settings.backup.sizeOverUpload', { size: fmt.int(Math.max(1, Math.round(size / 1048576))), max: fmt.int(Math.floor(max / 1048576)) }))}
+  </p>`;
+}
+
+/** v3.15.0 (Paket res) — Hinweis mit dem Weg über die Datei auf dem Server (zu groß zum Hochladen). */
+function showUploadHint(message) {
+  openModal({
+    title: t('settings.backup.problemsTitle'),
+    body: `<p data-role="backup-upload-limit">${escapeHtml(message)}</p>`,
+    footer: `<button type="button" class="btn btn--primary" data-act="ok">${t('common.close')}</button>`,
+    onMount({ modalEl, close }) {
+      modalEl.querySelector('[data-act="ok"]')?.addEventListener('click', () => close(true));
+    },
+  });
+}
+
 export function wireDataPage(container, utilities, rerender, query = null) {
   // v3.14.0 (Paket B3) — Umzug: aus der Karte oder aus dem Einrichtungsassistenten (#/settings/data?move=1)
   const move = () => openHouseholdImport({ onDone: () => rerender?.() }).catch(e => toastErr(e.message));
@@ -221,6 +252,14 @@ export function wireDataPage(container, utilities, rerender, query = null) {
     container.querySelectorAll('[data-csv]').forEach(a => { a.href = csvUrl(a.dataset.csv, a.dataset.utility, fmtSel.value); });
   });
   container.querySelector('#btn-export')?.addEventListener('click', async () => {
+    // v3.15.0 (Paket res) — der Server schickt die Datei gestreamt, der Browser speichert sie, ohne sie zu lesen. Bis v3.14
+    // las die Seite die ganze Sicherung, um sie neu zu schreiben (mit vielen PDFs zu groß für den Browser)
+    if (!DEMO) {
+      const a = document.createElement('a');
+      a.href = api.backupDownloadUrl(); a.download = `energietracker-backup-${todayIso()}.json`;
+      a.click();
+      return;
+    }
     try {
       const data = await api.exportBackup();
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -294,21 +333,34 @@ export function wireDataPage(container, utilities, rerender, query = null) {
     const f = e.target.files[0];
     e.target.value = '';
     if (!f) return;
-    let data;
-    try { data = JSON.parse(await f.text()); }
-    catch (err) { toastErr(t('settings.backup.migrateReadError', { msg: err.message })); return; }
+    // v3.15.0 (Paket res) — die Datei geht, wie sie ist, an den Server (kein JSON.parse im Browser; kaputtes JSON meldet der
+    // Server). Größer als die Grenze, die der Server kennt: gar nicht erst hochladen, sondern den Weg über den Server nennen
+    const mb = (b) => fmt.int(Math.ceil(b / 1048576));
+    const max = Number(container.querySelector('#backup-card')?.dataset.uploadMax) || 0;
+    if (max && f.size > max) {
+      showUploadHint(t('errors.backup.uploadTooLarge', { size: mb(f.size), max: fmt.int(Math.floor(max / 1048576)) }));
+      return;
+    }
     try {
-      const preview = await api.importBackup(data, { dryRun: true });
+      const preview = await api.importBackupFile(f, { dryRun: true });
       if (!await confirmImport(preview, utilities)) return;
       const report = await withSnapshotGuard(
-        () => api.importBackup(data),
-        () => api.importBackup(data, { allowWithoutSnapshot: true }));
+        () => api.importBackupFile(f),
+        () => api.importBackupFile(f, { allowWithoutSnapshot: true }));
       if (!report) return;
       const snap = report.auto_snapshot_before_restore;
       afterRestore(typeof snap === 'string'
         ? t('settings.backup.importedSnap', { snap })
         : t('settings.backup.imported'));
-    } catch (err) { showBackupError(err); }
+    } catch (err) {
+      // 413 von der App: Der Text nennt Größe, Grenze und Weg. 413 von davor (Webserver, Proxy, Ingress von Home Assistant;
+      // keine Antwort der App): derselbe Weg mit der Größe der Datei
+      if (err?.status === 413) { showUploadHint(err.code === 'errors.backup.uploadTooLarge' ? err.message : t('settings.backup.uploadBlocked', { size: mb(f.size) })); return; }
+      // Verbindung beim Hochladen abgebrochen (keine Antwort): Bei einer großen Datei schneidet oft eine Stelle davor ab
+      if (err?.status === 0 && err?.code === 'network' && f.size > 1048576) { showUploadHint(t('settings.backup.uploadAborted', { size: mb(f.size) })); return; }
+      if (err?.code === 'errors.http.bodyInvalid') { toastErr(t('settings.backup.migrateReadError', { msg: err.message })); return; }
+      showBackupError(err);
+    }
   });
 }
 

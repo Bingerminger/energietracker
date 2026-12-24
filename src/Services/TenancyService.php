@@ -339,7 +339,7 @@ final class TenancyService
         foreach (array_diff($old, $new) as $gone) {
             $all = $this->store->read(AttachmentService::INDEX, []);
             foreach (is_array($all) ? $all : [] as $i => $a) {
-                if (($a['id'] ?? null) === $gone) { $all[$i]['ref'] = null; $all[$i]['unlinked_at'] = date('c'); }
+                if (($a['id'] ?? null) === $gone) { $all[$i]['ref'] = null; $all[$i]['unlinked_at'] = date('c'); $all[$i]['unlinked_from'] = 'tenancy_statement'; $all[$i]['unlinked_id'] = (string)$s['id']; }
             }
             $this->store->write(AttachmentService::INDEX, array_values($all));
         }

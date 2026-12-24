@@ -919,10 +919,24 @@ final class PdfReportService
      * v3.4.0 (F1025) — dazu `model`: das Datenmodell, aus dem auch das PDF
      * entsteht (ReportModelService).
      *
+     * v3.15.0 (zr2, L-ZR2) — mit `today` rechnen alle Felder an diesem Tag (Monatszeilen, Effizienz, Empfehlungen), nicht
+     * nur `model`; bis v3.14 lasen die übrigen die echte Uhr. Einziger Aufrufer mit Tag ist das KI-Werkzeug; ohne Tag
+     * (GET /api/reports/yearly) wie bisher.
+     *
      * @param array{utilities?:?list<string>,detail?:bool,today?:string} $opts
      * @return array<string,mixed>
      */
     public function yearlyData(int $year, array $opts = []): array
+    {
+        $today = is_string($opts['today'] ?? null) ? $opts['today'] : null;
+        return $this->consumption->atDate($today, fn() => $this->yearlyDataOn($year, $opts, $today));
+    }
+
+    /**
+     * @param array{utilities?:?list<string>,detail?:bool,today?:string} $opts
+     * @return array<string,mixed>
+     */
+    private function yearlyDataOn(int $year, array $opts, ?string $today): array
     {
         $active = $this->activeUtilities();
         if (($opts['utilities'] ?? null) !== null) $active = array_values(array_filter($active, fn($u) => in_array($u, $opts['utilities'], true)));
@@ -992,11 +1006,11 @@ final class PdfReportService
             'created_on'     => date('Y-m-d'),
             'location_name'  => (string)$this->settings->get('location_name', ''),
             'version'        => trim((string)@file_get_contents(dirname(__DIR__, 2) . '/VERSION')),
-            'efficiency'     => $this->benchmark->efficiency($year),
+            'efficiency'     => $this->benchmark->efficiency($year, $today),
             'utilities'      => $utilities,
             'has_generation' => in_array('pv_erzeugung', array_column($utilities, 'utility'), true),
             'meters'         => $meters,
-            'recommendations'=> array_slice($this->recommendations->all(), 0, 12),
+            'recommendations'=> array_slice($this->recommendations->allAt($today), 0, 12),
             'model'          => $this->modelService()->build($year, $opts),
         ];
     }

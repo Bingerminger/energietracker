@@ -271,8 +271,8 @@ With “in a rented home” the app calculates two deadlines. They appear in the
 
 | Entry | Date | When it appears |
 |---|---|---|
-| “Service charge statement up to … due: …” | end of the last completed billing period + 12 months (German Civil Code, BGB § 556 (3)) | as long as no statement is recorded for that period; not under “To do” |
-| “Last day to object to the service charge statement: …” | “Received on” + 12 months | only with a receipt date; under “To do” from 30 days before |
+| “Last day for the service charge statement for the period up to …: …” *(title since v3.15.0)* | end of the last completed billing period + 12 months (German Civil Code, BGB § 556 (3)); *(since v3.15.0)* after a 29 February the 28 February; on a Saturday, Sunday or nationwide holiday the day stays, a sentence in the calendar says that the widely held view is that the next working day applies and that this is not finally settled | as long as no statement is recorded for that period; not under “To do”; *(since v3.15.0)* only with the country Germany |
+| “Last day to object to the service charge statement: …” | “Received on” + 12 months; *(since v3.15.0)* after a 29 February the 28 February, not moved on a weekend | only with a receipt date; under “To do” from 30 days before; *(since v3.15.0)* only with the country Germany |
 
 With your own gas boiler a third one is added since v3.1.0: “CO₂ cost {year}:
 last day to claim the landlord’s share of …” — twelve months after the date of
@@ -328,7 +328,7 @@ remotely, ask the landlord or the managing agent.
 - **Moving:** create a second tenancy for the new flat and enter an end date for
   the old one. At the top of the page you choose which one is shown.
 - **Deleting:** deleting a tenancy also removes its statements; the attached
-  receipts are released and cleaned up after 24 hours.
+  receipts stay *(v3.15.0)* under “Documents” as not linked.
 
 Technical details:
 [API reference](../referenz/api.md#tenancy-v310) ·

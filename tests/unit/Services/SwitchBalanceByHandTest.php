@@ -95,27 +95,48 @@ final class SwitchBalanceByHandTest extends ServiceTestCase
         self::assertSame(39.00, $this->row('Alt')['current_balance']);
     }
 
-    /** Die Rückzahlung des Altversorgers gleicht das Guthaben aus: −321,00 + 321,00 = 0,00 €, in der Tabelle „ausgeglichen“. */
+    /**
+     * v3.15.0 (#114, E74) — Die Rückzahlung des Altversorgers ist das Ergebnis seiner Schlussrechnung. Eingetragen ohne die
+     * Rechnung zählt sie im Saldo nicht, wie im Abrechnungsjahr: Die Karte zeigt weiter das Ergebnis −321,00 €, dieselbe Zahl
+     * wie das Abrechnungsjahr 2025. Ausgeglichen („abgerechnet“, 0,00 €) ist der Vertrag mit der erfassten und gebuchten
+     * Schlussrechnung. Bis v3.14 glich die Rückzahlung allein die Karte aus (0,00 €), das Abrechnungsjahr daneben blieb bei −321,00 €.
+     */
     public function testSettledByARefundIsEven(): void
     {
         $this->contract('Alt', '2025-01-01', '2025-12-31', 130.0, ['special_payments' => [['date' => '2026-02-10', 'kind' => 'rueckzahlung_ohne', 'amount_eur' => 321.0]]]);
         $this->contract('Neu', '2026-01-01', null, 130.0);
-        self::assertSame(0.0, abs($this->row('Alt')['current_balance']));
+        self::assertSame(-321.00, $this->row('Alt')['current_balance'], 'die Rückzahlung allein gleicht nicht aus');
+        self::assertArrayNotHasKey('settled_until', $this->row('Alt'));
+        $bills = new \Energietracker\Services\BillService($this->store, $this->meters, $this->contracts, $this->consumption, $this->i18n);
+        $alt = array_values(array_filter($this->contracts->list('strom', $this->meterId), fn($c) => $c['provider'] === 'Alt'))[0];
+        $b = $bills->create('strom', ['meter_id' => $this->meterId, 'contract_id' => (string)$alt['id'], 'kind' => 'final', 'period_from' => '2025-01-01',
+            'period_to' => '2025-12-31', 'issued_on' => '2026-02-01', 'invoice' => ['result_eur' => -321.0]]);
+        $bills->book('strom', (string)$b['id']);
+        $r = $this->row('Alt');
+        self::assertSame(['2025-12-31', 0.0], [$r['settled_until'] ?? null, abs((float)$r['current_balance'])], 'mit der gebuchten Schlussrechnung ausgeglichen');
     }
 
-    /** Eine Teilrückzahlung von 50 €: −321,00 + 50,00 = −271,00 €. Eine Nachzahlung von 100 € beim Fall +159,00 €: +59,00 €. */
+    /**
+     * v3.15.0 (#114) — Eine Teilrückzahlung von 50 € nach dem Ende ändert den Saldo nicht mehr (bis v3.14 −271,00 €), eine
+     * zusätzliche Abschlagszahlung von 50 € in seiner Laufzeit (15.06.2025) schon, wie im Abrechnungsjahr:
+     * −321,00 − 50,00 = −371,00 €. Eine Nachzahlung von 100 € nach dem Ende beim Fall +159,00 €: es bleibt +159,00 €
+     * (bis v3.14 +59,00 €).
+     */
     public function testPartialPaymentsMoveTheBalance(): void
     {
-        $this->contract('Alt', '2025-01-01', '2025-12-31', 130.0, ['special_payments' => [['date' => '2026-02-10', 'kind' => 'rueckzahlung_ohne', 'amount_eur' => 50.0]]]);
+        $this->contract('Alt', '2025-01-01', '2025-12-31', 130.0, ['special_payments' => [
+            ['date' => '2026-02-10', 'kind' => 'rueckzahlung_ohne', 'amount_eur' => 50.0],
+            ['date' => '2025-06-15', 'kind' => 'abschlagszahlung', 'amount_eur' => 50.0]]]);
         $this->contract('Neu', '2026-01-01', null, 130.0);
-        self::assertSame(-271.00, $this->row('Alt')['current_balance']);
+        $r = $this->row('Alt');
+        self::assertSame([-371.00, -50.0], [$r['current_balance'], (float)$r['special_payment_net']]);
     }
 
     public function testADuePaidLater(): void
     {
         $this->contract('Alt', '2025-01-01', '2025-12-31', 90.0, ['special_payments' => [['date' => '2026-02-10', 'kind' => 'nachzahlung_ohne', 'amount_eur' => 100.0]]]);
         $this->contract('Neu', '2026-01-01', null, 90.0);
-        self::assertSame(59.00, $this->row('Alt')['current_balance']);
+        self::assertSame(159.00, $this->row('Alt')['current_balance']);
     }
 
     /**

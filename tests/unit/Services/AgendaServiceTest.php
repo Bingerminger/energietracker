@@ -168,7 +168,8 @@ final class AgendaServiceTest extends ServiceTestCase
             'last_reading_date', 'last_counter', 'days_since_reading', 'reading_due', 'month_to_date', 'year_to_date',
             'contract', 'forecast_12m', 'tank', 'capture', 'utility_label', 'group_contract',   // v3.9.0 — utility_label, group_contract additiv
             'group_forecast_12m',    // v3.13.0 (Paket vertrag) — additiv
-            'last_change_date', 'days_since_change'];   // v3.14.0 (#69) — additiv
+            'last_change_date', 'days_since_change',   // v3.14.0 (#69) — additiv
+            'price'];   // v3.15.0 (F1048, #84) — additiv
         foreach (array_merge($empty['meters'], $full['meters']) as $m) self::assertSame($meterKeys, array_keys($m), $m['key']);
 
         $strom = array_values(array_filter($full['meters'], fn($m) => $m['meter_id'] === $meterId))[0];

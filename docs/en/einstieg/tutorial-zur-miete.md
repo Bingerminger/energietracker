@@ -73,7 +73,7 @@ Click **“Tenancy”**: the page belongs to the “Experienced” level and ope
 
 ## Result
 
-- **Overview for beginners:** “Will I get money back?” for electricity and, with the tenancy, **“Does the prepayment
+- **Overview for beginners:** “Is my advance enough?” for electricity and, with the tenancy, **“Does the prepayment
   cover it?”** with the matching prepayment per month when it gets tight.
 - **No meters you do not have:** no gas, no district heating, no “main meter” for utilities the flat does not have.
 - **Water and heating** show consumption and the comparison with last year, even without a contract of your own.

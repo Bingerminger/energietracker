@@ -1099,6 +1099,23 @@ final class InboxMarksTest extends ServiceTestCase
         self::assertSame([true, false], [$r['check'] ?? null, $r['checked'] ?? null], json_encode($r['reasons'] ?? null));
     }
 
+    /**
+     * v3.15.0 (#111, L-Z111) — Der Tausch ist schon erfasst, die Rechnung nennt nur den alten Zähler bis zum Tauschtag:
+     * Sein Endstand am Tauschtag gehört zum alten Gerät (MeterService::deviceFor), dessen Nummer passt. Kein Widerspruch.
+     */
+    public function testTheOldFinalOnTheSwapDayFitsTheOldDevice(): void
+    {
+        $this->gasMeter();
+        $this->meters->replaceDevice('gas', 'm_gas_default', ['date' => '2025-05-14', 'old_final_counter' => 12910, 'new_initial_counter' => 0.5,
+            'serial' => 'TEST-9999-02']);
+        $a = self::swapAnswer();
+        $a['meter_readings']['value'] = [$a['meter_readings']['value'][0]];   // nur der alte Zähler bis zum Tauschtag
+        [, $p] = $this->read('invoice', self::swapPages(), $a, 'Jahresabrechnung', 'ef');
+        $r = array_values(array_filter(self::byKind($p['proposals'], 'reading'), fn($x) => $x['data']['date'] === '2025-05-14'))[0] ?? null;
+        self::assertNotNull($r, 'Endstand am Tauschtag vorgeschlagen');
+        self::assertFalse($r['check'] ?? false, (string)json_encode($r['reasons'] ?? null));
+    }
+
     public function testAForeignMeterWithoutItsPairOrTwiceTheSameNumberProposesNothing(): void
     {
         $this->gasMeter();

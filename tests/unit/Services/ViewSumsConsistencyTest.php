@@ -50,7 +50,7 @@ final class ViewSumsConsistencyTest extends ServiceTestCase
 {
     use ReportFixture;
 
-    private const HOUSEHOLDS = ['mieterin', 'etw-fernwaerme', 'eigenheim-klassisch', 'eigenheim-modern', 'showcase'];
+    private const HOUSEHOLDS = ['mieterin', 'etw-fernwaerme', 'eigenheim-klassisch', 'eigenheim-modern', 'wohnung-balkonkraftwerk', 'showcase'];   // v3.15.0 (F1052)
 
     /**
      * Mehrere Stichtage wie PersonaUseCasesTest::testAlignedBillsStillMatchAndFollowTheAnchor —
@@ -440,14 +440,25 @@ final class ViewSumsConsistencyTest extends ServiceTestCase
             $qk = self::qk($u);
             // v3.14.0 (Paket A1, E2) — das Abrechnungsjahr rechnet nach Tagen: verglichen mit den tagesanteiligen
             // Monatszeilen. Nach dem Wetter verteilt schieben die Monatswerte Verbrauch über den Jahreswechsel
-            $cal = self::yearSums($this->consumption->withoutDistribution(fn() => $this->consumption->forUtility($u))['monthly_total'], $qk);
+            $res = $this->consumption->withoutDistribution(fn() => $this->consumption->forUtility($u));
+            $cal = self::yearSums($res['monthly_total'], $qk);
+            // v3.15.0 (F1045) — ein Ableseabstand über den Jahreswechsel teilt im Abrechnungsjahr nach Gradtagzahlen: die Menge
+            // der Verträge der Monatszeilen (`billed_kwh` bei `billed_by`), nicht der Monatswert nach Tagen
+            $shift = [];
+            foreach ($res['meters'] as $e) {
+                if (!\Energietracker\Services\MeterService::countsInTotals($e['meter'])) continue;
+                foreach ($e['monthly'] as $m) {
+                    if (empty($m['billed_by'])) continue;
+                    $shift[(int)$m['year']] = ($shift[(int)$m['year']] ?? 0.0) + (float)$m['billed_kwh'] - (float)($m[$qk] ?? 0);
+                }
+            }
             foreach ($bp->forUtility($u, false, $today)['periods'] as $p) {
                 $y = (int)substr($p['from'], 0, 4);
                 if ($p['from'] !== "$y-01-01" || $p['until'] !== "$y-12-31" || $p['as_of'] !== "$y-12-31") continue;
                 $c = $cal[$y] ?? self::fail("$id $today $u $y: Kalenderjahr fehlt");
                 $ctx = "$id $today $u $y";
                 self::assertSame('anchor', $p['source']);
-                self::assertClose($c['q'], (float)$p[$qk], 0.05 * $c['n'] + 0.01, "$ctx: Menge");
+                self::assertClose($c['q'] + ($shift[$y] ?? 0.0), (float)$p[$qk], 0.05 * $c['n'] + 0.01, "$ctx: Menge");
                 self::assertClose($c['cost'], (float)$p['cost'], self::costTol($c['cost'], $c['n']), "$ctx: Kosten");
                 self::assertClose($c['adv'], (float)$p['advances'], 0.01 * $c['n'] + 0.01, "$ctx: Abschläge");
                 self::assertClose($c['cost'] - $c['adv'], (float)$p['cost'] - (float)$p['advances'], self::costTol($c['cost'], $c['n']) + 0.01 * $c['n'], "$ctx: Saldo");

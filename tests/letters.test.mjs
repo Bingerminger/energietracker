@@ -71,6 +71,10 @@ const model = (body) => {
   ...(body.kind === 'termination' && body.contract_id === 'c_gap_end' ? { term_gap: { reason: 'no_notice', cancel_by: null, end: '2027-06-30' } } : {}),
   ...(body.kind === 'termination' && body.contract_id === 'c_gap_open' ? { term_gap: { reason: 'no_notice', cancel_by: null, end: null } } : {}),
   ...(body.kind === 'termination' && body.contract_id === 'c_gap_basic' ? { term_gap: { reason: 'basic_supply', cancel_by: null, end: '2025-12-31' } } : {}),
+  // v3.15.0 (N4, E48) — Kündigung und Sonderkündigung: die Regel zum Zugang, nur im Land mit Regeln (wie LetterService)
+  // N4-F3: nicht bei der Kündigung der Grundversorgung (kein Stichtag, zwei Wochen ab Zugang)
+  ...(['termination', 'special_termination'].includes(body.kind) && body.utility !== 'at' && body.contract_id !== 'c_gap_basic'
+    ? { arrival: { key: 'de.bgb.130.1', norm: '§ 130 Abs. 1 Satz 1 BGB', url: 'https://www.gesetze-im-internet.de/bgb/__130.html', checked_on: '2026-12-10', status: 'W' } } : {}),
   };
 };
 const calls = [];
@@ -137,6 +141,12 @@ t('Felder der Vorlage', !!root.querySelector('[data-extra="reading_value"]') && 
 t('Hinweis mit Frist und Fußzeile „keine Rechtsberatung“', /spätestens am 30\.11\.2026/.test(root.querySelector('[data-role="letter-deadline"]')?.textContent || '')
   && /^Hinweis, keine Rechtsberatung/.test(root.querySelector('[data-role="rights-footer"]')?.textContent || ''));
 t('Hinweis „Brief auf Deutsch“', /auf Deutsch/.test(dlg.textContent));
+// v3.15.0 (N4, E48) — § 130 Abs. 1 Satz 1 BGB: Die Kündigung zählt erst, wenn sie ankommt
+const arrival = root.querySelector('[data-role="letter-arrival"]');
+t('Sonderkündigung: Satz zum Zugang, Kernwort fett, direkt nach dem Hinweis', arrival?.querySelector('strong')?.textContent === 'ankommen'
+  && /^Die Kündigung muss bis zum Stichtag ankommen\. Schick sie früh genug ab; ein Brief, der erst am letzten Tag zur Post geht, kommt zu spät\.$/.test(arrival?.textContent || '')
+  && arrival?.previousElementSibling?.dataset.role === 'letter-finding', arrival?.outerHTML);
+t('… genau einmal', root.querySelectorAll('[data-role="letter-arrival"]').length === 1);
 t('fehlende Angaben gezählt', root.querySelector('[data-role="letter-gaps"]')?.textContent === 'Eine Angabe fehlt noch, sie steht als […] im Brief.');
 t('Kopieren und PDF bereit, „verschickt“ sichtbar (im Fenster)', !root.querySelector('[data-act="copy"]').disabled && !root.querySelector('[data-act="pdf"]').disabled
   && !root.querySelector('[data-act="sent"]').hidden);
@@ -219,6 +229,7 @@ t('bis v3.11 auf dem Gerät gemerkter Absender: füllt vor, solange der Haushalt
 await until(() => calls.some(c => JSON.stringify(c.sender) === '["Erika Mustermann"]'));
 t('… und steht in der Vorschau', /Erika Mustermann/.test(root.querySelector('[data-role="letter-preview"]').textContent));
 t('Widerspruch: kein Empfänger aus dem Vertrag, der alte Hinweis', /auf dem Schreiben oder der Rechnung/.test(root.querySelector('[data-role="letter-recipient-source"]')?.textContent || ''));
+t('Widerspruch: kein Satz zum Zugang einer Kündigung', !root.querySelector('[data-role="letter-arrival"]'));
 root.querySelector('[data-role="letter-save-sender"]').click();
 await until(() => localStorage.getItem(D.REMEMBER_KEY) === null);
 t('„Im Haushalt speichern“ übernimmt ihn und löscht den gemerkten', localStorage.getItem(D.REMEMBER_KEY) === null && calls.some(c => c.settings?.letter_sender_name === 'Erika Mustermann'));
@@ -273,6 +284,7 @@ console.log('Vertragskarte');
   t('… ohne Befund kein „verschickt“, keine Fußzeile, keine Frist', root.querySelector('[data-role="letter-dialog"]') && [...root.querySelectorAll('[data-act="sent"]')].pop().hidden
     && !root.querySelector('[data-role="letter-deadline"]') && !root.querySelector('[data-role="rights-footer"]'));
   t('… Satz zum Deutschen bleibt im Land mit Regeln', /Versorger und Behörden in Deutschland/.test(root.querySelector('[data-role="letter-german"]')?.textContent || ''));
+  t('… Kündigung: Satz zum Zugang (v3.15.0)', /bis zum Stichtag ankommen/.test(root.querySelector('[data-role="letter-arrival"]')?.textContent || ''));
   [...root.querySelectorAll('[data-act="close"]')].pop().click();
   await tick(20);
   menu.close(null);
@@ -283,6 +295,7 @@ console.log('Vertragskarte');
   const atDlg = D.openLetterDialog({ utility: 'at', contract_id: 'c_1', letter: 'termination' });
   await until(() => calls.length > 0 && root.querySelector('[data-role="letter-preview"]')?.textContent.includes('Stadtwerke'));
   t('Land ohne Regeln: nur eine Vorlage, kein „in Deutschland“', /gibt es nur auf Deutsch/.test(root.querySelector('[data-role="letter-german"]')?.textContent || ''));
+  t('Land ohne Regeln: kein Satz zum Zugang (deutsches Recht)', !root.querySelector('[data-role="letter-arrival"]'));
   atDlg.close(null);
   await tick(20);
 
@@ -314,6 +327,9 @@ console.log('Vertragskarte');
     const txt = root.querySelector('[data-role="letter-term-gap"]')?.textContent || '';
     t(`Termin als Lücke (${id}): der Satz passt zum Fall`, want.test(txt) && (String(not) === '/^$/' || !not.test(txt))
       && root.querySelector('[data-role="letter-term-gap"] strong')?.textContent === 'Warum der Termin fehlt:', txt);
+    // v3.15.0 (N4-F3) — „bis zum Stichtag ankommen“ nur, wo es einen Stichtag gibt
+    t(`… (${id}) Satz zum Zugang ${id === 'c_gap_basic' ? 'fehlt (Grundversorgung)' : 'steht da'}`,
+      !!root.querySelector('[data-role="letter-arrival"]') === (id !== 'c_gap_basic'));
     dlg.close(null);
     await tick(20);
   }

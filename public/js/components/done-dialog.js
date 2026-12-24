@@ -10,7 +10,7 @@ import { openModal, guardSubmit } from './modal.js';
 import { toastUndo, toastOk, toastErr } from './toast.js';
 import { showFieldError } from '../lib/form.js';
 import { t } from '../lib/i18n.js';
-import { escapeHtml as esc, todayIso } from '../lib/format.js';
+import { escapeHtml as esc, todayIso, fmt } from '../lib/format.js';
 import { offerThanks, doneInTime } from '../lib/thanks.js';   // v3.10.0 — Danke sagen
 
 /**
@@ -118,4 +118,50 @@ export async function markEventDone(ev, { title, onChange, thanksAfter = null, h
     });
   }
   return res;
+}
+
+/**
+ * v3.15.0 (C1) — „Preis bleibt gleich“ beim neuen Jahr ohne neuen Preis (Art `new_year_price`): abhaken über
+ * POST /api/agenda/done ohne Dialog (der Verlauf nennt den Grund „Preis bleibt gleich“), „Rückgängig“ im Hinweis holt den
+ * Hinweis zurück. Eine Stelle für „Zu tun“ und die Vertragskarte.
+ * @param {{event: {uid: string, occurrence: string, title?: string, ref?: {year?: number}}, onChange?: Function}} o
+ * @returns {Promise<boolean>} true, wenn abgehakt
+ */
+export async function keepNewYearPrice({ event, onChange = () => {} }) {
+  let res;
+  try {
+    res = await api.agendaDone({ uid: event.uid, occurrence: event.occurrence });
+  } catch (e) { toastErr(e.message); return false; }
+  toastUndo(t('dashboard.todo.newYearPriceKept', { year: event.ref?.year ?? '' }), async () => {
+    try {
+      if (res?.activity_id) await api.undoActivity(res.activity_id);
+      toastOk(t('activity.toast.undone', { title: event.title || '' }));
+      await onChange();
+    } catch (e) { toastErr(e.message); }
+  });
+  await onChange();
+  return true;
+}
+
+/**
+ * v3.15.0 (st27, E102, L-ST27-1 F5/F10) — Sätze zu einer Steueränderung zum 01.01. (`tax_change` des Servers, Länderkern):
+ * die Richtung mit dem Unterschied in ct/kWh netto und mit Umsatzsteuer (nur zur Anzeige, gerechnet hat der Server), bei
+ * einer Senkung mit Pflicht zur Weitergabe der Satz „eine Ausnahme für Preisgarantien sieht das Gesetz nicht vor“ und dass
+ * oft kein Brief kommt; steigt die Steuer und gilt eine Preisgarantie, entscheidet der Vertrag. Eine Stelle für „Zu tun“ und
+ * die Vertragskarte. Eine Steuer, deren Text der Katalog nicht kennt, bekommt keine Sätze.
+ * v3.15.0 (st27, L-ST27-2 F12) — `notAdvice`: unter dem Satz zu § 118 Abs. 55 EnWG „Hinweis, keine Rechtsberatung.“
+ * (`rights.notAdvice`), an der Vertragskarte; in der Zeile von „Zu tun“ nicht.
+ * @param {object|null|undefined} tc  `tax_change`
+ * @param {string|null} [guaranteeUntil]  Preisgarantie über den Tag der Änderung (`guarantee_until`)
+ * @param {{notAdvice?: boolean}} [o]
+ * @returns {string[]}
+ */
+export function newYearTaxLines(tc, guaranteeUntil = null, { notAdvice = false } = {}) {
+  if (!tc || tc.tax !== 'electricity_tax') return [];
+  const down = tc.direction === 'down';
+  const p = { date: fmt.date(tc.on), net: fmt.num(tc.ct_per_kwh_net, 2), gross: fmt.num(tc.ct_per_kwh_gross, 2), year: String(tc.on || '').slice(0, 4) };
+  const lines = [t(down ? 'dashboard.todo.taxChange.electricityDown' : 'dashboard.todo.taxChange.electricityUp', p)];
+  if (down && tc.pass_on) lines.push(t('dashboard.todo.taxChange.passOn', p), t('dashboard.todo.taxChange.noLetter'), ...(notAdvice ? [t('rights.notAdvice')] : []));
+  else if (!down && guaranteeUntil) lines.push(t('dashboard.todo.taxChange.contractDecides'));
+  return lines;
 }

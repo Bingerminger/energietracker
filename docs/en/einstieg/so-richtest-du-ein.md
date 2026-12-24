@@ -62,7 +62,7 @@ The app has the same map under **Help → How to set up**, with **“You are her
 
 **Question:** Which sample household would you like to view?
 
-- **One of the five sample households:** **Your data stays untouched:** the app saves the current state first. You can leave the sample household at any time, back to the state before or empty.
+- **One of the six sample households:** **Your data stays untouched:** the app saves the current state first. You can leave the sample household at any time, back to the state before or empty.
 
 > ⓘ The sample household brings its own utilities; afterwards the app shows exactly these.
 
@@ -91,8 +91,8 @@ The app has the same map under **Help → How to set up**, with **“You are her
 **Question:** How much experience do you have?
 
 - **Beginner:** See what you use, what it costs and whether the advance payment is enough. Enter readings, let the app read supplier mail, deal with reminders.
-- **Experienced:** Plus compare and check: tariffs and switching, bills, analyses with weather, meter structure, tenancy, Home Assistant.
-- **Expert:** See and connect everything: quarter hours and recalculation per meter, calculation parameters, access, API keys, system.
+- **Experienced:** Plus compare and check: tariffs and switching, bills, analyses with weather, meter structure, tenancy.
+- **Expert:** All the energy detail: quarter hours and recalculation per meter, calculation parameters, CO₂ factors, special cases of tariff and grid fee.
 
 > ⓘ You can change the level at any time at the top, next to light/dark. If your household needs more, the app suggests it once.
 
@@ -143,7 +143,7 @@ The sample household that matches your answers. A bar on every page says “not 
 
 ### Getting started
 
-After “Set up”, the list guides you point by point, by level. A tick only comes from your data. What only needs time (the second reading, until the next reading is due) is waiting and already counts.
+After “Set up”, the list guides you point by point, by level. A tick only comes from your data. The second reading is waiting until the next reading and already counts until then; after that the list and “To do” remind you. With the other basics in place, the home stays set up.
 
 <picture><source media="(max-width: 600px)" srcset="../../ui/einstieg/sub-u-l.en.narrow.svg"><img src="../../ui/einstieg/sub-u-l.en.svg" alt="Map: Getting started" width="760"></picture>
 
@@ -259,7 +259,7 @@ A home counts as **set up** once the assistant has finished or values exist. Fro
 
 <picture><source media="(max-width: 600px)" srcset="../../ui/einstieg/stages.en.narrow.svg"><img src="../../ui/einstieg/stages.en.svg" alt="Map: Three steps to your own home" width="760"></picture>
 
-1. **Choose a sample household:** Five households, from a rented flat to a house with heat pump and solar. Nothing is saved in the demo.
+1. **Choose a sample household:** Six households, from a rented flat to a house with heat pump and solar. Nothing is saved in the demo.
 2. **Matching my home:** Two short questions about your home, then the sample household that matches it.
 3. **Set up my home:** On to your data and the level. Only at the end is exactly what your home needs created.
 

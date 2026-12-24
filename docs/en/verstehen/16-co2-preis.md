@@ -24,22 +24,17 @@ Emissions Trading Act (BEHG)**. They pass it on to their customers through the
 unit price. Up to 2025 the price was fixed per year; for 2026 a corridor of
 55 to 65 € per tonne applies (§ 10(2) BEHG).
 
-**2027 (as of 9 Nov 2026).**
+**2027 (as of 21 Dec 2026).**
 
-- **The Bundestag passed the Third Act amending the BEHG on 15 Oct 2026**
-  (102nd sitting, in the version of the committee recommendation, Bundestag
-  printed paper 21/8626; draft 21/7869). It extends the 55 to 65 € per tonne
-  corridor to 2027: “Für die Jahre 2026 und 2027 wird ein Preiskorridor mit einem
-  Mindestpreis von 55 Euro pro Emissionszertifikat und einem Höchstpreis von 65
-  Euro pro Emissionszertifikat festgelegt.” (§ 10(2) sentence 4 BEHG as passed,
-  Art. 1 no. 4 letter a).
-- **Not yet in force.** The Bundesrat is dealing with the act in its second
-  passage (Bundesrat printed paper 624/26 of 30 Oct 2026, deadline 20 Nov 2026);
-  it has not been promulgated yet. Until then, the 2027 price under the BEHG in
-  force would follow the auction prices of the European emissions trading system
-  for industry and energy (EU ETS 1).
-- **So the app does not change anything yet:** for 2027 it keeps using the last
-  known value as an assumption ([§ 4](#4-price-per-year)).
+- **The 55 to 65 € per tonne corridor also applies in 2027:** “Für die Jahre 2026
+  und 2027 wird ein Preiskorridor mit einem Mindestpreis von 55 Euro pro
+  Emissionszertifikat und einem Höchstpreis von 65 Euro pro Emissionszertifikat
+  festgelegt.” (§ 10(2) sentence 4 BEHG, wording retrieved from
+  gesetze-im-internet.de on 10 Dec 2026; passed by the Bundestag on 15 Oct 2026,
+  printed paper 21/8626).
+- **Since 21 Dec 2026 the app uses €65.00** per tonne for 2027: that is the
+  relevant price under § 4(1) no. 3 CO2KostAufG, published by DEHSt at the
+  German Environment Agency on 11 Dec 2026 ([§ 4](#4-price-per-year)).
 
 Sources: [Bundestag text archive, 15 Oct 2026](https://www.bundestag.de/dokumente/textarchiv/2026/kw42-de-brennstoffemissionshandelsgesetz-1223608),
 [act as passed, Bundesrat printed paper 624/26](https://dserver.bundestag.de/brd/2026/0624-26.pdf)
@@ -88,7 +83,7 @@ monthly table and the emissions on the “CO₂ price” card.
 |---|---|---|
 | Gas | 0.18139 kg CO₂ per kWh | per kWh **gross calorific value**, as the gas bill counts (correction factor × calorific value) |
 | Heating oil | 0.2664 kg CO₂ per kWh | per kWh **net calorific value**, as the app calculates heating oil (litres × kWh per litre) |
-| District heating | emission factor of the heat network | only if it is on the contract (field “Network CO₂ factor (g/kWh)”, [District heating](04-fernwaerme.md)); otherwise no row |
+| District heating | emission factor of the heat network | only if it is on the contract (field “Network CO₂ factor (g/kWh)”, [District heating](04-fernwaerme.md)); otherwise no row. Heat from EU ETS 1 installations has its own price ([§ 4](#4-price-per-year)) |
 | Heat | factor of the energy source | only if “Heat comes from” is set to gas or heating oil — an **approximation** ([§ 7](#7-limits)) |
 | Pellets, wood, electricity | — | not covered by the BEHG, never a row |
 
@@ -100,6 +95,10 @@ monthly table and the emissions on the “CO₂ price” card.
    If the CO₂ amount is on it too, the app takes it as the amount **including
    VAT**, as it is on the bill, and works out the net amount (amount ÷
    (1 + VAT)). Up to v3.1 it read it as net and added the tax a second time.
+   **Since v3.15** every bill with an amount counts with its amount, even if
+   another bill of the year has none; only for the bills without an amount does
+   the app calculate emissions × price, and the card says for how many kg. Up
+   to v3.14 the amounts of all bills of the year were then dropped.
 2. **Contract** (`contract`) — for district heating the network’s emission
    factor.
 3. **Calculated** (`computed`) — the year’s consumption × standard factor.
@@ -111,51 +110,66 @@ sub-meters, and for heat only meters with the role “Home consumption”.
 
 The values of the German country profile in € per tonne:
 
-| Year | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 |
-|---|---|---|---|---|---|---|
-| Price | 25 | 30 | 30 | 45 | 55 | 60 |
+| Year | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 | 2027 |
+|---|---|---|---|---|---|---|---|
+| Price | 25 | 30 | 30 | 45 | 55 | 60 | 65 |
 
 2021 to 2025 are the fixed prices, 2026 the midpoint of the 55 to 65 € corridor
-(§ 4(1) no. 2 CO2KostAufG). For **2027** the average of the auctions from
-1 July to 30 November 2026 applies (§ 4(1) no. 3); the German Environment
-Agency publishes it no later than ten working days before the year begins
-(§ 4(2)). As long as it is not in the country profile, the app uses the **last
-known value as an assumption** for 2027 and later years — i.e. 60 € — and says
-below: “This year’s price is not fixed yet; the last known one is used.” The
-60 € are only a placeholder, not the 2027 price.
+(§ 4(1) no. 2 CO2KostAufG). From **2027** the average of the auctions under
+§ 10(1) BEHG from 1 July to 30 November of the previous year applies
+(§ 4(1) no. 3); the German Environment Agency publishes it no later than ten
+working days before the year begins (§ 4(2)). **For 2027 it is €65.00** (notice
+of DEHSt at the German Environment Agency, 11 Dec 2026). The ⓘ next to the CO₂
+price names the law and the notice.
 
-**Where the 2027 value comes from.** For splitting CO₂ costs with the landlord,
-only § 4(1) no. 3 CO2KostAufG counts: the average price of the auctions under
-§ 10(1) BEHG from 1 July to 30 November 2026. The BEHG draft from
-[§ 1](#1-what-the-co₂-price-is) does not change that; it only concerns the
-BEHG, the Fuel Emissions Trading Ordinance and the BEHG double-counting
-ordinance. The app enters the value only once the German Environment Agency
-has published it (§ 4(2)) — it does not estimate it.
+**Years without a published price** (today from 2028): the app uses the **last
+known value as an assumption** — i.e. 65 € — and says below: “This year’s price
+is not fixed yet; the last known one is used.” The API reports
+`price.assumed: true`. The same assumption applies in the **CO₂ cost split**
+with a self-contained heating system ([guide](../anleitungen/co2-aufteilung.md))
+and in the forecast **scenario** ([§ 6](#6-where-you-see-it)). If the
+supplier’s bill with its CO₂ amount is entered, that amount applies
+([§ 3](#3-emissions-the-behg-standard-factors)).
 
-**What the app does for 2027 as long as no value is entered:**
+The price your supplier puts into the unit price follows the BEHG and can
+differ from the value under the CO2KostAufG. The app keeps one value per year
+for both; if your bill shows a different CO₂ amount, enter the bill (it takes
+precedence) or the price under “CO₂ price per year”.
 
-- The card “CO₂ price in fuel” calculates with 60 € and says that this is an
-  assumption; the API reports `price.assumed: true`.
-- The **CO₂ cost split** with a self-contained heating system
-  ([guide](../anleitungen/co2-aufteilung.md)) uses the same assumption. The
-  card under the tenancy shows no separate note for it; the API there also
-  delivers the price with `assumed`. If the supplier’s bill with its CO₂
-  amount is entered, that amount applies
-  ([§ 3](#3-emissions-the-behg-standard-factors)) — the assumption then plays
-  no role.
-- The forecast **scenario** calculates the extra cost against these 60 €
-  ([§ 6](#6-where-you-see-it)).
+**District heating from installations in EU emissions trading (since
+v3.15).** Many heat networks are fed wholly or partly by large installations in
+the European emissions trading system for industry and energy (EU ETS 1). For
+the share of heat from such installations the BEHG price does not apply but
+“the average price of the auctions under § 8(1) of the Greenhouse Gas Emissions
+Trading Act in the calendar year preceding the invoicing” (§ 3(4) no. 4 b
+CO2KostAufG, our translation). DEHSt publishes it per year of the bill:
 
-The price your supplier puts into the unit price in 2027 follows the BEHG and
-can differ from the value under the CO2KostAufG. The app keeps one value per
-year for both; if your bill shows a different CO₂ amount, enter the bill (it
-takes precedence) or the price under “CO₂ price per year”.
+| Bill in the year | 2023 | 2024 | 2025 | 2026 | 2027 |
+|---|---|---|---|---|---|
+| Price (€/t) | 80.40 | 83.68 | 65.01 | 73.86 | 80.63 |
+
+The **district heating contract** asks “Heat from an installation in the EU
+emissions trading system (EU ETS 1)” with **Yes**, **No** or **Don’t know**:
+
+- **Yes:** the card uses the price for bills from the year after the
+  consumption (district heating 2026 → bill 2027 → €80.63). If a bill with an
+  issue date is entered, its year applies; without a date, the day after the
+  billing period. If the price for that year is not published yet, the last one
+  is used as an assumption and the card says so.
+- **No:** as before, with the BEHG price of the consumption year.
+- **Don’t know** (also when nothing is entered): the card calculates as before
+  with the BEHG price and shows the **range** up to the price for EU ETS 1 heat
+  below, asking you to check. A network fed only partly by such installations
+  belongs here: the bill states the exact amount.
+
+If the CO₂ amount is on the supplier’s bill (§ 3(3) CO2KostAufG), it always
+applies.
 
 You enter your own values under **Settings → Calculation →
 “CO₂ price” → “CO₂ price per year”** (year and € per tonne). They take
 precedence over the country profile and replace the assumption — for instance
-once the German Environment Agency has published the 2027 price or if your
-supplier states a different value ([Settings](../referenz/einstellungen.md#co₂-price-v310)).
+for a year whose price is not in the country profile yet or if your supplier
+states a different value ([Settings](../referenz/einstellungen.md#co₂-price-v310)).
 
 ## 5. How it is calculated
 
@@ -168,7 +182,16 @@ per kWh [ct]       = amount gross / consumption [kWh] × 100
 with the CO₂ amount from the bill:
 Amount gross [€]   = CO₂ amount on the bill
 Amount net [€]     = amount gross / (1 + VAT)
+
+bills with and without an amount in the same year (since v3.15):
+Amount gross [€]   = amounts on the bills + emissions without amount / 1000 × price × (1 + VAT)
+Amount net [€]     = amounts on the bills / (1 + VAT) + emissions without amount / 1000 × price
 ```
+
+**Mixed example** (invented figures): gas 2025, first bill 900 kg with a CO₂
+amount of 59.00 €, second bill 1,000 kg without an amount. Gross 59.00 € +
+1,000 kg / 1000 × 55 €/t × 1.19 = 59.00 € + 65.45 € = **124.45 €**. Up to v3.14
+the app calculated the whole year: 1,900 kg / 1000 × 55 €/t × 1.19 = 124.35 €.
 
 **Example** (invented figures): 10,000 kWh of gas in 2025.
 
@@ -201,24 +224,33 @@ heating oil, district heating and heat, for the year selected there:
 Below it a line: “Already part of the unit price, so not a surcharge. Net …,
 shown above including VAT.”, plus the source (standard factor, supplier bill or
 the heat network’s emission factor), for heat the note on the approximation and,
-for an assumed price, a note on that. Without consumption in the year or without
-a factor, the card does not appear. The ⓘ explains the term.
+for an assumed price, a note on that. Since v3.15 also: for bills without a CO₂
+amount, for how many kg the amount is calculated; for district heating with
+“Yes” the price for EU ETS 1 heat with the year of the bill (the ⓘ next to the
+CO₂ price then names this source); with “Don’t know” the range up to this
+price. Without consumption in the year or without a factor, the card does not
+appear. The ⓘ explains the term.
 
 **Forecast — CO₂ price scenario.** What a higher price would cost: the forecast
 page has the field **“CO₂ price from 2028 (€/t)”** — empty = off. With a value,
 say 150, the page writes below the forecast:
 
-> “With 150 €/t CO₂ from 2028: +1.94 ct/kWh, … more over the next 12 months
+> “With 150 €/t CO₂ from 2028: +1.83 ct/kWh, … more over the next 12 months
 > (incl. VAT).”
 
 ```text
 Extra cost per kWh [ct] = (scenario − price of the year) × factor / 10 × 1.19
-Example gas:              (150 − 60) × 0.18139 / 10 × 1.19 = 1.94 ct/kWh
-                          at 12,000 kWh a year about 233 €
+Example gas:              (150 − 65) × 0.18139 / 10 × 1.19 = 1.83 ct/kWh
+                          at 12,000 kWh a year about 220 €
+                          (price 2028 still open: assumed 65 € like 2027)
 ```
 
-- The scenario is **shown next to the forecast only**; it does not change the
-  forecast’s costs.
+- In the forecast the scenario is **shown only**; it does not change the
+  forecast’s costs. **In the workshop** (“What can we save?”, since v3.15.0) the
+  same surcharge counts: in every year of the period from the scenario year on,
+  for gas and heating oil, without and with the investment, so in “paid back”,
+  the plus and the proposals. The monthly amounts there stay at today’s prices
+  ([What if?](../anleitungen/was-waere-wenn.md)).
 - It applies from the year under **Settings → Calculation
   → “CO₂ price” → “Scenario from year”** (default 2028), to every forecast month
   from that year on. The app counts the amount “over the next 12 months” only
@@ -243,7 +275,10 @@ Example gas:              (150 − 60) × 0.18139 / 10 × 1.19 = 1.94 ct/kWh
   to be too low. The VAT follows the energy source set under “Heat comes from”
   — for gas and district heating that includes the 7 % from 10/2022 to 3/2024.
 - **District heating** only with your heat network’s factor. The supplier
-  publishes it, often on the price sheet or the bill.
+  publishes it, often on the price sheet or the bill. Whether the heat comes
+  from EU ETS 1 installations, and to what share, the app knows only from your
+  answer on the contract; it does not calculate a mixed price for a network
+  with both kinds of installation ([§ 4](#4-price-per-year)).
 - **Future prices** are assumptions until they are fixed.
 - **Germany only.** Other countries have their own rules, which the app does not
   model.

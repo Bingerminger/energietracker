@@ -20,7 +20,8 @@ use Energietracker\Support\LocalizedException;
  *    items [{label, amount_eur, kind levy|fee|credit|other|metering, basis?, vat_pct?}],
  *    co2? {emissions_kg, cost_eur?, stated_factor?}, attachment_ids [],
  *    special_payment_id?, note, created_at,
- *    v3.11.0: received_on?, reading_estimated? {start, end}, notice? (Wasser), invoice_number?}
+ *    v3.11.0: received_on?, reading_estimated? {start, end}, notice? (Wasser), invoice_number?,
+ *    v3.15.0 (E15): quantity_parts? [{from, to, kwh, ct_per_kwh?, amount_eur?, basis?, vat_pct?}]}
  *
  * `compare()` rechnet den Zeitraum mit billBreakdown() nach (dieselben Bausteine
  * wie Monatssicht und Saldo) und nennt die Abweichung; `book()` legt das
@@ -252,8 +253,14 @@ final class BillService
             'total'        => round($bd['totals']['total'] - $bd['totals']['energy_cost'] + $bdQty['totals']['energy_cost'] + $items, 2),
             'advances'     => $this->advancesBetween($utility, $meter, (string)$b['period_from'], (string)$b['period_to']),
         ] + ($cut ? ['quantity_until' => $endOn] : []);
+        // v3.15.0 (E15) — Teilmengen der Rechnung (partsCheck): je Teil geprüft; decken sie den Zeitraum, rechnen ihre
+        // Mengen den Arbeitspreis (die eigene Aufteilung bleibt als Schätzung daneben), die Menge bleibt deine Messung
+        $parts = $this->partsCheck($utility, $b, $meter, $ours[$qtyKey] === null ? null : (float)$ours[$qtyKey], $bd['rows']);
+        if ($parts !== null && $parts['used']) $ours = self::withParts($ours, (float)$parts['energy_cost']);
         $inv = (array)($b['invoice'] ?? []);
         $invQty = $isWater ? ($inv['volume_m3'] ?? null) : ($inv['energy_kwh'] ?? null);
+        $invQty ??= $parts['out']['sum_kwh'] ?? null;   // v3.15.0 (E15) — ohne Gesamtmenge: die Summe der Teilmengen
+        $invQty ??= $parts['out']['sum_m3'] ?? null;    // v3.15.0 (E41) — Wasser: die Summe der Teilmengen Trinkwasser
         $delta = [
             $qtyKey          => $invQty !== null && $ours[$qtyKey] !== null ? round((float)$invQty - (float)$ours[$qtyKey], 1) : null,
             $qtyKey . '_pct' => $invQty !== null && !empty($ours[$qtyKey]) ? round(((float)$invQty - (float)$ours[$qtyKey]) / (float)$ours[$qtyKey] * 100, 2) : null,
@@ -276,6 +283,9 @@ final class BillService
         foreach ($bd['rows'] as $r) {
             if (str_contains((string)($r['reason'] ?? ''), 'price')) $reasons['price_change_inside'] = true;
         }
+        // v3.15.0 (E15) — mit Teilmengen kommt die Aufteilung am Preiswechsel aus der Rechnung, nicht aus der Schätzung
+        foreach ($parts['reasons'] ?? [] as $r) $reasons[$r] = true;
+        if (!empty($parts['used'])) unset($reasons['price_change_inside']);
         //  - Gas: Ein Wechsel von Brennwert oder Zustandszahl ist kein Grund, wenn
         //    die Stichtag-Liste ihn genauso kennt wie die Rechnung (`factors`, aus
         //    dem Posteingang); sonst beide Werte. Ohne Angaben der Rechnung bleibt
@@ -296,6 +306,8 @@ final class BillService
         if ($invQty !== null || isset($inv['amount_eur'])) {
             $verdict = !$qtyOk ? 'check' : (isset($inv['amount_eur']) && !empty($bd['totals']['price_missing']) ? 'no_prices' : ($eurOk ? 'ok' : 'check'));
         }
+        // v3.15.0 (E42) — ein Preis oder eine Rechenprobe einer Teilmenge, die nicht passt, ist ein Grund
+        // (`part_price_differs`, `part_amount_differs`), kein eigenes Urteil: Das Urteil folgt der Summe (1 % / 2 €)
         return [
             'bill_id' => $b['id'], 'utility' => $utility, 'meter_id' => $b['meter_id'],
             'group_id' => !empty($meter['is_group']) ? (string)$meter['id'] : null,   // v3.1.0 (H6) — verglichen mit der Gruppe
@@ -308,7 +320,241 @@ final class BillService
             'price_missing_at' => $this->priceMissingAt($utility, $bd['rows']),
             'factor_mismatches' => $factors['mismatches'],
             'rows' => $bd['rows'],
-        ];
+        ] + ($parts !== null ? ['quantity_parts' => $parts['out']] : []);   // v3.15.0 (E15) — nur mit Teilmengen
+    }
+
+    /** v3.15.0 (E15) — Preis gleich: höchstens 0,01 ct je kWh Abstand (brutto aus netto mit Satz, Rundung des Vertrags). */
+    private const PART_PRICE_TOL_CT = 0.01;
+    /** v3.15.0 (E15) — Rechenprobe Menge × Preis = Betrag: 2 Cent, dazu ein halber Schritt der zweiten Stelle des Preises je kWh. */
+    private const PART_AMOUNT_TOL_EUR = 0.02;
+    private const PART_PRICE_STEP_CT = 0.005;
+
+    /**
+     * v3.15.0 (E15) — Teilmengen der Rechnung (`quantity_parts`) gegen die eigene Rechnung, je Teil:
+     *   - Preis laut Rechnung (brutto; netto nur mit Steuersatz) gegen den Arbeitspreis des Vertrags in diesem Teil
+     *     (`price_ok`); wechselt der Vertragspreis im Teil, das Mittel der eigenen Abschnitte und kein Vergleich
+     *     (`contract_ct_mixed`, `price_ok` null),
+     *   - Rechenprobe Menge × Preis = Betrag in der Basis der Zeile (`amount_ok`),
+     *   - nachgerechnet: Menge der Rechnung × Preis des Vertrags (`ours_amount_eur`),
+     *   - daneben die eigene Schätzung aus den Ablesungen über die Tage des Teils (`estimate_kwh`, billBreakdown: dieselbe
+     *     Aufteilung wie Saldo und Abrechnungsjahr).
+     * Decken die Teile den Zeitraum lückenlos und ohne Überschneidung (`covers`) und hat jeder einen Preis, rechnet ihre
+     * Summe den Arbeitspreis (`used`). Eine Preisabweichung oder eine Rechenprobe, die nicht aufgeht, ist ein Grund
+     * (E42: das Urteil folgt der Summe). Für Arten, die in kWh abrechnen, und Wasser je Sparte (E41, waterPartsCheck);
+     * ohne Teilmengen null (die Ausgabe bleibt, wie sie war).
+     *
+     * @param array<string,mixed> $bill
+     * @param array<string,mixed> $meter Zähler bzw. Gruppe, wie compare() ihn nachrechnet
+     * @param float|null $oursQty eigene Menge über den Zeitraum (bis `end_reading_on`)
+     * @param list<array<string,mixed>> $billRows Abschnitte der eigenen Rechnung über den Zeitraum (billBreakdown)
+     * @return array{covers: bool, used: bool, energy_cost: ?float, reasons: list<string>, out: array<string,mixed>}|null
+     */
+    private function partsCheck(string $utility, array $bill, array $meter, ?float $oursQty, array $billRows = []): ?array
+    {
+        if ($utility === 'wasser') return $this->waterPartsCheck($bill, $meter, $oursQty, $billRows);
+        if ((Utilities::get($utility)['consumption_unit'] ?? null) !== 'kWh') return null;
+        $parts = array_values(array_filter((array)($bill['quantity_parts'] ?? []), fn($p) => is_array($p)
+            && Dates::isIsoDate($p['from'] ?? null) && Dates::isIsoDate($p['to'] ?? null) && $p['from'] <= $p['to'] && is_numeric($p['kwh'] ?? null)));
+        if ($parts === []) return null;
+        usort($parts, fn($a, $b) => strcmp((string)$a['from'], (string)$b['from']));
+        $next = fn(string $d): string => date('Y-m-d', (int)strtotime("$d +1 day"));
+        $covers = (string)$parts[0]['from'] === (string)$bill['period_from'] && (string)$parts[count($parts) - 1]['to'] === (string)$bill['period_to'];
+        for ($i = 1; $i < count($parts); $i++) $covers = $covers && (string)$parts[$i]['from'] === $next((string)$parts[$i - 1]['to']);
+        $rows = []; $energy = 0.0; $priced = true; $sum = 0.0; $priceOff = false; $amountOff = false;
+        foreach ($parts as $p) {
+            $pf = (string)$p['from']; $pt = (string)$p['to'];
+            $kwh = (float)$p['kwh'];
+            $sum += $kwh;
+            $own = $this->consumption->billBreakdown($utility, $meter, $pf, $next($pt));
+            $cts = [];
+            foreach ($own['rows'] as $r) if (($r['kwh'] ?? null) !== null && ($r['ct_per_kwh'] ?? null) !== null) $cts[(string)round((float)$r['ct_per_kwh'], 4)] = (float)$r['ct_per_kwh'];
+            $mixed = count($cts) > 1;
+            $ownKwh = (float)($own['totals']['kwh'] ?? 0);
+            $ownCost = !empty($own['totals']['price_missing']) ? null : ($own['totals']['energy_cost'] ?? null);
+            $contractCt = $mixed ? ($ownCost !== null && $ownKwh > 0 ? $ownCost / $ownKwh * 100 : null) : ($cts === [] ? null : array_values($cts)[0]);
+            if (!empty($own['totals']['price_missing']) && !$mixed) $contractCt = null;
+            if ($contractCt !== null) $contractCt = round($contractCt, 4);   // der gezeigte Preis rechnet den Betrag
+            // wie gedruckt; netto nur mit gelesenem Satz in brutto (die App führt Bruttopreise), ohne Basis brutto
+            $ct = is_numeric($p['ct_per_kwh'] ?? null) ? (float)$p['ct_per_kwh'] : null;
+            $amount = is_numeric($p['amount_eur'] ?? null) ? (float)$p['amount_eur'] : null;
+            $basis = in_array($p['basis'] ?? null, self::PRICE_BASES, true) ? (string)$p['basis'] : null;
+            $vat = is_numeric($p['vat_pct'] ?? null) ? (float)$p['vat_pct'] : null;
+            $factor = $basis === 'net' ? ($vat !== null ? 1 + $vat / 100 : null) : 1.0;
+            $grossCt = $ct !== null && $factor !== null ? round($ct * $factor, 4) : null;
+            $priceOk = $grossCt !== null && $contractCt !== null && !$mixed ? abs($grossCt - $contractCt) <= self::PART_PRICE_TOL_CT : null;
+            $amountOk = $ct !== null && $amount !== null
+                ? abs($kwh * $ct / 100 - $amount) <= self::PART_AMOUNT_TOL_EUR + $kwh * self::PART_PRICE_STEP_CT / 100 : null;
+            $oursAmount = $contractCt !== null ? round($kwh * $contractCt / 100, 2) : null;
+            if ($oursAmount === null) $priced = false; else $energy += $oursAmount;
+            $priceOff = $priceOff || $priceOk === false;
+            $amountOff = $amountOff || $amountOk === false;
+            $rows[] = [
+                'from' => $pf, 'to' => $pt, 'days' => (int)round((strtotime("$pt 12:00") - strtotime("$pf 12:00")) / 86400) + 1,
+                'kwh' => $kwh, 'ct_per_kwh' => $ct, 'amount_eur' => $amount, 'basis' => $basis, 'vat_pct' => $vat,
+                'gross_ct' => $grossCt, 'gross_amount_eur' => $amount !== null && $factor !== null ? round($amount * $factor, 4) : null,
+                'contract_ct' => $contractCt, 'contract_ct_mixed' => $mixed,
+                'ours_amount_eur' => $oursAmount,
+                'estimate_kwh' => $own['totals']['kwh'] ?? null,
+                'price_ok' => $priceOk, 'amount_ok' => $amountOk,
+            ];
+        }
+        $used = $covers && $priced;
+        $inv = (array)($bill['invoice'] ?? []);
+        $reasons = [];
+        if ($used) $reasons[] = 'quantity_parts';
+        if (!$covers) $reasons[] = 'parts_incomplete';
+        if ($priceOff) $reasons[] = 'part_price_differs';
+        if ($amountOff) $reasons[] = 'part_amount_differs';
+        return ['covers' => $covers, 'used' => $used, 'energy_cost' => $used ? round($energy, 2) : null, 'reasons' => $reasons,
+                'out' => ['covers' => $covers, 'used' => $used, 'sum_kwh' => round($sum, 4),
+                          'invoice_kwh' => is_numeric($inv['energy_kwh'] ?? null) ? (float)$inv['energy_kwh'] : null,
+                          'ours_kwh' => $oursQty, 'parts' => $rows]];
+    }
+
+    /**
+     * v3.15.0 (E15) — die eigene Rechnung mit den Teilmengen: Arbeitspreis aus den Teilen, die eigene Aufteilung als
+     * Schätzung daneben (`energy_cost_estimate`), die Summe entsprechend.
+     *
+     * @param array<string,mixed> $ours
+     * @return array<string,mixed>
+     */
+    private static function withParts(array $ours, float $energy): array
+    {
+        $ours['total'] = round((float)$ours['total'] - (float)$ours['energy_cost'] + $energy, 2);
+        $ours['energy_cost_estimate'] = $ours['energy_cost'];
+        $ours['energy_cost'] = round($energy, 2);
+        return $ours;
+    }
+
+    /**
+     * v3.15.0 (E41) — Rechenprobe bei Wasser: Der Preis steht in € je m³ auf der Rechnung, oft mit zwei Stellen; ihr halber
+     * Schritt ist 0,5 ct je m³ (bei Gas und Strom PART_PRICE_STEP_CT, Preis in ct je kWh).
+     */
+    private const PART_WATER_PRICE_STEP_CT = 0.5;
+
+    /**
+     * v3.15.0 (E41) — Teilmengen einer Wasserrechnung je Sparte gegen die eigene Rechnung, wie partsCheck():
+     *   - Preis laut Rechnung (brutto; netto nur mit Satz, der je Sparte verschieden ist) gegen den Arbeitspreis der Sparte
+     *     im Vertrag an den Tagen des Teils (`price_ok`, 0,01 ct je m³); wechselt er im Teil, das Mittel nach Menge und
+     *     kein Vergleich (`contract_ct_mixed`),
+     *   - Rechenprobe Menge × Preis = Betrag (`amount_ok`, 2 Cent plus PART_WATER_PRICE_STEP_CT je m³),
+     *   - nachgerechnet: Menge der Rechnung × Preis des Vertrags (`ours_amount_eur`),
+     *   - daneben, was die eigenen Stände über die Tage des Teils sagen (`estimate_m3`, billBreakdown: nach Tagen geteilt,
+     *     „zeitanteilig“ wie § 24 Abs. 2 AVBWasserV; Schmutzwasser nach seiner Basis im Vertrag).
+     * Gerechnet wird je Abschnitt von billBreakdown (er endet an jedem Preisstichtag des Vertrags, die Preise gelten ab
+     * seinem ersten Tag, ContractService::priceDate), mit seinem Vertrag.
+     * Mit den Teilmengen rechnet der Arbeitspreis nur, wenn jede Sparte, die die eigene Rechnung im Zeitraum bepreist, Teile
+     * hat, jede Sparte den Zeitraum lückenlos deckt (`covers`) und jeder Teil einen Preis im Vertrag hat (`used`). Fehlt
+     * eine Sparte, sagt es der Grund `parts_section_missing` (`missing_sections`), eine Lücke `parts_incomplete`.
+     * `sum_m3` ist die Summe der Teile Trinkwasser (vergleichbar mit der Messung und `invoice.volume_m3`).
+     *
+     * @param array<string,mixed> $bill
+     * @param array<string,mixed> $meter
+     * @param list<array<string,mixed>> $billRows
+     * @return array{covers: bool, used: bool, energy_cost: ?float, reasons: list<string>, out: array<string,mixed>}|null
+     */
+    private function waterPartsCheck(array $bill, array $meter, ?float $oursM3, array $billRows): ?array
+    {
+        $rank = array_flip(self::WATER_PART_SECTIONS);
+        $parts = array_values(array_filter((array)($bill['quantity_parts'] ?? []), fn($p) => is_array($p) && isset($rank[(string)($p['section'] ?? '')])
+            && Dates::isIsoDate($p['from'] ?? null) && Dates::isIsoDate($p['to'] ?? null) && $p['from'] <= $p['to'] && is_numeric($p['m3'] ?? null)));
+        if ($parts === []) return null;
+        usort($parts, fn($a, $b) => [$rank[$a['section']], $a['from']] <=> [$rank[$b['section']], $b['from']]);
+        $dayAfter = fn(string $d): string => date('Y-m-d', (int)strtotime("$d +1 day"));
+        $contracts = array_column(array_filter($this->contracts->list('wasser'), 'is_array'), null, 'id');
+        $bySection = [];
+        foreach ($parts as $p) $bySection[(string)$p['section']][] = $p;
+        $gap = false;
+        foreach ($bySection as $list) {
+            $whole = (string)$list[0]['from'] === (string)$bill['period_from'] && (string)$list[count($list) - 1]['to'] === (string)$bill['period_to'];
+            for ($i = 1, $n = count($list); $i < $n; $i++) $whole = $whole && (string)$list[$i]['from'] === $dayAfter((string)$list[$i - 1]['to']);
+            $gap = $gap || !$whole;
+        }
+        $missing = array_values(array_filter(self::WATER_PART_SECTIONS, function (string $s) use ($bySection, $billRows, $contracts): bool {
+            if (isset($bySection[$s])) return false;
+            $sec = self::waterSectionCost($s, $billRows, $contracts, $this->contracts);
+            // Trinkwasser rechnet die eigene Rechnung auch ohne Preis im Vertrag (Preis je Ablesung) oder meldet ihn als
+            // fehlend: mit gemessener Menge braucht es immer seine Teilmengen; Schmutzwasser nur, wenn der Vertrag es bepreist
+            return $sec['cost'] > 0 || ($s === 'trinkwasser' && ($sec['m3'] ?? 0.0) > 0);
+        }));
+        $covers = !$gap && $missing === [];
+        $rows = []; $energy = 0.0; $priced = true; $twSum = null; $priceOff = false; $amountOff = false; $windows = [];
+        foreach ($parts as $p) {
+            $s = (string)$p['section'];
+            $pf = (string)$p['from']; $pt = (string)$p['to'];
+            $m3 = (float)$p['m3'];
+            if ($s === 'trinkwasser') $twSum = ($twSum ?? 0.0) + $m3;
+            $own = $windows["$pf|$pt"] ??= $this->consumption->billBreakdown('wasser', $meter, $pf, $dayAfter($pt));
+            $sec = self::waterSectionCost($s, $own['rows'], $contracts, $this->contracts);
+            $contract = $sec['ct'] !== null ? round($sec['ct'], 4) : null;   // der gezeigte Preis rechnet den Betrag
+            $ct = is_numeric($p['ct_per_m3'] ?? null) ? (float)$p['ct_per_m3'] : null;
+            $amount = is_numeric($p['amount_eur'] ?? null) ? (float)$p['amount_eur'] : null;
+            $basis = in_array($p['basis'] ?? null, self::PRICE_BASES, true) ? (string)$p['basis'] : null;
+            $vat = is_numeric($p['vat_pct'] ?? null) ? (float)$p['vat_pct'] : null;
+            // wie gedruckt; netto nur mit Satz in brutto (der Vertrag führt Bruttopreise), ohne Basis brutto
+            $toGross = $basis !== 'net' ? 1.0 : ($vat === null ? null : 1 + $vat / 100);
+            $grossCt = $ct === null || $toGross === null ? null : round($ct * $toGross, 4);
+            $priceOk = $grossCt === null || $contract === null || $sec['mixed'] ? null : abs($grossCt - $contract) <= self::PART_PRICE_TOL_CT;
+            $amountOk = $ct === null || $amount === null ? null
+                : abs($m3 * $ct / 100 - $amount) <= self::PART_AMOUNT_TOL_EUR + $m3 * self::PART_WATER_PRICE_STEP_CT / 100;
+            $recalc = $contract === null ? null : round($m3 * $contract / 100, 2);
+            $priced = $priced && $recalc !== null;
+            $energy += $recalc ?? 0.0;
+            $priceOff = $priceOff || $priceOk === false;
+            $amountOff = $amountOff || $amountOk === false;
+            $rows[] = [
+                'section' => $s, 'from' => $pf, 'to' => $pt, 'days' => (int)round((strtotime("$pt 12:00") - strtotime("$pf 12:00")) / 86400) + 1,
+                'm3' => $m3, 'ct_per_m3' => $ct, 'amount_eur' => $amount, 'basis' => $basis, 'vat_pct' => $vat,
+                'gross_ct' => $grossCt, 'gross_amount_eur' => $amount === null || $toGross === null ? null : round($amount * $toGross, 4),
+                'contract_ct' => $contract, 'contract_ct_mixed' => $sec['mixed'],
+                'ours_amount_eur' => $recalc,
+                // Trinkwasser: die Menge der eigenen Rechnung über die Tage des Teils, Schmutzwasser nach seiner Basis
+                'estimate_m3' => $s === 'trinkwasser' ? ($own['totals']['m3'] ?? null) : $sec['m3'],
+                'price_ok' => $priceOk, 'amount_ok' => $amountOk,
+            ];
+        }
+        $used = $covers && $priced;
+        $reasons = array_keys(array_filter(['quantity_parts' => $used, 'parts_incomplete' => $gap, 'parts_section_missing' => $missing !== [],
+            'part_price_differs' => $priceOff, 'part_amount_differs' => $amountOff]));
+        $inv = (array)($bill['invoice'] ?? []);
+        return ['covers' => $covers, 'used' => $used, 'energy_cost' => $used ? round($energy, 2) : null, 'reasons' => $reasons,
+                'out' => ['covers' => $covers, 'used' => $used, 'missing_sections' => $missing, 'sum_m3' => $twSum === null ? null : round($twSum, 4),
+                          'invoice_m3' => is_numeric($inv['volume_m3'] ?? null) ? (float)$inv['volume_m3'] : null,
+                          'ours_m3' => $oursM3, 'parts' => $rows]];
+    }
+
+    /**
+     * v3.15.0 (E41) — Arbeitspreis einer Sparte über Abschnitte von billBreakdown (Wasser): je Abschnitt der Preis seines
+     * Vertrags an seinem ersten Tag (`ct_per_m3` des Blocks `trinkwasser` bzw. `schmutzwasser`), gewichtet mit der Menge
+     * der Sparte im Abschnitt (`tw_m3`, `sw_m3`). Zählen nur Abschnitte mit Menge, wie bei Gas und Strom. Ein Preis: `ct`;
+     * mehrere: das Mittel nach Menge und `mixed`; fehlt einer: `ct` null. `cost` in ct (Menge × Preis), `m3` die Menge
+     * der Sparte (null, wenn unbekannt).
+     *
+     * @param list<array<string,mixed>> $rows
+     * @param array<string,array<string,mixed>> $contracts Wasserverträge nach ID
+     * @return array{ct: ?float, mixed: bool, cost: float, m3: ?float}
+     */
+    private static function waterSectionCost(string $section, array $rows, array $contracts, ContractService $cs): array
+    {
+        $qtyKey = $section === 'trinkwasser' ? 'tw_m3' : 'sw_m3';
+        $prices = []; $cost = 0.0; $m3 = null; $missing = false;
+        foreach ($rows as $r) {
+            $q = $r[$qtyKey] ?? null;
+            if ($q === null) continue;
+            $m3 = ($m3 ?? 0.0) + (float)$q;
+            $c = $contracts[(string)($r['contract_id'] ?? '')] ?? null;
+            $price = $c === null ? null : $cs->valueOnDate((array)($c[$section]['working_prices'] ?? []), 'ct_per_m3', (string)$r['from']);
+            if ($price === null) { $missing = true; continue; }
+            $prices[(string)round($price, 4)] = $price;
+            $cost += (float)$q * $price;
+        }
+        $mixed = count($prices) > 1;
+        $ct = match (true) {
+            $missing, $prices === [] => null,
+            $mixed => $m3 > 0 ? $cost / $m3 : null,
+            default => array_values($prices)[0],
+        };
+        return ['ct' => $ct, 'mixed' => $mixed, 'cost' => $cost, 'm3' => $m3 === null ? null : round($m3, 2)];
     }
 
     /**
@@ -635,6 +881,46 @@ final class BillService
         return $any ? $sum : null;
     }
 
+    /**
+     * v3.15.0 (E33, B-07) — Abschläge aus dem Plan je Monat ohne Zeitraum, für die Kachel „Abschläge“ eines Zählers mit
+     * Verbrauch je Zeitraum (`plan_advances` an GET …/meters/{id}/consumption). Monatszeilen gibt es dort nur für Monate mit
+     * Zeitraum; ein Monat dazwischen ohne Zeitraum fehlte in der Summe der Abschläge, obwohl der Abschlag gezahlt ist. Es
+     * zählen Monate ohne Zeile vom ersten Monat mit Zeile **bis heute**: Vor dem ersten Zeitraum zählt nichts, wie bei Ständen
+     * vor der ersten Ablesung; danach ist der Abschlag gezahlt, ob ein Zeitraum erfasst ist oder nicht (bis heute, nicht
+     * darüber hinaus: Spätere Raten sind noch nicht gezahlt). Der Monat von heute zählt bis einschließlich heute. Je Monat
+     * dieselbe Regel wie „Rechnung prüfen“ und das Abrechnungsjahr ({@see planAdvances()}); ein Monat ohne Plan fehlt (etwa
+     * nach dem Ende eines Vertrags ohne Verlängerung, vor seinem Beginn).
+     * v3.15.0 (Nachtrag, E60) — bis dahin endete die Zählung am letzten Zeitraum; ein ganzes Jahr ohne Zeitraum danach fehlte.
+     * Null für Zähler mit Ständen und Gruppen (dort verteilt die Rechnung jeden Abstand auf Monatszeilen).
+     *
+     * @param list<array<string,mixed>> $monthly Monatszeilen des Zählers (ConsumptionService::forMeter)
+     * @param ?string $today Stichtag (JJJJ-MM-TT), sonst heute
+     * @return list<array{ym:string, advance_eur:float}>|null
+     */
+    public function planAdvancesByMonth(string $utility, array $meter, array $monthly, ?string $today = null): ?array
+    {
+        $today = $today !== null && Dates::isIsoDate($today) ? $today : date('Y-m-d');
+        if (!empty($meter['is_group']) || ($meter['capture'] ?? 'counter') !== 'period') return null;
+        $covered = [];
+        foreach ($monthly as $m) {
+            $ym = (string)($m['ym'] ?? '');
+            if (preg_match('/^\d{4}-\d{2}$/', $ym)) $covered[$ym] = true;
+        }
+        if ($covered === []) return [];
+        ksort($covered);
+        $first = (string)array_key_first($covered);
+        $tomorrow = (new \DateTimeImmutable($today))->modify('+1 day')->format('Y-m-d');
+        $out = [];
+        for ($ms = "$first-01"; $ms <= $today; $ms = (new \DateTimeImmutable($ms))->modify('+1 month')->format('Y-m-d')) {
+            $ym = substr($ms, 0, 7);
+            if (isset($covered[$ym])) continue;
+            $me = min((new \DateTimeImmutable($ms))->modify('+1 month')->format('Y-m-d'), $tomorrow);
+            $a = $this->planAdvances($utility, $meter, $ms, $me, $covered);
+            if ($a !== null) $out[] = ['ym' => $ym, 'advance_eur' => round($a, 2)];
+        }
+        return $out;
+    }
+
     /** @return array<string,mixed> */
     private function normalize(array $in, ?array $old, string $utility): array
     {
@@ -754,6 +1040,10 @@ final class BillService
             usort($fs, fn($a, $b) => strcmp($a['from'], $b['from']));
             $out['factors'] = $fs === [] ? null : $fs;
         }
+        // v3.15.0 (E15) — Teilmengen der Rechnung (je Zeile „Arbeitspreis“ mit eigenem Zeitraum), optional; ohne Angabe
+        // fehlt das Feld, leer entfernt es (null)
+        if (array_key_exists('quantity_parts', $in)) $out['quantity_parts'] = $this->quantityParts($in['quantity_parts'], $utility,
+            (string)($out['period_from'] ?? $old['period_from'] ?? ''), (string)($out['period_to'] ?? $old['period_to'] ?? ''));
         // v3.9.0 — der Endstand der Rechnung ist dein gemeldeter Stand dieses Tags (der Versorger datiert ihn auf
         // das Zeitraumende); compare() rechnet die Menge bis dahin. Optional, im Zeitraum.
         if (array_key_exists('end_reading_on', $in)) {
@@ -803,6 +1093,86 @@ final class BillService
     public const PRICE_BASES = ['net', 'gross'];
     /** v3.11.0 (F1035) — Rechtsbehelf laut Rechtsbehelfsbelehrung des Bescheids (A7, Entscheidung 5b). */
     public const NOTICE_REMEDIES = ['objection', 'action'];
+
+    /**
+     * v3.15.0 (E15) — Teilmengen der Rechnung: je Zeile `from`/`to` (Tage im Zeitraum der Rechnung, `to` einschließlich),
+     * `kwh` (Pflicht, 0 bis 10⁸), wie gedruckt `ct_per_kwh` (0 bis PRICE_MAX) und `amount_eur` (0 bis 10⁷), `basis`
+     * (netto/brutto) und `vat_pct` (0–30) wie bei den Posten; nach `from` sortiert. Für Arten, die in kWh abrechnen;
+     * Wasser hat je Sparte eigene Mengen und Preise (v3.15.0, E41: waterQuantityParts). Leer → null.
+     *
+     * @return list<array<string,mixed>>|null
+     */
+    private function quantityParts(mixed $v, string $utility, string $from, string $to): ?array
+    {
+        if ($v === null || $v === '') return null;
+        if (!is_array($v) || !array_is_list($v)) throw new LocalizedException('errors.common.listExpected', ['field' => 'quantity_parts'], 'bill quantity_parts: list expected');
+        if ($utility === 'wasser') return $this->waterQuantityParts($v, $from, $to);   // v3.15.0 (E41) — je Sparte
+        if ((Utilities::get($utility)['consumption_unit'] ?? null) !== 'kWh') throw $this->invalid('quantity_parts', $utility);
+        $out = [];
+        foreach ($v as $p) {
+            if (!is_array($p)) throw new LocalizedException('errors.common.listExpected', ['field' => 'quantity_parts'], 'bill quantity_parts: entries');
+            \Energietracker\Support\Input::assertTexts($p, ['from', 'to', 'basis']);
+            $pf = (string)($p['from'] ?? '');
+            $pt = (string)($p['to'] ?? '');
+            if (!Dates::isIsoDate($pf) || !Dates::isIsoDate($pt) || $pf > $pt || ($from !== '' && $pf < $from) || ($to !== '' && $pt > $to)) {
+                throw new LocalizedException('errors.bill.periodInvalid', ['from' => $pf, 'to' => $pt], 'bill quantity part date');
+            }
+            $row = ['from' => $pf, 'to' => $pt, 'kwh' => $this->num($p['kwh'] ?? null, 0, 1e8)];
+            if (($p['ct_per_kwh'] ?? null) !== null && $p['ct_per_kwh'] !== '') $row['ct_per_kwh'] = $this->num($p['ct_per_kwh'], 0, \Energietracker\Support\FieldRules::PRICE_MAX);
+            if (($p['amount_eur'] ?? null) !== null && $p['amount_eur'] !== '') $row['amount_eur'] = $this->num($p['amount_eur'], 0, 1e7);
+            if (($p['basis'] ?? null) !== null && $p['basis'] !== '') {
+                if (!in_array($p['basis'], self::PRICE_BASES, true)) throw $this->invalid('quantity_parts.basis', $p['basis']);
+                $row['basis'] = $p['basis'];
+            }
+            if (($p['vat_pct'] ?? null) !== null && $p['vat_pct'] !== '') $row['vat_pct'] = $this->pct($p['vat_pct'], 'quantity_parts.vat_pct');
+            $out[] = $row;
+        }
+        usort($out, fn($a, $b) => strcmp($a['from'], $b['from']) ?: strcmp($a['to'], $b['to']));
+        return $out === [] ? null : $out;
+    }
+
+    /**
+     * v3.15.0 (E41) — Sparten einer Teilmenge bei Wasser, mit den Namen der Blöcke des Wasservertrags. Nicht das
+     * Niederschlagswasser: Es rechnet nach Fläche, nicht nach Menge.
+     */
+    public const WATER_PART_SECTIONS = ['trinkwasser', 'schmutzwasser'];
+
+    /**
+     * v3.15.0 (E41) — Teilmengen einer Wasserrechnung, wie gedruckt: Die Rechnung weist bei einer Preisänderung je Sparte
+     * (Trinkwasser, Schmutzwasser) mehrere Zeilen mit eigenem Zeitraum aus. Je Zeile `section` (Pflicht, WATER_PART_SECTIONS),
+     * `from`/`to` (Tage im Zeitraum der Rechnung, `to` einschließlich), `m3` (Pflicht, 0 bis 10⁷ wie `invoice.volume_m3`),
+     * `ct_per_m3` (0 bis PRICE_MAX, in ct je m³ wie die Arbeitspreise des Wasservertrags), `amount_eur` (0 bis 10⁷),
+     * `basis` und `vat_pct` wie bei Gas und Strom (die Umsatzsteuer ist je Sparte verschieden). Nach Sparte und `from`
+     * sortiert. Leer → null.
+     *
+     * @param list<mixed> $v
+     * @return list<array<string,mixed>>|null
+     */
+    private function waterQuantityParts(array $v, string $from, string $to): ?array
+    {
+        $out = [];
+        foreach ($v as $p) {
+            if (!is_array($p)) throw new LocalizedException('errors.common.listExpected', ['field' => 'quantity_parts'], 'bill water quantity_parts: entries');
+            \Energietracker\Support\Input::assertTexts($p, ['section', 'from', 'to', 'basis']);
+            $section = (string)($p['section'] ?? '');
+            if (!in_array($section, self::WATER_PART_SECTIONS, true)) throw $this->invalid('quantity_parts.section', $section);
+            $pf = (string)($p['from'] ?? '');
+            $pt = (string)($p['to'] ?? '');
+            $inPeriod = Dates::isIsoDate($pf) && Dates::isIsoDate($pt) && $pf <= $pt && ($from === '' || $from <= $pf) && ($to === '' || $pt <= $to);
+            if (!$inPeriod) throw new LocalizedException('errors.bill.periodInvalid', ['from' => $pf, 'to' => $pt], 'bill water quantity part date');
+            $row = ['section' => $section, 'from' => $pf, 'to' => $pt, 'm3' => $this->num($p['m3'] ?? null, 0, 1e7)];
+            foreach (['ct_per_m3' => \Energietracker\Support\FieldRules::PRICE_MAX, 'amount_eur' => 1e7] as $k => $max) {
+                if (($p[$k] ?? null) !== null && $p[$k] !== '') $row[$k] = $this->num($p[$k], 0, $max);
+            }
+            $basis = $p['basis'] ?? null;
+            if ($basis !== null && $basis !== '') $row['basis'] = in_array($basis, self::PRICE_BASES, true) ? $basis : throw $this->invalid('quantity_parts.basis', $basis);
+            if (($p['vat_pct'] ?? null) !== null && $p['vat_pct'] !== '') $row['vat_pct'] = $this->pct($p['vat_pct'], 'quantity_parts.vat_pct');
+            $out[] = $row;
+        }
+        $rank = array_flip(self::WATER_PART_SECTIONS);
+        usort($out, fn($a, $b) => [$rank[$a['section']], $a['from'], $a['to']] <=> [$rank[$b['section']], $b['from'], $b['to']]);
+        return $out !== [] ? $out : null;
+    }
 
     /**
      * v3.11.0 (F1035) — Gebührenbescheid (A7): nur bei Wasser (öffentlich-rechtliche Wasser-
@@ -881,7 +1251,7 @@ final class BillService
         if (!is_array($e) || !is_numeric($e['value'] ?? null) || !Dates::isIsoDate($e['on'] ?? null) || !Utilities::isCumulative($utility)) return null;
         $m = $meters->get($utility, (string)($b['meter_id'] ?? ''));
         if ($m === null || ($m['capture'] ?? 'counter') === 'period') return null;
-        $dev = $meters->deviceOnDate($m, (string)$e['on']);
+        $dev = MeterService::deviceFor($m, (string)$e['on'], $e['value']);   // v3.15.0 (#111) — Tag und Stand
         if (!empty($dev['digits'])) return null;
         $best = null; $bestGap = PHP_INT_MAX;
         foreach ($readings->list($utility, (string)$m['id']) as $r) {

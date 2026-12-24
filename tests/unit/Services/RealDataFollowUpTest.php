@@ -306,6 +306,7 @@ final class RealDataFollowUpTest extends ServiceTestCase
         $n = ClimateNormalService::compute(self::dailyMeans(), 50.0, 8.0, ['from' => '2023-01-01', 'to' => '2024-12-31']);
         self::assertSame('6.0', array_key_first($n['hdd']));
         self::assertSame('22.0', array_key_last($n['hdd']));
+        $this->settings->set(['latitude' => 50.0, 'longitude' => 8.0]);   // v3.15.0 (#112) — am Standort des Hauses
         $climate = new ClimateNormalService($this->store, $this->settings);
         $climate->save($n);
         self::assertTrue($climate->covers(9.0));
@@ -329,6 +330,7 @@ final class RealDataFollowUpTest extends ServiceTestCase
         $n = ClimateNormalService::compute(self::dailyMeans(), 50.0, 8.0, ['from' => '2023-01-01', 'to' => '2024-12-31']);
         foreach (array_keys($n['hdd']) as $k) if ((float)$k < 10.0) unset($n['hdd'][$k]);
         $this->store->write(ClimateNormalService::FILE, $n);
+        $this->settings->set(['latitude' => 50.0, 'longitude' => 8.0]);   // v3.15.0 (#112) — am Standort des Hauses
         $codes = fn() => array_column($this->forecastService()->forMeter('gas', $meter)['warnings'], null, 'code');
         self::assertArrayNotHasKey('climate_normal_grid', $codes(), '15 °C liegt im Raster');
         $this->settings->set(['hdd_base_temp' => 9.0]);

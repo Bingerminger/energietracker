@@ -121,9 +121,9 @@ final class ForecastService
     ) {}
 
     /** v3.1.0 (H6) — für den Wechsel: Gruppenvertrag mit HT/NT als Mischpreis. */
-    public function contractView(string $utility, array $meter, array $c): array
+    public function contractView(string $utility, array $meter, array $c, ?string $today = null): array
     {
-        return $this->consumption->contractView($utility, $meter, $c);
+        return $this->consumption->contractView($utility, $meter, $c, $today);
     }
 
     public function forMeter(string $utility, array $meter, array $opts = []): array
@@ -173,7 +173,8 @@ final class ForecastService
         $hpOn = (bool)($hpw['on'] ?? false);
         $series = $hpOn ? (array)$hpw['rows'] : $monthly;
         $hpBand = $hpOn && (bool)($this->consumption->heatPumpWeather($utility, $meter, $monthly, 'band')['on'] ?? false);
-        $hgt        = !empty($u['hgt_relevant']) || $hpOn;
+        // v3.15.0 (#102) — ein Gaszähler nur für Warmwasser rechnet ohne Heizgradtage (Utilities::isHeatingMeter)
+        $hgt        = (!empty($u['hgt_relevant']) && Utilities::isHeatingMeter($utility, $meter)) || $hpOn;
         $hddBase    = $this->consumption->hddBaseFor($hpOn ? (array)$hpw['meter'] : $meter);   // v3.7.0 — die Heizgrenze des Zählers
         // v3.13.0 (E2) — das Normal der Wärmepumpe mit dem Trend der Temperatur (Heizgrenze − ΔT des Prognosejahrs);
         // sonst 0. `$hpShift` ist der Versatz des ersten Prognosemonats (Jahresband, Auskunft `normal_shift`)
@@ -287,26 +288,7 @@ final class ForecastService
         // Fallback working price — the last month that carries one. Used only
         // when the active contract has no working price pflegt for a forecast
         // month (or there is no contract at all).
-        $fallbackPrice = null;
-        for ($i = count($monthly) - 1; $i >= 0; $i--) {
-            if (!empty($monthly[$i]['working_price_ct'])) {
-                $fallbackPrice = (float)$monthly[$i]['working_price_ct'];
-                break;
-            }
-            if (!empty($monthly[$i]['price_cents'])) {
-                $fallbackPrice = (float)$monthly[$i]['price_cents'];
-                break;
-            }
-        }
-        if ($fallbackPrice === null) {
-            foreach ($monthly as $m) {
-                $costPerUnit = ($m[$valueField] ?? 0) > 0
-                    ? ($m['kwh_cost'] ?? $m['cost'] ?? 0) / $m[$valueField] * 100
-                    : null;
-                if ($costPerUnit !== null) $fallbackPrice = $costPerUnit;
-            }
-        }
-        $fallbackPrice = ($fallbackPrice ?? 0.0) * $priceFactor;
+        $fallbackPrice = (self::lastKnownPrice($monthly, $valueField) ?? 0.0) * $priceFactor;
 
         // Contracts of this meter — for the per-month price/advance lookup.
         // v2.2.0 — Schattenverträge sind reine Was-wäre-wenn-Hypothesen und
@@ -316,12 +298,10 @@ final class ForecastService
         // letzte echte Vertrag vor dem Prognosehorizont endete — die Prognose
         // rechnete dann still mit einem Tarif, den es nicht gibt.
         // v3.1.0 (H6) — HT/NT einer Gruppe als Mischpreis
-        // v3.12.0 (Nachprüfung B4) — bis wann jeder rechnet: Ein Bonus zählt an seinem Tag wie im Saldo (ContractService::bonusDay)
-        $rawContracts = $this->contracts->withRunsUntil(array_values(array_filter(
-            $this->contracts->list($utility, (string)($meter['id'] ?? '')),
-            fn($c) => empty($c['is_shadow'])
-        )));
+        $rawContracts = $this->rawContractsOf($utility, (string)($meter['id'] ?? ''));
         $contracts = array_values(array_map(fn($c) => $this->consumption->contractView($utility, $meter, $c), $rawContracts));
+        // v3.15.0 (L-C1b, L-B4c F6) — Zählwerk im Gruppenvertrag: die Verträge der Gruppe für seine Arbeit (s. groupRegisterContracts)
+        $viaGroup = $this->groupRegisterContracts($utility, $meter, $rawContracts);
 
         // Unsicherheit (v2.8.0): Gewicht der Wetterstreuung = Verbrauch je
         // Gradtag, dazu das Rauschen des Modells.
@@ -596,6 +576,22 @@ final class ForecastService
                     $fin['working_price_ct'] = $unit * 100;
                 }
             }
+            // v3.15.0 (L-C1b, L-B4c F6) — Zählwerk im Gruppenvertrag: an jedem Tag der Vertrag, der für das Zählwerk gilt
+            // (eigene und Gruppenverträge wie in den Monatszeilen, ConsumptionService::contractScope). Die Arbeit zu dem Preis,
+            // den der Vertrag für dieses Zählwerk und diesen Tag hat, mit derselben Rechnung wie die Gruppe (registerEnergy):
+            // datierte Preise tagesgenau, Preise je Monat mit Annahme. Grundpreis, Boni und Abschlag nur aus eigenen Verträgen
+            // (die des Gruppenvertrags trägt die Gruppe). So ist je Monat Gruppe = Zählwerke + feste Kosten der Gruppe; an
+            // Tagen ohne Preis für das Zählwerk sein letzter bekannter Preis (Lead F1 A). Bis dahin rechnete das Zählwerk nur
+            // mit eigenen Verträgen: ohne sie jeden Monat zum letzten bekannten Preis, mit einem abgelaufenen eigenen Vertrag
+            // diesen weiter (fortgeschrieben, samt Grundpreis und Abschlag)
+            if ($viaGroup !== null) {
+                $mid = (string)($meter['id'] ?? '');
+                $fin = $this->projectStandardMonth($viaGroup, $yr, $mn, 0.0, $fallbackPrice, $priceFactor, fn(array $c) => empty($c['meter_group_id']));
+                $fixed = $fin['cost'];
+                $fin['cost'] = $fixed + $this->registerEnergy($utility, $viaGroup, $mid, $billedVol, $yr, $mn, $fallbackPrice, $priceFactor);
+                $unit = $this->registerEnergy($utility, $viaGroup, $mid, 1.0, $yr, $mn, $fallbackPrice, $priceFactor);
+                $fin['working_price_ct'] = $unit * 100;
+            }
             $runningBalance += $fin['cost'] - ($fin['advance'] ?? 0.0);
             if ($sink !== null) $sink[$ym] = $billedVol;
             // Heizanteil des Monats aus dem Heizmodell (a × HGT gegen Grundlast c × Tage)
@@ -633,6 +629,7 @@ final class ForecastService
             $start->modify('first day of next month');
         }
         $forecast = $this->withGroupContract($utility, $meter, $forecast);
+        $forecast = $this->withPriceOrigin($utility, $meter, $forecast);   // v3.15.0 (#88, E86)
 
         // Jahresband: Das Wetter eines Jahres wirkt auf alle Monate zugleich —
         // mit der Jahresstreuung aus dem Klimanormal statt der Monatssumme.
@@ -758,7 +755,10 @@ final class ForecastService
             'valid'        => true,
             'utility'      => $u['key'],
             'meter_id'     => $meter['id'],
-            'historical'   => $monthly,
+            // v3.15.0 (N1033) — nur der Platz in der Antwort: Die Monate, aus denen die Prognose lernt ($monthly), rechnet
+            // sie ohne die Verteilung nach dem Wetter; forMeter() setzt `historical` danach außen auf die gemessenen
+            // Monate wie Tabelle und Auswertung (seit v3.14.0). Verschachtelte Prognosen lesen nur `valid` und `forecast`.
+            'historical'   => [],
             'forecast'     => $forecast,
             'regression'   => $reg,
             'blend_weight' => round($blendW, 4),
@@ -803,6 +803,28 @@ final class ForecastService
     }
 
     /**
+     * v3.15.0 (GitHub #88, E86) — Vertrag mit Preisen je Monat: Jeder Prognosemonat ohne eigenen Preis sagt, woher er kommt
+     * (additiv): `price_assumed` {from, same_month} für künftige Monate, `price_carried` {from, running?} für Monate bis
+     * heute, die noch nicht abgelesen sind. Feste Preise bleiben ohne Kennzeichen.
+     *
+     * @param list<array<string,mixed>> $forecast
+     * @return list<array<string,mixed>>
+     */
+    private function withPriceOrigin(string $utility, array $meter, array $forecast): array
+    {
+        [$scope, $ctx] = $this->consumption->contractScope($utility, $meter);
+        $byId = [];
+        foreach ($scope as $c) if (ContractService::hasMonthlyPrices($c)) $byId[(string)($c['id'] ?? '')] = $c;
+        if ($byId === []) return $forecast;
+        foreach ($forecast as &$r) {
+            $c = $byId[(string)($r['contract_id'] ?? '')] ?? null;
+            if ($c !== null) $r += ContractService::monthlyPriceNote($c, (string)$r['ym'], $this->consumption->today(), $ctx['member'] ?? null);
+        }
+        unset($r);
+        return $forecast;
+    }
+
+    /**
      * v3.13.0 (Paket waermepumpe, E2) — rechnet diese Gruppe je Zählwerk (Vertrag mit Preis je Zählwerk, mindestens
      * zwei Zählwerke in der Summe)? Dieselbe Bedingung wie memberQuantities().
      *
@@ -813,8 +835,9 @@ final class ForecastService
      * ohne eigenen Vertrag trägt den Gruppenvertrag, der am Monatsersten gilt (ContractService::resolveForDate, auch
      * weiterlaufend), als `contract_id`. So greift „Preis fehlt“ (ConsumptionService::priceMissingIn) wie an den
      * gemessenen Monaten: Prognose des Zählwerks, `/api/summary` (`forecast_12m.price_missing`), KI und Jahresbericht.
-     * Die Beträge bleiben (Arbeit zum Preis des Zählwerks; Grundpreis und Abschlag trägt die Prognose der Gruppe). Bis
-     * dahin `contract_id: null`: Ohne Arbeitspreis für das Zählwerk nannte `forecast_12m` 0,00 € Kosten ohne Kennzeichen.
+     * Die Beträge bleiben (Arbeit zum Preis des Zählwerks im Gruppenvertrag, seit v3.15.0 tagesgenau, s. registerEnergy;
+     * Grundpreis und Abschlag trägt die Prognose der Gruppe). Bis dahin `contract_id: null`: Ohne Arbeitspreis für das
+     * Zählwerk nannte `forecast_12m` 0,00 € Kosten ohne Kennzeichen.
      *
      * @param list<array<string,mixed>> $forecast
      * @return list<array<string,mixed>>
@@ -963,12 +986,63 @@ final class ForecastService
     {
         $sum = 0.0;
         foreach ($billed as $mid => $q) {
-            $own = array_map(fn($c) => ['working_prices' => ContractService::workingPricesFor($c, (string)$mid)] + $c, $rawContracts);
-            $full = $this->projectMonthFinances($utility, $own, $year, $month, $q, $fallbackPrice, $priceFactor)['cost'];
-            $zero = $this->projectMonthFinances($utility, $own, $year, $month, 0.0, $fallbackPrice, $priceFactor)['cost'];
-            $sum += round($full - $zero, 2);
+            $sum += round($this->registerEnergy($utility, $rawContracts, (string)$mid, $q, $year, $month, $fallbackPrice, $priceFactor), 2);
         }
         return $sum;
+    }
+
+    /**
+     * v3.15.0 (L-C1b) — Die Arbeit eines Zählwerks in einem Prognosemonat nach den Verträgen der Gruppe: seine Menge zu seinem
+     * Arbeitspreis aus `working_prices_by_meter` (sonst dem des Vertrags), tagesgenau, ungerundet. Eine Rechnung für die
+     * Gruppe (memberEnergyCost, je Zählwerk auf den Cent) und für die Prognose des Zählwerks selbst (forMeter); feste Kosten
+     * fallen heraus (Menge minus null).
+     *
+     * @param list<array<string,mixed>> $rawContracts Verträge der Gruppe ohne Mischpreis (rawContractsOf)
+     */
+    private function registerEnergy(string $utility, array $rawContracts, string $mid, float $q, int $year, int $month, float $fallbackPrice, float $priceFactor): float
+    {
+        $own = array_map(fn($c) => ['working_prices' => ContractService::workingPricesFor($c, (string)$mid)] + $c, $rawContracts);
+        $full = $this->projectMonthFinances($utility, $own, $year, $month, $q, $fallbackPrice, $priceFactor)['cost'];
+        $zero = $this->projectMonthFinances($utility, $own, $year, $month, 0.0, $fallbackPrice, $priceFactor)['cost'];
+        return $full - $zero;
+    }
+
+    /**
+     * Die Verträge, nach denen die Prognose eines Zählers bzw. einer Gruppe rechnet, vor dem Mischpreis (contractView).
+     * v2.2.0 — ohne Schattenverträge: Sie sind reine Was-wäre-wenn-Hypothesen und gehören ausschließlich in den
+     * Tarifvergleich (gleiche Filterung wie ConsumptionService::applyContracts/contractStatus). Ohne diesen Filter übernahm
+     * ein Schattenvertrag die Preis-/Abschlagsprojektion, sobald der letzte echte Vertrag vor dem Prognosehorizont endete.
+     * v3.12.0 (Nachprüfung B4) — bis wann jeder rechnet: Ein Bonus zählt an seinem Tag wie im Saldo (ContractService::bonusDay).
+     * v3.15.0 (#88, E86) — Preise je Monat: künftige Monate nach demselben Kalendermonat, auch je Zählwerk (registerEnergy).
+     * v3.15.0 (L-C1b) — eine Stelle für die Gruppe und die Prognose ihrer Zählwerke (groupRegisterContracts).
+     *
+     * @return list<array<string,mixed>>
+     */
+    private function rawContractsOf(string $utility, string $id): array
+    {
+        $raw = $this->contracts->withRunsUntil(array_values(array_filter(
+            $this->contracts->list($utility, $id),
+            fn($c) => empty($c['is_shadow'])
+        )));
+        return array_map(fn($c) => ContractService::withAssumedMonthlyPrices($c, $this->consumption->today()), $raw);
+    }
+
+    /**
+     * v3.15.0 (L-C1b, L-B4c F6) — Ein Zählwerk, das über einen Gruppenvertrag rechnet (ConsumptionService::contractScope): seine
+     * eigenen Verträge und die der Gruppe, wie deren Prognose sie für die Arbeit je Zählwerk nimmt (rawContractsOf). An jedem
+     * Tag gilt einer davon (ContractService::segmentsBetween, der spätere Beginn löst ab); ein eigener Vertrag liegt nie im
+     * Zeitraum eines Gruppenvertrags (ContractService::assertNoGroupOverlap), meist davor. Sonst null: Der Zähler rechnet mit
+     * seinen eigenen Verträgen.
+     *
+     * @param list<array<string,mixed>> $own eigene Verträge des Zählers (rawContractsOf)
+     * @return list<array<string,mixed>>|null
+     */
+    private function groupRegisterContracts(string $utility, array $meter, array $own): ?array
+    {
+        $gid = (string)($meter['meter_group_id'] ?? '');
+        if ($gid === '' || !empty($meter['is_group'])) return null;
+        if ($this->consumption->contractScope($utility, $meter)[1] === null) return null;
+        return array_merge($own, $this->rawContractsOf($utility, $gid));
     }
 
     /**
@@ -1034,6 +1108,37 @@ final class ForecastService
             : $this->consumption->withoutDistribution(fn() => $this->dailyRateRows($utility, $sub, $startYm, $months));
     }
 
+    /**
+     * Der letzte bekannte Arbeitspreis der Monatszeilen (ct je Einheit): der letzte Monat mit Arbeitspreis des Vertrags bzw.
+     * Preis je Ablesung, sonst Kosten je Einheit des letzten Monats mit Menge; null ohne jeden Preis. Gilt in der Prognose an
+     * Tagen ohne Preis (v3.15.0, E17: eine Regel für den Zähler und für den Subzähler zur Tagesrate).
+     *
+     * @param list<array<string,mixed>> $monthly
+     */
+    private static function lastKnownPrice(array $monthly, string $valueField): ?float
+    {
+        $fallbackPrice = null;
+        for ($i = count($monthly) - 1; $i >= 0; $i--) {
+            if (!empty($monthly[$i]['working_price_ct'])) {
+                $fallbackPrice = (float)$monthly[$i]['working_price_ct'];
+                break;
+            }
+            if (!empty($monthly[$i]['price_cents'])) {
+                $fallbackPrice = (float)$monthly[$i]['price_cents'];
+                break;
+            }
+        }
+        if ($fallbackPrice === null) {
+            foreach ($monthly as $m) {
+                $costPerUnit = ($m[$valueField] ?? 0) > 0
+                    ? ($m['kwh_cost'] ?? $m['cost'] ?? 0) / $m[$valueField] * 100
+                    : null;
+                if ($costPerUnit !== null) $fallbackPrice = $costPerUnit;
+            }
+        }
+        return $fallbackPrice;
+    }
+
     /** @return list<array<string,mixed>> s. atDailyRate() */
     private function dailyRateRows(string $utility, array $sub, string $startYm, int $months): array
     {
@@ -1042,15 +1147,18 @@ final class ForecastService
         // dieselben Verträge wie forMeter(): ohne Schattenverträge, mit bis wann (Bonus an seinem Tag)
         $own = array_values(array_filter($this->contracts->list($utility, (string)($sub['id'] ?? '')), fn($c) => empty($c['is_shadow'])));
         $contracts = array_values(array_map(fn($c) => $this->consumption->contractView($utility, $sub, $c), $this->contracts->withRunsUntil($own)));
+        // v3.15.0 (B-03, E17) — Tage ohne Arbeitspreis im Vertrag zum letzten bekannten Preis, wie die Prognose des Zählers
+        // (bis 3.14: 0 €, also zu günstig); nur hier in der Prognose, E22 aus 3.14 gilt außerhalb weiter
+        $last = self::lastKnownPrice($this->consumption->forMeter($utility, $sub), $vf) ?? 0.0;
         $rows = [];
         $t = new \DateTime($startYm . '-01');
         for ($i = 0; $i < $months; $i++, $t->modify('first day of next month')) {
             $yr = (int)$t->format('Y');
             $mn = (int)$t->format('n');
             $volume = $rate * (int)$t->format('t');
-            $fin = $this->projectMonthFinances($utility, $contracts, $yr, $mn, $volume, 0.0, 1.0);
-            $fixed = $this->projectMonthFinances($utility, $contracts, $yr, $mn, 0.0, 0.0, 1.0)['cost'];
-            $unit = $this->projectMonthFinances($utility, $contracts, $yr, $mn, 1.0, 0.0, 1.0)['cost'] - $fixed;
+            $fin = $this->projectMonthFinances($utility, $contracts, $yr, $mn, $volume, $last, 1.0);
+            $fixed = $this->projectMonthFinances($utility, $contracts, $yr, $mn, 0.0, $last, 1.0)['cost'];
+            $unit = $this->projectMonthFinances($utility, $contracts, $yr, $mn, 1.0, $last, 1.0)['cost'] - $fixed;
             $rows[] = [
                 'ym' => $t->format('Y-m'), 'year' => $yr, 'month' => $mn, $vf => round($volume, 1),
                 'cost_estimated' => round($fin['cost'], 2),
@@ -1209,10 +1317,15 @@ final class ForecastService
      * Monatsbetrag anteilig nach Vertragstagen. Ein beendeter Vertrag ohne
      * Nachfolger läuft als Annahme weiter, wenn er sich verlängert.
      *
+     * v3.15.0 (L-C1b) — `$carriesFixed`: nur Verträge, für die es wahr ist, tragen Grundpreis, Boni und Abschlag (das Zählwerk
+     * einer Gruppe: seine eigenen Verträge ja, der Gruppenvertrag nicht, wie ConsumptionService::carriesFixed); ohne alle.
+     *
      * @param array<int,array<string,mixed>> $contracts
+     * @param (\Closure(array<string,mixed>):bool)|null $carriesFixed
      * @return array{cost:float,advance:?float,working_price_ct:?float,contract_id:?string,assumed:bool}
      */
-    private function projectStandardMonth(array $contracts, int $year, int $month, float $volume, float $fallbackPriceCt, float $priceFactor): array
+    private function projectStandardMonth(array $contracts, int $year, int $month, float $volume, float $fallbackPriceCt, float $priceFactor,
+        ?\Closure $carriesFixed = null): array
     {
         $monthStart = sprintf('%04d-%02d-01', $year, $month);
         $nextMonth  = date('Y-m-d', strtotime($monthStart . ' +1 month'));
@@ -1230,6 +1343,7 @@ final class ForecastService
             $date = ContractService::priceDate($seg);
             $wp = $this->contracts->valueOnDate($c['working_prices'] ?? [], 'ct_per_kwh', $date);
             $bp = $this->contracts->fixedPerMonthOn($c, $date);
+            if ($carriesFixed !== null && !$carriesFixed($c)) $bp = null;   // v3.15.0 (L-C1b)
             $price = $wp !== null ? $wp * $priceFactor : $fallbackPriceCt;
             $cost += $vol * $price / 100.0 + ($bp !== null ? $bp * $seg['days'] / $dim : 0.0);
             $energyCost += $vol * $price; $energyVol += $vol;
@@ -1245,6 +1359,7 @@ final class ForecastService
         }
         foreach ($byContract as $b) {
             $c = $b['contract'];
+            if ($carriesFixed !== null && !$carriesFixed($c)) continue;   // v3.15.0 (L-C1b) — kein Bonus, kein Abschlag
             // v3.12.0 (Nachprüfung B4) — ein Bonus an seinem Tag, solange der Vertrag rechnet, auch im fortgeschriebenen
             // Teil wie im Saldo (bis dahin nur in der eigentlichen Laufzeit); der effektive
             // Abschlagsplan berücksichtigt „mit Auswirkung" (v2.8.0)

@@ -57,6 +57,25 @@ use Energietracker\Http\NotFoundException;
  */
 final class TariffSwitchService
 {
+    /**
+     * v3.15.0 — Angebote, die nicht im Vergleich stehen, und warum (Jahresbericht, Posteingang): nicht rechenbare Kandidaten mit
+     * ihrem Grund, dazu dynamische Angebote, wenn gar kein Börsenpreis geladen ist (dann ohne Namen). Bis v3.14 fielen sie dort
+     * weg, und der Posteingang sagte „Kein gespeichertes Angebot ist günstiger“.
+     *
+     * @param array<string,mixed> $analysis Antwort von analyze()
+     * @return list<array{label:?string,reason:string}>
+     */
+    public function skippedOffers(array $analysis): array
+    {
+        $out = [];
+        foreach ((array)($analysis['candidates'] ?? []) as $c) {
+            if (!empty($c['is_reference']) || !empty($c['computable'])) continue;
+            $out[] = ['label' => (string)($c['label'] ?? ''), 'reason' => (string)($c['note'] ?? '')];
+        }
+        if (!empty($analysis['dynamic_missing_market'])) $out[] = ['label' => null, 'reason' => $this->i18n->t('tariff.dynamic.missingMarket')];
+        return $out;
+    }
+
     /** Vergleichsfenster in Monaten. Entspricht der Portal-Anzeige. */
     private const WINDOW_MONTHS = 12;
 
@@ -102,19 +121,9 @@ final class TariffSwitchService
         }
 
         // v3.1.0 (H6) — HT/NT einer Gruppe als Mischpreis
-        $all    = array_map(fn($c) => $this->forecast->contractView($utility, $meter, $c), $this->contracts->list($utility, $meterId));
+        $all    = array_map(fn($c) => $this->forecast->contractView($utility, $meter, $c, $today), $this->contracts->list($utility, $meterId));
         $real   = array_values(array_filter($all, fn($c) => empty($c['is_shadow'])));
         $shadow = array_values(array_filter($all, fn($c) => !empty($c['is_shadow'])));
-        // v3.1.0 (H6, MKT-12) — dynamischer Kandidat: Monatspreise aus den Marktdaten,
-        // künftige Monate nach dem Vorjahresmonat; ohne Marktdaten kein Kandidat
-        $dynamicNoData = false;
-        foreach ($shadow as $i => $s) {
-            if (($s['price_model'] ?? null) !== 'dynamic') continue;
-            $s = $this->market?->expand($s, date('Y-m', strtotime('-36 months')), date('Y-m', strtotime('+36 months'))) ?? $s;
-            if (empty($s['working_prices'])) { $dynamicNoData = true; unset($shadow[$i]); continue; }
-            $shadow[$i] = $s;
-        }
-        $shadow = array_values($shadow);
 
         // ── Wechseltermin ───────────────────────────────────────────────
         // Nicht der heute laufende Vertrag entscheidet, sondern das Ende der
@@ -154,7 +163,9 @@ final class TariffSwitchService
         } else {
             // Ohne gepflegte Frist keinen Termin erfinden: Der nächste
             // Monatserste ist als Platzhalter erkennbar und rechnet trotzdem.
-            $switchDate = date('Y-m-01', strtotime($today . ' +1 month'));
+            // v3.15.0 (N4, Lektion 26) — vom Monatsersten aus gerechnet: `heute + 1 month` lief vom 29. bis 31.01. über
+            // den Februar hinaus und nannte den 01.03. statt den 01.02.
+            $switchDate = ContractService::addMonthsClamped(substr($today, 0, 7) . '-01', 1);
             $source     = 'default';
         }
 
@@ -171,6 +182,24 @@ final class TariffSwitchService
         $window2 = $this->buildWindow(ContractService::addMonthsClamped(substr($switchDate, 0, 7) . '-01', self::WINDOW_MONTHS), $seasonal['by_month']);
         $expectedConsumption = array_sum(array_column($window, 'consumption'));
 
+        // v3.1.0 (H6, MKT-12) — dynamischer Kandidat: Monatspreise aus den Marktdaten,
+        // künftige Monate nach dem Vorjahresmonat; ohne Marktdaten kein Kandidat
+        // v3.15.0 (B4, E56) — der Zeitraum deckt immer beide Vergleichsjahre: Liegt der Wechsel weit in der Zukunft (lange
+        // Bindung, gewählter Termin) oder weit zurück, reichten heute ± 36 Monate nicht, und der Rest des Fensters bekam
+        // still den letzten bzw. den ersten Preis
+        // v3.15.0 (zr2) — ± 36 Monate um den Tag der Rechnung (`today`), bis v3.14 um die echte Uhr
+        $base = (int)strtotime("$today 12:00");
+        $marketFrom = min(date('Y-m', strtotime('-36 months', $base)), (string)$window[0]['ym']);
+        $marketTo = max(date('Y-m', strtotime('+36 months', $base)), (string)$window2[count($window2) - 1]['ym']);
+        $dynamicNoData = false;
+        foreach ($shadow as $i => $s) {
+            if (($s['price_model'] ?? null) !== 'dynamic') continue;
+            $s = $this->market?->expand($s, $marketFrom, $marketTo, [], $today) ?? $s;
+            if (empty($s['working_prices'])) { $dynamicNoData = true; unset($shadow[$i]); continue; }
+            $shadow[$i] = $s;
+        }
+        $shadow = array_values($shadow);
+
         // ── Kandidaten ──────────────────────────────────────────────────
         // Die Referenz ist die Vertragskette, nicht ein einzelner Vertrag:
         // Fällt das Fenster über eine Vertragsgrenze, muss jeder Monat mit
@@ -179,9 +208,12 @@ final class TariffSwitchService
         if ($chain) {
             $candidates[] = $this->evaluateChain($chain, $window, $window2, true);
         }
+        // v3.15.0 — angenommen heißt: in den 24 Monaten des Vergleichs (bis dahin alle Monate des geladenen Zeitraums, ± 36)
+        $compared = array_map(fn($m) => (string)$m['ym'], array_merge($window, $window2));
         foreach ($shadow as $s) {
             $candidates[] = $this->evaluate($s, $window, $window2, $unit, false)
-                + (($s['price_model'] ?? '') === 'dynamic' ? ['price_model' => 'dynamic', 'dynamic_assumed_months' => count($s['dynamic_assumed'] ?? [])] : []);
+                + (($s['price_model'] ?? '') === 'dynamic' ? ['price_model' => 'dynamic',
+                    'dynamic_assumed_months' => count(array_intersect($compared, (array)($s['dynamic_assumed'] ?? [])))] : []);
         }
 
         $reference = null;
@@ -560,6 +592,26 @@ final class TariffSwitchService
     private function evaluate(array $c, array $window, array $window2, string $unit, bool $isReference): array
     {
         $guaranteeUntil = $c['price_guarantee_until'] ?? null;
+        // v3.15.0 (B4, E56) — ein dynamisches Angebot ohne Börsenpreis in einem Monat des Vergleichs (auch nicht in den
+        // Vorjahren) ist nicht rechenbar; bis v3.14 nahm priceOnDay den Preis des Vormonats (stille Lücke)
+        $gap = array_values(array_intersect(array_map(fn($m) => (string)$m['ym'], array_merge($window, $window2)),
+            array_map('strval', (array)($c['dynamic_missing'] ?? []))));
+        if ($gap !== []) {
+            return [
+                'contract_id'      => (string)$c['id'],
+                'label'            => $this->labelFor($c),
+                'is_shadow'        => !empty($c['is_shadow']),
+                'is_reference'     => $isReference,
+                'computable'       => false,
+                'note'             => $this->i18n->t('errors.tariff.dynamicMonthsMissing',
+                    ['list' => implode(', ', array_map(fn($ym) => $this->i18n->month($ym), $gap))]),
+                'year1_eur'        => null,
+                'year2_eur'        => null,
+                'signup_bonus_eur' => null,
+                'monthly'          => [],
+                'dynamic_missing_months' => $gap,
+            ];
+        }
         $y1 = $this->costOver($c, $window);
         $y2 = $y1 !== null ? $this->costOver($c, $window2) : null;
 

@@ -30,7 +30,7 @@
 |---|---|
 | [Getting started](einstieg/erste-schritte.md) | *Rewritten in v3.14.0:* installing, “How would you like to start?”, the “Getting started” list with basics, experienced, expert and ways, evaluating, backing up |
 | Step by step: [an empty house](einstieg/tutorial-haus-einrichten.md) · [renting](einstieg/tutorial-zur-miete.md) · [heat pump and solar](einstieg/tutorial-waermepumpe-pv.md) · [Home Assistant](einstieg/tutorial-home-assistant.md) · [start over](einstieg/tutorial-neu-anfangen.md) | *New in v3.14.0:* for each case a goal, the steps with the names of the app and the result, from the empty household to the first consumption; starting over and leaving the sample household, with a backup |
-| [Setup and experience levels](einstieg/einrichtung.md) | The “Set up my home” assistant in six stations, the four sample households and the showcase (viewing and leaving), Beginner · Experienced · Expert, explainers, public demo |
+| [Setup and experience levels](einstieg/einrichtung.md) | The “Set up my home” assistant in six stations, the five sample households and the showcase (viewing and leaving), Beginner · Experienced · Expert, explainers, public demo |
 | [How to set up](einstieg/so-richtest-du-ein.md) | *New in v3.14.0:* the process map of getting started: six stations with question and effect, branches, home status, three steps (generated, the same map as in the help) |
 | [Setup guide](einstieg/wegweiser.md) | Which way suits you: by hand, with supplier mail, with Home Assistant, with AI, with diagrams |
 | [What the Energietracker does](einstieg/funktionen.md) | All features, ordered by question |
@@ -43,17 +43,17 @@
 |---|---|
 | [**Connect an AI assistant (MCP)**](anleitungen/ki-assistent.md) | *New in v3.12.0:* ask your AI about balance, consumption and deadlines: switching on, key, setup for Claude Code, VS Code, Cursor, LM Studio and Open WebUI, prompts and resources, changes only with a proposal and consent, limits, access from the cloud, privacy |
 | [**Household from documents**](anleitungen/haushalt-aus-dokumenten.md) | *New in v3.7.0:* file and read supplier mail, one draft across all documents — meters, contracts with their price chain, meter readings, bills, reminders; check only what is doubtful, take it over with one click; which documents help, limits |
-| [**What if? The forecast workshop**](anleitungen/was-waere-wenn.md) | *New in v3.6.0:* what does a cold winter cost, what does insulation bring, is switching worth it? Move a slider, see the result at once — result card, curves, ranking, best combination within a budget; save, print, share as an image |
+| [**What if? The forecast workshop**](anleitungen/was-waere-wenn.md) | *New in v3.6.0, in three stages since v3.15.0:* what you pay today, what you save without spending money and what an investment in solar, a battery, a heat pump or insulation brings; suggestions within a budget with “paid back”, “How certain is it?”, your own values with their origin, report as a PDF |
 | [Enter and check the annual bill](anleitungen/jahresabrechnung.md) | Take readings, prices, gas factors and the credit from a bill and recalculate it — for gas, electricity, water and district heating; record the bill, compare it and book it as a special payment |
 | [As a tenant: heating, water and service charges](anleitungen/mieter.md) | Consumption information month by month, hot and cold water, prepayment against expected costs, the service charge statement and its deadlines |
 | [Share CO₂ costs with the landlord](anleitungen/co2-aufteilung.md) | The landlord’s share under the CO2KostAufG: work it out and claim it with your own gas boiler, check the statement with central heating; deadline and letter |
-| [Connect Home Assistant](anleitungen/home-assistant.md) | As an app in Home Assistant OS (since v3.5.0); push readings automatically: token, meter alias, REST command, quarter hours with a timestamp; balance and forecast back as sensors, backfilling after an outage; *since v3.9.0* notifications to Home Assistant and the “To do” sensor; *since v3.12.0* the integration from the Marketplace (formerly HACS), sensors without YAML |
+| [Connect Home Assistant](anleitungen/home-assistant.md) | As an app in Home Assistant OS (since v3.5.0); push readings automatically: token, meter alias, REST command, quarter hours with a timestamp; balance and forecast back as sensors, backfilling after an outage; *since v3.9.0* notifications to Home Assistant and the “To do” sensor; *since v3.12.0* the integration from the Marketplace (formerly HACS), sensors without YAML; *since v3.15.0* costs in the energy dashboard, the reading at midnight, calendars and to-do lists (integration 1.3.0), plug-in solar with a metering smart plug |
 | [ioBroker, Node-RED, openHAB](anleitungen/andere-systeme.md) | Send readings from other systems: the common contract and one recipe each |
 | [Deadlines and dates in your calendar](anleitungen/kalender.md) | Calendar subscription in Apple Calendar, Thunderbird and Google Calendar |
 | [Writing a letter](anleitungen/brief-schreiben.md) | Three ways to a letter (note, check a bill, contract card); *v3.12.0:* advance adjustment and termination without a note too; *v3.11.0:* a letter for a note “Your rights as a customer”: five fixed templates, always in German, prefilled from contract and meter, as PDF for a window envelope or as text; nothing stored; mark as sent |
 | [Ticking off notices and the history](anleitungen/hinweise-erledigen.md) | What clears itself (follow-on contract, reading, delivery), ticking off by hand with date, note and receipt, undo, the “Done” tab, who appears in the history, retention and privacy; *since v3.9.0* “Check a reading” |
 | [Text recognition in the home network](anleitungen/texterkennung.md) | Let a photo suggest the meter reading: set up Ollama or LM Studio, privacy, troubleshooting |
-| [Inbox: let the app read supplier mail](anleitungen/posteingang.md) | *New in v3.7.0:* file a PDF (on the iPad from the Files app), read it locally with qwen3.8, check every value against its quote, take it over with one click; enter by hand next to the document, many at once, privacy; reading in the cloud as an opt-in — Claude (Anthropic) or an OpenAI-compatible service, key, what leaves, limits |
+| [Inbox: let the app read supplier mail](anleitungen/posteingang.md) | *New in v3.7.0:* file a PDF (on the iPad from the Files app), read it locally with qwen3.8, check every value against its quote, take it over with one click; enter by hand next to the document, many at once, privacy; reading in the cloud as an opt-in — Claude (Anthropic) or an OpenAI-compatible service, key, what leaves, limits; *since v3.15.0* “Documents”: all your papers with readable names, search and filters |
 | [Reading the annual report](anleitungen/jahresbericht-lesen.md) | At a glance with status lights, what paid off, tasks with priority, amount and deadline, charts; partial report and language via link, sending via Home Assistant |
 | [Record charging electricity for a company car](anleitungen/ladestrom-nachweis.md) | Wallbox as a meter, contract price or flat electricity rate, statement as CSV and PDF — not tax advice |
 | [Charging sessions from evcc](anleitungen/evcc.md) | Upload the CSV from evcc or fetch it in the home network, wallbox meter readings, solar share and price per month, several charging points |
@@ -68,7 +68,7 @@
 | Document | Contents |
 |---|---|
 | [Basics & methodology](verstehen/00-overview.md) | Heating degree days, heating model, regression, forecast, weather adjustment — the formulas |
-| [Gas](verstehen/01-gas.md) · [Electricity](verstehen/02-strom.md) · [Water](verstehen/03-wasser.md) · [District heating](verstehen/04-fernwaerme.md) | The meter-based utilities; for electricity peak/off-peak, § 14a EnWG and dynamic tariffs |
+| [Gas](verstehen/01-gas.md) · [Electricity](verstehen/02-strom.md) · [Water](verstehen/03-wasser.md) · [District heating](verstehen/04-fernwaerme.md) | The meter-based utilities; for electricity peak/off-peak, § 14a EnWG and dynamic tariffs; *since v3.15.0* the cards “§ 14a: module 1 or 2?” and “Is a dynamic tariff worth it?” |
 | [Heating oil](verstehen/05-heizoel.md) · [Wood pellets](verstehen/06-pellets.md) | Delivery-based, with a tank ledger |
 | [PV feed-in & generation](verstehen/12-pv.md) | Remuneration, self-consumption, self-sufficiency, battery, plug-in solar, payback |
 | [Heat](verstehen/15-waerme.md) | Heat in the home, consumption per period, meter roles, CO₂ approximation, hot-water heat, seasonal performance factor of the heat pump |
@@ -79,7 +79,7 @@
 | [Meter topology](verstehen/13-meter-topologie.md) | Sub-meters, meter groups and the group contract; *since v3.9.0* remainder billing on the parent meter, cascade and the “metering concept” assistant |
 | [Country profiles](verstehen/14-laenderprofile.md) | Currency, formats, efficiency scale, CO₂ factors, gas units and bill terms per country |
 | [Scenario flat](verstehen/07-szenario-wohnung.md) · [Scenario house](verstehen/08-szenario-eigenheim.md) | Worked examples |
-| [Where a figure comes from](verstehen/18-herkunft.md) | *New in v3.12.0:* measured, entered, distributed, assumed, estimated; the figure object of the AI interface and the sign of a balance |
+| [Where a figure comes from](verstehen/18-herkunft.md) | *New in v3.12.0:* measured, entered, distributed, assumed, estimated (*v3.15.0:* plus law); the figure object of the AI interface and the sign of a balance |
 | [Glossary & formulas](verstehen/09-glossar.md) | All terms and formulas in brief |
 
 ## Reference: *look things up*
@@ -111,6 +111,8 @@
 |---|---|
 | [Architecture](entwicklung/architektur.md) | Layers, services, controllers, frontend |
 | [Data flow & algorithms](entwicklung/datenfluss.md) | From meter reading to balance, forecast algorithm |
+| [AI interface and API per function](entwicklung/ki-schnittstelle.md) | *(v3.15.0)* every route and every AI tool per function, read or propose; the rule for new functions |
+| [Country core Germany](entwicklung/laenderkern-de.md) | *(v3.15.0)* the German rules and yearly values with validity and source, structure of the module, rules for new values |
 | [Tests](entwicklung/tests.md) | PHPUnit, shape and render tests, counter-checks |
 | [Translating and languages](entwicklung/uebersetzen.md) | Catalogues, language per device, style guide per language, checklists for new languages and keys |
 | [Release process](entwicklung/release-prozess.md) | Versioning, CHANGELOG, documentation upkeep, lessons learned |

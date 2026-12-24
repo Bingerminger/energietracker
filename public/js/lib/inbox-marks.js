@@ -52,6 +52,14 @@ export function proposalNotes(p) {
   else if (group(p?.hints, 'net_price').length) out.push(t('inbox.note.netPrice'));
   // v3.9.0 (F1034) — Rhythmus laut Rechnung gegen ihre Termine
   if (group(p?.hints, 'rhythm_conflict').length) out.push(t('inbox.note.rhythmConflict'));
+  // v3.15.0 (E74 F6) — gezahlte Abschläge, die mit der Rechnung nicht aufgehen: keine Zeile im Vertrag
+  if (group(p?.hints, 'advances_unclear').length) out.push(t('inbox.note.advancesUnclear'));
+  // v3.15.0 (#82) — Gutschrift des Netzbetreibers: Tag, Umsatzsteuer, Abschläge ohne sichere Summe. Den Satz zu
+  // „experimentell“ zeigt die Karte einmal (views/inbox.js), nicht an jedem Vorschlag
+  if (group(p?.hints, 'date_from_document').length) out.push(t('inbox.note.dateFromDocument'));
+  if (group(p?.hints, 'vat_included').length) out.push(t('inbox.note.vatIncluded'));
+  if (group(p?.hints, 'metering_fee_deducted').length) out.push(t('inbox.note.meteringFeeDeducted', { amount: fmt.money(p.params?.metering_fee) }));
+  if (group(p?.hints, 'feed_in_advances_unclear').length) out.push(t('inbox.note.feedInAdvancesUnclear'));
   // v3.11.0 (F1035, C) — Preisänderung: Zweitarif (Preis je Zähler), Abschlag ohne eigenen Tag
   if (group(p?.hints, 'per_meter').length) out.push(t('inbox.note.perMeter'));
   if (group(p?.hints, 'from_price_change').length) out.push(t('inbox.note.advanceFromPrice'));

@@ -56,10 +56,10 @@ final class McpSkeptikerReadTest extends McpReadTestCase
         // 9 × 150 € = 1.350,00 € Abschläge gegen 819,00 €: −531,00 €, also Guthaben
         $s = $this->stromStatus(150.0);
         self::assertSame(-531.0, $s['balance_measured']['value']);
-        self::assertSame(['positive_is_back_payment', 'credit', 'Guthaben von 531,00 €'],
+        self::assertSame(['positive_is_back_payment', 'credit', 'Stand im laufenden Zeitraum: bisher 531,00 € zu viel gezahlt'],
             [$s['balance_measured']['sign'], $s['balance_measured']['meaning'], $s['balance_measured']['text']]);
         self::assertSame('credit', $s['balance_today']['meaning']);
-        self::assertStringStartsWith('Geschätzt: Guthaben von ', $s['balance_today']['text'], 'der Saldo bis heute ist geschätzt und heißt auch so');
+        self::assertStringStartsWith('Geschätzt: Stand im laufenden Zeitraum: bisher ', $s['balance_today']['text'], 'der Saldo bis heute ist geschätzt und heißt auch so');
         self::assertArrayHasKey('meaning', $s['expected_balance']);
     }
 
@@ -67,7 +67,7 @@ final class McpSkeptikerReadTest extends McpReadTestCase
     {
         // 9 × 80 € = 720,00 € gegen 819,00 €: +99,00 €, also Nachzahlung
         $s = $this->stromStatus(80.0);
-        self::assertSame([99.0, 'back_payment', 'Nachzahlung von 99,00 €'], [$s['balance_measured']['value'], $s['balance_measured']['meaning'], $s['balance_measured']['text']]);
+        self::assertSame([99.0, 'back_payment', 'Stand im laufenden Zeitraum: bisher 99,00 € zu wenig gezahlt'], [$s['balance_measured']['value'], $s['balance_measured']['meaning'], $s['balance_measured']['text']]);
         // 819,00 € / 9 = 91,00 € Abschlag: genau 0
         $this->tearDownContracts();
         $z = $this->stromStatus(91.0);
@@ -85,11 +85,11 @@ final class McpSkeptikerReadTest extends McpReadTestCase
         $r = $this->rpc('tools/call', ['name' => 'get_contracts', 'arguments' => ['utility' => 'strom']], $this->context('mcp', '2026-10-15'));
         $content = $r['body']['result']['content'];
         self::assertCount(2, $content, 'zweiter Textblock für Programme, die nur content weitergeben');
-        self::assertStringContainsString('balance_measured: Guthaben von 531,00 €', $content[1]['text']);
+        self::assertStringContainsString('balance_measured: Stand im laufenden Zeitraum: bisher 531,00 € zu viel gezahlt', $content[1]['text']);
         // Englisch in der Sprache des Servers
         $this->i18n->setLocale('en');
         $en = $this->callTool('get_contracts', ['utility' => 'strom'], $this->context('mcp', '2026-10-15', 'en'))['targets'][0]['contracts'][0]['status'];
-        self::assertStringStartsWith('Credit of ', $en['balance_measured']['text']);
+        self::assertStringStartsWith('Running period so far: ', $en['balance_measured']['text']);
     }
 
     public function testTheToolDescriptionsNameTheFields(): void
@@ -135,7 +135,7 @@ final class McpSkeptikerReadTest extends McpReadTestCase
         $status = $over['contract']['status'];
         self::assertSame(['2026-10-01', '2026-01-01', 'payout', 'positive_is_payout'],
             [$status['balance_today']['as_of'], $status['balance_from'], $status['balance_today']['meaning'], $status['balance_today']['sign']]);
-        self::assertStringStartsWith('Auszahlung von ', $status['balance_today']['text']);
+        self::assertStringStartsWith('Stand im laufenden Zeitraum: bisher ', $status['balance_today']['text']);
         // v3.12.0 (Nachprüfung C4) — der Satz nennt den Tag, seit dem die Summe läuft
         self::assertStringEndsWith('seit 01.01.2026', $status['balance_today']['text']);
 

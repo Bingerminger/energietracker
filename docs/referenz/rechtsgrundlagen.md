@@ -105,8 +105,12 @@ So rechnet die App die Termine:
 ## Preisobergrenzen im Messstellenbetrieb
 
 Brutto je Jahr und Zählpunkt, Anteil des Anschlussnutzers, für den
-grundzuständigen Messstellenbetreiber. Die App prüft mit dieser Tabelle ab
-2026-01-01 (Messstellenbetriebsgesetz in der Fassung vom 23.12.2025).
+grundzuständigen Messstellenbetreiber. Die App prüft ab 2026-01-01
+(Messstellenbetriebsgesetz in der Fassung vom 23.12.2025); die Tabelle zeigt
+den Stand ab **2027-01-01** *(v3.15.0)*: Art. 4 Nr. 3 des Gesetzes zum EEG 2027
+(BGBl. 2026 I Nr. 426) ersetzt in § 30 Abs. 1 Nr. 4 MsbG „7 Kilowatt“ durch
+„2 Kilowatt“. Für 2026 gilt dieselbe Tabelle mit „über 7 bis 15 kW“; eine
+Rechnung über den Jahreswechsel teilt die App am 01.01.2027.
 Jedes Merkmal einer Zeile genügt allein; passen mehrere Zeilen, gilt die
 höchste Grenze. Passt beim intelligenten Messsystem keine Gruppe, gilt der
 optionale Einbau.
@@ -116,7 +120,7 @@ optionale Einbau.
 | Moderne Messeinrichtung <!-- doc-claim: rights-metering-cap mme --> | – | – | – | 25 € | [§ 32 Abs. 1 MsbG](https://www.gesetze-im-internet.de/messbg/__32.html) |
 | Intelligentes Messsystem, optionaler Einbau <!-- doc-claim: rights-metering-cap imsys_optional --> | – | – | – | 30 € | [§ 30 Abs. 1, 3 MsbG](https://www.gesetze-im-internet.de/messbg/__30.html) |
 | Intelligentes Messsystem <!-- doc-claim: rights-metering-cap imsys_6000 --> | über 6.000 bis 10.000 kWh | – | – | 40 € | [§ 30 Abs. 1, 3 MsbG](https://www.gesetze-im-internet.de/messbg/__30.html) |
-| Intelligentes Messsystem <!-- doc-claim: rights-metering-cap imsys_10000 --> | über 10.000 bis 20.000 kWh | über 7 bis 15 kW | ja | 50 € | [§ 30 Abs. 1 Nr. 4 MsbG](https://www.gesetze-im-internet.de/messbg/__30.html) |
+| Intelligentes Messsystem <!-- doc-claim: rights-metering-cap imsys_10000 --> | über 10.000 bis 20.000 kWh | über 2 bis 15 kW | ja | 50 € | [§ 30 Abs. 1 Nr. 4 MsbG](https://www.gesetze-im-internet.de/messbg/__30.html) |
 | Intelligentes Messsystem <!-- doc-claim: rights-metering-cap imsys_20000 --> | über 20.000 bis 50.000 kWh | über 15 bis 25 kW | – | 110 € | [§ 30 Abs. 1, 3 MsbG](https://www.gesetze-im-internet.de/messbg/__30.html) |
 | Intelligentes Messsystem <!-- doc-claim: rights-metering-cap imsys_50000 --> | über 50.000 bis 100.000 kWh | über 25 bis 100 kW | – | 140 € | [§ 30 Abs. 1, 3 MsbG](https://www.gesetze-im-internet.de/messbg/__30.html) |
 | Intelligentes Messsystem <!-- doc-claim: rights-metering-cap imsys_100000 --> | über 100.000 kWh | über 100 kW | – | angemessenes Entgelt, kein fester Betrag | [§ 30 Abs. 1, 3 MsbG](https://www.gesetze-im-internet.de/messbg/__30.html) |
@@ -189,6 +193,7 @@ Monatszeilen. Bis v3.12 wurde auch ein Schaltjahr umgerechnet (6.012 kWh in
 | 20 <!-- doc-claim: rights-rule de.enwg.41.6 --> | Sondervertrag: Kein Unterrichtungsgebot und kein Kündigungsrecht, wenn der Lieferant eine gesetzliche Änderung der Umsatzsteuer unverändert weitergibt oder eine Absenkung der Kalkulationsbestandteile nach § 40 Abs. 3 Nr. 1 bis 5 EnWG. | [§ 41 Abs. 6 EnWG](https://www.gesetze-im-internet.de/enwg_2005/__41.html) | 2026-11-03 | W |
 | 21 <!-- doc-claim: rights-rule de.vz.special_termination --> | Die Kündigung muss zum Wirksamwerden beim Anbieter vorliegen; der Anbieter darf dafür keine eigene Frist setzen; eine Mindestlaufzeit schließt das Recht nicht aus. | [Verbraucherzentrale Niedersachsen: Sonderkündigungsrecht (Stand 24.04.2026)](https://www.verbraucherzentrale-niedersachsen.de/themen/energie-wohnen/energiepreise-anbieterwechsel/preiserhoehung-wenn-energieanbieter-das-sonderkuendigungsrecht-verweigern) | 2026-11-03 | S |
 | 22 <!-- doc-claim: rights-rule de.enwg.41b.1 --> | Sondervertrag: Der Lieferant bestätigt eine Kündigung binnen einer Woche nach Zugang in Textform, mit dem Vertragsende. | [§ 41b Abs. 1 Satz 2 EnWG](https://www.gesetze-im-internet.de/enwg_2005/__41b.html) | 2026-11-03 | W |
+| 62 <!-- doc-claim: rights-rule de.bgb.130.1 --> | Eine Kündigung wird erst wirksam, wenn sie dem Anbieter zugeht; für die Frist zählt der Zugang, nicht das Absenden. Der Brief-Dialog sagt es bei Kündigung und Sonderkündigung *(v3.15.0)*; der Brief selbst nennt die Norm nicht. | [§ 130 Abs. 1 Satz 1 BGB](https://www.gesetze-im-internet.de/bgb/__130.html) | 2026-12-10 | W |
 | 24 <!-- doc-claim: rights-rule de.stromgvv.5.2 --> | Grundversorgung Strom: Preisänderungen gelten zum Monatsbeginn, mit öffentlicher Bekanntgabe mindestens sechs Wochen vorher und zeitgleich einem Brief mit Umfang, Anlass und Voraussetzungen. | [§ 5 Abs. 2 StromGVV](https://www.gesetze-im-internet.de/stromgvv/__5.html) | 2026-11-16 | W |
 | 24 <!-- doc-claim: rights-rule de.gasgvv.5.2 --> | Grundversorgung Gas: ebenso. | [§ 5 Abs. 2 GasGVV](https://www.gesetze-im-internet.de/gasgvv/__5.html) | 2026-11-16 | W |
 | 25 <!-- doc-claim: rights-rule de.stromgvv.5.3 --> | Grundversorgung Strom: Du kannst ohne Frist zum Wirksamwerden kündigen; die Änderung wirkt nicht, wenn du binnen eines Monats nach Zugang deiner Kündigung einen eingeleiteten Versorgerwechsel nachweist. | [§ 5 Abs. 3 StromGVV](https://www.gesetze-im-internet.de/stromgvv/__5.html) | 2026-11-03 | W |
@@ -204,7 +209,7 @@ Monatszeilen. Bis v3.12 wurde auch ein Schaltjahr umgerechnet (6.012 kWh in
 |---|---|---|---|---|
 | 30 <!-- doc-claim: rights-rule de.avbfernwaermev.32 --> | Fernwärme: Laufzeit höchstens zehn Jahre; ohne Kündigung neun Monate vor Ablauf verlängert sie sich um fünf Jahre; gekündigt wird schriftlich. | [§ 32 AVBFernwärmeV](https://www.gesetze-im-internet.de/avbfernw_rmev/__32.html) | 2026-11-13 | W |
 | 31 <!-- doc-claim: rights-rule de.bgb.310.2 --> | §§ 308, 309 BGB gelten nicht für Sonderabnehmerverträge der Strom-, Gas-, Fernwärme- und Wasserversorger, soweit diese nicht zum Nachteil der Kunden von den Versorgungsbedingungen der Verordnungen abweichen; für Abwasser entsprechend. | [§ 310 Abs. 2 BGB](https://www.gesetze-im-internet.de/bgb/__310.html) | 2026-11-03 | W |
-| 32 <!-- doc-claim: rights-rule de.bgb.309.9 --> | *Zu prüfen:* Eine erste Laufzeit über 24 Monate ist in den AGB eines Verbrauchervertrags unwirksam. Darauf stützt sich die Warnung der App bei Strom und Gas. | [§ 309 Nr. 9 BGB](https://www.gesetze-im-internet.de/bgb/__309.html) | 2026-11-03 | G |
+| 32 <!-- doc-claim: rights-rule de.bgb.309.9 --> | Bei einem Vertrag über regelmäßige Lieferungen oder Leistungen ist in AGB eine Laufzeit unwirksam, die den Kunden länger als zwei Jahre bindet (Buchst. a). Darauf stützt sich die Warnung der App bei Strom und Gas (erste Laufzeit über 24 Monate). Ob das für einen Strom- oder Gasvertrag gilt, ist nach § 310 Abs. 2 BGB (Nr. 31) zu prüfen. | [§ 309 Nr. 9 BGB](https://www.gesetze-im-internet.de/bgb/__309.html) | 2026-12-10 | W |
 | 59 <!-- doc-claim: rights-rule de.bgb.309.9.b --> | *Unsicher:* Eine stillschweigende Verlängerung ist in AGB nur wirksam, wenn der Vertrag danach auf unbestimmte Zeit läuft und jederzeit mit höchstens einem Monat Frist kündbar ist. Ob das für einen verlängerten Strom- oder Gasvertrag gilt, hängt von § 310 Abs. 2 BGB (Nr. 31) und vom Datum des Vertragsschlusses ab. Die App nennt deshalb keine Frist und rechnet kein frühestes Ende; sie verweist auf den Vertrag. | [§ 309 Nr. 9 Buchst. b BGB](https://www.gesetze-im-internet.de/bgb/__309.html) | 2026-11-03 | U |
 
 ### Bonus
@@ -246,7 +251,8 @@ Monatszeilen. Bis v3.12 wurde auch ein Schaltjahr umgerechnet (6.012 kWh in
 | 60 <!-- doc-claim: rights-rule de.vwgo.57.2 --> | Fällt das Ende einer Frist auf einen Sonntag, einen allgemeinen Feiertag oder einen Sonnabend, endet sie mit Ablauf des nächsten Werktags; das gilt nach § 57 Abs. 2 VwGO für die Fristen der VwGO. | [§ 57 Abs. 2 VwGO, § 222 Abs. 2 ZPO](https://www.gesetze-im-internet.de/vwgo/__57.html) | 2026-11-03 | W |
 | 60 <!-- doc-claim: rights-rule de.vwvfg.31.3 --> | Im Verwaltungsverfahren ebenso: Fristende am Sonntag, gesetzlichen Feiertag oder Sonnabend → Ablauf des nächstfolgenden Werktags (nicht, wenn die Behörde unter Hinweis auf die Vorschrift einen bestimmten Tag als Ende mitgeteilt hat). | [§ 31 Abs. 3 VwVfG](https://www.gesetze-im-internet.de/vwvfg/__31.html) | 2026-11-03 | W |
 | 60 <!-- doc-claim: rights-rule de.ao.108.3 --> | Für Abgaben nach der Abgabenordnung ebenso. | [§ 108 Abs. 3 AO](https://www.gesetze-im-internet.de/ao_1977/__108.html) | 2026-11-03 | W |
-| 61 <!-- doc-claim: rights-rule de.feiertage --> | *Zu prüfen:* In ganz Deutschland gesetzliche Feiertage sind Neujahr, Karfreitag, Ostermontag, 1. Mai, Christi Himmelfahrt, Pfingstmontag, 3. Oktober, 25. und 26. Dezember; der 3. Oktober nach dem Einigungsvertrag (gelesen), die übrigen nach den Feiertagsgesetzen der Länder (nicht einzeln abgerufen). Weitere Feiertage einzelner Länder kennt die App nicht. | [Art. 2 Abs. 2 Einigungsvertrag, Feiertagsgesetze der Länder](https://www.gesetze-im-internet.de/einigvtr/art_2.html) | 2026-11-03 | G |
+| 61 <!-- doc-claim: rights-rule de.feiertage --> | In ganz Deutschland gesetzliche Feiertage sind Neujahr, Karfreitag, Ostermontag, 1. Mai, Christi Himmelfahrt, Pfingstmontag, 3. Oktober, 25. und 26. Dezember; der 3. Oktober nach dem Einigungsvertrag, die übrigen nach den Feiertagsgesetzen der Länder (alle 16 im Wortlaut gelesen *(v3.15.0)*; jedes nennt die acht Tage für das ganze Land, den 3. Oktober nennen 15 selbst). Weitere Feiertage einzelner Länder kennt die App nicht. | [Art. 2 Abs. 2 Einigungsvertrag, Feiertagsgesetze der Länder](https://www.gesetze-im-internet.de/einigvtr/art_2.html) | 2026-12-10 | W |
+| 63 <!-- doc-claim: rights-rule de.bgb.193 --> | *Unsicher:* Fällt das Ende der Frist für die Nebenkostenabrechnung (§ 556 Abs. 3 Satz 2 BGB) auf einen Samstag, Sonntag oder Feiertag, tritt nach verbreiteter Ansicht der nächste Werktag an seine Stelle (§ 193 BGB entsprechend); eine Entscheidung des BGH dazu wurde nicht gefunden. Die App nennt immer das früheste Ende; am Termin sagt ein Satz ohne Norm, dass das nicht abschließend geklärt ist *(v3.15.0)*. | [§ 193 BGB](https://www.gesetze-im-internet.de/bgb/__193.html) | 2026-12-10 | U |
 | 53 <!-- doc-claim: rights-rule de.land.vorverfahren --> | *Unsicher:* Die Länder regeln das Widerspruchsverfahren unterschiedlich (Beispiele 2021: Nordrhein-Westfalen, Bayern). Nicht in App-Texten. | [§ 110 JustG NRW, Art. 12 AGVwGO (Bayern)](https://steuerzahler.de/aktuelles/detail/rechtsschutz-gegenueber-behoerden-das-widerspruchsverfahren/) | 2026-11-03 | U |
 
 ### Beschwerde, Begriffe, Gestaltung
@@ -257,20 +263,58 @@ Monatszeilen. Bis v3.12 wurde auch ein Schaltjahr umgerechnet (6.012 kWh in
 | 55 <!-- doc-claim: rights-rule de.enwg.3.31 --> | „Energie“ im Sinne des EnWG sind Elektrizität, Gas und Wasserstoff, nicht Fernwärme; dort steht auch, wer Haushaltskunde ist. | [§ 3 Nr. 31, Nr. 57 EnWG](https://www.gesetze-im-internet.de/enwg_2005/__3.html) | 2026-11-03 | W |
 | 56 <!-- doc-claim: rights-rule de.bgh.i_zr_113_20 --> | Ein Programm, das Dokumente aus Vorlagen erstellt, ist keine Rechtsdienstleistung (wie ein Formularhandbuch). Grundlage für die Gestaltung der Briefe, nicht in App-Texten. | [BGH, 09.09.2021, I ZR 113/20](https://www.lto.de/recht/juristen/b/bgh-urteil-izr11320-vertragsgenerator-smartlaw-keine-unzulaessige-rechtsdienstleistung-rak-hamburg-rdg-legal-tech) | 2026-11-03 | S |
 
+## Stromsteuer 2027 *(v3.15.0)*
+
+<!-- doc-claim: electricity-tax-2027-law (ElectricityTax2027Test) -->
+**Verkündet:** Haushaltsbegleitgesetz 2027 vom 21.12.2026
+([BGBl. 2026 I Nr. 393](https://www.recht.bund.de/bgbl/1/2026/393/VO.html), Wortlaut gelesen am 2026-12-23), in Kraft am
+01.01.2027 (Art. 18 Abs. 1). Im Länderkern stehen die Sätze als datierte Zeilen
+([Länderkern Deutschland](../entwicklung/laenderkern-de.md), `ELECTRICITY_TAX`, `ELECTRICITY_TAX_PASS_ON`).
+
+| Was | Wortlaut | Was die App tut |
+|---|---|---|
+| Steuersatz (§ 3 StromStG) | „Die Steuer beträgt 20,50 Euro für eine Megawattstunde.“ ([§ 3 StromStG](https://www.gesetze-im-internet.de/stromstg/__3.html)) | nur Hinweise: Preise stehen brutto am Vertrag, die App rechnet nicht mit dem Satz |
+| Senkung 2027 (§ 16 Abs. 2 StromStG, Art. 15) | „§ 3 ist mit der Maßgabe anzuwenden, dass die Steuer vom 1. Januar 2027 bis zum 31. Dezember 2027 1,00 Euro für eine Megawattstunde beträgt.“ Ab dem 01.01.2028 gilt wieder § 3, solange kein Gesetz verlängert. | „Neues Jahr ohne neuen Preis“ fragt zum 01.01.2027 und 01.01.2028 auch bei einer Preisgarantie; „Stand am Preiswechsel ablesen“ erinnert an einen Stand um den Tag |
+| Weitergabe (§ 118 Abs. 55 EnWG, Art. 17) | „Stromlieferanten sind verpflichtet, in Stromrechnungen, die den Zeitraum vom 1. Januar 2027 bis einschließlich 31. Dezember 2027 ganz oder teilweise umfassen, für diesen Zeitraum die Stromsteuer in der für das Jahr 2027 geltenden Höhe … in ihrer Preiskalkulation im Rahmen der Verbrauchsabrechnung zu berücksichtigen.“ Eine Ausnahme für Preisgarantien sieht das Gesetz nicht vor. Die Rechnung weist beide Sätze in ct/kWh aus; „§ 41 Absatz 6 ist anzuwenden“, ein Brief zur Senkung ist also nicht nötig. | der Hinweis nennt die Senkung (1,95 ct/kWh, mit Umsatzsteuer rund 2,32 ct/kWh) und dass der neue Preis oft erst auf der Rechnung steht |
+| Teilung ohne Ablesung (§ 118 Abs. 55 EnWG) | „Sofern in Stromlieferverträgen zum 1. Januar 2027 keine Verbrauchsermittlung erfolgt, wird der … maßgebliche Verbrauch zum Stichtag 1. Januar 2027 zeitanteilig berechnet, dabei sind jahreszeitliche Verbrauchsschwankungen … angemessen zu berücksichtigen.“ | ohne Stand teilt die App Strom nach Tagen (`QUANTITY_SPLIT`); ein Stand von drei Tagen davor bis drei Tage danach teilt genauer |
+
+Hinweis, keine Rechtsberatung.
+<!-- /doc-claim -->
+
+## EEG 2027 *(v3.15.0)*
+
+<!-- doc-claim: eeg2027-promulgated -->
+**Gilt ab 01.01.2027.** „Gesetz für einen planbaren, kosteneffizienten, netzverträglichen und marktorientierten Ausbau der
+erneuerbaren Energien im Stromsektor“ vom 21.12.2026, [BGBl. 2026 I Nr. 426](https://www.recht.bund.de/bgbl/1/2026/426/VO.html),
+ausgegeben am 23.12.2026 (Regelungstext gelesen am 2026-12-23). Art. 9: „Dieses Gesetz tritt vorbehaltlich des Satzes 2 am
+1. Januar 2027 in Kraft.“ Für Anlagen, die vor dem 01.01.2027 in Betrieb gegangen sind, gilt das EEG in der Fassung vom
+31.12.2026 (§ 100 Abs. 1). Im Länderkern: [Länderkern Deutschland](../entwicklung/laenderkern-de.md).
+
+| Was | Wortlaut | Was die App tut |
+|---|---|---|
+| Vergütung neuer Anlagen (§ 48 Abs. 2, § 53 Abs. 2) | Solaranlagen unter 20 kW auf, an oder in einem Gebäude, „vor dem 1. Januar 2029 in Betrieb genommen“: anzulegender Wert „in den Jahren 2027 und 2028 jeweils 8 Cent“, „im Jahr 2029 7,5 Cent“, „danach 7,4 Cent“; Inbetriebnahme 2029: 7 und danach 6,9 Cent; ab 2030: 6,4 Cent. Abzug für die Einspeisevergütung „im Jahr 2027 und 2028 1 Cent“, „im Jahr 2029 0,5 Cent“, „danach 0,4 Cent“. Ausgezahlt also 7,00 ct/kWh bei Inbetriebnahme bis 31.07.2027. | Vorschlag am Feld „Vergütung“ der Werkstatt für eine neue PV, mit dem angenommenen Tag der Inbetriebnahme (erster Tag des nächsten Monats); ein eigener Satz geht vor |
+| Absenkung (§ 49) | „Der anzulegende Wert nach § 48 Absatz 1 und 2 verringert sich ab dem 1. August 2027 … und sodann jeweils alle sechs Monate für die nach diesem Zeitpunkt in Betrieb genommenen Anlagen um 1 Prozent“; gerechnet mit den ungerundeten Werten (Satz 2). | rechnet die Kette selbst, etwa 6,92 ct bei Inbetriebnahme ab 08/2027; maßgeblich ist die Veröffentlichung der Bundesnetzagentur |
+| Feste Vergütung oder Marktwert (§ 21 Abs. 1) | Einspeisevergütung für „Anlagen mit einer installierten Leistung von weniger als 20 Kilowatt, die vor dem 1. Januar 2031 in Betrieb genommen worden sind“; Marktwertdurchleitung für kleinere ab 2031 und für „Anlagen mit einer installierten Leistung ab 20 Kilowatt und von weniger als 50 Kilowatt“. Nicht für Steckersolargeräte bis 2 kW und 800 VA. | ab 20 kW oder Inbetriebnahme ab 2031 kein Vorschlag, der Hinweis nennt den **Marktwert**; eine Zahl dafür nennt die App nicht |
+| Begrenzung der Einspeisung (§ 9 Abs. 2, 2b) | Bis zum Einbau eines intelligenten Messsystems mit Steuerungseinrichtung und dem ersten erfolgreichen Test: Anlagen „von weniger als 20 Kilowatt“, die nicht direkt vermarkten, „Solaranlagen des zweiten Segments auf maximal 50 Prozent“; von 20 bis unter 100 kW „dauerhaft und unabhängig vom Einbau eines intelligentem Messsystems“. Nicht für Steckersolargeräte bis 2 kW und 800 VA hinter der Entnahmestelle. | Wahl „Smart Meter“ in der Werkstatt: ohne (oder „weiß nicht“ als ungünstige Grenze) kappt die Rechnung die Einspeisung der neuen PV je Stunde bei 50 % der kWp |
+| Negative Preise (§ 51) | Anspruch null, wenn „der Spotmarktpreis negativ ist“; für Anlagen mit gesetzlichem Wert, „die nach dem 31. Dezember 2029 in Betrieb genommen werden“, auch bei negativem **Intraday-Referenzpreis**. Nicht für Anlagen unter 100 kW in der Netzbetreiberabnahme „für Zeiträume vor dem Ablauf des Kalenderjahres, in dem die Anlage mit einem intelligenten Messystem ausgestattet wird“. | nur dieser Text und ein Satz an der Wahl „Smart Meter“; ausgefallene Viertelstunden rechnet die App nicht |
+| Vorbehalt (§ 104) | Teil 3 (die Zahlungen) darf für Anlagen ab 2027 „erst nach der beihilferechtlichen Genehmigung durch die Europäische Kommission“ angewandt werden; das Ministerium macht sie im Bundesanzeiger bekannt. Die Begrenzung nach § 9 steht in Teil 2 und gilt ohne Vorbehalt. | rechnet mit den Sätzen des Gesetzes; Hinweis `eeg2027_state_aid`, bis die Bekanntmachung im Länderkern steht |
+
+Hinweis, keine Rechtsberatung.
+<!-- /doc-claim -->
+
 ## Was offen ist
 
 - **Gegenlesen** durch einen Menschen vor dem Release (alle Zeilen).
-- **Zu prüfen (G):** GasGVV §§ 11, 17, 18 im Wortlaut; § 309 Nr. 9 BGB als
-  Grundlage der Laufzeitwarnung; Verjährung (§§ 195, 199 BGB); Ausschluss des
-  Widerspruchsverfahrens (§ 68, § 74 VwGO); die
-  bundesweiten Feiertage nach den Feiertagsgesetzen der Länder (Nr. 61); § 30
+- **Zu prüfen (G):** GasGVV §§ 11, 17, 18 im Wortlaut; Verjährung (§§ 195, 199 BGB); Ausschluss des
+  Widerspruchsverfahrens (§ 68, § 74 VwGO); § 30
   AVBWasserV; der Verweis der Kommunalabgabengesetze auf die Abgabenordnung je
   Land; das Datum, seit dem 25 € für die moderne Messeinrichtung gelten.
 - **Unsicher (U):** Neufassung der AVBFernwärmeV; Änderung des EnWG durch
   BGBl. 2026 I Nr. 226; Widerspruchsverfahren in den Ländern; Beträge der
   MsbG-Fassungen 2023 und 02/2025; eine Festlegung der Bundesnetzagentur zu den
   Preisobergrenzen; die Kündigungsfrist eines stillschweigend verlängerten
-  Strom- oder Gasvertrags (Nr. 59).
+  Strom- oder Gasvertrags (Nr. 59); § 193 BGB bei der Frist der
+  Nebenkostenabrechnung (Nr. 63).
 - **Nicht belegt (Ankündigung einer Preisänderung, Nr. 18, 24):** eine
   Entscheidung oder Kommentarstelle, die die Frist von § 41 Abs. 5 Satz 2 EnWG
   oder § 5 Abs. 2 GVV vorwärts oder rückwärts zählt (Kommentare nicht

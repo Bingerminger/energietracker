@@ -48,8 +48,9 @@ final class BillChecks
      * Bonus erst mit diesem Faktor erreicht (der Bonus kann netto ausgewiesen sein;
      * Konzept §13: „brutto oder netto“). Mit Angabe `basis: net` und `vat_pct` rechnet die
      * Prüfung genau.
+     * v3.15.0 (N1027) — 1 + Regelsatz der Umsatzsteuer aus dem Länderkern (De\DeData::VAT_STANDARD_PCT), 1,19.
      */
-    public const BONUS_NET_FACTOR = 1.19;
+    public const BONUS_NET_FACTOR = 1 + \Energietracker\Country\De\DeData::VAT_STANDARD_PCT[0]['value'] / 100;
 
     /** A4 — Bonusarten, die über die Rechnung kommen; `sofort` zahlt der Versorger per Überweisung. */
     private const BILLED_BONUS_TYPES = ['wechsel', 'neukunde', 'sonstige'];
@@ -315,7 +316,7 @@ final class BillChecks
         if (is_array($ee) && is_numeric($ee['value'] ?? null) && Dates::isIsoDate($ee['on'] ?? null) && empty($m['is_group'])
             && (string)($b['meter_id'] ?? '') === (string)$m['id']) {
             $est = ['date' => (string)$ee['on'], 'counter' => (float)$ee['value'], 'is_estimated' => true,
-                    'device_id' => $this->meters->deviceOnDate($m, (string)$ee['on'])['id'] ?? null, 'on_bill' => true];
+                    'device_id' => MeterService::deviceFor($m, (string)$ee['on'], $ee['value'])['id'] ?? null, 'on_bill' => true];   // v3.15.0 (#111) — Tag und Stand
         }
         foreach ($est === null ? $rs : [] as $r) {
             if (!empty($r['is_estimated']) && in_array($r['date'], [$to, self::dayAfter($to)], true)) { $est = $r; break; }
@@ -448,7 +449,8 @@ final class BillChecks
      * Einbaufall aus dem Zähler (`metering_device` mme/imsys, nicht bei `msb_basic: false`),
      * dem Jahresverbrauch (Mittel der letzten höchstens drei vollen Kalenderjahre bis zum Ende
      * des Zeitraums, sonst die Menge der Rechnung hochgerechnet; § 30 Abs. 4 MsbG), einer
-     * Steuerung nach § 14a EnWG (Netzentgelt-Rabatt `grid_reduction` am Vertrag) und der
+     * Steuerung nach § 14a EnWG (Netzentgelt-Rabatt `grid_reduction` am Vertrag, seit v3.15.0 auch die Kennung
+     * `grid_module2` eines eigenen Zählpunkts; ContractService::gridModuleOf) und der
      * Leistung der PV-Anlage (Summe `pv_kw` der Einspeisezähler). Geprüft nur die Tage ab dem
      * Beginn der hinterlegten Tabelle (2026-01-01, Entscheidung 4a), je Tabelle anteilig.
      * Ein intelligentes Messsystem ohne bekannten Verbrauch und das „angemessene Entgelt“
@@ -489,7 +491,8 @@ final class BillChecks
             if ($dm === null || ($dm['msb_basic'] ?? null) === false) continue;
             $device = (string)$dm['metering_device'];
             $contract = $this->contractOfBill($u, $b);
-            $para14a = $contract !== null && !empty($contract['grid_reduction']);
+            // v3.15.0 (B3, E55) — auch Modul 2 (eigener Zählpunkt, Kennung am Vertrag): eine Stelle, ContractService::gridModuleOf
+            $para14a = $contract !== null && ContractService::gridModuleOf($contract) !== null;
             [$kwhYear, $kwhBasis] = $device === 'imsys' ? $this->annualKwh($meters, $b, $today) : [null, null];
             if ($device === 'imsys' && $kwhYear === null) continue;
             // Tage je Tabelle (Fassung), nur ab dem Beginn der hinterlegten Tabellen

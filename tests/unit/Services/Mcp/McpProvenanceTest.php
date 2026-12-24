@@ -17,7 +17,7 @@ final class McpProvenanceTest extends McpReadTestCase
 {
     /** Gruppen des Pakets (die Dokument-Werkzeuge gehören zu „schreiben“) */
     private const GROUPS = [Tools\MeterTools::class, Tools\ReadTools::class, Tools\ContractTools::class,
-        Tools\ConsumptionTools::class, Tools\ScenarioTool::class, Tools\BillTools::class];
+        Tools\ConsumptionTools::class, Tools\DynamicTariffTool::class, Tools\ScenarioTool::class, Tools\WorkshopStagesTool::class, Tools\BillTools::class];
     /** rund 4 Zeichen je Token: 8 000 Token */
     private const MAX_BYTES = 32000;
 
@@ -111,7 +111,7 @@ final class McpProvenanceTest extends McpReadTestCase
     {
         $names = array_map(fn($t) => $t->name, (new ToolRegistry($this->mcpServices(), self::GROUPS))->all());
         self::assertSame(['list_meters', 'get_overview', 'get_deadlines', 'list_readings', 'get_insights', 'get_yearly_report', 'get_contracts',
-            'get_consumption', 'get_forecast', 'run_scenario', 'list_bills', 'check_bill'], $names);
+            'get_consumption', 'get_forecast', 'get_dynamic_tariff_check', 'run_scenario', 'run_house_scenario', 'get_workshop_stages', 'list_bills', 'check_bill'], $names);
         $called = array_keys($this->callsFor());
         $listed = array_values(array_diff($names, ['list_meters']));
         sort($called);

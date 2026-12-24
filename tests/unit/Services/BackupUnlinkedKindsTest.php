@@ -209,6 +209,8 @@ final class BackupUnlinkedKindsTest extends ServiceTestCase
             'text: Notiz als Objekt'                   => [fn(self $t) => $t->patch($readings, 0, ['note' => ['text' => 'alt']]), 'text', 'imports'],
             'list: Preisliste als Text'                => [fn(self $t) => $t->patch('strom/contracts.json', 0, ['working_prices' => 'x']), 'list', 'imports'],
             'object: Wasserblock als Liste'            => [fn(self $t) => $t->patch('strom/contracts.json', 0, ['trinkwasser' => [1, 2]]), 'object', 'imports'],
+            // v3.15.0 (B-12) — Uhrzeit des Pushs um Mitternacht
+            'time: Uhrzeit „24:00“'                    => [fn(self $t) => $t->patch($readings, 0, ['time_of_day' => '24:00']), 'time', 'imports'],
             'missing: Lieferung ohne Menge'            => [fn(self $t) => $t->patch('heizoel/deliveries.json', 0, [], ['quantity']), 'missing', 'rejected'],
             'not_an_object: Ablesung als Text'         => [function (self $t) use ($readings): void {
                 $r = (array)$t->store->read($readings, []); $r[] = 'kaputt'; $t->store->write($readings, $r); }, 'not_an_object', 'rejected'],

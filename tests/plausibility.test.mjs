@@ -10,7 +10,7 @@
 // =====================================================================
 
 import { readFileSync } from 'node:fs';
-import { typicalPerDay, checkReading, deviceChangedBetween, neighbours, JUMP_FACTOR, issueText, weatherExpectations, readingPreview } from '../public/js/lib/plausibility.js';
+import { typicalPerDay, checkReading, deviceChangedBetween, neighbours, JUMP_FACTOR, issueText, weatherExpectations, readingPreview, readingWarningsHtml, warningLabelKey } from '../public/js/lib/plausibility.js';
 import { fmt } from '../public/js/lib/format.js';
 
 let failed = 0, passed = 0;
@@ -66,6 +66,29 @@ eq(deviceChangedBetween(meter, '2026-09-14', '2026-09-24'), true, 'Einbau im Int
 eq(deviceChangedBetween(meter, '2026-09-20', '2026-09-24'), false, 'Einbau am Tag des vorigen Stands gehört nicht dazwischen');
 eq(deviceChangedBetween(meter, '2026-09-14', '2026-09-20'), true, 'Einbau am Tag des neuen Stands zählt (Stichtag gehört zum neuen Gerät)');
 eq(deviceChangedBetween({}, '2026-01-01', '2026-12-31'), false, 'ohne Geräte');
+
+// ── v3.15.0 (#111, L-Z111) — Tauschtag: ein Stand näher am Endstand des alten Geräts gehört dem alten ──
+// Dieselben Fälle prüft MeterService::changesDevice (DeviceSwapAfterReadingsTest, Lektion 92).
+{
+  const swap = JSON.parse(readFileSync(new URL('./fixtures/swap-day-devices.json', import.meta.url), 'utf8'));
+  eq(swap.cases.length >= 18, true, 'Fixture Tauschtag: Fälle vorhanden');
+  for (const c of swap.cases) {
+    eq(deviceChangedBetween(swap.meters[c.meter], c.from, c.to, c.from_counter, c.to_counter), c.changed, `Tauschtag (${c.meter}): ${c.label}`);
+  }
+  const m = swap.meters.standard;
+  const w = (date, counter) => ({ date, counter });
+  const first = neighbours([w('2021-05-20', 1116), w('2021-06-08', 1118)], m, '2021-07-01', 5);
+  eq(types(checkReading({ value: 5, date: '2021-07-01', today, typical: null, ...first })), [],
+    'erster Stand des neuen Zählers nach dem Endstand am Tauschtag: kein „niedriger?“');
+  const fin = neighbours([w('2021-05-20', 1116), w('2021-07-01', 5)], m, '2021-06-08', 1118);
+  eq(types(checkReading({ value: 1118, date: '2021-06-08', today, typical: null, ...fin })), [],
+    'Endstand am Tauschtag: nicht „höher als der nächste“ Stand des neuen Zählers');
+  const low = neighbours([w('2021-05-20', 1116)], m, '2021-06-08', 1110);
+  eq(types(checkReading({ value: 1110, date: '2021-06-08', today, typical: null, ...low })), ['lower'],
+    'Endstand unter dem letzten Stand des alten Zählers: Rückgang');
+  const plain = neighbours([w('2021-05-20', 1116)], m, '2021-06-08');
+  eq(plain.deviceChanged, true, 'ohne Stand wie bisher nach dem Datum');
+}
 
 // ── v3.12.0 — voriger und nächster Stand zum gewählten Datum (Dialog „+ Ablesung“ und Seite „Zählerstände“) ──
 {
@@ -164,6 +187,57 @@ for (const c of shared.cases) {
     c.expect, `gemeinsame Probe: ${c.name}`);
 }
 eq(shared.cases.length >= 10, true, 'gemeinsame Probe hat Fälle');
+
+// ── v3.15.0 (#111) — Warnliste der Ansicht: Eine Warnung, deren Stand zählt (swap_rounded), steht nicht unter dem
+// gemeinsamen Hinweis „zählen nicht … oder erzeugen einen Rückgang“, sondern in einer eigenen Gruppe mit eigenem Hinweis.
+{
+  const { t } = await import('../public/js/lib/i18n.js');   // Deutsch, geladen im Block K2e
+  const textOf = (w) => `${w.type}@${w.date}`;
+  const dec = { type: 'decrease', reading_id: 'r1', date: '2021-05-20' };
+  const out = { type: 'outlier', kind: 'spike', reading_id: 'r3', date: '2021-04-01' };
+  const sw = { type: 'swap_rounded', kind: 'final', reading_id: 'r2', date: '2021-06-08' };
+  // je Kasten (id) sein HTML
+  const boxes = (html) => Object.fromEntries(html.split('<div class="infobox ').slice(1).map(c => [c.match(/id="([^"]+)"/)[1], c]));
+  const skippedHint = t('utility.warnings.hint'), countingHint = t('utility.warnings.countingHint');
+  let b = boxes(readingWarningsHtml([dec, sw, out], textOf, 'wasser'));
+  eq(Object.keys(b), ['reading-warnings', 'reading-warnings-counting'], 'Warnliste: zwei Gruppen');
+  const s = b['reading-warnings'] ?? '', c = b['reading-warnings-counting'] ?? '';
+  eq([s.includes('Unplausible Zählerstände: 2'), s.includes(skippedHint), s.includes('decrease@2021-05-20'), s.includes('outlier@2021-04-01'), s.includes('swap_rounded@')],
+    [true, true, true, true, false], 'Warnliste: unter „zählen nicht“ nur, was nicht zählt, und nur diese gezählt');
+  eq([c.includes('Zählerstände prüfen: 1'), c.includes(countingHint), c.includes(skippedHint), c.includes('swap_rounded@2021-06-08'), c.includes('decrease@')],
+    [true, true, false, true, false], 'Warnliste: die zählende Warnung mit eigenem Titel und Hinweis');
+  eq([s.includes('infobox--achtung'), c.includes('infobox--info'), s.includes('href="#/household/meters?art=wasser"'), c.includes('#/household/meters')],
+    [true, true, true, false], 'Warnliste: Achtung mit Link zum Zählertausch, Prüfen als Info ohne Link');
+  // v3.15.0 (Feinschliff, L-Z111e) — in der Tabelle der Ablesungen heißt ein zählender Stand „Auffällig“, nicht „Unplausibel“
+  eq([warningLabelKey(sw), warningLabelKey(dec), warningLabelKey(out), warningLabelKey(null)],
+    ['utility.readingsTable.check', 'utility.readingsTable.implausible', 'utility.readingsTable.implausible', 'utility.readingsTable.implausible'],
+    'Tabelle: swap_rounded heißt „Auffällig“, alle übrigen Warnungen „Unplausibel“');
+  b = boxes(readingWarningsHtml([sw], textOf, 'wasser'));
+  eq(Object.keys(b), ['reading-warnings-counting'], 'Warnliste: nur zählende Warnungen, kein Kasten „Unplausible Zählerstände“');
+  b = boxes(readingWarningsHtml([dec, out], textOf, 'wasser'));
+  eq(Object.keys(b), ['reading-warnings'], 'Warnliste: ohne zählende Warnung wie bisher');
+  // v3.15.0 (#111) — ein Ausreißer am Tauschtag (der Tausch ist erfasst; der Server nennt den falschen Stand, nicht den
+  // richtigen danach): kein Vorschlag für einen Tausch, weder im Hinweis noch als Link
+  const swapDaySpike = { type: 'outlier', kind: 'spike', reading_id: 'r20', date: '2026-12-20' };
+  b = boxes(readingWarningsHtml([swapDaySpike], textOf, 'wasser'));
+  const only = b['reading-warnings'] ?? '';
+  eq([only.includes('outlier@2026-12-20'), only.includes(t('utility.warnings.hintNoSwap')), only.includes(skippedHint), only.includes('#/household/meters'),
+    /Zählertausch/.test(t('utility.warnings.hintNoSwap'))], [true, true, false, false, false], 'Warnliste: nur Ausreißer, kein Vorschlag für einen Tausch');
+  b = boxes(readingWarningsHtml([dec, swapDaySpike], textOf, 'wasser'));
+  eq([(b['reading-warnings'] ?? '').includes(skippedHint), (b['reading-warnings'] ?? '').includes('#/household/meters')], [true, true],
+    'Warnliste: mit einem fallenden Stand wie bisher mit Hinweis und Link zum Zählertausch');
+  eq(readingWarningsHtml([], textOf, 'wasser'), '', 'Warnliste: ohne Warnung nichts');
+  // die Ansicht nutzt die Gruppen (der Text der einzelnen Warnung bleibt warningText)
+  const usrc = readFileSync(new URL('../public/js/views/utility.js', import.meta.url), 'utf8');
+  eq([usrc.includes('readingWarningsHtml(warnings, (w) => warningText(w, u), u.key)'), usrc.includes("t('utility.warnings.hint')")], [true, false],
+    'Warnliste: die Ansicht baut sie über readingWarningsHtml');
+  // in allen sieben Sprachen ein eigener Titel mit Zahl und ein anderer Hinweis als der gemeinsame
+  for (const lang of ['de', 'en', 'fr', 'it', 'es', 'pt', 'nl']) {
+    const w = JSON.parse(readFileSync(new URL(`../public/locales/${lang}.json`, import.meta.url), 'utf8')).utility.warnings;
+    eq([String(w.countingTitle).includes('{count}'), typeof w.countingHint === 'string' && w.countingHint !== w.hint], [true, true],
+      `Warnliste ${lang}: eigener Titel und Hinweis`);
+  }
+}
 
 console.log(`plausibility.test: ${passed} bestanden, ${failed} fehlgeschlagen`);
 process.exit(failed ? 1 : 0);

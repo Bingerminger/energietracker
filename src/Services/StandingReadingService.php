@@ -22,8 +22,9 @@ use Energietracker\Support\Input;
  * Home Assistant steht“ (`reading_stale`) fällig: der letzte echte Stand vom Ingest, seit `alert_days_unchanged_ingest`
  * Tagen (Vorgabe 3, 0 = aus) unverändert. Die stehenden Stände liefert allein ReadingService::lastChangeIn am Tag vor
  * dem Sprung (`standing`). Entfernt werden davon nur die vom Ingest; der Stand am Tag der letzten Änderung und der
- * Sprung bleiben, von Hand, per CSV, aus dem Posteingang oder von der KI erfasste Stände nie. Ein Gerätewechsel beendet
- * die Lücke (wie bei der letzten Änderung).
+ * Sprung bleiben, von Hand, per CSV, aus dem Posteingang oder von der KI erfasste Stände nie. v3.15.0 (#113): ebenso
+ * wenig Stände aus Home Assistant, die eine Person bearbeitet hat. Ein Gerätewechsel beendet die Lücke (wie bei der
+ * letzten Änderung).
  *
  * **Die App korrigiert nie selbst:** ein Hinweis unter „Zu tun“ (Art `reading_catchup`, AgendaService) und ein Knopf am
  * Hinweis und bei den Ablesungen. Erst die Liste (gaps), dann auf Klick löschen (remove), mit einem Eintrag im Verlauf,
@@ -56,6 +57,20 @@ final class StandingReadingService
         return max(0, (int)$settings->get('alert_days_unchanged_ingest', 3));
     }
 
+    /**
+     * v3.15.0 (B-13) — Meldet die App für diesen Zähler „Stand aus Home Assistant steht“ (`reading_stale`) und den
+     * Nachholverbrauch (`reading_catchup`)? Der Schalter am Zähler (`stale_alert`, MeterService::STALE_ALERT), sonst die
+     * Vorgabe der Rolle (Utilities::staleAlertDefault: nicht bei Einspeisung, Speicher, Wallbox und Gartenwasser). Die
+     * Liste „Stehende Stände entfernen“ (gaps) gilt für jeden Zähler; sie zeigt, sie meldet nicht.
+     *
+     * @param array<string,mixed> $meter
+     */
+    public static function watches(string $utility, array $meter): bool
+    {
+        $own = $meter[MeterService::STALE_ALERT] ?? null;
+        return is_bool($own) ? $own : Utilities::staleAlertDefault($utility, Utilities::roleOf($utility, $meter));
+    }
+
     /** UID des Hinweises je Lücke: `reading_catchup-<art>-<zähler>-<Tag der letzten Änderung>`. */
     public static function uid(string $utility, string $meterId, string $changedOn): string
     {
@@ -74,8 +89,13 @@ final class StandingReadingService
      * am Tag vor dem Sprung (eine Stelle für „letzte Änderung“). Nur Ablesungen bis `$asOf`.
      *
      * @param list<array<string,mixed>> $readings Ablesungen eines Zählers, nach Datum sortiert (ReadingService::list)
+     * v3.15.0 (#113) — Ein Stand aus Home Assistant, den eine Person bearbeitet hat (Stand oder Notiz geändert, „Stand ist
+     * richtig“; ReadingService::editedByPerson), zählt wie einer von Hand: Er bleibt stehen. Ist der letzte Stand vor dem
+     * Sprung bestätigt, gibt es keine Lücke (bestätigter Stillstand). Die Regel liefert lastChangeIn (`source`).
+     *
      * @return list<array{changed_on:string, last_standing:string, resumed_on:string, days_unchanged:int, counter:float,
-     *               resumed_counter:float, device_id:?string, readings:list<array{id:string, date:string, counter:float}>}>
+     *               resumed_counter:float, device_id:?string,
+     *               readings:list<array{id:string, date:string, counter:float, note:string, is_verified:bool}>}>
      */
     public static function gapsIn(array $readings, int $threshold, ?string $asOf = null): array
     {
@@ -114,7 +134,10 @@ final class StandingReadingService
             $list = [];
             foreach ($change['standing'] as $s) {
                 if ($s['source'] !== 'ingest' || $s['date'] <= $change['changed_on'] || $s['id'] === '') continue;
-                $list[] = ['id' => $s['id'], 'date' => $s['date'], 'counter' => (float)($byId[$s['id']]['counter'] ?? $change['counter'])];
+                // v3.15.0 (#113) — der Dialog zeigt zu jedem Stand auch Notiz und „Stand ist richtig“
+                $list[] = ['id' => $s['id'], 'date' => $s['date'], 'counter' => (float)($byId[$s['id']]['counter'] ?? $change['counter']),
+                           'note' => is_string($byId[$s['id']]['note'] ?? null) ? $byId[$s['id']]['note'] : '',
+                           'is_verified' => !empty($byId[$s['id']]['is_verified'])];
             }
             if ($list === []) continue;
             $out[] = [
@@ -133,7 +156,7 @@ final class StandingReadingService
 
     /**
      * `GET /api/utility/{u}/meters/{id}/standing-readings` — alle Lücken des Zählers mit der Liste der Stände, die
-     * „Stehende Stände entfernen“ löschen würde (Tag, Stand). `dismissed`: Der Hinweis „Stand steht“ oder der Hinweis
+     * „Stehende Stände entfernen“ löschen würde (Tag, Stand; v3.15.0 auch Notiz und `is_verified`). `dismissed`: Der Hinweis „Stand steht“ oder der Hinweis
      * zum Nachholverbrauch ist für diese Lücke abgehakt (echter Stillstand).
      *
      * @return array{utility:string, meter_id:string, unit:string, threshold:int, gaps:list<array<string,mixed>>}
@@ -161,7 +184,7 @@ final class StandingReadingService
      * Eintrag im Verlauf (`updated`, Art `reading_catchup`), dessen Rückgängig die Stände wieder anlegt.
      *
      * @param array<string,mixed> $in
-     * @return array{removed:int, readings:list<array{id:string, date:string, counter:float}>, activity_id:string, entry:?array}
+     * @return array{removed:int, readings:list<array{id:string, date:string, counter:float, note:string, is_verified:bool}>, activity_id:string, entry:?array}
      */
     public function remove(string $utility, string $meterId, array $in): array
     {

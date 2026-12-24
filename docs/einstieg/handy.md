@@ -45,7 +45,9 @@ Home-Balken und zeigt die zuletzt geladenen Daten auch ohne Netz.
   öffnet das die Kamera. Der Browser verkleinert das Bild auf höchstens
   1600 Pixel und speichert es neu als JPEG — dabei fallen die EXIF-Daten samt
   GPS-Ort weg. Das Foto wird mit dem Stand gespeichert; in der Ablesetabelle der
-  Verbrauchsart zeigt ein Vorschaubild darauf.
+  Verbrauchsart zeigt ein Vorschaubild darauf. Seit v3.15.0 hängt dort
+  **„Foto hinzufügen“** ein Foto auch nachträglich an einen gespeicherten
+  Stand, aus der Kamera oder der Galerie.
 - **Stand vom Foto vorschlagen lassen:** Ist ein eigener Texterkennungsdienst
   im Heimnetz eingetragen, liest der Server den Stand aus dem Foto und die Karte
   zeigt „Erkannt: … – **Übernehmen**“. Gespeichert wird erst mit deinem Klick.

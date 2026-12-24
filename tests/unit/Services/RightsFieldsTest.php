@@ -185,7 +185,7 @@ final class RightsFieldsTest extends ServiceTestCase
 
     public function testTheInboxSchemaVersion7AsksForAllNewFields(): void
     {
-        self::assertSame(7, InboxSchema::VERSION);
+        self::assertSame(8, InboxSchema::VERSION, 'seit 7 mit diesen Feldern; v3.15.0: 8 mit den Teilmengen der Rechnung');
         $inv = InboxSchema::fields('invoice');
         foreach (['basic_supply', 'credits', 'metering_fee', 'metering_fee_basis', 'metering_fee_vat_pct', 'fee_notice', 'remedy', 'file_number'] as $f) {
             self::assertArrayHasKey($f, $inv, "Rechnung: $f");

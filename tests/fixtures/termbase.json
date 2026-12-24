@@ -115,16 +115,24 @@
       }
     },
     {
-      "_comment": "v3.13.0 — Snapshot heißt in it und nl wie in den Einstellungen; das Kompositum steht eigens (avoid prüft nur ab Wortbeginn).",
-      "id": "snapshot", "glossary": null,
-      "use": { "de": "Snapshot", "en": "snapshot", "fr": "instantané", "it": "istantanea", "es": "instantánea", "pt": "instantâneo", "nl": "momentopname" },
-      "avoid": { "it": ["snapshot"], "nl": ["snapshot", "veiligheidssnapshot"] }
+      "_comment": "v3.15.0 (#119) — ein Wort je Sprache für die Sicherung, auch für die auf dem Server gespeicherten (bis v3.14 „Snapshot“ und seine Übersetzungen). Komposita stehen eigens (avoid prüft nur ab Wortbeginn). allowKeys: der Durchlauferhitzer heißt französisch „chauffe-eau instantané“, das ist keine Sicherung.",
+      "id": "backup", "glossary": null,
+      "use": { "de": "Sicherung", "en": "backup", "fr": "sauvegarde", "it": "backup", "es": "copia de seguridad", "pt": "cópia de segurança", "nl": "back-up" },
+      "avoid": { "de": ["Snapshot", "Sicherheits-Snapshot"], "en": ["snapshot"], "fr": ["instantané"], "it": ["istantanea", "istantanee", "snapshot"],
+        "es": ["instantánea"], "pt": ["instantâneo"], "nl": ["momentopname", "veiligheidsmomentopname", "snapshot", "veiligheidssnapshot"] },
+      "allowKeys": ["settings.field.warmwasser_dezentral.hint", "settings.field.warmwasser_elektrisch.hint", "settings.heatSource.strom"]
     },
     {
       "_comment": "v3.13.0 — der Jahresbericht heißt im Englischen wie im Menü.",
       "id": "annualReport", "glossary": null,
       "use": { "de": "Jahresbericht", "en": "annual report", "fr": "rapport annuel", "it": "relazione annuale", "es": "informe anual", "pt": "relatório anual", "nl": "jaarverslag" },
       "avoid": { "en": ["yearly report"] }
+    },
+    {
+      "_comment": "v3.15.0 — Heizöl heißt niederländisch wie die Verbrauchsart (utilityNames.heizoel), auch im Fließtext und im Kompositum.",
+      "id": "heatingOil", "glossary": null,
+      "use": { "de": "Heizöl", "nl": "huisbrandolie" },
+      "avoid": { "nl": ["stookolie"] }
     }
   ]
 }

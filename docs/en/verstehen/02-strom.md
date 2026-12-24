@@ -77,11 +77,205 @@ drops. Three modules:
 | Module | What it is | In the app |
 |---|---|---|
 | **1** | a fixed amount per year by which the grid fee drops | in the electricity contract the list **“Reduced grid fee (§ 14a EnWG, module 1)”**: from when and how much per year. The app deducts the amount day-exact from the fixed costs — €120 a year is €10 per month — and shows it per month |
-| **2** | a separate meter for the heat pump or wallbox; its grid unit price drops to 40 % | an electricity meter of its own with the role “Heat pump (heating electricity)” or “Wallbox (EV charger)” and a contract of its own with the lower unit price. If it sits behind the household meter, as a sub-meter ([Meter topology](13-meter-topologie.md#module-2-a-separate-meter-with-its-own-contract-v310)) |
+| **2** | a separate meter for the heat pump or wallbox; its grid unit price drops to 40 % | an electricity meter of its own with the role “Heat pump (heating electricity)” or “Wallbox (EV charger)” and a contract of its own with the lower unit price. If it sits behind the household meter, as a sub-meter ([Meter topology](13-meter-topologie.md#module-2-a-separate-meter-with-its-own-contract-v310)). *(v3.15.0)* On the contract (level “Expert”) the mark **“§ 14a module 2: separate metering point”**: the metering charge check then uses the limit for controllable devices |
 | **3** | time-variable grid fees on top of module 1, per quarter hour | *(v3.3.0)* in the electricity contract (level “Expert”) the time windows from the grid operator’s price sheet: standard grid fee and windows with their own price per quarter. With quarter-hour values, [Valuing flexibility](../anleitungen/flexibilitaet.md#6--14a-module-3-time-variable-grid-fee) works out the saving against the standard grid fee; costs, balance and bill check still calculate without it |
 
 In the tariff comparison and the switch decision the reduction is left out: it
 applies equally to every supplier.
+
+## Module 1 or 2? *(v3.15.0)*
+
+Under **Tariff switch**, electricity shows the card **“§ 14a: module 1 or
+2?”** as soon as an electricity meter has the role “Heat pump (heating
+electricity)” or “Wallbox (EV charger)” and the country is Germany. It checks
+whether a separate metering point with module 2 saves more than the flat
+reduction of module 1.
+
+- **Your entries are not saved.** The card pre-fills what the app knows; every
+  entry overrides it.
+- The result is the **advantage on grid fees, levies and self-consumption, not
+  a final price**. Compare offers for the second contract in the switching
+  decision above.
+
+**What applies:** determination **BK8-22/010-A** of the Federal Network Agency
+of 23 November 2023, in force since 1 January 2024, and **§ 22 EnFG**; wording
+retrieved on 15 December 2026. Note, not legal advice. The quotes are the German
+wording.
+
+- **Module 1:** „Die jährliche Reduzierung beträgt 80,00 Euro (brutto),
+  zuzüglich einer netzbetreiberindividuellen Stabilitätsprämie.“ (the annual
+  reduction is €80.00 gross plus a stability premium). The premium is the unit
+  price for consumption without power metering at low voltage (gross) ×
+  „3.750 kWh/a“ × „Stabilitätsfaktor von 0,2“ (tenor 1.a, 1.b). The grid fee of
+  a market location may not drop below €0.00 (tenor 1.c).
+- **Module 2:** „Der reduzierte Arbeitspreis entspricht 40% des Arbeitspreises
+  für die Entnahme ohne Leistungsmessung des Netzbetreibers in der
+  Niederspannung.“ (the reduced unit price is 40% of the low-voltage unit price;
+  tenor 2.b). Only if the consumption is metered separately and billed at a
+  separate market location (tenor 2.a); no standing charge there (tenor 2.d).
+  Modules 1 and 2 cannot be combined at one market location (margin 110). With
+  PV the reduction applies only to what the device draws from the grid
+  (margin 117).
+- **Change:** „Ein rückwirkender Modulwechsel ist ausgeschlossen.“ (no
+  retroactive change of module; margin 145). Without a choice of your own and
+  under basic supply, module 1 applies (margin 88).
+- **Levies:** for a heat pump the claim to the levies „verringert sich auf
+  null“ (drops to zero) „wenn die Wärmepumpe über einen eigenen Zählpunkt mit
+  dem Netz verbunden ist“ (if it is connected to the grid through its own
+  metering point; § 22(1) EnFG). The levies are the CHP levy (KWKG-Umlage) and
+  the offshore grid levy (§ 2 no. 17 EnFG). This does not apply to a wallbox.
+
+The transmission system operators publish the levies by 25 October for the
+following year (netztransparenz.de, retrieved on 15 December 2026), in ct/kWh
+net for non-privileged final consumption:
+
+| Year | CHP levy <!-- doc-claim: para14a-levy kwkg --> | Offshore grid levy <!-- doc-claim: para14a-levy offshore --> |
+|---|---|---|
+| 2026 | 0.446 | 0.941 |
+| 2027 | 0.451 | 1.143 |
+
+If a year is missing, the card uses the last one and says so.
+
+**How the app calculates** (all amounts gross, € per year; UP = grid unit
+price gross, E = the device’s grid consumption):
+
+- **Module 1** = amount from the price sheet, otherwise €80 + 3,750 kWh × UP ×
+  0.2; plus the savings from module 3 if the contract has time windows. Without
+  a unit price the app works it back from the amount: UP = (amount − €80) ÷
+  750 kWh.
+- **Module 2** = (0.6 × UP + levies) × E − extra costs. Levies and extra costs
+  (standing charge of the second contract, metering charge of the second
+  metering point) only count when the metering point is new; if the device
+  already has one, they are the same in both modules.
+- **Pays off from** E = (module 1 + extra costs) ÷ (0.6 × UP + levies), rounded
+  up. The installation has paid for itself after installation ÷ advantage years.
+
+Example with made-up figures: heat pump, 2027, UP 8.00 ct net = 9.52 ct gross,
+4,500 kWh, the metering point has to be built (standing charge €8 per month,
+metering charge €30 per year, installation €900):
+
+| Item | Calculation | Result |
+|---|---|---|
+| Module 1 <!-- doc-claim: para14a module1_total_eur --> | 80 + 3,750 × 0.0952 × 0.2 | €151.40 |
+| Grid fee with module 2 <!-- doc-claim: para14a module2_grid_saving_eur --> | 0.6 × 0.0952 × 4,500 | €257.04 |
+| Levies <!-- doc-claim: para14a levy_saving_eur --> | (0.451 + 1.143) × 1.19 = 1.897 ct × 4,500 | €85.36 |
+| Extra costs <!-- doc-claim: para14a extra_cost_eur --> | 8 × 12 + 30 | €126.00 |
+| Module 2 <!-- doc-claim: para14a module2_total_eur --> | 257.04 + 85.36 − 126.00 | €216.40 |
+| Advantage of module 2 <!-- doc-claim: para14a advantage_eur --> | 216.40 − 151.40 | €65.00 |
+| Pays off from <!-- doc-claim: para14a break_even_kwh --> | (151.40 + 126.00) ÷ 0.07609 | 3,646 kWh |
+| Installation paid after <!-- doc-claim: para14a payback_years --> | 900 ÷ 65.00 | 13.8 years |
+
+If the heat pump already has its own metering point (such as a heat pump
+tariff), module 2 keeps 257.04 − 151.40 = €105.64, from 2,651 kWh. That is a
+lower bound: a grid standing charge at this metering point would also go with
+module 2.
+
+**Pre-filled** are:
+
+- the **module 1 amount** from the contract (list “Reduced grid fee”);
+- whether the device has its **own metering point**: yes if its meter has a
+  contract of its own;
+- the **grid consumption** from the last full calendar year, where the app
+  knows it:
+  - own meter next to the household meter, or a sub-meter without PV: the
+    meter’s quantity;
+  - *(v3.15.0)* **cascade:** the front meter minus the meters behind it
+    (import Z1 − Z2), from the readings;
+  - *(v3.15.0)* **sub-meter behind the household meter with PV:** from the
+    quarter hours (below, “Grid consumption with PV”).
+
+  If that is missing, the card only shows “pays off from” until you enter the
+  grid consumption;
+- without an own metering point, the **standing charge** as in the household
+  contract and, as **metering charge**, the cap at the new metering point
+  (§ 30(1) no. 4 MsbG);
+- *(v3.15.0)* without an own metering point and with PV, the **household unit
+  price** and the **feed-in payment** from your contracts.
+
+**Heat pump without its own meter** *(v3.15.0)*: if you chose a heat pump in the
+first setup and the house heats with its own electricity (“Heat comes from:
+electricity”, no heat meter for the consumption), the card shows it even without
+its own meter. **The app estimates its electricity like the workshop:** the extra
+consumption at the grid connection in winter compared with summer, in the last
+full year. Winter lighting is counted in (rather too high), hot water is missing
+(rather too low). With PV, solar covers the household first; the card then gives
+the grid consumption as a range. Without a measured summer month there is no
+estimate. If the heat pump is missing from the setup, add it under settings with
+“Set up again”.
+
+**In the workshop** *(v3.15.0)* the same calculation is included: a new heat pump
+or wallbox gets § 14a by itself (the better of modules 1 and 2, module 2 only with
+an entered installation cost), an existing one without a module gets the lever
+“Register under § 14a” in stage 2. Module 1 counts only once per metering point
+(market location): devices behind the household meter share it, a device with its
+own metering point gets it there once more (BK8-22/010-A, para. 90).
+The workshop takes the grid unit price from the module 1 amount on a contract,
+otherwise you enter it ([What if](../anleitungen/was-waere-wenn.md)).
+
+**Grid consumption with PV** *(v3.15.0)*: module 2 applies „ausschließlich für
+die Entnahmemenge der steuerbaren Verbrauchseinrichtung aus dem Netz des
+Netzbetreibers“ (only to what the device draws from the grid), and drawing and
+consumption must happen „zeitgleich“ (at the same time; BK8-22/010-A margin
+117). If the device meter sits behind the household meter and there is a PV
+system, the app works with the quarter hours of device and household meter
+(from 90% of the year):
+
+- per quarter hour, **the device’s grid consumption = the smaller of its
+  consumption and the import at the household meter**. So solar and battery
+  cover **the household first**. A cascade bills the same way: import at the
+  front meter minus import at the meter behind it (Z1 − Z2);
+- the share from the quarter hours applies to the annual quantity from the
+  readings, one figure for the year.
+
+Without an own metering point you choose the **layout of the new metering
+point** in the card:
+
+| Layout | Grid consumption E | in addition |
+|---|---|---|
+| **In cascade (with solar)**, default | the grid consumption as above | Solar power stays usable. |
+| **Alongside (no solar)**, a metering point next to the household meter | the device’s whole consumption | The household loses the solar power S that used to cover the device: **L = S × (household unit price − feed-in payment)**, as the “solar power” lever of Flexibility calculates. With a battery L tends to be smaller. |
+
+Next to the household meter, module 2 = (0.6 × UP + levies) × E − extra costs
+− L, and “pays off from” counts L as an extra cost. Example with made-up figures
+as above (2027, 9.52 ct, the metering point has to be built, extra costs €126):
+heat pump behind the household meter, 4,000 kWh consumption, 500 kWh of it
+from the sun, unit price 30 ct, feed-in payment 8.2 ct:
+
+| Item | Calculation | Result |
+|---|---|---|
+| Module 2 in cascade <!-- doc-claim: para14a-pv cascade_total --> | 0.07609 × 3,500 − 126.00 | €140.31 |
+| Lost self-consumption <!-- doc-claim: para14a-pv parallel_loss --> | 500 × (30 − 8.2) ct | €109.00 |
+| Module 2 next to it <!-- doc-claim: para14a-pv parallel_total --> | 0.07609 × 4,000 − 126.00 − 109.00 | €69.35 |
+| Pays off from, next to it <!-- doc-claim: para14a-pv parallel_break_even --> | (151.40 + 126.00 + 109.00) ÷ 0.07609 | 5,079 kWh |
+
+Against module 1 with €151.40, the cascade is €11.09 behind, the metering point
+next to the household meter €82.05.
+
+**Module 3 assumed** *(v3.15.0)*: if a **shadow contract** at the metering
+point where module 1 applies for the device carries time windows for module 3
+(for example from the new price sheet), the card checks them against the
+quarter hours of the last full year, whenever the shadow starts. With several,
+the one with the latest start counts. The result is a **separate line
+“assumed”**: module 1 with this module 3 against module 2. It **replaces** a
+real module 3, it is never added. The main result, Flexibility, the annual
+report and the levers keep calculating with real contracts only. Module 3 only
+exists together with module 1 and only with a smart metering system (margin
+120).
+
+**Dynamic tariff for the device only** *(v3.15.0)*: separate metering allows
+„die Inanspruchnahme eines dynamischen Stromtarifs ausschließlich für den
+Verbrauch der steuerbaren Verbrauchseinrichtung“ (a dynamic tariff just for the
+device; margin 118), with module 2 and likewise with module 1 at a metering
+point of its own. The card names an amount:
+
+- If the device meter has a contract of its own, a dynamic offer (shadow
+  contract) and quarter hours: the difference from “Is a dynamic tariff worth
+  it?” for this meter.
+- Otherwise, with quarter hours: the **exchange share of its grid
+  consumption** in the last full year as under Flexibility (exchange price
+  weighted by consumption against the monthly average, without taxes and
+  mark-up).
+- Otherwise only the sentence.
 
 ## Dynamic tariffs *(v3.1.0)*
 
@@ -89,15 +283,63 @@ With a **dynamic tariff** the unit price follows the wholesale price
 (§ 41a EnWG). Since 2025 every supplier in Germany has to offer one; it is
 billed per quarter hour, which needs a smart metering system.
 
-**Is it worth it? — the dynamic tariff check.** Under **Costs & contracts →
-Tariff switch** (electricity) there is the card **“Wholesale electricity
-prices”**. “Load from SMARD” fetches the monthly averages of the wholesale
-prices for Germany/Luxembourg from SMARD, the platform of the Federal Network
-Agency — only when you tap it; “Import file” reads a SMARD download or a list
-of your own. Then add an offer with the tick **“Dynamic tariff (wholesale price
-per month)”**, plus the **mark-up per kWh** (everything except the wholesale
-price: grid fee, levies, taxes, margin — it is on the price sheet), the standing
-charge and the VAT on the wholesale price (default 19 %).
+<!-- doc-claim: dynamic-tariff-card (DynamicTariffDocsTest) -->
+**Is it worth it? — the card “Is a dynamic tariff worth it?”** *(v3.15.0)*.
+Under **Costs & contracts → Tariff switch** (electricity, from level
+“Experienced”) it applies every dynamic offer to the **last twelve full months**
+and compares it with what your bill cost in the same months. Without an offer it
+offers **“Add a dynamic offer”**: the offer form with the tick **“Dynamic tariff
+(wholesale price)”**, plus the **mark-up per kWh** (everything except the
+wholesale price, **including taxes**: grid fee, levies, taxes, margin; it is in
+the contract summary of the offer for your postcode, § 41a (7) EnWG), the
+standing charge, the VAT on the wholesale price (default 19 %) and, if you know
+it, **“Metering system: extra cost per year”**. **“Load wholesale prices”** in
+the card fetches from SMARD, the platform of the Federal Network Agency, the
+monthly averages and, for months with your quarter hours, the prices per quarter
+hour, month by month with progress; only when you tap it. The card **“Wholesale
+electricity prices”** (level “Expert”) still loads the monthly averages or reads
+a SMARD download or a list of your own.
+
+The result is a **range with assumptions**: three tiles (your bill, the offer
+with standing charge and metering system, the difference in words such as
+“saves €75” or “costs €70 more”) and below them **what drives the range**:
+
+- **Daily pattern.** Months with at least 90 % of your quarter hours use your
+  consumption per quarter hour against the wholesale price per quarter hour.
+  The exchange has traded Germany/Luxembourg **in quarter hours since
+  01.10.2025**; before that there were hourly prices, and SMARD gives the hourly
+  price in all four quarter hours. The table “Per month” says which applied.
+  Months without your quarter hours use the monthly average; their band runs from
+  an even day (factor 1) to the smallest and largest profile factor of your
+  months with quarter hours. If you have none, the card uses per month **two
+  named load shapes** from the month’s wholesale prices per quarter hour:
+  **“evenly”** (the same in every quarter hour, the monthly average) and
+  **“double in the evening”** (twice as much from 17:00 to 21:00 as otherwise).
+  Both are assumptions, named as such on the card with a sentence and ⓘ; without
+  the prices per quarter hour it says “Daily pattern unknown”, without a band.
+- **Metering system.** A dynamic tariff requires a smart metering system
+  (§ 41a (2) EnWG). If your meter has none (`metering_device` not `imsys`), the
+  card uses **€0 up to the price cap** for metering at your annual consumption
+  (§ 30 MsbG) minus the cap of your current device (modern metering device €25;
+  for another or unknown device the full cap); for an **installation on request**
+  up to €100 once (§ 35 (1) no. 1 MsbG) goes into the upper end. Price caps, not
+  the actual price; an amount on the offer replaces them.
+- **Months without a wholesale price** (not even in the three years before) are
+  named and **not counted**; up to v3.14 they silently got the previous month’s
+  price. Months without a billed amount to compare with likewise.
+<!-- /doc-claim -->
+
+Source of the wholesale prices: “Bundesnetzagentur | SMARD.de”, CC BY 4.0; the
+attribution is shown on the card.
+
+**Fallback source Energy-Charts** *(v3.15.0)*: If SMARD does not answer or days
+are missing, the same tap fetches the missing prices from Energy-Charts.info
+(Fraunhofer ISE). This is **the same data from the Federal Network Agency**: the
+source protects against a failed download, it is **not a second, independent
+measurement**. Energy-Charts only fills gaps and never replaces a saved price. If
+a price comes from there, the month says “from Energy-Charts”, and both sources
+are named below the card. If a source asks for a pause, loading waits out a short
+one and then continues; otherwise it names the time.
 
 ```text
 unit price per month = wholesale price (monthly average) × (1 + VAT) + mark-up
@@ -106,8 +348,13 @@ Example: 3,000 kWh, wholesale 10 ct, VAT 19 %, mark-up 15 ct, standing charge �
 ```
 
 For future months without a wholesale value the app assumes the same month of
-the previous year and says for how many months. Without wholesale prices the
-offer does not appear; a note does instead.
+the latest year with a price and says for how many months; a switch after a long
+minimum term can thus be calculated too. Past months go back three years at most. Without wholesale prices the
+offer does not appear; a note does instead. *(v3.15.0)* If the monthly average is
+missing but the month’s quarter-hour prices are loaded (at least 90 %), their
+average applies. If a month is missing entirely, the review names it under the
+offer and does not count it; in the ranking for the switch the offer is then
+“cannot be calculated” and names the month.
 
 **What the check cannot do.** Without quarter-hour values it calculates with
 the monthly average, as if your consumption were spread evenly across the day.
@@ -115,7 +362,9 @@ In the evening, when many people cook and heat, electricity is usually dearer
 than average; whoever uses a lot then pays more with a dynamic tariff than the
 check shows. Whoever can shift consumption into cheap hours — wallbox, heat
 pump, battery — pays less. The app deliberately uses no load profile (the BDEW
-standard load profile H25): it is published without a licence. *(v3.3.0)* If at
+standard load profile H25): it is published without a licence; the BDEW provides
+it “to the industry … for use in electricity balancing” (application guide of
+17.03.2025). *(v3.3.0)* If at
 least 90 % of a month’s quarter hours have your consumption and the exchange
 price, the review uses your own load profile instead
 ([Dynamic tariff check with your own load profile](../anleitungen/flexibilitaet.md#7-dynamic-tariff-check-with-your-own-load-profile));
@@ -128,6 +377,22 @@ line, from the bill or the customer portal. The preview names the months;
 “Apply” enters a unit price per month from the first. Balance and bill check
 then calculate with these prices. The tick “Dynamic tariff” exists only for
 offers, not for real contracts.
+
+<!-- doc-claim: monthly-prices (DynamicTariffDocsTest) -->
+**Months without their own price** *(v3.15.0)*. If a month is missing, the app
+says what it uses:
+- **Past month:** the last price before it. The monthly table says for example
+  “Price carried over from May 2025”, and the balance card asks for the import.
+- **Current month:** the same, “provisionally at the price of …”. Its price is
+  usually known only after the month ends.
+- **Future months** (forecast, expected balance, workshop, tariff switch): the
+  price of **the same month in the latest year with a price**, otherwise the
+  last price. This is an assumption: “assumed: price of …”, counted below the
+  table and on the balance card.
+
+Contracts with fixed prices are not affected: there a price applies until a new
+one is entered.
+<!-- /doc-claim -->
 
 ## Wallbox and company car *(v3.1.0)*
 

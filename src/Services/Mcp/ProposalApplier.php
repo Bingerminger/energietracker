@@ -39,8 +39,14 @@ final class ProposalApplier
     public function viaKey(string $id, string $summary, McpContext $ctx): array
     {
         $by = ['type' => 'key', 'name' => $ctx->keyName, 'via' => 'mcp'];
-        return $this->services->get(PendingChanges::class)->consume($id, $ctx, $summary,
-            fn(array $payload, array $proposal): array => $this->write($payload, $proposal, $by, $ctx->today));
+        return $this->services->get(PendingChanges::class)->consume($id, $ctx, $summary, function (array $payload, array $proposal) use ($by, $ctx): array {
+            // v3.15.0 (W5, Lead F7) — ein Vorschlag der Werkstatt nur in der App (WriteTools::apply fragt gar nicht erst hier);
+            // wirft, bevor etwas geschrieben ist, der Vorschlag bleibt offen
+            if (($proposal['kind'] ?? null) === PendingChanges::KIND_WORKSHOP) {
+                throw new LocalizedException('errors.mcp.proposal.workshopInApp', [], 'apply: workshop only in the app');
+            }
+            return $this->write($payload, $proposal, $by, $ctx->today);
+        });
     }
 
     /**
@@ -74,6 +80,7 @@ final class ProposalApplier
         [$result, $changes, $created] = $activity->capturing(fn(): array => $activity->withActor($by, fn(): array => match ($proposal['kind']) {
             'reading'  => $this->applyReading($payload, (string)$proposal['id'], (string)$proposal['summary'], $today),
             'document' => $this->applyDocument($payload, (string)$proposal['summary']),
+            PendingChanges::KIND_WORKSHOP => $this->applyWorkshop((string)$proposal['id'], (string)$proposal['summary']),
             // Programmierfehler: Client bekommt errors.mcp.internal mit Fehler-ID
             default    => throw new \LogicException("mcp: proposal kind {$proposal['kind']} has no apply step"),
         }));
@@ -154,6 +161,26 @@ final class ProposalApplier
             'activity_ids' => is_string($res['activity_id'] ?? null) ? [$res['activity_id']] : [],
             'document'     => ['id' => $id, 'status' => (string)($res['entry']['status'] ?? '')],
         ];
+    }
+
+    /**
+     * v3.15.0 (W5, Lead F6) — Vorschlag der Werkstatt übernommen: Die Daten des Haushalts ändern sich nicht (die Seite setzt
+     * ihre Eingaben selbst, aus `workshop.selection` der Liste). Es bleibt ein Eintrag im Verlauf mit Schlüssel, bestätigender
+     * Person und dem bestätigten Satz; Aktion `updated` ohne Rückweg, darum ohne „Rückgängig“.
+     *
+     * @return array<string,mixed>
+     */
+    private function applyWorkshop(string $proposalId, string $summary): array
+    {
+        $id = (string)$this->services->get(ActivityService::class)->record([
+            'action'    => 'updated',
+            'subject'   => ['kind' => 'workshop', 'uid' => "workshop:$proposalId", 'occurrence' => "workshop:$proposalId@mcp"],
+            'ref'       => ['proposal_id' => $proposalId],
+            'title_key' => 'activity.mcp.workshop',
+            'params'    => [],
+            'changes'   => $summary,
+        ])['id'];
+        return ['applied' => [['kind' => 'workshop', 'ref' => ['type' => 'workshop']]], 'skipped' => [], 'failed' => [], 'activity_ids' => [$id]];
     }
 
     /** Zahl mit den Stellen, die sie hat (höchstens `$max`), in der Schreibweise der Installation. */

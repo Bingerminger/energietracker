@@ -86,6 +86,32 @@ final class MemoryPeak
             'limit_mb' => $limit === null ? null : round($limit / 1048576, 1), 'day' => $day, 'days' => self::KEEP_DAYS];
     }
 
+    /**
+     * v3.15.0 (B-64) — Ab diesem Anteil der heutigen Grenze warnt die Diagnose. Gemessen (docs/entwicklung/
+     * messung-grosse-daten.md, v3.14.0): bis 72 % der Grenze kam jede Folge von Anfragen durch, ab 81 % nicht.
+     */
+    public const WARN_SHARE = 0.75;
+
+    /**
+     * v3.15.0 (B-64) — Ist `memory_limit` knapp? Ja, wenn die höchste gemessene Spitze der letzten Tage (highest())
+     * mindestens WARN_SHARE der heutigen Grenze erreicht; die heutige, weil eine angehobene Grenze die Warnung beendet.
+     * Null ohne Messung, ohne Grenze oder mit genug Luft. Gemessen, nicht aus der Datenmenge geschätzt (die Schätzung
+     * trug nicht, v3.14.0).
+     *
+     * @param array{peak_mb:float}|null $peak highest()
+     * @return array{peak_mb:float,limit_mb:float,share_pct:int,warn_pct:int}|null
+     */
+    public static function tight(?array $peak, string $limitNow): ?array
+    {
+        $limit = self::bytes($limitNow);
+        if ($peak === null || $limit === null || $limit <= 0) return null;
+        $limitMb = round($limit / 1048576, 1);
+        $share = (float)$peak['peak_mb'] / $limitMb;
+        if ($share < self::WARN_SHARE) return null;
+        return ['peak_mb' => (float)$peak['peak_mb'], 'limit_mb' => $limitMb, 'share_pct' => (int)round($share * 100),
+            'warn_pct' => (int)round(self::WARN_SHARE * 100)];
+    }
+
     /** `128M` → Byte, wie PHP `memory_limit` liest (K, M, G); `-1` oder leer: ohne Grenze (null). */
     public static function bytes(string $limit): ?int
     {

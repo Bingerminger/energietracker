@@ -100,18 +100,25 @@ final class BalancePathTest extends ServiceTestCase
         self::assertFalse($current[0]['future'], 'der laufende Monat gehört zu „bis heute“');
     }
 
+    /**
+     * v3.15.0 (#114) — Der Vertrag beginnt mit seiner Abrechnungsperiode (Stichtag am Vertragsbeginn): Wie im Abrechnungsjahr
+     * zählt dort nur die zusätzliche Abschlagszahlung, im Verlauf wie im Saldo. Bis v3.14 hieß der Test
+     * „Eine Rückzahlung vermindert das Bezahlte in ihrem Monat“ und zählte sie mit, im Verlauf und in der Karte.
+     */
     public function testARefundLowersWhatWasPaidInItsMonth(): void
     {
         $refundMonth = $this->ym($this->start, 2);
         $c = $this->contract(['special_payments' => [
             ['date' => $refundMonth . '-10', 'kind' => 'rueckzahlung_ohne', 'amount_eur' => 30.0],
+            ['date' => $refundMonth . '-12', 'kind' => 'abschlagszahlung', 'amount_eur' => 20.0],
         ]]);
         $this->readingsUntilTwoMonthsAgo();
         $s = $this->state($c['id']);
         $path = array_column($s['balance_path'], null, 'ym');
         $prev = $this->ym($this->start, 1);
-        self::assertEqualsWithDelta(50.0 - 30.0, $path[$refundMonth]['paid'] - $path[$prev]['paid'], 0.01,
-            'eine Rückzahlung vermindert das Bezahlte in ihrem Monat');
+        self::assertEqualsWithDelta(50.0 + 20.0, $path[$refundMonth]['paid'] - $path[$prev]['paid'], 0.01,
+            'die Abschlagszahlung erhöht das Bezahlte in ihrem Monat, die Rückzahlung zählt nicht');
+        self::assertEqualsWithDelta(-20.0, (float)$s['special_payment_net'], 0.001, 'Karte: nur die Abschlagszahlung');
         $list = $s['balance_path'];
         self::assertEqualsWithDelta($s['projected_end_balance'], $list[count($list) - 1]['balance'], 0.02);
     }

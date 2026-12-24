@@ -167,6 +167,26 @@ final class InboxGistTest extends ServiceTestCase
         self::assertSame(['kind' => 'link', 'key' => 'inbox.gist.action.compareTariffs', 'params' => ['amount' => round(-$best, 2)], 'href' => '#/tariffs'], $g['action']);
     }
 
+    /** v3.15.0 — ein Angebot, das sich nicht rechnen lässt, steht mit seinem Grund da und zählt nicht als „nicht günstiger“. */
+    public function testPriceChangeNamesAnOfferThatCannotBeCalculated(): void
+    {
+        $this->contracts->create('gas', ['meter_id' => $this->meterId, 'tariff_name' => 'Angebot Nord', 'shadow_label' => 'Angebot Nord', 'is_shadow' => true,
+            'start' => date('Y-m-d'), 'base_prices' => [['from' => date('Y-m-d'), 'eur_per_month' => 9.0]]]);
+        $inbox = $this->inbox(['Preisanpassung' => 'price_change'], ['price_change' => InboxFixture::priceChangeAnswer()]);
+        $g = $this->read($inbox, 'pc5', InboxFixture::priceChangePages())['gist'];
+        $skipped = array_values(array_filter($g['details'], fn($d) => $d['key'] === 'inbox.gist.detail.offerSkipped'));
+        self::assertSame([['offer' => 'Angebot Nord', 'reason' => $this->i18n->t('errors.tariff.noWorkingPrice')]], array_column($skipped, 'params'));
+        $keys = array_column($g['details'], 'key');
+        self::assertNotContains('inbox.gist.detail.noBetterOffer', $keys, 'es ist kein Angebot verglichen');
+        self::assertNotContains('inbox.gist.detail.noOffers', $keys, 'es gibt ein Angebot');
+        // mit einem zweiten, rechenbaren Angebot steht beides da
+        $this->shadow(30.0, 30.0);
+        $g = $this->read($inbox, 'pc6', InboxFixture::priceChangePages())['gist'];
+        $keys = array_column($g['details'], 'key');
+        self::assertContains('inbox.gist.detail.noBetterOffer', $keys);
+        self::assertContains('inbox.gist.detail.offerSkipped', $keys);
+    }
+
     public function testPriceChangeWithoutForecastSaysSoInsteadOfGuessing(): void
     {
         $this->setReadings('gas', $this->meterId, []);

@@ -213,7 +213,7 @@ export const ACTION_ICONS = {
 /** Punkt der Liste „Erste Schritte“ → Grafik (ohne Eintrag: `neutral`). */
 export const LIST_ICONS = {
   household: 'bausteine', firstReading: 'klemmbrett', delivery: 'lieferung', secondReading: 'verlaufskurve', contract: 'beleg',
-  location: 'globus', selfConsumption: 'sonne', billing: 'abschlag', reminders: 'kalender', tenancy: 'schluessel', people: 'personen', notifications: 'glocke',
+  location: 'globus', selfConsumption: 'sonne', investment: 'geld', billing: 'abschlag', reminders: 'kalender', tenancy: 'schluessel', people: 'personen', notifications: 'glocke',
   concept: 'schaubild', homeAssistant: 'home', intervals: 'stoppuhr', ai: 'ki', evcc: 'auto',
   inboxSetup: 'suche', inboxFirst: 'eingang', move: 'herunter',
   restoreAccess: 'schloss', restoreHaToken: 'home', restoreAiKey: 'ki', restoreConnections: 'stecker',

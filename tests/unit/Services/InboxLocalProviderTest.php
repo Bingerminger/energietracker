@@ -194,6 +194,7 @@ final class InboxLocalProviderTest extends ServiceTestCase
         $env = array_merge(getenv(), ['FAKE_OLLAMA_LOG' => $log]);
         $this->proc = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", dirname(__DIR__, 2) . '/fixtures/fake-ollama.php'],
             [0 => ['pipe', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, dirname(__DIR__, 3), $env);
+        \Energietracker\Tests\Support\ServerWatch::add($this->proc);   // v3.15.0 — endet auch bei einem Abbruch
         for ($i = 0; $i < 100 && @fsockopen('127.0.0.1', $port) === false; $i++) usleep(50_000);
 
         $this->settings->set(['ocr_endpoint' => "http://127.0.0.1:$port"]);

@@ -80,6 +80,12 @@ needs the connected load in kW”), and invalid values as well.
 contract. It is also the only basis for the **CO₂ price** of district heating —
 there is no standard factor for it ([CO₂ price in fuel](16-co2-preis.md)).
 
+**Heat from an installation in the EU emissions trading system (EU ETS 1)**
+*(v3.15)* — Yes, No or Don’t know. Heat from such installations has its own CO₂
+price per year of the bill (§ 3(4) CO2KostAufG). Without an answer the
+“CO₂ price” card calculates with the BEHG price and shows the range
+([§ 4](16-co2-preis.md#4-price-per-year)).
+
 ## Typical pitfalls
 
 - **Fixed costs underestimated**: with district heating the fixed share is

@@ -251,7 +251,8 @@ final class ReadingExpectationTest extends ServiceTestCase
             for ($m = 1; $m <= 12; $m++) $mean[] = (int)date('t', mktime(12, 0, 0, $m, 1, 2025)) * max(0.0, (float)$b - self::TEMP[$m]);
             $grid[$b] = ['mean' => $mean, 'sd' => array_fill(0, 12, 10.0)];
         }
-        $this->store->write('climate_normal.json', ['hdd' => $grid]);
+        // v3.15.0 (#112) — am Standort des Hauses (Vorgabe): nur ein Normal am eingestellten Ort rechnet mit
+        $this->store->write('climate_normal.json', ['latitude' => 51.34, 'longitude' => 12.37, 'hdd' => $grid]);
         $e = $this->enter($meter, '2025-11-08', $value);
         self::assertSame(['degree_days', []], [$e['expected']['basis'], $e['new']], 'mit Normal: nach dem Wetter, keine Rückfrage');
         self::assertEqualsWithDelta(11.0, $e['expected']['hdd_per_day'], 1e-9);

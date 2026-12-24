@@ -50,6 +50,16 @@ final class Config
         return $this->settings->get('mcp_share_documents', false) === true;
     }
 
+    /**
+     * v3.15.0 (#104, W2-92) — Posteingang in der App ausgeblendet (`inbox_hidden`): Die Werkzeuge der Dokumente und das
+     * Original antworten ohne Fehler mit `hidden: true` und einem Satz, statt Dokumente zu liefern (Tools\DocumentTools::
+     * hiddenAnswer). Daten und die Schnittstelle /api/inbox bleiben.
+     */
+    public function inboxHidden(): bool
+    {
+        return $this->settings->get('inbox_hidden', false) === true;
+    }
+
     /** Nur ein ausdrückliches Aus schaltet die Bestätigung in der App ab (Standard: an). */
     public function applyInApp(): bool
     {

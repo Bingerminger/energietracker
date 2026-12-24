@@ -187,4 +187,23 @@ final class McpValueDocsTest extends McpTestCase
         self::assertStringNotContainsString('Geändert wird nur, was du bestätigst', $this->cat('de', 'settings.mcp.intro'));
         self::assertSame(86400, PendingChanges::TTL_APP_SECONDS);
     }
+
+    /**
+     * v3.15.0 (E79, #122) — Die Anleitung des Modells trennt Ergebnis und Prognose wie die App: Bei Prognose und Stand im
+     * laufenden Zeitraum spricht es über den Abschlag (Feld text), nicht über Guthaben oder Nachzahlung; `no_advance` heißt
+     * kein Saldo. Gilt für die Anleitung beim Verbinden und für die Regeln jeder Vorlage, in allen sieben Sprachen.
+     */
+    public function testGuideSeparatesForecastFromResult(): void
+    {
+        $advance = ['de' => 'Abschlag reicht', 'en' => 'advance is enough', 'fr' => 'l’acompte suffit', 'it' => 'l’acconto basta',
+            'es' => 'el anticipo alcanza', 'pt' => 'o adiantamento chega', 'nl' => 'voorschot genoeg is'];
+        foreach ($advance as $l => $phrase) {
+            foreach (['mcp.instructions', 'mcp.prompts.rules'] as $key) {
+                $text = $this->cat($l, $key);
+                self::assertStringContainsString($phrase, $text, "$l: $key spricht bei Prognosen über den Abschlag");
+                self::assertMatchesRegularExpression('/\((Feld|field|champ|campo|veld) text\)/', $text, "$l: $key nennt das Feld text");
+            }
+            self::assertStringContainsString('no_advance', $this->cat($l, 'mcp.instructions'), "$l: Bedeutung ohne Abschlag");
+        }
+    }
 }

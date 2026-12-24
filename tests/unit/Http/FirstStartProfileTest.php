@@ -39,6 +39,7 @@ final class FirstStartProfileTest extends TestCase
             [0 => ['pipe', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
             $pipes, $root, $env
         );
+        \Energietracker\Tests\Support\ServerWatch::add($this->proc);   // v3.15.0 — endet auch bei einem Abbruch
         // Schon die Bereitschaftsprobe ist der erste Aufruf — sie trägt die Kopfzeile.
         for ($i = 0; $i < 100; $i++) {
             if ($this->get('/api/health', $acceptLanguage) !== null) return;

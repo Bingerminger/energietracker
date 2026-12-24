@@ -312,8 +312,8 @@ final class MeterDeleteWithDataTest extends HttpServerTestCase
         self::assertSame($readings, count($this->file('strom/readings.json')), 'nichts gelöscht');
         self::assertContains($a, array_column($this->file('strom/meters.json'), 'id'));
         self::assertSame($snaps, $this->snapshots(HouseholdService::DELETE_PREFIX), 'keine Sicherung');
-        // ohne Daten löscht ein Mitglied weiter (der gewohnte Weg)
-        $empty = (string)$this->call('POST', '/api/utility/strom/meters', ['name' => 'Leer'], $member)['data']['id'];
+        // ohne Daten löscht ein Mitglied weiter (der gewohnte Weg); anlegen darf seit v3.15.0 (B-59) nur die Verwaltung
+        $empty = (string)$this->call('POST', '/api/utility/strom/meters', ['name' => 'Leer'], $admin)['data']['id'];
         self::assertSame(200, $this->call('DELETE', "/api/utility/strom/meters/$empty", null, $member)['status'], 'Mitglied ohne Daten');
         // die Verwaltung darf
         self::assertSame(200, $this->call('DELETE', "/api/utility/strom/meters/$a?with_data=1", null, $admin)['status'], 'Verwaltung');

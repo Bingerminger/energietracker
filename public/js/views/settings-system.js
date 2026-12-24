@@ -49,6 +49,9 @@ export function renderDiagnostics(d) {
     <div class="card settings-card settings-card--wide" id="diag-card" data-field="diagnostics">
       <h2 class="card__title">${icon('puls')} ${t('settings.diag.title')}</h2>
       ${d.php_supported === false ? `<div class="infobox infobox--achtung" data-role="php-outdated">${escapeHtml(t('settings.diag.phpOutdated', { version: d.php_version, min: d.php_minimum }))}</div>` : ''}
+      ${d.memory_tight ? `<div class="infobox infobox--achtung" data-role="memory-tight">${richText(t('settings.diag.memoryTight', {
+        peak: fmt.int(Math.round(Number(d.memory_tight.peak_mb))), limit: fmt.int(Math.round(Number(d.memory_tight.limit_mb))),
+        pct: fmt.int(d.memory_tight.share_pct) }))}</div>` : ''}
       ${renderDataIssues(d.data_issues)}
       <dl class="diag-grid">
         ${renderDiagRow(t('settings.diag.appVersion'),    d.app_version,    'mono')}

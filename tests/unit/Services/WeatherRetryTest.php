@@ -142,6 +142,7 @@ final class WeatherRetryTest extends ServiceTestCase
         $port = TestPorts::free();
         $this->proc = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", dirname(__DIR__, 2) . '/fixtures/fake-open-meteo.php'],
             [0 => ['pipe', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, dirname(__DIR__, 3));
+        \Energietracker\Tests\Support\ServerWatch::add($this->proc);   // v3.15.0 — endet auch bei einem Abbruch
         for ($i = 0; $i < 100 && @fsockopen('127.0.0.1', $port) === false; $i++) usleep(50_000);
         $stream = new \ReflectionMethod(WeatherService::class, 'viaStream');
         $w = new WeatherService(null, fn(): int => $this->now);

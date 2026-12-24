@@ -13,6 +13,13 @@
 //      Rückfrage (wie der CSV-Import); vorher legt der Server eine Sicherung an.
 // Nur für Verwalter (der Server sperrt die Route für Mitglieder), nicht in der
 // öffentlichen Demo. Alles aus der Datei geht escaped in den Dialog.
+//
+// v3.15.0 (Paket P6, E14) — Erkennung am Kopf: Nach der Wahl der Datei schickt
+// der Dialog ihren Anfang an POST /api/household/import-format. Passt er zu
+// einer Vorlage, wählt der Dialog „Andere App oder Tabelle“, belegt die
+// Zuordnung vor und sagt „Erkannt: …“; jede Spalte bleibt änderbar. Felder der
+// Vorlage ohne eigenes Bedienelement (Trennzeichen, Zeitzone, Stempel) gehen
+// mit. Sonst: „passt zu keiner Vorlage“ und die bisherige Vorbelegung.
 // =====================================================================
 import { api } from '../api.js';
 import { t, tp } from '../lib/i18n.js';
@@ -40,6 +47,40 @@ export function unitChoices(unit) {
   if (unit === 'kWh') return [['1', 'kWh'], ['0.001', 'Wh'], ['1000', 'MWh']];
   if (unit === 'm³') return [['1', 'm³'], ['0.001', 'l']];
   return [['1', unit || '']];
+}
+
+/** v3.15.0 (P6) — so viele Zeilen vom Anfang der Datei gehen an die Erkennung (sie liest höchstens 64 Datensätze). */
+export const FORMAT_HEAD_LINES = 200;
+
+/** v3.15.0 (P6) — der Anfang der Datei für die Erkennung am Kopf. */
+export function formatHead(text, lines = FORMAT_HEAD_LINES) {
+  return String(text || '').split(/\r\n|\n|\r/).slice(0, lines).join('\n');
+}
+
+/**
+ * v3.15.0 (P6) — Zuordnung für den Server: die Felder des Dialogs über der Zuordnung einer erkannten Vorlage. So gehen
+ * Felder ohne Bedienelement (Trennzeichen, Zeitzone, Stempel) mit; die Spalten der Zähler stellt allein der Dialog.
+ */
+export function mergedMapping(detected, fields) {
+  const base = { ...(detected || {}) };
+  delete base.meter_col; delete base.value_col; delete base.value_cols;
+  // v3.15.0 (P6, E27) — Merkerspalten gehören zur Form der Vorlage (lange Form); ein anderer Aufbau nimmt sie nicht mit
+  if (fields?.form && base.form && fields.form !== base.form) delete base.field_cols;
+  return { ...base, ...fields };
+}
+
+/** v3.15.0 (P6, E27) — Merker der Vorschau (Feld der Ablesung → Bezeichnung), in dieser Reihenfolge. */
+export const FLAG_LABELS = {
+  is_future: 'move.preview.flag.future', is_billing_only: 'move.preview.flag.billingOnly', is_estimated: 'move.preview.flag.estimated',
+  is_verified: 'move.preview.flag.verified', reported_on: 'move.preview.flag.reportedOn', price_cents: 'move.preview.flag.price',
+  note: 'move.preview.flag.note', time_of_day: 'move.preview.flag.timeOfDay',
+};
+
+/** v3.15.0 (P6, E27) — „Merker aus der Datei: Zukünftig (1), Notiz (2).“ oder '' (keine Zählung, alle null). */
+export function flagsLine(flags) {
+  const items = Object.keys(FLAG_LABELS).filter(f => (flags?.[f] || 0) > 0)
+    .map(f => t('move.preview.flagItem', { label: t(FLAG_LABELS[f]), count: fmt.int(flags[f]) }));
+  return items.length ? t('move.preview.flags', { list: items.join(', ') }) : '';
 }
 
 /** Rückfrage des Servers (ReadingService::plausibilityIssues) in der Form von lib/plausibility.js. */
@@ -82,7 +123,9 @@ export async function openHouseholdImport({ onDone = null } = {}) {
   const labelOf = (key) => utilities.find(u => u.key === key)?.label || key;
 
   return new Promise(resolve => {
-    const st = { text: '', preset: PRESET_HA, found: null, preview: null, series: {} };
+    // v3.15.0 (P6) — `format`: erkannte Vorlage der Datei; `before`: Herkunft und Aufbau vor ihrer Vorbelegung;
+    // `detecting`: die Erkennung läuft noch
+    const st = { text: '', preset: PRESET_HA, found: null, preview: null, series: {}, format: null, before: null, detecting: false };
     const body = `
       <p>${rich('move.intro')}</p>
       <p class="small"><a href="${esc(docUrl('move'))}" target="_blank" rel="noopener">${esc(t('move.guide'))}</a></p>
@@ -99,6 +142,7 @@ export async function openHouseholdImport({ onDone = null } = {}) {
         <span class="muted small" data-role="move-name"></span>
       </div>
       <pre class="doc-code" data-role="move-head"></pre>
+      <div data-role="move-format" aria-live="polite"></div>
       <div data-role="move-mapping" hidden>
         <div class="form-row">
           <div class="field"><label for="move-form">${esc(t('move.form.label'))}</label>
@@ -138,12 +182,14 @@ export async function openHouseholdImport({ onDone = null } = {}) {
 
         const lines = () => st.text.split(/\r\n|\n|\r/).filter(l => l.trim() !== '');
         const fillColumns = () => {
-          const all = lines();
-          q('[data-role="move-head"]').textContent = all.slice(0, 6).join('\n');
+          q('[data-role="move-head"]').textContent = lines().slice(0, 6).join('\n');
+          // v3.15.0 (P6) — Zeilen der Datei wie der Server (`skip_rows` zählt auch Leerzeilen): Kopf ist die letzte
+          // übersprungene Zeile, die Spalten zählt die erste nicht leere Zeile danach
+          const phys = st.text.split(/\r\n|\n|\r/);
           const skip = Math.max(0, parseInt(q('#move-skip').value, 10) || 0);
-          const sample = all[skip] || all[0] || '';
-          const sep = sample.includes(';') ? ';' : (sample.includes('\t') ? '\t' : ',');
-          const head = skip > 0 ? (all[skip - 1] || '').split(sep) : [];
+          const sample = phys.slice(skip).find(l => l.trim() !== '') || phys.find(l => l.trim() !== '') || '';
+          const sep = st.format?.mapping?.delimiter || (sample.includes(';') ? ';' : (sample.includes('\t') ? '\t' : ','));
+          const head = skip > 0 ? (phys[skip - 1] || '').split(sep) : [];
           const n = sample.split(sep).length;
           const label = (i) => `${i + 1}: ${(head[i] || t('import.series.column', { n: i + 1 })).trim().slice(0, 40)}`;
           const opts = (sel, withNone) => (withNone ? `<option value="">${esc(t('import.series.none'))}</option>` : '')
@@ -163,16 +209,52 @@ export async function openHouseholdImport({ onDone = null } = {}) {
         };
         const mapping = () => {
           const form = q('#move-form').value;
-          const m = {
+          const m = mergedMapping(st.format?.mapping, {
             form,
             skip_rows: Math.max(0, parseInt(q('#move-skip').value, 10) || 0),
             date_col: Number(q('#move-date').value || 0),
             time_col: q('#move-time').value === '' ? null : Number(q('#move-time').value),
             value_kind: q('#move-kind').value,
-          };
+          });
           if (form === 'long') { m.meter_col = Number(q('#move-meter').value || 1); m.value_col = Number(q('#move-value').value || 2); }
           else m.value_cols = [...modalEl.querySelectorAll('input[name="move-col"]:checked')].map(el => Number(el.value));
           return m;
+        };
+        // v3.15.0 (P6) — eine erkannte Vorlage: „Andere App oder Tabelle“, Zuordnung vorbelegt, jede Spalte änderbar
+        const setPreset = (value) => {
+          st.preset = value;
+          modalEl.querySelectorAll('input[name="move-preset"]').forEach(el => { el.checked = el.value === value; });
+        };
+        // die Vorbelegung gilt nur für ihre Datei: Bei der nächsten Datei kommen Herkunft und Aufbau von davor zurück
+        const restoreBefore = () => {
+          const b = st.before;
+          st.before = null;
+          setPreset(b.preset);
+          q('#move-skip').value = b.skip;
+          q('#move-form').value = b.form;
+          q('#move-kind').value = b.kind;
+        };
+        const applyFormat = (f) => {
+          const m = f.mapping || {};
+          st.before ??= { preset: st.preset, skip: q('#move-skip').value, form: q('#move-form').value, kind: q('#move-kind').value };
+          setPreset('');
+          q('#move-skip').value = String(m.skip_rows ?? 1);
+          fillColumns();
+          q('#move-form').value = m.form === 'long' ? 'long' : 'wide';
+          q('#move-kind').value = m.value_kind === 'consumption' ? 'consumption' : 'counter';
+          q('#move-date').value = String(m.date_col ?? 0);
+          q('#move-time').value = m.time_col == null ? '' : String(m.time_col);
+          if (m.form === 'long') {
+            q('#move-meter').value = String(m.meter_col ?? 1);
+            q('#move-value').value = String(m.value_col ?? 2);
+          } else {
+            modalEl.querySelectorAll('input[name="move-col"]').forEach(el => { el.checked = (m.value_cols || []).includes(Number(el.value)); });
+          }
+        };
+        const showFormat = () => {
+          const box = q('[data-role="move-format"]');
+          if (st.format) box.innerHTML = `<p class="infobox infobox--info">${rich('move.format.detected', { name: st.format.name })}</p>`;
+          else box.innerHTML = st.text && !st.detecting && st.preset !== PRESET_HA ? `<p class="muted small">${esc(t('move.format.none'))}</p>` : '';
         };
         const request = (series = null) => {
           const b = { csv: st.text };
@@ -264,6 +346,7 @@ export async function openHouseholdImport({ onDone = null } = {}) {
             return `<div class="import-preview">
               <p class="import-preview__summary"><strong>${esc(name)}</strong> · ${esc(tp('move.preview.readings', s.readings, { from: fmt.date(s.from), to: fmt.date(s.to) }))}</p>
               <p class="muted small">${esc(t('meters.import.previewSummary', { rows: s.readings, new: s.new, overwrite: s.overwrite, same: s.same, flagged: s.flagged }))}</p>
+              ${flagsLine(s.flags) ? `<p class="muted small" data-role="move-flags">${esc(flagsLine(s.flags))}</p>` : ''}
               ${rows ? `<div class="table-wrap"><table class="data-table import-preview__table"><thead><tr>
                 <th scope="col">${esc(t('meters.import.col.date'))}</th><th scope="col" class="num">${esc(t('meters.import.col.counter'))}</th>
                 <th scope="col">${esc(t('meters.import.col.effect'))}</th><th scope="col">${esc(t('meters.import.col.notes'))}</th>
@@ -294,7 +377,7 @@ export async function openHouseholdImport({ onDone = null } = {}) {
 
         // ── Datei und Herkunft ──
         modalEl.querySelectorAll('input[name="move-preset"]').forEach(el => el.addEventListener('change', () => {
-          st.preset = el.value; showForm(); reset();
+          st.preset = el.value; showForm(); showFormat(); reset();
         }));
         q('#move-form').addEventListener('change', () => { showForm(); reset(); });
         q('#move-skip').addEventListener('change', () => { if (st.text) fillColumns(); reset(); });
@@ -302,9 +385,22 @@ export async function openHouseholdImport({ onDone = null } = {}) {
         q('[data-role="move-file"]').addEventListener('change', async (ev) => {
           const file = ev.target.files?.[0];
           if (!file) return;
-          st.text = await file.text();
+          const text = await file.text();
+          st.text = text;
+          st.format = null;
+          if (st.before) restoreBefore();
           q('[data-role="move-name"]').textContent = file.name;
-          fillColumns(); showForm(); reset();
+          st.detecting = true;
+          fillColumns(); showForm(); showFormat(); reset();
+          // v3.15.0 (P6) — Erkennung am Kopf, unabhängig von der gewählten Herkunft; ohne Antwort bleibt alles wie bisher.
+          // Eine Antwort für eine Datei, die schon nicht mehr gewählt ist, gilt nicht.
+          let f = null;
+          try { f = (await api.householdImportFormat(formatHead(text)))?.format || null; } catch { f = null; }
+          if (st.text !== text) return;
+          st.detecting = false;
+          st.format = f;
+          if (f) applyFormat(f);
+          showForm(); showFormat(); reset();
         });
 
         const checkBtn = q('[data-act="check"]');

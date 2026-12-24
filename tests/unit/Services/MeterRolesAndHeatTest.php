@@ -57,7 +57,9 @@ final class MeterRolesAndHeatTest extends ServiceTestCase
         // ein alter Datensatz mit nur heat_source zählt als heat_pump
         self::assertSame('heat_pump', Utilities::roleOf('strom', ['heat_source' => true]));
         self::assertSame('cold', Utilities::roleOf('wasser', []));
-        self::assertNull(Utilities::roleOf('gas', ['role' => 'x']));
+        // v3.15.0 (#102) — Gas hat Rollen (Heizung, nur Warmwasser); ohne Rollen bleibt etwa die Fernwärme
+        self::assertSame('heating', Utilities::roleOf('gas', ['role' => 'x']));
+        self::assertNull(Utilities::roleOf('fernwaerme', ['role' => 'x']));
 
         foreach ([['strom', 'garden'], ['gas', 'warm']] as [$u, $role]) {
             try {

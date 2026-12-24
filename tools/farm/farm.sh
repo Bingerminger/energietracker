@@ -8,6 +8,7 @@
 #
 #   Einzelschritte: build | up | pruefen (Docker) · vm-einrichten (einmalig, Snapshots „sauber“ und „demo“)
 #   Probe auf Zuruf: vm-samba (v3.14.0: Posteingang in /share über die App „Samba share“, aus „sauber“)
+#                    vm-sicherung (v3.15.0: Sicherung von 300 und 900 MB über den Ingress, aus „sauber“)
 #
 # Läuft nur auf Zuruf, kein Hintergrunddienst. Nur Beispieldaten.
 # Variablen (alle optional):
@@ -146,7 +147,8 @@ checkout_tar() {
 
 cmd_build() {
     say "== Images aus dem Arbeitsstand bauen ($(cat "$ROOT/VERSION"))"
-    pull_falls_noetig php:8.5-fpm-alpine
+    # v3.15.0 — das Basis-Image aus dem Dockerfile selbst (bis v3.14 stand es hier fest auf PHP 8.5, neben dem Dockerfile)
+    pull_falls_noetig "$(sed -n 's/^FROM \(php:[^ ]*\) AS base$/\1/p' "$ROOT/Dockerfile")"
     docker build -q -t "$FARM_IMAGE" "$ROOT" >/dev/null
     say "  ✓ $FARM_IMAGE"
     docker build -q --target rootless -t "$FARM_IMAGE_ROOTLESS" "$ROOT" >/dev/null
@@ -261,6 +263,7 @@ case "${1:-}" in
     vm)      shift; bash "$FARM_DIR/vm.sh" lauf "$@" ;;
     vm-einrichten) shift; bash "$FARM_DIR/vm.sh" einrichten "$@" ;;
     vm-samba) bash "$FARM_DIR/vm.sh" samba ;;
+    vm-sicherung) bash "$FARM_DIR/vm.sh" sicherung ;;
     demo)    bash "$FARM_DIR/demo.sh" up ;;
     *)
         sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'

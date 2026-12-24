@@ -116,7 +116,11 @@ const FAELLE = [
   ['/settings/utilities', 'field=co2_strom', '#/settings/calculation?field=co2_strom'],
   ['/settings/expert', '', '#/settings/calculation'],
   ['/settings/expert', 'field=attachments_max_mb', '#/settings/data?field=attachments_max_mb'],
+  // v3.15.0 (K3b, E91) — die Druckansicht der Werkstatt je Zähler ist entfallen; gespeicherte Szenarien druckt der Jahresbericht
+  ['/forecast/print', '', '#/forecast'],
+  ['/forecast/print', 's=Mein%20Winter', '#/forecast?s=Mein+Winter'],
 ];
+t('Druckansicht der Werkstatt je Zähler ist keine Route mehr (v3.15.0)', !routeExists('/forecast/print') && routeExists('/forecast'));
 for (const [path, query, want] of FAELLE) {
   const got = redirectFor(path, q(query));
   t(`Lesezeichen #${path}${query ? `?${query}` : ''} führt nach ${want}`, got === want, String(got));

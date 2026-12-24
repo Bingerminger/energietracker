@@ -24,6 +24,7 @@ import { t, tp } from '../lib/i18n.js';
 import { fmt, escapeHtml as esc, parseDecimal, formatForInput } from '../lib/format.js';
 import { toastOk, toastErr, toastWarn } from '../components/toast.js';
 import { confirmModal } from '../components/modal.js';
+import { deleteDocument } from '../components/document-delete.js';   // v3.15.0 (#123)
 import { activeUtilities } from '../state.js';
 import { DEMO } from '../lib/demo-mode.js';
 import { docUrl } from '../lib/docs.js';
@@ -33,7 +34,7 @@ import {
   openCount, TYPES, typeLabel, statusLabel, fieldLabel, reasonText, valueText, itemText,
   proposalText, detailText, orderedFields, manualTargets,
   gistText, gistFigure, gistActionLabel, gistDetails,
-  proposalLines, gistRightsLines,
+  proposalLines, gistRightsLines, editableSubs, openEntries,
 } from '../lib/inbox.js';   // v3.9.0 (F1034) — proposalLines: Aufschlüsselung der Preise im Vorschlag
 import { rightsFooterHtml } from '../lib/letter.js';   // v3.11.0 (F1035, C) — Fußzeile mit den Quellen
 import { openDocDock } from '../components/doc-dock.js';
@@ -43,7 +44,9 @@ import { fieldHints, proposalNotes, duplicateHtml } from '../lib/inbox-marks.js'
 import { scanFolder } from '../lib/inbox-folder.js';
 import { priceBasisText, grossOf } from '../lib/price-basis.js';   // v3.7.0 — Basis eines Preises am Eingabefeld
 import { icon } from '../lib/icons.js';
+import { foldHtml } from '../lib/blocks.js';   // v3.15.0 (L-DMS, fs-F7) — der eine Aufklapper
 import { DOC_VALUE } from '../lib/text-limits.js';   // v3.13.0 (Paket F) — Höchstlänge eines korrigierten Texts
+import { sessionRole, inboxShown } from '../lib/levels.js';   // v3.15.0 (#104) — Weg zum Ausblenden
 
 // Ton der Infobox zur Einordnung eines Dokuments (figure.tone aus der Zusammenfassung)
 const GIST_TONE = { good: 'erfolg', warn: 'achtung', bad: 'fehler' };
@@ -56,6 +59,7 @@ function gistActionHtml(g, { entryId = '', inList = false } = {}) {
   if (!a || DEMO && a.kind !== 'link') return '';
   const label = esc(gistActionLabel(a));
   if (a.kind === 'link') return `<a class="btn btn--primary btn--sm" data-gist-action="link" href="${esc(a.href)}">${label}</a>`;
+  if (inList && a.kind === 'review') return `<a class="btn btn--primary btn--sm" data-gist-action="review" href="#/inbox/${esc(encodeURIComponent(entryId))}">${label}</a>`;
   if (inList && (a.kind === 'apply' || a.kind === 'remind')) {
     return `<a class="btn btn--primary btn--sm" data-gist-action="${esc(a.kind)}" href="#/inbox/${esc(encodeURIComponent(entryId))}">${label}</a>`;
   }
@@ -80,11 +84,12 @@ function gistCardHtml(g, extra = '') {
     <h2 class="card__title">${esc(t('inbox.gist.title'))}</h2>
     ${figure ? `<p class="inbox-gist__figure" data-role="gist-figure">${esc(figure)}</p>` : ''}
     <p class="inbox-gist__text" data-role="gist-text">${esc(gistText(g))}</p>
+    ${g.known ? `<p data-role="gist-known"><strong>${esc(t('inbox.gist.known'))}</strong> ${esc(t('inbox.gist.knownHint'))}</p>` : ''}
     ${gistRightsHtml(g)}
     ${extra}
     ${g.action ? `<p class="inbox-gist__action">${gistActionHtml(g)}</p>` : `<p class="muted small">${esc(t('inbox.gist.nothingToDo'))}</p>`}
-    ${details.length ? `<details class="inbox-gist__more"><summary>${esc(t('inbox.gist.more'))}</summary>
-      <ul>${details.map(d => `<li>${esc(d)}</li>`).join('')}</ul></details>` : ''}
+    ${details.length ? foldHtml({ id: 'inbox-gist-more-head', level: 3, flat: true, cls: 'inbox-gist__more', role: 'gist-more', title: t('inbox.gist.more'),
+      body: `<ul>${details.map(d => `<li>${esc(d)}</li>`).join('')}</ul>` }) : ''}
   </div>`;
 }
 
@@ -101,6 +106,11 @@ function gistRightsHtml(g) {
     <ul class="small">${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>
     ${rightsFooterHtml({ norms: g.rights.norms, help: t(g.rights.energy ? 'rights.helpEnergy' : 'rights.help') })}
   </div>`;
+}
+
+/** v3.15.0 (#123) — nichts zu übernehmen und der Vertrag klar: Ablegen heißt dann „Am Vertrag ablegen“ (Regel wie Inbox\Gist). */
+export function fileWithContract(pv) {
+  return !!pv.assignment?.contract_id && !(pv.proposals || []).some(p => p.status !== 'exists');
 }
 
 /** Zeile der Kernaussage unter dem Dokumentnamen in der Liste. */
@@ -148,19 +158,23 @@ const header = (title, sub, back = '') => `
     </div>
   </div>`;
 
-/** Hinweis zum Dienst: wer ausliest, oder wie man es einrichtet. */
-function providerHtml(p) {
+/**
+ * Hinweis zum Dienst: wer ausliest, oder wie man es einrichtet.
+ * v3.15.0 (Feinschliff fs3, A5-19) — `link: false` in der Liste: Dort steht direkt darunter der Knopf „Auslesen
+ * einrichten“ (readingSetupButtonHtml); ein Knopf je Aufgabe. In der Vorschau eines Dokuments bleibt der Link.
+ */
+function providerHtml(p, { link = true } = {}) {
   if (DEMO) return `<div class="infobox infobox--info" data-role="provider">${esc(t('inbox.demo.note'))}</div>`;
   if (!p) return '';
   if (!p.known) return `<div class="infobox infobox--achtung" data-role="provider">${esc(t('errors.inbox.providerUnknown', { provider: p.id }))}</div>`;
   if (!p.available && !p.local) {
     // v3.7.0 (cloud) — gewählt, aber nicht bereit (aus oder ohne Schlüssel, etwa nach einer Sicherung von einem anderen Server)
     return `<div class="infobox infobox--achtung" data-role="provider">${esc(t('inbox.provider.cloudOff', { service: p.label }))}
-      <a href="#/connections/reading">${esc(t('inbox.provider.setup'))}</a></div>`;
+      ${link ? `<a href="#/connections/reading">${esc(t('inbox.provider.setup'))}</a>` : ''}</div>`;
   }
   if (!p.available) {
     return `<div class="infobox infobox--info" data-role="provider">${esc(t('inbox.provider.off', { model: p.recommended_model }))}
-      <a href="#/connections/reading?field=ocr_endpoint">${esc(t('inbox.provider.setup'))}</a></div>`;
+      ${link ? `<a href="#/connections/reading?field=ocr_endpoint">${esc(t('inbox.provider.setup'))}</a>` : ''}</div>`;
   }
   return `<p class="muted small" data-role="provider">${esc(t(p.local ? 'inbox.provider.on' : 'inbox.provider.onCloud', { service: p.label, model: p.model || '–' }))}</p>`;
 }
@@ -213,12 +227,14 @@ async function renderList(container, ctx = {}) {
     const flagged = data.entries.reduce((n, e) => n + (e.status === 'read' ? (e.flags || 0) : 0), 0);
     container.innerHTML = `
       ${header(t('inbox.title'), `${esc(t('inbox.subtitle'))} <a href="${esc(docUrl('inbox'))}">${esc(t('common.guide'))}</a>`)}
-      ${providerHtml(data.provider)}
+      ${providerHtml(data.provider, { link: false })}
       ${readingSetupButtonHtml(data.provider)}
       <label class="drop-zone inbox-drop${DEMO ? ' inbox-drop--off' : ''}" id="inbox-drop" for="inbox-file">
         <input type="file" id="inbox-file" accept="application/pdf,.pdf" multiple class="sr-only"${DEMO ? ' disabled' : ''}>
         <span class="inbox-drop__icon" aria-hidden="true">${icon('eingang', { size: 48 })}</span>
-        <span class="inbox-drop__title">${esc(t('inbox.drop.title'))}</span>
+        <!-- v3.15.0 (Feinschliff fs3, A5-21) — am Handy (Finger, schmal) kann man nicht ziehen: dort „PDF auswählen“ -->
+        <span class="inbox-drop__title inbox-drop__title--ziehen">${esc(t('inbox.drop.title'))}</span>
+        <span class="inbox-drop__title inbox-drop__title--waehlen">${esc(t('inbox.drop.titleTouch'))}</span>
         <span class="inbox-drop__hint">${esc(t('inbox.drop.hint'))}</span>
       </label>
       ${channelsHtml(data.folder)}
@@ -226,10 +242,10 @@ async function renderList(container, ctx = {}) {
       <div id="inbox-queue">${queueHtml(data)}</div>
       ${draftEntryHtml(data.entries)}
       <nav class="section-tabs inbox-tabs" aria-label="${esc(t('inbox.title'))}">
-        <a class="section-tabs__tab${mode === 'list' ? ' active' : ''}" href="#/inbox"${mode === 'list' ? ' aria-current="page"' : ''}>${esc(tp('inbox.tab.documents', data.entries.length))}</a>
+        <a class="section-tabs__tab${mode === 'list' ? ' active' : ''}" href="#/inbox"${mode === 'list' ? ' aria-current="page"' : ''}>${esc(tp('inbox.tab.documents', openEntries(data.entries).length))}</a>
         <a class="section-tabs__tab${mode === 'review' ? ' active' : ''}" href="#/inbox?view=review"${mode === 'review' ? ' aria-current="page"' : ''}>${esc(tp('inbox.tab.review', flagged))}</a>
       </nav>
-      ${mode === 'review' ? reviewHtml(review) : listHtml(data.entries)}`;
+      ${mode === 'review' ? reviewHtml(review) : listHtml(openEntries(data.entries), data.entries.length)}`;
     wire();
   };
 
@@ -290,9 +306,9 @@ async function renderList(container, ctx = {}) {
     }));
     container.querySelectorAll('[data-act="delete"]').forEach(b => b.addEventListener('click', async () => {
       const e = data.entries.find(x => x.id === b.dataset.id);
-      if (!e || !(await confirmModal({ title: t('inbox.delete.title'), message: t('inbox.delete.text', { name: e.name || e.id }),
-        confirmLabel: t('inbox.delete.ok'), danger: true }))) return;
-      try { await api.deleteInbox(e.id); toastOk(t('inbox.toast.deleted')); await reload(); } catch (err) { toastErr(err.message || err); }
+      if (!e) return;
+      // v3.15.0 (L-DMS F3) — die Liste zeigt nur offene Dokumente: kurz nachfragen
+      try { if (await deleteDocument(e.id, e.title || e.name || e.id, { open: true })) { toastOk(t('inbox.toast.deleted')); await reload(); } } catch (err) { toastErr(err.message || err); }
     }));
   };
 
@@ -339,22 +355,33 @@ function queueHtml(data) {
   return '';
 }
 
-function listHtml(entries) {
-  if (!entries.length) return `<div class="infobox infobox--info">${esc(t('inbox.empty'))}</div>`;
+/**
+ * v3.15.0 (#104, E75 F4) — im leeren Posteingang der Weg zum Ausblenden (Einstellungen → Anzeige und Erinnerungen);
+ * nur für Verwalter, die es ändern dürfen, und nur, solange er nicht schon ausgeblendet ist.
+ */
+export function hideWayHtml() {
+  if (sessionRole() !== 'admin' || !inboxShown()) return '';
+  return ` <span data-role="inbox-hide-way">${esc(t('inbox.hideWay'))} <a href="#/settings/display?field=inbox_hidden">${esc(t('settings.page.display.title'))}</a></span>`;
+}
+
+// v3.15.0 (#124) — der Posteingang zeigt die offenen; abgelegte und übernommene stehen unter „Dokumente“
+function listHtml(entries, total = entries.length) {
+  const all = total ? `<p class="small"><a data-role="inbox-all" href="#/documents">${esc(t('inbox.allDocuments'))}</a></p>` : '';
+  if (!entries.length) return `<div class="infobox infobox--info">${esc(t(total ? 'inbox.emptyOpen' : 'inbox.empty'))}${total ? '' : hideWayHtml()}</div>${all}`;
   return `<div class="table-wrap"><table class="data-table inbox-table">
     <thead><tr><th scope="col">${esc(t('inbox.col.document'))}</th><th scope="col">${esc(t('inbox.col.type'))}</th>
       <th scope="col">${esc(t('inbox.col.status'))}</th><th scope="col">${esc(t('inbox.col.added'))}</th>
       <th scope="col" class="spalte-aktionen"><span class="sr-only">${esc(t('inbox.col.actions'))}</span></th></tr></thead>
     <tbody id="inbox-list">${entries.map(e => `
       <tr data-entry="${esc(e.id)}" data-status="${esc(e.status)}">
-        <td><a href="#/inbox/${esc(encodeURIComponent(e.id))}">${esc(e.name || e.id)}</a>${gistLineHtml(e)}</td>
+        <td><a href="#/inbox/${esc(encodeURIComponent(e.id))}">${esc(e.title || e.name || e.id)}</a>${gistLineHtml(e)}</td>
         <td>${esc(e.type ? typeLabel(e.type) : '–')}</td>
         <td>${statusBadge(e)}</td>
         <td>${esc(fmt.date(String(e.created_at || '').slice(0, 10)))}</td>
         <td class="cell-actions spalte-aktionen"><div class="cell-actions__reihe">${gistActionHtml(e.gist, { entryId: e.id, inList: true })}
           <a class="btn btn--ghost btn--sm" href="#/inbox/${esc(encodeURIComponent(e.id))}">${esc(t('inbox.open'))}</a>
-          ${DEMO ? '' : `<button type="button" class="btn btn--ghost btn--sm" data-act="delete" data-id="${esc(e.id)}" aria-label="${esc(t('inbox.delete.label', { name: e.name || e.id }))}">${icon('kreuz', { size: 16 })}</button>`}</div></td>
-      </tr>`).join('')}</tbody></table></div>`;
+          ${DEMO ? '' : `<button type="button" class="btn btn--ghost btn--sm" data-act="delete" data-id="${esc(e.id)}" aria-label="${esc(t('inbox.delete.label', { name: e.title || e.name || e.id }))}">${icon('kreuz', { size: 16 })}</button>`}</div></td>
+      </tr>`).join('')}</tbody></table></div>${all}`;
 }
 
 function statusBadge(e) {
@@ -403,7 +430,7 @@ async function renderDetail(container, rawId, ctx = {}) {
   const fileUrl = api.inboxFileUrl(pv.entry.attachment_id);
 
   container.innerHTML = `
-    ${header(pv.entry.name || t('inbox.title'), '', true)}
+    ${header(pv.entry.title || pv.entry.name || t('inbox.title'), esc(pv.entry.name || ''), true)}
     ${DEMO ? `<div class="infobox infobox--info">${esc(t('inbox.demo.note'))}</div>` : ''}
     <div class="inbox-detail">
       <section class="inbox-doc card" id="inbox-doc" aria-label="${esc(t('inbox.doc.label'))}">
@@ -508,6 +535,7 @@ async function renderDetail(container, rawId, ctx = {}) {
             <select class="select" id="inbox-contract"${DEMO || !as.utility ? ' disabled' : ''}><option value="">${esc(t('inbox.assign.noContract'))}</option>
               ${meterContracts.map(c => `<option value="${esc(c.id)}"${c.id === as.contract_id ? ' selected' : ''}>${esc(`${c.provider || '–'} · ${fmt.date(c.start)}–${c.end ? fmt.date(c.end) : '…'}`)}</option>`).join('')}</select></div>
         </div>
+        ${!DEMO && as.utility && !pv.assignment_saved ? `<p><button type="button" class="btn btn--ghost btn--sm" id="inbox-assign-confirm">${esc(t('inbox.assign.confirm'))}</button></p>` : ''}
       </div>
       ${e.extraction && !pv.recognize_only ? fieldsHtml(pv, fields) : ''}
       ${e.extraction && !pv.recognize_only ? proposalsHtml(pv, unit) : ''}
@@ -521,7 +549,7 @@ async function renderDetail(container, rawId, ctx = {}) {
       ${DEMO ? '' : `<p class="inbox-actions">
         ${e.status === 'filed' || e.status === 'done'
           ? `<button type="button" class="btn btn--ghost btn--sm" id="inbox-reopen">${esc(t('inbox.reopen'))}</button>`
-          : `<button type="button" class="btn btn--ghost btn--sm" id="inbox-file-away">${esc(t('inbox.fileAway'))}</button>`}
+          : `<button type="button" class="btn btn--ghost btn--sm" id="inbox-file-away">${esc(t(fileWithContract(pv) ? 'inbox.fileContract' : 'inbox.fileAway'))}</button>`}
         <button type="button" class="btn btn--danger btn--sm" id="inbox-delete">${esc(t('inbox.delete.ok'))}</button></p>`}`;
     wireSide();
   };
@@ -544,6 +572,11 @@ async function renderDetail(container, rawId, ctx = {}) {
         await drawSide();
       } catch (e) { toastErr(e.message || e); }
     });
+    // v3.15.0 (#82) — „prüfen“: nur zu den Vorschlägen, Feldern oder zur Zuordnung springen, nie übernehmen
+    side.querySelector('[data-gist-action="review"]')?.addEventListener('click', () => {
+      const id = { proposals: '#inbox-proposals-card', fields: '#inbox-fields-card', assign: '#inbox-assign' }[pv.gist?.action?.target];
+      if (id) side.querySelector(id)?.scrollIntoView?.({ block: 'start' });
+    });
     side.querySelector('[data-gist-action="file"]')?.addEventListener('click', () => save({ status: 'filed' }));
     side.querySelector('#inbox-read')?.addEventListener('click', () => { read().catch(() => {}); });
     side.querySelector('#inbox-read-cancel')?.addEventListener('click', () => { busy.cancelled = true; });
@@ -552,6 +585,8 @@ async function renderDetail(container, rawId, ctx = {}) {
     side.querySelector('#inbox-utility')?.addEventListener('change', (ev) => save({ assignment: { utility: ev.target.value || null, meter_id: null, contract_id: null } }));
     side.querySelector('#inbox-meter')?.addEventListener('change', (ev) => save({ assignment: { ...as(), meter_id: ev.target.value || null, contract_id: null } }));
     side.querySelector('#inbox-contract')?.addEventListener('change', (ev) => save({ assignment: { ...as(), contract_id: ev.target.value || null } }));
+    // v3.15.0 (#123) — die Vorbelegung so übernehmen, wie sie dasteht: Ein Feld meldet dieselbe Auswahl nicht noch einmal
+    side.querySelector('#inbox-assign-confirm')?.addEventListener('click', () => save({ assignment: as() }));
     side.querySelectorAll('[data-page]').forEach(b => b.addEventListener('click', () => showPage(b.dataset.page)));
     side.querySelectorAll('[data-confirm]').forEach(b => b.addEventListener('click', () => {
       const f = pv.entry.extraction.fields[b.dataset.confirm];
@@ -600,14 +635,12 @@ async function renderDetail(container, rawId, ctx = {}) {
       await drawSide();
     });
     side.querySelectorAll('[data-manual]').forEach(a => a.addEventListener('click', () => {
-      openDocDock({ url: fileUrl, name: pv.entry.name || pv.entry.id, back: `#/inbox/${encodeURIComponent(id)}` });
+      openDocDock({ url: fileUrl, name: pv.entry.title || pv.entry.name || pv.entry.id, back: `#/inbox/${encodeURIComponent(id)}` });
     }));
     side.querySelector('#inbox-file-away')?.addEventListener('click', () => save({ status: 'filed' }));
     side.querySelector('#inbox-reopen')?.addEventListener('click', () => save({ status: 'new' }));
     side.querySelector('#inbox-delete')?.addEventListener('click', async () => {
-      if (!(await confirmModal({ title: t('inbox.delete.title'), message: t('inbox.delete.text', { name: pv.entry.name || id }),
-        confirmLabel: t('inbox.delete.ok'), danger: true }))) return;
-      try { await api.deleteInbox(id); toastOk(t('inbox.toast.deleted')); location.hash = '#/inbox'; } catch (e) { toastErr(e.message || e); }
+      try { if (await deleteDocument(id, pv.entry.title || pv.entry.name || id, { open: openEntries([pv.entry]).length > 0 })) { toastOk(t('inbox.toast.deleted')); location.hash = '#/inbox'; } } catch (e) { toastErr(e.message || e); }
     });
   };
 
@@ -679,7 +712,8 @@ async function renderDetail(container, rawId, ctx = {}) {
     };
     const box = document.createElement('div');
     box.className = 'inbox-edit';
-    box.innerHTML = `<div class="fgrid">${Object.entries(kinds).map(([sub, kind]) =>
+    // v3.15.0 (E41) — Teilmengen: bei Wasser Sparte, m³ und € je m³, sonst kWh und ct je kWh
+    box.innerHTML = `<div class="fgrid">${editableSubs(name, kinds, pv.assignment?.utility).map(([sub, kind]) =>
       `<div class="field"><label for="${id(sub)}">${esc(t('inbox.sub.' + sub))}</label>${control(sub, kind)}</div>`).join('')}</div>
       <p><button type="button" class="btn btn--primary btn--sm" data-role="ok">${esc(t('common.save'))}</button>
         <button type="button" class="btn btn--ghost btn--sm" data-role="no">${esc(t('common.cancel'))}</button></p>`;
@@ -760,8 +794,8 @@ export function fieldsHtml(pv, fields) {
     <h2 class="card__title">${esc(t('inbox.fields.title'))}</h2>
     <p class="muted small">${esc(flags ? tp('inbox.fields.flagged', flags) : t('inbox.fields.allOk'))}${pv.review_all ? ` ${esc(t('inbox.fields.reviewAll'))}` : ''}</p>
     <ul class="inbox-fields" id="inbox-fields">${shown.map(row).join('')}</ul>
-    ${empty.length ? `<details class="inbox-empty"><summary>${esc(tp('inbox.fields.empty', empty.length))}</summary>
-      <ul class="inbox-fields">${empty.map(row).join('')}</ul></details>` : ''}
+    ${empty.length ? foldHtml({ id: 'inbox-empty-head', level: 3, flat: true, cls: 'inbox-empty', role: 'inbox-empty', title: tp('inbox.fields.empty', empty.length),
+      body: `<ul class="inbox-fields">${empty.map(row).join('')}</ul>` }) : ''}
   </div>`;
 }
 
@@ -829,7 +863,9 @@ export function proposalsHtml(pv, unit) {   // v3.11.0 (Nachprüfung) — export
         </li>`;
       }).join('')}</ul>
       <p><button type="button" class="btn btn--primary" id="inbox-apply"${DEMO ? ' disabled' : ''}>${esc(tp('inbox.applyButton', list.filter(p => p.checked).length))}</button>
-        <span class="muted small">${esc(t('inbox.applyHint'))}</span></p>`
+        <span class="muted small">${esc(t(pv.entry?.type === 'feed_in_credit' ? 'inbox.applyHintPayout' : 'inbox.applyHint'))}</span></p>`
     : `<p class="muted">${esc(t(pv.assignment?.utility ? 'inbox.proposals.none' : 'inbox.proposals.assignFirst'))}</p>`;
-  return `<div class="card inbox-card" id="inbox-proposals-card"><h2 class="card__title">${esc(t('inbox.proposals.title'))}</h2>${body}</div>`;
+  // v3.15.0 (#82) — Art, deren Erkennung an echten Dokumenten noch nicht geprüft ist: einmal über den Vorschlägen
+  const trial = pv.experimental ? `<div class="infobox infobox--info" id="inbox-experimental">${esc(t('inbox.note.experimental'))}</div>` : '';
+  return `<div class="card inbox-card" id="inbox-proposals-card"><h2 class="card__title">${esc(t('inbox.proposals.title'))}</h2>${trial}${body}</div>`;
 }

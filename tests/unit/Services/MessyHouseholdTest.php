@@ -235,6 +235,45 @@ final class MessyHouseholdTest extends ServiceTestCase
     }
 
     /**
+     * v3.15.0 (#92, Paket a12b) — das Abrechnungsjahr witterungsbereinigt am unordentlichen Haushalt (Lücken, geschätzte
+     * Ablesung, Zählertausch mitten im Monat), mit einem Stichtag mitten im Monat (15.03.): Jeder Periodenmonat trägt die
+     * Bereinigung seiner Monatszeile, geteilte Monate zusammen genau einmal; ohne bereinigten Wert der Zeile keiner.
+     */
+    public function testTheBillingYearIsAdjustedFromTheMonthRows(): void
+    {
+        $this->settings->set(['billing_cycle_anchor_gas' => '03-15']);
+        $today = (string)end($this->h['utilities']['gas']['readings'])['date'];
+        $bills = new \Energietracker\Services\BillService($this->store, $this->meters, $this->contracts, $this->consumption, $this->i18n);
+        $bp = (new \Energietracker\Services\BillingPeriodService($this->settings, $this->meters, $this->readings, $this->consumption, $bills))
+            ->forTarget('gas', $this->meter('gas'), true, $today);
+        // die Monatszeilen des Abrechnungsjahrs (nach Tagen, wie dort Menge und Kosten)
+        $rows = [];
+        foreach ($this->consumption->withoutDistribution(fn() => $this->consumption->forMeter('gas', $this->meter('gas'), null, $today)) as $r) $rows[$r['ym']] = $r;
+        $parts = [];   // ym → [Bereinigung der Teile, Tage der Teile, Teile, null?]
+        foreach ($bp['periods'] as $p) foreach ($p['months'] ?? [] as $m) {
+            self::assertArrayHasKey('heat_adjusted', $m, $m['ym']);
+            $x = $parts[$m['ym']] ?? [0.0, 0, 0, false];
+            if ($m['heat_adjusted'] === null) $x[3] = true;
+            else $x[0] += $m['heat_adjusted'] - $m['measured_kwh'];
+            $x[1] += $m['days']; $x[2]++;
+            $parts[$m['ym']] = $x;
+        }
+        $split = 0; $checked = 0;
+        foreach ($parts as $ym => [$corr, $days, $n, $null]) {
+            $row = $rows[$ym] ?? null;
+            self::assertNotNull($row, "Monatszeile $ym");
+            self::assertSame($row['heat_adjusted'] === null, $null, "$ym: ohne bereinigten Wert der Zeile keiner im Abrechnungsjahr");
+            if ($null || $days !== (int)$row['days']) continue;
+            $checked++;
+            if ($n > 1) $split++;
+            self::assertEqualsWithDelta((float)$row['heat_adjusted'] - (float)$row['kwh'], $corr, 0.05 * $n + 0.051,
+                "$ym: die Bereinigung der Monatszeile, auf die Teile verteilt genau einmal");
+        }
+        self::assertGreaterThanOrEqual(2, $split, 'der Stichtag teilt Monate mit bereinigtem Wert');
+        self::assertGreaterThan(12, $checked);
+    }
+
+    /**
      * v3.9.0 (F1034) — derselbe Abschlag vierteljährlich (3 × 150 € am Ersten von Nov., Feb., Mai, Aug.):
      * Die Kosten bleiben, nur das Bezahlte folgt den Raten. Mit der Hand: bis 31.10.2025 zwölf Raten
      * = 5.400 € wie 36 Monate × 150 €; bis 30.09.2025 ebenfalls zwölf Raten (die vom 01.08. ist bezahlt),

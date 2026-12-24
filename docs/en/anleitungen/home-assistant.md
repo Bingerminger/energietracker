@@ -37,7 +37,7 @@ feature F1009).
 1. Generate an **API token** in Energietracker (once) → protects the push.
 2. Give each meter an **alias** (e.g. `stromzaehler_haus`).
 3. In HA, create a **REST command** + an **automation** that sends the meter
-   readings in the evening.
+   readings at midnight.
 4. Optional (since v3.1.0): **values back** — REST sensors show balance,
    forecast and days since the last reading in Home Assistant
    ([step 5](#step-5--values-back-to-home-assistant)).
@@ -146,7 +146,7 @@ key** (step 5).
 
 **Moving from a Docker installation.** In the old installation, download the
 backup under Settings → Data and backup → Backup and restore and restore it in the
-app at the same place (up to 256 MB through Ingress; the app streams uploads).
+app at the same place (*v3.15.0:* up to 1 GB, through Ingress as well; up to v3.14 at most 256 MB).
 Persons, token and keys are not part of the backup: create the token and read
 key again in the app and change the address in the `rest_command` and the
 sensors. The app must not be older than the installation the backup comes
@@ -250,6 +250,7 @@ rest_command:
         "meter": "{{ meter }}",
         "value": {{ states(sensor_entity) | float }},
         "date": "{{ now().strftime('%Y-%m-%d') }}",
+        "day": "midnight",
         "timestamp": "{{ now().isoformat() }}"
       }
 ```
@@ -283,10 +284,10 @@ energietracker_auth: "Bearer et_your_copied_token"
 
 ```yaml
 alias: "Energy: send meter readings to Energietracker"
-description: "Sends the daily meter readings in the evening for contract & cost upkeep"
+description: "Sends the meter readings at midnight for contract & cost upkeep"
 triggers:
   - trigger: time
-    at: "23:55:00"
+    at: "00:00:00"
 actions:
   # Only send when the sensor has a value. Right after a restart it is briefly “unavailable”.
   - if:
@@ -310,8 +311,20 @@ actions:
 mode: single
 ```
 
+> **At 0:00 with today’s date** *(v3.15.0)*: Energietracker reads the reading of a
+> day as the reading at the **start** of the day, as the bill does. The push at
+> midnight is exactly that reading; with `"day": "midnight"` Energietracker also picks
+> the push closest to midnight (window 22:00 to 02:00,
+> [API reference](../referenz/api.md#reading-at-midnight-day-midnight-v3150)).
+> **Please switch if you took the template before v3.15.0:** time from 23:55 to
+> 00:00 and in the REST command insert the line `"day": "midnight",` after the
+> `date` line. With 23:55 the reading from the end of a day landed on that day;
+> every month thus got the first day of the next. Older readings stay as they are;
+> on the day you switch, Energietracker spreads the consumption over two days,
+> nothing is lost.
+
 > **The condition is part of it.** If a sensor is unavailable right now (HA
-> restart, radio dropout at 23:55), the automation skips that meter for today —
+> restart, radio dropout at midnight), the automation skips that meter for today —
 > the others keep running. A skipped day costs nothing: Energietracker spreads
 > consumption linearly between two readings anyway. A wrong reading, on the other
 > hand, distorts everything until someone finds it. The settings generate this
@@ -319,7 +332,9 @@ mode: single
 
 > **Idempotent:** A repeated push on the same day (e.g. a manual test + the
 > automation) creates **no** duplicate — Energietracker updates the existing daily
-> value (upsert per meter & date).
+> value (upsert per meter & date). With `"day": "midnight"` only a push between
+> 22:00 and 02:00 counts as the reading of a day; a test in the afternoon only feeds
+> the quarter hours (`"status": "outside_window"`).
 
 > **Sample household loaded?** *(v3.14.0)* Then Energietracker accepts the
 > reading with `202` and `"status": "held"` and holds it back for your own home;
@@ -360,9 +375,12 @@ mode: single
 - **Only electricity meters** (and the battery meters under PV generation)
   belong in it: only they are evaluated by the Flexibility page. Meters of their
   own for the heat pump and the wallbox tell the most.
-- Each push still updates the day’s reading (`"status":"updated"`). The
-  response additionally names `intervals`, the number of quarter hours the
-  reading touched.
+- *(v3.15.0)* With `"day": "midnight"` from step 3 only the push closest to
+  midnight becomes the reading of the day (usually the one at 00:00); the others
+  only feed the quarter hours (`"status":"kept"` or `"outside_window"`). Without the
+  line, as up to v3.14, each push updates the day’s reading and the last one at
+  23:45 wins. The response additionally names `intervals`, the number of quarter
+  hours the reading touched.
 - **Nothing is spread** for the first reading with a timestamp, for a reading
   that is not newer than or lower than the previous one, and after a gap of more
   than six hours — the reading then counts as a new start. The daily push alone
@@ -437,7 +455,11 @@ rest:
   an hour is enough. The response may be cached for five minutes.
 - **Balance** has the sign of the API: positive = additional payment, negative =
   credit (for PV feed-in: positive = payout). The unit `EUR` stands for the
-  currency of your settings.
+  currency of your settings. *(v3.15.0)* For the feed-in with an advance plan at
+  the contract, the balance is the outstanding amount (remuneration minus the
+  grid operator’s advances), no longer the whole claim; positive means something
+  follows with the settlement, negative means the grid operator asks for money
+  back ([PV, section 13a](../verstehen/12-pv.md#13a-the-grid-operators-advance-plan-v3150)).
 - *(v3.10.0)* **Expected at billing as attributes:** the balance sensor carries
   two attributes from the contract of its meter. `projected_end_balance` is the
   expected balance of the current contract at the next bill, as before.
@@ -852,8 +874,9 @@ With Home Assistant 2026.3 to 2026.10 the way is still called HACS, likewise thr
 
 Then **Settings → Devices &
 services → Add integration → Energietracker**: the address at which you open Energietracker and, only when
-sign-in is switched on, a read key (scope “Read”, as in step 5). For the app in Home Assistant, the address is
-shown under Connections → Home Assistant.
+sign-in is switched on, a key (scope “Read”, as in step 5; *(v3.15.0)* “Read and tick off” if you want to tick off
+items of “To do” in Home Assistant). For the app in Home Assistant, the address is shown under Connections → Home
+Assistant.
 
 **What you get:**
 
@@ -882,6 +905,108 @@ placeholders with your sensors is explained at the top of the file.
 
 The templates from step 5 and the “To do” sensor stay valid, for instance for values the integration does not
 create (days to the cancellation date, PV figures).
+
+### Costs in the energy dashboard *(v3.15.0, integration 1.3.0)*
+
+The Home Assistant energy dashboard calculates costs itself: the quantity from your energy sensor times the price valid
+at the moment of the change. **The prices come from your contracts in Energietracker**, you do not maintain them twice.
+With Energietracker 3.15.0, integration 1.3.0 adds to every meter with a contract:
+
+<!-- doc-claim: dashboard-prices -->
+- **Unit price** in `EUR/kWh` (electricity, gas, district heating) or `EUR/m³` (water: drinking water plus
+  wastewater). On a register with a group contract (peak/off-peak) the price of this register. For the feed-in it is
+  called **feed-in tariff**.
+- **Unit price per m³** for gas only: unit price times the gas factor (z-number × calorific value) of the day.
+- **Standing charge per day** in `EUR/day`: the standing charge of the month divided by its days, as Energietracker
+  calculates day by day, with capacity and metering price and minus the reduction of § 14a module 1. For a group
+  contract once, on the group’s device. With § 14a module 1 the **standing charge per day can be negative** (the
+  reduction is larger than the standing charge); the sensor shows it that way.
+- The prices **switch exactly at midnight**, also in the middle of a month; the standing charge a few seconds before,
+  because Home Assistant books it at the start of the day.
+<!-- /doc-claim -->
+
+**How to set it up:** Settings → Dashboards → **Energy**. At the source (grid consumption, gas, water) choose
+**“Use an entity with current price”** and the price sensor of the meter.
+
+- **Gas:** since 2026.11 Home Assistant requires the unit of the price to match the gas meter. If your gas meter
+  counts m³, take **unit price per m³**; if it counts kWh, the **unit price**. Otherwise Home Assistant calculates no
+  costs and reports the unit.
+- **Feed-in:** for the return to the grid the **feed-in tariff**.
+- **Peak and off-peak:** one grid consumption per register with the price of its register.
+- <!-- doc-claim: garden-price -->**Garden water** *(v3.15.0)*: the unit price of the main meter includes the
+  wastewater. A **garden meter** that the main meter’s contract deducts from the wastewater gets **only the drinking water
+  price** from that contract as its unit price, without wastewater and without a standing charge. If you add it as a
+  water source of its own, use a sensor **“main meter minus garden”** (a template in Home Assistant) for the house, with
+  the unit price of the main meter; otherwise Home Assistant counts the garden water twice. The parts are the attributes
+  `drinking_water_price` and `wastewater_price` on the price of the main meter.<!-- /doc-claim -->
+- **Standing charge:** into the fixed costs of the energy dashboard,
+  **from the Home Assistant version with the fixed cost function on** (expected with 2027.1). Older versions show the sensor but do not count it.
+
+**Limits:**
+
+- Home Assistant calculates **from the moment you set it up** and never changes past costs. If you enter a price
+  increase for 1 January only on 15 January, the days in between stay at the old price in Home Assistant; not in
+  Energietracker.
+- **Prices within a day** (time-variable grid fee under § 14a module 3) are not included, nor credits from direct
+  marketing or a price per reading.
+- Energietracker and Home Assistant need **the same time zone** (otherwise the price switches at the wrong hour) and
+  **the same currency**: Home Assistant does not check the currency of a price. If it differs, the prices stay
+  unavailable and a notice appears under Settings → Repairs.
+- If the unit price is missing on a day, the sensor is unknown; Home Assistant then charges the quantity at the next
+  known price.
+
+The values are also in `/api/summary` under `price` ([API reference](../referenz/api.md#prices-for-the-energy-dashboard-v3150)).
+
+### Calendars and to-do lists *(v3.15.0, integration 1.3.0)*
+
+<!-- doc-claim: ha-calendar-todo -->
+With Energietracker 3.15.0 the integration also adds to the device “Energietracker”:
+
+- **Calendar “Deadlines and dates”:** appointments, cancellation deadlines, contract ends, price guarantees and other
+  deadlines with a date of their own, 365 days ahead, plus what is overdue. The same entries as the
+  [calendar subscription](kalender.md), but without the hints that always stand on “today”; those are in the to-do
+  list. Done entries stay, with “✓” in front.
+- **Calendar “Advance payments”:** every advance payment of your contracts for gas, electricity, water and district
+  heating, with its amount. If Energietracker counts advance payments **pro rata by day** (the default), it knows no
+  day of the debit. Then the payment stands on the **due day** from Household → Utilities → Counting advance payments
+  (default the 1st) and is marked as “assumed”. This changes nothing in Energietracker’s calculation.
+- **To-do list “To do”:** the due items you can also tick off in the app.
+  **Ticking off in Home Assistant ticks off in Energietracker**, with an entry in the history (without sign-in as
+  “Home Assistant”, with sign-in under the name of the key). The description at the item says what ticking off means: mostly
+  “done”, for some items a decision, such as “no reading is taken at the price change”. Home Assistant ticks off the
+  cancellation deadline only as done; whether you cancelled, you enter in the app. **Undo** works in the app under
+  To do → History.
+- **To-do list “Notices”:** due items that clear themselves from the data, such as a due reading. No checkbox; they go
+  away once you take the reading or record the bill.
+
+**Key:** If sign-in is switched on in Energietracker, ticking off needs a key with scope **“Read and tick off”**
+(Connections → Keys → API keys for scripts). It reads like “Read” and may change nothing else. With a “Read” key the
+item stays open, and Settings → Repairs explains how to swap the key: Settings → Devices & services → Energietracker →
+⋮ → **Reconfigure**.
+<!-- /doc-claim -->
+
+The data come from `GET /api/calendar` and `GET /api/todo`, ticking off goes to `POST /api/todo/done`
+([API reference](../referenz/api.md#get-apicalendar-v3150)).
+
+### Diagnostics and repairs *(integration 1.3.0)*
+
+<!-- doc-claim: ha-diagnostics -->
+**Download diagnostics** (Settings → Devices & services → Energietracker → ⋮) gives a file for looking into a problem:
+the versions of Home Assistant, the integration and Energietracker, the last fetch and error, the entities and the
+structure of Energietracker’s answers. **Without the key and without your data:** the key only appears as “set”, the
+address only as its kind (for example local or domain). Texts, identifiers, days and amounts only appear as
+placeholders such as `<text>` or `<number>`. Counts, units, currency, kinds and version numbers stay visible. So you can
+attach the file to an issue.
+
+**Repairs** (Settings → Repairs):
+
+- **Invalid key** (sign-in switched on, key revoked): Home Assistant itself reports “Authentication expired” and asks
+  for a new key.
+- **Energietracker too old:** below 3.9.0 for the whole integration; below 3.15.0 for calendars and to-do lists, the
+  sensors keep working.
+- **Key may only read:** when ticking off with a “Read” key, with instructions for swapping it.
+- **Other currency:** see [Costs in the energy dashboard](#costs-in-the-energy-dashboard-v3150-integration-130).
+<!-- /doc-claim -->
 
 ---
 
@@ -942,7 +1067,7 @@ heating, PV system with feed-in meter. HA already has all these sensors.
 alias: "Energy: detached house → Energietracker"
 triggers:
   - trigger: time
-    at: "23:55:00"
+    at: "00:00:00"
 actions:
   - if: [{ condition: template, value_template: "{{ has_value('sensor.netz_bezug_total_kwh') }}" }]
     then:
@@ -984,7 +1109,7 @@ sensor.
 alias: "Energy: flat → Energietracker"
 triggers:
   - trigger: time
-    at: "23:55:00"
+    at: "00:00:00"
 actions:
   - if: [{ condition: template, value_template: "{{ has_value('sensor.strom_total_kwh') }}" }]
     then:
@@ -1029,7 +1154,7 @@ sensors deliver cumulative meter readings in kWh.
 alias: "Energy: heat pump → Energietracker"
 triggers:
   - trigger: time
-    at: "23:55:00"
+    at: "00:00:00"
 actions:
   - if: [{ condition: template, value_template: "{{ has_value('sensor.waermepumpe_strom_total_kwh') }}" }]
     then:
@@ -1042,8 +1167,71 @@ actions:
 mode: single
 ```
 
-Both readings arrive on the same evening; the card “Heat pump {year}” only
+Both readings arrive in the same minute; the card “Heat pump {year}” only
 counts months in which both meters have values.
+
+---
+
+## Plug-in solar with a metering smart plug *(v3.15.0)*
+
+**Situation:** a plug-in solar device is plugged into a metering smart plug that
+Home Assistant reads. Its energy sensor (kWh, rising) is the meter reading of
+**PV generation**. There is no feed-in meter.
+
+**In Energietracker:** a meter under **PV generation** with the tick
+**“plug-in solar”**, alias for example `pv_balkon`. Add Household → Utilities →
+Photovoltaics **“Assumed self-consumption”** and in the meter dialog
+**“Purchase price (incl. VAT)”** with “In operation since”. Overview and PV
+generation view then show saving and payback
+([PV §8](../verstehen/12-pv.md#saving-and-payback-up-front-v3150)).
+
+**Send** as in [Step 4](#step-4--automation-daily-push), with
+`utility: "pv_erzeugung"`, `meter: "pv_balkon"` and, as `sensor_entity`, the
+sensor from the next section.
+
+### Resets: a helper in between
+
+Some metering smart plugs reset their energy counter to 0 after a power cut or a
+restart. Energietracker then accepts every lower reading but **marks it as
+suspect** and leaves it out of the calculation until you clear it up
+([Falling values](#falling-values-since-v260)). To avoid that, do not send the
+plug’s sensor but a helper that only rises:
+
+1. In Home Assistant under Settings → Devices & services → Helpers → “Create
+   helper”, create the helper **Utility Meter**.
+2. Choose the plug’s energy sensor as input sensor. As cycle choose *No cycle*:
+   the helper should never go to 0 by itself.
+3. Leave *Net consumption* switched off (the default): a drop of the source
+   then does not count, the helper only rises and keeps counting after the
+   reset. Leave *Periodically resetting* switched on (the default): the option
+   is meant for sources that go to 0 when they restart.
+4. Send the helper’s sensor in the automation.
+
+This is how the Home Assistant documentation on the *Utility Meter* helper and
+its source code describe it (as of December 2026). What the plug counted between the last value
+and the restart is unknown to the helper too.
+
+**If the reset did arrive** (for example before the helper): the PV generation
+view names the readings since the restart, they carry “CHECK”.
+
+1. On the meter, record a **“Meter swap”** on the day of the first low reading:
+   final reading of the old device = last reading before, initial reading of
+   the new one = 0.
+2. Then confirm the marked readings (“Confirm reading”). The swap alone does not
+   remove the mark.
+
+Then the app calculates with all readings; only what the plug no longer sent
+before the restart is missing. A test plays this through with a made-up plug.
+In 3.15 the app does not detect resets by itself.
+
+### Battery and old meter
+
+- **Battery on the plug-in solar:** the plug measures what goes into the flat
+  behind the battery. That is the right quantity for self-consumption; you do
+  not need separate meters for charging and discharging. The share is usually
+  higher with a battery.
+- **Meter without a backstop:** if it runs backwards, enter 100 % under
+  “Assumed self-consumption” ([PV §8](../verstehen/12-pv.md#meter-without-a-backstop)).
 
 ---
 
@@ -1152,7 +1340,7 @@ Assistant sidebar), the following applies since v3.1.0. The
 | Symptom (HA log) | Cause & fix |
 |------------------|-------------|
 | `401` | Token set, but the header is missing/wrong. `!secret` only works as the **whole** value: `Authorization: !secret energietracker_auth`, with `"Bearer et_…"` in `secrets.yaml`. A `"Bearer !secret …"` sends the text literally. Otherwise regenerate the token. Since v2.6.0 also: sign-in switched on but no token generated yet. |
-| The value arrives but does not count | It is lower than the previous reading and therefore **marked as suspect** (since v2.6.0; response `"suspect": true`). The view of the utility shows a notice and the reading carries "CHECK" — confirm it (“Confirm reading” in the row), correct it or record a meter swap. |
+| The value arrives but does not count | It is lower than the previous reading and therefore **marked as suspect** (since v2.6.0; response `"suspect": true`). The view of the utility shows a notice and the reading carries "CHECK" — confirm it (“Confirm reading” in the row), correct it or record a meter swap and confirm the readings afterwards (*v3.15.0*, the swap alone does not remove the mark; [smart plug](#resets-a-helper-in-between)). |
 | `400 No meter found for "…"` | The alias/ID does not match the meter. Check the alias in the settings. |
 | `400 … works with deliveries` | Heating oil/pellets are not supported via ingest. |
 | `400 Reading … is not a number` | The HA sensor delivers `unknown`/`unavailable`. **Skip** the push then, never replace it with 0: condition `has_value(…)` as in step 4. `| float(0)` trades the visible error for a silent wrong booking. |
@@ -1233,6 +1421,18 @@ never fires, because readings keep arriving.
 - **Ticking off:** if the meter really stands still (holidays, gas in summer, PV
   under snow), mark the note as done. It then holds for this gap. If the meter
   counts again and then stands still once more, the note comes back.
+- **Not for meters that stand still for good reason** *(v3.15.0)*: for
+  **feed-in**, **battery** (charging and discharging), **EV charger** and
+  **garden water** the note does not come in the first place, nor does the note
+  after the gap. These meters often stand still for days, for example the
+  feed-in with a battery in winter. The **generation meter** of the PV stays
+  watched: if the inverter fails, it shows there.
+- **Switch it per meter** *(v3.15.0)*: Household → Meters → Edit, **“Note when
+  the reading stands still”** (with “Show technology and connections”; the threshold below
+  stays from level Experienced; the role’s default always applies). A tick brings the note back, for example for an
+  EV charger that charges every day. Without the tick it stays quiet for this
+  meter, for example in a second home. In the API the field is called
+  `stale_alert` ([reference](../referenz/api.md#meters-stale_alert-v3150-additive)).
 - **Setting:** Settings → Display and reminders, “Home Assistant: note after …
   days without a change” (level Experienced). **0 switches it off.**
 - **Only readings through the ingest** (`source: ingest`, also from Node-RED or
@@ -1252,11 +1452,20 @@ When the meter counts again after such a gap, “To do” shows, for example,
 
 - **Button “Remove unchanged readings”:** on the note and above the list of
   readings of the meter. First the app shows the readings it would delete (day
-  and reading). **It deletes them only on your click.**
+  and reading, *(v3.15.0)* plus note and whether verified). **It deletes them
+  only on your click.**
 - **What is deleted:** only the unchanged readings from Home Assistant
   (`source: ingest`) after the day of the last change. That reading and the new
   reading stay. Readings entered by hand, by CSV, from the inbox or by the AI are
   never deleted.
+- **What you edited stays** *(v3.15.0, #113)*: every touch on a reading from
+  Home Assistant makes it your reading: changing the value, date or note,
+  “Add photo”, “estimated”, “reported to the supplier”, “Only for the bill” or
+  “Reading is correct”. The app does not delete it. If you confirmed the last
+  reading before the new one with “Reading is correct”, the standstill counts
+  as confirmed: no note, nothing to remove. Any other touch, such as a note like
+  “sensor broken”, does not change that. Up to v3.14 the app deleted such
+  readings too.
 - **Afterwards** the app spreads the consumption over the whole gap: evenly, for
   gas, heat and PV across a month end by the weather. In the example 5 of the 8
   days land in September and 3 in October. Quarter hours from pushes with a
@@ -1268,7 +1477,9 @@ When the meter counts again after such a gap, “To do” shows, for example,
   as done; the readings stay. If you already marked “reading stands still” as
   done for this gap, the note does not come at all.
 - **When it comes:** after every gap for which “reading stands still” was due,
-  so with the same setting (**0 switches both off**). Under “To do” it stays up
+  so with the same setting (**0 switches both off**) and only for meters with
+  “Note when the reading stands still” *(v3.15.0)*. The list above the readings
+  shows the gaps of every meter. Under “To do” it stays up
   to 120 days after the day the meter counted again; above the list of readings
   all gaps that are not done remain.
 

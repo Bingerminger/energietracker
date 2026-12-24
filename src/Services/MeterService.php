@@ -39,6 +39,18 @@ final class MeterService
     private const TEXT_FIELDS = ['name', 'icon', 'notes', 'installed_on', 'device_serial', 'capacity_unit', 'capture', 'role',
         'external_id', 'parent_meter_id', 'meter_group_id', 'malo_id', 'melo_id', 'obis', 'hdd_base_temp'];
 
+    /**
+     * v3.15.0 (B-13) — Schalter am Zähler „Hinweis bei stehendem Stand“ (Wahrheitswert, fehlt = Vorgabe der Rolle,
+     * Utilities::staleAlertDefault). Liest StandingReadingService::watches; setzt applyStaleAlert.
+     */
+    public const STALE_ALERT = 'stale_alert';
+
+    /**
+     * v3.15.0 (#111, L-Z111d) — Rundungsspielraum an End- und Anfangsstand eines Zählertauschs: eine Einheit der
+     * Zählerstände (1 m³ bzw. 1 kWh). Oben höchstens ein Viertel des Abstands der beiden Stände (deviceFor).
+     */
+    public const SWAP_ROUNDING = 1.0;
+
     public function __construct(private JsonStore $store, private I18nService $i18n) {}
 
     /** v3.7.0 — Zuständigkeit (`assignee_id`) gegen das Personenverzeichnis prüfen. */
@@ -289,6 +301,7 @@ final class MeterService
         }
         // v3.1.0 (H3, B9) — Rolle des Zählers (strom: heat_pump ⇔ heat_source)
         $this->applyRole($utility, $meter, $input);
+        $this->applyStaleAlert($utility, $meter, $input);   // v3.15.0 (B-13) — nach der Rolle: ihre Vorgabe zählt
         // v3.1.0 (H5, MKT-24) — Marktlokation und Messlokation für den Lieferantenwechsel
         $this->applyLocationIds($meter, $input);
         $this->applyObis($meter, $input);   // v3.9.0 (F1032) — Zählwerk (OBIS-Kennzahl)
@@ -342,6 +355,7 @@ final class MeterService
             // v3.1.0 (H3, B9) — Rolle; (B2) Erfassungsart, gesperrt solange
             // Daten der anderen Art da sind
             $this->applyRole($utility, $m, $input);
+            $this->applyStaleAlert($utility, $m, $input);   // v3.15.0 (B-13) — nach der Rolle
             $this->applyLocationIds($m, $input);
             $this->applyObis($m, $input);   // v3.9.0 (F1032)
             $this->applyMeteringFields($utility, $m, $input);   // v3.11.0 (F1035)
@@ -666,6 +680,7 @@ final class MeterService
 
         $all = $this->stored($utility);   // v3.13.0 (K2d) — die Datei, wie sie ist
         $found = false;
+        $changed = null;
         foreach ($all as &$m) {
             if (($m['id'] ?? null) !== $meterId) continue;
             $found = true;
@@ -730,11 +745,19 @@ final class MeterService
                 'reason'          => null,
             ] + $this->digitsField($newDigits);
             $m['devices'] = $devices;
+            $changed = $m;
         }
         unset($m);
         if (!$found) throw new NotFoundException($this->i18n->t('errors.meter.notFound'));
-        $this->store->write("$utility/meters.json", $all);
-        return $this->get($utility, $meterId);
+        // v3.15.0 (#111) — Zähler und Ablesungen in einem Stapel: Ablesungen ab dem Tauschtag, die schon vor dem Tausch
+        // erfasst waren, gehören jetzt dem neuen Gerät (deviceFor). Bis v3.14 behielten sie das alte; die Rechnung
+        // verglich dann den Anfangsstand des neuen Zählers mit dem letzten des alten (Warnung `decrease`), und der Rest
+        // des alten Zählers fehlte.
+        return $this->store->batch(function () use ($utility, $meterId, $all, $changed): ?array {
+            $this->store->write("$utility/meters.json", $all);
+            $this->realignReadings($utility, $changed);
+            return $this->get($utility, $meterId);
+        });
     }
 
     /**
@@ -776,8 +799,13 @@ final class MeterService
             if ($since !== '' && $date >= $since) return null;
             $devices[$firstIdx]['installed_on'] = $date;
             $m['devices'] = $devices;
+            $changed = $m;
             unset($m);
-            $this->store->write("$utility/meters.json", $all);
+            // v3.15.0 (#111) — jede Änderung an der Gerätekette ordnet die Ablesungen des Zählers neu zu (deviceFor)
+            $this->store->batch(function () use ($utility, $all, $changed): void {
+                $this->store->write("$utility/meters.json", $all);
+                $this->realignReadings($utility, $changed);
+            });
             return $devices[$firstIdx];
         }
         unset($m);
@@ -824,17 +852,164 @@ final class MeterService
         return true;
     }
 
+    /** Das Gerät, das an einem Tag eingebaut ist (nur nach dem Datum, s. deviceFor); null, wenn keines den Tag abdeckt. */
     public function deviceOnDate(array $meter, string $date): ?array
     {
+        return self::deviceFor($meter, $date);
+    }
+
+    /**
+     * v3.15.0 (#111, L-Z111) — Das Gerät eines Stands: die EINE Stelle der Zuordnung für alle Wege (Erfassen, Ändern,
+     * CSV- und Haushaltsimport, Ingest, Zählertausch, Einspielen einer Sicherung, Reparatur beim Start, Rückfall der
+     * Rechnung für Stände ohne Gerät).
+     *
+     * Nach dem Datum (v1.6.1, Issue #13): Am Tausch-Tag (`removed_on`) ist das alte Gerät bereits ausgebaut, der Tag
+     * gehört dem neuen (`$date >= removed_on` überspringt das alte).
+     *
+     * Am Tauschtag gibt es aber zwei richtige Stände: den Endstand des alten und den Anfangsstand des neuen Zählers.
+     * Den Endstand am Tauschtag abzulesen und einzutragen ist übliche Praxis. Mit `$counter` gehört ein Stand am
+     * Tauschtag deshalb dem ALTEN Gerät, wenn er näher an dessen Endstand liegt als am Anfangsstand des neuen; sonst und
+     * bei Gleichstand dem neuen wie bisher. Bis v3.14 hing auch der Endstand am neuen Gerät, und die Rechnung zählte
+     * beim Überbrücken den ganzen Endstand als Verbrauch.
+     *
+     * L-Z111b, L-Z111d — Grenzen davor: Ein Stand über dem Endstand des alten Geräts gehört nie dem alten, einer unter
+     * dem Anfangsstand des neuen nie dem neuen (ein kleiner Endstand, etwa 1,2, und 2,0 vom neuen Zähler: das neue Gerät).
+     * Gerundet erfasste End- und Anfangsstände lässt ein Spielraum gelten: oben min(1 Einheit, |Endstand − Anfangsstand|
+     * / 4), unten 1 Einheit (SWAP_ROUNDING). Innerhalb des Spielraums und wenn beide Grenzen greifen, entscheidet die Nähe;
+     * einen Stand knapp jenseits meldet die Rechnung als „vermutlich gerundet“ (swapRoundingHints).
+     *
+     * @param array<string,mixed> $meter
+     * @param mixed $counter Stand der Ablesung; null (oder keine Zahl): nur nach dem Datum
+     * @return array<string,mixed>|null null, wenn kein Gerät den Tag abdeckt
+     */
+    public static function deviceFor(array $meter, string $date, mixed $counter = null): ?array
+    {
+        $dev = null;
         foreach ($meter['devices'] ?? [] as $d) {
+            if (!is_array($d)) continue;
             if ($date < ($d['installed_on'] ?? '9999-99-99')) continue;
-            // v1.6.1 — Issue #13: am Tausch-Tag (removed_on) ist das
-            // alte Gerät bereits ausgebaut; eine Ablesung an diesem
-            // Tag gehört zum neuen Gerät.
             if (!empty($d['removed_on']) && $date >= $d['removed_on']) continue;
-            return $d;
+            $dev = $d;
+            break;
         }
-        return null;
+        $c = FieldRules::counter($counter);
+        if ($dev === null || $c === null || ($dev['installed_on'] ?? null) !== $date) return $dev;
+        foreach ($meter['devices'] as $old) {
+            if (!is_array($old) || ($old['removed_on'] ?? null) !== $date) continue;
+            $final = FieldRules::counter($old['final_counter'] ?? null);
+            if ($final === null) continue;   // ohne Endstand kein Vergleich: nach dem Datum
+            $init = FieldRules::counter($dev['initial_counter'] ?? null) ?? 0.0;
+            // L-Z111b/L-Z111d — Grenzen mit Rundungsspielraum: Ein Zählwerk läuft nicht über seinen Endstand, ein neues
+            // beginnt nicht unter seinem Anfangsstand; gerundet erfasste End- und Anfangsstände verschieben das um wenig.
+            // Oben gilt die Grenze ab mehr als min(1 Einheit, |Endstand − Anfangsstand| / 4), unten ab mehr als 1 Einheit.
+            // Schließt nur eine Grenze ein Gerät aus, gilt das andere; innerhalb und wenn beide greifen: B2.
+            $aboveOld = $c > $final + min(self::SWAP_ROUNDING, abs($final - $init) / 4);
+            $belowNew = $c < $init - self::SWAP_ROUNDING;
+            if ($aboveOld && !$belowNew) return $dev;
+            if ($belowNew && !$aboveOld) return $old;
+            return abs($c - $final) < abs($c - $init) ? $old : $dev;
+        }
+        return $dev;
+    }
+
+    /**
+     * v3.15.0 (#111, L-Z111d) — Hinweise „vermutlich gerundet“: ein Stand am Tauschtag, der dem alten Gerät gehört und
+     * über dessen Endstand liegt (`kind` final), oder dem neuen und unter dessen Anfangsstand (`kind` initial), jeweils
+     * nur innerhalb des Rundungsspielraums wie in deviceFor (L-Z111c/L-Z111d). Liegt der Stand weiter jenseits, greifen
+     * beide Grenzen und die Nähe entscheidet; „gerundet“ wäre dort falsch, einen eigenen Hinweis gibt es nicht (L-Z111b).
+     * Der Stand zählt; die Warnung nennt den Stand des Tauschs (`swap_counter`), der vermutlich gerundet erfasst ist.
+     *
+     * @param array<array-key,mixed> $readings Ablesungen des Zählers
+     * @return list<array{type:string, reading_id:mixed, date:string, counter:float, kind:string, swap_counter:float}>
+     */
+    public static function swapRoundingHints(array $meter, array $readings): array
+    {
+        $byId = [];
+        $removedOn = [];
+        $initOn = [];   // Anfangsstand des am Tag eingebauten Geräts, für den Spielraum oben wie in deviceFor
+        foreach ($meter['devices'] ?? [] as $d) {
+            if (!is_array($d)) continue;
+            if (is_scalar($d['id'] ?? null)) $byId[(string)$d['id']] = $d;
+            if (is_string($d['removed_on'] ?? null)) $removedOn[$d['removed_on']] = true;
+            if (is_string($d['installed_on'] ?? null)) $initOn[$d['installed_on']] = FieldRules::counter($d['initial_counter'] ?? null) ?? 0.0;
+        }
+        $out = [];
+        foreach ($readings as $r) {
+            if (!is_array($r) || !is_string($r['date'] ?? null) || !isset($removedOn[$r['date']])) continue;
+            $c = FieldRules::counter($r['counter'] ?? null);
+            if ($c === null) continue;
+            $id = is_string($r['device_id'] ?? null) ? $r['device_id'] : (self::deviceFor($meter, $r['date'], $c)['id'] ?? null);
+            $dev = is_scalar($id) ? ($byId[(string)$id] ?? null) : null;
+            if ($dev === null) continue;
+            $final = FieldRules::counter($dev['final_counter'] ?? null);
+            $init = FieldRules::counter($dev['initial_counter'] ?? null) ?? 0.0;
+            // ohne Gerät, das am Tag beginnt, kein Tausch und kein Spielraum
+            $up = $final !== null && isset($initOn[$r['date']]) ? min(self::SWAP_ROUNDING, abs($final - $initOn[$r['date']]) / 4) : 0.0;
+            if (($dev['removed_on'] ?? null) === $r['date'] && $final !== null && $c > $final
+                && $c <= $final + $up) {
+                $out[] = ['type' => 'swap_rounded', 'reading_id' => $r['id'] ?? null, 'date' => $r['date'], 'counter' => $c, 'kind' => 'final', 'swap_counter' => $final];
+            } elseif (($dev['installed_on'] ?? null) === $r['date'] && $c < $init
+                && $c >= $init - self::SWAP_ROUNDING) {
+                $out[] = ['type' => 'swap_rounded', 'reading_id' => $r['id'] ?? null, 'date' => $r['date'], 'counter' => $c, 'kind' => 'initial', 'swap_counter' => $init];
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * v3.15.0 (#111) — Gehören zwei Stände (`date`, `counter`) verschiedenen Geräten (deviceFor)? Für die Rückfragen beim
+     * Erfassen und im Haushaltsimport („Gerätetausch dazwischen“: dann kein Vergleich der Stände).
+     *
+     * @param array<string,mixed> $a
+     * @param array<string,mixed> $b
+     */
+    public static function changesDevice(array $meter, array $a, array $b): bool
+    {
+        $da = self::deviceFor($meter, (string)($a['date'] ?? ''), $a['counter'] ?? null);
+        $db = self::deviceFor($meter, (string)($b['date'] ?? ''), $b['counter'] ?? null);
+        return ($da['id'] ?? null) !== ($db['id'] ?? null);
+    }
+
+    /**
+     * v3.15.0 (#111) — Ablesungen ihrem Gerät zuordnen (deviceFor mit Tag und Stand). Geändert wird nur eine Ablesung,
+     * die ein Gerät trägt, das nicht passt, und deren Tag ein Gerät abdeckt. Unberührt bleiben Ablesungen ohne Gerät
+     * (die Rechnung ordnet sie selbst zu, ConsumptionService::deviceIdOnDate), Tage ohne Gerät, Ablesungen anderer
+     * Zähler und Altwerte ohne lesbaren Tag. Reihenfolge und Schlüssel bleiben.
+     *
+     * @param list<array<string,mixed>> $meters Zähler einer Verbrauchsart (auch nur einer)
+     * @param array<array-key,mixed> $readings Ablesungen der Verbrauchsart, wie gespeichert
+     * @return array{0: array<array-key,mixed>, 1: int} Ablesungen und Zahl der neu zugeordneten
+     */
+    public static function alignReadings(array $meters, array $readings): array
+    {
+        $byId = [];
+        foreach ($meters as $m) {
+            if (is_array($m) && is_scalar($m['id'] ?? null) && is_array($m['devices'] ?? null)) $byId[(string)$m['id']] = $m;
+        }
+        if ($byId === []) return [$readings, 0];
+        $n = 0;
+        foreach ($readings as $i => $r) {
+            if (!is_array($r) || !is_string($r['device_id'] ?? null) || !Dates::isIsoDate($r['date'] ?? null)) continue;
+            $m = is_scalar($r['meter_id'] ?? null) ? ($byId[(string)$r['meter_id']] ?? null) : null;
+            if ($m === null) continue;
+            $d = self::deviceFor($m, $r['date'], $r['counter'] ?? null);
+            if (!is_scalar($d['id'] ?? null) || (string)$d['id'] === $r['device_id']) continue;
+            $readings[$i]['device_id'] = (string)$d['id'];
+            $n++;
+        }
+        return [$readings, $n];
+    }
+
+    /**
+     * v3.15.0 (#111) — nach einer Änderung an der Gerätekette eines Zählers seine Ablesungen neu zuordnen
+     * (alignReadings); geschrieben wird nur, wenn sich etwas ändert.
+     */
+    private function realignReadings(string $utility, ?array $meter): int
+    {
+        if ($meter === null || Utilities::isDelivery($utility)) return 0;
+        [$all, $n] = self::alignReadings([$meter], FieldRules::stored($this->store, "$utility/readings.json", 'readings'));
+        if ($n > 0) $this->store->write("$utility/readings.json", $all);
+        return $n;
     }
 
     private function assertUtility(string $utility): void
@@ -1045,6 +1220,23 @@ final class MeterService
             if ($role === 'heat_pump') $meter['heat_source'] = true;
             else unset($meter['heat_source']);
         }
+    }
+
+    /**
+     * v3.15.0 (B-13) — `stale_alert`: Meldet die App für diesen Zähler „Stand aus Home Assistant steht“ und den
+     * Nachholverbrauch? Wahrheitswert nach der einen Regel (Input::flag, Unlesbares 400 mit dem Feld); `null` oder leer
+     * nimmt den Schalter zurück. Gespeichert wird nur eine Abweichung von der Vorgabe der Rolle, die der Zähler nach
+     * diesem Schritt hat (deshalb nach applyRole): So hält ein Dialog, der den Schalter beim Rollenwechsel mitschickt,
+     * nicht die Vorgabe der alten Rolle fest. Ohne das Feld in der Eingabe bleibt ein gespeicherter Schalter, wie er ist.
+     */
+    private function applyStaleAlert(string $utility, array &$meter, array $input): void
+    {
+        if (!array_key_exists(self::STALE_ALERT, $input)) return;
+        $v = $input[self::STALE_ALERT];
+        if ($v === null || $v === '') { unset($meter[self::STALE_ALERT]); return; }
+        $on = self::flag($v, self::STALE_ALERT);
+        if ($on === Utilities::staleAlertDefault($utility, Utilities::roleOf($utility, $meter))) unset($meter[self::STALE_ALERT]);
+        else $meter[self::STALE_ALERT] = $on;
     }
 
     /**

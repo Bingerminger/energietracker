@@ -9,6 +9,12 @@
 .inbox-drop { display: flex; flex-direction: column; align-items: center; gap: var(--sp-1); margin-bottom: var(--sp-4); }
 .inbox-drop__icon { display: block; line-height: 0; }
 .inbox-drop__title { font-weight: 600; color: var(--text-1); }
+/* v3.15.0 (Feinschliff fs3, A5-21) — am Handy (Finger und schmal) lässt sich nichts hierher ziehen: „PDF auswählen“ */
+.inbox-drop__title--waehlen { display: none; }
+@media (pointer: coarse) and (max-width: 600px) {
+  .inbox-drop__title--ziehen { display: none; }
+  .inbox-drop__title--waehlen { display: block; }
+}
 .inbox-drop__hint { font-size: var(--fs-sm); }
 .inbox-drop--off { cursor: default; opacity: .7; }
 .inbox-drop:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -59,8 +65,6 @@
   font-size: var(--fs-sm); color: var(--text-2); font-style: italic; overflow-wrap: anywhere; }
 .inbox-edit { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
 .inbox-edit .input, .inbox-edit .select { width: auto; min-width: 10rem; }
-.inbox-empty { margin-top: var(--sp-3); }
-.inbox-empty summary { cursor: pointer; color: var(--text-2); font-size: var(--fs-sm); }
 .link-btn { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; font-style: normal; cursor: pointer; text-decoration: underline; }
 
 .inbox-proposals { list-style: none; margin: 0 0 var(--sp-3); padding: 0; display: grid; gap: var(--sp-2); }
@@ -87,15 +91,16 @@
 .inbox-gist__action { margin: 0 0 var(--sp-2); display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .inbox-gist__remind { display: inline-flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
 .inbox-gist__remind .input { width: auto; }
-.inbox-gist__more summary { cursor: pointer; color: var(--text-2); font-size: var(--fs-sm); }
-.inbox-gist__more ul { margin: var(--sp-2) 0 0; padding-left: var(--sp-5); font-size: var(--fs-sm); color: var(--text-2); }
+.inbox-gist__more ul { margin: 0; padding-left: var(--sp-5); font-size: var(--fs-sm); color: var(--text-2); }
 .inbox-gist-line { margin-top: var(--sp-0); font-size: var(--fs-sm); color: var(--text-2); }.inbox-table .cell-actions { white-space: normal; }
 /* am iPhone: Name und Kernaussage nicht auf Wortbreite quetschen — die Tabelle scrollt in ihrem Rahmen */
 .inbox-table td:first-child { min-width: 15rem; }
 
 /* ── v3.7.0 (Paket betrieb) — Akte je Vertrag und Zähler ── */
-.dossier { margin-top: var(--sp-3); border-top: 1px solid var(--border-1); padding-top: var(--sp-2); }
-.dossier__summary { cursor: pointer; font-size: var(--fs-sm); color: var(--text-2); }
+/* v3.15.0 (Feinschliff fs3, fs-F7) — die Akte im einen Aufklapper (flach: Linie darüber, Pfeil, Kopf klein wie bisher) */
+.dossier { margin-top: var(--sp-3); }
+.dossier > .fold--flat { margin-top: 0; }
+.dossier > .fold--flat > .fold__head { font-size: var(--fs-sm); }
 .dossier__tools { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; margin: var(--sp-2) 0; }
 .dossier__tools .select, .dossier__tools .input { width: auto; min-width: 9rem; }
 .dossier__list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
@@ -135,3 +140,35 @@ body.doc-dock-open .modal-backdrop { right: var(--doc-dock-w); }
   body.doc-dock-open .modal-backdrop { right: 0; bottom: calc(var(--doc-dock-h) + var(--tabbar-h)); }
 }
 @media print { .doc-dock { display: none; } }
+
+/* v3.15.0 (#124) — „Dokumente“: gleich hohe Zeilen, am Handy eine Liste ohne Querscrollen */
+.documents__tools { display: grid; gap: var(--sp-2); margin-bottom: var(--sp-3); }
+/* v3.15.0 (L-DMS) — Filter im Aufklapper der App; gesetzte Filter als kleine Marken, ✕ hebt einen auf */
+.documents__tools > .documents__filters { margin-top: 0; }
+.documents__marks { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.documents__mark { display: inline-flex; align-items: center; gap: var(--sp-1); padding-right: 0; }
+.documents__mark .chip__x { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 28px;
+  margin: calc(-1 * var(--sp-1)) 0; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; border-radius: var(--r-sm); }
+.documents__mark .chip__x:hover { background: var(--bg-2); }
+.documents__checks { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); align-items: center; }
+.documents__list { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-rows: 1fr; }
+.documents__row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; min-height: 4.25rem;
+  padding: var(--sp-2) 0; border-top: 1px solid var(--border-1); }
+.documents__icon { color: var(--text-2); display: inline-flex; }
+.documents__main { display: grid; gap: 2px; min-width: 0; }
+.documents__title { font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
+.documents__links { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.documents__links .badge { margin-left: 0; }
+.documents__chev { display: none; }
+@media (max-width: 600px) {
+  /* am Handy nur der Pfeil: Der Name mit Anbieter und Datum braucht die Breite */
+  .documents__row { gap: var(--sp-2); }
+  .documents__more { display: none; }
+  .documents__chev { display: inline-flex; }
+}
+.documents__rename { display: flex; gap: var(--sp-2); }
+.documents__rename .input { min-width: 0; flex: 1; }
+.documents__facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); margin: var(--sp-3) 0; overflow-wrap: anywhere; }
+.documents__facts dd { margin: 0; }
+.documents__places { list-style: none; margin: 0 0 var(--sp-3); padding: 0; }
+.documents__places li { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); min-height: 2.75rem; border-top: 1px solid var(--border-1); }

@@ -101,6 +101,12 @@ metering concept”** on the meters page of electricity.
 **Connections** are not in the assistant but points in the list, each with its prerequisite: “People and sign-ins” and
 “Notifications to Home Assistant” (Experienced), “Connect evcc” (Expert).
 
+**Technology and connections** *(v3.15.0)*: the items “Connect Home Assistant and assign meters”, “Connect AI”,
+“Connect evcc”, “Notifications to Home Assistant” and “People and sign-ins” follow the switch **“Show technology and
+connections”**: when it is on, they stand open in the group of your level, with a note on where they belong; when it
+is off, they stay in their group. They count as before
+([Experience levels § 4](../referenz/stufen.md#4-technology-and-connections-v3150)).
+
 **After restoring a backup** the list first shows administrators **“Back in service”**: what a backup deliberately leaves
 out. **“Check connections”** appears only when a connection with its own page under “Connections” is set up: “reading
 your mail”, “evcc” or “notifications”. **Just opening** the “Connections” page or one of its sub-pages ticks the item
@@ -115,7 +121,8 @@ time is missing; counts as done), **“Cannot start yet”** with the reason (su
 reading is due**: the basics are complete from the first day and stay complete. The reading is due as soon as more days
 have passed since it than set under “Warn after” (default 45). The item names that day and offers your own reminder
 under “Dates”. **From that day** “To do” reminds you to read the meter (“take a meter reading”), and the second reading
-is “Next” in the list again. **Consumption right away** comes from the optional field **“Reading from your last bill”**
+is “Next” in the list again. *(v3.15.0)* **It still counts as soon as the other basics are in place:** the home stays
+“Set up” and does not fall back to “Setup n of m”. **Consumption right away** comes from the optional field **“Reading from your last bill”**
 on “Meter readings”: it appears on every meter without a reading, its date must be before the new reading, and both are
 saved together.
 
@@ -145,7 +152,7 @@ says that a person with admin rights sets up the home with questions. The home s
 
 As soon as there are two readings and a contract:
 
-- **Overview:** as a beginner three answers (Will I get money back? More or less than last year? What needs doing?),
+- **Overview:** as a beginner three answers (Is my advance enough? More or less than last year? What needs doing?),
   from “Experienced” on also tiles per utility.
 - **Page of each utility:** monthly table with consumption, costs and balance, the contract and balance card with the
   expected bill.
@@ -169,7 +176,7 @@ As soon as there are two readings and a contract:
 
 Settings → **Data and backup** → Backup and restore → **Download backup**: a complete, portable state (format
 3.0). In Docker your data lives in the mounted `data/` folder anyway. Before starting over, the sample household and
-deleting a meter with its data, the app saves a snapshot itself
+deleting a meter with its data, the app makes a backup itself
 ([Bring a backup back](tutorial-neu-anfangen.md#5-bring-a-backup-back)).
 
 ---

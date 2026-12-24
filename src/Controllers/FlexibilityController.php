@@ -67,8 +67,8 @@ final class FlexibilityController
         try {
             $r = $this->prices->syncSmardIntervals($this->year($req), $this->month($req));
         } catch (LocalizedException $e) {
-            if ($e->key !== MarketPriceService::QH_FAILED) throw $e;
-            Response::error($this->i18n->t($e->key, $e->params), 502, null, $e->key);
+            // v3.15.0 (b4c) — dieselben Antworten wie der Monatsabruf (429 mit `retry_at`, 503 gesperrt)
+            MarketPriceController::fail($this->i18n, $e, MarketPriceService::QH_FAILED);
         }
         Response::json($r);
     }

@@ -58,9 +58,9 @@ jobs:
       - name: Composer-Dependencies, jsdom und libfaketime installieren
         run: |
           composer install --no-progress --no-interaction --prefer-dist
-          # Ohne die Schalter legt npm package.json und package-lock.json im Wurzelverzeichnis an, und PHPUnit läuft hier
-          # im selben Job: WebrootRulesTest meldete package-lock.json als ungesperrt (rot am 22. und 29.11.2026)
-          npm install --no-save --no-package-lock --no-audit --no-fund jsdom
+          # v3.15.0 (N1033) — dieselben festen Versionen wie ci.yml, nur unter tests/ (bis v3.14.0 die neueste jsdom
+          # ohne Lockfile; ein package-lock.json im Wurzelverzeichnis meldete WebrootRulesTest als ungesperrt)
+          npm ci --prefix tests --no-audit --no-fund
           sudo apt-get update -qq
           sudo apt-get install -y -qq faketime
 

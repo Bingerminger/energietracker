@@ -45,12 +45,8 @@ if (MODE !== 'leer') {
 
 // ---- Bausteine für Dialoge und Ausschnitte --------------------------------------------------
 const settle = async (page, ms = 800) => { await page.waitForLoadState('networkidle').catch(() => {}); await page.waitForTimeout(ms); };
-/** Beispiel der Werkstatt anklicken, vorher die Art wählen. */
-const preset = (id, utility) => async (page) => {
-  if (utility) { await page.selectOption('#util-select', utility); await settle(page, 1500); }
-  await page.click(`#ws-presets [data-preset="${id}"]`);
-  await settle(page, 2000);
-};
+// v3.15.0 (K3b, E91) — die Beispiele der Werkstatt je Zähler (`preset(id, art)`) sind mit ihr entfallen; die Seite Prognose zeigt
+// oben die Werkstatt in drei Stufen.
 /** Rechteck um alle Treffer (Seitenkoordinaten bei Scroll 0), mit Rand, im Fenster gehalten. */
 const around = (sel, padX = 16, padY = padX) => async (page) => page.evaluate(([sel, padX, padY]) => {
   window.scrollTo(0, 0);
@@ -216,9 +212,49 @@ const SHOTS = [
   ['erfassen-iphone', '#/dashboard', 390, 844, { mobile: true, act: 'capture' }],
 
   // ---- Paket bilder: Werkstatt, Bericht, Verträge, Dialoge, Ausschnitte ----
-  ['prognose', '#/forecast', 1440, 1500, { page: true, act: preset('cold_winter') }],
-  ['werkstatt-heizoel', '#/forecast', 1440, 1440, { page: true, act: preset('heat_pump', 'heizoel') }],
-  ['werkstatt-pv', '#/forecast', 1440, 1440, { page: true, act: preset('battery', 'pv_einspeisung') }],
+  // v3.15.0 (K3b, E91) — „werkstatt-heizoel“ und „werkstatt-pv“ zeigten Beispiele der Werkstatt je Zähler und sind mit ihr entfallen
+  // v3.15.0 (tbild, Lead F4 A) — Stufe 3 „Investieren“ mit dem ersten Vorschlag der Werkstatt (vorgewählt) und „Bezahlt nach“.
+  // Der vorbereitete „Vorschlag der KI“ (Beispiel, ohne KI) wird über „Verwerfen“ zugeklappt (setzt und speichert nichts), die
+  // Leiste des Beispielhaushalts über ihr × (nur dieses Browserfenster): Sonst stünden bis 1500 px weder Vorschläge noch
+  // „Bezahlt nach“ im Bild. Das Bild endet unter den Karten der Vorschläge (höchstens 1500 px): Die Zeilen darunter („Warum ist
+  // keine Wärmepumpe dabei?“, „Preis fehlt“, Vergütung der PV bis zum EEG 2027) stünden sonst angeschnitten im Bild.
+  ['prognose', '#/forecast', 1440, 1500, { clip: async (page) => page.evaluate(() => {
+    window.scrollTo(0, 0);
+    const picks = document.querySelector('#ws-stages .wk-picks')?.getBoundingClientRect();
+    if (!picks || picks.bottom + 16 > innerHeight) throw new Error('Vorschläge nicht ganz im Bild');
+    return { x: 0, y: 0, width: innerWidth, height: Math.round(picks.bottom + 16) };
+  }), act: async (page) => {
+    await page.waitForSelector('#ws-stages .wk-stair', { timeout: 30000 });
+    await settle(page, 1200);
+    await page.click('#ws-stages [data-stage="3"]');
+    await page.waitForSelector('#ws-stages .wk-picks .wk-pick[aria-pressed="true"]', { timeout: 60000 });
+    const drop = page.locator('#ws-stages [data-ki-drop]');
+    if (await drop.count()) { await drop.first().click(); await settle(page, 1200); }
+    const bar = page.locator('#demo-household-bar .demo-bar__close, [data-role="household-demo-bar"] .demo-bar__close');
+    if (await bar.count()) { await bar.first().click(); await page.waitForTimeout(400); }
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await settle(page, 1500);
+  } }],
+  // v3.15.0 (tbild) — nur für die Projektseite, Folie „Was kostet das nächste Jahr?“: „Verlauf + Prognose“ mit Band aus
+  // „Prognose im Detail“ (Gas, Hauptzähler), bis zur Zeile „Jahr: … in 80 % der Jahre zwischen …“. Kein Bild der Doku: Ablage
+  // unter site/tools/quellen/prognose-detail.<lang>.png, die dunkle (--dunkel) unter site/tools/quellen/dunkel/. Das Fenster
+  // ist so hoch, dass die Karte ohne Scrollen ganz darin steht (Ausschnitt bei Scroll 0, wie `around`).
+  ['prognose-detail', '#/forecast', 1440, 4200, {
+    act: async (page) => {
+      await page.waitForSelector('#ws-stages .wk-stair', { timeout: 30000 }).catch(() => {});
+      await page.locator('#fc-classic [aria-expanded]').first().click();
+      await page.waitForSelector('#fc-chart', { state: 'visible', timeout: 15000 });
+      await settle(page, 2500);
+    },
+    clip: async (page) => page.evaluate(() => {
+      window.scrollTo(0, 0);
+      const card = document.querySelector('#fc-chart').closest('.card').getBoundingClientRect();
+      // bis vor den Hinweis darunter (etwa „1 Monatswert ist verteilt“), sonst bis zum Ende der Zeilen
+      const el = document.querySelector('#fc-info'), warn = el.querySelector('.infobox');
+      const bottom = warn ? warn.getBoundingClientRect().top - 4 : el.getBoundingClientRect().bottom + 16;
+      if (card.bottom > innerHeight) throw new Error('Karte „Verlauf + Prognose“ reicht über das Fenster');
+      return { x: Math.round(card.left), y: Math.round(card.top), width: Math.round(card.width), height: Math.round(bottom - card.top) };
+    }) }],
   ['jahresbericht', '#/report/print?year=2025', 1440, 1500, { page: true }],
   ['uebersicht-abrechnungsjahr', '#/dashboard', 1440, 1500, {
     act: async (page) => { await page.click('[data-period-mode="billing"]'); await settle(page, 1800); },

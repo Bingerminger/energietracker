@@ -74,7 +74,11 @@ final class EvChargingReportService
             } else {
                 $p = $payerRows[$ym] ?? null;
                 if ($p !== null && !empty($p['contract_id']) && (float)($p['kwh'] ?? 0) > 0) {
-                    $price = (float)$p['kwh_cost'] / (float)$p['kwh'] * 100;
+                    // v3.15.0 (B-03) — im Teilmonat ohne Preis (E22: Kosten nur der Tage mit Preis) nur die kWh dieser Tage
+                    $pmd = (int)($p['price_missing_days'] ?? 0);
+                    $days = (int)($p['days'] ?? 0);
+                    $priced = $pmd > 0 && $days > $pmd ? (float)$p['kwh'] * ($days - $pmd) / $days : (float)$p['kwh'];
+                    $price = (float)$p['kwh_cost'] / $priced * 100;
                     $base = (float)($p['base_price_eur'] ?? 0);
                     // v3.2.0 — höchstens der ganze Grundpreis: Lädt PV hinter dem
                     // Hauszähler, misst die Wallbox mehr, als aus dem Netz kam

@@ -32,6 +32,7 @@ final class ErrorHandlerFatalTest extends TestCase
         self::$server = proc_open([PHP_BINARY, '-d', 'display_errors=0', '-d', 'log_errors=0', '-S', "127.0.0.1:$port",
             dirname(__DIR__, 2) . '/fixtures/fatal-request.php'],
             [0 => ['pipe', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, dirname(__DIR__, 2) . '/fixtures', $env);
+        \Energietracker\Tests\Support\ServerWatch::add(self::$server);   // v3.15.0 — endet auch bei einem Abbruch
         for ($i = 0; $i < 100; $i++) {
             $fp = @fsockopen('127.0.0.1', $port, $errno, $errstr, 0.1);
             if ($fp) { fclose($fp); return; }

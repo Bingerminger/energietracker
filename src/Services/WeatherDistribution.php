@@ -22,8 +22,9 @@ use Energietracker\Config\Utilities;
  * Strom, Wasser, Lieferarten (dort verteilt schon der Tankverbrauch nach Gradtagen) und Zähler mit Verbrauch je
  * Zeitraum bleiben tagesanteilig, die Wärmepumpe auch (Entscheidung E1).
  *
- * **Nur die Monatswerte** (Monatstabelle, Auswertung, CSV-Monate). Abrechnungsjahr, Saldo und Kosten rechnen weiter
- * tagesanteilig: Die Verträge bekommen die Menge nach Tagen (`_bill_kwh`, in der Antwort `billed_kwh`), wie bei den
+ * **Nur die Monatswerte** (Monatstabelle, Auswertung, CSV-Monate). Abrechnungsjahr, Saldo und Kosten folgen nicht dem
+ * Wetter: Die Verträge bekommen die Menge nach Tagen bzw. seit v3.15.0 (F1045) bei Heizgas nach Gradtagzahlen
+ * (BillingSplit; `_bill_kwh`, in der Antwort `billed_kwh`), wie bei den
  * Ständen „nur für die Abrechnung“ aus v3.9. Die Kennung „gemessen oder verteilt“ (`interpolated`,
  * `measured_share`) bleibt die der Ablesungen: Ein Monat aus einem langen Abstand ist auch nach dem Wetter
  * geschätzt, und verteilte Monate gehen weiter nicht als Messung in ein Modell ein (Zirkelschluss, #37).
@@ -80,7 +81,8 @@ final class WeatherDistribution
     {
         if (!Utilities::exists($utility) || !empty($meter['is_group']) || ($meter['capture'] ?? 'counter') === 'period') return null;
         if (!Utilities::isCumulative($utility) || Utilities::isDelivery($utility)) return null;
-        if (Utilities::isHgtRelevant($utility)) return 'heat';
+        // v3.15.0 (#102) — ein Gaszähler nur für Warmwasser verteilt gleichmäßig (Utilities::isHeatingMeter)
+        if (Utilities::isHgtRelevant($utility)) return Utilities::isHeatingMeter($utility, $meter) ? 'heat' : null;
         if (PvWeatherModel::applies($utility, $meter)) return 'sun';
         return null;
     }

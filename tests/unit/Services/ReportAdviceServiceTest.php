@@ -122,12 +122,19 @@ final class ReportAdviceServiceTest extends ServiceTestCase
 
     // ── Abschlag ─────────────────────────────────────────────────────────
 
+    /**
+     * Unter der Schwelle der Aufgabe keine Aufgabe. v3.15.0 — „Abschlag passt“ nur im Spielraum der Karte (± 5 €,
+     * ConsumptionService::verdictOf); darüber bis zur Schwelle ein Hinweis mit den Worten der Karte. Bis dahin war alles unter der
+     * Schwelle ein Erfolg, auch 49 € Nachzahlung.
+     */
     public function testAdvanceBelowTheThresholdIsASuccess(): void
     {
         $limit = max(ReportAdviceService::ADVANCE_MIN_EUR, 40.0);
         $f = self::facts(['contracts' => [self::contract(['current_advance' => 40.0, 'projected_end_balance' => $limit - 1])]]);
         self::assertSame([], $this->tasks($f, 'advance'));
-        self::assertCount(1, $this->successes($f, 'advanceOk'));
+        self::assertSame([], $this->successes($f, 'advanceOk'), 'über 5 €: kein „Abschlag passt“');
+        $ok = self::facts(['contracts' => [self::contract(['current_advance' => 40.0, 'projected_end_balance' => 5.0])]]);
+        self::assertCount(1, $this->successes($ok, 'advanceOk'));
     }
 
     public function testAdvanceDueWithSuggestion(): void
@@ -219,6 +226,13 @@ final class ReportAdviceServiceTest extends ServiceTestCase
 
         $t = $this->tasks($in(30, ['offer' => ['label' => 'teurer', 'vs_reference_year2_eur' => 40.0]]), 'cancel');
         self::assertNull($t[0]['euro'], 'ein teureres Angebot ist kein Gewinn');
+
+        // v3.15.0 — ein Angebot, das sich nicht rechnen lässt, nennt den Grund (bis v3.14 fehlte es ohne Hinweis)
+        $t = $this->tasks($in(30, ['expected_consumption' => 2715.4, 'offers_skipped' => [
+            ['label' => 'Dynamisch Süd', 'reason' => 'Für Juli 2026 fehlt der Börsenpreis.'], ['label' => null, 'reason' => 'Es sind keine Börsenpreise geladen.']]]), 'cancel');
+        self::assertContains('Nicht verglichen: „Dynamisch Süd“. Für Juli 2026 fehlt der Börsenpreis.', $t[0]['steps']);
+        self::assertContains('Es sind keine Börsenpreise geladen.', $t[0]['steps']);
+        self::assertSame([], array_filter($this->tasks($in(30), 'cancel')[0]['steps'], fn($s) => str_contains($s, 'Nicht verglichen')));
     }
 
     /** Mangel 6 — Wasser lässt sich nicht wechseln. */
@@ -439,6 +453,27 @@ final class ReportAdviceServiceTest extends ServiceTestCase
         $r = $this->advice()->evaluate(self::facts(['totals' => ['cost_now' => 900.0, 'cost_prev' => 1000.0, 'cost_pct' => -10.0]]));
         self::assertSame(['costDown'], array_column($r['successes'], 'rule'));
         self::assertEqualsWithDelta(100.0, $r['successes'][0]['euro']['value'], 0.001);
+    }
+
+    /**
+     * v3.15.0 — „Vergleich mit dem Vorjahr“ ohne Vergleich: Ist das Berichtsjahr erst teilweise erfasst, sagt der
+     * Kasten das wie die Ampel (`noCompareText`), statt „Für {Vorjahr} fehlen Daten“. Zahlgrenzen 1, 11, 12, 0.
+     */
+    public function testNeutralWithoutComparisonNamesAnIncompleteYear(): void
+    {
+        $reason = function (array $totals): string {
+            $r = $this->advice()->evaluate(self::facts(['year' => 2026, 'totals' => $totals]));
+            self::assertSame(['neutral'], array_column($r['infos'], 'rule'));
+            return $r['infos'][0]['reason'];
+        };
+        $eleven = $reason(['cost_pct' => null, 'consumption_pct' => null, 'coverage_now' => 11]);
+        self::assertStringContainsString('2026 ist erst zu 11 von 12 Monaten erfasst.', $eleven);
+        self::assertStringContainsString('Verglichen wird mit 2025', $eleven);
+        self::assertStringNotContainsString('fehlen Daten', $eleven);
+        self::assertStringContainsString('erst zu 1 von 12 Monaten', $reason(['coverage_now' => 1]));
+        self::assertSame('Für 2025 fehlen Daten zum Vergleich.', $reason(['coverage_now' => 12]));
+        self::assertSame('Für 2025 fehlen Daten zum Vergleich.', $reason(['coverage_now' => 0]));
+        self::assertSame('Für 2025 fehlen Daten zum Vergleich.', $reason([]), 'ohne Angabe gilt das Jahr als ganz erfasst');
     }
 
     public function testPercentHasNoNegativeZero(): void

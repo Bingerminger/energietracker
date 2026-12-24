@@ -15,8 +15,8 @@ Since **v3.12.0** Energietracker speaks the **Model Context Protocol (MCP)**,
 the common language AI programs use to work with tools. The AI is the user
 interface, Energietracker the record behind it: it calculates, the AI tells.
 The AI gets the same figures as the app’s views, each with its
-[basis](../verstehen/18-herkunft.md) (measured, entered, distributed, assumed,
-estimated).
+[basis](../verstehen/18-herkunft.md) (measured, entered, law, distributed,
+assumed, estimated).
 
 The interface is **off by default**. An admin switches it on and creates a key
 of its own for every AI program.
@@ -73,7 +73,7 @@ can be put next to your meter readings.
 | | Copying text into a chat | Through MCP |
 |---|---|---|
 | Up to date | as of the moment you copied | fresh from your data with every question |
-| Basis of each figure | gets lost | measured, entered, distributed, assumed or estimated is on every figure |
+| Basis of each figure | gets lost | measured, entered, law, distributed, assumed or estimated is on every figure |
 | Who calculates | the language model | Energietracker, the AI tells |
 | Changes | by hand | only as a proposal that you confirm |
 
@@ -317,6 +317,7 @@ menu or as commands when you type `/`:
 | `yearly_report` | yearly report like the app’s PDF | `year` (otherwise last year), `billing_period` (`true`: billing year) |
 | `bill_review` | check a bill: is it right, reasons, difference in euros and quantity | `document_id` (inbox) or `bill_id` (recorded), `utility` |
 | `deadlines_check` | what is coming up: what to do, by when, who is responsible | `days` (1 to 366, otherwise 90) |
+| `workshop_proposal` | proposal for the workshop: a selection that suits the house today and its levers, which you take over in the app *(v3.15.0)* | none |
 <!-- /mcp-prompts -->
 
 **Resources** are reading material for the AI (depending on the program, to attach):
@@ -335,12 +336,17 @@ menu or as commands when you type `/`:
 <!-- mcp-tools -->
 - **Read** (scope `mcp`): `get_overview` (start here: how are things?),
   `list_meters`, `get_deadlines`, `get_contracts`, `get_consumption`,
-  `get_forecast`, `run_scenario` (what if), `list_readings`, `list_bills`,
+  `get_forecast`, `get_dynamic_tariff_check` (is a dynamic tariff worth it?),
+  `run_scenario` (what if), `run_house_scenario` (heating,
+  electricity and PV of the house together), `get_workshop_stages` (the
+  workshop in three stages: today, after saving, after investing),
+  `list_readings`, `list_bills`,
   `check_bill`, `get_insights`, `get_yearly_report`, `list_documents`,
   `get_document`, `get_document_schema`.
 - **Propose and apply** (scope `mcp_write`): `read_document` (the AI reads a
-  document itself), `propose_reading`, `propose_document`, `apply_proposal`,
-  `cancel_proposal`.
+  document itself), `propose_reading`, `propose_document`,
+  `propose_workshop_scenario` (propose a selection to the workshop, *v3.15.0*),
+  `apply_proposal`, `cancel_proposal`.
 <!-- /mcp-tools -->
 
 The server describes the input and output of every tool itself (JSON Schema in
@@ -432,6 +438,34 @@ The history names both: **AI (key “…”), confirmed by** you.
    Book the bill’s result (back payment €42.70).* The figures are in the sentence so that you
    can compare them. The provider stands only next to it, as text from the document.
 3. You compare with the bill and click **Take over**, or **Reject**.
+
+<a id="werkstatt"></a>
+
+### Example: a proposal for the workshop *(v3.15.0)*
+
+<!-- doc-claim: ki-workshop-proposal (McpWorkshopProposalDocsTest) -->
+The AI can propose a selection to the [workshop in three stages](was-waere-wenn.md): levers from
+stage 2, technology and frame from stage 3. **Nothing is saved**, not even with your consent in
+the AI program.
+
+1. You write: “What can we save? Propose something for the workshop.” Or you pick the prompt
+   `workshop_proposal`.
+2. The AI reads with `get_workshop_stages` what the house costs today and what the search finds
+   within the budget, then calls `propose_workshop_scenario` with one sentence on why.
+3. It answers along these lines: “Proposal created: *Workshop: Cooler rooms: 1 degree cooler;
+   Heat pump; budget €40,000; Loan, 10 years. €346 a month instead of €365 today. …*
+   You see it in the app under Forecast → What can we save? → AI proposal.”
+   The amounts are made up; Energietracker calculates the real ones itself.
+4. At the top of the workshop the card **AI proposal** shows the AI’s sentence, the selection and
+   the amounts. **View** puts the proposal into the comparison of options below, calculated with
+   your other inputs. **Take over** sets the workshop’s inputs. **Discard** rejects it.
+
+What the AI does not propose: costs, prices, interest and weather, and **never a subsidy**. The
+limits are those of the page’s sliders. A proposal for the workshop is **always taken over in
+the app**, even when the switch “Confirm changes in the app only” is off, and is valid for
+24 hours. The history records that you took it over; there is no “Undo” for it because no data
+changed. The sample household “Showcase” has a prepared proposal, marked **Example, no AI**.
+<!-- /doc-claim -->
 
 ### What always applies
 

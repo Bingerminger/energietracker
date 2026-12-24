@@ -40,10 +40,12 @@ dom.window.scrollTo = () => {};
 // Gestelltes fetch: jede Antwort braucht 150 ms und respektiert das Abbruchsignal
 const fetchLog = [];
 let healthVersion = null;   // v3.12.0 — Version, die /api/health meldet (null: keine)
+let settingsData = null;    // v3.15.0 (#104) — Antwort von /api/settings (null: wie die übrigen)
 global.fetch = (url, opts = {}) => new Promise((res, rej) => {
   const entry = { url: String(url), signal: opts.signal, aborted: false };
   fetchLog.push(entry);
-  const data = healthVersion && String(url).includes('/api/health') ? { status: 'ok', version: healthVersion } : { ok: 1 };
+  const data = healthVersion && String(url).includes('/api/health') ? { status: 'ok', version: healthVersion }
+    : settingsData && /\/api\/settings$/.test(String(url)) ? settingsData : { ok: 1 };
   const timer = setTimeout(() => res(new Response(JSON.stringify({ success: true, data }),
     { status: 200, headers: { 'content-type': 'application/json' } })), 150);
   opts.signal?.addEventListener('abort', () => {
@@ -95,6 +97,10 @@ const views = {
       return () => { calls.cleanedVisible += document.contains(cv) ? 1 : 0; };
     } }) },
 };
+// v3.15.0 (#104) — eine Seite der Technik (Verbindungen → Home Assistant), eine der Stufe und der Posteingang
+views.connections = { section: 'connections', load: async () => ({ render: (c, p) => { c.innerHTML = `<h1>Verbindung ${p[0]}</h1>`; } }) };
+views.tariffs = { section: 'overview', load: async () => ({ render: (c) => { c.innerHTML = '<h1>Tarife</h1>'; } }) };
+views.inbox = { section: 'inbox', load: async () => ({ render: (c) => { c.innerHTML = '<h1>Post</h1>'; } }) };
 calls.placeRenders = 0;
 calls.ownId = 0;
 calls.inPlace = [];
@@ -102,6 +108,7 @@ calls.cleanedVisible = 0;
 const routes = [
   [/^\/start$/, 'start'], [/^\/slow$/, 'slow'], [/^\/fast$/, 'fast'],
   [/^\/fetching$/, 'fetching'], [/^\/failing$/, 'failing'], [/^\/place$/, 'place'],
+  [/^\/connections\/([a-z]+)$/, 'connections'], [/^\/tariffs$/, 'tariffs'], [/^\/inbox$/, 'inbox'],
 ];
 const view = document.getElementById('view');
 console.error = () => {};   // der Router protokolliert den absichtlichen Fehler
@@ -245,6 +252,82 @@ location.hash = '#/start';
 await sleep(400);
 t('Navigation während des Neuzeichnens: die neue Seite steht allein', view.children.length === 1 && view.textContent.includes('Start')
   && !view.textContent.includes('Platz'), view.textContent.trim());
+
+// 10. v3.15.0 (#104, E75) — Technik und Anbindungen folgen dem Schalter: Eine Seite der Technik öffnet bei ausgeschaltetem
+// Schalter trotzdem, mit eigenem Hinweis („Technik … zeigen“) statt des Hinweises der Stufe; der ausgeblendete Posteingang
+// öffnet mit „Wieder einblenden“ (nur Verwalter: ohne Anmeldung jeder)
+{
+  const levels = await import(`${ROOT}/lib/levels.js`);
+  const state = await import(`${ROOT}/state.js`);
+  const hint = () => view.querySelector('[role="note"]')?.getAttribute('data-role') || (view.querySelector('.level-hint') ? 'level' : '');
+  levels.applyLevel('beginner'); levels.applyTech(false);
+  await sleep(400);
+  location.hash = '#/connections/homeassistant';
+  await sleep(400);
+  t('Technik aus: Seite der Technik offen, mit dem Hinweis der Technik', view.textContent.includes('Verbindung homeassistant') && hint() === 'tech-page-hint', hint());
+  levels.applyTech(true);
+  await sleep(500);
+  t('Technik an (auch als Einsteiger): kein Hinweis', view.textContent.includes('Verbindung homeassistant') && !view.querySelector('.level-hint'), hint());
+  location.hash = '#/tariffs';
+  await sleep(400);
+  t('… eine Seite der Stufe behält den Hinweis der Stufe', !!view.querySelector('.level-hint') && hint() === 'level', hint());
+  location.hash = '#/inbox';
+  await sleep(400);
+  t('Posteingang eingeblendet: kein Hinweis', view.textContent.includes('Post') && !view.querySelector('[data-role="inbox-hidden-hint"]'));
+  settingsData = { inbox_hidden: true };
+  state.invalidateSettings();
+  await state.getSettings();
+  location.hash = '#/start';
+  await sleep(300);
+  location.hash = '#/inbox';
+  await sleep(400);
+  t('Posteingang ausgeblendet: die Seite ist offen, darüber „Wieder einblenden“', view.textContent.includes('Post')
+    && !!view.querySelector('[data-role="inbox-hidden-hint"] [data-act="show-inbox"]'));
+  settingsData = null;
+  levels.applyTech(null); levels.applyLevel('expert');
+  await sleep(400);
+}
+
+// v3.15.0 (Feinschliff F6, A5-25) — gleiche Leseanfragen zur selben Zeit: eine Anfrage, je Aufrufer eine eigene Kopie;
+// nacheinander, nach einem Schreiben und in einer anderen Navigation wieder eigene Anfragen
+{
+  const { setNavigationSignal } = await import(`${ROOT}/api.js`);
+  const n = (re) => fetchLog.filter(e => re.test(e.url)).length;
+  setNavigationSignal(null);
+  let before = n(/\/api\/meters-overview$/);
+  const [a, b, c] = await Promise.all([api.metersOverview(), api.metersOverview(), api.metersOverview()]);
+  t('F6: drei gleiche Leseanfragen zur selben Zeit → eine Anfrage', n(/\/api\/meters-overview$/) - before === 1, String(n(/\/api\/meters-overview$/) - before));
+  t('F6: jeder Aufrufer bekommt eine eigene Kopie', !!a && typeof a === 'object' && a !== b && b !== c && JSON.stringify(a) === JSON.stringify(b));
+  before = n(/\/api\/meters-overview$/);
+  await api.metersOverview();
+  await api.metersOverview();
+  t('F6: nacheinander wieder je eine Anfrage (kein Zwischenspeicher)', n(/\/api\/meters-overview$/) - before === 2);
+  before = n(/\/api\/meters-overview$/);
+  // Das Schreiben beginnt, während die erste Leseanfrage läuft: Was danach fragt, teilt nicht mehr mit ihr
+  const first = api.metersOverview();
+  const write = api.updateSettings({ x: 1 });
+  const second = api.metersOverview();
+  await Promise.all([first, write, second]);
+  t('F6: nach dem Beginn eines Schreibens fragt die nächste Leseanfrage neu', n(/\/api\/meters-overview$/) - before === 2, String(n(/\/api\/meters-overview$/) - before));
+  // Eine Leseanfrage beginnt während des Schreibens und läuft an dessen Ende noch: Wer danach fragt (auch auf
+  // `et:data-written`), bekommt nicht ihre Antwort, sie kann den alten Stand tragen
+  before = n(/\/api\/meters-overview$/);
+  let atWritten = null;
+  dom.window.addEventListener('et:data-written', () => { atWritten = api.metersOverview(); }, { once: true });
+  const w2 = api.updateSettings({ x: 2 });
+  await sleep(80);
+  const during = api.metersOverview();
+  await w2;
+  await Promise.all([during, atWritten]);
+  t('F6: nach dem Ende eines Schreibens teilt niemand eine Anfrage, die währenddessen begann', !!atWritten && n(/\/api\/meters-overview$/) - before === 2, String(n(/\/api\/meters-overview$/) - before));
+  before = n(/\/api\/meters-overview$/);
+  const navA = new AbortController(), navB = new AbortController();
+  setNavigationSignal(navA.signal); const pa = api.metersOverview();
+  setNavigationSignal(navB.signal); const pb = api.metersOverview();
+  setNavigationSignal(null);
+  await Promise.all([pa, pb]);
+  t('F6: verschiedene Navigationen teilen nicht (ein Abbruch träfe sonst die andere)', n(/\/api\/meters-overview$/) - before === 2);
+}
 
 console.log(`\n  router.test: ${pass} bestanden, ${fail} fehlgeschlagen`);
 process.exit(fail ? 1 : 0);

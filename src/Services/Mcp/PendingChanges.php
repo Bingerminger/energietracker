@@ -384,7 +384,24 @@ final class PendingChanges
             'id' => (string)$p['id'], 'kind' => (string)$p['kind'], 'summary' => (string)$p['summary'],
             'key_name' => (string)($p['key_name'] ?? ''), 'status' => (string)$p['status'],
             'created_at' => date('c', (int)$p['created']), 'expires_at' => date('c', (int)$p['expires']),
-        ] + (is_array($p['untrusted'] ?? null) && $p['untrusted'] !== [] ? ['untrusted' => $p['untrusted']] : []);
+        ] + (is_array($p['untrusted'] ?? null) && $p['untrusted'] !== [] ? ['untrusted' => $p['untrusted']] : [])
+            // v3.15.0 (W5) — ein Vorschlag der Werkstatt: Auswahl und Beträge für die Karte (Zahlen und feste Wörter, kein
+            // Fremdtext; die Karte setzt damit die Eingaben der Seite). Abgelehnt oder verworfen hat er keine Nutzdaten mehr.
+            + (($p['kind'] ?? null) === self::KIND_WORKSHOP && is_array($p['payload']['selection'] ?? null)
+                ? ['workshop' => array_intersect_key($p['payload'], ['selection' => 1, 'figures' => 1, 'as_of' => 1])] : []);
+    }
+
+    /** v3.15.0 (W5) — Art eines Vorschlags der Werkstatt (Mcp\Tools\WorkshopProposalTool::KIND). */
+    public const KIND_WORKSHOP = 'workshop';
+
+    /**
+     * v3.15.0 (W5, Lead F7) — Art eines Vorschlags dieses Schlüssels, sonst null (unbekannt oder fremd). Für `apply_proposal`:
+     * Ein Vorschlag der Werkstatt wird immer in der App bestätigt, auch mit ausgeschaltetem `mcp_apply_in_app`.
+     */
+    public function kindOf(string $id, McpContext $ctx): ?string
+    {
+        $p = preg_match(self::ID_PATTERN, $id) ? ($this->file->read()[$id] ?? null) : null;
+        return is_array($p) && ($p['key_id'] ?? null) === $ctx->keyId ? (string)($p['kind'] ?? '') : null;
     }
 
     private static function normalize(string $s): string

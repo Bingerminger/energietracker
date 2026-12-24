@@ -5,6 +5,7 @@
 #   bash tools/farm/farm.sh vm              jedes Release: aus „sauber“ starten, App aus dem Arbeitsstand prüfen,
 #                                           zurück auf „sauber“, VM stoppen
 #   bash tools/farm/farm.sh vm-samba        Probe: Posteingang in /share über „Samba share“ (v3.14.0), wie vm
+#   bash tools/farm/farm.sh vm-sicherung    Probe: große Sicherung über den Ingress (v3.15.0), wie vm
 #   bash tools/farm/farm.sh down            VM stoppen (auch die Demo)
 #
 # Nur die eigene VM et-farm-haos. Netz nur „Shared“ von Parallels (NAT, eigenes
@@ -262,6 +263,30 @@ cmd_samba() {
     return "$rc"
 }
 
+# v3.15.0 (Tor, L-RES) — Probe: große Sicherung über den Ingress (vm-sicherung.mjs), aus „sauber“ wie lauf
+cmd_sicherung() {
+    hat_prlctl || fail "prlctl fehlt"
+    vm_da || fail "VM $VM fehlt, erst: bash tools/farm/farm.sh vm-einrichten"
+    command -v node >/dev/null 2>&1 || fail "Node 22 oder neuer fehlt"
+    local start=$SECONDS rc=0 ip
+    say "== Home Assistant OS ($VM) aus Snapshot „sauber“: große Sicherung über den Ingress"
+    app_vorbereiten
+    zurueck_auf sauber
+    trap 'zurueck_auf sauber; say "  ✓ zurück auf „sauber“, VM gestoppt"' EXIT
+    prlctl start "$VM" >/dev/null
+    ip="$(warte_ip 600)" || fail "VM antwortet nicht"
+    say "  ✓ VM unter $ip"
+    relay_start "$ip"
+    node "$FARM_DIR/vm-sicherung.mjs" "$ip" || rc=$?
+    trap - EXIT
+    zurueck_auf sauber
+    say "  ✓ zurück auf „sauber“, VM gestoppt"
+    local t=$((SECONDS - start))
+    say ""
+    say "Laufzeit: $((t / 60)) min $((t % 60)) s"
+    return "$rc"
+}
+
 # Für farm.sh demo: VM aus „demo“ starten, Adresse ausgeben
 cmd_demo_start() {
     hat_prlctl || return 1
@@ -279,6 +304,7 @@ case "${1:-}" in
     einrichten) shift; cmd_einrichten "$@" ;;
     lauf)       cmd_lauf ;;
     samba)      cmd_samba ;;
+    sicherung)  cmd_sicherung ;;
     demo-start) cmd_demo_start ;;
     stopp)      vm_stopp ;;
     ip)         vm_ip ;;

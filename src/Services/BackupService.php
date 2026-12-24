@@ -9,6 +9,7 @@ use Energietracker\Config\Utilities;
 use Energietracker\Http\NotFoundException;
 use Energietracker\Http\ConflictException;
 use Energietracker\Support\Dates;
+use Energietracker\Support\LocalizedException;
 use Energietracker\Support\FieldRules;
 use Energietracker\Support\TemperatureRules;
 use Energietracker\Support\TextLimits;
@@ -118,6 +119,8 @@ final class BackupService
 
     /** Gültiger Snapshot-Name (auch als Schutz vor Pfad-Tricks in der API). */
     public const SNAPSHOT_NAME = '/^[a-z0-9][a-z0-9.-]*_?\d{4}-\d{2}-\d{2}_\d{6}(-\d+)?\.json$/';
+    /** v3.15.0 — Präfix des dauerhaft gehaltenen eigenen Hauses vor einem Beispielhaushalt (keepOwnHouse) */
+    public const OWN_HOUSE_PREFIX = 'own-house-';
 
     public function __construct(private JsonStore $store, private I18nService $i18n) {}
 
@@ -233,6 +236,35 @@ final class BackupService
     public function import(array $payload, bool $dryRun = false, bool $allowWithoutSnapshot = false, string $snapshotPrefix = 'pre-restore-',
         ?string $followup = null): array
     {
+        return $this->importPayload($payload, $dryRun, $allowWithoutSnapshot, $snapshotPrefix, $followup, null, null);
+    }
+
+    /**
+     * v3.15.0 (Paket res) — Spielt eine Sicherung aus einem Strom ein (Upload `POST /api/backup/import`), ohne sie ganz in
+     * den Speicher zu holen: Durchgang 1 liest die Töpfe und misst jeden Beleg (Backup\StreamReader), dann prüft plan()
+     * alles wie bisher, ohne zu schreiben; Durchgang 2 schreibt erst nach Snapshot und Merker jeden neuen Beleg von seiner
+     * Stelle im Strom, erneut gemessen. Der Strom muss sich zurückspulen lassen (php://input seit PHP 5.6, Dateien).
+     *
+     * @param resource $in
+     * @param int|null $maxBytes Grenze des Körpers (wirft `$tooLarge($maxBytes)` darüber)
+     * @param \Closure(int): \Throwable|null $tooLarge
+     * @throws Backup\SyntaxException kein gültiges JSON (wie `errors.http.bodyInvalid`)
+     */
+    public function importStream(mixed $in, bool $dryRun = false, bool $allowWithoutSnapshot = false, ?string $followup = null,
+        ?int $maxBytes = null, ?\Closure $tooLarge = null): array
+    {
+        $payload = Backup\StreamReader::read($in, $maxBytes, $tooLarge);
+        if ($payload !== null && !is_array($payload)) throw new Backup\SyntaxException('backup is not a JSON object');
+        return $this->importPayload((array)$payload, $dryRun, $allowWithoutSnapshot, 'pre-restore-', $followup, $in, null);
+    }
+
+    /**
+     * @param resource|null $source Strom, aus dem die Belege stammen (FileEntry::$offset), null bei einem Array
+     * @param string|null $keep Snapshot, aus dem eingespielt wird: Die Rotation des Snapshots davor löscht ihn nicht
+     */
+    private function importPayload(array $payload, bool $dryRun, bool $allowWithoutSnapshot, string $snapshotPrefix,
+        ?string $followup, mixed $source, ?string $keep): array
+    {
         $payload = self::unwrap($payload);
         $ver = (string)($payload['backup_version'] ?? '');
         if ($ver === '') {
@@ -242,6 +274,11 @@ final class BackupService
             throw new \InvalidArgumentException(
                 $this->i18n->t('errors.backup.versionUnsupported', ['ver' => $ver])
             );
+        }
+        // v3.15.0 — eine Sicherung aus einer neueren Version (Format nach BACKUP_VERSION) kennt Töpfe und Felder, die
+        // diese App nicht kennt; eingespielt gingen sie still verloren. Bis v3.14 nahm die App sie an.
+        if (version_compare($ver, self::BACKUP_VERSION, '>')) {
+            throw new LocalizedException('errors.backup.versionNewer', ['ver' => $ver, 'appVer' => self::BACKUP_VERSION], 'backup from a newer version');
         }
         // N1004 — Schema-Version aus dem Backup darf nicht NEUER sein als
         // die App. Ein 1.2.0-Backup in eine 1.1.0-App einzuspielen würde
@@ -270,6 +307,8 @@ final class BackupService
         if ($dryRun) {
             return $report + ['dry_run' => true];
         }
+        $writes = $this->alignReadingDevices($writes);   // v3.15.0 (#111)
+        $writes = $this->assignFiledDocuments($writes, $report);   // v3.15.0 (#123)
         // v3.14.0 (O6b, D18) — Merker „Wieder in Betrieb“: mit den übrigen Dateien geschrieben (derselbe Rückweg); bringt die
         // Sicherung keine Einstellungen mit, bekommen die vorhandenen ihn
         if ($followup !== null) {
@@ -284,7 +323,7 @@ final class BackupService
         // Aufbewahrung; DemoService merkt ihn sich als Rückweg)
         $autoSnapshot = null;
         try {
-            $autoSnapshot = $this->saveSnapshot($snapshotPrefix);
+            $autoSnapshot = $this->saveSnapshot($snapshotPrefix, $keep);
         } catch (\Throwable $e) {
             if (!$allowWithoutSnapshot) {
                 throw new ConflictException($this->i18n->t('errors.backup.snapshotFailed'), 0, $e);
@@ -308,9 +347,10 @@ final class BackupService
             // v3.1.0 — erst die Belege, dann der Index: Ein Index-Eintrag zeigt
             // nie auf eine Datei, die noch fehlt. Gleiche ID = gleicher Inhalt
             // (sha256 geprüft); vorhandene Dateien bleiben unberührt.
-            foreach ($binaries as $rel => $b64) {
+            // v3.15.0 (Paket res) — Datei für Datei (writeEntry), nie alle zugleich im Speicher
+            foreach ($binaries as $rel => $entry) {
                 if (is_file($this->store->path($rel))) continue;
-                $this->store->writeBinary($rel, (string)base64_decode($b64, true));
+                $this->writeEntry($rel, $entry, $source);
                 $newFiles[] = $rel;
             }
             foreach ($writes as $file => $data) {
@@ -356,12 +396,36 @@ final class BackupService
     }
 
     /**
+     * v3.15.0 (Paket res) — einen geprüften Beleg schreiben. Aus einem Array wie bisher; aus einem Strom liest Durchgang 2
+     * ihn von seiner Stelle, schreibt ihn in eine Temp-Datei und benennt sie nur um, wenn er wieder genau so ankommt wie
+     * in Durchgang 1 geprüft (Prüfsumme, Größe, Art). Sonst bleibt nichts liegen, und der Rückweg des Imports greift.
+     *
+     * @param resource|null $source
+     */
+    private function writeEntry(string $rel, Backup\FileEntry $entry, mixed $source): void
+    {
+        if ($entry->base64 !== null) {
+            $this->store->writeBinary($rel, (string)base64_decode($entry->base64, true));
+            return;
+        }
+        if ($source === null || $entry->offset === null) throw new \LogicException('backup source missing for ' . $rel);
+        $this->store->writeBinaryStream($rel, function ($fp) use ($entry, $source, $rel): void {
+            $again = Backup\StreamReader::entryAt($source, $entry->offset, function (string $bytes) use ($fp, $rel): void {
+                if (fwrite($fp, $bytes) !== strlen($bytes)) throw new \RuntimeException('Could not write file: ' . $rel);
+            });
+            if (!$again->sameAs($entry) || AttachmentService::sniff($again->head) !== AttachmentService::sniff($entry->head)) {
+                throw new \RuntimeException('Backup file changed between check and write: ' . $rel);
+            }
+        });
+    }
+
+    /**
      * Prüft den Inhalt und stellt die Schreibvorgänge zusammen.
      *
      * Teil-Restore (dokumentiert): Ein Topf, der im Backup fehlt, bleibt
      * unverändert. Der Bericht nennt ihn unter `untouched`.
      *
-     * @return array{0: array<string,mixed>, 1: array<string,mixed>, 2: array<string,string>}
+     * @return array{0: array<string,mixed>, 1: array<string,mixed>, 2: array<string,Backup\FileEntry>}
      */
     private function plan(array $payload): array
     {
@@ -444,7 +508,9 @@ final class BackupService
                 }
             }
             if ($key === 'reminders' && $this->checkList($payload[$key], $key, ['id'], [], $problem)) self::checkValues('reminders', $payload[$key], $key, $problem);
-            // v3.12.0 (m4b) — Angaben für Briefe: Text oder nichts
+            // v3.12.0 (m4b) — Angaben für Briefe: Text oder nichts. v3.15.0 — bleibt bewusst: Eine Zahl dort meldet der Bestand
+            // nicht, nur diese Prüfung weist sie ab; Liste, Objekt und Wahrheitswert meldet er, der Import übernimmt sie wie
+            // gesichert (BackupLetterSettingsFormTest)
             if ($key === 'settings') {
                 foreach (self::PERSONAL_FIELDS['settings'] as $f) {
                     if (array_key_exists($f, $payload[$key]) && !is_string($payload[$key][$f]) && $payload[$key][$f] !== null) $problem($key, null, "personal:$f");
@@ -492,6 +558,8 @@ final class BackupService
                     if (array_key_exists('action', $e) && !in_array($e['action'], ActivityService::ACTIONS, true)) $problem($key, $i, 'action');
                     if (array_key_exists('subject', $e) && (!is_array($e['subject']) || !is_string($e['subject']['kind'] ?? null)
                         || !is_string($e['subject']['occurrence'] ?? null))) $problem($key, $i, 'subject');
+                    // v3.15.0 (#121) — die Notiz nur als Text, wie an den Schreibwegen (ActivityService::cleanNote, Lektion 121)
+                    if (isset($e['note']) && !is_string($e['note'])) $problem($key, $i, 'note');
                 }
             }
             if ($key === 'tenancy_statements') {
@@ -552,14 +620,20 @@ final class BackupService
                 $problem('attachment_files', null, 'not_an_object');
                 $files = [];
             }
-            foreach ($files as $id => $b64) {
+            // v3.15.0 (Paket res) — ein Beleg ist ein Backup\FileEntry: aus einer Datei nur gemessen (Prüfsumme, Größe, erste
+            // Bytes), aus einem Array wie bisher dekodiert, einer zur Zeit. Dieselben Prüfungen in derselben Reihenfolge;
+            // die Kennung ist geprüft, bevor aus ihr ein Dateiname wird.
+            foreach ($files as $id => $value) {
                 $id = (string)$id;
                 $a = $index[$id] ?? null;
                 if ($a === null || !preg_match(AttachmentService::ID, $id)) { $problem('attachment_files', null, "unknown:$id"); continue; }
-                $bytes = is_string($b64) ? base64_decode($b64, true) : false;
-                if ($bytes === false || !hash_equals((string)$a['sha256'], hash('sha256', $bytes))) { $problem('attachment_files', null, "sha256:$id"); continue; }
-                if (AttachmentService::sniff($bytes) !== $a['mime']) { $problem('attachment_files', null, "mime:$id"); continue; }
-                $binaries['attachments/' . $id . '.' . AttachmentService::extension((string)$a['mime'])] = $b64;
+                $f = $value instanceof Backup\FileEntry ? $value : Backup\FileEntry::fromBase64($value);
+                if (!$f->valid || !hash_equals((string)$a['sha256'], $f->sha256)) { $problem('attachment_files', null, "sha256:$id"); continue; }
+                if (AttachmentService::sniff($f->head) !== $a['mime']) { $problem('attachment_files', null, "mime:$id"); continue; }
+                // v3.15.0 (Paket res) — nie größer, als der einzige Schreibweg einen Beleg annimmt (AttachmentService::maxBytes,
+                // die Grenzen gelten seit v3.1.0 unverändert): Eine eigene Sicherung erfüllt das immer
+                if ($f->size > AttachmentService::maxBytes((string)$a['mime'])) { $problem('attachment_files', null, "size:$id"); continue; }
+                $binaries['attachments/' . $id . '.' . AttachmentService::extension((string)$a['mime'])] = $f;
             }
             $report['attachment_files'] = count($binaries);
         }
@@ -637,6 +711,74 @@ final class BackupService
         if ($report['unlinked'] === []) $report['unlinked'] = new \stdClass();
         $report['outdated'] = $outdated === [] ? new \stdClass() : array_map('count', $outdated);
         return [$writes, $report, $binaries];
+    }
+
+    /**
+     * v3.15.0 (#111) — Einspielen ist ein Weg, der die Gerätekette ändert: Die Ablesungen bekommen das Gerät, das zu Tag
+     * und Stand passt (MeterService::alignReadings), gegen die eingespielten Zähler, sonst die vorhandenen. So rechnet
+     * auch eine Sicherung aus einer älteren Version, in der ein Zählertausch nach den Ablesungen erfasst wurde, richtig.
+     * Die Reparatur beim Start (Migrator::repair) deckt dasselbe ab, wenn die Sicherung ihr `meta` mitbringt; ohne `meta`
+     * sähe sie den Merker der vorhandenen Daten.
+     *
+     * @param array<string,mixed> $writes Datei → Inhalt (plan())
+     * @return array<string,mixed>
+     */
+    private function alignReadingDevices(array $writes): array
+    {
+        foreach (Utilities::keys() as $key) {
+            if (Utilities::isDelivery($key)) continue;
+            $rf = "$key/readings.json";
+            $mf = "$key/meters.json";
+            if (!array_key_exists($rf, $writes) && !array_key_exists($mf, $writes)) continue;
+            try {
+                $meters = $writes[$mf] ?? $this->store->read($mf, []);
+                $readings = $writes[$rf] ?? $this->store->read($rf, []);
+            } catch (\Energietracker\Storage\StorageCorruptedException) {
+                continue;   // eine beschädigte vorhandene Datei bleibt, wie sie ist (das Einspielen soll sie nicht verhindern)
+            }
+            if (!is_array($meters) || !is_array($readings)) continue;
+            [$aligned, $n] = MeterService::alignReadings($meters, $readings);
+            if ($n > 0) $writes[$rf] = $aligned;
+        }
+        // erledigt: Die Reparatur beim Start muss nach diesem Einspielen nicht noch einmal schreiben
+        if (is_array($writes['meta.json'] ?? null)) {
+            $writes['meta.json'] = Migrator::withRepairDone($writes['meta.json'], Migrator::REPAIR_READING_DEVICES);
+        }
+        return $writes;
+    }
+
+    /**
+     * v3.15.0 (#123) — wie alignReadingDevices für die Reparatur `inbox_assignments`: Abgelegte Dokumente einer Sicherung
+     * aus 3.14 bekommen gleich ihre Zuordnung (Inbox\AssignmentRepair), gegen die eingespielten Zähler und Verträge,
+     * sonst die vorhandenen. Der Bericht nennt die Zahl (`documents_assigned`, nur wenn es welche gibt).
+     *
+     * @param array<string,mixed> $writes Datei → Inhalt (plan())
+     * @param array<string,mixed> $report
+     * @return array<string,mixed>
+     */
+    private function assignFiledDocuments(array $writes, array &$report): array
+    {
+        if (is_array($writes[InboxService::FILE] ?? null)) {
+            try {
+                $read = fn(string $file): array => array_values(array_filter((array)($writes[$file] ?? $this->store->read($file, [])), 'is_array'));
+                $meters = $contracts = [];
+                foreach (Utilities::keys() as $u) {
+                    $meters[$u] = $read("$u/meters.json");
+                    $contracts[$u] = $read("$u/contracts.json");
+                }
+                [$next, $n] = Inbox\AssignmentRepair::plan($writes[InboxService::FILE], $meters, $contracts);
+                if ($n > 0) {
+                    $writes[InboxService::FILE] = $next;
+                    $report['documents_assigned'] = $n;
+                }
+            } catch (\Throwable) {
+                // das Einspielen geht vor; die Dokumente bleiben ohne Zuordnung, wie sie gesichert wurden
+            }
+        }
+        if (is_array($writes['meta.json'] ?? null)) {
+            $writes['meta.json'] = Migrator::withRepairDone($writes['meta.json'], Migrator::REPAIR_INBOX_ASSIGNMENTS);
+        }
+        return $writes;
     }
 
     /**
@@ -761,6 +903,8 @@ final class BackupService
                     if ($v !== null && $v !== '' && (($n = $num($v)) === null || $n < 0 || $n > $max || floor($n) != $n)) $bad($i, "number:$f");
                 }
                 if (!$amount($row['signup_bonus_eur'] ?? null, true)) $bad($i, 'number:signup_bonus_eur');
+                // v3.15.0 — Preismodell und dynamisches Angebot nach der Regel des Schreibwegs ($name: „strom/contracts“)
+                foreach (ContractService::priceModelProblems(explode('/', $name, 2)[0], $row) as $what) $bad($i, $what);
             }
             if ($pot === 'deliveries') {
                 foreach (DeliveryService::LIMITS as $f => $max) {
@@ -899,6 +1043,12 @@ final class BackupService
             $list[$i] = FieldRules::normalize($row, $pot);
             // v3.13.0 — Preise der Wasserblöcke (checkValues prüft sie wie den Schreibweg): „1,95“ als Zahl
             if ($pot !== 'contracts') continue;
+            // v3.15.0 — ebenso am dynamischen Angebot; Zahlen bleiben, wie sie sind
+            foreach (is_array($row['dynamic'] ?? null) ? $row['dynamic'] : [] as $f => $v) {
+                if (isset(ContractService::DYNAMIC_FIELDS[$f]) && is_string($v) && $v !== '') {
+                    $list[$i]['dynamic'][$f] = ContractService::dynamicObject([$f => $v])[0][$f] ?? $v;
+                }
+            }
             foreach (['trinkwasser' => ['working_prices' => 'ct_per_m3', 'base_prices' => 'eur_per_month'],
                       'schmutzwasser' => ['working_prices' => 'ct_per_m3', 'base_prices' => 'eur_per_month']] as $block => $lists) {
                 foreach ($lists as $f => $amt) {
@@ -978,7 +1128,8 @@ final class BackupService
      * Gültigkeitsprüfung), statt den ganzen Bestand zu dekodieren und neu zu
      * kodieren. Atomar über eine Temp-Datei, eindeutiger Name, danach Rotation.
      */
-    public function saveSnapshot(string $prefix = 'backup_'): string
+    /** @param string|null $keep v3.15.0 (Paket res) — ein Snapshot, den die Rotation diesmal nicht löscht (der eingespielt wird) */
+    public function saveSnapshot(string $prefix = 'backup_', ?string $keep = null): string
     {
         $dir = $this->store->path('backups');
         if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
@@ -1008,7 +1159,7 @@ final class BackupService
         // v3.12.0 — Dateizeit ausdrücklich aus der Uhr, mit der rotate() vergleicht: Liefen Dateisystem-
         // und PHP-Uhr auseinander, verwarf die Rotation eben angelegte automatische Sicherungen als alt
         @touch("$dir/$name", time());
-        $this->rotate($name);
+        $this->rotate($name, $keep);
         return $name;
     }
 
@@ -1062,7 +1213,9 @@ final class BackupService
             $w(',"attachment_files":{');
             $first = true;
             foreach ($this->attachmentFiles() as $id => $path) {
-                $w(($first ? '' : ',') . $enc($id) . ':"' . base64_encode((string)file_get_contents($path)) . '"');
+                $w(($first ? '' : ',') . $enc($id) . ':"');
+                self::base64File($path, $w);
+                $w('"');
                 $first = false;
             }
             $w('}');
@@ -1074,6 +1227,52 @@ final class BackupService
         }
         $w('}');
         $w('}');
+    }
+
+    /**
+     * v3.15.0 (Paket res) — eine Datei base64-kodiert in Stücken ausgeben: gelesen je 1 MiB, kodiert je ein Vielfaches von
+     * 3 Bytes (der Rest wartet auf das nächste Stück), so ergeben die Stücke aneinandergehängt genau base64_encode der ganzen
+     * Datei. Bis v3.14 stand ein PDF von 10 MB als Datei, als base64 und im zusammengesetzten Text gleichzeitig im Speicher
+     * (rund 37 MB).
+     *
+     * @param callable(string): void $w
+     */
+    private static function base64File(string $path, callable $w): void
+    {
+        $fp = @fopen($path, 'rb');
+        if ($fp === false) return;   // wie bisher (string)file_get_contents: unlesbar ergibt einen leeren Text
+        try {
+            $rest = '';
+            while (!feof($fp)) {
+                $chunk = fread($fp, 1048576);
+                if ($chunk === false || $chunk === '') break;
+                $rest .= $chunk;
+                $n = strlen($rest) - strlen($rest) % 3;
+                if ($n >= 786432) {
+                    $w(base64_encode(substr($rest, 0, $n)));
+                    $rest = substr($rest, $n);
+                }
+            }
+            if ($rest !== '') $w(base64_encode($rest));
+        } finally {
+            fclose($fp);
+        }
+    }
+
+    /**
+     * v3.15.0 (Paket res) — so groß wird eine Sicherung dieser Installation, geschätzt aus den Dateien: Töpfe und
+     * Viertelstundenreihen roh, Belege base64 (vier Zeichen je drei Bytes). Für den Hinweis auf „Daten und Sicherung“, wenn
+     * sie größer wird, als sich hier hochladen lässt.
+     */
+    public function estimatedSize(): int
+    {
+        $bytes = 1024;   // Kopf und Klammern
+        foreach (['meta.json', ...$this->potFiles()] as $file) {
+            if ($this->store->exists($file)) $bytes += (int)@filesize($this->store->path($file));
+        }
+        foreach ($this->intervalIds() as $id) $bytes += (int)@filesize($this->store->path(IntervalService::DIR . "/$id.json"));
+        foreach ($this->attachmentFiles() as $id => $path) $bytes += 4 * (int)ceil((int)@filesize($path) / 3) + strlen($id) + 6;
+        return $bytes;
     }
 
     /**
@@ -1145,6 +1344,8 @@ final class BackupService
             str_starts_with($name, 'pre-import-')    => 'import',  // v3.14.0 (Paket B3) — vor dem Umzug aus einer anderen App
             str_starts_with($name, 'pre-reset-')     => 'reset',   // v3.14.0 (Onboarding O1) — vor „Neu anfangen“
             str_starts_with($name, 'pre-delete-')    => 'delete',  // v3.14.0 (Onboarding O1) — vor „Zähler samt Daten löschen“
+            // v3.15.0 — das eigene Haus vor einem Beispielhaushalt, nachdem es leer weiterging (keepOwnHouse): bleibt
+            str_starts_with($name, self::OWN_HOUSE_PREFIX) => 'own_house',
             default                                  => 'auto',
         };
     }
@@ -1165,13 +1366,30 @@ final class BackupService
      */
     public function restoreSnapshot(string $name, bool $allowWithoutSnapshot = false, ?string $followup = null): array
     {
-        $raw = (string)file_get_contents($this->snapshotPath($name));
-        $payload = json_decode($raw, true);
-        unset($raw);
-        if (!is_array($payload)) {
-            throw new \InvalidArgumentException($this->i18n->t('errors.backup.snapshotUnreadable', ['name' => $name]));
+        // v3.15.0 (Paket res) — gestreamt wie der Upload (importStream), nie die ganze Datei im Speicher. Die Datei bleibt
+        // offen, bis alles geschrieben ist, und die Rotation des Snapshots davor löscht sie nicht (sie wird gerade gelesen).
+        $fp = $this->openSnapshot($name);
+        try {
+            try {
+                $payload = Backup\StreamReader::read($fp);
+            } catch (Backup\SyntaxException) {
+                $payload = null;
+            }
+            if (!is_array($payload)) {
+                throw new \InvalidArgumentException($this->i18n->t('errors.backup.snapshotUnreadable', ['name' => $name]));
+            }
+            return $this->importPayload($payload, false, $allowWithoutSnapshot, 'pre-restore-', $followup, $fp, $name);
+        } finally {
+            fclose($fp);
         }
-        return $this->import($payload, false, $allowWithoutSnapshot, followup: $followup);
+    }
+
+    /** @return resource */
+    private function openSnapshot(string $name): mixed
+    {
+        $fp = @fopen($this->snapshotPath($name), 'rb');
+        if ($fp === false) throw new \InvalidArgumentException($this->i18n->t('errors.backup.snapshotUnreadable', ['name' => $name]));
+        return $fp;
     }
 
     /**
@@ -1183,7 +1401,15 @@ final class BackupService
     public function snapshotSettings(string $name): ?array
     {
         if (!$this->hasSnapshot($name)) return null;
-        $payload = json_decode((string)file_get_contents($this->snapshotPath($name)), true);
+        // v3.15.0 (Paket res) — gestreamt, die Belege nur überlesen (eine Sicherung mit vielen PDFs passte sonst nicht in den Speicher)
+        $fp = $this->openSnapshot($name);
+        try {
+            $payload = Backup\StreamReader::read($fp, digest: false);
+        } catch (Backup\SyntaxException) {
+            return null;
+        } finally {
+            fclose($fp);
+        }
         return is_array($payload) && is_array($payload['settings'] ?? null) ? $payload['settings'] : null;
     }
 
@@ -1191,6 +1417,29 @@ final class BackupService
     public function followup(): RestoreFollowup
     {
         return new RestoreFollowup($this->store);
+    }
+
+    /**
+     * v3.15.0 — Der Stand des eigenen Hauses vor einem Beispielhaushalt (Snapshot `pre-demo-…`, Rückweg der Markierung)
+     * bleibt dauerhaft, wenn es danach leer weitergeht („Beispielhaushalt verlassen → leer“, „Neu anfangen → ganz leer“
+     * im Beispiel): Bis v3.14 fiel er mit der Markierung unter die gewohnte Aufbewahrung (drei je Anlass, ältere nach
+     * 30 Tagen) und war danach weg. Die Kennzeichnung reist mit der Datei (Präfix OWN_HOUSE_PREFIX, Anlass `own_house`),
+     * nicht in den Einstellungen, die das Leeren neu schreibt; rotate() lässt sie aus, Löschen von Hand geht weiter.
+     * Umbenannt wird nur ein Snapshot des Beispielhaushalts; die Zeit der Datei bleibt (Zeitpunkt in der Liste).
+     *
+     * @param array<string,mixed> $settings Einstellungen mit der Markierung (DemoService::MARKER)
+     * @return string|null der neue Name, null ohne eigenes Haus unter dem Beispiel oder ohne Snapshot
+     */
+    public function keepOwnHouse(array $settings): ?string
+    {
+        $marker = DemoService::markerOf($settings[DemoService::MARKER] ?? null);
+        if ($marker === null || $marker['snapshot'] === null || !DemoService::ownHouseBefore($marker)) return null;
+        $name = $marker['snapshot'];
+        if (!$this->hasSnapshot($name) || self::reasonOf($name) !== 'demo') return null;
+        $new = self::OWN_HOUSE_PREFIX . substr($name, strlen(DemoService::SNAPSHOT_PREFIX));
+        $dir = $this->store->path('backups');
+        if (!preg_match(self::SNAPSHOT_NAME, $new) || is_file("$dir/$new") || !@rename("$dir/$name", "$dir/$new")) return null;
+        return $new;
     }
 
     /** v3.14.0 (O1) — gibt es einen Snapshot dieses (gültigen) Namens? */
@@ -1224,7 +1473,7 @@ final class BackupService
      * Bis v2.5.3 wuchs data/backups/ unbegrenzt.
      */
     /** @param string|null $keep v3.13.0 (K2d) — der eben angelegte Snapshot: nie löschen (die Antwort nennt ihn) */
-    private function rotate(?string $keep = null): void
+    private function rotate(?string $keep = null, ?string $alsoKeep = null): void
     {
         $byReason = [];
         foreach ($this->listSnapshots() as $s) $byReason[$s['reason']][] = $s;
@@ -1234,8 +1483,10 @@ final class BackupService
         try { $settings = $this->store->read('settings.json', []); } catch (\Throwable) { $settings = []; }   // Sicherung geht vor
         $demo = is_array($settings) ? (DemoService::markerOf($settings[DemoService::MARKER] ?? null)['snapshot'] ?? null) : null;
         foreach ($byReason as $reason => $list) {
+            // v3.15.0 — das eigene Haus nach „Leer anfangen“ (keepOwnHouse) bleibt, bis jemand es löscht
+            if ($reason === 'own_house') continue;
             foreach ($list as $i => $s) {
-                if ($s['name'] === $keep || $s['name'] === $demo) continue;
+                if ($s['name'] === $keep || $s['name'] === $alsoKeep || $s['name'] === $demo) continue;
                 $drop = $reason === 'manual'
                     ? $i >= self::KEEP_MANUAL
                     : ($i >= self::KEEP_AUTO_MIN && strtotime($s['created_at']) < $cutoff);

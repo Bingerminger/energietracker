@@ -28,6 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { buildLargeHousehold } from '../tools/large-household.mjs';
 import { contextOf, endpointTables, measureEndpoints, measurePeaks } from '../tools/measure-large-household.mjs';
 import { createServer as createHttpServer } from 'node:http';
+import { guardServer } from './server-guard.mjs';   // v3.15.0 — Server endet mit der Suite
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
@@ -138,6 +139,7 @@ function documented(doc, view, label) {
       `${info.readings} Ablesungen, ${info.intervals} Viertelstunden (${info.qhYearsList.join(', ')})`);
     const port = Number(process.env.ET_LARGE_PORT) || await freePort();
     proc = spawn('php', ['-S', `127.0.0.1:${port}`, 'router.php'], { cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dir, ET_LOG_DEST: 'null', ET_WEATHER: 'off' }, stdio: 'ignore' });   // v3.14.0 (E6): ohne Open-Meteo
+    guardServer(proc);
     const base = `http://127.0.0.1:${port}`;
     let up = false;
     for (let i = 0; i < 100 && !up; i++) { try { up = (await fetch(base + '/api/health')).ok; } catch { await sleep(100); } }

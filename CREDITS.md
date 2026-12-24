@@ -24,6 +24,17 @@ Adobe's Core 14 AFM font metrics (`src/Services/Pdf/Metrics.php`). Only the
 numbers are included, no AFM files and no fonts — the PDF viewer supplies the
 fonts.
 
+Since v3.15.0 the workshop’s “How certain is it?” uses Sobol direction numbers
+for dimensions 2 to 21 from the table `new-joe-kuo-6.21201` by Stephen Joe and
+Frances Y. Kuo ([web.maths.unsw.edu.au/~fkuo/sobol](https://web.maths.unsw.edu.au/~fkuo/sobol/);
+S. Joe, F. Y. Kuo, SIAM J. Sci. Comput. 30, 2008), under their BSD-style licence
+(Copyright © 2008, Frances Y. Kuo and Stephen Joe; the full text is in
+`src/Services/Sobol.php`). The Owen scrambling follows B. Burley, “Practical
+Hash-based Owen Scrambling” (Journal of Computer Graphics Techniques 9, 2020),
+written for this project. The spread of energy prices is computed from the
+consumer and producer price indices of the Federal Statistical Office
+(Destatis, “Daten zur Energiepreisentwicklung”), with source given.
+
 ## Services used at runtime
 
 ### Open-Meteo
@@ -54,6 +65,19 @@ these monthly averages for 2023 to 2026, from the same source. Since v3.3.0 the
 page “Flexibility” loads day-ahead prices per quarter hour of a year from SMARD
 (only on tap), and the same example household ships the quarter-hour prices of
 2025; the source file is `demo-data/sources/smard-day-ahead-de-lu-2025-qh.json`.
+
+### Energy-Charts (Fraunhofer ISE)
+
+Since v3.15.0 the app asks **Energy-Charts.info** (Fraunhofer Institute for
+Solar Energy Systems ISE, `api.energy-charts.info`) for the same day-ahead prices
+when SMARD does not answer or days are missing, in the same tap, only for the
+bidding zone Germany/Luxembourg. The data come from **Bundesnetzagentur |
+SMARD.de**; Energy-Charts publishes them for this zone under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and requires naming Energy-Charts.info.
+Energy-Charts only fills gaps and never replaces a saved price; it is a fallback
+for a failed download, not a second measurement. The app names both sources
+wherever a price comes from Energy-Charts. The sample data contain no values from
+Energy-Charts.
 
 ## Development only — not shipped
 
@@ -108,6 +132,18 @@ Core-14-AFM-Schriftmetriken (`src/Services/Pdf/Metrics.php`). Enthalten sind
 nur die Zahlenwerte, keine AFM-Dateien und keine Schriften — die Schriften
 liefert der PDF-Betrachter.
 
+Seit v3.15.0 nutzt „Wie sicher ist das?“ in der Werkstatt die
+Sobol-Richtungszahlen der Dimensionen 2 bis 21 aus der Tabelle
+`new-joe-kuo-6.21201` von Stephen Joe und Frances Y. Kuo
+([web.maths.unsw.edu.au/~fkuo/sobol](https://web.maths.unsw.edu.au/~fkuo/sobol/);
+S. Joe, F. Y. Kuo, SIAM J. Sci. Comput. 30, 2008) unter ihrer BSD-artigen
+Lizenz (Copyright © 2008, Frances Y. Kuo and Stephen Joe; der volle Text steht in
+`src/Services/Sobol.php`). Die Owen-Verwürfelung folgt B. Burley, „Practical
+Hash-based Owen Scrambling“ (Journal of Computer Graphics Techniques 9, 2020),
+für dieses Projekt geschrieben. Die Streuung der Energiepreise ist aus den
+Verbraucher- und Erzeugerpreisindizes des Statistischen Bundesamts gerechnet
+(Destatis, „Daten zur Energiepreisentwicklung“), mit Quellenangabe.
+
 ### Dienste zur Laufzeit
 
 Tagestemperaturen, Klimanormal und Ortssuche stammen von
@@ -135,6 +171,17 @@ derselben Quelle. Seit v3.3.0 lädt die Seite „Flexibilität“ die Day-Ahead-
 je Viertelstunde eines Jahres von SMARD (nur auf Knopfdruck), und derselbe
 Beispielhaushalt bringt die Viertelstundenpreise 2025 mit; die Quelldatei ist
 `demo-data/sources/smard-day-ahead-de-lu-2025-qh.json`.
+
+Seit v3.15.0 fragt die App **Energy-Charts.info** (Fraunhofer-Institut für Solare
+Energiesysteme ISE, `api.energy-charts.info`) nach denselben Day-Ahead-Preisen,
+wenn SMARD nicht antwortet oder Tage fehlen, im selben Knopfdruck und nur für die
+Gebotszone Deutschland/Luxemburg. Die Daten stammen von **Bundesnetzagentur |
+SMARD.de**; Energy-Charts veröffentlicht sie für diese Zone unter
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) und verlangt die Nennung von Energy-Charts.info.
+Energy-Charts füllt nur Lücken und ersetzt nie einen gespeicherten Preis; die
+Quelle schützt vor einem gescheiterten Abruf, sie ist keine zweite Messung. Die
+App nennt beide Quellen überall dort, wo ein Preis von Energy-Charts stammt. Die
+Beispieldaten enthalten keine Werte von Energy-Charts.
 
 ### Nur in der Entwicklung — nicht ausgeliefert
 

@@ -91,7 +91,12 @@ export function mountDemoBanner(marker, { demo = DEMO, role = sessionRole(), hel
     leave.className = 'btn btn--primary btn--sm';
     leave.dataset.act = 'demo-leave';
     leave.innerHTML = `${icon(ACTION_ICONS.leave, { size: 16 })} `;   // v3.14.0 (O7b, Merge O7+O7b) — Grafik „Verlassen“ wie überall
-    leave.append(document.createTextNode(t('demoBanner.leaveShort')));
+    // v3.15.0 (Feinschliff fs3) — das Wort in einer eigenen Spanne: am Handy steht nur die Grafik (components.css), für
+    // Vorleser bleibt das Wort; die Leiste wird dort einzeilig
+    const label = document.createElement('span');
+    label.className = 'demo-bar__label';
+    label.textContent = t('demoBanner.leaveShort');
+    leave.append(label);
     leave.addEventListener('click', () => openDemoLeave().catch(e => toastErr(e.message)));
     bar.append(leave);
   } else {

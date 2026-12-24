@@ -624,6 +624,34 @@ final class RightsBillChecksTest extends ServiceTestCase
         self::assertSame([], $this->check('metering_cap'));
     }
 
+    /**
+     * v3.15.0 (B3, E55) — § 14a Modul 2: Die Wärmepumpe hat einen eigenen Zählpunkt mit eigenem Vertrag (reduzierter
+     * Arbeitspreis, BK8-22/010-A Tenor 2), also keinen Netzentgelt-Rabatt `grid_reduction`. Für den Zählpunkt besteht
+     * trotzdem eine Vereinbarung nach § 14a EnWG, die Obergrenze ist 50 € (§ 30 Abs. 1 Nr. 4 MsbG: „an Messstellen an
+     * Zählpunkten mit einer steuerbaren Verbrauchseinrichtung, über die eine Vereinbarung nach § 14a … besteht“).
+     * Bis 3.14 erkannte die Prüfung § 14a nur am Rabatt: 4.000 kWh laut Rechnung, intelligentes Messsystem → optionaler
+     * Einbau, 30 €; 50 € Messentgelt meldeten „20 € zu hoch“ (Fehlalarm, Brief „Beanstandung“). Die Kennung
+     * `grid_module2` am Vertrag sagt es der Prüfung; ohne sie bleibt der Befund (die App kann es nicht wissen).
+     */
+    public function testMeteringAtAModule2PointUsesTheCapForControllableDevices(): void
+    {
+        $this->meters->update('strom', $this->meterId, ['role' => 'heat_pump', 'metering_device' => 'imsys', 'msb_basic' => true]);
+        $cid = $this->contract(['tariff_name' => 'Wärmepumpe']);
+        $this->meteringBill([['label' => 'Messstellenbetrieb', 'amount_eur' => 50.0, 'kind' => 'metering']], ['invoice' => ['energy_kwh' => 4000]]);
+        $f = $this->check('metering_cap');
+        self::assertSame([['imsys_optional', 30.0, 20.0, false]],
+            array_map(fn($x) => [$x['facts']['case'], $x['facts']['cap_eur'], $x['amount_eur'], $x['facts']['para_14a']], $f), 'ohne Kennung: Grenze 30 €');
+        $this->contracts->update('strom', $cid, ['grid_module2' => true]);
+        self::assertTrue($this->contracts->get('strom', $cid)['grid_module2'] ?? null, 'die Kennung wird gespeichert');
+        self::assertSame([], $this->check('metering_cap'), 'Modul 2: Vereinbarung nach § 14a, 50 € passen');
+        // 55 € an demselben Zählpunkt: über der Grenze für § 14a (50 € + 1 € Toleranz)
+        $this->store->write('strom/bills.json', []);
+        $this->meteringBill([['label' => 'Messstellenbetrieb', 'amount_eur' => 55.0, 'kind' => 'metering']], ['invoice' => ['energy_kwh' => 4000]]);
+        $f = $this->check('metering_cap');
+        self::assertSame([['imsys_10000', 50.0, 5.0, true, 'de.msbg.30.1.4']],
+            array_map(fn($x) => [$x['facts']['case'], $x['facts']['cap_eur'], $x['amount_eur'], $x['facts']['para_14a'], $x['facts']['cap_rule']], $f));
+    }
+
     public function testMeteringWithoutYearsUsesTheBillAndWithoutAnyQuantityStaysQuiet(): void
     {
         $this->contract();

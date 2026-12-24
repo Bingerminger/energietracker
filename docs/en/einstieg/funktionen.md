@@ -355,8 +355,9 @@ The detailed feature overview. What the views look like is shown in the
   Plus a step-by-step guide for each case.
 - **Sample households to look at,** your data stays untouched (the app saves
   the current state first, a bar says “not your data”, **“Leave”** goes back to
-  before or to an empty household): four sample households — rented flat,
-  owner-occupied flat with district heating, classic and modern house — next
+  before or to an empty household): five sample households — rented flat,
+  owner-occupied flat with district heating, flat with plug-in solar, classic
+  and modern house — next
   to the showcase with almost every utility — see
   [Setup and experience levels](einrichtung.md#2-the-sample-households).
 - **Start over** (since v3.14.0): completely empty or keep meters and
@@ -367,13 +368,13 @@ The detailed feature overview. What the views look like is shown in the
 
 - **No database, no runtime dependencies**: PHP 8.4 or newer and plain JSON
   files; Chart.js and the fonts ship with the repository.
-- **Docker** (amd64 and arm64, with PHP 8.5) or any web server with PHP — see
+- **Docker** (amd64 and arm64, with PHP 8.6) or any web server with PHP — see
   [Installation](../betrieb/installation.md); templates for Synology, Unraid,
   CasaOS and Umbrel under [Docker operation](../betrieb/docker.md). Since
   v3.10.0 every image is signed, comes without Python and is checked for known
   vulnerabilities after every release.
 - **Backup** as one JSON file (format 3.0), checked and previewed before it is
-  applied; automatic snapshots before every import. Since v3.1.0 including the
+  applied; automatic backups before every import. Since v3.1.0 including the
   photos.
 - **CSV export** for the monthly overview, readings, deliveries, periods
   (v3.1.0) and temperatures — as a spreadsheet in the default language for Excel and

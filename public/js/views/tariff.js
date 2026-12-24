@@ -26,14 +26,20 @@ import { api } from '../api.js';
 import { getUtilities, getSettings } from '../state.js';
 import { toastOk, toastErr } from '../components/toast.js';
 import { openModal, confirmModal, guardSubmit } from '../components/modal.js';
-import { makeChart, utilColor } from '../components/chart.js';
-import { fmt as f, escapeHtml as esc, monthShortNames, parseDecimal, formatForInput } from '../lib/format.js';
+import { makeChart, utilColor, chartTableHtml } from '../components/chart.js';
+import { fmt as f, escapeHtml as esc, monthShortNames, parseDecimal, formatForInput, todayIso } from '../lib/format.js';
 import { t, tp, getCurrencySymbol } from '../lib/i18n.js';
 import { copyText } from '../lib/clipboard.js';
-import { info, billPortal } from '../components/info.js';
+import { info, billPortal, countryInfo } from '../components/info.js';
 import { bonusDetailLines } from '../lib/bonus.js';   // v3.7.0 (#35)
 import { icon } from '../lib/icons.js';
 import { maxAttr } from '../lib/text-limits.js';   // v3.13.0 (Paket F) — Höchstlängen
+import { foldHtml, wireFolds, setFold } from '../lib/blocks.js';   // v3.15.0 (Feinschliff F3) — der eine Aufklapper
+import { mountPara14a } from '../components/para14a-card.js';   // v3.15.0 (B3, E54)
+import { mountDynamicTariff, marketLoadedText, energyChartsNote } from '../components/dynamic-tariff-card.js';   // v3.15.0 (B4, E56; b4c)
+
+/** v3.15.0 (C1) — ⓘ an der Kündigungsfrist der Grundversorgung (Länderwert `basic_notice`, heute, je Verbrauchsart). */
+const basicNoticeInfo = (utility) => countryInfo('basic_notice', { term: t('countryValue.term.basicNotice'), on: todayIso(), utility });
 
 let sel = { utility: null, meterId: null, year: null, switchDate: null };
 let charts = { switch: null, retro: null };
@@ -50,8 +56,10 @@ function destroyCharts() {
   }
 }
 
-export async function render(container) {
+export async function render(container, params = [], ctx = {}) {
   container.innerHTML = `<div class="loading" role="status">${esc(t('tariff.loading'))}</div>`;
+  // v3.15.0 (B3) — Sprung mit Verbrauchsart (#/tariffs?utility=strom, etwa aus der Karte Modul 3 der Flexibilität)
+  const wanted = ctx?.query?.get?.('utility') || null;
   let utilities, settings;
   try {
     [utilities, settings] = await Promise.all([getUtilities(), getSettings()]);
@@ -75,6 +83,7 @@ export async function render(container) {
     container.innerHTML = `<div class="infobox infobox--info">${esc(t('tariff.noUsable'))}</div>`;
     return;
   }
+  if (wanted && wanted !== sel.utility && usable.some(u => u.key === wanted)) { sel.utility = wanted; sel.meterId = null; sel.switchDate = null; }
   if (!sel.utility || !usable.find(u => u.key === sel.utility)) {
     sel.utility = usable[0].key;
     sel.meterId = null;
@@ -123,7 +132,11 @@ export async function render(container) {
       <div class="loading" role="status">${esc(t('tariff.loadingComparison'))}</div>
     </section>
 
+    <section id="t-14a" class="para14a-section"></section>
+
     <section id="t-checklist" style="margin-top: var(--sp-5)"></section>
+
+    <section id="t-dyn" data-min-level="advanced" style="margin-top: var(--sp-5)"></section>
 
     <section id="t-market" data-min-level="expert" style="margin-top: var(--sp-5)"></section>
 
@@ -146,7 +159,34 @@ export async function render(container) {
 
 async function loadAll(container) {
   destroyCharts();
-  await Promise.all([loadSwitch(container), loadRetro(container), loadChecklist(container), loadMarket(container)]);
+  await Promise.all([loadSwitch(container), loadRetro(container), loadChecklist(container), loadMarket(container), load14a(container),
+    loadDynamic(container)]);
+}
+
+// v3.15.0 (B4, #88, E56) — „Lohnt sich ein dynamischer Tarif?“: nur Strom; Angebot eintragen und bearbeiten über das
+// Formular der Schattenverträge (Häkchen „Dynamischer Tarif“ gesetzt)
+async function loadDynamic(container) {
+  const box = container.querySelector('#t-dyn');
+  if (!box) return;
+  if (sel.utility !== 'strom' || !sel.meterId) { box.innerHTML = ''; return; }
+  await mountDynamicTariff(box, sel.meterId, {
+    onAddOffer: () => openShadowForm(container, null, { dynamic: true }),
+    onEditOffer: async (id) => {
+      try {
+        const c = (await api.contracts(sel.utility)).find(x => x.id === id);
+        if (c) openShadowForm(container, c);
+      } catch (e) { toastErr(e.message || e); }
+    },
+    onReload: () => loadAll(container),
+  });
+}
+
+// v3.15.0 (B3, E54) — „§ 14a: Modul 1 oder 2?“: nur Strom; die Karte selbst entscheidet, ob es sie gibt (Land, Gerät)
+async function load14a(container) {
+  const box = container.querySelector('#t-14a');
+  if (!box) return;
+  if (sel.utility !== 'strom') { box.innerHTML = ''; return; }
+  await mountPara14a(box);
 }
 
 // v3.1.0 (H6, B7/MKT-12) — Großhandelspreise für den Dynamik-Check: nur Strom,
@@ -169,12 +209,14 @@ async function loadMarket(container) {
         <input type="file" accept=".csv,text/csv,text/plain" id="t-market-file" class="sr-only"></label>
     </div>
     <p class="muted small">${esc(t('tariff.market.attribution'))}</p>
+    ${energyChartsNote(!!(mp?.energy_charts_months || mp?.energy_charts_days), 'market-energy-charts')}
   </div>`;
   const syncBtn = box.querySelector('#t-smard');
   syncBtn.addEventListener('click', guardSubmit(syncBtn, async () => {
     try {
       const r = await api.syncSmard();
-      toastOk(t('tariff.market.loaded', { from: f.month(r.from), to: f.month(r.to) }));
+      // v3.15.0 (b4c, #88) — SMARD schweigt, aber es fehlt nichts: kein „übernommen“; Monate aus Energy-Charts gezählt
+      toastOk(marketLoadedText(r));
       await loadAll(container);
     } catch (e) { toastErr(e.message || e); }
   }));
@@ -195,8 +237,11 @@ function dynamicNote(r) {
   // v3.3.0 (F1021) — mit Viertelstunden: eigener Lastgang statt Monatsmittel
   const profile = r.dynamic_profile_months
     ? esc(tp('tariff.dynamic.profileMonths', r.dynamic_profile_months)) : esc(t('tariff.dynamic.flatNote'));
+  // v3.15.0 (B4, E56) — Monate ohne Börsenpreis: genannt, nicht still mit dem Vormonat gerechnet
+  const missing = (r.dynamic_missing_months || []).length
+    ? ' ' + esc(t('tariff.dynamic.missingMonths', { list: r.dynamic_missing_months.map(ym => f.month(ym)).join(', ') })) : '';
   return `<div class="muted small">${profile}${r.dynamic_assumed_months
-    ? ' ' + esc(tp('tariff.dynamic.assumedMonths', r.dynamic_assumed_months)) : ''}</div>`;
+    ? ' ' + esc(tp('tariff.dynamic.assumedMonths', r.dynamic_assumed_months)) : ''}${missing}</div>`;
 }
 
 // v3.1.0 (H5, MKT-24) — „Für den Wechsel bereithalten": MaLo-ID, Zählernummer,
@@ -298,6 +343,7 @@ async function loadSwitch(container) {
         <div class="card" style="margin-top: var(--sp-4)">
           <div class="card__title">${esc(t('tariff.switch.chartTitle'))}</div>
           <div class="chart-wrap h300"><canvas id="t-switch-chart"></canvas></div>
+          <div data-role="t-switch-data"></div>
         </div>`}
   `;
 
@@ -362,10 +408,11 @@ export function timingCardHtml(d) {   // v3.11.0 (Nachprüfung) — exportiert f
     </p>`;
   } else if (c && c.renewed && c.basis === 'basic_supply') {
     // v3.11.0 (Nachprüfung) — Grundversorgung: zwei Wochen Frist (§ 20 StromGVV/GasGVV, Prüfbericht 26)
-    cancelLine = `<p class="muted small" data-role="switch-basic">${esc(t('tariff.switch.basicNotice', { gvv: d.utility === 'gas' ? 'GasGVV' : 'StromGVV' }))}</p>`;
+    // v3.15.0 (C1) — mit ⓘ: Frist, Gültigkeit und Quelle aus dem Länderkern (nur, wo das Land sie nennt)
+    cancelLine = `<p class="muted small" data-role="switch-basic">${esc(t('tariff.switch.basicNotice', { gvv: d.utility === 'gas' ? 'GasGVV' : 'StromGVV' }))}${basicNoticeInfo(d.utility)}</p>`;
   } else if (c && !c.renewed && c.basis === 'basic_supply') {
     // v3.14.0 — ebenso vor dem Ende und ohne Ende: immer zwei Wochen zu jedem Tag, keine eingetragene Frist „pflegen“
-    cancelLine = `<p class="muted small" data-role="switch-basic">${esc(t('tariff.switch.basicNotice', { gvv: d.utility === 'gas' ? 'GasGVV' : 'StromGVV' }))}</p>`;
+    cancelLine = `<p class="muted small" data-role="switch-basic">${esc(t('tariff.switch.basicNotice', { gvv: d.utility === 'gas' ? 'GasGVV' : 'StromGVV' }))}${basicNoticeInfo(d.utility)}</p>`;
   } else if (c && c.renewed) {
     // v3.11.0 (Nachprüfung NP2) — verlängert: Die App rechnet hier keinen Termin (Prüfbericht 59), auch nicht mit
     // eingetragener Frist; „Frist pflegen“ führte ins Leere. Mit Folgevertrag ist der Wechseltag dessen Beginn.
@@ -564,6 +611,16 @@ function drawSwitchChart(box, d, unit) {
       scales: { y: { beginAtZero: true, title: { display: true, text: getCurrencySymbol() } } },
     },
   }, { label: t('tariff.switch.chartAlt', { unit }) });
+
+  // v3.15.0 (Sichtung E84) — die Kosten je Monat und Tarif als Tabelle unter dem Diagramm, aus denselben Reihen
+  const extra = canvas.closest('.card')?.querySelector('[data-role="t-switch-data"]');
+  if (extra) {
+    extra.innerHTML = chartTableHtml({
+      caption: t('tariff.switch.chartTitle'),
+      columns: [t('utility.monthlyTable.colMonth'), ...usable.map(c => c.label)],
+      rows: usable[0].monthly.map((m, i) => [f.month(m.ym), ...usable.map(c => (c.monthly[i]?.cost == null ? null : f.eur(c.monthly[i].cost)))]),
+    });
+  }
 }
 
 function wireConsumptionCopy(box, d, unit) {
@@ -622,11 +679,9 @@ async function loadRetro(container) {
   const unit = data.unit || 'kWh';
   const anyPartial = (data.rows || []).some(r => !r.covers_full_period);
 
-  box.innerHTML = `
-    <details class="retro-block">
-      <summary>
-        <h2 class="section-title">${esc(t('tariff.retro.heading'))}</h2>
-      </summary>
+  // v3.15.0 (Feinschliff F3, A5-17) — der eine Aufklapper (lib/blocks.js), zu beim ersten Aufruf, gemerkt je Gerät; bis
+  // dahin ein rohes <details> mit kleinem ▸
+  box.innerHTML = foldHtml({ id: 'tariff-retro-head', title: t('tariff.retro.heading'), cls: 'retro-block', key: 'et.fold.tariff-retro', body: `
       <p class="muted small">${esc(t('tariff.retro.intro'))}</p>
 
       <div class="toolbar toolbar--sub">
@@ -661,18 +716,18 @@ async function loadRetro(container) {
       ${anyPartial ? `<p class="muted small">${esc(t('tariff.partialHint'))}</p>` : ''}
       <p class="muted small">${esc(t('tariff.col.unitCost', { unit }))}: ${esc(t('tariff.unitCostTitle'))}</p>
       <p class="muted small">${esc(t('tariff.legend'))}</p>
-    </details>
-  `;
+  ` });
+  wireFolds(box);
 
   const yearSel = box.querySelector('#t-year');
   if (yearSel) {
     yearSel.value = sel.year || '';
     yearSel.addEventListener('change', e => {
       sel.year = e.target.value || null;
-      // Das <details> offen halten — der Nutzer arbeitet gerade darin.
+      // Den Abschnitt offen halten — der Nutzer arbeitet gerade darin.
       loadRetro(container).then(() => {
         const d = container.querySelector('.retro-block');
-        if (d) d.open = true;
+        if (d) setFold(d, true);
       });
     });
   }
@@ -755,12 +810,13 @@ function wireRowActions(box, container) {
  * (nicht als Gutschriftsdatum — das kennt beim Anlegen niemand),
  * Preisgarantie und Mindestlaufzeit.
  */
-function openShadowForm(container, existing) {
+function openShadowForm(container, existing, preset = {}) {
   const isEdit = !!existing;
   const unit = (lastSwitch && lastSwitch.unit) || (lastRetro && lastRetro.unit) || 'kWh';
   const wp0 = existing?.working_prices?.[0] || {};
   const bp0 = existing?.base_prices?.[0] || (existing?.dynamic ? { eur_per_month: existing.dynamic.base_eur_month } : {});
-  const isDyn = existing?.price_model === 'dynamic';   // v3.1.0 (H6, MKT-12)
+  // v3.1.0 (H6, MKT-12); v3.15.0 (B4) — aus der Karte „Lohnt sich ein dynamischer Tarif?“ mit gesetztem Häkchen
+  const isDyn = existing?.price_model === 'dynamic' || (!existing && !!preset.dynamic);
   // Ein neues Angebot gilt ab dem Wechseltermin — das ist die Zahl, die die
   // App gerade ausgerechnet hat, und damit die sinnvollste Vorbelegung.
   const start = existing?.start
@@ -782,13 +838,16 @@ function openShadowForm(container, existing) {
           value="${esc(existing?.provider || '')}"
           placeholder="${esc(t('tariff.shadow.providerPlaceholder'))}"></div>
         ${sel.utility === 'strom' ? `
-        <div class="field field--full" data-min-level="expert"><label class="check"><input type="checkbox" id="s-dyn" ${isDyn ? 'checked' : ''}>
+        <div class="field field--full" data-min-level="advanced"><label class="check"><input type="checkbox" id="s-dyn" ${isDyn ? 'checked' : ''}>
           ${esc(t('tariff.dynamic.toggle'))}${info('dynamicTariff')}</label></div>
         <div class="field field--s" data-dyn><label for="s-markup">${esc(t('tariff.dynamic.markup'))}</label><input class="input" type="text" inputmode="decimal" autocomplete="off" id="s-markup"
           value="${esc(formatForInput(existing?.dynamic?.markup_ct_per_kwh))}">
           <span class="settings-field__hint">${esc(t('tariff.dynamic.markupHint'))}</span></div>
         <div class="field field--s" data-dyn><label for="s-vat">${esc(t('tariff.dynamic.vat'))}</label><input class="input" type="text" inputmode="decimal" autocomplete="off" id="s-vat"
-          value="${esc(formatForInput(existing?.dynamic?.vat_pct ?? 19))}"></div>` : ''}
+          value="${esc(formatForInput(existing?.dynamic?.vat_pct ?? 19))}"></div>
+        <div class="field field--s" data-dyn><label for="s-metering">${esc(t('tariff.dynamic.metering'))}</label><input class="input" type="text" inputmode="decimal" autocomplete="off" id="s-metering"
+          value="${esc(formatForInput(existing?.dynamic?.metering_eur_year))}" placeholder="${esc(t('tariff.dynamic.meteringPlaceholder'))}">
+          <span class="settings-field__hint">${esc(t('tariff.dynamic.meteringHint'))}</span></div>` : ''}
         <div class="field field--s" data-fixed><label for="s-wp">${esc(t('tariff.shadow.workingPrice', { unit }))}</label><input class="input" type="text" inputmode="decimal" autocomplete="off" id="s-wp"
           value="${esc(formatForInput(wp0.ct_per_kwh))}" placeholder="${esc(t('tariff.shadow.workingPlaceholder'))}"></div>
         <div class="field field--s"><label for="s-bp">${esc(t('tariff.shadow.basePrice'))}</label><input class="input" type="text" inputmode="decimal" autocomplete="off" id="s-bp"
@@ -840,6 +899,7 @@ function openShadowForm(container, existing) {
         const dyn = !!bodyEl.querySelector('#s-dyn')?.checked;
         const markup = dyn ? optional('#s-markup') : null;
         const vat = dyn ? optional('#s-vat') : null;
+        const metering = dyn ? optional('#s-metering') : null;   // v3.15.0 (B4) — leer: Vorgabe aus den Obergrenzen
         const wp = dyn ? 0 : parseDecimal(val('#s-wp'));
         const bp = optional('#s-bp');
         const bonus = optional('#s-bonus');
@@ -849,7 +909,7 @@ function openShadowForm(container, existing) {
         bodyEl.querySelector('#s-wp').classList.toggle('invalid', wp === null);
         const label = val('#s-label');
         if (!label || !startVal || wp === null) { toastErr(t('tariff.shadow.validation')); return; }
-        if (bp === undefined || bonus === undefined || markup === undefined || vat === undefined) {
+        if (bp === undefined || bonus === undefined || markup === undefined || vat === undefined || metering === undefined) {
           toastErr(t('common.invalidNumber', { example: formatForInput(1234.5) }));
           return;
         }
@@ -867,7 +927,8 @@ function openShadowForm(container, existing) {
           base_prices: dyn || bp === null ? [] : [{ from: startVal, eur_per_month: bp }],
           // v3.1.0 (H6, MKT-12) — Dynamik-Check: Börsenpreis je Monat + Aufschlag
           price_model: dyn ? 'dynamic' : null,
-          ...(dyn ? { dynamic: { markup_ct_per_kwh: markup ?? 0, base_eur_month: bp ?? 0, vat_pct: vat ?? 19 } } : {}),
+          ...(dyn ? { dynamic: { markup_ct_per_kwh: markup ?? 0, base_eur_month: bp ?? 0, vat_pct: vat ?? 19,
+            ...(metering !== null ? { metering_eur_year: metering } : {}) } } : {}),
           signup_bonus_eur: bonus,
           price_guarantee_until: val('#s-guarantee') || null,
           notice_period_months: noticeRaw === '' ? null : Number(noticeRaw),

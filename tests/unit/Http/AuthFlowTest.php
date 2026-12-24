@@ -36,6 +36,7 @@ final class AuthFlowTest extends TestCase
             [0 => ['pipe', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
             $pipes, $root, $env
         );
+        \Energietracker\Tests\Support\ServerWatch::add(self::$proc);   // v3.15.0 — endet auch bei einem Abbruch
         for ($i = 0; $i < 100; $i++) {
             if (@file_get_contents(self::$base . '/api/health') !== false) return;
             usleep(50_000);

@@ -80,16 +80,28 @@ namespace Energietracker\Services\Inbox;
  * Zusatzfelder ohne Kernfeld-Marke; NEEDS bleibt. Schon ausgelesene Dokumente behalten ihre
  * Auslesung, erst ein erneutes Auslesen fragt nach den neuen Feldern (Entscheidung 13a).
  * Der Zwischenspeicher der Version 6 trifft nicht mehr.
+ *
+ * v3.15.0 (E15) — VERSION 8: an der Rechnung `quantity_parts`, die Teilmengen bei einem Preiswechsel (je Zeile
+ * „Arbeitspreis“ mit eigenem Zeitraum: Menge, Preis, Betrag, netto/brutto und Satz). Kein Kernfeld, keine
+ * Pflichtprüfung (`review`): Die Zeilen prüft „Rechnung prüfen“ gegen den Vertrag. Schon ausgelesene Dokumente
+ * behalten ihre Auslesung, erst ein erneutes Auslesen fragt nach dem neuen Feld. Der Zwischenspeicher der Version 7
+ * trifft nicht mehr. Dazu (E41) je Eintrag bei Wasser die Sparte, die Menge in m³ und der Preis je m³. Die Version
+ * bleibt für das ganze Release 8. Dazu (#82) die Art `feed_in_credit`: die Gutschrift des Netzbetreibers für
+ * eingespeisten Strom, experimentell (Regeln in FeedInCredit). Eine Gutschrift, die vorher als Rechnung oder
+ * „Sonstiges“ erkannt wurde, ordnet erst ein erneutes Auslesen oder die Wahl der Art von Hand neu ein.
  */
 final class InboxSchema
 {
-    public const VERSION = 7;
+    public const VERSION = 8;
 
     public const TYPES = [
         'invoice', 'contract_confirmation', 'price_change', 'cancellation', 'supply_start',
-        'meter_change', 'reading_request', 'advance_change',
+        'meter_change', 'reading_request', 'advance_change', 'feed_in_credit',
         'dunning', 'withdrawal', 'other',
     ];
+
+    /** v3.15.0 (#82) — Erkennung an echten Dokumenten noch nicht geprüft: Hinweis an Vorschau und Vorschlag. */
+    public const EXPERIMENTAL = ['feed_in_credit'];
 
     /** Nur erkennen und ablegen (kein Auslesen der Felder). */
     public const RECOGNIZE_ONLY = ['dunning', 'withdrawal', 'other'];
@@ -130,6 +142,10 @@ final class InboxSchema
         'meter_change' => ['required' => ['change_date', 'old_meter_number', 'old_reading', 'new_meter_number', 'new_reading']],
         'reading_request' => ['required' => ['requested_by', 'meter_number']],
         'advance_change' => ['required' => ['advance_new', 'valid_from']],
+        // Steuer, Menge und Nummern braucht kein Vorschlag (Kleinunternehmer und Nullsteuersatz: keine Steuer)
+        'feed_in_credit' => ['required' => ['period_from', 'period_to', 'result_kind'],
+                             'with' => ['advances_total' => ['result_amount'], 'advances_paid' => ['result_amount']],
+                             'any' => [['result_amount', 'total_amount'], ['payout_date', 'document_date']]],
     ];
 
     /**
@@ -168,6 +184,7 @@ final class InboxSchema
         'meter_change'          => 'the meter was exchanged (Zählerwechsel, Zählertausch, neuer Zähler)',
         'reading_request'       => 'request to report a meter reading (Zählerstand mitteilen, Ablesung, Selbstablesung)',
         'advance_change'        => 'new monthly advance payment without a bill (Abschlagsänderung, neuer Abschlag, Abschlagsplan)',
+        'feed_in_credit'        => 'statement of the grid operator about the payment for electricity the customer fed into the grid, e.g. from a solar system (Einspeisevergütung, Einspeisegutschrift, Gutschrift für Einspeisung, Vergütung des Anlagenbetreibers, EEG-Abrechnung); not a bill for electricity the customer consumed',
         'dunning'               => 'payment reminder or dunning letter (Mahnung, Zahlungserinnerung)',
         'withdrawal'            => 'withdrawal from a contract or its confirmation (Widerruf, Widerrufsbestätigung)',
         'other'                 => 'anything else (newsletter, information, advertising)',
@@ -236,9 +253,11 @@ final class InboxSchema
      * Rechnung Energiesteuer oder CO₂-Preis als eigene Zeile neben dem
      * Arbeitspreis aus, rechnet der Posteingang sie zu einem Arbeitspreis
      * zusammen (Proposals::workingPriceGroups).
+     * v3.15.0 (N1027) — die Wörter der Steuerzeilen aus dem Länderkern (De\DeData::ENERGY_TAX_WORDS), Anweisung wörtlich
+     * wie bisher; gilt bis F1042 in jedem Land (Inventar der Vorklärung P2, Nr. 33).
      */
     private const PRICE_PART = ['kind' => 'enum', 'options' => ['energy', 'energy_tax', 'co2', 'other'], 'aux' => true,
-        'hints' => ['energy' => ['arbeitspreis', 'verbrauchspreis', 'energiepreis'], 'energy_tax' => ['energiesteuer', 'stromsteuer', 'erdgassteuer'],
+        'hints' => ['energy' => ['arbeitspreis', 'verbrauchspreis', 'energiepreis'], 'energy_tax' => \Energietracker\Country\De\DeData::ENERGY_TAX_WORDS,
                     'co2' => ['co2', 'co₂', 'kohlendioxid', 'brennstoffemission']],
         'desc' => 'what the line is: energy (Arbeitspreis, Energiepreis), energy_tax (Energiesteuer, Stromsteuer) or co2 (CO₂-Preis, CO₂-Kosten) when the bill lists them as separate lines next to the energy price, other for any other surcharge per kWh; null if not clear'];
 
@@ -264,6 +283,33 @@ final class InboxSchema
                 'hints' => ['m3' => ['m³', 'm3', 'kubikmeter', 'cbm'], 'year' => ['jahr', '/a', 'p.a', 'jährl'], 'month' => ['monat', 'mtl'], 'm2_year' => ['m²', 'm2', 'qm']],
                 'desc' => 'unit of the price: m3 (€/m³), year (€/Jahr), month (€/Monat), m2_year (€ per m² and year, storm water by area)'],
             'area_m2' => ['kind' => 'number', 'desc' => 'storm water only: billed area in m² (abrechenbare Fläche)'],
+            'vat_pct' => self::VAT_PCT,
+            'basis' => self::PRICE_BASIS]];
+
+    /**
+     * v3.15.0 (E15) — Teilmengen der Rechnung: Teilt die Rechnung den Verbrauch auf mehrere Zeilen „Arbeitspreis“ mit
+     * eigenem Zeitraum (etwa vor und nach einem Preiswechsel), je Zeile ein Eintrag. Nicht die Zeilen von Energiesteuer
+     * oder CO₂-Preis. Proposals::quantityParts übernimmt sie an die Rechnung, wenn es mindestens zwei sichere sind.
+     * v3.15.0 (E41) — Wasser: je Sparte (Trinkwasser, Schmutzwasser) und Zeile ein Eintrag mit `section` (oft nur in
+     * der Überschrift über den Zeilen, wie bei `water_prices`), Menge in m³ (`m3`) und Preis in € je m³ (`eur_per_m3`,
+     * wie gedruckt); nicht Niederschlagswasser und nicht Grund-, Basis- oder Bereitstellungspreise. Die Felder stehen vor
+     * Satz und Basis; die Version bleibt 8 (für das ganze Release, wie Version 5 in v3.9.0).
+     */
+    private const QUANTITY_PARTS = ['kind' => 'list',
+        'desc' => 'only if the bill splits the consumption into several energy price lines (Arbeitspreis) with their own period, e.g. before and after a price change: one item per line with its period, quantity, unit price and amount as printed; not energy tax or CO₂ lines; empty if the bill has only one such line. Water bills: only if a section (Trinkwasser, Schmutzwasser) has several quantity lines with their own period; then one item per section and line with section, quantity in m³ and price per m³; not storm water (Niederschlagswasser), not standing, basic or provision charges',
+        'items' => [
+            'from' => ['kind' => 'date', 'desc' => 'first day of the line'],
+            'to' => ['kind' => 'date', 'desc' => 'last day of the line'],
+            // `water`: Unterfeld nur bei Wasser (true) bzw. nur bei den anderen Arten (false); bei der anderen Art liest
+            // die Belegprüfung es nicht (Evidence::checkList), ein fremder Wert markiert die Zeile also nicht
+            'kwh' => ['kind' => 'number', 'water' => false, 'desc' => 'quantity of the line in kWh'],
+            'ct' => ['kind' => 'price_ct', 'water' => false, 'desc' => 'unit price of the line in ct/kWh as printed'],
+            'amount' => ['kind' => 'money', 'desc' => 'amount of the line in EUR as printed'],
+            'section' => ['kind' => 'enum', 'options' => ['trinkwasser', 'schmutzwasser'], 'heading' => true, 'water' => true,
+                'hints' => ['trinkwasser' => ['trinkwasser', 'frischwasser', 'wasserverbrauch'], 'schmutzwasser' => ['schmutzwasser', 'abwasser']],
+                'desc' => 'water only: section of the line: trinkwasser (drinking water, Trinkwasser, Frischwasser), schmutzwasser (waste water, Schmutzwasser, Abwasser); it may stand only in the heading above the lines'],
+            'm3' => ['kind' => 'number', 'water' => true, 'desc' => 'water only: quantity of the line in m³'],
+            'eur_per_m3' => ['kind' => 'number', 'water' => true, 'desc' => 'water only: unit price of the line in EUR per m³ as printed'],
             'vat_pct' => self::VAT_PCT,
             'basis' => self::PRICE_BASIS]];
 
@@ -344,6 +390,8 @@ final class InboxSchema
                                 'basis' => self::PRICE_BASIS,
                                 'vat_pct' => self::VAT_PCT,
                                 'part' => self::PRICE_PART]],
+                // v3.15.0 (E15) — Teilmengen bei einem Preiswechsel, je Zeile „Arbeitspreis“ (BillService::quantityParts)
+                'quantity_parts'   => self::QUANTITY_PARTS,
                 'base_price'       => ['kind' => 'money', 'review' => true, 'desc' => 'standing charge in EUR (Grundpreis) as printed: gross if both are printed, otherwise the printed price, also a net one; not for water (water_prices)'],
                 'base_price_period' => self::BASE_PERIOD,
                 'base_price_basis' => ['desc' => 'standing charge: ' . self::PRICE_BASIS['desc']] + self::PRICE_BASIS,
@@ -451,6 +499,34 @@ final class InboxSchema
                 'valid_from'       => ['kind' => 'date', 'core' => true, 'desc' => 'date from which it applies (ab)'],
                 'contract_number'  => self::CONTRACT_NUMBER,
                 'customer_number'  => self::CUSTOMER_NUMBER,
+            ],
+            // v3.15.0 (#82) — Beträge ohne Vorzeichen: viele Netzbetreiber drucken Geld an den Kunden mit Minus, die
+            // Richtung steht in `result_kind` (FeedInCredit)
+            'feed_in_credit' => [
+                'supplier'         => ['kind' => 'text', 'desc' => 'name of the grid operator (Netzbetreiber, Verteilnetzbetreiber)'],
+                'period_from'      => ['kind' => 'date', 'core' => true, 'desc' => 'first day of the billing period (Abrechnungszeitraum von, Zeitraum)'],
+                'period_to'        => ['kind' => 'date', 'core' => true, 'desc' => 'last day of the billing period (Abrechnungszeitraum bis)'],
+                'feed_in_kwh'      => ['kind' => 'number', 'core' => true, 'desc' => 'electricity fed into the grid in the period in kWh (Einspeisung, eingespeiste Menge, vergütungsrelevante Einspeisemenge); not the generation (Erzeugung) and not the own use (Direktverbrauch, Eigenverbrauch)'],
+                'total_amount'     => ['kind' => 'money', 'core' => true, 'desc' => 'total payment for the electricity fed in over the whole period in EUR, gross if VAT is printed, before advance payments are deducted (Gesamtbetrag, Entgelt für Einspeisung brutto); without the sign'],
+                'amount_net'       => ['kind' => 'money', 'aux' => true, 'desc' => 'the same total without VAT in EUR (Nettobetrag, Entgelt netto); null if the document prints no VAT; without the sign'],
+                'vat_pct'          => ['desc' => 'VAT rate in % on the payment (USt, MwSt), e.g. 19; null if no VAT is printed (Kleinunternehmer, 0 %)'] + self::VAT_PCT,
+                'vat_amount'       => ['kind' => 'money', 'aux' => true, 'desc' => 'VAT amount on the total in EUR (Umsatzsteuer); null if no VAT is printed; without the sign'],
+                'metering_fee'     => ['kind' => 'money', 'aux' => true, 'desc' => 'gross total of charges of the grid operator that the document lists in a block of their own and deducts only in the result (Entgelt für Messung brutto, Messentgelt, Messstellenbetrieb); null if there is no such block or if the total payment already has it deducted'],
+                'advances_paid'    => ['kind' => 'list', 'desc' => 'every advance payment the grid operator already paid for the period, one item per line (geleistete Abschlagszahlungen)',
+                    'items' => ['amount' => ['kind' => 'money', 'desc' => 'amount in EUR, without the sign'], 'date' => ['kind' => 'date', 'desc' => 'date or month of the payment, if printed']]],
+                'advances_total'   => ['kind' => 'money', 'desc' => 'sum of the advance payments already paid for the period if printed (Abschlagszahlungen, geleistete Abschläge); not the new monthly advance payment; without the sign'],
+                'result_kind'      => ['kind' => 'enum', 'options' => ['payout', 'reclaim'], 'core' => true,
+                    'hints' => ['payout' => ['guthaben', 'gutschrift', 'auszahl', 'gutgeschrieben', 'zahlen wir'],
+                                // nicht „Nachzahlung“ und „zu zahlen“: Auf einer Gutschrift kann damit auch der Netzbetreiber zahlen
+                                'reclaim' => ['forderung', 'rückforder', 'zurückzahl', 'abbuch', 'einziehen', 'belasten']],
+                    'desc' => 'payout if the grid operator pays the result to the customer (Guthaben, Auszahlungsbetrag), reclaim if the customer has to pay money back (Forderung, Rückforderung). Decide by the words, not by the sign: many grid operators print money paid to the customer as negative. Quote the line with the word'],
+                'result_amount'    => ['kind' => 'money', 'core' => true, 'desc' => 'amount of the result after the advance payments in EUR (Guthaben, Auszahlungsbetrag, Forderung); without the sign'],
+                'payout_date'      => ['kind' => 'date', 'desc' => 'day the result is transferred if printed (Auszahlung am, Wertstellung, Zahltag); not the dates of the new advance payments'],
+                'meter_number'     => self::METER_NUMBER,
+                'market_location'  => self::MALO,
+                'contract_number'  => self::CONTRACT_NUMBER,
+                'customer_number'  => self::CUSTOMER_NUMBER,
+                'invoice_number'   => ['helper' => true, 'kind' => 'text', 'desc' => 'number of this statement as printed (Belegnummer, Gutschriftsnummer, Rechnungsnummer); empty if none is printed'],
             ],
             default => [],
         };

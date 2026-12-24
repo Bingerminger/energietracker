@@ -84,8 +84,8 @@ Beispielhaushalt, stellt die Stufe Experte ein und nimmt jede Ansicht hell auf, 
 die Bilder für das README (hell und dunkel) unter `docs/assets/promo/screens/`. Danach
 `pngquant --quality=88-100 --strip`, **kein Bild über 150 KB**. **Die Bilder der Tabelle zeigen die Oberfläche
 von v3.12.0; die Vorschau des Umzugs, Hilfe, Handbuch, Einstellungen, Verbindungen, KI-Assistenten, Messkonzept,
-Willkommen und die beiden Bilder des Einrichtungsassistenten die von v3.14.0; die Bilder für das README die von
-v3.13.0, jedes auf
+Willkommen und die beiden Bilder des Einrichtungsassistenten die von v3.14.0; die Prognose-Werkstatt (`prognose.png`)
+die von v3.15.0; die Bilder für das README die von v3.13.0, jedes auf
 Deutsch und Englisch.**
 
 **Drei Läufe je Sprache**, jeder gegen einen eigenen Server mit leerem Datenverzeichnis:
@@ -103,7 +103,7 @@ NODE_PATH=… node tools/build-screenshots.mjs http://127.0.0.1:8913 de /tmp/sho
 NODE_PATH=… node tools/build-screenshots.mjs http://127.0.0.1:8911 en /tmp/shots-en   # usw. für Englisch
 ```
 
-Ein vierter Wert nimmt nur einzelne Bilder auf (`prognose,werkstatt-pv`). **Was das Skript dazu tut:**
+Ein vierter Wert nimmt nur einzelne Bilder auf (`prognose,jahresbericht`). **Was das Skript dazu tut:**
 
 - **Dialoge und Ausschnitte öffnet es selbst:** Brief, Vertrag, Messkonzept, CSV-Vorschau, Vorschau des
   Umzugs, Rückfrage, Länderprofil, ⓘ-Erklärung.
@@ -116,6 +116,11 @@ Ein vierter Wert nimmt nur einzelne Bilder auf (`prognose,werkstatt-pv`). **Was 
   Rückfrage bei einem Sprung speichert nichts.
 - **Datumsfelder:** Englisch mit der Headless-Shell und `--lang=en-GB` („dd/mm/yyyy“), Deutsch mit dem
   vollen Chromium, das am Mac der Systemsprache folgt („tt.mm.jjjj“ am deutschen Mac).
+- **Die Werkstatt** *(v3.15.0)*: Stufe 3 „Investieren“ mit dem ersten Vorschlag der Werkstatt. Den vorbereiteten
+  „Vorschlag der KI“ des Schaufensters klappt das Skript über „Verwerfen“ zu, die Leiste des Beispielhaushalts über
+  ihr ×; gespeichert wird nichts. Das Bild endet unter den Karten der Vorschläge. Für die Projektseite nimmt es dazu
+  `prognose-detail` auf: „Verlauf + Prognose“ aus „Prognose im Detail“, abgelegt unter `site/tools/quellen/`, nicht
+  in der Doku.
 
 | Datei | Ansicht | Adresse | Fenster |
 |---|---|---|---|
@@ -147,9 +152,7 @@ Ein vierter Wert nimmt nur einzelne Bilder auf (`prognose,werkstatt-pv`). **Was 
 | `navigation-iphone.png` | Übersicht am iPhone | `#/dashboard` | 390 × 844 |
 | `mehr-iphone.png` | „Mehr“ am iPhone, unten die Fußzeile | `#/dashboard`, „Mehr“ | 390 × 844 |
 | `erfassen-iphone.png` | Erfassen-Blatt am iPhone | `#/dashboard`, ＋ | 390 × 844 |
-| `prognose.png` | Prognose-Werkstatt, Beispiel „Kalter Winter“ | `#/forecast` | 1440 × 1500 |
-| `werkstatt-heizoel.png` | Werkstatt beim Heizöl, Beispiel „Wärmepumpe statt Kessel“ | `#/forecast`, Art Heizöl | 1440 × 1440 |
-| `werkstatt-pv.png` | Werkstatt bei der PV, Beispiel „Speicher dazu“ | `#/forecast`, Art PV-Einspeisung | 1440 × 1440 |
+| `prognose.png` | Prognose-Werkstatt in drei Stufen (bis v3.15.0 die Werkstatt je Zähler mit „Kalter Winter“) | `#/forecast` | 1440 × 1500 |
 | `jahresbericht.png` | Jahresbericht 2025 | `#/report/print?year=2025` | 1440 × 1500 |
 | `uebersicht-abrechnungsjahr.png` | Übersicht im Abrechnungsjahr, erste Reihe der Kacheln | `#/dashboard`, „Abrechnungsjahr“ | Ausschnitt |
 | `zaehler-vertraege.png` | Verträge einer Art, beendete aufgeklappt | `#/utility/gas/contracts` | 1440 × 1500 |

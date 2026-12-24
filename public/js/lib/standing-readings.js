@@ -20,13 +20,20 @@ import { openModal } from '../components/modal.js';
 /** Bei den Ablesungen höchstens so viele Lücken einzeln (die neuesten), der Rest als Zahl. */
 export const NOTE_MAX = 5;
 
-/** Die Stände einer Lücke, die gelöscht würden: Tag und Stand. */
+/**
+ * Die Stände einer Lücke, die gelöscht würden: Tag und Stand, v3.15.0 (#113) dazu Notiz und „Geprüft“ (`is_verified`),
+ * damit die Liste zeigt, was entfernt wird. Was die Person bearbeitet hat, steht nicht darin (Server).
+ */
 export function standingListHtml(gap, unit) {
   const rows = (gap?.readings || []).map(r => `<tr data-reading-id="${escapeHtml(String(r.id))}">
-      <td>${escapeHtml(fmt.date(r.date))}</td><td class="num">${escapeHtml(`${fmt.num(Number(r.counter), 1)} ${unit || ''}`.trim())}</td></tr>`).join('');
+      <td>${escapeHtml(fmt.date(r.date))}</td><td class="num">${escapeHtml(`${fmt.num(Number(r.counter), 1)} ${unit || ''}`.trim())}</td>
+      <td data-role="standing-note">${escapeHtml(typeof r.note === 'string' ? r.note : '')}</td>
+      <td data-role="standing-verified">${escapeHtml(t(r.is_verified === true ? 'common.yes' : 'common.no'))}</td></tr>`).join('');
   return `<div class="table-wrap"><table class="table" data-role="standing-list">
     <thead><tr><th scope="col">${escapeHtml(t('utility.readingsTable.colDate'))}</th>
-      <th scope="col" class="num">${escapeHtml(t('utility.readingsTable.colCounter'))}</th></tr></thead>
+      <th scope="col" class="num">${escapeHtml(t('utility.readingsTable.colCounter'))}</th>
+      <th scope="col">${escapeHtml(t('utility.readingsTable.colNote'))}</th>
+      <th scope="col">${escapeHtml(t('utility.readingsTable.verified'))}</th></tr></thead>
     <tbody>${rows}</tbody></table></div>`;
 }
 
@@ -42,7 +49,8 @@ export function standingDialog({ gap, unit }) {
     const ctrl = openModal({
       title: t('standing.dialog.title'),
       body: `<p class="small" data-role="standing-text">${escapeHtml(tp('standing.dialog.text', n, { date: fmt.date(gap.changed_on), resumed: fmt.date(gap.resumed_on) }))}</p>
-        ${standingListHtml(gap, unit)}`,
+        ${standingListHtml(gap, unit)}
+        <p class="muted small" data-role="standing-kept">${escapeHtml(t('standing.dialog.kept'))}</p>`,
       footer: `<button type="button" class="btn btn--ghost" data-act="cancel">${escapeHtml(t('common.cancel'))}</button>
         <button type="button" class="btn btn--danger" data-act="ok">${escapeHtml(t('standing.dialog.ok'))}</button>`,
       onMount({ modalEl, close }) {
@@ -119,4 +127,43 @@ export async function fillStandingSlot(el, { utility, meterId, onChange = () => 
     btn.disabled = true;
     if (!await removeStanding({ utility, meterId, changedOn: btn.dataset.standingRemove, onChange })) btn.disabled = false;
   }));
+}
+
+// ── v3.15.0 (B-13) — Schalter am Zähler „Hinweis bei stehendem Stand“ ─────────────────
+// Feld `stale_alert` (fehlt = Vorgabe der Rolle). Die Vorgabe wie Utilities::staleAlertDefault auf dem Server, aus
+// /api/utilities: `stale_alert` false schaltet die ganze Art ab (Einspeisung), `stale_alert_off_roles` die Rollen, die
+// zu Recht stehen (Wallbox, Garten, Speicher laden und entladen).
+
+/** Vorgabe für eine Rolle (null = Art ohne Rollen). */
+export function staleAlertDefault(u, role) {
+  if (u?.stale_alert === false) return false;
+  return !(Array.isArray(u?.stale_alert_off_roles) ? u.stale_alert_off_roles : []).includes(role ?? null);
+}
+
+/** Wie der Schalter im Dialog steht: der Wert am Zähler, sonst die Vorgabe der Rolle. */
+export function staleAlertChecked(u, meter, role) {
+  return typeof meter?.stale_alert === 'boolean' ? meter.stale_alert : staleAlertDefault(u, role);
+}
+
+/**
+ * Der Schalter folgt der gewählten Rolle, solange niemand ihn angefasst hat und am Zähler kein eigener Wert steht
+ * (sonst hielte der Dialog beim Wechsel Haushalt → Wallbox die Vorgabe der alten Rolle fest).
+ */
+export function wireStaleAlert(form, u, meter) {
+  const box = form?.querySelector('[name="stale_alert"]');
+  if (!box) return;
+  box.addEventListener('change', () => { box.dataset.touched = '1'; });
+  const role = form.querySelector('[name="role"]');
+  role?.addEventListener('change', () => {
+    if (box.dataset.touched !== '1') box.checked = staleAlertChecked(u, meter, role.value);
+  });
+}
+
+/**
+ * Was der Dialog schickt: nichts, solange der Schalter unberührt ist; sonst `null` (zurück zur Vorgabe), wenn er auf
+ * der Vorgabe der gewählten Rolle steht, und die Abweichung als Wahrheitswert.
+ */
+export function staleAlertPayload(u, role, box) {
+  if (!box || box.dataset.touched !== '1') return {};
+  return { stale_alert: box.checked === staleAlertDefault(u, role) ? null : box.checked };
 }

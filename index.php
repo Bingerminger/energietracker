@@ -182,6 +182,20 @@ $ingressMeta = $ingress && \Energietracker\Services\AuthService::fromTrustedProx
     var lang = localStorage.getItem('et-language');
     if (lang && /^[a-z]{2}$/.test(lang)) document.documentElement.setAttribute('lang', lang);
   } catch (e) {}
+  // v3.15.0 (#127, L-SW1) — Übernimmt ein neuer Service Worker die Seite, während sie lädt (Update), kamen die Stile
+  // darunter noch vom alten Worker. Dann einmal neu laden. Nur wenn beim Laden schon ein Worker die Seite hatte (nicht
+  // beim ersten Einrichten), höchstens einmal je Version und Tab. Steht vor den Stilen, damit der Wechsel nicht vorbeigeht.
+  // Nicht unter Ingress (dort gehört der Worker Home Assistant) und nicht in der Demo (kein Worker).
+  try {
+    var sw = <?= ($demoBuild || $ingress) ? 'null' : 'navigator.serviceWorker' ?>;
+    if (sw && sw.controller) {
+      sw.addEventListener('controllerchange', function () {
+        var key = 'et-sw-takeover', v = <?= json_encode($version) ?>;
+        try { if (sessionStorage.getItem(key) === v) return; sessionStorage.setItem(key, v); } catch (e) { return; }
+        location.reload();
+      });
+    }
+  } catch (e) {}
 })();
 </script>
 <!--
@@ -199,6 +213,7 @@ $ingressMeta = $ingress && \Energietracker\Services\AuthService::fromTrustedProx
 <link rel="stylesheet" href="public/css/readings-entry.css?v=<?= $cb ?>">
 <link rel="stylesheet" href="public/css/inbox.css?v=<?= $cb ?>">
 <link rel="stylesheet" href="public/css/inbox-draft.css?v=<?= $cb ?>">
+<link rel="stylesheet" href="public/css/werkstatt.css?v=<?= $cb ?>">
 <link rel="stylesheet" href="public/css/print.css?v=<?= $cb ?>">
 </head>
 <body data-app-version="<?= $h($version) ?>">

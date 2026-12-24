@@ -67,14 +67,49 @@ function timeoutError(method) {
   return err;
 }
 
-async function request(method, path, body = null, { raw = false, timeoutMs, blob = false } = {}) {
+// v3.15.0 (Feinschliff F6, A5-25) — Gleiche Leseanfragen, die zur selben Zeit laufen, teilen sich eine Antwort: Die
+// Übersicht fragte beim Aufbau Einstellungen, Zählerübersicht und Verträge mehrfach gleichzeitig ab (29 Anfragen auf 21
+// Adressen). Geteilt wird nur innerhalb derselben Navigation (gleiches Signal, sonst bräche ein Abbruch fremde Abrufe ab)
+// und nur, solange die Anfrage läuft (kein Zwischenspeicher, kein gemerkter Fehler). Jeder weitere Aufrufer bekommt eine
+// eigene Kopie (Ansichten dürfen ihre Daten ändern). Jedes Schreiben beendet das Teilen: Was danach fragt, fragt neu.
+const inflight = new Map();   // Navigationssignal (oder null) → Map(Pfad → Promise)
+
+function sharedGet(nav, path, run) {
+  let byPath = inflight.get(nav);
+  const running = byPath?.get(path);
+  if (running) return running.then(v => (v && typeof v === 'object' && typeof structuredClone === 'function' ? structuredClone(v) : v));
+  if (!byPath) {
+    inflight.set(nav, byPath = new Map());
+    // eine verlassene Ansicht: ihre Abrufe bleiben offen (pending), also nichts davon aufheben
+    nav?.addEventListener?.('abort', () => { if (inflight.get(nav) === byPath) inflight.delete(nav); }, { once: true });
+  }
+  const p = run();
+  byPath.set(path, p);
+  const done = () => { if (byPath.get(path) === p) byPath.delete(path); if (!byPath.size && inflight.get(nav) === byPath) inflight.delete(nav); };
+  p.then(done, done);
+  return p;
+}
+
+async function request(method, path, body = null, opts = {}) {
+  if (method === 'GET' && !opts.raw && !opts.blob && !opts.timeoutMs) {
+    const nav = navSignal;
+    return sharedGet(nav, path, () => requestOnce(method, path, body, opts));
+  }
+  if (method !== 'GET') inflight.clear();
+  return requestOnce(method, path, body, opts);
+}
+
+async function requestOnce(method, path, body = null, { raw = false, timeoutMs, blob = false, signal = null } = {}) {
   const nav = method === 'GET' ? navSignal : null;
   if (nav?.aborted) return pending();
   const limit = timeoutMs ?? (method === 'GET' ? TIMEOUT_READ_MS : TIMEOUT_WRITE_MS);
   const timeout = new AbortController();
   const timer = limit > 0 ? setTimeout(() => timeout.abort(), limit) : null;
   try {
-    const out = await send(method, path, body, raw, anySignal([nav, timeout.signal]), blob);
+    // v3.15.0 (Feinschliff F6) — auch am Ende eines Schreibens (gelungen oder nicht) und vor der Meldung darunter: Eine
+    // Leseanfrage, die während des Schreibens begann, kann noch den alten Stand tragen; wer danach fragt, fragt neu
+    const out = await send(method, path, body, raw, anySignal([nav, timeout.signal, signal]), blob)
+      .finally(() => { if (method !== 'GET') inflight.clear(); });
     // v3.14.0 — nach jedem erfolgreichen Schreiben: Wer einen Stand des Servers zeigt (Hauszustand oben, die gemerkten
     // Einstellungen mit `household_state`), holt ihn neu (components/household-state.js, state.js). Bis dahin zählte der
     // Hauszustand nach „Alle speichern“ erst beim nächsten Seitenwechsel mit.
@@ -261,6 +296,10 @@ export const api = {
   heatLimit:          (u, id, isGroup = false) => request('GET', `/api/utility/${u}/${isGroup ? 'meter-groups' : 'meters'}/${id}/heat-limit`),
   // v3.2.0 — Kennzahlen je Zähler (wie für Home Assistant): Übersicht der Einsteiger, Schaubilder
   summary:            ()                => request('GET', '/api/summary'),
+  // v3.15.0 (B-64) — die Startseite in einer Anfrage; je Teil {status, data} oder {status, error, code} wie die Einzelroute
+  // v3.15.0 (C2) — `parts`: nur diese Teile (Seitenleiste)
+  dashboard: (utilities, { billing = false, parts = null } = {}) => request('GET', `/api/dashboard?${new URLSearchParams({ utilities: utilities.join(','),
+    ...(billing ? { billing: '1' } : {}), ...(parts ? { parts: parts.join(',') } : {}) })}`, null, { timeoutMs: TIMEOUT_LONG_MS }),
   // v2.5.0 — F1012: Rechnungsprüfung (nur Gas)
   billCheck:          (u, id, from, to) => request('GET', `/api/utility/${u}/meters/${id}/bill-check?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
   // v3.6.0 (F1030, #33) — Abrechnungsperioden: Zähler mit Monatsreihe, ganze Art ohne
@@ -278,6 +317,20 @@ export const api = {
   },
   // v3.6.0 (F1031) — Prognose-Werkstatt: Szenario rechnen (liest nur, s. lib/scenario.js)
   scenario:      (body)                => request('POST', '/api/forecast/scenario', body, { timeoutMs: TIMEOUT_READ_MS }),
+  // v3.15.0 (W2b) — das ganze Haus in einer Rechnung (schreibt nichts)
+  // `signal` bricht die Anfrage ab (Budget: viele Kombinationen, „Abbrechen“); das Zeitlimit ist dann das lange
+  scenarioHousehold: (body, { signal = null } = {}) =>
+    request('POST', '/api/forecast/scenario/household', body, { timeoutMs: signal ? TIMEOUT_LONG_MS : TIMEOUT_READ_MS, signal }),
+  // v3.15.0 (K3, E83) — Werkstatt in drei Stufen (liest nur, s. lib/werkstatt.js); mit Suche lang und abbrechbar
+  scenarioStages: (body, { signal = null } = {}) =>
+    request('POST', '/api/forecast/scenario/stages', body, { timeoutMs: body?.search ? TIMEOUT_LONG_MS : TIMEOUT_READ_MS, signal }),
+  // v3.15.0 (K4) — Wie sicher ist das? (liest nur, s. lib/werkstatt-sure.js); einige Sekunden, abbrechbar
+  scenarioUncertainty: (body, { signal = null } = {}) =>
+    request('POST', '/api/forecast/scenario/stages/uncertainty', body, { timeoutMs: TIMEOUT_LONG_MS, signal }),
+  // v3.15.0 (K5, E87) — Bericht der Werkstatt als PDF (Datei, schreibt nichts; Körper lib/werkstatt.js reportBody). Die
+  // Pages-Demo hat den Bericht nur für den Start der Seite, als fertige Datei je Sprache (wie den Jahresbericht).
+  workshopReportPdf: (body) => request('POST', '/api/forecast/scenario/stages/report.pdf', body, { blob: true, timeoutMs: TIMEOUT_LONG_MS }),
+  workshopReportFileUrl: (detail) => fileUrl(`/api/forecast/scenario/stages/report.pdf?detail=${detail === 'short' ? 'short' : 'full'}`),
   // v3.9.0 (F1032, #40) — Assistent „Messkonzept“: Vorschau (schreibt nichts) und Anlegen
   conceptPreview: (body)               => request('POST', '/api/metering-concept/preview', body),
   conceptApply:   (body)               => request('POST', '/api/metering-concept', body),
@@ -322,6 +375,13 @@ export const api = {
   // v2.6.0 — { dryRun, allowWithoutSnapshot } als Query-Flags
   importBackup:  (data, { dryRun = false, allowWithoutSnapshot = false } = {}) =>
     request('POST', `/api/backup/import${flags({ dry_run: dryRun, allow_without_snapshot: allowWithoutSnapshot })}`, data, { timeoutMs: TIMEOUT_LONG_MS }),
+  // v3.15.0 (Paket res) — die gewählte Datei, wie sie ist (roh, vom Browser gestreamt), statt JSON.parse und JSON.stringify:
+  // Eine Sicherung mit vielen PDFs sprengte sonst den Speicher des Browsers. Zeitlimit wächst mit der Größe (2 s je MB)
+  importBackupFile: (file, { dryRun = false, allowWithoutSnapshot = false } = {}) =>
+    request('POST', `/api/backup/import${flags({ dry_run: dryRun, allow_without_snapshot: allowWithoutSnapshot })}`, file,
+      { raw: true, timeoutMs: TIMEOUT_LONG_MS + Math.ceil((Number(file?.size) || 0) / 1048576) * 2000 }),
+  // v3.15.0 (Paket res) — „Sicherung herunterladen“ als Datei vom Server (gestreamt, ohne Hülle), nie ganz im Browser
+  backupDownloadUrl: () => `${BASE}/api/backup/export?download=1`,
   snapshotBackup:()                    => request('POST', '/api/backup/snapshot', null, { timeoutMs: TIMEOUT_LONG_MS }),
   // v2.6.0 — Snapshots verwalten
   snapshots:       ()                  => request('GET',    '/api/backup/snapshots'),
@@ -409,11 +469,20 @@ export const api = {
   // ── v1.3.0 — Tarifvergleich (Rückblick auf echte Monate) ──
   tariffComparison: (u, meterId, year) =>
     request('GET', `/api/utility/${u}/meters/${meterId}/tariff-comparison${year ? `?year=${year}` : ''}`),
+  // v3.15.0 (B4, E56) — Lohnt sich ein dynamischer Tarif? (nur Strom)
+  dynamicTariffCheck: (meterId) => request('GET', `/api/utility/strom/meters/${encodeURIComponent(meterId)}/dynamic-tariff-check`),
 
   // ── v2.3.0 — Wechselentscheidung (Prognose ab Wechseltermin) ──
   tariffSwitch: (u, meterId, switchDate) =>
     request('GET', `/api/utility/${u}/meters/${meterId}/tariff-switch${
       switchDate ? `?switch_date=${encodeURIComponent(switchDate)}` : ''}`),
+
+  // ── v3.15.0 (B3, E54) — § 14a: Modul 1 oder 2? (liest nur; Eingaben als Parameter, nichts wird gespeichert) ──
+  para14a: (params = {}) => {
+    const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== null && v !== undefined && v !== '')
+      .map(([k, v]) => [k, typeof v === 'boolean' ? (v ? '1' : '0') : String(v)])).toString();
+    return request('GET', `/api/para14a${q ? `?${q}` : ''}`);
+  },
 
   // ── v1.3.0 — Empfehlungen ──
   recommendations:      (inclDismissed=false) =>
@@ -506,6 +575,8 @@ export const api = {
   // v3.14.0 (Paket B3) — Umzug aus einer anderen App: {csv, preset?, mapping?, series?}; lange Dateien, langes Zeitlimit
   householdImport: (body, { dryRun = false } = {}) =>
     request('POST', `/api/household/import-csv${dryRun ? '?dry_run=1' : ''}`, body, { timeoutMs: TIMEOUT_LONG_MS }),
+  // v3.15.0 (Paket P6) — Erkennung am Kopf: {csv} (der Anfang der Datei) → {format: null | {id, name, mapping, evidence}}
+  householdImportFormat: (csv) => request('POST', '/api/household/import-format', { csv }),
   // ── v3.1.0 (H6, MKT-14) — Ladestrom-Nachweis ──
   evReport:    (meterId, year, method = 'contract', flat = '') =>
     request('GET', `/api/reports/ev-charging?${evQuery(meterId, year, method, flat)}`),
@@ -544,7 +615,7 @@ export const api = {
     `/api/attachments?kind=${encodeURIComponent(kind)}${name ? `&name=${encodeURIComponent(name)}` : ''}`,
     blob, { raw: true, timeoutMs: TIMEOUT_LONG_MS }),
   attachmentUrl:    (id)                => `${BASE}/api/attachments/${encodeURIComponent(id)}`,
-  deleteAttachment: (id)                => request('DELETE', `/api/attachments/${encodeURIComponent(id)}`),
+  deleteAttachment: (id, { confirm = false } = {}) => request('DELETE', `/api/attachments/${encodeURIComponent(id)}${confirm ? '?confirm=1' : ''}`),
   ocrReading:       (attachmentId)      => request('POST', '/api/ocr/reading', { attachment_id: attachmentId }, { timeoutMs: TIMEOUT_LONG_MS }),
   // v3.7.0 — PDF eines Belegs zum Lesen im Browser (pdf.js); in der Demo eine fertige Datei
   inboxFileUrl:     (attachmentId)      => (DEMO ? demoFileUrl(`/api/attachments/${attachmentId}`, getLocale())
@@ -556,7 +627,13 @@ export const api = {
     blob, { raw: true, timeoutMs: TIMEOUT_LONG_MS }),
   inboxEntry:       (id)                => request('GET', `/api/inbox/${encodeURIComponent(id)}`),
   updateInbox:      (id, data)          => request('PATCH', `/api/inbox/${encodeURIComponent(id)}`, data),
-  deleteInbox:      (id)                => request('DELETE', `/api/inbox/${encodeURIComponent(id)}`),
+  // v3.15.0 (#124) — alle Dokumente: Liste, Name, Stellen
+  documents:        ()                  => request('GET', '/api/documents'),
+  documentsCount:   ()                  => request('GET', '/api/documents?count=1'),
+  renameDocument:   (id, label)         => request('PATCH', `/api/documents/${encodeURIComponent(id)}`, { label }),
+  linkDocument:     (id, l)             => request('POST', `/api/documents/${[id, 'links', l.type, l.utility, l.id].map(encodeURIComponent).join('/')}`, {}),
+  unlinkDocument:   (id, l)             => request('DELETE', `/api/documents/${[id, 'links', l.type, l.utility, l.id].map(encodeURIComponent).join('/')}`),
+  deleteInbox:      (id, { confirm = false } = {}) => request('DELETE', `/api/inbox/${encodeURIComponent(id)}${confirm ? '?confirm=1' : ''}`),   // v3.15.0 (#123) — zugeordnet: 409 mit `detail.links`
   // Auslesen: erst die Art, dann die Felder — je Schritt bis zu 300 s am Server
   inboxClassify:    (id, pages, { consent = false, fresh = false, timeoutMs = TIMEOUT_LONG_MS } = {}) =>
     request('POST', `/api/inbox/${encodeURIComponent(id)}/classify`, { pages, consent, fresh }, { timeoutMs }),
@@ -581,6 +658,34 @@ export const api = {
   docAssetUrl: (path) => (DEMO ? demoDocAssetUrl(path)
     : `${BASE}/api/docs/asset?path=${encodeURIComponent(path)}&v=${encodeURIComponent(appVersion())}`),
 };
+
+/** v3.15.0 (b4c, #88) — längste Pause nach 429, auf die ein Schritt beim Laden der Börsenpreise von selbst wartet. */
+export const MARKET_WAIT_MAX_MS = 150000;
+
+/**
+ * v3.15.0 (b4c, #88) — ein Schritt beim Laden von Börsenpreisen (Karte „Lohnt sich ein dynamischer Tarif?“, Seite Flexibilität).
+ * Bittet die Quelle nach 429 um eine kurze Pause (Code `errors.marketPrices.rateLimited`, `detail.retry_at` höchstens
+ * MARKET_WAIT_MAX_MS entfernt; Energy-Charts erlaubt 2 Anfragen je Minute), sagt `onWait(detail)` das an, der Schritt wartet bis
+ * dahin und fragt genau einmal neu. Längere Pausen und alle anderen Fehler gehen weiter. Die Pause hält der Server ohnehin ein.
+ * Wird die Ansicht während der Pause verlassen (Signal der Navigation, wie bei Leseanfragen), fragt der Schritt nicht neu und
+ * endet nie: Nichts malt über die neue Ansicht.
+ * @param {() => Promise<any>} call
+ * @param {(detail: {retry_at: string, source?: string, time?: string}) => void} [onWait]
+ * @param {{sleep?: (ms: number) => Promise<void>, signal?: AbortSignal|null}} [opts]  `sleep` für Tests; `signal` Standard: die laufende Navigation
+ */
+export async function marketStep(call, onWait = () => {}, { sleep = (ms) => new Promise(r => setTimeout(r, ms)), signal = navSignal } = {}) {
+  try {
+    return await call();
+  } catch (e) {
+    const at = e?.code === 'errors.marketPrices.rateLimited' ? Date.parse(e?.detail?.retry_at || '') : NaN;
+    const wait = at - Date.now();
+    if (!(wait > 0 && wait <= MARKET_WAIT_MAX_MS)) throw e;
+    onWait(e.detail);
+    await sleep(wait + 1000);
+    if (signal?.aborted) return pending();   // Ansicht verlassen: nicht weiter, nichts melden
+    return call();
+  }
+}
 
 /** Version der ausgelieferten App (index.php setzt sie an <body>). */
 function appVersion() {

@@ -247,8 +247,11 @@ value and a self-assessment. Technical details:
   limits set it above 300 seconds there too
   ([Web server](../betrieb/webserver.md)).
 - **Only with a connection.** Without a network there is no suggestion.
-- **Photos only in “Meter readings”.** The reading table of a utility shows a
-  photo and removes it, but does not take one.
+- **Later only a cross-check.** Since v3.15.0 the reading table of a utility
+  also takes a photo for a saved reading (**“Add photo”**). There text
+  recognition only compares with the saved reading and takes nothing over;
+  corrections go through **“Save photo and edit reading”**
+  ([Views](../referenz/ansichten.md)).
 
 ---
 

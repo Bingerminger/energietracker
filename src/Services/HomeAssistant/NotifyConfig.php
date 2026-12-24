@@ -89,6 +89,10 @@ final class NotifyConfig
 
     public function wants(string $event): bool
     {
+        // v3.15.0 (#104, W2-92) — Posteingang ausgeblendet: die Meldung „neues Dokument“ ruht (die Wahl der Ereignisse
+        // bleibt gespeichert). Danach meldet die nächste Nachricht auch, was in der Zwischenzeit kam: Die Marke
+        // `docs_after` des Protokolls bleibt stehen (HomeAssistantNotifyService::documents).
+        if ($event === 'document' && $this->settings->get('inbox_hidden', false) === true) return false;
         return in_array($event, $this->events(), true);
     }
 

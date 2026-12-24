@@ -54,6 +54,20 @@ final class McpScenarioBalanceWordsTest extends McpHouseholdTestCase
         self::assertStringStartsWith('Geschätzt: Nachzahlung von ', $b['base_end_balance']['text']);
     }
 
+    /** v3.15.0 (B-03) — der erste Preis erst ab 15.01.: 14 Tage im Januar ohne Preis, der Saldo ist vorläufig */
+    public function testDaysWithoutPriceMakeTheBalanceProvisional(): void
+    {
+        $this->meters('strom', ['m_strom' => 'Haus']);
+        $this->counters('strom', ['m_strom' => self::monthly('2026-01', '2026-11', 320)]);
+        $this->contracts->create('strom', ['meter_id' => 'm_strom', 'provider' => 'Stadtwerke Musterstadt', 'tariff_name' => 'Basis', 'start' => '2026-01-01',
+            'working_prices' => [['from' => '2026-01-15', 'ct_per_kwh' => 33.0]],
+            'base_prices' => [['from' => '2026-01-01', 'eur_per_month' => 11.0]], 'advance_payments' => [['from' => '2026-01-01', 'amount_eur' => 140.0]]]);
+        [$b] = $this->scenario('strom', 'm_strom');
+        self::assertContains('price_missing_days', $b['base_end_balance']['uncertain'] ?? [], 'wie die Saldo-Karte: vorläufig');
+        self::assertSame('provisional', $b['base_end_balance']['meaning'], 'vorläufig, ohne Guthaben oder Nachzahlung');
+        self::assertStringStartsWith('Vorläufig: ', $b['base_end_balance']['text']);
+    }
+
     public function testWithoutWorkingPriceItIsNoBalance(): void
     {
         // Vertrag nur mit Abschlag: Der Betrag sind die Abschläge, kein Saldo

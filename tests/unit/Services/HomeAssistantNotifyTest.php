@@ -375,6 +375,35 @@ final class HomeAssistantNotifyTest extends ServiceTestCase
         self::assertFalse($s->due());
     }
 
+    /**
+     * v3.15.0 (#104, W2-92) — Posteingang ausgeblendet: keine Meldung „neues Dokument“; wieder eingeblendet nennt die
+     * nächste Meldung (beim nächsten Dokument) auch die Dokumente aus der Zwischenzeit, den alten Bestand nicht.
+     */
+    public function testAHiddenInboxHoldsDocumentsAndTheNextMessageNamesThem(): void
+    {
+        $this->docs = [['id' => 'inb_old', 'name' => 'Alt.pdf', 'created_at' => date('c', $this->now - 3600)]];
+        $s = $this->service();
+        $this->webhook($s, ['events' => ['document']]);
+        $this->settings->set(['inbox_hidden' => true]);
+        $this->now += 5;
+        $this->docs[] = ['id' => 'inb_x', 'name' => 'Zwischenzeit.pdf', 'created_at' => date('c', $this->now)];
+        $s->documentArrived(end($this->docs));
+        self::assertFalse($s->due(), 'ausgeblendet: nichts zu tun');
+        $s->tick();
+        self::assertSame([], $this->calls, 'ausgeblendet: keine Meldung');
+
+        $this->settings->set(['inbox_hidden' => false]);
+        $this->now += 120;
+        $s = $this->service();
+        self::assertFalse($s->due(), 'Einblenden allein meldet nichts');
+        $this->docs[] = ['id' => 'inb_y', 'name' => 'Danach.pdf', 'created_at' => date('c', $this->now)];
+        $s->documentArrived(end($this->docs));
+        $s->tick();
+        self::assertCount(1, $this->calls);
+        self::assertSame(['inb_x', 'inb_y'], array_column($this->calls[0]['body']['items'], 'id'),
+            'das Dokument aus der Zwischenzeit kommt mit, der alte Bestand nicht');
+    }
+
     // ── Geheimnisse ──────────────────────────────────────────────────
 
     public function testSecretsNeverReachTheBrowserTheSettingsOrTheBackup(): void

@@ -1,0 +1,23 @@
+{
+  "_comment": "v3.15.0 (F1052, L11) — Messsteckdose eines Balkonkraftwerks, die ihren Zähler nach einem Stromausfall am Abend des 10.06.2025 auf 0 setzt. Tagesstände um 0 Uhr, wie Home Assistant sie schickt (erfunden). Wahrheit: je Tag erzeugt `true_kwh`; vor dem Neustart am 10.06. gingen 1,6 kWh verloren (die Steckdose zählte sie, schickte sie aber nicht mehr).",
+  "meter": "sensor.balkonkraftwerk_energie",
+  "reset_on": "2025-06-11",
+  "lost_kwh": 1.6,
+  "readings": [
+    { "date": "2025-06-01", "counter": 210.40 },
+    { "date": "2025-06-02", "counter": 212.95 },
+    { "date": "2025-06-03", "counter": 215.70 },
+    { "date": "2025-06-04", "counter": 217.10 },
+    { "date": "2025-06-05", "counter": 219.85 },
+    { "date": "2025-06-06", "counter": 222.30 },
+    { "date": "2025-06-07", "counter": 224.15 },
+    { "date": "2025-06-08", "counter": 226.90 },
+    { "date": "2025-06-09", "counter": 229.40 },
+    { "date": "2025-06-10", "counter": 231.75 },
+    { "date": "2025-06-11", "counter": 0.85 },
+    { "date": "2025-06-12", "counter": 3.40 },
+    { "date": "2025-06-13", "counter": 5.95 },
+    { "date": "2025-06-14", "counter": 8.10 },
+    { "date": "2025-06-15", "counter": 10.70 }
+  ]
+}

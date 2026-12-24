@@ -66,6 +66,7 @@ energietracker/
 │   ├── bootstrap.php       # DI-Container + Routen-Tabelle
 │   ├── Config/Utilities.php# Verbrauchsarten — single source of truth
 │   ├── Config/Countries.php# Länderprofile (v2.7.0) — single source of truth
+│   ├── Country/            # Länderkern (v3.15.0): Regeln und Jahreswerte je Land, s. Länderkern Deutschland
 │   ├── Http/               # Router, Request, Response, ErrorHandler, CrossSiteGuard
 │   ├── Storage/            # JsonStore, Migrator, WriteLock
 │   ├── Support/            # Dates, Encoding, LocalizedException

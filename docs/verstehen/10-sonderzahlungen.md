@@ -8,7 +8,9 @@
 > v3.4 fehlte dort der Abschnitt, obwohl auch die Wasserabrechnung mit einer
 > Nach- oder Rückzahlung endet. Keine Sonderzahlungen haben die
 > lieferbasierten Träger Heizöl/Pellets (keine Abschlags-Saldierung) und die
-> PV-Einspeisung (Vergütung nach Erzeugung, kein Abschlagsplan).
+> PV-Einspeisung (Vergütung statt Kosten; ihren Abschlagsplan kennt sie seit
+> v3.15.0, die Endabrechnung trägst du als Auszahlung ein, s.
+> [PV, Abschnitt 13a](12-pv.md#13a-abschlagsplan-des-netzbetreibers-v3150)).
 
 ## Wozu
 
@@ -48,13 +50,40 @@ ausgeglichen — der Saldo bewegt sich nach oben Richtung Null. Eine
 Null. Eine zusätzliche **Abschlagszahlung** wirkt wie ein weiterer
 Abschlag und senkt die offene Schuld.
 
+## Welche Sonderzahlungen im Saldo zählen
+
+<!-- doc-claim: special-payments-which-count (SpecialPaymentsLikeTheBillingYearTest) -->
+Die Formel gilt für die Sonderzahlungen **im Zeitraum des Saldos**. Mit
+Zählerständen rechnet der Saldo eines Vertrags über ein Abrechnungsjahr: die
+laufende Abrechnungsperiode bzw. das Abrechnungsjahr, in das sein Ende fällt.
+Dort zählen **wie im Abrechnungsjahr nur zusätzliche Abschlagszahlungen bis zum
+Vertragsende**:
+
+- **Rück- und Nachzahlungen zählen dort nie.** Sie sind das Ergebnis einer
+  Abrechnung und gleichen sie aus; in den Saldo bis zur nächsten Abrechnung
+  gehören sie nicht.
+- **Zahlungen nach dem Vertragsende zählen nicht.**
+- Ein **beendeter Vertrag** ist ausgeglichen (0,00 €, „Ausgeglichen: abgerechnet
+  mit der Rechnung bis …“), sobald
+  seine Schlussrechnung erfasst und gebucht ist (*Rechnung prüfen* → „Als
+  Sonderzahlung buchen“). Eine von Hand eingetragene Rückzahlung allein gleicht
+  ihn nicht aus.
+
+Ohne Abrechnungsjahr (Zähler mit Verbrauch je Zeitraum, Zähler noch ohne
+Ablesung) zählen alle Sonderzahlungen ab dem Beginn des Saldos. Bis v3.14 galt
+die Regel nur für einen Vertrag, der vor seiner Periode begann; einer, der mit
+ihr oder in ihr begann, zählte alle Sonderzahlungen
+([#114](https://github.com/Bingerminger/energietracker/issues/114)).
+<!-- /doc-claim -->
+
 ## Wo Sonderzahlungen erscheinen (seit v2.5.1)
 
-- **Saldo-Karte** des laufenden Vertrags: Rückzahlungen, Nachzahlungen und
-  Abschlagszahlungen einzeln unter dem Abschlag.
+- **Saldo-Karte** des laufenden Vertrags: die Sonderzahlungen, die im Saldo
+  zählen (s. oben), einzeln unter dem Abschlag.
 - **Tabelle „Verträge & Abschläge"** (Verbrauchsansicht): Spalte
   **Sonderzahlungen** neben *Bonus*, für jeden Vertrag der Historie. Sie
-  zeigt das **Netto aus Kundensicht** — Rückzahlungen erhalten zählen
+  zeigt das **Netto aus Kundensicht** der Sonderzahlungen, die im Saldo zählen
+  (s. oben) — Rückzahlungen erhalten zählen
   positiv (`+142,50 €`), Nach- und Abschlagszahlungen geleistet negativ;
   bei mehreren Posten steht die Anzahl dahinter. Antippen klappt jeden Posten
   mit Datum, Art, Betrag und Notiz auf (bis v2.12 ein Tooltip). Ein
@@ -62,7 +91,7 @@ Abschlag und senkt die offene Schuld.
 - Die Spalte gibt es bei Gas, Strom, Wasser (seit v3.5.0) und Fernwärme. Die
   PV-Einspeisung kennt keine Sonderzahlungen; dort entfällt sie.
 - **Übersicht und Hochrechnung:** Der Saldo heute und der erwartete Saldo am
-  Vertragsende enthalten das Netto der Sonderzahlungen — bei Wasser genauso
+  Vertragsende enthalten das Netto der Sonderzahlungen, die im Saldo zählen — bei Wasser genauso
   wie bei Gas, Strom und Fernwärme. Eine Art *mit Auswirkung* setzt den
   Abschlag ab ihrem Stichtag, auch in der **Prognose**.
 - **Versorgerrechnung buchen:** „Als Sonderzahlung buchen“ unter *Rechnung

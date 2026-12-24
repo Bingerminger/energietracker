@@ -56,7 +56,8 @@ final class IngestHold
      */
     public function hold(array $input, string $date): void
     {
-        $keep = array_intersect_key($input, array_flip(['utility', 'meter', 'meter_id', 'value', 'counter', 'timestamp', 'obis']));
+        // v3.15.0 (B-12) — dazu `day`: Beim Einspielen wählt der Ingest den Tag wieder nach der Mitternacht
+        $keep = array_intersect_key($input, array_flip(['utility', 'meter', 'meter_id', 'value', 'counter', 'timestamp', 'obis', 'day']));
         $keep['date'] = $date;
         $rows = $this->all();
         // ohne Zeitstempel: derselbe Zähler am selben Tag ersetzt (der Ingest macht daraus ohnehin eine Ablesung je Tag)

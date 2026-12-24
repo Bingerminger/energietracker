@@ -1,0 +1,57 @@
+{
+  "_comment": "v3.15.0 (#111, L-Z111, L-Z111b, L-Z111d) — Gerätetausch zwischen zwei Ständen nach Tag und Stand. Dieselben Fälle prüfen MeterService::changesDevice (DeviceSwapAfterReadingsTest) und deviceChangedBetween in public/js/lib/plausibility.js (tests/plausibility.test.mjs). Erfundene Zähler: Gerät a bis zum Tausch am 08.06.2021, Gerät b ab dann. Ein Stand am Tauschtag gehört dem alten Gerät, wenn er näher an dessen Endstand liegt als am Anfangsstand des neuen; sonst, bei Gleichstand und ohne Stand dem neuen. Grenzen davor (L-Z111b) mit Rundungsspielraum (L-Z111d): über dem Endstand um mehr als min(1, |Endstand − Anfangsstand| / 4) nie das alte, unter dem Anfangsstand um mehr als 1 nie das neue Gerät; greifen beide, entscheidet die Nähe. `changed`: der Stand `to` gehört einem anderen Gerät als der Stand `from`.",
+  "meters": {
+    "standard": { "devices": [
+      { "id": "a", "installed_on": "2020-01-01", "initial_counter": 1000, "removed_on": "2021-06-08", "final_counter": 1118 },
+      { "id": "b", "installed_on": "2021-06-08", "initial_counter": 0, "removed_on": null, "final_counter": null } ] },
+    "klein": { "devices": [
+      { "id": "a", "installed_on": "2020-01-01", "initial_counter": 0, "removed_on": "2021-06-08", "final_counter": 1.2 },
+      { "id": "b", "installed_on": "2021-06-08", "initial_counter": 0, "removed_on": null, "final_counter": null } ] },
+    "oben": { "devices": [
+      { "id": "a", "installed_on": "2020-01-01", "initial_counter": 0, "removed_on": "2021-06-08", "final_counter": 2 },
+      { "id": "b", "installed_on": "2021-06-08", "initial_counter": 0, "removed_on": null, "final_counter": null } ] },
+    "unten": { "devices": [
+      { "id": "a", "installed_on": "2020-01-01", "initial_counter": 0, "removed_on": "2021-06-08", "final_counter": 2 },
+      { "id": "b", "installed_on": "2021-06-08", "initial_counter": 1, "removed_on": null, "final_counter": null } ] },
+    "gebraucht": { "devices": [
+      { "id": "a", "installed_on": "2020-01-01", "initial_counter": 500, "removed_on": "2021-06-08", "final_counter": 1000 },
+      { "id": "b", "installed_on": "2021-06-08", "initial_counter": 900, "removed_on": null, "final_counter": null } ] },
+    "hoch": { "devices": [
+      { "id": "a", "installed_on": "2020-01-01", "initial_counter": 0, "removed_on": "2021-06-08", "final_counter": 100 },
+      { "id": "b", "installed_on": "2021-06-08", "initial_counter": 500, "removed_on": null, "final_counter": null } ] },
+    "abstand0": { "devices": [
+      { "id": "a", "installed_on": "2020-01-01", "initial_counter": 1000, "removed_on": "2021-06-08", "final_counter": 1118 },
+      { "id": "b", "installed_on": "2021-06-08", "initial_counter": 1118, "removed_on": null, "final_counter": null } ] }
+  },
+  "cases": [
+    { "meter": "standard", "label": "Endstand am Tauschtag nach dem letzten Stand des alten", "from": "2021-05-20", "from_counter": 1116, "to": "2021-06-08", "to_counter": 1118, "changed": false },
+    { "meter": "standard", "label": "Endstand knapp darunter", "from": "2021-05-20", "from_counter": 1116, "to": "2021-06-08", "to_counter": 1110, "changed": false },
+    { "meter": "standard", "label": "Anfangsstand des neuen am Tauschtag", "from": "2021-05-20", "from_counter": 1116, "to": "2021-06-08", "to_counter": 0, "changed": true },
+    { "meter": "standard", "label": "Gleichstand am Tauschtag: neues Gerät", "from": "2021-05-20", "from_counter": 1116, "to": "2021-06-08", "to_counter": 559, "changed": true },
+    { "meter": "standard", "label": "(a) 1118,3 über dem Endstand, innerhalb einer Einheit: Nähe, altes Gerät", "from": "2021-05-20", "from_counter": 1116, "to": "2021-06-08", "to_counter": 1118.3, "changed": false },
+    { "meter": "standard", "label": "obere Grenze genau (Endstand + 1): Nähe, altes Gerät", "from": "2021-05-20", "from_counter": 1116, "to": "2021-06-08", "to_counter": 1119, "changed": false },
+    { "meter": "standard", "label": "obere Grenze knapp darüber (1119,1): neues Gerät", "from": "2021-05-20", "from_counter": 1116, "to": "2021-06-08", "to_counter": 1119.1, "changed": true },
+    { "meter": "standard", "label": "ohne Stand nach dem Datum: Tauschtag gehört dem neuen", "from": "2021-05-20", "from_counter": null, "to": "2021-06-08", "to_counter": null, "changed": true },
+    { "meter": "standard", "label": "nach dem Endstand am Tauschtag der erste Stand des neuen", "from": "2021-06-08", "from_counter": 1118, "to": "2021-07-01", "to_counter": 5, "changed": true },
+    { "meter": "standard", "label": "nach dem Anfangsstand am Tauschtag derselbe Zähler", "from": "2021-06-08", "from_counter": 0, "to": "2021-07-01", "to_counter": 5, "changed": false },
+    { "meter": "standard", "label": "über den Tausch ohne Stand am Tauschtag", "from": "2021-05-20", "from_counter": 1116, "to": "2021-07-01", "to_counter": 5, "changed": true },
+    { "meter": "standard", "label": "nach dem Tauschtag zählt nur das Datum", "from": "2021-06-09", "from_counter": 1118, "to": "2021-07-01", "to_counter": 5, "changed": false },
+    { "meter": "standard", "label": "vor dem Tausch", "from": "2021-03-01", "from_counter": 1080, "to": "2021-05-20", "to_counter": 1116, "changed": false },
+    { "meter": "klein", "label": "F2: Endstand 1,2, 2,0 vom neuen Zähler über 1,2 + 0,3: neues Gerät", "from": "2021-05-20", "from_counter": 1.0, "to": "2021-06-08", "to_counter": 2.0, "changed": true },
+    { "meter": "klein", "label": "F2: danach derselbe neue Zähler", "from": "2021-06-08", "from_counter": 2.0, "to": "2021-07-01", "to_counter": 5.0, "changed": false },
+    { "meter": "klein", "label": "kleiner Endstand: genau der Endstand bleibt beim alten", "from": "2021-05-20", "from_counter": 1.0, "to": "2021-06-08", "to_counter": 1.2, "changed": false },
+    { "meter": "oben", "label": "oberer Fall des Nachtrags: 2,6 über 2,0 + 0,5: neues Gerät", "from": "2021-05-20", "from_counter": 1.8, "to": "2021-06-08", "to_counter": 2.6, "changed": true },
+    { "meter": "oben", "label": "obere Grenze genau (2,0 + 2/4 = 2,5): Nähe, altes Gerät", "from": "2021-05-20", "from_counter": 1.8, "to": "2021-06-08", "to_counter": 2.5, "changed": false },
+    { "meter": "oben", "label": "obere Grenze knapp darüber (2,51): neues Gerät", "from": "2021-05-20", "from_counter": 1.8, "to": "2021-06-08", "to_counter": 2.51, "changed": true },
+    { "meter": "unten", "label": "unterer Fall des Nachtrags: 0,6 unter dem Anfang 1,0, innerhalb einer Einheit: Nähe, neues Gerät", "from": "2021-05-20", "from_counter": 1.8, "to": "2021-06-08", "to_counter": 0.6, "changed": true },
+    { "meter": "gebraucht", "label": "untere Grenze genau (Anfang − 1 = 899): Nähe, neues Gerät", "from": "2021-05-20", "from_counter": 840, "to": "2021-06-08", "to_counter": 899, "changed": true },
+    { "meter": "gebraucht", "label": "untere Grenze knapp darunter (898,9): altes Gerät, obwohl näher am Anfang", "from": "2021-05-20", "from_counter": 840, "to": "2021-06-08", "to_counter": 898.9, "changed": false },
+    { "meter": "gebraucht", "label": "zwischen Anfang des neuen und Endstand des alten: Nähe (näher an 900)", "from": "2021-05-20", "from_counter": 840, "to": "2021-06-08", "to_counter": 920, "changed": true },
+    { "meter": "hoch", "label": "beide Grenzen greifen (über 101, unter 499): Nähe, 250 ist näher an 100", "from": "2021-05-20", "from_counter": 90, "to": "2021-06-08", "to_counter": 250, "changed": false },
+    { "meter": "hoch", "label": "beide Grenzen greifen: 450 ist näher an 500", "from": "2021-05-20", "from_counter": 90, "to": "2021-06-08", "to_counter": 450, "changed": true },
+    { "meter": "abstand0", "label": "Abstand 0 (Endstand = Anfangsstand 1118): genau 1118 ist Gleichstand, neues Gerät", "from": "2021-05-20", "from_counter": 1116, "to": "2021-06-08", "to_counter": 1118, "changed": true },
+    { "meter": "abstand0", "label": "Abstand 0: knapp darüber (obere Grenze ohne Spielraum): neues Gerät", "from": "2021-05-20", "from_counter": 1116, "to": "2021-06-08", "to_counter": 1118.5, "changed": true },
+    { "meter": "abstand0", "label": "Abstand 0: knapp darunter, innerhalb einer Einheit: Gleichstand, neues Gerät", "from": "2021-05-20", "from_counter": 1116, "to": "2021-06-08", "to_counter": 1117.5, "changed": true },
+    { "meter": "abstand0", "label": "Abstand 0: mehr als eine Einheit darunter: altes Gerät", "from": "2021-05-20", "from_counter": 1116, "to": "2021-06-08", "to_counter": 1116.9, "changed": false }
+  ]
+}

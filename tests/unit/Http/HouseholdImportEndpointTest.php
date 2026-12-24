@@ -91,5 +91,50 @@ final class HouseholdImportEndpointTest extends HttpServerTestCase
         }
         $res = $this->request('POST', '/api/household/import-csv?dry_run=1', array_merge(['Content-Type: application/json'], $admin), self::move($meter));
         self::assertSame(200, $res['status'], $res['body']);
+        // v3.15.0 (Paket P6) — das Format erkennen ebenso nur für Verwalter
+        $res = $this->request('POST', '/api/household/import-format', array_merge(['Content-Type: application/json'], $member), json_encode(['csv' => "a;b\n"]));
+        self::assertSame([403, 'errors.auth.adminOnly'], [$res['status'], json_decode($res['body'], true)['code'] ?? null]);
+    }
+
+    /** @return array<string,string> Pfad → Prüfsumme aller Dateien im Datenordner (ohne Protokolle) */
+    private function hashes(): array
+    {
+        $out = [];
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->dataDir, \FilesystemIterator::SKIP_DOTS)) as $f) {
+            $rel = substr((string)$f->getPathname(), strlen($this->dataDir));
+            if ($f->isFile() && !str_starts_with($rel, '/logs/')) $out[$rel] = (string)md5_file((string)$f->getPathname());
+        }
+        ksort($out);
+        return $out;
+    }
+
+    /**
+     * v3.15.0 (Paket P6) — POST /api/household/import-format: Der eigene Export dieser Version (über die API geholt)
+     * ist erkannt, samt vorbelegter Zuordnung; eine fremde Datei passt zu keiner Vorlage (200, `format` null). Die
+     * Erkennung schreibt nichts, auch keine Sicherung. Leere oder falsch geformte Eingaben: 400.
+     */
+    public function testTheFormatOfTheOwnExportIsRecognisedWithoutWriting(): void
+    {
+        $this->startServer(['language' => 'de'], ['ET_WEATHER' => 'off']);
+        $h = ['Content-Type: application/json'];
+        $meter = (string)$this->json('GET', '/api/utility/strom/meters')[0]['id'];
+        foreach (['2025-01-01' => 1000, '2025-02-01' => 1310.5] as $d => $c) {
+            $r = $this->request('POST', '/api/utility/strom/readings', $h, json_encode(['meter_id' => $meter, 'date' => $d, 'counter' => $c, 'confirm' => true]));
+            self::assertSame(201, $r['status'], $r['body']);
+        }
+        $csv = $this->request('GET', '/api/export/strom/readings.csv')['body'];
+        $before = $this->hashes();
+        $r = $this->request('POST', '/api/household/import-format', $h, json_encode(['csv' => $csv]));
+        self::assertSame(200, $r['status'], $r['body']);
+        $f = json_decode($r['body'], true)['data']['format'];
+        self::assertSame(['own-readings-csv1-13', 'Ablesungen aus dem Energietracker (CSV-Format 1)', 1, 4],
+            [$f['id'], $f['name'], $f['mapping']['meter_col'], $f['mapping']['value_col']]);
+        $r = $this->request('POST', '/api/household/import-format', $h, json_encode(['csv' => "Datum;Strom\n01.03.2026;1000,5\n"]));
+        self::assertSame([200, ['format' => null]], [$r['status'], json_decode($r['body'], true)['data']]);
+        self::assertSame($before, $this->hashes(), 'nichts geschrieben');
+        foreach ([['csv' => ''], ['csv' => ['a']], []] as $bad) {
+            $r = $this->request('POST', '/api/household/import-format', $h, json_encode($bad));
+            self::assertSame(400, $r['status'], json_encode($bad) . ' ' . $r['body']);
+        }
     }
 }

@@ -35,7 +35,15 @@ final class SummaryService
         private AgendaService $agenda,
         private InstanceService $instance,
         private ?I18nService $i18n = null,   // v3.9.0 (F1033) — `utility_label` in der Sprache der Anfrage
+        private ?EnergyPriceService $prices = null,   // v3.15.0 (F1048) — Preise für das Energie-Dashboard
     ) {}
+
+    /** v3.15.0 (F1048) — ohne übergebenen Dienst aus denselben Quellen wie die Monatszeilen. */
+    private function prices(): EnergyPriceService
+    {
+        return $this->prices ??= new EnergyPriceService($this->consumption, $this->consumption->contractService(),
+            new ConversionFactorService($this->settings), (string)$this->settings->get('timezone', 'Europe/Berlin'));
+    }
 
     /**
      * @param string|null $utility nur diese Verbrauchsart
@@ -171,6 +179,10 @@ final class SummaryService
             // Stand am Stichtag), wie der Hinweis „Stand aus Home Assistant steht“ sie zählt; null ohne Zählerstände
             'last_change_date'   => $change['changed_on'] ?? null,
             'days_since_change'  => isset($change['changed_on']) ? (int)round((strtotime($today) - strtotime($change['changed_on'])) / 86400) : null,
+            // v3.15.0 (F1048, #84) — additiv: Preise für das Energie-Dashboard von Home Assistant (Arbeitspreis in der Währung je
+            // `consumption_unit`, Gas auch je m³, Grundpreis je Tag) und der nächste Wechsel (`next`, Mitternacht mit Offset);
+            // null bei Arten ohne Verträge und bei Tanks (EnergyPriceService)
+            'price'              => $this->prices()->forMeter($u, $m, $today),
         ];
     }
 
@@ -216,7 +228,9 @@ final class SummaryService
         if (!array_key_exists($key, $this->groupMemo)) {
             $target = $this->consumption->contractScope($u, $m)[1] !== null ? $this->meters->groupTarget($u, $gid) : null;
             $c = $target !== null ? $this->contract($u, $target, $today) : null;
-            $this->groupMemo[$key] = $c === null ? null : ['group_id' => $gid, 'name' => (string)$target['name'], 'contract' => $c];
+            // v3.15.0 (F1048) — additiv: der Grundpreis je Tag der Gruppe (einmal, am Gerät der Gruppe) und sein nächster Wechsel
+            $this->groupMemo[$key] = $c === null ? null : ['group_id' => $gid, 'name' => (string)$target['name'], 'contract' => $c,
+                'price' => $this->prices()->forGroup($u, $target, $today ?? date('Y-m-d'))];
         }
         return $this->groupMemo[$key];
     }
@@ -269,7 +283,9 @@ final class SummaryService
                 // gemessene Saldo zur letzten Ablesung wie „Saldo am …“ der Karte (Summe der Abrechnung)
                 'measured_balance'            => ($c['settle_measured'] ?? $c['balance_measured'] ?? null)['balance'] ?? null,
                 'measured_until'              => ($c['settle_measured'] ?? $c['balance_measured'] ?? null)['until'] ?? null,
-                'verdict'                   => $c['verdict'] ?? null,
+                // v3.15.0 (E79, #122) — ohne Abschlag (`advance_missing`) kein Urteil wie an der Karte und in der KI: Die Zahlen
+                // sind Kosten, weder Guthaben noch Nachzahlung. Bis dahin stand hier `surcharge` in Höhe der Kosten.
+                'verdict'                   => !empty($c['advance_missing']) ? null : ($c['verdict'] ?? null),
                 'balance_as_of'             => $c['balance_as_of'] ?? null,
                 // Bei offenen Verträgen der Stichtag (erster Tag der nächsten Periode) —
                 // so bleibt es für Home Assistant; v3.7.0 (#33) daneben der letzte Tag
@@ -296,6 +312,18 @@ final class SummaryService
                 // v3.13.0 (additiv, nur wenn gesetzt) — zu wenig Ablesungen für eine Erwartung (`too_few_readings`):
                 // `projected_end_balance`, `verdict` und `suggested_advance` sind dann null
                 'projection_missing'        => (string)$c['projection_missing'],
+            ] : []) + (!empty($c['advance_missing']) ? [
+                // v3.15.0 (E79, #122, additiv, nur wenn wahr) — für den laufenden Zeitraum ist kein Abschlag eingetragen: Die
+                // Salden sind die Kosten, kein Guthaben und keine Nachzahlung. Die Übersicht sagt „Kein Abschlag eingetragen“.
+                'advance_missing'           => true,
+            ] : []) + (isset($c['payouts']['paid_to_date']) ? [
+                // v3.15.0 (#128, additiv, nur mit Abschlagsplan der Einspeisung) — „Bereits ausgezahlt“ wie die Saldo-Karte: die
+                // Abschläge für die Monate bis heute und die Auszahlungen außerhalb des Plans (`payouts_received` zählt nur diese)
+                'payouts_paid_to_date'      => $c['payouts']['paid_to_date'],
+            ] : []) + (!empty($c['price_months']) ? [
+                // v3.15.0 (b4c, #88, E86, additiv, nur wenn gesetzt) — Preise je Monat: die Monate dieses Saldos ohne eigenen
+                // Monatspreis wie am Vertragsstatus ({carried: bis heute, assumed: bis zur Abrechnung})
+                'price_months'              => $c['price_months'],
             ] : []);
         }
         return null;
@@ -323,7 +351,9 @@ final class SummaryService
         // dann keine Verbrauchskosten
         ] + (!Utilities::isGenerationOnly($u) && $this->consumption->priceMissingIn($u, $m, $months) !== [] ? ['price_missing' => true] : [])
         // v3.14.0 (Paket D4b, W2-31, additiv, nur wenn größer 0) — Teilmonate ohne Arbeitspreis in den zwölf Monaten: ihre Tage
-          + (!Utilities::isGenerationOnly($u) && ($pmd = (int)array_sum($this->consumption->priceMissingDaysIn($u, $m, $months))) > 0 ? ['price_missing_days' => $pmd] : []);
+          + (!Utilities::isGenerationOnly($u) && ($pmd = (int)array_sum($this->consumption->priceMissingDaysIn($u, $m, $months))) > 0 ? ['price_missing_days' => $pmd] : [])
+        // v3.15.0 (b4c, #88, E86, additiv, nur wenn größer 0) — Preise je Monat: Monate der zwölf mit angenommenem Monatspreis
+          + (($pa = count(array_filter($months, fn($r) => isset($r['price_assumed'])))) > 0 ? ['price_assumed' => $pa] : []);
     }
 
     /** @return array<string,mixed>|null */

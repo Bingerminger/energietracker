@@ -353,9 +353,9 @@ unter [Grundlagen & Methodik](../verstehen/00-overview.md); welcher Weg zu dir p
   selbst ab. Dazu je Fall eine Anleitung Schritt für Schritt.
 - **Beispielhaushalte zum Ansehen,** deine Daten bleiben unberührt (vorher
   sichert die App den jetzigen Stand, eine Leiste sagt „nicht deine Daten“,
-  **„Verlassen“** führt zum Stand davor oder in ein leeres Haus): vier
-  Beispielhaushalte — Mietwohnung, Eigentumswohnung mit Fernwärme, Eigenheim
-  klassisch und modern — neben dem Schaufenster mit fast allen Verbrauchsarten
+  **„Verlassen“** führt zum Stand davor oder in ein leeres Haus): fünf
+  Beispielhaushalte — Mietwohnung, Eigentumswohnung mit Fernwärme, Wohnung mit
+  Balkonkraftwerk, Eigenheim klassisch und modern — neben dem Schaufenster mit fast allen Verbrauchsarten
   — siehe [Einrichten und Nutzungsstufen](einrichtung.md#2-die-beispielhaushalte).
 - **Neu anfangen** (seit v3.14.0): ganz leer oder Zähler und Verträge behalten,
   dazu „Zähler samt Daten löschen“, immer mit Sicherung davor — siehe
@@ -365,13 +365,13 @@ unter [Grundlagen & Methodik](../verstehen/00-overview.md); welcher Weg zu dir p
 
 - **Keine Datenbank, keine Laufzeit-Abhängigkeiten**: PHP ab 8.4 und flache
   JSON-Dateien; Chart.js und die Schriften liegen im Repository.
-- **Docker** (amd64 und arm64, mit PHP 8.5) oder jeder Webserver mit PHP —
+- **Docker** (amd64 und arm64, mit PHP 8.6) oder jeder Webserver mit PHP —
   siehe [Installation](../betrieb/installation.md); Vorlagen für Synology,
   Unraid, CasaOS und Umbrel unter [Docker-Betrieb](../betrieb/docker.md). Seit
   v3.10.0 ist jedes Image signiert, ohne Python und nach jedem Release auf
   bekannte Lücken geprüft.
 - **Sicherung** als eine JSON-Datei (Format 3.0), vor dem Einspielen geprüft und
-  als Vorschau gezeigt; automatische Snapshots vor jedem Einspielen. Seit v3.1.0
+  als Vorschau gezeigt; automatische Sicherungen vor jedem Einspielen. Seit v3.1.0
   mit den Fotos.
 - **CSV-Export** für Monatsübersicht, Zählerstände, Lieferungen, Zeiträume
   (v3.1.0) und Temperaturen — als Tabelle in der Standardsprache für Excel und LibreOffice

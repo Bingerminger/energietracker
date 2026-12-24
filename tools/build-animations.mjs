@@ -30,6 +30,9 @@
 //
 // v3.14.0 — Szenen „umzug“ (Verlauf aus Home Assistant übernehmen, die Datei ist erfunden) und „monate-wetter“
 // (Monatswerte nach dem Wetter); die Server laufen mit ET_WEATHER=off (kein Abruf bei Open-Meteo).
+//
+// v3.15.0 — Szene „werkstatt-stufen“ (tbild) und „dokumente“ (kf): eine erfundene Vertragsbestätigung hochladen, von Hand
+// zuordnen, am Vertrag ablegen, unter „Dokumente“ wiederfinden. Die Aufnahme liest nicht aus (kein Dienst).
 // =====================================================================
 import { createRequire } from 'node:module';
 import { spawn, execFileSync } from 'node:child_process';
@@ -190,6 +193,43 @@ function haVerlauf(today, series, { tage = 20 } = {}) {
     });
   }
   return lines.join('\n') + '\n';
+}
+
+/**
+ * v3.15.0 (kf) — Erfundenes Schreiben als PDF (eine Seite A4, Helvetica, WinAnsi, je Zeile ein Textobjekt), wie das
+ * Beispieldokument des Schaufensters (`simplePdf` in tools/build-personas.mjs; dort ist es ein Skript mit Nebenwirkungen,
+ * also hier eine kleine eigene Fassung). `lines`: {text, size?, bold?, gap?}. Keine echten Daten.
+ */
+function beispielPdf(lines, title) {
+  const WIN = { '€': 0x80, '„': 0x84, '“': 0x93, '–': 0x96 };
+  const enc = (s) => Buffer.from([...s].flatMap((ch) => {
+    const c = WIN[ch] ?? ch.codePointAt(0);
+    if (c > 0xff) throw new Error(`Beispiel-PDF: Zeichen ${ch} nicht in WinAnsi`);
+    return c === 0x28 || c === 0x29 || c === 0x5c ? [0x5c, c] : [c];
+  }));
+  const objs = [];
+  const add = (b) => { objs.push(b); return objs.length; };
+  const cat = add(null), pages = add(null);
+  const f1 = add(Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'));
+  const f2 = add(Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'));
+  let y = 790;
+  const body = Buffer.concat(lines.flatMap((l) => {
+    const size = l.size ?? 10;
+    y -= (l.gap ?? 0) + size + 5;
+    return [Buffer.from(`BT /${l.bold ? 'F2' : 'F1'} ${size} Tf 1 0 0 1 56 ${y} Tm (`), enc(l.text), Buffer.from(') Tj ET\n')];
+  }));
+  const st = add(Buffer.concat([Buffer.from(`<< /Length ${body.length} >>\nstream\n`), body, Buffer.from('endstream')]));
+  const pg = add(Buffer.from(`<< /Type /Page /Parent ${pages} 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >> >> /Contents ${st} 0 R >>`));
+  objs[cat - 1] = Buffer.from(`<< /Type /Catalog /Pages ${pages} 0 R /Lang (de-DE) >>`);
+  objs[pages - 1] = Buffer.from(`<< /Type /Pages /Kids [${pg} 0 R] /Count 1 >>`);
+  const info = add(Buffer.concat([Buffer.from('<< /Title ('), enc(title), Buffer.from(') /Producer (Energietracker Beispieldaten) >>')]));
+  const out = [Buffer.from('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n', 'latin1')];
+  const off = [];
+  let pos = out[0].length;
+  objs.forEach((b, i) => { off.push(pos); const c = Buffer.concat([Buffer.from(`${i + 1} 0 obj\n`), b, Buffer.from('\nendobj\n')]); out.push(c); pos += c.length; });
+  const xref = ['xref', `0 ${objs.length + 1}`, '0000000000 65535 f ', ...off.map(o => `${String(o).padStart(10, '0')} 00000 n `)].join('\n');
+  out.push(Buffer.from(`${xref}\ntrailer\n<< /Size ${objs.length + 1} /Root ${cat} 0 R /Info ${info} 0 R >>\nstartxref\n${pos}\n%%EOF\n`));
+  return Buffer.concat(out);
 }
 
 // ── Film: Schlüsselbilder mit Haltezeiten ───────────────────────────
@@ -418,27 +458,59 @@ const SZENEN = {
     },
   },
 
-  // 3. Prognose: Wallbox (E-Auto), HT und NT als ein Vertrag, Einspeisung nach der Sonne mit Auszahlungen.
-  //    Name nicht „prognose“: So heißt schon ein Bild der Seite (site/tools/bilder.mjs bricht bei gleichem Namen ab).
-  'prognose-strom': {
+  // 3. v3.15.0 (tbild) — Die Werkstatt in drei Stufen (E83, E91): Heute → Sofort sparen → Investieren, der erste Vorschlag
+  //    der Werkstatt und das Ergebnis mit „bezahlt nach“. Ersetzt „prognose-strom“ (Werkstatt je Zähler mit dem Beispiel
+  //    „E-Auto“, HT/NT und Einspeisung; mit v3.15.0 entfallen). Keine eigene Eingabe: Die Szene klickt nur Stufen und den
+  //    Vorschlag, alle Beträge rechnet die Werkstatt aus dem Schaufenster. Der vorbereitete „Vorschlag der KI“ bleibt stehen
+  //    (nichts verworfen); die Szene scrollt an ihm vorbei. Name nicht „werkstatt“: So heißt schon ein Bild der Seite.
+  'werkstatt-stufen': {
     async spiel({ film, page, base, lang }) {
+      const de = lang === 'de';
       await oeffne(page, base, '#/forecast');
-      await film.snap(1000);
-      await film.select('#util-select', 'strom', { settle: 2000 });
-      // Wallbox: Beispiel „E-Auto“ am Hauptzähler
-      await film.click('#ws-presets [data-preset="ev"]', { settle: 2200 });
-      film.hold(2400);
-      // HT und NT als ein Vertrag: die Gruppe als Ziel
-      await film.select('#meter-select', 'g_strom_wp', { settle: 2400 });
-      if ((await page.locator('#meter-select').inputValue()) !== 'g_strom_wp') throw new Error('Gruppe HT/NT nicht als Ziel gewählt');
-      film.hold(2600);
+      await page.waitForSelector('#ws-stages .wk-stair', { timeout: 30000 });
+      // Leiste des Beispielhaushalts zu (ihr ×, nur dieses Browserfenster), wie im Standbild `prognose` der Doku: Sie läge sonst
+      // über dem Satz zur Wärmepumpe. Die Folie sagt „Beispielhaushalt, alle Zahlen erfunden“ (E95).
+      const bar = page.locator('[data-role="household-demo-bar"] .demo-bar__close');
+      if (await bar.count()) await bar.first().click();
+      await ruhig(page, 1200);
+      await film.snap(1300);
+      // Länge wie die übrigen Szenen (rund 12 bis 14 s): kurze Pausen je Stufe, die längste beim Ergebnis
+      // Die Treppe klebt beim Scrollen oben (rund 230 px): Ziele darunter ausrichten (block 0,32), Stufen ohne Zurückscrollen
+      // antippen
+      const UNTER = 0.32;
+      // Stufe 1: was ihr heute zahlt
+      await film.scrollTo('#ws-stages [data-role="wk-stage"] .wk-card', { block: UNTER, steps: 4 });
+      film.hold(1700);
+      // Stufe 2: Sofort sparen, ohne Geld
+      await film.click('#ws-stages [data-stage="2"]', { settle: 2600 });
+      await muss(page, '[data-role="wk-stairs"] .is-on', /2/, 'Stufe 2 gewählt');
+      // die erste Reihe der Hebel ganz, die zweite nur mit Namen und Betrag: Darunter fragt „Wäsche an die Leine“ im
+      // Schaufenster nach dem Strom des Trockners („fehlt“), das liegt dann unter dem Fensterrand
+      await film.scrollTo('#ws-stages .wk-levers', { block: 0.625, steps: 4 });
+      film.hold(1800);
+      // Stufe 3: Investieren, die Vorschläge der Werkstatt
+      await film.click('#ws-stages [data-stage="3"]', { settle: 4500 });
+      await page.waitForSelector('#ws-stages .wk-picks .wk-pick', { timeout: 30000 });
+      await film.scrollTo('[data-role="wk-props-box"] .wk-card', { block: UNTER, steps: 4 });
+      await film.move('#ws-stages .wk-pick[aria-pressed="true"]');
+      film.hold(1100);
+      // E94: Der Satz „Warum ist keine Wärmepumpe dabei?“ steht im Bild, unten bündig am Fensterrand (die Leiste des
+      // Beispielhaushalts ist zu); die Gründe darunter (etwa „Preis fehlt“) liegen dann außerhalb
+      const why = await page.evaluate(() => {
+        const w = document.querySelector('#ws-stages .wk-why')?.getBoundingClientRect();
+        const bar = document.querySelector('[data-role="household-demo-bar"]:not([hidden])')?.getBoundingClientRect();
+        return w ? { h: w.height, unten: (bar && bar.height ? bar.top : innerHeight) - 10 } : null;
+      });
+      if (!why) throw new Error('Satz „Warum ist keine Wärmepumpe dabei?“ fehlt');
+      await film.scrollTo('#ws-stages .wk-why', { block: (why.unten - why.h) / VIEW.height, steps: 3 });
+      await muss(page, '#ws-stages .wk-why', de ? /Warum ist keine Wärmepumpe dabei\?/ : /Why is there no heat pump\?/, 'Satz zur Wärmepumpe');
+      await film.move('#ws-stages .wk-why b');
+      film.hold(2000);
+      // Ergebnis: „Nach … ist das Geld wieder drin“
+      await film.scrollTo('[data-role="wk-result-box"] .wk-card', { block: UNTER, steps: 3 });
+      await muss(page, '[data-role="wk-answer"]', de ? /Nach .+ ist das Geld wieder drin/ : /After .+ the money is back/, 'Ergebnis mit „bezahlt nach“');
+      film.hold(2800);
       await film.poster();
-      // Einspeisung nach der Sonne, mit Auszahlungen. Kein Beispiel „Speicher dazu“: Es nennt einen Sparbetrag,
-      // und die Seite zeigt keine Sparbeträge erfundener Beispiele (site/tools/bilder.mjs).
-      await film.click('#sidebar a[href="#/utility/pv_einspeisung"], nav a[href="#/utility/pv_einspeisung"]', { settle: 1600 });
-      await film.click('[data-sicht-btn="balance"]', { settle: 1800 });
-      await muss(page, '[data-sicht="balance"]', lang === 'de' ? /Bereits ausgezahlt/ : /paid out/i, 'Auszahlungen der Einspeisung');
-      film.hold(3000);
     },
   },
 
@@ -590,6 +662,86 @@ const SZENEN = {
       film.hold(3200);
     },
   },
+
+  // 9. v3.15.0 (kf, E88, #123, #124) — Dokumente: eine erfundene Vertragsbestätigung hochladen, von Hand dem Stromvertrag
+  //    und Zähler zuordnen (die Aufnahme liest nicht aus: kein Dienst, der Hinweis „Auslesen einrichten“ steht im Bild),
+  //    „Am Vertrag ablegen“, unter „Dokumente“ mit dem Filter Verbrauchsart wiederfinden, mit lesbarem Namen, und die
+  //    Einzelheiten mit Dateiname und Stellen. Das Archiv zeigt dazu die Beispieldokumente des Schaufensters (L-KF1).
+  dokumente: {
+    async vor({ s, lang }) {
+      const c = ((await call(s, lang, 'GET', '/utility/strom/contracts')) || []).find(x => x.id === 'c_strom_004');
+      if (!c?.meter_id) throw new Error('Stromvertrag c_strom_004 mit Zähler fehlt');
+      const de = (iso) => iso.split('-').reverse().join('.');
+      const euro = (v) => `${v.toFixed(2).replace('.', ',')} €`;
+      const advance = (c.advance_payments || []).at(-1)?.amount_eur;
+      if (!(advance > 0)) throw new Error('Stromvertrag ohne Abschlag');
+      // Das Schreiben ist erfunden und deutsch wie die Post im Schaufenster; Anbieter, Nummern, Beginn und Abschlag nimmt es
+      // aus dem Vertrag des Schaufensters. Den Tarif nennt es deutsch: Im englischen Schaufenster ist sein Name übersetzt.
+      const TARIF = 'Strom Direkt 12';
+      if (lang === 'de' && !String(c.tariff_name).startsWith(TARIF)) throw new Error(`Tarif des Stromvertrags: ${c.tariff_name}`);
+      const pdf = beispielPdf([
+        { text: `${c.provider} · Kundenservice`, size: 8 },
+        { text: 'Vertragsbestätigung', size: 15, bold: true, gap: 26 },
+        { text: 'Datum: 12.12.2025', gap: 8 },
+        { text: `Kundennummer: ${c.customer_number}` },
+        { text: `Vertragsnummer: ${c.contract_number}` },
+        { text: 'Sehr geehrte Kundin, sehr geehrter Kunde,', gap: 8 },
+        { text: 'vielen Dank für Ihren Auftrag. Wir bestätigen Ihren Stromvertrag:' },
+        { text: `Tarif: ${TARIF}`, gap: 8 },
+        { text: `Lieferbeginn: ${de(c.start)}` },
+        { text: 'Laufzeit: 12 Monate' },
+        { text: `Monatlicher Abschlag: ${euro(advance)}` },
+        { text: 'Mit freundlichen Grüßen', gap: 8 },
+        { text: `Ihre ${c.provider}` },
+      ], 'Vertragsbestätigung');
+      return { pdf, contract: c.id, meter: c.meter_id };
+    },
+    async spiel({ film, page, base, lang, v }) {
+      const de = lang === 'de';
+      await oeffne(page, base, '#/inbox');
+      // Länge wie die übrigen Szenen (unter 15 s): kurze Pausen, die längsten beim Archiv und bei den Einzelheiten
+      await film.snap(1000);
+      // Hochladen: Zeiger auf das Feld zum Ablegen, die Datei kommt ohne den Dialog des Systems; nach einem Dokument springt
+      // die App in seine Vorschau
+      const chooser = page.waitForEvent('filechooser');
+      await film.click('#inbox-drop', { settle: 200, nachher: false });
+      await (await chooser).setFiles({ name: 'Scan_0042.pdf', mimeType: 'application/pdf', buffer: v.pdf });
+      await page.waitForFunction(() => /^#\/inbox\/inb_/.test(location.hash) && !!document.querySelector('#inbox-assign'), null, { timeout: 15000 });
+      await page.waitForSelector('#inbox-pages canvas', { timeout: 15000 });
+      await ruhig(page, 900);
+      await film.snap(1300);
+      // Art und Zuordnung von Hand: jede Wahl speichert und zeichnet die Seite rechts neu (Ziele als Text, nicht als Locator)
+      await film.select('#inbox-type', 'contract_confirmation', { settle: 700 });
+      await film.select('#inbox-utility', 'strom', { settle: 700 });
+      await film.select('#inbox-meter', v.meter, { settle: 700 });
+      await film.select('#inbox-contract', v.contract, { settle: 900 });
+      await muss(page, '#inbox-file-away', de ? /Am Vertrag ablegen/ : /File with the contract/, 'Knopf „Am Vertrag ablegen“');
+      film.hold(300);
+      await film.click('#inbox-file-away', { settle: 1200 });
+      await muss(page, '#inbox-state', de ? /Abgelegt/ : /Filed/, 'abgelegt');
+      film.hold(700);
+      // Unter „Dokumente“: alle Dokumente mit lesbarem Namen, Filter Verbrauchsart „Strom“
+      await film.click('#sidebar a[href="#/documents"], nav a[href="#/documents"]', { settle: 1400 });
+      await page.waitForSelector('#documents-list .documents__row');
+      film.hold(1400);
+      await film.click('[data-fold="documents-filters"] .fold__btn', { settle: 500 });
+      await film.select('#doc-utility', 'strom', { settle: 700 });
+      const row = '#documents-list .documents__row';
+      if ((await page.locator(row).count()) !== 1) throw new Error(`Filter Strom: ${await page.locator(row).count()} Dokumente statt 1`);
+      await muss(page, row, de ? /Vertragsbestätigung · 03\.12\.2026/ : /Contract confirmation · 03\/12\/2026/, 'lesbarer Name im Archiv');
+      await muss(page, row, /Energie Nordring/, 'Vertrag in der Zeile des Archivs');
+      await film.move(row);
+      film.hold(1900);
+      await film.poster();
+      // Einzelheiten: Name, Datei, die Stellen Vertrag und Zähler
+      await film.click(`${row} [data-act="doc-details"]`, { settle: 900 });
+      await page.waitForSelector('.modal .documents__facts');
+      await muss(page, '.modal', /Scan_0042\.pdf/, 'Dateiname in den Einzelheiten');
+      await muss(page, '.modal .documents__places', /Energie Nordring/, 'Vertrag unter den Stellen');
+      film.hold(2300);
+    },
+    aendert: true,
+  },
 };
 
 // ── Lauf ────────────────────────────────────────────────────────────
@@ -666,6 +818,8 @@ try {
             bytes: statSync(webp).size,
             rueckfall: `assets/img/screens/${name}.webp`,
             quelle_rueckfall: `tools/quellen/anim/${name}.png`,
+            // v3.15.0 (tbild) — Stand je Aufnahme: Mit --nur bleiben die übrigen Einträge und der Kopf der Datei unverändert
+            heute: DAY, commit,
           };
           manifest.bilder = manifest.bilder.filter(b => b.datei !== entry.datei);
           manifest.bilder.push(entry);
@@ -689,10 +843,15 @@ try {
   stopAll();
 }
 
+// Szenen, die es nicht mehr gibt, fallen aus der Liste (v3.15.0: „prognose-strom“ → „werkstatt-stufen“)
+manifest.bilder = manifest.bilder.filter(b => Object.hasOwn(SZENEN, b.szene));
 manifest.bilder.sort((a, b) => a.datei.localeCompare(b.datei));
-manifest.version = version;
-manifest.commit = commit;
-manifest.heute = DAY;
+// Kopf der Datei nur bei einem vollen Lauf; mit --nur trägt jeder neue Eintrag Stichtag und Commit selbst
+if (!ONLY) {
+  manifest.version = version;
+  manifest.commit = commit;
+  manifest.heute = DAY;
+}
 manifest.erzeugt_mit = 'tools/build-animations.mjs';
 writeFileSync(MANIFEST, JSON.stringify(manifest, null, 2) + '\n');
 

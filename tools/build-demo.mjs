@@ -37,7 +37,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { demoKey, demoFileName, demoBodyKey } from '../public/js/lib/demo-key.js';
 import { normalizeAnchor, exclusiveEnd as addDay } from '../public/js/lib/billing-period.js';
 // v3.6.0 (F1031) — Prognose-Werkstatt: dieselben Anfragen wie die Oberfläche
-import { defaultState, presetState, presetsFor, scenarioBody } from '../public/js/lib/scenario.js';
+// v3.15.0 (W1) — Haushaltsrechnung: die Beispiel-Anfragen der Oberfläche, hier vorgerechnet
+import { STAGES_PATH, TARIFF_CARRIERS, demoWalk } from '../public/js/lib/werkstatt.js';   // v3.15.0 (K3) Werkstatt in drei Stufen
+import { UNCERTAINTY_PATH } from '../public/js/lib/werkstatt-sure.js';   // v3.15.0 (K4) Wie sicher ist das?
+import { REPORT_PATH, demoReportBodies } from '../public/js/lib/werkstatt.js';   // v3.15.0 (K5) Bericht der Werkstatt als PDF
 // v3.9.0 (F1032) — Assistent „Messkonzept“: dieselben Körper wie die Oberfläche (vorberechnete Vorschau)
 import { setupFromHousehold, conceptFromHousehold, conceptPayload, suggestAssignments, initialInput, wizardPayload } from '../public/js/lib/metering-concepts.js';
 
@@ -64,7 +67,7 @@ async function startServer(port, dataDir) {
   const proc = spawn('php', ['-S', `127.0.0.1:${port}`, 'router.php'], {
     cwd: ROOT,
     // v3.14.0 (Paket E, E6) — der Bau fragt nie nach dem Wetter; die Sperre hält es so (keine Antwort ändert sich)
-    env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_LEVEL: 'error', ET_LOG_DEST: 'stderr', ET_WEATHER: 'off' },
+    env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_LEVEL: 'error', ET_LOG_DEST: 'stderr', ET_WEATHER: 'off', ET_MARKET_PRICES: 'off' },
     stdio: ['ignore', 'ignore', 'pipe'],
   });
   let stderr = '';
@@ -87,10 +90,8 @@ async function startServer(port, dataDir) {
  * Endpunkte, je Verbrauchsart, je Zähler (samt Standard-Prognose je Modell,
  * Rechnungsprüfung und Tarifvergleich je Jahr), je Vertrag.
  */
-async function enumerate(get, post = null) {
+async function enumerate(get) {
   const keys = new Set();
-  // v3.6.0 (F1031) — Szenarien: Ausgangsfall und Beispielszenarien je Zähler
-  const scenarios = [];
   const add = (...paths) => paths.forEach(p => keys.add(demoKey(p)));
   add('/api/utilities', '/api/settings', '/api/countries', '/api/settings/default-updates',
     '/api/readings-overview', '/api/temperatures', '/api/strom-saldo', '/api/pv-summary',
@@ -113,10 +114,20 @@ async function enumerate(get, post = null) {
     // v3.12.0 (F1037) — Einstellungen → Integrationen: KI-Assistenten (aus, ohne Schlüssel, leere Listen)
     '/api/mcp/status', '/api/mcp/journal', '/api/mcp/proposals',
     // v3.13.0 — Haushalt › Zähler „Alle“ und die Zahl am Reiter „Frühere Verträge“ in einer Anfrage
-    '/api/meters-overview');
+    '/api/meters-overview',
+    '/api/para14a');                          // v3.15.0 (B3) — Wechsel prüfen: „§ 14a: Modul 1 oder 2?“ mit der Vorbelegung
   // v3.6.0 — Vorschau „Person löschen“ je Person (Löschen selbst lehnt die Demo ab)
   for (const p of (await get('/api/people')).json?.data ?? []) add(`/api/users/${p.id}/handover`);
+  // v3.15.0 (B3) — „§ 14a: Modul 1 oder 2?“: je Gerät und Jahr die Vorbelegung (wie api.para14a fragt); eigene Eingaben
+  // rechnet nur der Server, die Demo nennt das
+  const p14 = (await get('/api/para14a')).json?.data ?? {};
+  for (const d of p14.devices ?? []) for (const y of p14.years ?? []) {
+    add(`/api/para14a?${new URLSearchParams({ device_id: d.id, year: String(y) })}`);
+    // v3.15.0 (b3b-F2) — mit PV ohne eigenen Zählpunkt auch der neue Zählpunkt daneben (Wahl „Aufbau“ in der Karte)
+    if (p14.pv && !d.own_point) add(`/api/para14a?${new URLSearchParams({ device_id: d.id, year: String(y), new_point: 'parallel' })}`);
+  }
   // v3.7.0 — Posteingang: Liste, Prüfliste und die Vorschau je Dokument (vorberechnete Auslesung)
+  add('/api/documents');   // v3.15.0 (#124) — alle Dokumente
   add('/api/inbox', '/api/inbox/review', '/api/inbox/draft');   // v3.7.0 — dazu der Entwurf (Haushalt aus Dokumenten)
   const inboxFiles = [];
   for (const e of (await get('/api/inbox')).json?.data?.entries ?? []) {
@@ -168,6 +179,7 @@ async function enumerate(get, post = null) {
         `/api/utility/${k}/contracts?meter_id=${q}`, `/api/utility/${k}/meters/${id}/consumption`,
         `/api/utility/${k}/meters/${id}/contract-status`, `/api/utility/${k}/meters/${id}/tariff-comparison`,
         `/api/utility/${k}/meters/${id}/tariff-switch`);
+      if (k === 'strom') add(`/api/utility/${k}/meters/${id}/dynamic-tariff-check`);   // v3.15.0 (B4) — „Lohnt sich ein dynamischer Tarif?“
       if (delivery) add(`/api/utility/${k}/deliveries?meter_id=${q}`, `/api/utility/${k}/meters/${id}/stock-history`);
       if (u.supports_bill_check) add(`/api/utility/${k}/bills?meter_id=${q}`);    // v3.1.0 (H5)
       // v3.7.0 (wirklichkeit-2) — die Analyse fragt Heizarten mit Heizgrenze-Vorschlag
@@ -197,20 +209,7 @@ async function enumerate(get, post = null) {
           temp_offset: 0, price_factor: 1, model, forecast_months: months }).toString());
       }
       allMeters.push({ utility: k, id, billCheck: !!u.supports_bill_check, role: m.role || null });
-      // v3.6.0 (F1031) — Prognose-Werkstatt: Die Oberfläche rechnet zuerst den
-      // Ausgangsfall (alle Regler auf null), die Beispielszenarien leitet sie aus
-      // dessen Antwort ab (lib/scenario.js) — hier genauso, damit dieselben
-      // Anfragen ihre vorgerechnete Antwort finden.
-      // v3.12.0 (F1040, Phase 2) — auch Heizöl, Pellets und PV; ohne Werkstatt (Heizwärme) antwortet der Server „unsupported“
-      if (post) {
-        const base = scenarioBody(defaultState(k, id));
-        const r = await post('/api/forecast/scenario', base);
-        scenarios.push(base);
-        const data = r.json?.data;
-        if (r.status === 200 && data?.valid) {
-          for (const pid of presetsFor(data)) scenarios.push(scenarioBody(presetState(pid, defaultState(k, id), data)));
-        }
-      }
+      // v3.15.0 (K3b) — die Werkstatt je Zähler (v3.6.0 bis v3.15.0) ist entfallen: kein Ausgangsfall, keine Beispiele mehr vorgerechnet
     }
     for (const c of (await get(`/api/utility/${k}/contracts`)).json?.data ?? []) {
       add(`/api/utility/${k}/contracts/${c.id}`);
@@ -227,15 +226,6 @@ async function enumerate(get, post = null) {
         for (const model of FORECAST_MODELS) {
           add(`/api/utility/${k}/meters/${g.id}/forecast?` + new URLSearchParams({
             temp_offset: 0, price_factor: 1, model, forecast_months: months }).toString());
-        }
-        if (post) {
-          const base = scenarioBody(defaultState(k, g.id));
-          const r = await post('/api/forecast/scenario', base);
-          scenarios.push(base);
-          const data = r.json?.data;
-          if (r.status === 200 && data?.valid) {
-            for (const pid of presetsFor(data)) scenarios.push(scenarioBody(presetState(pid, defaultState(k, g.id), data)));
-          }
         }
       }
       // v3.6.0 (Paket abrechnung) — Zählergruppen der Übersicht im Abrechnungsjahr
@@ -284,7 +274,8 @@ async function enumerate(get, post = null) {
   files.push('/api/reports/yearly.pdf', '/api/calendar.ics');   // v3.1.0 — Kalender-Abo
   files.push(...inboxFiles);                                     // v3.7.0 — Dokumente im Posteingang
   for (const y of years) files.push(`/api/reports/yearly.pdf?year=${y}`);
-  return { keys: [...keys].sort(), files, years, scenarios };
+  // v3.15.0 (K3b) — die Haushaltsrechnung des Einstiegs „Was überlegst du?“ (W1/W2b) ist mit ihm entfallen, nichts mehr vorgerechnet
+  return { keys: [...keys].sort(), files, years };
 }
 
 /**
@@ -425,18 +416,30 @@ export async function buildDemo({ out = join(ROOT, 'dist', 'demo'), port = 8896,
       const dir = persona === 'showcase' ? join(out, 'demo-api') : join(out, 'demo-api', 'p', persona);
       mkdirSync(dir, { recursive: true });
       await importDemo('de', persona);
-      const found = await enumerate(get, post);
-      // v3.6.0 (F1031) — Szenarien sind sprachunabhängig (nur Zahlen und IDs):
-      // ein Index je Haushalt, gerechnet mit den deutschen Daten (gleiche IDs)
+      const found = await enumerate(get);
+      // v3.6.0 (F1031) — Rechnungen sind sprachunabhängig (nur Zahlen und IDs): ein Index je Haushalt, gerechnet mit den
+      // deutschen Daten (gleiche IDs). v3.15.0 (K3b) — ohne Werkstatt je Zähler und Haushaltsrechnung, nur noch die drei Stufen
       const scenarioIndex = {};
-      for (const body of found.scenarios) {
-        let text;
-        try { text = asStored(await post('/api/forecast/scenario', body)); }
-        catch (e) { throw new Error(`Szenario ${body.utility}/${body.meter_id} (${persona}): ${e.message}`); }
-        scenarioIndex[demoBodyKey('/api/forecast/scenario', body)] = store(text);
-      }
+      // v3.15.0 (K3) — Werkstatt in drei Stufen: die üblichen Wege der Seite (lib/werkstatt.js, demoWalk), im selben Index
+      const settingsNow = (await get('/api/settings')).json?.data ?? {};
+      const active = Array.isArray(settingsNow.active_utilities) ? settingsNow.active_utilities : [];
+      let sure = 0;
+      const walk = await demoWalk(TARIFF_CARRIERS.filter(k => active.includes(k)), async (body) => {
+        const r = await post(STAGES_PATH, body);
+        scenarioIndex[demoBodyKey(STAGES_PATH, body)] = store(asStored(r));
+        // v3.15.0 (K4) — „Wie sicher ist das?“ fragt die Seite mit demselben Körper, sobald eine Wahl mit Anschaffung steht
+        const m = r.json?.data?.money;
+        if (!body.search && m && !m.reason_code && m.net_eur > 0) {
+          scenarioIndex[demoBodyKey(UNCERTAINTY_PATH, body)] = store(asStored(await post(UNCERTAINTY_PATH, body)));
+          sure++;
+        }
+        return r.json?.data ?? null;
+      }, { example: persona === 'showcase' });   // v3.15.0 (W5, Lead F8) — Beispielvorschlag der KI nur im Schaufenster
       writeFileSync(join(dir, 'scenarios.json'), JSON.stringify(scenarioIndex));
-      stats.scenarios = (stats.scenarios || 0) + found.scenarios.length;
+      stats.scenarios = (stats.scenarios || 0) + walk.length + sure;
+      // v3.15.0 (K5) — Bericht der Werkstatt: wie der Jahresbericht eine fertige Datei je Sprache, für den Start der Seite
+      // (die erste Antwort des Wegs ist der Start mit Suche), kurz und ausführlich; die Seite bietet ihn nur dort an
+      const reportBodies = demoReportBodies(TARIFF_CARRIERS.filter(k => active.includes(k)), walk[0]?.[1] ?? null);
       if (persona === 'showcase') ({ keys, files, years } = found);
       found.keys.forEach(k => allKeys.add(k));
 
@@ -483,6 +486,17 @@ export async function buildDemo({ out = join(ROOT, 'dist', 'demo'), port = 8896,
           writeFileSync(target, r.buf);
           stats.files++;
           stats.bytes += r.buf.length;
+        }
+        for (const body of reportBodies) {
+          const r = await fetchRaw(REPORT_PATH, lang, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+          if (r.status !== 200) throw new Error(`Bericht der Werkstatt (${persona}, ${lang}, ${body.detail}): HTTP ${r.status} ${r.buf.toString('utf8').slice(0, 200)}`);
+          const target = join(dir, 'files', lang, demoFileName(`${REPORT_PATH}?detail=${body.detail}`));
+          mkdirSync(dirname(target), { recursive: true });
+          writeFileSync(target, r.buf);
+          stats.files++;
+          stats.bytes += r.buf.length;
+          stats.reports = (stats.reports || 0) + 1;
+          stats.reportBytes = (stats.reportBytes || 0) + r.buf.length;
         }
       }
       if (persona === 'showcase') varying = keys.filter(k => languages.some(l => index[l][k] !== firstOf[k]));

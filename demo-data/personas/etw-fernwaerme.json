@@ -7691,6 +7691,7 @@
         "wohnflaeche_m2": 85,
         "gebaeudetyp": "whg",
         "wasser_personen_anzahl": 2,
+        "baujahr": 1994,
         "warmwasser_energietraeger": "fernwaerme",
         "setup_persona": "etw-fernwaerme"
     },

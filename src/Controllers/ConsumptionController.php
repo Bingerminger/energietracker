@@ -9,6 +9,7 @@ use Energietracker\Services\ConsumptionService;
 use Energietracker\Services\ContractService;
 use Energietracker\Services\AnomalyService;
 use Energietracker\Services\BillingPeriodService;
+use Energietracker\Services\BillService;
 use Energietracker\Services\MeterService;
 use Energietracker\Services\RegressionService;
 use Energietracker\Services\SettingsService;
@@ -32,6 +33,7 @@ final class ConsumptionController
         private I18nService $i18n,
         private ?ContractService $contracts = null,   // v3.4.0 (N1021) — Phase je Vertrag
         private ?BillingPeriodService $billing = null, // v3.6.0 (F1030) — Abrechnungsperioden
+        private ?BillService $bills = null,            // v3.15.0 (E33, B-07) — Abschläge aus dem Plan je Monat ohne Zeitraum
     ) {}
 
     /**
@@ -92,7 +94,8 @@ final class ConsumptionController
         // sind selbst nach Gradtagen verteilt, jedes Modell „erklärte" sie mit
         // R² = 1,000. Die Oberfläche zeigt stattdessen einen Hinweis.
         $isDelivery = Utilities::isDelivery($utility);
-        if (Utilities::isHgtRelevant($utility) && !$isDelivery) {
+        // v3.15.0 (#102) — ein Gaszähler nur für Warmwasser bekommt keine Heizkurve (die Analyse zeigt das Jahresprofil)
+        if (Utilities::isHeatingMeter($utility, $meter) && !$isDelivery) {
             // v1.4.0 — F1011: Monate vor der Zäsur beschreiben ein anderes
             // Gebäude und gehören nicht in den Fit. Sie bleiben im `monthly`
             // und werden im Chart ausgegraut dargestellt — ausgeschlossen wird
@@ -118,7 +121,7 @@ final class ConsumptionController
             }
         }
 
-        Response::json([
+        $out = [
             'meter'       => $meter,
             'monthly'     => $monthly,
             'anomalies'   => $this->anomalies->detect($utility, $monthly),
@@ -139,7 +142,12 @@ final class ConsumptionController
             // die Analyse): jede Grenze des Rasters rechnet den Zähler einmal durch
             'heat_limit' => $req->queryParam('heat_limit') === '1' && $hddBase === null
                 ? $this->consumption->heatLimitSuggestion($utility, $meter) : null,
-        ]);
+        ];
+        // v3.15.0 (E33, B-07) — additiv, nur bei einem Zähler mit Verbrauch je Zeitraum (sonst fehlt der Schlüssel): Abschläge
+        // aus dem Plan für Monate ohne Zeitraum zwischen dem ersten und dem letzten, für die Kachel „Abschläge“
+        $plan = $this->bills?->planAdvancesByMonth((string)$utility, $meter, $monthly);
+        if ($plan !== null) $out['plan_advances'] = $plan;
+        Response::json($out);
     }
 
     /** GET /api/utility/{utility}/meters/{id}/contract-status */

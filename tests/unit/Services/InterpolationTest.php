@@ -743,9 +743,11 @@ final class InterpolationTest extends ServiceTestCase
             self::firsts('2025-03', '2025-06'),
         );
         $meterId = $this->seedReadings('gas', $dates, ['2024-07' => 2.0, '2024-12' => 4.0]);
+        // v3.15.0 (F1045) — beide Verträge teilen „nach Tagen“: Der Haushalt hält die Werte von v3.6 fest (Monatswerte, Kosten,
+        // Saldo); mit der Vorgabe teilte Heizgas nach Gradtagzahlen (GasBillDegreeDaysTest)
         $this->store->write('gas/contracts.json', [
             [
-                'id' => 'c1', 'meter_id' => $meterId, 'provider' => 'Anbieter A', 'tariff_name' => 'Tarif A',
+                'id' => 'c1', 'meter_id' => $meterId, 'provider' => 'Anbieter A', 'tariff_name' => 'Tarif A', 'quantity_split' => 'days',
                 'start' => '2023-01-01', 'end' => '2024-12-31', 'auto_renews' => false,
                 'working_prices' => [['from' => '2023-01-01', 'ct_per_kwh' => 10.0], ['from' => '2024-04-01', 'ct_per_kwh' => 12.5]],
                 'base_prices' => [['from' => '2023-01-01', 'eur_per_month' => 12.0]],
@@ -753,7 +755,7 @@ final class InterpolationTest extends ServiceTestCase
                 'bonuses' => [], 'special_payments' => [],
             ],
             [
-                'id' => 'c2', 'meter_id' => $meterId, 'provider' => 'Anbieter B', 'tariff_name' => 'Tarif B',
+                'id' => 'c2', 'meter_id' => $meterId, 'provider' => 'Anbieter B', 'tariff_name' => 'Tarif B', 'quantity_split' => 'days',
                 'start' => '2025-01-01', 'end' => '2025-05-31', 'auto_renews' => false,
                 'working_prices' => [['from' => '2025-01-01', 'ct_per_kwh' => 11.0]],
                 'base_prices' => [['from' => '2025-01-01', 'eur_per_month' => 10.0]],

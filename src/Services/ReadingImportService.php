@@ -71,12 +71,13 @@ final class ReadingImportService
         // Exports steht in Anführungszeichen und gehört zu einem Datensatz. Bisher zerfiel sie, die
         // Notiz endete nach der ersten Zeile, und „Geschätzt“ kippte auf nein.
         $rows = [];
+        $has = [];
         $errors = [];
         $skipped = 0;
         $otherMeter = 0;
         // Positionen: Datum, Stand, Notiz, geschätzt — oder aus der Kopfzeile.
         $cols = ['date' => 0, 'counter' => 1, 'note' => 2, 'estimated' => 3, 'meter' => null, 'price' => null,
-                 'billing_only' => null, 'reported_on' => null, 'verified' => null];
+                 'billing_only' => null, 'reported_on' => null, 'verified' => null, 'future' => null, 'time' => null];
         $sep = null;
         $first = true;
 
@@ -159,6 +160,9 @@ final class ReadingImportService
             foreach (['billing_only' => 'is_billing_only', 'verified' => 'is_verified'] as $col => $field) {
                 if ($cols[$col] !== null) $row[$field] = $this->parseBool(trim((string)($parts[$cols[$col]] ?? '')));
             }
+            // v3.15.0 (P6, E27) — „Zukunft“ des eigenen Exports: Ein vorgemerkter Stand bleibt auch nach seinem Tag
+            // vorgemerkt (ReadingService::upsertMany); bis v3.14 kam er als gewöhnlicher Stand zurück
+            if ($cols['future'] !== null && $this->parseBool(trim((string)($parts[$cols['future']] ?? '')))) $row['is_future'] = true;
             if ($cols['reported_on'] !== null) {
                 $cell = trim((string)($parts[$cols['reported_on']] ?? ''));
                 $rep = $cell === '' ? '' : Dates::parseUserDate($cell);
@@ -169,6 +173,12 @@ final class ReadingImportService
                 }
                 $row['reported_on'] = $rep;
             }
+            // v3.15.0 (E44) — „Uhrzeit“ des eigenen Exports (die Uhrzeit des Werts, `time_of_day`, die der Push um
+            // Mitternacht schreibt), nur mit Spalte und nur im eigenen Export (Spalte Zähler-ID): Eine fremde Datei
+            // „Datum;Uhrzeit;Zählerstand“ meint die Uhrzeit der Ablesung, nicht die des Pushs, und bleibt wie bis 3.14. Leer
+            // entfernt sie; eine Uhrzeit, die die App nicht lesen kann, lässt sie weg (der Stand kommt)
+            if ($cols['time'] !== null && $cols['meter'] !== null
+                && ($tod = self::parseClock((string)($parts[$cols['time']] ?? ''))) !== null) $row['time_of_day'] = $tod;
             // v3.13.0 (Paket F) — Notiz über der Grenze: Zeile mit Meldung (auch im Trockenlauf), nie gekürzt
             $noteMax = \Energietracker\Support\TextLimits::of('readings', 'note');
             if (($noteLen = \Energietracker\Support\TextLimits::length($row['note'])) > $noteMax) {
@@ -176,17 +186,25 @@ final class ReadingImportService
                 $errors[] = $this->i18n->t('errors.import.noteTooLong', ['line' => $lineNo + 1, 'max' => $noteMax, 'length' => $noteLen]);
                 continue;
             }
+            // v3.15.0 — welche Spalten die Datei für diese Zeile hat (Notiz, „geschätzt“): ohne Spalte bleibt der
+            // gespeicherte Wert eines ersetzten Stands (protectStored)
+            $has[count($rows)] = [
+                'note'      => $cols['note'] !== null && isset($parts[$cols['note']]),
+                'estimated' => $cols['estimated'] !== null && isset($parts[$cols['estimated']]),
+            ];
             $rows[] = $row;
         }
         // v3.12.0 — keine Zeile erkannt und nichts gemeldet (etwa JSON statt CSV): 400 statt „0 übernommen“
         if ($rows === [] && $errors === [] && $skipped === 0 && $otherMeter === 0) {
             throw new \InvalidArgumentException($this->i18n->t('errors.import.noRows'));
         }
+        if (!$this->meters->get($utility, $meterId)) {
+            throw new NotFoundException($this->i18n->t('errors.common.meterNotFound', ['id' => $meterId]));
+        }
+        // v3.15.0 — gespeicherte Stände schützen, wie der Umzug seit v3.14 (im Trockenlauf dieselbe Rechnung)
+        [$write, $unchanged] = $this->protectStored($utility, $meterId, $rows, $has);
 
         if ($dryRun) {
-            if (!$this->meters->get($utility, $meterId)) {
-                throw new NotFoundException($this->i18n->t('errors.common.meterNotFound', ['id' => $meterId]));
-            }
             $report = [
                 'imported'    => 0,
                 'overwritten' => 0,
@@ -194,13 +212,16 @@ final class ReadingImportService
                 'errors'      => $errors,
                 'dry_run'     => true,
                 'rows'        => $rows,
+                'unchanged'   => $unchanged,   // v3.15.0 — additiv: Zeilen, die einen gleichen Stand nicht anfassen
             ];
             if ($convertedFrom !== null) $report['encoding_converted_from'] = $convertedFrom;
             if ($otherMeter > 0) $report['other_meter_rows'] = $otherMeter;
             return $report;
         }
 
-        $report = $this->importRows($utility, $meterId, $rows);
+        $report = $write === [] ? ['imported' => 0, 'overwritten' => 0, 'skipped' => 0, 'errors' => []]
+            : $this->importRows($utility, $meterId, $write);
+        $report['unchanged'] = $unchanged;   // v3.15.0 — additiv
         $report['skipped'] += $skipped;
         $report['errors']   = array_merge($errors, $report['errors']);
         if ($convertedFrom !== null) $report['encoding_converted_from'] = $convertedFrom;
@@ -239,7 +260,86 @@ final class ReadingImportService
             'billing_only' => $find(['nur-abrechnung', 'is_billing_only', 'billing_only'], 'csvLocal.readings.billingOnly'),
             'reported_on'  => $find(['gemeldet-am', 'reported_on'], 'csvLocal.readings.reportedOn'),
             'verified'     => $find(['bestaetigt', 'is_verified', 'verified'], 'csvLocal.readings.verified'),
+            'future'       => $find(['zukunft', 'is_future', 'future'], 'csvLocal.readings.future'),   // v3.15.0 (P6, E27)
+            'time'         => $find(['uhrzeit', 'time_of_day'], 'csvLocal.readings.timeOfDay'),   // v3.15.0 (E44)
         ];
+    }
+
+    /**
+     * v3.15.0 (E44) — Uhrzeit einer Zelle als `HH:MM` (Regel 'time' der Ablesung, 00:00 bis 23:59), auch `H:MM` und mit
+     * Sekunden (sie fallen weg; so speichert eine Tabellenkalkulation die Zelle oft). Leer: '' (keine Uhrzeit). Null: nicht
+     * lesbar.
+     */
+    public static function parseClock(string $s): ?string
+    {
+        $s = trim($s, " \t\"'");
+        if ($s === '') return '';
+        if (preg_match('/^(\d{1,2}):([0-5]\d)(?::[0-5]\d)?$/D', $s, $c) !== 1) return null;
+        $hm = sprintf('%02d:%s', (int)$c[1], $c[2]);
+        return preg_match(\Energietracker\Support\FieldRules::TIME_PATTERN, $hm) === 1 ? $hm : null;
+    }
+
+    /**
+     * v3.15.0 — Gespeicherte Stände an Tagen der Datei schützen, wie der Umzug seit v3.14 (HouseholdImportService):
+     *  - Was die Datei für einen gespeicherten Stand nicht nennt, bleibt: seine Notiz, wenn die Zeile keine hat (keine
+     *    Spalte oder leere Zelle; eine leere Zelle löscht nichts, wie beim Preis), „geschätzt“, wenn die Datei keine
+     *    Spalte dafür hat. Mit Spalte gilt die Datei (verlustfreie Rundreise des eigenen Exports, v3.13.0 K2d).
+     *  - Ändert die Zeile danach nichts (derselbe Stand, dieselbe Notiz, dieselben Merker), bleibt der gespeicherte
+     *    Stand unberührt, samt Herkunft und Prüfmarke; er zählt als `unchanged`, nicht mehr als überschrieben.
+     * Bis v3.14 leerte der Import Notiz und „geschätzt“, auch an unveränderten Tagen.
+     * Nur für den CSV-Import je Zähler: evcc und Zeitreihen schreiben über importRows() wie bisher.
+     *
+     * @param list<array<string,mixed>> $rows
+     * @param array<int,array{note:bool,estimated:bool}> $has Spalten der Datei je Zeile
+     * @return array{0:list<array<string,mixed>>,1:int} [zu schreibende Zeilen, unveränderte]
+     */
+    private function protectStored(string $utility, string $meterId, array $rows, array $has): array
+    {
+        $byDate = [];
+        foreach ($this->readings->list($utility, $meterId) as $old) {
+            if (is_string($old['date'] ?? null) && ($old['meter_id'] ?? $meterId) === $meterId) $byDate[$old['date']] = $old;
+        }
+        $write = [];
+        $unchanged = 0;
+        foreach ($rows as $i => $row) {
+            $old = $byDate[(string)$row['date']] ?? null;
+            if ($old !== null) {
+                $noteInFile = ($has[$i]['note'] ?? false) && (string)($row['note'] ?? '') !== '';
+                if (!$noteInFile) $row['note'] = is_string($old['note'] ?? null) ? $old['note'] : '';
+                if (!($has[$i]['estimated'] ?? false)) $row['is_estimated'] = !empty($old['is_estimated']);
+                if (self::changesNothing($old, $row)) { $unchanged++; continue; }
+            }
+            $write[] = $row;
+        }
+        return [$write, $unchanged];
+    }
+
+    /**
+     * v3.15.0 — Schriebe ReadingService::upsertMany die Zeile über den gespeicherten Stand, ohne etwas zu ändern?
+     * Verglichen wird, was die Zeile schreibt: Stand, Notiz, „geschätzt“, Preis (nur mit Preis) und die Merker der
+     * Datei (nur mit Spalte; gesetzt heißt ja bzw. ein Tag).
+     *
+     * @param array<string,mixed> $old
+     * @param array<string,mixed> $row
+     */
+    private static function changesNothing(array $old, array $row): bool
+    {
+        if (!is_numeric($old['counter'] ?? null) || (float)$old['counter'] !== (float)$row['counter']) return false;
+        if ((string)($old['note'] ?? '') !== (string)($row['note'] ?? '')) return false;
+        if (!empty($old['is_estimated']) !== !empty($row['is_estimated'])) return false;
+        if (array_key_exists('price_cents', $row) && !(is_numeric($old['price_cents'] ?? null)
+            && (float)$old['price_cents'] === (float)$row['price_cents'])) return false;
+        foreach (['is_billing_only', 'is_verified'] as $f) {
+            if (array_key_exists($f, $row) && ($row[$f] === true) !== (($old[$f] ?? false) === true)) return false;
+        }
+        if (array_key_exists('reported_on', $row)) {
+            $new = is_string($row['reported_on']) ? $row['reported_on'] : '';
+            if ($new !== (is_string($old['reported_on'] ?? null) ? $old['reported_on'] : '')) return false;
+        }
+        // v3.15.0 (E44) — die Uhrzeit nur mit Spalte (leer heißt keine)
+        if (array_key_exists('time_of_day', $row)
+            && (string)$row['time_of_day'] !== (is_string($old['time_of_day'] ?? null) ? $old['time_of_day'] : '')) return false;
+        return true;
     }
 
     /**

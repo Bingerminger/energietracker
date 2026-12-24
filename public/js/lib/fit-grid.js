@@ -84,5 +84,6 @@ export function startFitGrids(root = document.body) {
   new MutationObserver(run).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
   window.addEventListener('resize', run);
   window.addEventListener('et:levelchange', run);
+  window.addEventListener('et:techchange', run);   // v3.15.0 (#104) — Karten der Technik ein- oder ausgeblendet
   run();
 }

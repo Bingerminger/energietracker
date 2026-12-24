@@ -18,7 +18,10 @@ final class ToolRegistry
         Tools\ReadTools::class,         // Paket lesen: get_overview, get_deadlines, list_readings, get_insights, get_yearly_report
         Tools\ContractTools::class,     // Paket lesen: get_contracts
         Tools\ConsumptionTools::class,  // Paket lesen: get_consumption, get_forecast
+        Tools\DynamicTariffTool::class, // v3.15.0 (#88): get_dynamic_tariff_check
         Tools\ScenarioTool::class,      // Paket lesen: run_scenario
+        Tools\WorkshopStagesTool::class, // v3.15.0 (K1-2): get_workshop_stages
+        Tools\WorkshopProposalTool::class, // v3.15.0 (W5): propose_workshop_scenario
         Tools\BillTools::class,         // Paket lesen: list_bills, check_bill
         Tools\DocumentTools::class,     // Paket schreiben: list_documents, get_document, get_document_schema, read_document
         Tools\WriteTools::class,        // Paket schreiben: propose_reading, propose_document, apply_proposal, cancel_proposal

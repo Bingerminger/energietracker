@@ -22,6 +22,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { guardServer } from './server-guard.mjs';   // v3.15.0 — Server endet mit der Suite
 
 const require = createRequire(import.meta.url);
 const pw = require('playwright');
@@ -34,7 +35,9 @@ const ok = (name, cond, detail = '') => {
   console.log(`  ✗ ${name}${detail ? ` — ${detail}` : ''}`);
 };
 
-const ROUTES = ['/dashboard', '/utility/gas', '/utility/fernwaerme', '/household/utilities', '/contracts', '/contracts/past', '/todo', '/connections', '/settings/display', '/figures'];
+// v3.15.0 (Feinschliff fs3) — dazu die Kacheln der Saldo-Karte (Gas, Strom): am Handy in fr und nl die längsten Wörter
+const ROUTES = ['/dashboard', '/utility/gas', '/utility/fernwaerme', '/household/utilities', '/contracts', '/contracts/past', '/todo', '/connections', '/settings/display', '/figures',
+  '/utility/gas?view=balance', '/utility/strom?view=balance'];
 const LAEUFE = [
   ...['fr', 'nl', 'de', 'en', 'it', 'es', 'pt'].map(l => [l, 390]),
   ...['fr', 'nl', 'it', 'es', 'pt'].map(l => [l, 1440]),
@@ -45,6 +48,12 @@ function pruefe() {
   const out = [];
   // Aufklappbares zuerst öffnen: Was darin steht, muss aufgeklappt ebenso passen
   for (const d of document.querySelectorAll('#view details:not([open])')) d.open = true;
+  // v3.15.0 (Feinschliff fs3) — ebenso die Aufklapper der App (lib/blocks.js)
+  for (const f of document.querySelectorAll('#view section.fold:not(.fold--open)')) {
+    f.classList.add('fold--open');
+    f.querySelector(':scope > .fold__body')?.removeAttribute('hidden');
+    f.querySelector(':scope > .fold__body')?.style.removeProperty('display');
+  }
   const BOX = 'button, .btn, .kpi, .card, td, th, label, .badge, .tag, .infobox, .art-kachel__titel';
   const sichtbar = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
   const wischt = (el, bis) => { for (let p = el.parentElement; p && p !== bis; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if (o === 'auto' || o === 'scroll') return true; } return false; };
@@ -65,8 +74,23 @@ function pruefe() {
   // L2: Knopf mit Text über mehr als zwei Zeilen
   for (const b of document.querySelectorAll('#view button, #view .btn')) {
     if (!sichtbar(b) || b.closest('.tabbar, .mobile-nav')) continue;
-    const range = document.createRange(); range.selectNodeContents(b);
-    const zeilen = new Set([...range.getClientRects()].filter(r => r.width > 1).map(r => Math.round(r.top))).size;
+    // v3.15.0 (a4) — Zeilen des Textes: nur die Textknoten zählen. Ein Symbol neben dem Text (Pfeil des Aufklappers) hat
+    // eine eigene Oberkante und war sonst schon bei einer Zeile eine „dritte“.
+    // v3.15.0 (Feinschliff fs3) — und je Spalte: In einem Knopf als Flex-Reihe ohne Umbruch stehen die Kinder nebeneinander
+    // (Titel und Zahl eines Aufklappers). Die Zahl rechts sitzt mittig neben einem Titel auf zwei Zeilen und hatte dann
+    // eine eigene Oberkante, die „dritte Zeile“. Gezählt wird je Kind des Knopfs, es gilt die größte Zahl.
+    const cs = getComputedStyle(b);
+    const reihe = /flex/.test(cs.display) && !/column/.test(cs.flexDirection) && cs.flexWrap === 'nowrap';
+    const spalten = new Map();
+    for (const n of [...b.querySelectorAll('*'), b].flatMap(el => [...el.childNodes].filter(x => x.nodeType === 3 && x.textContent.trim()))) {
+      let k = b;
+      if (reihe) { k = n; while (k.parentElement && k.parentElement !== b) k = k.parentElement; }
+      const r = document.createRange(); r.selectNodeContents(n);
+      const tops = spalten.get(k) || new Set();
+      for (const rect of r.getClientRects()) if (rect.width > 1) tops.add(Math.round(rect.top));
+      spalten.set(k, tops);
+    }
+    const zeilen = Math.max(0, ...[...spalten.values()].map(s => s.size));
     if (zeilen > 2) out.push(`L2 Knopf auf ${zeilen} Zeilen: „${b.innerText.trim().slice(0, 50)}“`);
   }
   // L3: Querscrollen
@@ -87,6 +111,7 @@ const port = Number(process.env.ET_LEN_PORT) || await freePort();
 const proc = spawn('php', ['-S', `127.0.0.1:${port}`, 'router.php'], {
   cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null', ET_AUTH: 'off', ET_WEATHER: 'off' }, stdio: 'ignore',   // v3.14.0 (E6): der Auto-Abgleich fragte bis hier Open-Meteo
 });
+guardServer(proc);
 const BASE = `http://127.0.0.1:${port}/`;
 for (let i = 0; i < 40; i++) {
   const up = await fetch(`${BASE}api.php/api/health`).then(r => r.status < 500).catch(() => false);
@@ -97,7 +122,7 @@ const api = (method, path, body) => fetch(`${BASE}api.php${path}`, {
   method, headers: { 'content-type': 'application/json', 'x-requested-with': 'XMLHttpRequest' }, body: JSON.stringify(body),
 });
 
-let seiten = 0, befunde = 0;
+let seiten = 0, befunde = 0, selbstprobe = false;
 const browser = await pw.chromium.launch();
 try {
   // Schaufenster: fast alle Verbrauchsarten, Stufe Experte, damit alles zu sehen ist
@@ -111,6 +136,24 @@ try {
     await page.goto(`${BASE}#/dashboard`);
     await page.waitForSelector('#view h1, #view .view-header__title', { timeout: 20000 });
     ok(`${lang}: Oberfläche in der Sprache`, await page.evaluate(() => document.documentElement.lang) === lang);
+    if (!selbstprobe) {
+      // v3.15.0 (Feinschliff fs3) — L2 prüft sich selbst: ein Aufklapper-Kopf mit Titel auf zwei Zeilen und Zahl daneben
+      // ist kein Befund, ein Knopf auf drei Zeilen (auch in einer Flex-Reihe) bleibt einer.
+      selbstprobe = true;
+      await page.evaluate(() => {
+        const box = document.createElement('div');
+        box.id = 'laengen-probe';
+        box.innerHTML = '<button type="button" class="fold__btn" style="width:240px"><span class="fold__title">Probe zwei<br>Zeilen</span><span class="fold__count">2 Probe</span></button>'
+          + '<button type="button" class="btn"><span>Probe drei<br>Zeilen<br>Ende</span><span>9</span></button>'
+          + '<button type="button" style="display:block;width:240px">Probe Block<br>drei<br>Zeilen</button>';
+        document.querySelector('#view').prepend(box);
+      });
+      const funde = (await page.evaluate(pruefe)).filter(b => /Probe/.test(b));
+      await page.evaluate(() => document.querySelector('#laengen-probe')?.remove());
+      ok('L2 Selbstprobe: Titel auf zwei Zeilen mit Zahl daneben ist kein Befund', !funde.some(b => /Probe zwei/.test(b)), funde.join(' | '));
+      ok('L2 Selbstprobe: Knopf auf drei Zeilen in einer Flex-Reihe bleibt ein Befund', funde.some(b => /L2 Knopf auf 3 Zeilen: „Probe drei/.test(b)), funde.join(' | '));
+      ok('L2 Selbstprobe: Knopf auf drei Zeilen als Block bleibt ein Befund', funde.some(b => /L2 Knopf auf 3 Zeilen: „Probe Block/.test(b)), funde.join(' | '));
+    }
     for (const r of ROUTES) {
       await page.evaluate(x => { location.hash = '#' + x; }, r);
       await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});

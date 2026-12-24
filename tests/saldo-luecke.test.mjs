@@ -50,7 +50,7 @@ let h = card(april.row);
 t('große Zahl: Saldo am Tag der letzten Ablesung, gemessen', txt(h, '[data-role="balance-current-label"]').startsWith('Saldo am 01.11.2026')
   && txt(h, '[data-role="balance-current"]') === '0,40 €', txt(h, '[data-role="balance-current"]'));
 t('Zeile „Seit …“ ohne die Lücke (20,90 € statt 53,90 €)', txt(h, '[data-role="balance-estimate-today"]')
-  === 'Bis heute geschätzt: Nachzahlung 23,50 €. Seit der Ablesung am 01.11.2026 kamen dazu: Verbrauch 20,90 € (geschätzt) und Grundpreis 0,00 €, dagegen Abschläge 30,00 €.',
+  === 'Bis heute geschätzt: 23,50 € zu wenig gezahlt. Seit der Ablesung am 01.11.2026 kamen dazu: Verbrauch 20,90 € (geschätzt) und Grundpreis 0,00 €, dagegen Abschläge 30,00 €.',
   txt(h, '[data-role="balance-estimate-today"]'));
 t('eigener Satz zur Lücke', txt(h, '[data-role="balance-gaps"]') === 'Darin geschätzt: 33,00 € für 01.04.2026 bis 30.04.2026, für diese Tage fehlt ein Zeitraum.',
   txt(h, '[data-role="balance-gaps"]'));
@@ -64,13 +64,13 @@ t('beide Lücken in einem Satz, Mehrzahl', txt(h, '[data-role="balance-gaps"]')
   === 'Darin geschätzt: 35,25 € für 01.04.2026 bis 30.04.2026 und 35,25 € für 01.06.2026 bis 30.06.2026, für diese Tage fehlen Zeiträume.',
   txt(h, '[data-role="balance-gaps"]'));
 t('Zeile „Seit …“ ohne beide Lücken (23,50 € statt 94,00 €)', txt(h, '[data-role="balance-estimate-today"]').includes('Verbrauch 23,50 € (geschätzt)')
-  && txt(h, '[data-role="balance-estimate-today"]').startsWith('Bis heute geschätzt: Nachzahlung 48,60 €.'), txt(h, '[data-role="balance-estimate-today"]'));
+  && txt(h, '[data-role="balance-estimate-today"]').startsWith('Bis heute geschätzt: 48,60 € zu wenig gezahlt.'), txt(h, '[data-role="balance-estimate-today"]'));
 
 console.log('Gemessen bis heute (01.11.2026)');
 h = card(today.row);
 // −0,40 + 0,00 − 30,00 + 33,00 = 2,60 €: ohne die Zeile stünde nur „0,40 € Guthaben“ da, der Saldo heute ist eine Nachzahlung
 t('Zeile „Seit …“ steht trotzdem (Abschlag November, keine geschätzten Tage danach)', txt(h, '[data-role="balance-estimate-today"]')
-  === 'Bis heute geschätzt: Nachzahlung 2,60 €. Seit der Ablesung am 01.11.2026 kamen dazu: Verbrauch 0,00 € (geschätzt) und Grundpreis 0,00 €, dagegen Abschläge 30,00 €.',
+  === 'Bis heute geschätzt: 2,60 € zu wenig gezahlt. Seit der Ablesung am 01.11.2026 kamen dazu: Verbrauch 0,00 € (geschätzt) und Grundpreis 0,00 €, dagegen Abschläge 30,00 €.',
   txt(h, '[data-role="balance-estimate-today"]'));
 t('Spalte „Saldo am …“ und der Satz zur Lücke', txt(h, '[data-role="balance-current-label"]').startsWith('Saldo am 01.11.2026')
   && txt(h, '[data-role="balance-gaps"]').startsWith('Darin geschätzt: 33,00 €'), txt(h, '[data-role="balance-current-label"]'));

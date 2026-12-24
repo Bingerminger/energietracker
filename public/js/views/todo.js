@@ -18,7 +18,8 @@ import { escapeHtml as esc, fmt } from '../lib/format.js';
 import { rich } from '../lib/rich.js';
 import { icon } from '../lib/icons.js';
 import { emptyHtml } from '../lib/empty.js';
-import { atLeast, sessionRole } from '../lib/levels.js';
+import { atLeast, sessionRole, inboxShown } from '../lib/levels.js';
+import { getSettings } from '../state.js';   // v3.15.0 (#104) — `inbox_hidden`, auch wenn der Zwischenspeicher gerade leer ist
 import { openEntries } from '../lib/inbox.js';
 import { buildTodo, renderTodoBox } from './dashboard.js';
 import { openCalendarSubscription } from './reminders.js';
@@ -31,28 +32,33 @@ const isRights = (r) => r?.category === 'recht';
  * Alles für die Liste. Eine Quelle, die nicht antwortet, fehlt in der Liste; die übrigen bleiben.
  * Die Seitenleiste zählt hiermit, deshalb stehen alle Abrufe im ersten Schritt (appScope).
  */
-export async function loadOffen({ proposals: withProposals = true } = {}) {
+export async function loadOffen({ proposals: withProposals = true, status: withStatus = true, from = null } = {}) {
   const admin = sessionRole() === 'admin';
   // v3.12.0 — die Übersicht fragt die Vorschläge der KI nur, wenn sie in der App bestätigt werden (sonst gibt es keine)
   const ask = admin && withProposals;
+  // v3.15.0 (C2) — `status: false`: ohne den Stand der KI-Schnittstelle (die Seitenleiste zählt nur, die Filter braucht sie nicht)
   // v3.12.0 — eine Quelle, die nicht antwortet, merkt sich die Liste: Sie sagt es, statt „Gerade wartet nichts“
   // (bis dahin nur, wenn Agenda und Empfehlungen beide fehlten, und dann zugleich mit dem Leerzustand)
   const errors = [];
   const miss = (e) => { errors.push(e); return null; };
+  // v3.15.0 (B-64) — `from`: die Quellen aus der Sammelanfrage der Startseite (dashboard.js), sonst einzeln
+  const src = from || { agenda: () => api.agenda(90), recommendations: () => api.recommendations(), inbox: () => api.inbox(), rights: () => api.rights() };
+  // v3.15.0 (#104, W2-92) — Posteingang ausgeblendet: keine Post-Zeilen, kein Filter, keine Abfrage (die Daten bleiben)
+  const inboxOn = inboxShown(await getSettings().catch(() => null) || undefined);
   const [events, recs, inbox, proposals, status, rights] = await Promise.all([
-    api.agenda(90).then(x => x?.events || []).catch(miss),
-    api.recommendations().catch(miss),
-    api.inbox().catch(miss),
+    src.agenda().then(x => x?.events || []).catch(miss),
+    src.recommendations().catch(miss),
+    inboxOn ? src.inbox().catch(miss) : { entries: [] },
     ask ? api.mcpProposals().catch(() => []) : [],
-    ask ? api.mcpStatus().catch(() => null) : null,
-    api.rights().catch(() => null),
+    ask && withStatus ? api.mcpStatus().catch(() => null) : null,
+    src.rights().catch(() => null),
   ]);
   const failed = errors.length > 0;
   const todo = buildTodo(events || [], recs || []);
   const inTodo = new Set(todo.filter(x => x.recId).map(x => x.recId));
   return {
-    failed, admin, todo, status,
-    failedAll: events === null && recs === null && inbox === null,
+    failed, admin, todo, status, inboxOn,
+    failedAll: events === null && recs === null && (inbox === null || !inboxOn),
     error: errors[0] || null,
     recs: recs || [],
     restRecs: (recs || []).filter(r => !inTodo.has(r.id)),
@@ -85,7 +91,7 @@ function postRowHtml(e) {
   return `<li class="dash-todo__item dash-todo__item--warn" data-role="todo-post">
     <a class="dash-todo__link" href="#/inbox/${esc(encodeURIComponent(e.id))}">
       <span class="dash-todo__icon" aria-hidden="true">${icon('eingang', { size: 20 })}</span>
-      <span class="dash-todo__text"><strong>${esc(t('todo.post.title', { name: e.name || e.id }))}</strong>${e.created_at ? `<span class="muted">${esc(t('todo.post.received', { date: fmt.date(String(e.created_at).slice(0, 10)) }))}</span>` : ''}</span>
+      <span class="dash-todo__text"><strong>${esc(t('todo.post.title', { name: e.title || e.name || e.id }))}</strong>${e.created_at ? `<span class="muted">${esc(t('todo.post.received', { date: fmt.date(String(e.created_at).slice(0, 10)) }))}</span>` : ''}</span>
       <span class="btn btn--sm btn--ghost dash-todo__go">${esc(t('todo.post.action'))}</span>
       <span class="dash-todo__chev" aria-hidden="true">${icon('rechts', { size: 16 })}</span>
     </a>
@@ -100,7 +106,7 @@ function filtersOf(d) {
     ['rec', t('todo.filter.rec'), d.recs.length],
   ];
   if (d.rightsOn) all.push(['rights', catLabel('recht'), d.recs.filter(isRights).length]);
-  all.push(['post', t('todo.filter.post'), d.post.length]);
+  if (d.inboxOn !== false) all.push(['post', t('todo.filter.post'), d.post.length]);   // v3.15.0 (#104)
   if (d.admin && (d.status?.enabled || d.proposals.length)) all.push(['ki', t('todo.filter.ki'), d.proposals.length]);
   return all;
 }

@@ -25,10 +25,12 @@ import { escapeHtml } from './lib/format.js';
 import { closeAllModals } from './components/modal.js';
 import { renderError } from './components/error.js';
 import { setNavigationSignal, api } from './api.js';
-import { activeUtilities, getSettingsSync } from './state.js';
+import { activeUtilities, getSettingsSync, saveSettings } from './state.js';
 import { sectionPages } from './lib/nav-model.js';
-import { viewAllowed, viewLevel, saveLevel } from './lib/levels.js';
+import { viewAllowed, viewLevel, saveLevel, isTechView, saveTech, inboxShown, sessionRole } from './lib/levels.js';
 import { icon, artIcon } from './lib/icons.js';
+import { wireTabStrips } from './lib/tab-strip.js';
+import { wireFolds } from './lib/blocks.js';
 
 // Pfad (ohne „#" und Query) → Ansicht. Alte Adressen bleiben gültig.
 const ROUTES = [
@@ -38,6 +40,7 @@ const ROUTES = [
   [/^\/inbox$/,                      'inbox'],          // v3.7.0 — Posteingang
   [/^\/inbox\/draft$/,               'inbox-draft'],    // v3.7.0 — Haushalt aus Dokumenten (vor der Vorschau)
   [/^\/inbox\/([^/]+)$/,             'inbox'],          // v3.7.0 — ein Dokument: Vorschau
+  [/^\/documents$/,                  'documents'],      // v3.15.0 (#124) — alle Dokumente
   [/^\/utility\/([^/]+)\/contracts$/, 'contracts'],
   [/^\/utility\/([^/]+)$/,           'utility'],
   [/^\/contracts$/,                  'contracts-overview'],
@@ -48,7 +51,6 @@ const ROUTES = [
   [/^\/figures$/,                    'figures'],        // v3.12.0 (M4) — Auswertungen › Kennzahlen
   [/^\/analysis$/,                   'analysis'],
   [/^\/forecast$/,                   'forecast'],
-  [/^\/forecast\/print$/,             'scenario-print'],   // v3.6.0 (F1031) — Szenario drucken
   [/^\/flexibility$/,                'flexibility'],   // v3.3.0 (F1021)
   [/^\/report$/,                     'report'],
   [/^\/report\/print$/,              'report-print'],   // v3.1.0 (I18N-12)
@@ -91,10 +93,13 @@ export const REDIRECTS = [
   [/^\/settings\/utilities$/, (_m, q) => fieldTarget(q) || '/household/utilities'],
   [/^\/settings\/general$/, (_m, q) => fieldTarget(q) || '/settings'],
   [/^\/settings$/, (_m, q) => fieldTarget(q)],
+  // v3.15.0 (K3b, E91) — die Druckansicht der Werkstatt je Zähler (v3.6.0) ist entfallen; gespeicherte Szenarien druckt der Jahresbericht
+  [/^\/forecast\/print$/, '/forecast'],
 ];
 
 // Felder, die aus Einstellungen › Integrationen und › Experte unter Verbindungen gezogen sind (`?field=`)
 const FIELD_TARGETS = [
+  [/^inbox_hidden$/, '/settings/display'],   // v3.15.0 (#104) — Posteingang ausblenden steht unter Anzeige, nicht beim Auslesen
   [/^(inbox_|ocr_)/, '/connections/reading'],
   [/^evcc_/, '/connections/evcc'],
   [/^home_(ca_pem|tls_insecure)$/, '/connections/homenet'],
@@ -104,7 +109,7 @@ const FIELD_TARGETS = [
   [/^(language|country|currency|timezone)$/, '/settings/region'],
   [/^person_name$/, '/household/people'],   // „Personen verwalten“ aus v3.11 (Zugang)
   [/^(dashboard_months|forecast_months|alert_days_since_reading|alert_days_unchanged_ingest|update_check|support_hint|env_name|contract_remind_days_[123]|reminder_(warn_days_before|overdue_days))$/, '/settings/display'],
-  [/^(wohnflaeche_m2|gebaeudetyp|beheizter_keller|warmwasser_\w+|wohnverhaeltnis|waerme_energietraeger|reference_\w+|wasser_\w+|letters?_\w+)$/, '/household/building'],   // m4b: letter_* (Angaben für Briefe), v3.13.0 letters_admin_only
+  [/^(wohnflaeche_m2|baujahr|gebaeudetyp|beheizter_keller|warmwasser_\w+|wohnverhaeltnis|waerme_energietraeger|reference_\w+|wasser_\w+|letters?_\w+)$/, '/household/building'],   // m4b: letter_* (Angaben für Briefe), v3.13.0 letters_admin_only
   [/^(active_utilities|billing_cycle_anchor_\w+|advance_(counting|due_day)|gas_\w+|hdd_base_temp|heizoel_kwh_per_l|pellets_kwh_per_kg|tank_warn_pct|flex_\w+|pv_assumed_self_consumption_pct)$/, '/household/utilities'],   // v3.13.0 advance_* (Paket wechsel)
   [/^(co2_\w+|min_days_period|min_hdd_regression|blend_max|forecast_model|segmented_\w+|confidence_band_sigma|anomaly_threshold|recommendation_\w+|delivery_baseload_share)$/, '/settings/calculation'],
   [/^attachments_max_mb$/, '/settings/data'],
@@ -144,6 +149,7 @@ const VIEWS = {
   'dashboard':          { section: 'overview',    load: () => import('./views/dashboard.js') },
   'readings-entry':     { section: 'capture',     load: () => import('./views/readings-entry.js') },
   'inbox':              { section: 'inbox',       load: () => import('./views/inbox.js') },   // v3.7.0
+  'documents':          { section: 'documents',   load: () => import('./views/documents.js') },   // v3.15.0 (#124)
   'inbox-draft':        { section: 'inbox', tab: 'inbox', load: () => import('./views/inbox-draft.js') },   // v3.7.0 — Haushalt aus Dokumenten
   'utility':            { section: 'consumption', load: () => import('./views/utility.js') },
   'contracts':          { section: 'costs', tab: 'contracts-overview', load: () => import('./views/contracts.js') },
@@ -155,7 +161,6 @@ const VIEWS = {
   'figures':            { section: 'analysis',    load: () => import('./views/figures.js') },   // v3.12.0 (M4)
   'analysis':           { section: 'analysis',    load: () => import('./views/analysis.js') },
   'forecast':           { section: 'analysis',    load: () => import('./views/forecast.js') },
-  'scenario-print':     { section: 'analysis', tab: 'forecast', load: () => import('./views/scenario-print.js') },   // v3.6.0 (F1031)
   'flexibility':        { section: 'analysis',    load: () => import('./views/flexibility.js') },   // v3.3.0 (F1021)
   'report':             { section: 'analysis',    load: () => import('./views/report.js') },
   'report-print':       { section: 'analysis', tab: 'report', load: () => import('./views/report-print.js') },
@@ -374,8 +379,12 @@ export function startRouter(container, { routes = ROUTES, views = VIEWS, redirec
     // öffnet trotzdem, darüber steht der Vorschlag, umzustellen
     // v3.12.0 — Verbindungen: das Menü ist in jeder Stufe gleich, die Unterseite trägt die Stufe
     const gateKey = view === 'settings' || view === 'household' ? activeKey : view === 'connections' && params[0] ? `connections:${params[0]}` : view;
-    const hinted = !viewAllowed(gateKey);
-    if (hinted) host.prepend(levelHint(viewLevel(gateKey)));
+    // v3.15.0 (#104) — Seite der Technik bei ausgeschaltetem Schalter: derselbe Hinweis mit „Technik … zeigen“; der
+    // ausgeblendete Posteingang (Link, Lesezeichen) öffnet mit „Wieder einblenden“
+    const inboxOff = def.section === 'inbox' && !inboxShown();
+    const hinted = !viewAllowed(gateKey) || inboxOff;
+    if (inboxOff) host.prepend(inboxHint());
+    else if (hinted) host.prepend(isTechView(gateKey) ? techHint() : levelHint(viewLevel(gateKey)));
 
     let body = host;
     if (TABBED.has(def.section)) {
@@ -408,6 +417,10 @@ export function startRouter(container, { routes = ROUTES, views = VIEWS, redirec
       if (token !== navSeq) { runCleanup(cleanup); return; }   // verlassen, während sie lud
       entry.cleanup = typeof cleanup === 'function' ? cleanup : null;
       swap?.();
+      // v3.15.0 (Feinschliff F1, E76 R5) — am Handy den aktiven Reiter in den Streifen rollen, Verlauf am Rand
+      wireTabStrips(host);
+      // v3.15.0 (Feinschliff F3) — der eine Aufklapper in jeder Ansicht (Klick, Merken, Suche, Druck; mehrfach ohne Folgen)
+      wireFolds(host);
       updateTitle(host);
       if (isInitialLoad) prefetch(views);
       // A11y: bei echter Navigation (nicht beim Erst-Laden) den Fokus in den
@@ -435,6 +448,8 @@ export function startRouter(container, { routes = ROUTES, views = VIEWS, redirec
   // v3.10.0 (GitHub #36) — beide am Ort: Bis v3.9 zeichneten sie wie eine Navigation
   // („Lädt…“, Sprung an den Anfang), auch weiter unten bei Strom oder Wasser
   window.addEventListener('et:levelchange', () => handle(false, { inPlace: true }));
+  // v3.15.0 (#104) — Technik ein- oder ausgeschaltet: Reiter und Ansicht am Ort neu, wie bei der Stufe
+  window.addEventListener('et:techchange', () => handle(false, { inPlace: true }));
   // v3.6.0 (F1030) — Kalenderjahr / Abrechnungsjahr umgeschaltet: Ansicht neu
   window.addEventListener('et:periodmode', () => handle(false, { inPlace: true }));
   // v3.14.0 — Sprache gewechselt (lib/language.js: Einstellungen, Einrichtungsassistent): die Seite folgt am Ort, ein offener
@@ -456,6 +471,44 @@ function levelHint(level) {
       <button type="button" class="btn btn--sm btn--ghost" data-act="close" aria-label="${escapeHtml(t('common.close'))}">${icon('kreuz', { size: 16 })}</button>
     </span>`;
   el.querySelector('[data-act="raise"]').addEventListener('click', () => { saveLevel(level).catch(() => {}); });
+  el.querySelector('[data-act="close"]').addEventListener('click', () => el.remove());
+  return el;
+}
+
+/** v3.15.0 (#104) — Hinweis über einer Seite der Technik, solange der Schalter aus ist (wie levelHint). */
+function techHint() {
+  const el = document.createElement('div');
+  el.className = 'infobox infobox--info infobox--zeile level-hint';
+  el.setAttribute('role', 'note');
+  el.setAttribute('data-role', 'tech-page-hint');
+  el.innerHTML = `<span>${escapeHtml(t('tech.pageHint'))}</span>
+    <span class="infobox__aktion">
+      <button type="button" class="btn btn--sm btn--primary" data-act="tech">${escapeHtml(t('tech.switch'))}</button>
+      <button type="button" class="btn btn--sm btn--ghost" data-act="close" aria-label="${escapeHtml(t('common.close'))}">${icon('kreuz', { size: 16 })}</button>
+    </span>`;
+  el.querySelector('[data-act="tech"]').addEventListener('click', () => { saveTech(true).catch(() => {}); });
+  el.querySelector('[data-act="close"]').addEventListener('click', () => el.remove());
+  return el;
+}
+
+/**
+ * v3.15.0 (#104, W2-92) — Hinweis über dem ausgeblendeten Posteingang: Die Seite ist offen, die Daten sind da.
+ * „Wieder einblenden“ nur für Verwalter (die Einstellung gilt für den Haushalt); Mitglieder lesen, wer es kann.
+ */
+function inboxHint() {
+  const el = document.createElement('div');
+  el.className = 'infobox infobox--info infobox--zeile level-hint';
+  el.setAttribute('role', 'note');
+  el.setAttribute('data-role', 'inbox-hidden-hint');
+  const admin = sessionRole() === 'admin';
+  el.innerHTML = `<span>${escapeHtml(t(admin ? 'inbox.hidden.page' : 'inbox.hidden.pageMember'))}</span>
+    <span class="infobox__aktion">
+      ${admin ? `<button type="button" class="btn btn--sm btn--primary" data-act="show-inbox">${escapeHtml(t('inbox.hidden.show'))}</button>` : ''}
+      <button type="button" class="btn btn--sm btn--ghost" data-act="close" aria-label="${escapeHtml(t('common.close'))}">${icon('kreuz', { size: 16 })}</button>
+    </span>`;
+  el.querySelector('[data-act="show-inbox"]')?.addEventListener('click', () => {
+    saveSettings({ inbox_hidden: false }).then(() => el.remove()).catch(() => {});
+  });
   el.querySelector('[data-act="close"]').addEventListener('click', () => el.remove());
   return el;
 }

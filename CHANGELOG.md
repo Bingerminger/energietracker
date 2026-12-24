@@ -6,6 +6,1004 @@ sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/) und
 
 ---
 
+## [3.15.0] — 2026-12-24 — Was können wir sparen? Werkstatt, Dokumente, dynamischer Tarif
+
+MINOR-Release ohne Schemaschritt (bleibt 1.8.0). Schwerpunkt sind **drei Werkzeuge für Entscheidungen im Haus:** Die
+**Werkstatt „Was können wir sparen?“** rechnet das ganze Haus in drei Stufen (heute, sofort sparen, investieren), schlägt
+unter einem Budget Kombinationen vor, sagt, **wie sicher** das Ergebnis ist, und gibt alles als **Bericht als PDF** aus.
+**Dokumente** liegen an einer Stelle, mit Suche, Filtern und lesbaren Namen ([#124]), und Ablegen oder Löschen verliert
+nichts mehr ([#123]). **„Lohnt sich ein dynamischer Tarif?“** legt jedes dynamische Angebot auf deine letzten zwölf Monate
+([#88]). Dazu kommen **§ 14a: Modul 1 oder 2?** ([#89]), **Preiswechsel zwischen zwei Ablesungen geteilt wie die
+Gasabrechnung** ([#81]), **Preise, Kalender und Aufgaben für Home Assistant** ([#84], [#83], [#86]), das
+**Balkonkraftwerk als eigener Fall** ([#100]), die **Gutschrift des Netzbetreibers im Posteingang** (experimentell,
+[#82]), der **Abschlagsplan der Einspeisung** ([#128]) und die **Stromsteuer 2027**. Unter der Haube stehen **alle
+deutschen Regeln und Jahreswerte in einem eigenen Länderkern**, das Docker-Image läuft auf **PHP 8.6**. **Die Werkstatt je
+Zähler entfällt;** jeder ihrer Hebel hat in der Werkstatt in drei Stufen einen Platz. API, CSV-Format 1,
+Sicherungsformat 3.0 und Docker-Umgebung wachsen bis auf die mit ⚠ markierten Stellen nur additiv.
+
+### Kurzfassung
+
+- **Werkstatt „Was können wir sparen?“:** oben auf der Seite Prognose, in jeder Stufe der App. **Heute, Sofort sparen,
+  Investieren** auf einer Seite; die Treppe oben zeigt, was ihr im Monat zahlt, jeder Regler bewegt sie. Stufe 3 schlägt
+  im Budget Kombinationen vor (etwa „Kleinste Belastung“, „Am schnellsten bezahlt“, „Größte Ersparnis“) und zeigt, was das
+  jeden Monat heißt, wie lange die **Durststrecke** dauert und ab wann ihr spart. Gerechnet sind Wärmepumpe (auch statt
+  Gas), Hybridheizung, Pellets, PV, Speicher, Balkonkraftwerk, E-Auto, Dämmung und „1 Grad weniger“, mit Erspartem oder
+  Kredit. **Jeder Wert nennt seine Herkunft:** gemessen, aus eurem Haus, Richtwert mit Quelle oder eigener Wert.
+- **Wie sicher ist das?** Unter dem Ergebnis steht, in wie vielen von 100 Fällen sich die Wahl trägt, gerechnet aus 8.192
+  Durchläufen mit anderen Preisen, Arbeitszahl, Wetter und Ertrag.
+- **Bericht als PDF:** auf jeder Stufe, **mit denselben Zahlen wie die Seite**, kurz oder ausführlich mit Rechenweg,
+  Annahmen, Quellen und Fragen für das Angebot eines Fachbetriebs.
+- **Dokumente** ([#123], [#124]): ein eigener Menüpunkt **„Dokumente“** mit allen Unterlagen, auch abgelegten und PDFs an
+  Rechnungen, mit Suche, Filtern und lesbaren Namen. **Der Posteingang zeigt die offenen.** Ablegen behält die Zuordnung,
+  Löschen fragt nach, und **nichts verschwindet mehr von selbst.**
+- **Lohnt sich ein dynamischer Tarif?** ([#88]): Unter Wechsel prüfen (Strom, ab „Erfahren“) legt eine Karte jedes
+  dynamische Angebot auf deine letzten zwölf vollen Monate, mit Viertelstundenpreisen seit Oktober 2025, als Spanne mit
+  genannten Annahmen. Fehlen Börsenpreise bei SMARD, füllt **Energy-Charts** die Lücken. Verträge mit Preisen je Monat
+  nennen an jedem Monat, woher sein Preis kommt.
+- **§ 14a: Modul 1 oder 2?** ([#89]): Eine Karte unter Wechsel prüfen rechnet für Wärmepumpe oder Wallbox nach, ob ein
+  eigener Zählpunkt mit Modul 2 mehr spart als die Pauschale nach Modul 1, **mit PV aus den Viertelstunden**, mit Modul 3
+  per Schattenvertrag und mit einem dynamischen Tarif nur für das Gerät. Die Werkstatt rechnet § 14a mit.
+- **Preiswechsel zwischen zwei Ablesungen** ([#81]): Die App teilt die Menge wie die Gasabrechnung, **Heizgas nach
+  Gradtagzahlen**, alles andere nach Tagen, **rückwirkend für alle Jahre**. Weist die Rechnung **Teilmengen** aus, prüft
+  „Rechnung prüfen“ je Teil, bei Wasser je Sparte. „Zu tun“ erinnert, den Stand am Preiswechsel abzulesen.
+- **Home Assistant** ([#83], [#84], [#86]): **Preise je Zähler für das Energie-Dashboard**, der Stand um Mitternacht beim
+  Push, **Kalender** für Fristen und Abschläge und **Aufgabenlisten** „Zu tun“ und „Hinweise“, die sich in Home Assistant
+  abhaken lassen. Die **Integration 1.3.0** macht daraus Sensoren, Kalender und Listen und bringt eine Diagnose ohne deine
+  Daten. ⚠ **Die Vorlage für den täglichen Stand läuft jetzt um 0:00 statt 23:55.**
+- **Balkonkraftwerk** ([#100]): „Hat sich das Balkonkraftwerk bezahlt gemacht?“ in jeder Stufe, die Ersparnis in der Kachel
+  „PV-Erzeugung“, ein eigener Beispielhaushalt und eine Anleitung mit Messsteckdose.
+- **Einspeisung:** der **Abschlagsplan des Netzbetreibers** am Vertrag, mit „Abschlag zu niedrig“ oder „Abschlag zu hoch“
+  ([#128]), und die **Gutschrift des Netzbetreibers** als Vorschlag im Posteingang (experimentell, [#82]).
+- **Neues Jahr ohne neuen Preis und Stromsteuer 2027:** Fehlt ab dem 01.01. ein Preis, sagt es „Zu tun“ vom 01.12. bis
+  31.01. Die Stromsteuer sinkt 2027 um 1,95 ct/kWh; der Hinweis kommt deshalb **auch bei einer Preisgarantie** und nennt
+  die Senkung als Zahl.
+- **Prognose und Ergebnis heißen verschieden** ([#122]): **„Nachzahlung“ und „Guthaben“ stehen nur noch an Ergebnissen.**
+  Solange der Zeitraum läuft, sagt die App, ob der Abschlag reicht. **Ohne eingetragenen Abschlag kein Saldo.** Saldo und
+  Vertrag stehen oben in Kacheln.
+- **CO₂-Preis 2027: 65 € je Tonne**, dazu ein eigener Preis für Fernwärme aus Anlagen im EU-Emissionshandel.
+- **Technik getrennt von der Stufe** ([#104]): Der Schalter „Technik und Anbindungen zeigen“ blendet Home Assistant, KI,
+  Schlüssel, evcc, Heimnetz, Zugang und System ein, in jeder Stufe. Den Posteingang kann die Verwaltung ausblenden.
+- **Verbrauch:** Vergleichsjahr im Monatsdiagramm wählen, auch witterungsbereinigt und im Abrechnungsjahr ([#92]), Foto
+  nachträglich an einen Stand ([#93]), Gaszähler „nur Warmwasser“ ohne Witterungsbereinigung ([#102]), unter jedem
+  Diagramm die Zahlen als Tabelle.
+- **Fehler aus 3.14.0 behoben:** Zählertausch nach vorhandenen Ablesungen ([#111]), Klimanormal nach dem
+  Beispielhaushalt ([#112]), „Stehende Stände entfernen“ und bearbeitete Stände ([#113]), Saldo eines Vertrags mit Rück-
+  oder Nachzahlung ([#114]), Abschläge aus dem Posteingang ([#115]), Wasser im Mietbericht ([#116]), „Eingerichtet“ und
+  KI-Vorschläge ([#117]), Herkunft nach dem Umzug ([#118]), „Sicherung“ statt „Snapshot“ ([#119]), Feld `basic_supply`
+  ([#120]), Doku ([#121]) und **alte Stile nach einem Update** ([#127]).
+- **Unter der Haube:** der **deutsche Länderkern** (jeder Wert mit Gültigkeit und Quelle, alle Antworten der App vorher und
+  nachher Byte für Byte gleich), **PHP 8.6** im Docker-Image und in der CI, die **Zahlen der Startseite mit einer
+  Anfrage**, große Sicherungen mit vielen Dokumenten lassen sich wieder einspielen.
+- **Nicht in 3.15, anders als mit 3.14.0 angekündigt:** Anleitungen auf Französisch, Italienisch, Spanisch, Portugiesisch
+  und Niederländisch und die Länderprofile für Österreich und die Schweiz. Übersetzt wird der Kern der Doku erst mit weiteren
+  Ländern. Für Österreich und die Schweiz **suchen wir eine Beispielrechnung** (unter „Bekannte Grenzen“).
+
+### Für bestehende Installationen
+
+- ⚠ **Die Werkstatt je Zähler entfällt:** Regler, Beispielszenarien, Speichern, Laden und Vergleichen, Ergebnis als Bild,
+  Monatswerte als CSV, Rangliste, Optimierung unter dem Budget und Modellvergleich. **Jeder Hebel hat in der Werkstatt in
+  drei Stufen einen Platz;** „Variante merken“ und der Bericht als PDF ersetzen Speichern, Bild und CSV. **Gespeicherte
+  Szenarien hängt der Jahresbericht weiter an.** Alte Lesezeichen führen weiter (`#/forecast/print`, `?preset=cold_winter`
+  und `mild_winter` auf den Schalter Winter). `POST /api/forecast/scenario` und das KI-Werkzeug `run_scenario` bleiben.
+- ⚠ **Home Assistant, täglicher Stand: bitte umstellen.** In der Automatisierung die Uhrzeit auf **00:00** und im
+  REST-Command hinter der `date`-Zeile `"day": "midnight",` einfügen (Anleitung Home Assistant, Schritt 3 und 4). Mit 23:55
+  lag der Stand vom Ende eines Tags auf diesem Tag, und jeder Monat bekam den Ersten des Folgemonats. Ältere Stände bleiben;
+  am Tag der Umstellung verteilt die App den Verbrauch über zwei Tage, es geht nichts verloren. Ohne `day` im Push bleibt
+  alles wie bisher. Beispiele für ioBroker, Node-RED und openHAB stehen auf 0:00.
+- **Integration 1.3.0** für Home Assistant erscheint als eigenes Release: Preis-Sensoren, Kalender „Fristen und Termine“
+  und „Abschläge“, Aufgabenlisten „Zu tun“ und „Hinweise“, „Diagnose herunterladen“. Dafür braucht sie Energietracker
+  3.15.0. **Bisherige Sensoren und Entitäts-IDs bleiben.** Abhaken aus Home Assistant braucht einen Schlüssel „Lesen und
+  abhaken“; mit einem Schlüssel, der nur lesen darf, meldet die Integration einen Reparaturhinweis.
+- **Hinweis „Stand aus Home Assistant seit … unverändert“:** Er kommt nicht mehr bei Zählern, die zu Recht tagelang stehen
+  (PV-Einspeisung, Speicher, Wallbox, Gartenwasser). Je Zähler schaltet „Hinweis bei stehendem Stand“ ihn an oder aus.
+- ⚠ **Heizgas mit Preiswechsel zwischen zwei Ablesungen, rückwirkend:** Liegt ein Preiswechsel, die Grenze eines
+  Abrechnungsjahrs, ein Monatswechsel oder der Saldobeginn zwischen zwei Ablesungen, verschieben sich Kosten, Saldo,
+  Abrechnungsjahre und „Rechnung prüfen“ alter Rechnungen, meist um einige Euro. **Wer anders abgerechnet wird,** wählt am
+  Vertrag „Aufteilung bei Preisänderung: nach Tagen“ oder trägt den Stand der Rechnung als Stand „nur für die Abrechnung“
+  ein.
+- ⚠ **Saldo-Wörter** ([#122]): Eine Prognose sagt nicht mehr „Nachzahlung“ oder „Guthaben“, sondern ob der Abschlag
+  reicht. Ohne eingetragenen Abschlag zeigt die App keinen Saldo, sondern die voraussichtlichen Kosten. Das gilt auch für
+  Jahresbericht, Mietbericht und die KI-Schnittstelle; die Zahlen bleiben.
+- ⚠ **Verträge mit Rück- oder Nachzahlung** ([#114]): Ihr Saldo zählt wie das Abrechnungsjahr nur zusätzliche
+  Abschlagszahlungen bis zum Ende. Wer das Ergebnis einer Schlussrechnung von Hand als Rück- oder Nachzahlung eingetragen
+  hat, sieht beim beendeten Vertrag wieder dieses Ergebnis, daneben „ausgeglichen am …“. Ausgeglichen mit 0,00 € ist er mit
+  der erfassten und gebuchten Schlussrechnung.
+- ⚠ **Rechte der Mitglieder:** Zähler anlegen (auch über „Messkonzept einrichten“ und „Haushalt aus Dokumenten“),
+  Verbrauchsarten wählen und den Wetterabgleich von Hand starten darf nur die Verwaltung, am Server wie in der Oberfläche.
+  Vorschau und Entwurf sehen alle, der automatische Abgleich beim Start bleibt für alle.
+- **„Erfahren“ zeigt ohne eigene Wahl jetzt auch Schlüssel, evcc, Heimnetz, Zugang und System** (bisher ab Experte). Der
+  Schalter „Technik und Anbindungen zeigen“ blendet sie aus; mit Anmeldung hat jede Person ihre eigene Wahl.
+- **Klimanormal** ([#112]): Ein Klimanormal rechnet nur noch am eingestellten Standort. Passt das gespeicherte nicht zum
+  Standort, rechnet das Haus bis zum nächsten Wetterabgleich ohne Normal. Liegt nach dem Verlassen eines Beispielhaushalts
+  mit einer älteren Version noch genau dessen Normal im Datenordner, steht unter „Zu tun“ ein Hinweis zum Standort.
+- **Zwei Reparaturen beim ersten Start:** Ablesungen ab einem Zählertausch, der nach ihnen erfasst wurde, bekommen das
+  richtige Gerät ([#111]); abgelegte Dokumente bekommen Vertrag und Zähler zurück, wenn eine Nummer im Dokument eindeutig ist
+  ([#123]). Ändert sich etwas, legt die App vorher eine Sicherung an; der Verlauf nennt die Zahl. Dasselbe beim Einspielen
+  einer älteren Sicherung.
+- **Docker-Image auf PHP 8.6.** Die App läuft weiter **ab PHP 8.4**; geprüft mit 8.4 bis 8.6. Eine eigene Installation
+  braucht **`mbstring` und `iconv`** (ohne `iconv` bricht der PDF-Bericht ab). Im Image regelt **`ET_FPM_MAX_CHILDREN`** die
+  Zahl der PHP-Prozesse (Vorgabe 5 wie bisher, auf kleinen Geräten 1 oder 2), und **eine Sicherung lässt sich bis 1 GB
+  hochladen** (alle anderen Uploads bis 256 MB).
+- **Eigener Webserver vor der App** ([#127]): `.htaccess` und `docker/nginx.conf` liefern Stile jetzt mit
+  `no-cache, must-revalidate`. Wer Apache oder nginx selbst konfiguriert, übernimmt die Regel (Doku `webserver.md`).
+- **Börsenpreise:** neuer Weg nach außen zu `api.energy-charts.info`, nur auf Knopfdruck und nur bei Ausfall oder Lücken
+  bei SMARD. **`ET_MARKET_PRICES=off`** sperrt jeden Abruf von Börsenpreisen.
+- **Von Dezember bis Januar** steht unter „Zu tun“ je Vertrag ohne Preis ab dem 01.01. ein Hinweis, bei Stromverträgen mit
+  Preisgarantie über den 01.01.2027 wegen der Stromsteuer auch dann. Um Neujahr erinnert „Zu tun“ an den Stand.
+- **Stände aus Home Assistant, die du angefasst hast** (Stand, Datum, Notiz, Foto, Merker), gelten als deine und bleiben bei
+  „Stehende Stände entfernen“ stehen. Ersetzt ein Umzug oder CSV-Import einen Stand mit anderem Wert, meldet er danach
+  `source: csv`.
+- ⚠ **Schnittstelle, wer eigene Skripte nutzt:**
+  - `role` der Gaszähler (`/api/summary`, `/api/readings-overview`, Jahresbericht, KI) ist `heating` statt leer.
+  - `DELETE /api/inbox/{id}` antwortet bei einem zugeordneten Dokument `409` mit der Liste; `?confirm=1` bestätigt.
+  - `POST /api/market-prices/sync-smard` und `…/sync-smard-intervals`: `429` nach einer Bitte um Pause, `403` bei
+    `ET_MARKET_PRICES=off`; fehlt nichts, ist ein Ausfall von SMARD kein `502` mehr, sondern Erfolg ohne neue Werte.
+  - Eine Notiz im Verlauf (`PATCH /api/activity/{id}`, `POST /api/agenda/done`, `POST /api/reminders/{id}/done`) ist nur
+    Text oder `null`, sonst `400 errors.activity.noteInvalid`.
+  - CSV-Import je Zähler: unveränderte Zeilen zählen als `unchanged`, nicht mehr als `overwritten`.
+  - `/api/summary`: `balance` und `projected_end_balance` der Einspeisung sind mit Abschlagsplan der offene Betrag.
+  - `/api/summary`: Ohne eingetragenen Abschlag ist `verdict` `null`; die Zahlen bleiben.
+  - Zeitreihen-Import einer dichten Reihe und Umzug „Verlauf aus Home Assistant“: Der Stand eines Tags ist der um 0 Uhr,
+    neue Importe stehen damit einen Tag später als bis 3.14.
+  - `readings.csv` hat hinten eine 13. Spalte „Uhrzeit“.
+- **Einige Zahlen ändern sich** (Beispiele unter „Changed“): Heizgas mit Preiswechsel, Saldo eines Vertrags mit Rück- oder
+  Nachzahlung, Wasser im Mietbericht, dynamische Angebote und Verträge mit Preisen je Monat, die Prognose eines Zählwerks im
+  Gruppenvertrag, CO₂-Preis 2027, das Messentgelt einer PV ab 2027, CO₂ im Abrechnungsjahr an Randmonaten, der Monat
+  eines nachträglich erfassten Zählertauschs und ein Haus mit fremdem Klimanormal.
+
+### Added
+
+#### Werkstatt „Was können wir sparen?“
+
+- **Das ganze Haus in drei Stufen auf einer Seite:** **Heute**, **Sofort sparen**, **Investieren**. Die Treppe oben zeigt,
+  was ihr im Monat zahlt, jeder Regler bewegt sie. Stufe 3 schlägt im Budget Kombinationen vor und zeigt, was das jeden
+  Monat heißt, wie lange die Durststrecke dauert und ab wann ihr spart. **Varianten lassen sich mit „Variante merken“
+  nebeneinander vergleichen.** Die Werkstatt steht oben auf der Seite Prognose, darunter je Zähler die Prognose im Detail mit
+  „Was wäre wenn“ und CO₂-Preis. Nach dem täglichen Wetterabgleich rechnet sie neu.
+- **Was sie rechnet:**
+  - Heizungstausch gegen eine **Wärmepumpe, auch bei Gas**, ihr Strom zum Preis des eigenen Stromvertrags und mit der
+    eigenen PV; die **Arbeitszahl aus den Heizflächen** (das Baujahr unter Haushalt → Haus schlägt sie vor), mit Heizstab,
+    wenn die Wärmepumpe allein nicht reicht.
+  - **Hybridheizung** (Gas bleibt, Wärmepumpe dazu) mit dem günstigsten Umschaltpunkt; eine vorhandene lässt sich darauf
+    einstellen, eigene Sonne senkt den Umschaltpunkt.
+  - **Pelletheizung**, neue Preise für Heizöl und Pellets, „Wärmepumpe besser einstellen“.
+  - **PV neu oder erweitert**, Speicher (mit Ersatz nach 15 Jahren), **Balkonkraftwerk** nach § 8 Abs. 5a EEG (Module bis
+    2 kWp, Wechselrichter 800 VA), E-Auto mit gespartem Kraftstoff.
+  - **Dämmung der obersten Geschossdecke** aus der Physik (Fläche, U-Werte, Gradtage), abgeglichen mit dem gemessenen
+    Verbrauch.
+  - **„1 Grad weniger“, auch mit Wärmepumpe:** Heizanteil aus dem Sommer, Wirkung aus den Heizgradtagen, mit Spanne
+    (Heizgrenze ± 1 Grad, mit und ohne Heizmodell).
+  - Ein günstigerer Vertrag oder ein bestimmtes Angebot aus „Wechsel prüfen“, mit Erspartem oder **Kredit**.
+- **Jeder Wert mit Herkunft:** gemessen, aus eurem Haus, Richtwert mit Quelle und Stand, Vorgabe der App, Annahme der App
+  oder eigener Wert. Vorbelegt ist, wo es eine belegte Zahl gibt: **Richtwerte für Deutschland** zu PV und Speicher nach
+  Größe, Wärmepumpe, Balkonkraftwerk, Wartung, Kreditzins und Kilometern eines E-Autos, mit Quelle im Länderkern. **Der
+  Zuschuss bleibt leer.** Fehlt ein Wert, sagt die Werkstatt einmal, warum, und wo es die Zahl gibt.
+- **Mieter** sehen, was sie selbst dürfen: Sparen und Balkonkraftwerk.
+- **Stufe 1 „Heute“ zeigt das Haus, wie es ist:** Heizlast, Wärme für die Räume, Warmwasser, die Arbeitszahl, ab der eine
+  Wärmepumpe günstiger wäre, und die Heizkurve ändern sich nicht mit den Hebeln von Stufe 2 oder der Wahl in Stufe 3. Seite,
+  Bericht und KI nennen eine Heizlast, dieselbe wie der Vorschlag für die Leistung der neuen Wärmepumpe.
+- **„… € weniger im Monat“** ist der Unterschied im Jahr ÷ 12, gerundet, und die Hebel einer Stufe ergeben ihn. Stufen und
+  Unterschiede sind je für sich gerundet und können um 1 € auseinanderliegen.
+- **Wärmepumpe mit eigenem Vertrag hinter dem Hausanschluss:** In „Euer Haus heute“ steht ihre Menge als „davon …, schon in
+  „Strom“ enthalten“, im Bericht ohne eigenes CO₂ und mit einem Satz unter der Tabelle.
+- **Das Budget ändert nur die Vorschläge.** Eine eigene Wahl, auch ein übernommener Vorschlag der KI, bleibt stehen.
+- In Aufzählungen heißt es „Wärmepumpe“ („Eure Wahl: Wärmepumpe, PV 8 kWp, Speicher 5 kWh“); die Kachel „Nur Wärmepumpe“
+  bleibt.
+- **Für Experten dieselbe Seite eine Ebene tiefer** (Ansicht „Experte“): Heizlast, Heizkurve, Umschaltpunkt, Leistung der
+  Wärmepumpe, Modell der Prognose, eigene Maßnahmen, Preis von Hand, „Geld über die Jahre“ (Preisentwicklung, Wartung,
+  Abzinsung, Ersatz des Speichers), „So setzt sich Stufe 3 zusammen“, **„Was bringt jeder weitere Euro?“**, der Rechenweg
+  je Betrag und der Smart Meter einer neuen PV. **„Alle Kombinationen“** (sortierbar nach Anschaffung, Ersparnis, Plus und
+  „bezahlt“) und **„Annahmen der Rechnung“** klappen auf wie „Daten als Tabelle“, rechts die Zahl.
+- **Wie sicher ist das?** Unter dem Ergebnis steht, **in wie vielen von 100 Fällen sich die gewählte Lösung trägt** und wo
+  das Plus nach 20 Jahren meist liegt. Die App rechnet dafür **8.192 Durchläufe** mit anderen Preisen, Arbeitszahl, Wetter
+  und Ertrag (Sobol-Punkte mit Owen-Verwürfelung, fester Startwert). Antippen zeigt den Rechenweg mit jeder Annahme und
+  ihrer Herkunft. Für Experten: was das Ergebnis am stärksten bewegt, der Fächer der Ersparnis über die Jahre und nach wie
+  vielen Jahren das Geld wieder drin ist, jede Grafik mit Tabelle; die Streuungen lassen sich einstellen.
+- **Bericht als PDF:** Auf jeder Stufe erzeugt der Knopf **„Bericht als PDF“** den Bericht auf dem Server, **mit denselben
+  Zahlen wie die Seite**. Ausführlich mit neun Kapiteln (Auf einen Blick, Euer Haus heute, Sofort sparen, Investieren, Euer
+  Geld, Wie sicher ist das?, So haben wir gerechnet, Annahmen und Quellen, Nächste Schritte) und Anhang, oder kurz mit den
+  Kapiteln 1 bis 5. **Jede Formel steht mit den Zahlen des Hauses da, jeder Wert mit Herkunft und Quelle.** Sieben
+  Sprachen; in der Demo für den Anfang der Seite.
+- **§ 14a in der Werkstatt** ([#89]): Eine neue Wärmepumpe oder Wallbox bekommt das reduzierte Netzentgelt nach § 14a
+  EnWG, Modul 1 oder Modul 2, das bessere. **Modul 1 gilt je Zählpunkt (Marktlokation) nur einmal.** Modul 2 zählt, wenn
+  ihr den Umbau für den zweiten Zählpunkt eintragt; er steht dann bei der Anschaffung. Die Suche rechnet § 14a mit und sagt,
+  wann es den Ausschlag gab. Für eine vorhandene Wärmepumpe oder Wallbox ohne § 14a gibt es in Stufe 2 den Hebel **„§ 14a anmelden“**.
+  Im Experten stehen Modul, Netz-Arbeitspreis mit Herkunft, Netzbezug und Rechenweg je Gerät, dieselben Sätze im Bericht.
+- **CO₂-Preis ab 2028:** Steht in den Einstellungen unter „Rechnen“ ein „Szenario: CO₂-Preis“ (derselbe Wert wie in der
+  Prognose), rechnet die Werkstatt ab dem Szenariojahr jede kWh Gas und Heizöl mit dem Aufschlag der Prognose, ohne und mit
+  der Investition. Das tragen „bezahlt“, das Plus nach 20 Jahren, die Vorschläge und „Wie sicher ist das?“. Unter dem
+  Ergebnis steht je Seite „davon CO₂-Preis ab 2028 (150 €/t): … im Jahr“, oben „zu Preisen von heute“ und der Monat ab dem
+  Szenariojahr; der Bericht nennt es mit einer Zeile je Jahr. Im Experten lässt sich der Wert für diese Rechnung ändern.
+  **Ohne Eintrag ändert sich nichts.**
+- **Vorschlag der KI:** Eine KI kann der Werkstatt eine Auswahl vorschlagen (`propose_workshop_scenario`, Bereich
+  `mcp_write`): Hebel aus Stufe 2, Technik und Rahmen aus Stufe 3, mit einem Satz, warum. Die App prüft sie gegen die Regler
+  der Seite und rechnet sie einmal. In der Werkstatt steht sie als Karte **„Vorschlag der KI“**: Ansehen stellt sie in den
+  Vergleich der Varianten, Übernehmen setzt die Eingaben der Seite, Verwerfen lehnt sie ab. **Gespeichert wird dabei nichts,
+  übernommen wird immer in der App.** Eine Förderung nimmt die Werkstatt nie an. Dazu der Prompt `workshop_proposal`; im
+  Beispielhaushalt „Schaufenster“ zeigt ein Beispiel ohne KI, wie das aussieht.
+- **Auch auf kleinen Servern schnell genug:** Bei mehr als 400 möglichen Kombinationen sucht die Werkstatt erst grob (PV
+  in Schritten von 4 kWp), dann um die besten Vorschläge jede Größe; **die Vorschläge bleiben dieselben**, und „Womit
+  gerechnet ist“ sagt, wie viele Kombinationen gerechnet sind. Der Bericht rechnet die Suche nur einmal.
+- **EEG 2027 (BGBl. 2026 I Nr. 426):** Für eine neue PV schlägt die Werkstatt die **Vergütung aus dem Gesetz** vor:
+  **7,00 ct/kWh** bei Inbetriebnahme bis 31.07.2027, danach je Halbjahr 1 % weniger, mit Quelle und dem angenommenen Monat
+  der Inbetriebnahme (erster Tag des nächsten Monats); ein Satz aus dem Angebot geht vor. Ab 20 kWp und bei Inbetriebnahme
+  ab 2031 gibt es keine feste Vergütung, das Feld bleibt offen. Ohne **Smart Meter** speist eine neue PV unter 20 kW
+  höchstens 50 % ihrer Leistung ein, von 20 bis unter 100 kW immer; die Werkstatt fragt danach (ja, nein, offen) und
+  rechnet die Grenze je Stunde. Solange die EU-Kommission die Zahlungen nicht genehmigt hat, sagt ein Hinweis das. In einer
+  Wohnung schlägt die Suche keine PV vor, ein Balkonkraftwerk schon.
+- **KI-Schnittstelle:** `get_workshop_stages` liest die Werkstatt in drei Stufen (mit § 14a und dem Hebel „günstigerer
+  Vertrag“), `run_house_scenario` die Haushaltsrechnung; beide lesen nur. `get_workshop_stages` nennt die vorgeschlagene
+  Vergütung als gesetzlich mit Quelle, `run_house_scenario` die Grenze der Einspeisung (`feed_in_cap`). **Die
+  KI-Schnittstelle hat jetzt 24 Werkzeuge** (3.14.0: 20).
+- **API:** `POST /api/forecast/scenario/stages` (Werkstatt in drei Stufen), `…/stages/uncertainty` (Wie sicher ist das?),
+  `…/stages/report.pdf` (Bericht, `detail` `short` oder `full`) und `POST /api/forecast/scenario/household`
+  (Haushaltsrechnung). Alle rechnen nur und schreiben nichts, auch mit einem Schlüssel nur zum Lesen.
+
+#### Dokumente ([#123], [#124])
+
+- **Alle Dokumente an einer Stelle:** Der neue Menüpunkt **„Dokumente“** zeigt alle, auch abgelegte und PDFs an Rechnungen,
+  mit Suche und Filtern nach Art, Verbrauchsart, Vertrag, Zähler, Anbieter und Jahr; Fotos von Zählerständen lassen sich
+  zuschalten. Gesetzte Filter bleiben als kleine Marken sichtbar und lassen sich dort aufheben. **Der Posteingang zeigt die
+  offenen.** ([#124])
+- **Lesbare Namen** aus Art, Anbieter und Datum. Du kannst sie ändern; der Dateiname steht in den Einzelheiten. ([#124])
+- **An mehreren Stellen ablegen,** etwa am Vertrag und an der Rechnung. ([#124])
+- API: `GET /api/documents`, Feld `title` an Dokumenten des Posteingangs.
+
+#### Dynamischer Tarif ([#88])
+
+- **Lohnt sich ein dynamischer Tarif?** Unter Wechsel prüfen (Strom, ab „Erfahren“) legt eine Karte jedes dynamische
+  Angebot auf deine letzten zwölf vollen Monate und vergleicht mit deiner Rechnung. Das Ergebnis ist **eine Spanne mit
+  Annahmen:** Tagesverlauf (deine Viertelstunden, sonst die Lastformen „gleichmäßig“ und „abends doppelt“), Messsystem (0 €
+  bis zur gesetzlichen Obergrenze, beim Einbau auf Wunsch einmalig bis 100 €), Monate ohne Börsenpreis. **Seit dem
+  01.10.2025 rechnet sie mit Viertelstundenpreisen,** davor mit Stundenpreisen. „Börsenpreise laden“ holt Monatsmittel und
+  Viertelstundenpreise mit Fortschritt. Quelle: Bundesnetzagentur | SMARD.de (CC BY 4.0).
+- Am dynamischen Angebot das Feld **„Messsystem: Mehrkosten je Jahr“**; das Häkchen „Dynamischer Tarif“ gibt es schon ab
+  „Erfahren“ (bisher Experte).
+- **Ausweichquelle Energy-Charts:** Antwortet SMARD nicht oder fehlen Tage, holt derselbe Knopfdruck die fehlenden
+  Day-Ahead-Preise von Energy-Charts (Fraunhofer ISE). **Es sind dieselben Daten der Bundesnetzagentur;** Energy-Charts
+  füllt nur Lücken und ersetzt nie einen gespeicherten Preis. Karte, Seite Flexibilität und Jahresbericht nennen dann beide
+  Quellen, die Karte auch je Monat. Hinaus gehen nur Zeitraum und Gebotszone, nichts vom Haushalt.
+- Bittet SMARD oder Energy-Charts um eine Pause, **fragt die App bis zur genannten Zeit nicht** und sagt, ab wann es
+  weitergeht; eine kurze Pause wartet das Laden von selbst ab.
+- Die Umgebungsvariable **`ET_MARKET_PRICES=off`** sperrt jeden Abruf von Börsenpreisen, wie `ET_WEATHER` den Wetterabruf.
+- **KI-Werkzeug `get_dynamic_tariff_check`:** beantwortet „Lohnt sich ein dynamischer Tarif?“ mit denselben Zahlen wie die
+  Karte, mit Spanne und Annahmen.
+
+#### § 14a: Modul 1 oder 2? ([#89])
+
+- Unter Wechsel prüfen rechnet eine neue Karte für **Wärmepumpe oder Wallbox** nach, ob ein eigener Zählpunkt mit Modul 2
+  mehr spart als die Pauschale nach Modul 1: Netzentgelt, Umlagen nach § 22 EnFG bei der Wärmepumpe, Grundpreis und
+  Messentgelt des zweiten Zählpunkts, „lohnt ab … kWh“ und die Zeit, bis der Umbau bezahlt ist. Vorbelegt aus Vertrag und
+  Zähler, **Eingaben werden nicht gespeichert.** Werte der Festlegung BK8-22/010-A und die Umlagen 2026 und 2027 stehen mit
+  Quelle und Datum im Länderkern, im ⓘ der Karte mit Gültigkeit (Umlagen mit drei Nachkommastellen).
+- **Netzbezug mit PV:** Hängt das Gerät hinter dem Haushaltszähler, rechnet die Karte den Netzbezug aus den Viertelstunden
+  von Gerät und Haushaltszähler; **die Sonne deckt zuerst den Haushalt**, so wie eine Kaskade abrechnet. Für einen neuen
+  Zählpunkt wählst du den Aufbau, in Kaskade oder daneben; daneben rechnet die Karte den verlorenen Eigenverbrauch mit.
+  Ist das Gerät der Rest einer Kaskade, belegt sie den Netzbezug aus den Ablesungen vor.
+- **Modul 3 angenommen:** Ein Schattenvertrag mit Zeitfenstern zeigt in einer eigenen Zeile, was Modul 1 mit Modul 3 gegen
+  Modul 2 bringen würde. Die echte Rechnung bleibt davon unberührt.
+- **Dynamischer Tarif nur für das Gerät:** mit einem Angebot am eigenen Zählpunkt der Unterschied zur Abrechnung, sonst der
+  Börsenanteil seines Netzbezugs.
+- Am Stromvertrag die Kennung **„§ 14a Modul 2: eigener Zählpunkt“** (Stufe Experte).
+
+#### Preiswechsel zwischen zwei Ablesungen ([#81])
+
+- **Mengenaufteilung bei Preisänderung:** Ändert sich der Preis zwischen zwei Ablesungen, teilt die App die Menge wie die
+  Gasabrechnung: **Heizgas nach modifizierten Gradtagzahlen** (DVGW G 685: je Tag 20 °C minus Tagesmittel unter 15 °C, dazu
+  2), Gas nur für Warmwasser oder Kochen, Strom (auch Wärmepumpe), Wasser und Fernwärme nach Tagen. Das gilt an jedem
+  Schnitt zwischen zwei Ablesungen: Preis- und Vertragswechsel, Brennwert, Abrechnungsjahr, die Menge der Verträge je Monat,
+  Saldo, Abzug der Subzähler. **Ein Stand am Tag des Preiswechsels geht vor.** Fehlen Temperaturen, teilt die App nach Tagen
+  und sagt es. Grundlage: § 12 Abs. 2 GasGVV und StromGVV.
+- Am Vertrag (Gas, Fernwärme, ab „Erfahren“): **„Aufteilung bei Preisänderung“** mit Vorgabe, nach Gradtagzahlen oder nach
+  Tagen.
+- „Rechnung prüfen“ nennt den berechneten Stand am Preiswechsel und wie die App geteilt hat; die Monatstabelle erklärt die
+  Spalte „Abgerechnet“. Glossar: Gradtagzahl.
+- **Teilmengen der Rechnung:** Weist die Rechnung den Verbrauch in mehreren Zeilen „Arbeitspreis“ mit eigenem Zeitraum
+  aus, trägst du sie unter „Laut Rechnung“ ein, oder der Posteingang erkennt sie. „Rechnung prüfen“ prüft dann je Teil den
+  Preis gegen deinen Vertrag und Menge × Preis gegen den Betrag, **rechnet die Verbrauchskosten mit den Mengen der
+  Rechnung** und zeigt daneben, was deine eigenen Stände sagen. Passt die Summe nicht zur Menge der Rechnung, fragt die App
+  vor dem Speichern nach. „Haushalt aus Dokumenten“ übernimmt die Teilmengen wie der Posteingang.
+- **Wasser je Sparte:** Teilmengen einer Wasserrechnung tragen ihre Sparte (Trinkwasser, Schmutzwasser); „Rechnung prüfen“
+  rechnet mit ihnen, sobald jede Sparte, die dein Vertrag berechnet, ihre Zeilen hat, sonst sagt ein Hinweis, welche fehlt.
+  Ein Gebührenbescheid ohne solche Zeilen bleibt, wie er war.
+- **„Zu tun“: Stand am Preiswechsel ablesen,** fällig von drei Tagen vor bis drei Tage nach dem Preiswechsel; ein Stand in
+  dieser Woche erledigt die Erinnerung. **„Ich lese nicht ab“** hakt sie ohne Ablesung ab, mit Rückgängig.
+- KI-Schnittstelle (lesend): `check_bill` nennt die geteilten Abschnitte und die Teilmengen, `get_contracts` die Wahl am
+  Vertrag, `list_bills` die Teilmengen samt Sparte.
+
+#### Neues Jahr ohne neuen Preis und Stromsteuer 2027
+
+- **Hinweis „Preis ab 01.01. fehlt“:** Gilt ein Vertrag am 01.01. und ist seit dem 01.12. kein Preis eingetragen, zeigen
+  „Zu tun“ (auch auf der Startseite) und die Vertragskarte vom 01.12. bis 31.01. einen Hinweis. Ohne neuen Preis rechnen
+  Saldo und Prognose mit dem letzten Preis weiter. „Neuen Preis eintragen“ öffnet den Vertrag, **„Preis bleibt gleich“**
+  blendet den Hinweis für dieses Jahr aus, mit Rückgängig. Kein Hinweis bei Angeboten, Einspeisung, Monatspreisen und
+  dynamischem Tarif; bei einer Preisgarantie über den 01.01. nur, wenn sich zum 01.01. eine Steuer ändert. Im Kalender
+  steht er am 01.01., Home Assistant kann ihn abhaken, die KI liest ihn über `get_deadlines`.
+- **Stromsteuer 2027:** Das Haushaltsbegleitgesetz 2027 (BGBl. 2026 I Nr. 393) senkt die Stromsteuer vom 01.01. bis
+  31.12.2027 von 20,50 auf 1,00 € je MWh; ab dem 01.01.2028 gilt wieder der alte Satz. Der Länderkern führt beide Sätze als
+  datierte Zeilen. **Die App rechnet nicht selbst mit der Steuer,** denn die Preise stehen brutto am Vertrag.
+  - **Der Hinweis kommt dann auch bei einer Preisgarantie** über den 01.01.; als neu zählt erst ein Preis ab dem 01.01. Er
+    nennt die Senkung als Zahl (1,95 ct/kWh, mit Umsatzsteuer rund 2,32 ct/kWh) und sagt: Für 2027 muss der Versorger den
+    niedrigeren Satz abrechnen, eine Ausnahme für Preisgarantien sieht das Gesetz nicht vor (§ 118 Abs. 55 EnWG); oft kommt
+    dazu kein Brief. An der Vertragskarte steht „Hinweis, keine Rechtsberatung.“
+  - Die Erinnerung **„Stand am Preiswechsel ablesen“ kommt auch zum Jahreswechsel**, bei einer Steueränderung und solange
+    der Hinweis offen ist; darunter steht, welcher Stand reicht. „Preis bleibt gleich“ beendet beide.
+  - Die Seite Rechtsgrundlagen zitiert § 16 Abs. 2 StromStG und § 118 Abs. 55 EnWG im Wortlaut. Die KI liest die
+    Steueränderung über `get_deadlines`.
+- **Quelle und Gültigkeit im ⓘ:** Am CO₂-Preis und an der Umsatzsteuer der CO₂-Karte, an der Strompreispauschale des
+  Ladestrom-Nachweises, am Anteil des Vermieters bei der CO₂-Aufteilung und an der Kündigungsfrist der Grundversorgung
+  nennt ein ⓘ den Wert für Deutschland, seit wann und bis wann er gilt, die Quelle und die nächste Prüfung. Eine Norm steht
+  nur dort, wo ihr Wortlaut abgerufen ist. Nur bei Land Deutschland.
+
+#### Home Assistant ([#83], [#84], [#86])
+
+- **Preise für das Energie-Dashboard** ([#84]): `GET /api/summary` nennt je Zähler den Arbeitspreis des Tags je kWh bzw. m³
+  (Gas auch je m³ mit dem Gasfaktor des Tags, Wasser mit Abwasser, Zählwerke eines Gruppenvertrags mit ihrem eigenen
+  Preis), den Grundpreis je Tag und den nächsten Wechsel mit der Mitternacht, zu der er gilt (`price`). Ein Gartenzähler
+  ohne eigenen Vertrag bekommt den Trinkwasserpreis des Hauptzählers. Die KI liest dieselben Werte (`get_overview`).
+- **Stand um Mitternacht beim Push:** Mit `"day": "midnight"` zählt der Push, der Mitternacht am nächsten liegt (22:00 bis
+  02:00), als Stand zu Beginn des Tags, wie die Abrechnung; die Ablesung trägt die Uhrzeit (`time_of_day`). Andere Pushes
+  füttern nur die Viertelstunden.
+- **Kalender und Aufgabenlisten** ([#83]): `GET /api/calendar` liefert Fristen, Termine und Stichtage mit eigenem Datum
+  (dieselben Einträge wie das Kalender-Abo, 365 Tage voraus) und die **Abschläge** deiner Verträge für Gas, Strom, Wasser
+  und Fernwärme. `POST /api/todo/done` hakt einen Punkt aus „Zu tun“ ab wie in der App, mit Eintrag im Verlauf; Rückgängig
+  geht in der App. `GET /api/todo` sagt je Punkt, ob und was der Haken heißt. Der Fälligkeitstag der Abschläge ist dafür
+  immer einstellbar und ändert keine Rechnung.
+- **Schlüssel „Lesen und abhaken“** (Verbindungen → Schlüssel): liest wie „Lesen“ und darf nur Punkte aus „Zu tun“
+  abhaken.
+- **Integration 1.3.0** ([#83], [#84], [#86]): Preis-Sensoren (Arbeitspreis je Zähler und Zählwerk, bei Gas auch je m³,
+  Grundpreis je Tag, Wechsel genau um Mitternacht), Kalender „Fristen und Termine“ und „Abschläge“, Aufgabenlisten „Zu tun“
+  und „Hinweise“, „Diagnose herunterladen“ ohne Schlüssel und ohne deine Daten, Reparaturhinweise bei zu alter App, bei einem
+  Schlüssel nur zum Lesen und bei anderer Währung. „Bereits ausgezahlt“ zählt mit einem Abschlagsplan der Einspeisung die
+  Abschläge, deren Zahltag vorbei ist, samt den Auszahlungen außerhalb des Plans, wie die Saldo-Karte.
+- **„Hinweis bei stehendem Stand“** im Zählerdialog schaltet den Hinweis je Zähler an oder aus, etwa für eine Wallbox, die
+  täglich lädt, oder eine Zweitwohnung.
+
+#### Balkonkraftwerk ([#100])
+
+- **Balkonkraftwerk als eigener Fall:** Mit einem Balkonkraftwerk ohne Einspeisezähler beantwortet die Übersicht in jeder
+  Stufe **„Hat sich das Balkonkraftwerk bezahlt gemacht?“**: gespart seit Inbetriebnahme, zurück seit bzw. voraussichtlich,
+  mit dem angenommenen Anteil. Die Kachel „PV-Erzeugung“ nennt die Ersparnis als zweiten Wert (ohne Anschaffungspreis die des
+  Jahres), die Ansicht PV-Erzeugung zeigt die Amortisation zuerst. Im Zählerdialog heißt der Abschnitt dann
+  „Balkonkraftwerk“ mit „Anschaffungspreis (brutto)“, und „Erste Schritte“ führt nach „Eigenverbrauch annehmen“ zu
+  „Anschaffungspreis eintragen“.
+- **Beispielhaushalt „Wohnung mit Balkonkraftwerk“:** zwei Personen zur Miete, ein Gerät mit 800 VA, Tagesstände aus Home
+  Assistant; der Assistent schlägt ihn bei Wohnung mit Balkonkraftwerk vor.
+- **Anleitung „Balkonkraftwerk mit Messsteckdose“** für Home Assistant, dazu der Anwendungsfall in der Hilfe; die
+  KI-Schnittstelle liest Ersparnis und Amortisation in `get_overview` (`pv_payback`).
+
+#### Einspeisung ([#82], [#128])
+
+- **Abschlagsplan der PV-Einspeisung** ([#128], aus Discussion [#126]): Am Vertrag der Einspeisung trägst du den Abschlag
+  des Netzbetreibers mit „Gültig ab“ ein, wie bei Strom; ändert sich der Betrag, kommt eine Zeile dazu. **Ein Abschlag zählt
+  für den Monat, für den er gezahlt wird** (§ 26 Abs. 1 EEG: zum 15. für den Vormonat). **„Bereits ausgezahlt“ und „Noch
+  offen“ zählen einen Abschlag ab dem 15. des Folgemonats,** dem Tag, an dem er kommt; ohne Wetterdaten nennt die Karte, bis
+  wann die Vergütung gemessen ist. Die Saldo-Karte rechnet dann
+  Vergütung minus Abschläge und sagt **„Abschlag zu niedrig“** oder **„Abschlag zu hoch“**; Jahresbericht und
+  KI-Schnittstelle lesen dieselbe Zahl. Die Maske sagt, welcher Monat als „Gültig ab“ gehört, und warnt bei einem Tag mitten
+  im Monat. Einen neuen Abschlag schlägt die App bei der Einspeisung nicht vor.
+- **Gutschrift des Netzbetreibers im Posteingang** (experimentell, [#82]): Der Posteingang erkennt die Abrechnung für
+  eingespeisten Strom und schlägt sie als Auszahlung der Einspeisung vor: das Ergebnis als Auszahlung oder Rückforderung und
+  die schon gezahlten Abschläge, wenn die Abrechnung aufgeht. Was du für den Zeitraum schon erfasst hast, geht ab. Ist nicht
+  eindeutig, ob du Geld bekommst oder zurückzahlst, **fragt die App, statt zu raten.** Ein Abzug für die Messung und die
+  Folge der Umsatzsteuer stehen am Vorschlag. **Kein Vorschlag ist vorab angehakt.** Über die KI-Schnittstelle lässt sich
+  die Gutschrift nur lesen.
+
+#### Saldo und Verträge ([#122])
+
+- **Ohne Abschlag kein Saldo:** Ist für den laufenden Zeitraum kein Abschlag eingetragen, zeigt die Karte **„Kein Abschlag
+  eingetragen“**, die voraussichtlichen Kosten bis zur Abrechnung und „Abschlag eintragen“; Startseite, die Kachel
+  „Abschläge“ der Verbrauchsart, Vertragsübersicht, Vertragstabelle, Prognose und Jahresbericht nennen keinen Saldo, sondern
+  denselben Hinweis. `/api/summary` gibt dann kein Urteil (`verdict: null`).
+- **Vermerk an beendeten Verträgen:** Ist nach dem Ende eine Rück- oder Nachzahlung in Höhe des Ergebnisses erfasst, steht
+  neben dem Saldo „ausgeglichen am … (Rückzahlung von Hand)“, bei einem anderen Betrag „teilweise ausgeglichen: … von …“.
+
+#### CO₂-Preis
+
+- **Fernwärme aus Anlagen im EU-Emissionshandel (EU-ETS 1):** Für Wärme aus solchen Anlagen gilt ein eigener CO₂-Preis je
+  Jahr der Rechnung (§ 3 Abs. 4 CO2KostAufG; 2027: 80,63 €). Am Fernwärmevertrag steht dazu Ja, Nein oder Weiß nicht. Bei
+  „Weiß nicht“ (auch ohne Angabe) bleibt der Betrag wie bisher, die Karte „CO₂-Preis“ nennt die Spanne und bittet, es
+  nachzusehen. **Ein CO₂-Betrag auf der Rechnung geht immer vor.**
+
+#### Technik, Stufe und Posteingang ([#104])
+
+- **Technik und Anbindungen getrennt von der Stufe:** Der Schalter **„Technik und Anbindungen zeigen“** (Einstellungen →
+  Übersicht, Karte „Nutzungsstufe und Einrichtung“, und im Einrichtungsassistenten) blendet Home Assistant, KI-Assistenten,
+  Schlüssel, evcc, Sicherheit im Heimnetz, Zugang und System ein, unabhängig von der Stufe. Wer IT-kundig ist, aber nur
+  Verbrauch, Stände und Kosten sehen will, bleibt bei „Einsteiger“ und schaltet ihn ein. Ohne eigene Wahl folgt er der Stufe
+  (aus bei Einsteiger, an ab Erfahren).
+- **Posteingang ausblenden** (Anzeige und Erinnerungen, nur Verwaltung): Menüpunkt, Hinweise, „Zu tun“ und „Erste Rechnung
+  ablegen“ verschwinden; Dokumente, Schnittstelle, Ordner und Kurzbefehl bleiben. Die KI-Schnittstelle antwortet bei
+  Dokumenten mit „ausgeblendet“, die Benachrichtigung „Neues Dokument“ ruht.
+
+#### Verbrauch, Ablesungen und Umzug
+
+- **Vergleichsjahr im Monatsdiagramm** ([#92]): Ab „Erfahren“ wählst du über dem Monatsdiagramm unter **„Vergleich mit“**,
+  gegen welches Jahr verglichen wird; vorgewählt bleibt das Vorjahr, im Abrechnungsjahr die Vorperiode. Die Wahl ist ein
+  festes Jahr und gilt gemessen und witterungsbereinigt, solange der Tab offen ist.
+- **Abrechnungsjahr witterungsbereinigt** ([#92]): Auch die Ansicht Abrechnungsjahr hat „Gemessen | Witterungsbereinigt“,
+  die Spalte „bereinigt“ und den bereinigten Vergleich, aus denselben Monatszeilen wie Abschläge und CO₂. Der Jahresvergleich
+  der Analyse lässt sich ebenso umschalten (ab „Erfahren“, für Zähler, die heizen).
+- **Foto nachträglich** ([#93]): Ein gespeicherter Stand ohne Foto, etwa aus dem CSV-Import, bekommt in der Ablesetabelle
+  **„Foto hinzufügen“**. Gespeichert wird nur das Foto; eine eingetragene Texterkennung prüft den Stand gegen und ändert ihn
+  nie. Weicht er ab, führt „Foto speichern und Stand bearbeiten“ in den bekannten Dialog.
+- **Gaszähler „nur Warmwasser“** ([#102]): Rolle am Gaszähler für Warmwasser oder Kochen. Die App bereinigt ihn nicht nach
+  dem Wetter, zeigt statt der Heizkurve das Jahresprofil, schlägt keine Heizgrenze vor und rechnet Prognose und Lücken ohne
+  Heizgradtage. Er zählt in Summen wie jeder Gaszähler.
+- **Zahlen als Tabelle unter jedem Diagramm,** im selben Aufklapper wie „Rechenweg und Hinweise“, zugeklappt, rechts die
+  Zahl der Zeilen; neu auch für den Monatsverbrauch jeder Art, „Bestand & Tank“ und den Kostenverlauf unter „Wechsel prüfen“.
+- **Umzug: bekannte Formate am Kopf der Datei:** Nach der Wahl der Datei prüft die App Trennzeichen, Kopfzeile und das Datum
+  der ersten Zeile; passt die Datei, sind die Spalten vorbelegt („Erkannt: …“), jede bleibt änderbar. Erstes Format: die
+  eigenen Ablesungen im CSV-Format 1.
+- **Umzug der eigenen Ablesungsdatei: alle Merker kommen mit** (Notiz, Preis, geschätzt, Zukunft, Nur-Abrechnung, bestätigt,
+  gemeldet am); die Vorschau zählt sie je Zähler.
+- **Uhrzeit im CSV der Ablesungen:** `readings.csv` hat hinten eine 13. Spalte „Uhrzeit“ (`HH:MM`, leer ohne), die Uhrzeit
+  des Pushs um Mitternacht. CSV-Import am Zähler und Umzug der eigenen Datei lesen sie wieder ein. Fremde Dateien mit einer
+  Spalte „Uhrzeit“ bleiben, wie sie waren.
+- **Eigene Meldung bei einer Datei nur mit Werten von heute** (Umzug „Verlauf aus Home Assistant“, Zeitreihen-Import einer
+  dichten Reihe): „Die Datei enthält nur Werte von heute. Der Stand von morgen kommt nach Mitternacht.“
+
+#### Betrieb
+
+- **Die Zahlen der Startseite kommen mit einer Anfrage** (Discussion [#99]): Die Übersicht lädt Verbrauch, Saldo, „Zu tun“
+  und ihre übrigen Zahlen mit `GET /api/dashboard` statt einzeln; Einrichtung und „Dein Hebel“ fragen weiter einzeln. Auf
+  einem Kern mit einem PHP-Prozess braucht ein großer Haushalt ein Drittel bis die Hälfte weniger Zeit. Auch die
+  Seitenleiste holt ihre Zahlen daraus.
+- **Große Sicherungen:** „Daten und Sicherung“ warnt, wenn eine Sicherung dieses Haushalts größer wird, als sich hier
+  hochladen lässt, und erkennt eine zu große Datei vor dem Hochladen. Lehnt eine Stelle davor ab (Webserver, Proxy) oder
+  bricht die Verbindung ab, sagt die Seite das und nennt den Weg über die Datei auf dem Server (`data/backups/`).
+- **`ET_FPM_MAX_CHILDREN`:** Zahl der PHP-Prozesse im Docker-Image (Vorgabe 5 wie bisher).
+- **Warnung bei knappem Speicher:** Die Diagnose warnt, wenn die größte Anfrage der letzten Tage 75 % von `memory_limit`
+  erreicht.
+
+#### Länderkern Deutschland
+
+- **Alle deutschen Regeln und Jahreswerte in einem eigenen Modul,** jeder Wert mit Gültigkeit und Quelle: CO₂-Preis mit
+  seinen Faktoren, CO₂-Wert des Strommix, Stufen und Kürzungen der CO₂-Aufteilung zwischen Vermieter und Mieter samt Frist,
+  Umsatzsteuer, Ladestrom-Pauschale, die Fristen (Preisänderung, Sonderkündigung, Gebührenbescheid, Grundversorgung,
+  Fernwärme, Abrechnung des Versorgers), die bundesweiten Feiertage, Preisobergrenzen des Messstellenbetriebs, Gebotszone der
+  Börsenpreise, Effizienzklassen, die Regeln für „Deine Rechte als Kunde“, die Werte zu § 14a, Stromsteuer und EEG 2027 und
+  die Richtwerte der Werkstatt. **Welche Prüfungen laufen, sagt der Länderkern.** Das ist die Grundlage für weitere Länder
+  und für Gesetzesänderungen in Deutschland.
+- **Zahlen unverändert, belegt:** Alle Antworten der App (Seiten, Berichte, Briefe, KI-Schnittstelle, PDF, CSV, Kalender)
+  sind vor und nach dem Umzug in den Länderkern Byte für Byte gleich, an den Beispielhaushalten mit Varianten, in vier
+  Ländern und an acht Stichtagen.
+- **Brief-Dialog:** Bei Kündigung und Sonderkündigung sagt die App, dass der Brief bis zum Stichtag ankommen muss; ein Brief,
+  der erst am letzten Tag zur Post geht, kommt zu spät (§ 130 BGB). Nur mit Land Deutschland, nicht bei der Grundversorgung.
+- **Nebenkostenabrechnung:** Fällt das Ende der Frist auf einen Samstag, Sonntag oder bundesweiten Feiertag, sagt der Termin
+  (Kalender, Home Assistant) in einem Satz, dass nach verbreiteter Ansicht der nächste Werktag gilt und das gerichtlich nicht
+  abschließend geklärt ist. Der Termin selbst bleibt beim frühesten Ende.
+- **Entwickler-Doku „Länderkern Deutschland“:** jede Datentabelle mit Wert, Gültigkeit, Quelle und Termin der nächsten
+  Prüfung, an den Code gebunden. Dazu die Liste „KI-Schnittstelle und API je Funktion“ mit der Regel „lesen oder
+  vorschlagen?“ für neue Funktionen.
+
+#### API und Daten (additiv)
+
+- Werkstatt: die vier Routen oben; Antwort `search.coarse`, `search.combos` mit `combo_keys`, `search.roof_heat_pct`,
+  `uncounted[].name`, `heating.break_even_cop_today` und `stages.*.by_carrier[].behind`; `heating.fuel_kwh`,
+  `room_heat_kwh`, `hot_water_kwh`, `load_kw` und `curve` beschreiben Stufe 1; die Schritte von `stairs[]` ergeben im Monat
+  den Unterschied der `eur_year` ÷ 12, gerundet; KI `search_coarse`.
+- Dokumente: `GET /api/documents`; `title` am Dokument; Dokumentart `feed_in_credit`, Vorschlag `feed_in_payout`,
+  `experimental: true` in der Vorschau.
+- Verträge: `quantity_split`; `new_year_price` (mit `tax_change`, `guarantee_until`); `advance_missing` und `settled_by_hand`
+  im Vertragsstatus (KI `meaning: no_advance`); Einspeisung `feed_in_plan`, `payouts.in_plan`, `payouts.paid_to_date`
+  (`/api/summary` `payouts_paid_to_date`).
+- Rechnungen: Positionen mit Zeitraum und Menge (`quantity_parts`, bei Wasser `section`); Prüfzeilen `split`,
+  `split_reason`; Monatszeilen `billed_by`; Auslese-Schema 8 im Posteingang mit `basis_read: net|gross` und Hinweis
+  `advances_unclear`.
+- Agenda: Arten `price_change_reading` (mit `ref.trigger`, `ref.near_from`, `ref.near_until`, `ref.tax_change`,
+  `ref.guarantee_until`), `new_year_price`, `climate_normal_sample`; `done_means` in `GET /api/todo`; `GET /api/calendar`,
+  `POST /api/todo/done`; Jahresbericht `agenda.timelines[].basic_supply`, `price_missing_days`.
+- Zähler: `stale_alert` (fehlt = Vorgabe der Rolle), in `GET /api/utilities` `stale_alert`, `stale_alert_off_roles` und für
+  Gas `meter_roles`; Ablesung `time_of_day`, `edited`; `GET …/standing-readings` je Stand `note` und `is_verified`;
+  `plan_advances` an `GET …/meters/{id}/consumption`; `GET /api/pv-summary` `plug_in`; Abrechnungsjahr
+  `periods[].months[].heat_adjusted`.
+- Home Assistant: `price` je Zähler in `GET /api/summary`; Push-Feld `day: "midnight"`; Schlüsselbereich „Lesen und
+  abhaken“.
+- Sonstiges: `POST /api/household/import-format` (nur Verwaltung, schreibt nichts), Zuordnung `field_cols` im Umzug;
+  `GET /api/dashboard` mit Teil `reminders` und `parts=…`; `POST /api/demo/import` nennt `backup`; `value_sources` am
+  deutschen Profil in `GET /api/countries`; `meta.json` mit `repairs`; neue Fehlercodes `errors.import.onlyToday`,
+  `errors.marketPrices.rateLimited`, `errors.marketPrices.off`, `errors.backup.versionNewer`.
+
+### Changed
+
+#### Zahlen, die sich ändern (Beispiele alt → neu, erfundene Haushalte)
+
+- **Heizgas mit Preiswechsel, rückwirkend für alle Jahre** ([#81]): Wo bei Heizgas ein Preiswechsel, die Grenze eines
+  Abrechnungsjahrs, ein Monatswechsel oder der Saldobeginn zwischen zwei Ablesungen liegt, verschieben sich Kosten, Saldo,
+  Abrechnungsjahre, „Rechnung prüfen“ alter Rechnungen, die Menge der Verträge je Monat, die Jahressumme in `/api/summary`
+  und die CO₂-Aufteilung im Mietzeitraum, meist um einige Euro, bei seltenen Ablesungen auch mehr. **Die Summe über einen
+  ganzen Ableseabstand bleibt gleich;** Monatswerte, Heizmodell und Prognosemonate bleiben. Über den Jahreswechsel schätzt
+  die Saldo-Karte eines Jahresablesers bis zur nächsten Ablesung weiter nach dem eigenen Modell; mit der Ablesung kann der
+  Saldo springen.
+- **Saldo eines Vertrags mit Rück- oder Nachzahlung** ([#114]): Vertrag vom 01.03. bis 30.11.2026 zwischen zwei
+  Lieferantenwechseln, Kosten 495,00 €, Abschläge 450,00 €, eine zusätzliche Abschlagszahlung von 5,00 € und eine
+  eingetragene Rückzahlung von 80,00 €: Die Karte zeigte 120,00 € Nachzahlung, jetzt rund 40 € wie das Abrechnungsjahr. Im
+  Beispielhaushalt „Eigenheim mit Gasheizung“ (Wasser, Vertrag 2024 mit einer Nachzahlung) 164,44 → 202,84 €.
+- **Wasser im Mietbudget und Mietbericht** ([#116]): 3,44 m³ Kaltwasser im Monat zu 4,50 €/m³ ergaben 12 × 3,4 m³ = 183,60 €
+  im Jahr, jetzt 12 × 3,44 m³ = 185,76 €, wie aus den Ständen. Beispielhaushalt „Ich wohne zur Miete“, Jahresbericht 2025,
+  Wasser 368,52 → 367,47 €.
+- **Dynamische Angebote:** Im Rückblick zählt ein Monat ohne Börsenpreis mit demselben Monat aus einem der drei Vorjahre, als
+  genannte Annahme; gibt es ihn dort nicht, zählt er nicht (zwölf Monate zu 77,25 €, Juli ohne Preis und ohne Juli in den
+  Vorjahren: 849,75 € statt 927,00 €). In Wechsel prüfen rechnet ein Angebot bei einem Wechsel in weiter Zukunft jeden Monat
+  mit dem Preis dieses Monats bzw. einer genannten Annahme (Jahr 2: 802,05 € statt 998,40 €).
+- **Verträge mit Preisen je Monat** ([#88]): Prognose, erwarteter Saldo, Werkstatt und Wechsel prüfen, sobald künftige
+  Monate keinen Preis haben (zwölf Monate: 1.188,90 € statt 1.945,00 €). Vergangene Monate bleiben gleich.
+- **Prognose eines Zählwerks im Gruppenvertrag (HT/NT):** Prognose und erwartete Kosten der nächsten zwölf Monate
+  (Übersicht, Home Assistant, KI), wenn der Gruppenvertrag einen Preiswechsel oder Preise je Monat hat (476,88 € statt
+  438,00 €) oder das Zählwerk vorher einen eigenen Vertrag hatte (476,88 € statt 644,00 €, ohne die Abschläge des alten
+  Vertrags). Die Prognose der Gruppe bleibt. In den Beispielhaushalten ändert sich kein Betrag.
+- **CO₂-Preis 2027: 65,00 € je Tonne.** Der maßgebliche Preis nach § 4 Abs. 1 Nr. 3 CO2KostAufG ist veröffentlicht
+  (DEHSt, 11.12.2026). Die App rechnet 2027 damit statt mit dem Vorjahreswert als Annahme; das ⓘ am CO₂-Preis nennt Gesetz
+  und Meldung. Ab 2028 gilt bis zur Veröffentlichung 65 € als Annahme. Damit 60 → 65 €/t (Karte, Aufteilung mit dem
+  Vermieter, Szenario der Prognose: bei 150 €/t 1,84 statt 1,94 ct/kWh Gas). Jahre mit Rechnungen mit und ohne
+  CO₂-Betrag: die Beträge laut Rechnung statt der Schätzung. Fernwärme mit „Ja“ (EU-ETS 1): Preis für EU-ETS-1-Wärme statt BEHG-Preis.
+- **Messentgelt ab 2027:** Für Zeiträume ab 01.01.2027 gilt die Gruppe „Anlage über 2 bis 15 kW“ (50 €), weil Art. 4 des
+  Gesetzes zum EEG 2027 (BGBl. 2026 I Nr. 426) in § 30 Abs. 1 Nr. 4 MsbG „7 Kilowatt“ durch „2 Kilowatt“ ersetzt. Bis
+  dahin hätte die Prüfung eine PV mit 2 bis 7 kW dem optionalen Einbau (30 €) zugeordnet und zu früh „zu hoch“ gemeldet.
+  Eine Rechnung über den Jahreswechsel wird am 01.01.2027 geteilt.
+- **CO₂ im Abrechnungsjahr an Randmonaten:** Ein Monat am Rand einer Ablesung zählt sein CO₂ nach dem Anteil der Menge statt
+  zweimal anteilig (Abrechnungsjahr 17.03. bis 09.12.2025, Strom: März 25,0 → 51,6 kg, Periode 873,2 → 921,8 kg).
+- **Zählertausch, nach den Ablesungen erfasst** ([#111]): Der Tauschmonat enthält jetzt den Rest des alten Zählers, die
+  Warnung „Stand fällt“ entfällt (Wasserzähler, Endstand 1.118 m³: Mai und Juni zusammen 15,5 statt 13,6 m³). War der
+  Endstand des alten Zählers als Ablesung am Tauschtag eingetragen, zählte der Tauschmonat bisher den ganzen Endstand als
+  Verbrauch (1.128,5 statt 15,5 m³).
+- **Klimanormal eines anderen Orts** ([#112]): rechnet bis zum nächsten Wetterabgleich ohne Normal (Eigenheim mit
+  Gasheizung, Standort Musterstadt, Normal von Leipzig: Prognose Gas 17.702 → 19.438 kWh, letzte zwölf Monate bereinigt
+  17.154 → 19.256 kWh, Kennzahl wie Energieausweis C → D). Am Ort des Normals ändert sich nichts.
+- **Kachel „Abschläge“ bei Verbrauch je Zeitraum** (Bekannte Grenze 3.14.0): In früheren Jahren und wenn die Saldo-Karte im
+  Vorjahr beginnt, zählen die Abschläge der Monate ohne Zeitraum nach dem ersten Zeitraum mit, nach dem Plan des Vertrags.
+  Weil die Kosten dieser Monate fehlen, steht statt des Saldos „Für n Monate fehlt der Verbrauch“.
+- **Mehrere Stände an einem Tag:** Umzug und Zeitreihen-Import nehmen den mit der spätesten Uhrzeit (nur bei Dateien mit der
+  neuesten Zeile zuerst ändert sich etwas). Ein vorgemerkter Stand mit vergangenem Tag zählt beim CSV-Import am Zähler und
+  beim Umzug der eigenen Datei nicht mehr im Verbrauch.
+- **Import einer dichten Reihe und Verlauf aus Home Assistant:** Neue Importe stehen einen Tag später als bis 3.14 (ein Monat
+  bekommt nicht mehr den Ersten des Folgemonats). Schon gespeicherte Stände ändern sich nicht.
+- **Prognose mit Tagen ohne Preis:** Auch ein Subzähler zur Tagesrate rechnet sie zum letzten bekannten Preis; der
+  Jahresbericht nennt die Tage, die erwarteten Kosten steigen entsprechend (Bekannte Grenze 3.14.0).
+- **„Zu tun“ zählt mehr:** im Fenster vom 01.12. bis 31.01. je Vertrag ohne Preis ab dem 01.01. einen Punkt, um Neujahr die
+  Erinnerung an den Stand (Seitenleiste, Sensor in Home Assistant).
+- **§ 14a-Karte, Wärmepumpe ohne eigenen Zähler:** vorbelegt statt leer; ihr Strom kommt geschätzt aus dem Heizanteil am
+  Hausanschluss (Mehrverbrauch im Winter gegenüber dem Sommer), mit PV der Netzbezug als Spanne.
+- **Außerhalb Deutschlands** nennt die App kein deutsches Recht mehr beim Hinweis zur Mindestlaufzeit (§ 309 BGB, § 32
+  AVBFernwärmeV) und bei den Fristen der Nebenkostenabrechnung (§ 556 BGB), weder unter „Zu tun“ noch im Kalender oder in
+  Home Assistant. In Deutschland ändert sich keine Zahl.
+- **Beispielhaushalte:** Alle haben ein Baujahr; das Schaufenster zeigt einen Abschlagsplan der Einspeisung (erfundene 35 €
+  ab Januar 2026), Fernwärme und Wärmepumpe einen Preis ab 01.01.2027, ein Gasvertrag den Hinweis zum neuen Jahr. Neu ist
+  „Wohnung mit Balkonkraftwerk“.
+
+#### Werkstatt je Zähler entfällt
+
+- **Die Werkstatt je Zähler ist entfallen:** Regler, Beispielszenarien, Speichern, Laden und
+  Vergleichen, Ergebnis als Bild, Monatswerte als CSV, Rangliste, Optimierung unter dem Budget und Modellvergleich. **Jeder
+  Hebel hat in der Werkstatt in drei Stufen einen Platz.** Gespeicherte Szenarien hängt der Jahresbericht weiter an; alte
+  Lesezeichen führen weiter. Die Pages-Demo ist rund 2,4 MB kleiner.
+- Die Seite Prognose zeigt oben die Werkstatt in drei Stufen, darunter je Zähler die Prognose im Detail mit „Was wäre wenn“
+  und CO₂-Preis; im Kopf steht die Anleitung.
+
+#### Saldo und Vertrag
+
+- **Prognose und Ergebnis heißen verschieden** ([#122]): „Nachzahlung“ und „Guthaben“ stehen nur noch an Ergebnissen:
+  Rechnung, abgelaufenes Abrechnungsjahr, beendeter Vertrag. Solange der Zeitraum läuft, sagt die App, ob der Abschlag
+  reicht: an der Karte „Abschlag reicht nicht“ mit „≈ 85 €“, auf der Startseite „rund 85 € fehlen“ bzw. „rund 40 € zu viel
+  gezahlt“, im Jahresbericht „Abschlag reicht voraussichtlich nicht, etwa 85 € fehlen“, bis heute „bisher zu wenig gezahlt“.
+  **Rot zeigt nur noch echte Forderungen.** Das gilt auch für Prognose, Jahresbericht, Mietbericht und die
+  KI-Schnittstelle; ihre Anleitung sagt dem Modell, bei Prognosen über den Abschlag zu sprechen.
+- **Saldo und Vertrag mit Kacheln:** Oben stehen Ergebnis, Stand, Abschlag, Frist und der nächste Schritt, jede Kachel mit
+  Zahl oder Datum und einem Satz. Am Handy steht das Ergebnis im ersten Bildschirm. Tarif, Rechenweg und Hinweise stehen
+  im Aufklapper „Rechenweg und Hinweise“, die Erklärungen zur Vertragstabelle unter „Erklärungen zur Tabelle“.
+- **Abschlagszeilen:** Eine neue Zeile ohne eigene Termine übernimmt bei Plänen alle zwei oder drei Monate die Termine der
+  Zeile davor; der Dialog zeigt deren Rhythmus vor (Bekannte Grenze 3.14.0).
+- **Tage ohne Preis:** Einen Saldo mit Tagen ohne Preis nennt die KI-Schnittstelle `provisional`, wie die Saldo-Karte
+  „vorläufig“; der Ladestrom-Nachweis rechnet einen Monat mit Tagen ohne Preis zum Preis der Tage mit Preis (Bekannte
+  Grenze 3.14.0).
+- **Rechnung prüfen mit Teilmengen:** Der Hinweis „Im Zeitraum ändert sich der Preis“ entfällt, die Aufteilung kommt aus der
+  Rechnung. Weicht in einer Teilmenge der Preis vom Vertrag ab oder ergibt Menge × Preis nicht den Betrag, steht das als
+  Grund da; **das Urteil folgt der Summe** (1 % oder 2 €).
+- Bei Verträgen mit Preisen je Monat nennen auch „Rechnung prüfen“, der Jahresbericht (PDF und Druck) und die Übersicht,
+  welche Monate mit dem Preis eines früheren Monats rechnen und wie viele Prognosemonate einen angenommenen Preis haben. Für
+  künftige Monate eines dynamischen Angebots gilt derselbe Monat aus dem jüngsten Jahr mit Börsenpreis, als Annahme.
+- Eine von Hand erfasste negative Auszahlung der Einspeisung heißt im Verlauf „Rückforderung“, der Betrag steht ohne Minus;
+  die Liste heißt „Auszahlungen und Rückforderungen“.
+
+#### Home Assistant und Posteingang
+
+- **Vorlage für Home Assistant um 0:00 statt 23:55,** mit `"day": "midnight"` (unter „Für bestehende Installationen“).
+- **Umzug „Verlauf aus Home Assistant“ und Zeitreihen-Import einer dichten Reihe** (mindestens 24 Werte, im Mittel höchstens
+  60 Minuten auseinander): Je Tag zählt der Stand um 0 Uhr. Alle anderen Dateien zählen wie bisher mit der spätesten Uhrzeit
+  auf ihrem eigenen Tag.
+- Der Hinweis „Stand aus Home Assistant seit … unverändert“ und der Hinweis nach der Lücke kommen nicht mehr bei PV-Einspeisung,
+  Speicher, Wallbox und Gartenwasser; der Erzeugungszähler der PV bleibt überwacht.
+- Werte von Home Assistant schlagen nicht mehr „Erfahren“ vor, sondern bei ausgeschalteter Technik den Schalter. Im
+  Einrichtungsassistenten schaltet der Weg „Home Assistant“ ihn ein. „Ladevorgänge aus evcc“, „Hinweis bei stehendem Stand“
+  und die Speichergrenze der Belege folgen dem Schalter statt der Stufe.
+- Die Stufen sagen, wie viel Energie-Fachliches die Oberfläche zeigt: neue Beschreibungen in allen Sprachen.
+- Kalender-Abo und Agenda bleiben, wie sie sind; die Abschläge stehen nur im neuen Kalender.
+- **Posteingang:** Das ✕ an einem offenen Dokument fragt kurz nach; ohne Rückfrage löscht die App nur unter „Ohne Bezug“.
+  **Löschen fragt nach,** wenn ein Dokument an Vertrag, Zähler, Rechnung oder Ablesung hängt, und zeigt die Liste
+  ([#123]). **Löschst du eine Rechnung, bleibt ihr PDF unter „Dokumente“** ohne Bezug; bisher ging es nach 24 Stunden
+  ([#124]).
+
+#### Eingaben und Import
+
+- **CSV-Import je Zähler** lässt einen gespeicherten Stand mit gleichem Inhalt unberührt und behält Notiz und „geschätzt“,
+  wenn die Datei sie nicht nennt; die Meldung danach nennt auch „unverändert: n“.
+- **Umzug:** Ein Ziel nach dem Namen schlägt die App nur vor, wenn genau ein Zähler so heißt (bisher bei gleichnamigen
+  Hauptzählern die erste Art).
+- Die Sicherung des eigenen Hauses vor einem Beispielhaushalt bleibt nach „Leer anfangen“, bis du sie löschst (Bekannte
+  Grenze 3.14.0).
+- **„Sicherung herunterladen“** speichert die Datei direkt vom Server, ohne sie im Browser zu lesen. Im Docker-Image und in
+  der App für Home Assistant lässt sich eine Sicherung bis 1 GB hochladen, auch über den Ingress (bisher 256 MB).
+
+#### Oberfläche
+
+- **Lange Seiten klappen auf wie die Hilfe,** und das Gerät merkt sich, was du öffnest: Schaubilder im Überblick und in den
+  Kennzahlen, auffällige Monate der Analyse, ältere Monate unter Zu tun › Verlauf, Prognose im Detail, Rückblick unter
+  Wechsel prüfen, CO₂-Faktoren, Gruppen, Akte, Rechenweg zu § 14a, Monate des dynamischen Tarifs, Vorlagen der
+  KI-Assistenten, Länderprofil im Assistenten, Entwurf aus Dokumenten, Monate im Mietverhältnis, beendete Verträge,
+  Wasservertrag und Sonderzahlungen. Die neutrale Infobox trägt ein „i“.
+- **Weniger Text auf einmal:** „Erste Schritte“ zeigt Fortschritt und nächsten Schritt, alle Schritte unter „Alle Schritte“.
+  Lange Hinweise (Energiefluss, gespeicherte Sicherungen, Sicherheits-Check, KI-Assistenten) zeigen den ersten Satz, der Rest
+  steht im ⓘ; der Vorschlag zur Heizgrenze und die Zähler nennen das Wichtige oben, den Rest unter „Mehr dazu“. Dringendes
+  unter „Zu tun“ zeigt ein rotes Symbol statt eines ganzen roten Satzes.
+- **Übersicht:** Teilen die meisten Kacheln denselben Zeitraum, steht er einmal über der Reihe; Einheiten stehen klein neben
+  der Zahl. Arten ohne Vorjahresvergleich stehen je Grund in einer Zeile. „Reicht mein Abschlag?“ trägt „beim Versorger“,
+  „Reicht die Vorauszahlung?“ „bei der Nebenkostenabrechnung“; Spanne und Abrechnungstag stehen in einer zweiten Zeile. Das
+  Symbol steht neben dem Titel, auch wenn er umbricht; „Dein Hebel“ ist eine Kachel und führt zur Flexibilität.
+- **Zu tun:** Eine erwartete Abrechnung heißt kurz, etwa „Strom: Abrechnung überfällig“; Versorger, Zeitraum und Frist
+  stehen darunter.
+- **Flexibilität:** in Abschnitte gegliedert, beim ersten Aufruf sind „Was du tun kannst“ und „Dein Hebel“ offen; für die
+  Börsenpreise gibt es einen Knopf oben.
+- **Analyse:** Der Monatsvergleich nimmt das jüngste Jahrespaar mit gemeinsamen Monaten; fehlt eins, sagt es ein Satz. Die
+  Koeffizienten eines Modells stehen unter seinem Namen.
+- **Handy und iPad:** Die Reiterleiste rollt zur geöffneten Seite, ein Verlauf am Rand zeigt, dass sie weitergeht; am iPad
+  stehen die Reiter der Einstellungen in einer Zeile. Die Summenzeile einer gestapelten Tabelle trägt die Spaltennamen, der
+  Posteingang sagt „PDF auswählen“, die Leiste des Beispielhaushalts braucht eine Zeile weniger.
+- **Zählerstände:** Der Hinweis auf Heizöl und Holzpellets nennt den Weg in einem Satz, darunter je Art ein kleiner Knopf.
+- **Export:** Die Option heißt „Tabelle (Deutsch, empfohlen)“. Die Viertelstundenreihen nennen Art und Zähler statt
+  interner Kennungen.
+- **Schneller:** Die Übersicht fragt Zähler, Ablesungen und Verträge beim Aufbau nicht mehr doppelt; die Seitenleiste holt
+  ihre Zahlen auf anderen Seiten mit einer Sammelanfrage, für Verwalter mit den Vorschlägen der KI zwei statt acht
+  Anfragen, für Mitglieder eine statt sechs.
+- **„Sicherung“ statt „Snapshot“** ([#119]) in jeder Sprache: „Sicherung speichern“, „Gespeicherte Sicherungen“.
+
+#### Betrieb und Doku
+
+- **Docker-Image auf PHP 8.6** (8.6.1, [#97]): Das offizielle Basis-Image bringt ab 8.6 die Erweiterung `mbstring` nicht
+  mehr mit; das Image baut sie selbst. **Der Bau prüft jede PHP-Erweiterung, die die App braucht,** und bricht ab, wenn eine
+  fehlt. Die CI prüft PHP 8.4, 8.5 und 8.6; die Mindestversion bleibt 8.4.
+- Die Bilder der Prognose in Doku und README zeigen die Werkstatt in drei Stufen. Auf der Projektseite zeigt die Folie „Was
+  können wir sparen?“ den Weg von heute über Sofort sparen bis zum Vorschlag mit „bezahlt nach“, als Beispielhaushalt
+  gekennzeichnet; „Was kostet das nächste Jahr?“ zeigt „Verlauf + Prognose“.
+- **Rechtsgrundlagen:** Die bundesweiten Feiertage, mit denen die App das Fristende beim Gebührenbescheid verschiebt, sind an
+  den Feiertagsgesetzen aller 16 Länder geprüft, die Grundlage der Laufzeitwarnung (§ 309 Nr. 9 BGB) im Wortlaut (vorher
+  „zu prüfen“). Neu: § 130 BGB, Stromsteuer 2027, das EEG 2027 mit Wortlaut (Vergütung neuer Anlagen, Absenkung, Grenze
+  der Einspeisung, negative Preise, Vorbehalt der EU-Genehmigung), auch in der PV-Doku; die Preisobergrenzen des
+  Messstellenbetriebs ab 2027 (Anlagen über 2 statt 7 kW).
+- **FAQ „Was geht ins Internet?“:** Wie bei jedem Abruf sieht der Anbieter der Börsenpreise die Adresse deines Servers; nach
+  ihren Datenschutzerklärungen (Stand Dezember 2026) speichert SMARD sie anonymisiert, Energy-Charts löscht seine Protokolle
+  nach 30 Tagen.
+- Anleitung Home Assistant: Mit § 14a Modul 1 kann der Grundpreis je Tag negativ sein; der Sensor zeigt ihn so. Wie Home
+  Assistant das Gartenwasser nicht doppelt zählt.
+
+### Fixed
+
+#### Fehler aus 3.14.0
+
+- **Zählertausch nach vorhandenen Ablesungen** ([#111]): Wer einen Tausch erst einträgt, wenn es schon Ablesungen ab dem
+  Tauschtag gibt, bekommt jetzt **dieselben Zahlen wie in der umgekehrten Reihenfolge.** Bisher blieben diese Ablesungen
+  beim alten Zähler, es kam eine falsche Warnung „Stand fällt“, und im Tauschmonat fehlte der Rest des alten Zählers.
+  - **Am Tauschtag entscheidet der Stand:** Liegt er näher am Endstand des alten Zählers als am Anfangsstand des neuen,
+    gehört er zum alten, sonst zum neuen. Ein Stand deutlich über dem Endstand des alten gehört nie zum alten, einer
+    deutlich unter dem Anfangsstand des neuen nie zum neuen. Liegt er nur knapp jenseits (gerundete Stände), zählt er nach
+    der Nähe, und die Auswertung nennt ihn unter „Zählerstände prüfen“ als vermutlich gerundet, getrennt von den unplausiblen
+    Ständen, die nicht zählen. Ein Stand am Tauschtag, der auch zum neuen Zähler nicht passt (über dessen nächstem Stand),
+    zählt nicht und steht bei den unplausiblen; die Ablesetabelle schlägt dann keinen Tausch mehr vor. Gehört ein
+    gerundeter Stand zum alten Zähler, beginnt der neue trotzdem am Tauschtag mit seinem Anfangsstand.
+  - **Gespeicherte Daten repariert das Update einmal von selbst,** mit einer Sicherung davor, ebenso beim Einspielen einer
+    älteren Sicherung. Rückfragen beim Erfassen, Vorschau beim Import, Posteingang und die Prüfung geschätzter Endstände
+    einer Rechnung folgen derselben Regel.
+  - Der Tauschdialog nennt als letzte Ablesung den letzten Stand vor dem Tauschtag; in der Ablesetabelle heißt ein
+    vermutlich gerundeter Stand am Tauschtag „Auffällig“ statt „Unplausibel“.
+- **Klimanormal nach dem Beispielhaushalt** ([#112]): „Zum Stand davor“ stellt den Datenordner wieder her, wie er vor dem
+  Beispielhaushalt war, auch Klimanormal und Stand des Wetterabgleichs; „Leer anfangen“ behält das eigene Normal. Bisher blieb
+  das Normal des Beispiels liegen, und das Laden überschrieb ein eigenes Normal eines anderen Orts. **Ein Klimanormal rechnet
+  nur am eingestellten Standort;** liegt nach einer älteren Version noch genau das Normal der Beispielhaushalte im Ordner,
+  sagt „Zu tun“: „Das Klimanormal stammt vermutlich aus dem Beispielhaushalt. Bitte Standort prüfen.“
+- **„Stehende Stände entfernen“ lässt bearbeitete Stände stehen** ([#113]): Jeder Handgriff an einem Stand aus Home
+  Assistant macht ihn zu deinem: Stand, Datum oder Notiz ändern, Foto hinzufügen, „geschätzt“, „an den Versorger gemeldet“,
+  „Nur für die Abrechnung“ oder „Stand ist richtig“. Hast du den letzten Stand vor dem neuen mit „Stand ist richtig“
+  bestätigt, gilt der Stillstand als bestätigt. Die Liste vor dem Löschen zeigt auch Notiz und „Geprüft“.
+- **Saldo eines Vertrags wie im Abrechnungsjahr** ([#114]): Ein Vertrag, der mit seiner Abrechnungsperiode oder in ihr
+  beginnt, zählt von den Sonderzahlungen nur noch zusätzliche Abschlagszahlungen bis zu seinem Ende, auf der Saldo-Karte,
+  unter „Verträge & Abschläge“, im Saldo am letzten Stand, im Saldo-Verlauf und in der KI-Schnittstelle. Bis 3.14 zählte er
+  auch Rück- und Nachzahlungen und Zahlungen nach seinem Ende.
+- **Posteingang: gezahlte Abschläge im Vertrag aus der Rechnung** ([#115]): Aus einem einzeln gelesenen Abschlag
+  („12 × 140,00 €“ als 140 €) wurde die Jahressumme, und der Vertrag nannte 11,67 € statt 140 € im Monat. Jetzt gilt die
+  genannte Summe, wenn die Rechnung mit ihr aufgeht; geht sie nicht auf oder ist die Summe unsicher gelesen, trägt der
+  Vorschlag **keine** Abschlagszeile ein und sagt, warum. Hast du jeden Abschlag bestätigt oder korrigiert, gilt deine Liste.
+  Die Regel gilt auch für schon ausgelesene Dokumente.
+- **Posteingang: eine Netto-Rechnung geht nicht mehr als brutto in den Vertrag.** Stand im Kopf der Preistabelle „netto“
+  und las die App ohne Beleg „brutto“, bleibt der Preis jetzt markiert und wird nicht übernommen.
+- **Mietbericht: Wasser aus den Ständen** ([#116]): Budget und Bericht rechnen Kalt- und Warmwasser mit den ungerundeten
+  Mengen, nicht mehr mit den auf 0,1 m³ gerundeten Monatsmengen.
+- **„Werte löschen“ verwirft offene Vorschläge der KI** ([#117]); bisher schrieben sie beim Übernehmen in den geleerten
+  Zähler. **Eingerichtet bleibt eingerichtet** ([#117]): Stehen alle übrigen Grundlagen, fällt ein Haus ohne zweiten Stand
+  nicht mehr nach 46 Tagen auf „Einrichtung 6 von 7“ zurück.
+- **Herkunft nach dem Umzug** ([#118]): Ersetzt ein Umzug oder CSV-Import einen gespeicherten Stand mit anderem Wert, trägt
+  er danach die Herkunft des Imports, wie die Doku es sagt. **Speichern ohne Verbindung** ([#118]): neben den eingereihten
+  Ständen nur noch die Meldung, dass sie auf die Verbindung warten, nicht mehr dazu „Keine Eingaben, nichts zu speichern“.
+- **„Sicherung“ statt „Snapshot“** ([#119]): Die Meldung nach dem Laden eines Beispielhaushalts nennt die Sicherung davor
+  mit Anlass und Zeitpunkt statt mit dem Dateinamen.
+- **Jahresbericht, Grundversorgung** ([#120]): Die Vertragszeile `agenda.timelines[]` trägt `basic_supply: true`, wie mit
+  3.14.0 zugesagt.
+- **Notiz im Verlauf nur Text** ([#121]): Eine Zahl oder ein Wahrheitswert als Notiz ist `400`; bisher wurde aus 5 die
+  Notiz „5“, beim Erledigen eines Termins fiel eine Liste still weg. Eine Sicherung mit einer solchen Notiz spielt der
+  Import nicht ein. Das KI-Werkzeug `apply_proposal` heißt auf Englisch „Take over a proposal“, wie der Knopf.
+- **Alte Stile nach einem Update** ([#127], aus Discussion [#125]): Nach einem Update zeigte die neue Oberfläche ab dem
+  zweiten Laden wieder die alten Stile aus dem Speicher des Browsers, dauerhaft. Jetzt lädt der Service Worker die Dateien
+  am Browser-Cache vorbei vor, holt Stile zuerst vom Server, und die Seite lädt einmal neu, wenn ein neuer Worker sie
+  übernimmt.
+
+#### Dokumente ([#123])
+
+- **Ablegen behält die Zuordnung.** Standen alle Werte schon im Vertrag, fehlte das Dokument danach in dessen Akte. Schon
+  abgelegte Dokumente bekommen Vertrag und Zähler beim Update, wenn eine Nummer im Dokument eindeutig ist.
+- Ein PDF an Rechnung und Nebenkostenabrechnung ging verloren, wenn die Rechnung gelöscht wurde.
+
+#### Rechnen
+
+- **Monat ohne Börsenpreis:** Er bekam im Rückblick und in Wechsel prüfen still den Preis des Vormonats (vor dem ersten
+  Preis den eines späteren Monats). Jetzt nehmen Rückblick und Wechsel prüfen denselben Monat aus einem der drei Vorjahre
+  und nennen ihn als Annahme. Gibt es ihn dort nicht, zählt der Monat im Rückblick nicht und steht da; in Wechsel prüfen
+  lässt sich das Angebot dann nicht berechnen und nennt den Monat, bis „Börsenpreise laden“ die Lücke füllt. Sind die
+  Viertelstundenpreise eines Monats geladen, gilt ihr Mittel als Monatsmittel.
+- **Erwartung zur Abrechnung ohne Hochrechnung** (Einspeisung ohne Wetterdaten, Wasser ohne Abschlag, Heizöl, Pellets):
+  Der Rest zählt jetzt tagesgenau ab der letzten Ablesung bis zum Abrechnungstag. Bis dahin zählte er ab heute in ganzen
+  Monaten; ab etwa zwei Wochen vor der Abrechnung fehlte der ganze Rest samt Abschlag.
+- **Wechsel in weiter Zukunft:** Ein dynamisches Angebot rechnete das zweite Jahr ganz oder teilweise mit dem letzten
+  bekannten Preis; jetzt gilt in jedem Monat dessen Preis oder eine genannte Annahme.
+- **Verträge mit Preisen je Monat** ([#88]): Fehlte ein Monat, galt still der Preis des Vormonats, nach dem letzten Eintrag
+  für alle weiteren Monate, auch in Prognose und erwartetem Saldo. Jetzt sagt die App an jedem Monat, woher sein Preis
+  kommt. Für künftige Monate nimmt sie denselben Monat aus dem jüngsten Jahr mit Preis, sonst den letzten Preis, als Annahme.
+  Jahresbericht und Posteingang nennen ein gespeichertes Angebot, das sich nicht rechnen lässt, mit dem Grund.
+- **Prognose eines Zählwerks im Gruppenvertrag (HT/NT):** Sie rechnete jeden Monat zum letzten bekannten Preis, folgte keinem
+  Preiswechsel des Gruppenvertrags, und ein früherer eigener Vertrag lief in ihr weiter. Jetzt rechnet sie an jedem Tag nach
+  dem Vertrag, der gilt; mit Preisen je Zählwerk ist die Gruppe die Summe der Zählwerke plus feste Kosten, auf den Cent.
+- **Rechnungen mit und ohne CO₂-Betrag im selben Jahr:** Fehlte an einer Rechnung der Betrag, fielen die Beträge aller
+  Rechnungen des Jahres weg. Jetzt zählen sie mit ihrem Betrag; nur der Rest wird gerechnet.
+- **CO₂ im Abrechnungsjahr an Randmonaten** war zu klein (zweimal anteilig gekürzt, im geteilten Monat nach Tagen statt nach
+  Menge).
+- **Messentgelt bei § 14a Modul 2:** Hatte die Wärmepumpe einen eigenen Zählpunkt mit eigenem Vertrag, prüfte die App das
+  Messentgelt gegen die Grenze ohne Steuerung (30 €) statt gegen die für steuerbare Verbrauchseinrichtungen (50 €) und
+  meldete „zu hoch“. Mit der neuen Kennung am Vertrag gilt die richtige Grenze.
+- **Fristen nach einem 29. Februar:** Für die Nebenkostenabrechnung (§ 556 Abs. 3 BGB) und die Erstattung der CO₂-Kosten bei
+  Etagenheizung (§ 6 Abs. 2 CO2KostAufG) nannte die App einen Tag zu spät den 1. März; richtig ist der 28. Februar des
+  Folgejahrs (§ 188 Abs. 3 BGB).
+- **Ende Januar ein Monat zu weit:** Ohne Kündigungsfrist im Vertrag nannte die App als Platzhalter für den Wechseltag vom
+  29. bis 31. Januar den 1. März statt den 1. Februar, ebenso den angenommenen Beginn eines neuen Abschlags aus einer
+  Rechnung ohne Datum.
+- **Ein Vertrag, der nach seinem Ende weiterlief,** bis ein Folgevertrag begann, endet am Tag vor dem Folgevertrag; bisher
+  begann sein Saldo nach seinem Ende (`effective_end` ist sein letzter Tag).
+- **„Stand am Preiswechsel ablesen“:** fehlte unter „Zu tun“ der App, obwohl Kalender, Home Assistant und API sie nannten;
+  bei weiterlaufenden Verträgen kam ein neuer Preis nach dem eingetragenen Ende ohne Erinnerung.
+- **„Heizwärme kommt aus: Strom“ zur Miete mit gemessener Heizwärme** machte den Hauptstromzähler zum Heizstrom und empfahl
+  das Messkonzept.
+
+#### Eingaben und Daten
+
+- **Eine Sicherung mit vielen Dokumenten lässt sich wieder einspielen.** Die App liest die Dokumente Datei für Datei: Eine
+  Sicherung von 700 MB mit 500 PDFs braucht beim Einspielen rund 10 MB statt mehr als 768 MB. Bisher brach das Einspielen
+  mit der PHP-Vorgabe von 128 MB schon ab rund 35 MB ab. Das gilt für das Hochladen, für gespeicherte Sicherungen und für
+  „Beispielhaushalt verlassen“.
+- Eine Sicherung über der Grenze von PHP (`post_max_size`) meldet „zu groß“ mit Größe und Grenze statt „Kein
+  backup_version-Feld“. **Eine Sicherung aus einer neueren Version** weist die App ab („Sicherung aus einer neueren
+  Version“).
+- **Beim Einspielen einer Sicherung prüft die App auch Preismodell und dynamisches Angebot;** bisher ging ein Aufschlag unter
+  null ohne Meldung durch.
+- **Beschädigte Datendatei in einem neuen Haus:** War `inbox.json` oder eine Datei mit Ablesungen beschädigt, solange die
+  Einrichtung offen war, kam ein leerer Fehler (500); jetzt 503 mit der Meldung, welche Datei beschädigt ist.
+- **Umzug:** Eine Zelle über mehrere Zeilen (etwa eine Notiz des eigenen Exports) zerfällt nicht mehr in eine unlesbare
+  Zeile und einen falschen Zähler. Mehrere Stände an einem Tag: Es zählt der mit der spätesten Uhrzeit, nicht die letzte
+  Zeile der Datei. Im Zeitreihen-Import lagen in einer Datei mit der neuesten Zeile zuerst die Viertelstunden der doppelten
+  Herbststunde vertauscht.
+- **CSV-Import am Zähler:** Ein vorgemerkter Stand (Spalte „Zukunft“) bleibt vorgemerkt, auch wenn sein Tag vorbei ist.
+- **Vertrag der Einspeisung:** Ein eingetragener Abschlag wurde still verworfen; die Maske bot einen Grundpreis an, den die
+  App nie speicherte (das Feld entfällt).
+- **Szenario der Prognose über die Schnittstelle:** Zahlen mit Komma („1,5“) zählen wie in den Feldern der App; bis dahin
+  lehnte `/api/forecast/scenario` sie mit 400 ab.
+
+#### Oberfläche und Texte
+
+- **PDF:** In Vorschau am Mac und am iPad klebte das Wort nach „€“ am Zeichen („985 €und“), im Jahresbericht wie im Bericht
+  der Werkstatt.
+- Ein „·“ steht nicht mehr allein am Anfang einer Zeile, ein ⓘ nicht mehr allein in der nächsten Zeile. In Listen mit
+  Symbol steht der erste Satz neben dem Symbol, auch am Handy. Im Posteingang steht kein Link „Einrichten“ mehr über „Auslesen
+  einrichten“; beim dynamischen Tarif stehen beide Knöpfe in einer Reihe. Beim Korrigieren einer Teilmenge fehlte die
+  Beschriftung des Felds „Menge (kWh)“.
+- Unter PHP 8.6 meldete PHP beim Jahresbericht eine Abkündigung (`strcoll()`); die Reihenfolge des Glossars bleibt gleich.
+- **Jahresbericht, Seite 1:** „Abschlag passt“ steht nur noch, wenn die erwartete Nachzahlung oder das Guthaben höchstens
+  5 € beträgt, wie an der Saldo-Karte. Darüber, bis zur Aufgabe „Abschlag anpassen“, steht ein Hinweis mit dem Satz der
+  Karte. Bis dahin hieß es dort „Abschlag passt“, während Karte und Kapitel „Geld“ eine Lücke von rund 39 € nannten.
+- **Jahresbericht, „Vergleich mit dem Vorjahr“:** Ist das Berichtsjahr erst zum Teil erfasst, sagt der Kasten das wie die
+  Ampel („2026 ist erst zu 10 von 12 Monaten erfasst. Verglichen wird mit 2025, sobald das Jahr vollständig ist.“). Bis
+  dahin stand dort „Für 2025 fehlen Daten zum Vergleich.“, auch wenn 2025 ganz erfasst war.
+- **Frist der Nebenkostenabrechnung:** Kalender, Agenda und Home Assistant nennen den Termin jetzt „Letzter Tag der
+  Nebenkostenabrechnung für den Zeitraum bis …“. Bis dahin las sich „Nebenkostenabrechnung bis zum 29.02.2024 fällig“ wie
+  eine seit einem Jahr abgelaufene Frist; der Tag selbst stimmte.
+- **Schlüssel anlegen:** Die Meldung zu einem unbekannten Bereich nennt alle Bereiche, die die App annimmt (bis dahin
+  fehlten `inbox`, `mcp` und `mcp_write`).
+- Niederländisch: Heizöl heißt überall „huisbrandolie“.
+
+#### Doku
+
+- Die Installationsanleitung nannte `mbstring` optional; die App braucht es. Sie nennt jetzt alle Erweiterungen mit Zweck.
+  Ohne `iconv` bricht der PDF-Bericht ab; die Anleitung sagte bisher das Gegenteil.
+- `min_temp_days_forecast` entfällt frühestens mit v4.0.0; dort stand „mit v3.0.0“. `baujahr` wirkt seit 3.15 wieder.
+- Anleitung Home Assistant: Nach einem Zählertausch müssen die markierten Stände bestätigt werden; der Tausch allein
+  bestätigt sie nicht.
+- **Nach dem Wetter verteilt** ([#121]): Die Grundlagen nennen beide Bedingungen für fehlende Wetterdaten (Gas, Fernwärme und
+  Heizwärme bei mehr als einem Zehntel der Tage ohne Temperatur und Normal, die PV unter 90 % gemessener Einstrahlung). Die
+  Rollentabelle sagt, dass nur die Verwaltung die Liste „Wieder in Betrieb“ abschließt. Das Beispiel „Eigenheim mit
+  Gasheizung“ im Änderungsprotokoll 3.14.0 nennt den Ladetag.
+
+### Security
+
+- Härtung der Maske für Kennnummern und der Bereinigung von Texten an die KI.
+- **Belege in einer Sicherung** dürfen nicht größer sein als beim Ablegen (Foto 3 MB, PDF 10 MB); die Prüfung von Pfad,
+  Art und Prüfsumme bleibt, bevor etwas geschrieben wird.
+- **Zähler anlegen, Verbrauchsarten wählen und den Wetterabgleich von Hand starten nur für die Verwaltung,** auch über
+  „Messkonzept einrichten“ und „Haushalt aus Dokumenten“ (`403`), am Server wie in der Oberfläche. Ohne Anmeldung gilt
+  keine Einschränkung.
+- **Neuer Schlüsselbereich „Lesen und abhaken“:** Er liest wie „Lesen“ und darf nur Punkte aus „Zu tun“ abhaken, sonst
+  nichts schreiben.
+- **Vorschläge der KI an die Werkstatt** brauchen den Bereich `mcp_write` und werden **immer in der App bestätigt,** auch wenn
+  „Übernahme nur in der App bestätigen“ aus ist; Kosten, Förderung, Preise, Zins und Arbeitszahl weist der Server ab.
+
+### Bekannte Grenzen
+
+- **Werkstatt:**
+  - Sie rechnet mit heutigen Preisen, einer einstellbaren Preisentwicklung und dem Klimanormal. **„Wie sicher ist das?“
+    enthält nicht:** den Klimatrend, einen eigenen Weg des CO₂-Preises ab 2028 (außer dem Szenario aus den
+    Einstellungen), den Wasserpreis, eine Änderung der Vergütung der Einspeisung und das Zusammenwirken des Ertrags mit
+    Wetter und Arbeitszahl.
+  - Richtwerte gibt es nur für Deutschland. Eine Förderung trägt nur ihr ein; die Werkstatt nimmt nie eine an.
+  - Für neue Geräte rechnet sie § 14a Modul 1 oder 2, nicht Modul 3 und keinen dynamischen Tarif nur für das Gerät; beides
+    rechnet die Karte § 14a.
+  - Der Bericht ist eine Rechnung mit euren Daten, **keine Energieberatung und kein Ersatz für die Planung durch einen
+    Fachbetrieb.**
+  - Bei einer groben Suche (über die API mit mehr als 400 Kombinationen) zeigen „Alle Kombinationen“ und „Was bringt jeder
+    weitere Euro?“ nur die gerechneten. „Wie sicher ist das?“ nach einer großen Suche über die API braucht auf kleiner
+    Hardware deutlich länger; die Wege der App erzeugen diese Anfrage nicht.
+  - Die Vergütung neuer PV nach dem EEG 2027 steht unter dem Vorbehalt der EU-Genehmigung; die Absenkung je Halbjahr
+    rechnet die App selbst, maßgeblich ist die Veröffentlichung der Bundesnetzagentur. Stunden mit negativem Börsenpreis
+    und die Volleinspeisung rechnet die Werkstatt nicht. Ob ein Haus ein eigenes Dach hat, weiß sie nur über den
+    Gebäudetyp.
+- **Gutschrift des Netzbetreibers:** Die Erkennung ist an echten Dokumenten noch nicht geprüft und bleibt experimentell.
+  „Haushalt aus Dokumenten“ übergeht Gutschriften.
+- **Dokumente:** Von Hand lassen sich Belege an Vertrag, Rechnung und Zähler hängen, nicht an Ablesung, Zeitraum oder
+  Nebenkostenabrechnung. Titel von Terminen und Verlauf nennen weiter den Dateinamen.
+- **Dynamischer Tarif:** nur für die Gebotszone DE-LU. Energy-Charts liefert dieselben Daten wie SMARD, also Ausfallschutz und
+  keine unabhängige zweite Messung. Ohne eigene Viertelstunden ist der Tagesverlauf eine Annahme (zwei Lastformen, kein
+  Standardlastprofil).
+- **§ 14a:** Die Zeitfenster von Modul 3 rechnet die Karte nur mit Viertelstunden am Zähler nach. Neue Regeln der
+  Bundesnetzagentur zu den Netzentgelten (AgNes) sind noch nicht festgelegt und nicht enthalten.
+- **Home Assistant:** Den Grundpreis je Tag nutzt das Energie-Dashboard erst ab der Version mit einer Funktion für feste
+  Kosten. Fremde Dateien „Datum;Uhrzeit;Zählerstand“ zählen im Import weiter wie in 3.14.
+- **Preiswechsel:** Teilmengen schon erfasster Rechnungen trägst du von Hand nach. Wer nicht nach Gradtagzahlen abgerechnet
+  wird, wählt am Vertrag „nach Tagen“.
+- **Strom am Preiswechsel nach Tagen:** Strom, auch eine Wärmepumpe, teilt die App am Preiswechsel nach Tagen, Heizgas nach
+  Gradtagzahlen. Jahreszeitliche Schwankungen, die nach § 12 Abs. 2 StromGVV „angemessen zu berücksichtigen“ sind, rechnet
+  sie bei Strom noch nicht ein, auch nicht am Stichtag der Stromsteuer (§ 118 Abs. 55 EnWG). Ein Stand am Tag des
+  Wechsels geht vor; „Zu tun“ erinnert daran.
+- **Stromsteuer:** Die App rechnet nicht selbst mit der Steuer; ob ein Preis mit Garantie 2028 steigt, regelt der Vertrag.
+- **Umzug:** Vorlagen für verbreitete Apps kommen mit 3.16.
+- **Wärmepumpe und PV-Prognose nach dem Wetter bleiben aus,** wie in 3.14. Das Heizmodell aus [#38] bekommt in 3.16 einen
+  neuen Anlauf; der Testhaushalt daraus läuft jetzt als Haushalt über den Weg der Prognose.
+- **Aus den Bekannten Grenzen von 3.14.0 behoben:** die Kachel „Abschläge“ an Zählern mit Verbrauch je Zeitraum, Tage ohne
+  Preis in Werkstatt, KI-Schnittstelle und Ladestrom-Nachweis, die Termine einer neuen Abschlagszeile, die Sicherung des
+  eigenen Hauses nach „Leer anfangen“ und der Wetterabgleich von Hand durch Mitglieder.
+
+**Österreich und Schweiz: Wir suchen eine Beispielrechnung.** Seit 3.15 stehen alle deutschen Regeln und Jahreswerte in
+einem eigenen Länderkern. Damit können wir Österreich und die Schweiz als eigene Länder anlegen, mit ihren Preisen,
+Steuern und Abgaben. Dafür brauchen wir eine echte Jahresabrechnung für Strom oder Gas aus Österreich oder der Schweiz:
+Zeitraum, Verbrauch, Arbeits- und Grundpreis, Abgaben und Steuern, Teilbeträge bzw. Akonto. Bitte schwärze vorher Name,
+Adresse, Zähler-, Kunden- und Vertragsnummern. Wer mitmacht, testet danach die erste Fassung mit seinen eigenen Zahlen.
+Melde dich in [#80]. In der Schweiz geht es zuerst um Verbrauch, Preise, Akonto und Saldo, ohne Wechsel und Kündigung.
+
+**v3.16.0 erscheint, wenn es fertig ist.** Schwerpunkt: für alle verständlich. Lange Texte in der App übersichtlich wie die
+neue Hilfe, die Kosten aus Home Assistant als eigene Statistik, Vorlagen für den Umzug aus verbreiteten Apps; unter der
+Haube zieht die Verbrauchsrechnung mit unveränderten Zahlen in kleinere Bausteine, als Grundlage für einen neuen Anlauf
+der Prognose nach dem Wetter.
+
+### Migration
+
+Kein Schemaschritt: Schema bleibt 1.8.0, Sicherungsformat 3.0, CSV-Format 1 (die Ablesungen bekommen hinten die Spalte
+„Uhrzeit“; Dateien ohne sie lesen sich wie bisher). Alle neuen Felder sind optional. **Beim ersten Start laufen zwei
+Reparaturen einmal,** ohne die Form der Daten zu ändern: `reading_devices` (Gerät der Ablesungen nach einem nachträglich
+erfassten Zählertausch, [#111]) und `inbox_assignments` (Vertrag und Zähler abgelegter Dokumente, [#123]). Ändert eine von
+ihnen etwas, legt die App vorher eine Sicherung an; erledigte stehen in `meta.json` unter `repairs`. Beim Einspielen einer
+älteren Sicherung laufen sie erneut. Gaszähler ohne Rolle gelten als `heating`.
+
+### Tests
+
+- **Ein Umbau ohne Zahlenänderung ist belegt, nicht behauptet:** Für den Länderkern sind alle Antworten der App vor und
+  nachher Byte für Byte gleich, an den Beispielhaushalten mit Varianten, in vier Ländern und an acht Stichtagen. Jede
+  Änderung an Rechnung, Saldo oder Prognose vergleicht die Antworten an allen Beispielhaushalten und den unordentlichen
+  Testhaushalten mit dem Stand davor; die Werkstatt antwortet nach Raster und grober Suche mit denselben Vorschlägen.
+- **Jede neue Regel hat eine Gegenprobe, die sie bricht;** bei jeder Zusammenführung laufen alle Sammlungen von
+  Gegenproben, auch die früherer Releases, und jede Probe muss rot werden.
+- **PHPUnit unter PHP 8.4 und 8.6** bei jeder Zusammenführung, die CI prüft 8.4, 8.5 und 8.6. Die Zeitreise lief über alle
+  13 Stichtage; ihre Befunde sind behoben. Am Stand des Release ist sie an allen 13 Stichtagen grün; was nur unter der Last
+  paralleler Läufe rot wurde, ist allein nachgeprüft.
+- **Werkstatt:** „Wie sicher ist das?“ ist mit festem Startwert reproduzierbar, Streuung 0 ergibt die einfache Rechnung;
+  Seite und Bericht lesen dieselbe Liste wahlfreier Werte und dieselben Texte; die grobe Suche liefert an allen
+  Beispielhaushalten dieselben Vorschläge samt Gründen wie die vollständige.
+- **Testhaushalt aus [#38]:** Die Monatsreihe läuft als Haushalt über den Weg der Prognose (Einstellungen, Teilung nach
+  Tagen, Monate mit Tausch, Zäsur oder Verteilung fallen heraus); der Test prüft die Zahl der Punkte neben a und c. Keine Zahl
+  der App ändert sich.
+- **Entwicklung:** Die CI installiert jsdom und Playwright in festen Versionen (`tests/package-lock.json`), auch der
+  wöchentliche Lauf mit verstellter Uhr. Testserver bleiben nach einem abgebrochenen Lauf nicht mehr stehen. Ein Upload über
+  `post_max_size` ist ohne Server geprüft, weil der eingebaute Server unter PHP 8.6 selbst mit 413 antwortet.
+- **6351 PHPUnit-Tests und alle Node-Suiten im Volltest grün.**
+
+### Lessons Learned
+
+- **Jede Dateiart braucht eine Regel für den Cache.** Stile ohne eigene Cache-Regel kamen nach einem Update aus dem Speicher
+  des Browsers, obwohl der Service Worker neu war. Mit dem Entwicklungsserver ließ sich das nicht nachstellen, erst mit einem
+  Webserver mit Cache-Angaben wie im Image.
+- **Eine Regel an einer Stelle.** Ob ein Haushalt mit eigenem Strom heizt, wusste die Prognose; die Werkstatt fragte es
+  eigens und kam bei gemessener Heizwärme zu einem anderen Ergebnis. Jetzt fragen beide dieselbe Regel.
+- **Zwei richtige Teile ergeben nicht von selbst ein richtiges Ganzes.** Der Vorschlag der KI und § 14a in der Werkstatt
+  waren je für sich getestet; zusammen hätte ein Vorschlag ohne Vertrag § 14a still ausgeschaltet. Erst die Zusammenführung
+  zeigte es, jetzt hält ein Test die Naht.
+- **Was die Seite zeigt, muss der Bericht zeigen.** Der Bericht der Werkstatt hatte eine eigene, kürzere Liste wahlfreier
+  Werte und schrieb „fehlt“, wo die Seite rechnete. Jetzt lesen beide dieselbe Liste, und ein Test hält sie gleich.
+- **Langsame Hardware ist ein eigener Nutzer.** Die Suche der Werkstatt war am Entwicklungsrechner schnell und auf kleiner
+  Hardware um ein Vielfaches langsamer. Erst die Messung dort zeigte, dass eine grobe Suche nötig ist, und dass sie dieselben
+  Vorschläge finden muss wie die vollständige.
+- **Eine Prognose ist keine Forderung.** „Nachzahlung“ in Höhe der Jahreskosten an einem neuen Vertrag ohne Abschlag klang
+  wie eine Rechnung. Ergebnis und Prognose haben jetzt verschiedene Wörter, und ohne Abschlag gibt es keinen Saldo.
+- **Ein Umbau ist fertig, wenn alles gleich bleibt.** Der Länderkern zog um, ohne dass sich eine Antwort um ein Byte
+  änderte; jede Abweichung war ein Befund und kein Rundungsrauschen.
+
+[#38]: https://github.com/Bingerminger/energietracker/issues/38
+[#80]: https://github.com/Bingerminger/energietracker/issues/80
+[#81]: https://github.com/Bingerminger/energietracker/issues/81
+[#82]: https://github.com/Bingerminger/energietracker/issues/82
+[#83]: https://github.com/Bingerminger/energietracker/issues/83
+[#84]: https://github.com/Bingerminger/energietracker/issues/84
+[#86]: https://github.com/Bingerminger/energietracker/issues/86
+[#88]: https://github.com/Bingerminger/energietracker/issues/88
+[#89]: https://github.com/Bingerminger/energietracker/issues/89
+[#92]: https://github.com/Bingerminger/energietracker/issues/92
+[#93]: https://github.com/Bingerminger/energietracker/issues/93
+[#97]: https://github.com/Bingerminger/energietracker/issues/97
+[#99]: https://github.com/Bingerminger/energietracker/discussions/99
+[#100]: https://github.com/Bingerminger/energietracker/issues/100
+[#102]: https://github.com/Bingerminger/energietracker/issues/102
+[#104]: https://github.com/Bingerminger/energietracker/issues/104
+[#111]: https://github.com/Bingerminger/energietracker/issues/111
+[#112]: https://github.com/Bingerminger/energietracker/issues/112
+[#113]: https://github.com/Bingerminger/energietracker/issues/113
+[#114]: https://github.com/Bingerminger/energietracker/issues/114
+[#115]: https://github.com/Bingerminger/energietracker/issues/115
+[#116]: https://github.com/Bingerminger/energietracker/issues/116
+[#117]: https://github.com/Bingerminger/energietracker/issues/117
+[#118]: https://github.com/Bingerminger/energietracker/issues/118
+[#119]: https://github.com/Bingerminger/energietracker/issues/119
+[#120]: https://github.com/Bingerminger/energietracker/issues/120
+[#121]: https://github.com/Bingerminger/energietracker/issues/121
+[#122]: https://github.com/Bingerminger/energietracker/issues/122
+[#123]: https://github.com/Bingerminger/energietracker/issues/123
+[#124]: https://github.com/Bingerminger/energietracker/issues/124
+[#125]: https://github.com/Bingerminger/energietracker/discussions/125
+[#126]: https://github.com/Bingerminger/energietracker/discussions/126
+[#127]: https://github.com/Bingerminger/energietracker/issues/127
+[#128]: https://github.com/Bingerminger/energietracker/issues/128
+
+---
+
 ## [3.14.0] — 2026-12-08 — Neuer Einstieg, Umzug aus anderen Apps, Monate nach dem Wetter
 
 MINOR-Release ohne Schemaschritt (bleibt 1.8.0). Schwerpunkt sind **ein neuer Einstieg, lange Verläufe und der Umzug aus
@@ -578,10 +1576,12 @@ PV-Prognose nach dem Wetter bleiben aus.** API, CSV-Format 1, Sicherungsformat 3
   Temperaturhistorie der Beispieldaten, deren erfundene Temperaturen kälter sind als das Leipziger Normal. **Bereinigte
   Heizung und Heizprognosen sinken um 4 bis 15 %**, die Bänder der Prognose werden breiter. In den zwei Eigenheimen kommt
   die eigene Physik dazu (unter „Beispieldaten“):
-  - „Eigenheim mit Gasheizung“: Gasprognose 19.600 → 17.670 kWh im Jahr; der Saldo am Vertragsende wird von
-    „ausgeglichen“ (+4 €) zur **Erstattung** (−230 €), Vorschlag Abschlag 165 → 137 €. Der erfundene Vergleichswert der
-    Heizung sinkt von 132 auf 119 kWh/m², damit die Heizung 2025 gelb bleibt (bereinigt 124,7 kWh/m², +4,8 %); 2024 ist
-    rot.
+  - „Eigenheim mit Gasheizung“ (geladen und gerechnet am 08.12.2026, ohne Wetterabruf): Gasprognose 19.568 → 17.702 kWh
+    im Jahr; der erwartete Saldo zur Abrechnung am 13.10.2027 wird von einer **Nachzahlung** (+17 €) zum **Guthaben**
+    (−116 €), Vorschlag Abschlag 167 → 148 € (laufender Abschlag 165 → 160 €). Der erfundene Vergleichswert der Heizung
+    sinkt von 132 auf 119 kWh/m²: Die Heizung 2025 bleibt gelb (bereinigt 139,4 → 124,6 kWh/m², +5,6 → +4,7 %), 2024
+    wird rot (144,6 → 149,7 kWh/m², +9,5 → +25,8 %). Die Zahlen hängen am Tag des Ladens, am meisten Saldo und Vorschlag
+    (geladen am 15.12.2026: −106 €, 149 €).
   - „Eigenheim mit Wärmepumpe und PV“: Wärmepumpe 3.896 → 3.470 kWh Strom im Jahr 2025, Jahresarbeitszahl 3,3 → 3,2;
     Hebel der Flexibilität 86 → 75 € mit dem Vertrag, wie er ist, 248 → 237 € mit dynamischem Tarif. PV, Speicher und
     Wallbox unverändert.

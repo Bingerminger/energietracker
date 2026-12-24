@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Energietracker\Tests\Services;
 
 use Energietracker\Config\Rights;
+use Energietracker\Services\DynamicTariffService;
 use Energietracker\Services\LetterService;
 use Energietracker\Services\RightsService;
 use Energietracker\Services\SettingsService;
@@ -117,6 +118,30 @@ final class ReadmeClaimsTest extends TestCase
             preg_match_all('#(?:src|srcset)="((?:docs|public)/[^"]+)"#', (string)file_get_contents(self::root() . "/$f"), $m);
             self::assertGreaterThanOrEqual(10, count($m[1]), $f);
             foreach ($m[1] as $img) self::assertFileExists(self::root() . '/' . $img, "$f: $img");
+        }
+    }
+
+    /**
+     * v3.15.0 (E88) — „Auf einen Blick“ beginnt mit den drei Hauptfunktionen des Release, unter den Namen, die sie in der
+     * App tragen (Werkstatt, „Dokumente“, „Lohnt sich ein dynamischer Tarif?“), und endet mit der Technik (Home Assistant,
+     * KI, Daten). Der Zeitraum „letzten zwölf vollen Monate“ ist der der Karte.
+     */
+    public function testMainFeaturesComeFirstWithTheNamesOfTheAppAndTechnologyLast(): void
+    {
+        self::assertSame(12, DynamicTariffService::MONTHS);
+        foreach ([
+            'README.de.md' => ['de', '„', '“', 'letzten zwölf vollen Monaten'],
+            'README.md' => ['en', '“', '”', 'last twelve full months'],
+        ] as $f => [$lang, $open, $close, $months]) {
+            $cat = json_decode((string)file_get_contents(self::root() . "/public/locales/$lang.json"), true);
+            preg_match_all('#^\| <img src="docs/assets/promo/icons/([a-z]+)\.svg" width="32" alt=""> \| (.*) \|$#m',
+                (string)file_get_contents(self::root() . "/$f"), $m);
+            self::assertCount(10, $m[1], "$f: Zeilen der Tabelle");
+            self::assertStringStartsWith('**' . $cat['werkstatt']['title'] . '**', $m[2][0], "$f: zuerst die Werkstatt");
+            self::assertStringContainsString($open . $cat['nav']['documents'] . $close, $m[2][1], "$f: dann die Dokumente");
+            self::assertStringStartsWith('**' . $cat['tariff']['dyn']['title'] . '**', $m[2][2], "$f: dann der dynamische Tarif");
+            self::assertStringContainsString($months, $m[2][2], "$f: Zeitraum der Karte");
+            self::assertSame(['stecker', 'ki', 'schloss'], array_slice($m[1], -3), "$f: Technik am Ende");
         }
     }
 }

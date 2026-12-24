@@ -944,7 +944,9 @@ the measured months.
 `verdict` is a key: `surcharge` (back-payment) when
 `projected_end_balance > 5`, `refund` when `< -5`, otherwise `balanced`. For PV
 feed-in the axis is inverted: `payout`, `reclaim`, `balanced`. The interface
-translates the key (`utility.verdict.*`). Up to v1.9.x German words were
+translates the key (`utility.verdict.*`). *(v3.15.0)* With `advance_missing: true`
+(no advance entered) the number is no balance but costs: card and AI give no
+verdict, `/api/summary` then reports `verdict: null`. Up to v1.9.x German words were
 emitted here — v2.0.0 changed that **without notice**; that is exactly why the
 [stability promise](api.md#stability-promise-v260) exists
 since v2.6.0.
@@ -1391,8 +1393,8 @@ curl 'http://nas.local:8080/api.php/api/utility/gas/meters/m_gas_main/forecast?c
 
 The response additionally carries `co2_scenario` (`eur_t`, `from`,
 `delta_ct_per_kwh`, `delta_cost_12m_eur`) and, per forecast month from 2027,
-`co2_delta_eur`. At 150 instead of 60 €/t that is, for gas,
-(150 − 60) × 0.18139 / 10 × 1.19 = 1.94 ct per kWh more. The forecast itself does
+`co2_delta_eur`. At 150 instead of 65 €/t (price 2027) that is, for gas,
+(150 − 65) × 0.18139 / 10 × 1.19 = 1.83 ct per kWh more. The forecast itself does
 not change.
 
 ---
@@ -1451,7 +1453,8 @@ Rules and formula: [API reference → Wholesale prices](api.md#wholesale-electri
 
 ### Load from SMARD — `POST /api/market-prices/sync-smard`
 
-The only download of its kind, only on request:
+Only on request; *(v3.15.0)* if SMARD does not answer or months are missing, the same call fetches them from
+Energy-Charts (`energy_charts_months` in the response):
 
 ```bash
 curl -X POST 'http://nas.local:8080/api.php/api/market-prices/sync-smard'

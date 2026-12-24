@@ -14,18 +14,21 @@ use PHPUnit\Framework\Attributes\CoversClass;
  *
  * Erfundener Haushalt: Strom, genau 10 kWh am Tag seit 01.01.2025, Ablesung am Monatsersten bis
  * 01.10.2026 und am 07.10.2026; Vertrag ab 01.01.2026: 10 ct/kWh, Grundpreis 12 €/Monat, Abschlag
- * 100 €/Monat; heute 20.10.2026. Sonderzahlungen: Nachzahlung 50 € am 15.05.2026 (vor der
- * Ablesung), Rückzahlung 30 € am 10.10.2026 (danach).
+ * 100 €/Monat; heute 20.10.2026. Sonderzahlungen: zusätzliche Abschlagszahlung 50 € am 15.05.2026 (vor der
+ * Ablesung), 30 € am 10.10.2026 (danach).
+ * v3.15.0 (#114) — bis v3.14 eine Nachzahlung (50 €) und eine Rückzahlung (30 €). Der Vertrag beginnt mit seiner
+ * Abrechnungsperiode; dort zählen wie im Abrechnungsjahr nur zusätzliche Abschlagszahlungen (E74). Die Fälle bleiben
+ * dieselben: eine Zahlung vor der letzten Ablesung, eine danach.
  *
  * Handrechnung gemessen [01.01.2026, 07.10.2026): 279 Tage (273 bis Ende September + 6)
  *   Arbeitspreis  279 × 10 kWh × 0,10 €            = 279,00 €
  *   Grundpreis    9 × 12 € + 12 € × 6/31           = 110,32 €
  *   Abschläge     9 × 100 € + 100 € × 6/31         = 919,35 €
- *   Sonder        − 50 € (Nachzahlung)
+ *   Sonder        − 50 € (Abschlagszahlung)
  *   Saldo         279,00 + 110,32 − 919,35 − 50    = −580,03 € (Guthaben)
  * Bis heute (20.10.): 13 Tage geschätzt (Oktober-Rate 10 kWh/Tag) = 13,00 €, Grundpreis
  * 9 × 12 + 12 × 19/31 = 115,35 €, Abschläge 10 × 100 = 1.000 € (laufender Monat ganz),
- * Sonder − 50 + 30 → 279 + 13 + 115,35 − 1.000 − 20 = −612,65 €.
+ * Sonder − 50 − 30 → 279 + 13 + 115,35 − 1.000 − 80 = −672,65 €.
  */
 #[CoversClass(ConsumptionService::class)]
 final class BalanceMeasuredTest extends ServiceTestCase
@@ -48,8 +51,8 @@ final class BalanceMeasuredTest extends ServiceTestCase
         $this->contracts->create('strom', ['meter_id' => $this->meterId, 'provider' => 'Strom Musterstadt', 'start' => '2026-01-01',
             'working_prices' => [['from' => '2026-01-01', 'ct_per_kwh' => 10.0]], 'base_prices' => [['from' => '2026-01-01', 'eur_per_month' => 12.0]],
             'advance_payments' => [['from' => '2026-01-01', 'amount_eur' => 100]],
-            'special_payments' => [['date' => '2026-05-15', 'kind' => 'nachzahlung_ohne', 'amount_eur' => 50.0],
-                                   ['date' => '2026-10-10', 'kind' => 'rueckzahlung_ohne', 'amount_eur' => 30.0]]]);
+            'special_payments' => [['date' => '2026-05-15', 'kind' => 'abschlagszahlung', 'amount_eur' => 50.0],
+                                   ['date' => '2026-10-10', 'kind' => 'abschlagszahlung', 'amount_eur' => 30.0]]]);
     }
 
     private function card(): array
@@ -76,7 +79,7 @@ final class BalanceMeasuredTest extends ServiceTestCase
         $c = $this->card();
         self::assertSame('2026-10-07', $c['measured_until']);
         self::assertEqualsWithDelta(13.00, $c['estimated_cost_to_date'], 0.005);
-        self::assertEqualsWithDelta(-612.65, $c['current_balance'], 0.005, 'Stand heute wie bisher (Schätzung, laufender Monat ganz)');
+        self::assertEqualsWithDelta(-672.65, $c['current_balance'], 0.005, 'Stand heute wie bisher (Schätzung, laufender Monat ganz)');
     }
 
     public function testTileAndCardEndOnTheSameDayAndAgree(): void
@@ -159,8 +162,8 @@ final class BalanceMeasuredTest extends ServiceTestCase
         self::assertSame(self::TODAY, $c['balance_measured']['until']);
         self::assertEqualsWithDelta(0.0, $c['estimated_cost_to_date'], 0.005);
         // gemessen bis heute: 292 Tage, Abschlag Oktober 19/31 (die Karte bis heute zählt ihn ganz),
-        // jetzt auch die Rückzahlung vom 10.10. (− 50 + 30)
-        self::assertEqualsWithDelta(292.0 + 108.0 + 12.0 * 19 / 31 - 900.0 - 100.0 * 19 / 31 - 20.0, $c['balance_measured']['balance'], 0.01);
-        self::assertEqualsWithDelta(-573.94, $c['balance_measured']['balance'], 0.005);
+        // jetzt auch die Abschlagszahlung vom 10.10. (− 50 − 30)
+        self::assertEqualsWithDelta(292.0 + 108.0 + 12.0 * 19 / 31 - 900.0 - 100.0 * 19 / 31 - 80.0, $c['balance_measured']['balance'], 0.01);
+        self::assertEqualsWithDelta(-633.94, $c['balance_measured']['balance'], 0.005);
     }
 }

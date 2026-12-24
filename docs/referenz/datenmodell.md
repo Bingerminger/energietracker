@@ -37,11 +37,12 @@ Schreibvorgänge sind durch `LOCK_EX` serialisiert. Schema-Stand: **1.8.0**
 
 ```text
 data/
-├── meta.json                 # { schema_version, migrated_at, log[] }
+├── meta.json                 # { schema_version, migrated_at, log[], repairs[] (v3.15.0) }
 ├── settings.json             # Einstellungen (Defaults: SettingsService::DEFAULTS)
 ├── auth.json                 # Anmeldung, Personen (v3.2.0), HA-Token, API-Schlüssel — Passwörter und Schlüssel nur als Hash; nicht im Backup
 ├── temperatures.json         # { "YYYY-MM-DD": { avg, min, max, rad?, source }, … } — source seit v2.8.0, rad seit v3.13.0
 ├── climate_normal.json       # Klimanormal am Standort (v2.8.0) — nur Kennzahlen, keine Rohdaten
+├── climate_normal_before_demo.json  # das eigene Klimanormal und der Zwischenstand des Wetterabgleichs, solange ein Beispielhaushalt geladen ist (v3.15.0) — nicht im Backup
 ├── weather_sync.json         # Zustand des letzten Open-Meteo-Abgleichs (v2.8.0)
 ├── reminders.json            # Termine/Wartung
 ├── recommendations_dismissed.json
@@ -137,7 +138,9 @@ Kennung.
   Temperaturen bleiben. Eine Handeingabe oder ein CSV-Import behält die
   gemessene Einstrahlung des Tags. Die Sicherung trägt `rad` mit, eine Sicherung ohne
   `rad` spielt sich wie bisher ein.
-- `climate_normal.json`: `version`, `latitude`/`longitude` (gerundet),
+- `climate_normal.json`: *(v3.15.0, #112)* rechnet nur am eingestellten Standort (höchstens 0,05° daneben, dieselbe
+  Regel, nach der der Abgleich ein neues holt); ein Normal eines anderen Orts oder ohne Ort zählt nicht.
+  `version`, `latitude`/`longitude` (gerundet),
   `period` `{from, to}` (die letzten 30 vollen Kalenderjahre), `fetched_at`,
   `days`, `doy_avg` (366 mittlere Tagesmittel, Tag 60 = 29. Februar) und
   `hdd` — je Heizgrenze von `"6.0"` bis `"22.0"` in halben Grad
@@ -251,6 +254,9 @@ Kennung.
   // v3.9.0, optional — Zählwerk als OBIS-Kennzahl (nicht bei Heizöl/Pellets):
   "obis": "1.8.1",                       // etwa 1.8.0, 1.8.2, 2.8.0, auch 1-0:1.8.1
 
+  // v3.15.0, optional (nicht bei Heizöl/Pellets) — fehlt = Vorgabe der Rolle:
+  "stale_alert": false,                  // Hinweis „Stand aus Home Assistant steht“ für diesen Zähler
+
   // v3.1.0, nur bei PV-Erzeugung, optional:
   "plug_in": true,                       // Balkonkraftwerk ohne Einspeisezähler
   "investment_eur": 800,                 // Investition brutto (Amortisation)
@@ -296,6 +302,11 @@ Zählwerken (HT/NT, Bezug/Einspeisung) wird je Zählwerk ein Zähler mit derselb
 Gerätenummer; Posteingang und Home-Assistant-Eingang ordnen damit Stände zu
 ([API](api.md#zähler-obis-v390-additiv)).
 
+**Hinweis bei stehendem Stand (`stale_alert`, v3.15.0).** `true`, `false` oder
+fehlt. Fehlt das Feld, gilt die Vorgabe der Rolle: aus bei PV-Einspeisung,
+Speicher, Wallbox und Gartenwasser, sonst an. Gespeichert wird nur eine
+Abweichung davon ([API](api.md#zähler-stale_alert-v3150-additiv)).
+
 **Einspeisezählwerk in der Kaskade (`cascade_meter_id`, v3.10.0).** Nur bei
 `pv_einspeisung`: der Stromzähler, an dem dieses Einspeisezählwerk sitzt, etwa
 das erste Zählwerk von Z2. Er muss ein Stromzähler hinter einem anderen sein
@@ -312,6 +323,7 @@ ohne `role` hat sie.
 
 | Art | Rollen (erste = Standard) |
 |---|---|
+| `gas` | *(v3.15.0)* `heating` (Heizgas, rechnet mit Heizgradtagen), `hot_water` (nur Warmwasser oder Kochen: folgt nicht dem Wetter, keine Witterungsbereinigung, Verteilung und Prognose ohne Heizgradtage; zählt in Summen) |
 | `strom` | `household`, `heat_pump` (Heizstrom, zählt in der Effizienzkennzahl), `ev_charger` (Wallbox: Ladestrom-Nachweis; nicht im Haushaltsstrom der Einordnung, ebenso wenig `heat_pump`) |
 | `wasser` | `cold`, `warm` (Warmwasser: zusätzlich die Wärme dafür als Rechenwert), `garden` |
 | `pv_erzeugung` | `generation`, `battery_charge`, `battery_discharge` (Speicher: zählen nicht zur Erzeugung und nicht in Summen, nur in den Speicher-Kennzahlen) |
@@ -389,6 +401,25 @@ erste trägt die festen Kosten des Gruppenvertrags.
 Verbrauch über eine Tauschgrenze:
 `(altes_final − vorheriges_reading) + (aktuelles_reading − neues_initial)`.
 
+**Welches Gerät eine Ablesung trägt** (`device_id`, *v3.15.0*): **das Gerät, das am Tag der Ablesung eingebaut
+ist**; der Tauschtag gehört dem neuen Gerät. **Am Tauschtag selbst entscheidet der Stand:** Liegt er näher am
+Endstand des alten Geräts als am Anfangsstand des neuen, ist er der letzte Stand des alten. Beispiel: Endstand
+1.118, der neue Zähler beginnt bei 0. Ein Stand von 1.110 gehört zum alten Gerät, ein Stand von 3 zum neuen. Bei
+Gleichstand gilt das neue Gerät. **Grenzen:** Ein Stand über dem Endstand des alten Geräts gehört nie zum alten,
+einer unter dem Anfangsstand des neuen nie zum neuen. Weil End- und Anfangsstände oft gerundet erfasst sind, greift die
+Grenze erst mit Abstand: oben ab mehr als einer Einheit (1 m³ bzw. 1 kWh) über dem Endstand, bei End- und Anfangsstand
+näher als vier Einheiten ab mehr als einem Viertel ihres Abstands; unten ab mehr als einer Einheit unter dem
+Anfangsstand. Ein Stand innerhalb dieses Spielraums zählt nach der Nähe, und die Auswertung meldet „vermutlich
+gerundet“ (`swap_rounded`). Das neue Gerät beginnt trotzdem am Tauschtag mit seinem Anfangsstand: Endstand 1.118,
+1.118,4 am Tauschtag (gehört zum alten Gerät), elf Tage später 3,4 am neuen Zähler ergibt 18,4 + 3,4 m³.
+*(v3.15.0)* Ein Stand am Tauschtag deutlich über dem Endstand des alten Geräts, der auch zum neuen nicht passt (über
+seinem nächsten Stand, etwa 1.125 vor 3,4), zählt nicht; die Auswertung nennt ihn bei den unplausiblen Ständen.
+
+Die App ordnet so zu beim Erfassen, Ändern und Importieren, beim Zählertausch und beim Einspielen einer Sicherung.
+**Es ist egal, ob der Tausch vor oder nach den Ablesungen erfasst wurde.** Bis v3.14 behielten Ablesungen, die vor
+dem Tausch erfasst waren, das alte Gerät. Das Update auf v3.15 ordnet sie einmal neu zu
+([Reparaturen ohne Schemaschritt](#4-schema-migration)).
+
 **`digits`** (v2.6.0, additiv, fehlt = unbekannt): Fällt der Stand auf
 demselben Gerät um höchstens ein Zehntel des Zählbereichs „zurück", ist das
 ein Überlauf: Verbrauch = `neu + 10^digits − alt` (99.998 → 12 bei fünf
@@ -441,6 +472,16 @@ gemeldet hast (Schalter „an den Versorger gemeldet“ bei der Erfassung;
 [Schätzung trotz eigener Ablesung](../verstehen/17-rechte.md#5-schätzung-trotz-eigener-ablesung)
 deutlicher.
 
+Seit v3.15.0 optional `time_of_day`: die Uhrzeit des Werts (`HH:MM`, Ortszeit), die der Push um Mitternacht aus Home
+Assistant mitschreibt ([API](api.md#ablesungen-time_of_day-v3150)). Kein Schemaschritt; ein anderer Stand oder Tag nimmt sie
+weg. Im CSV-Export der Ablesungen steht sie als Spalte `Uhrzeit`; der CSV-Import und der Umzug der eigenen Datei setzen sie
+wieder.
+
+Seit v3.15.0 optional `edited: true` (#113), nur an Ständen aus Home Assistant: Eine Person hat den Stand angefasst (etwa
+Stand, Datum, Notiz, Foto, „geschätzt“, „gemeldet am“). Der Stand gilt dann als eigener Stand, „Stehende Stände
+entfernen“ löscht ihn nicht; „Stand ist richtig“ (`is_verified`) und „Nur für die Abrechnung“ (`is_billing_only`) wirken
+ebenso ([API](api.md#ablesungen-edited-v3150-additiv)). Kein Schemaschritt; nicht im CSV, wie `source`.
+
 Die Verbrauchsrechnung übergeht außerdem **eingeklemmte Ausreißer** desselben
 Geräts und meldet sie als `warnings` (siehe
 [Zählerstände → Plausibilität](../verstehen/11-zaehlerstaende.md)).
@@ -463,19 +504,25 @@ Liste):
   "sha256": "9c1e…",
   "created_at": "2026-10-07T08:12:40+02:00",
   "ref": { "type": "reading", "utility": "strom", "id": "20261007-1a2b3c4d" },   // oder null
-  "original_name": "zaehler.jpg"       // optional, wenn beim Hochladen genannt
+  "original_name": "zaehler.jpg",      // optional, wenn beim Hochladen genannt
+  "label": "Zähler im Keller"          // optional (v3.15.0), Name von Hand für „Dokumente“
 }
 ```
 
 - **Verweis in beide Richtungen.** `ref` zeigt auf den Datensatz, der
   Datensatz trägt `attachment_id`. Gesetzt und gelöst wird beides zusammen
   über die API ([Belege](api.md#belege-und-texterkennung-v310)).
-- **Verwaist** ist ein Beleg mit `ref: null` — hochgeladen und nie
-  gespeichert, oder die Ablesung wurde gelöscht bzw. das Foto gelöst; dann
-  steht der Zeitpunkt in `unlinked_at`. Er wird nach **24 Stunden** (ab
-  `unlinked_at`, sonst ab `created_at`) aufgeräumt, beim nächsten Hochladen
-  und beim Rotieren der Snapshots. Dateien in `attachments/` ohne
-  Indexeintrag ebenso.
+- **Verwaist** ist ein Beleg mit `ref: null`, der hochgeladen und nie
+  gespeichert wurde. Er wird nach **24 Stunden** (ab `created_at`) aufgeräumt,
+  beim nächsten Hochladen und beim Rotieren der Snapshots. *(v3.15.0)* Ein Beleg,
+  dessen Datensatz gelöscht wurde, bleibt: `unlinked_at` nennt den Zeitpunkt,
+  `unlinked_from` die Art des Datensatzes, und er steht unter „Dokumente“ ohne
+  Bezug. Ausnahme: Fotos gelöschter Ablesungen bei „Werte löschen“ und beim
+  Löschen eines Zählers samt Daten gehen nach 24 Stunden. Dateien in `attachments/` ohne
+  Indexeintrag ebenso. *(v3.15.0)* Nie aufgeräumt wird ein Beleg, den noch
+  **irgendein** Datensatz nennt (Posteingang, Vertrag, Rechnung, Ablesung,
+  Zeitraum, Nebenkostenabrechnung, Verlauf), auch wenn `ref` leer ist: `ref`
+  kennt nur eine Stelle, ein PDF kann an mehreren hängen.
 - **Grenzen.** Foto 3 MB, PDF 10 MB, alle zusammen `attachments_max_mb`
   (Standard 500 MB).
 - **Sicherung.** `attachments` ist ein Topf wie jeder andere; die Dateien stehen
@@ -602,7 +649,7 @@ Für Mieter, die Heizung und Wasser über die Nebenkosten zahlen
   Schalter der Anfrage, keine gespeicherten Felder
   ([API](api.md)).
 - Ein gelöschtes Mietverhältnis nimmt seine Abrechnungen mit; deren Belege
-  werden frei und nach 24 Stunden aufgeräumt.
+  bleiben *(v3.15.0)* unter „Dokumente“ ohne Bezug.
 - **CO₂-Kosten (v3.1.0, H4).** `co2_own_appliances` und `co2_restriction` am
   Mietverhältnis kürzen den Anteil des Vermieters bei eigener Gastherme;
   `co2` an der Abrechnung trägt die CO₂-Angaben der Heizkostenabrechnung
@@ -661,6 +708,16 @@ das Buchen des Ergebnisses und die CO₂-Angaben
 - **Gas-Umrechnung laut Rechnung** *(v3.7.0, optional)*: `factors`
   `[{from, to, zustandszahl, brennwert}]`, etwa aus dem Posteingang. „Rechnung
   prüfen“ hält sie gegen die Stichtag-Liste; ohne Angabe fehlt das Feld.
+- **Teilmengen der Rechnung** *(v3.15.0, optional; Gas, Strom, Fernwärme, Wasser)*:
+  `quantity_parts` `[{from, to, kwh, ct_per_kwh?, amount_eur?, basis?, vat_pct?}]`,
+  je Zeile „Arbeitspreis“ mit eigenem Zeitraum (etwa vor und nach einem
+  Preiswechsel), wie gedruckt, im Zeitraum der Rechnung; bei Wasser je Sparte
+  `[{section, from, to, m3, ct_per_m3?, amount_eur?, basis?, vat_pct?}]` mit
+  `section` `trinkwasser` oder `schmutzwasser` (wie die Blöcke des
+  Wasservertrags, nicht Niederschlagswasser). „Rechnung prüfen“
+  prüft je Teil und rechnet den Arbeitspreis mit ihnen; Saldo, Abrechnungsjahr
+  und Prognose lesen sie nicht. Ohne Angabe fehlt das Feld
+  ([Versorgerrechnungen](api.md#versorgerrechnungen-v310)).
 - **CO₂.** Emissionen und Betrag gehen beim CO₂-Preis dem Standardfaktor vor;
   `issued_on` einer Gasrechnung setzt zur Miete die Frist für die Erstattung
   ([CO₂-Preis im Brennstoff](../verstehen/16-co2-preis.md)).
@@ -724,6 +781,13 @@ Gesamtbetrag gesetzt ist, wird `unit_price_cents` genutzt.
 `is_shadow: true` = hypothetischer Tarif für den Vergleich; beeinflusst
 **weder** Saldo **noch** Prognose.
 
+*(v3.15.0, [#128](https://github.com/Bingerminger/energietracker/issues/128))*
+**PV-Einspeisung:** `working_prices`, `bonuses`, `revenue_statements` und
+`advance_payments` (Abschlagsplan des Netzbetreibers, § 26 Abs. 1 EEG, dieselben
+Zeilen wie oben; `from` ist der erste Monat, für den der Betrag gilt). Kein
+Grundpreis und keine Sonderzahlungen; das Speichern verwirft beide. Bis v3.14
+verwarf es auch den Abschlagsplan.
+
 *(v3.9.0)* **Abschlag mit Rhythmus** — eine Zeile von `advance_payments` trägt
 optional `every_months` (`2` oder `3`, monatlich fehlt das Feld) und
 `due_dates` (Termine laut Rechnung, aufsteigend, keiner vor `from`):
@@ -772,7 +836,8 @@ Ungültige Werte lehnt die API mit 400 ab (`errors.contract.noticeDaysOutOfRange
 mehr als 24 Monate nach `start`, antwortet die API seit v3.1.0 beim Speichern
 zusätzlich mit `warnings: ["term_over_24_months"]` (§ 309 Nr. 9 BGB), bei
 Fernwärme seit v3.11.0 erst über zehn Jahren mit `term_over_10_years` (§ 32
-AVBFernwärmeV), bei Wasser nie; gespeichert wird der Hinweis nicht.
+AVBFernwärmeV), bei Wasser nie; gespeichert wird der Hinweis nicht. Seit v3.15.0
+nur im Land Deutschland (deutsches Recht).
 
 *(v3.11.0)* Jeder Eintrag einer Preisliste darf zusätzlich `announced_on`,
 `vat_pct` und `special_termination_until` tragen (Datum des Schreibens,
@@ -787,7 +852,8 @@ Steuersatz im Preis, „Kündigung bis …“ laut Schreiben); der Vertrag
   "capacity_prices": [ { "from": "2025-01-01", "eur_per_kw_year": 60 } ],   // Leistungspreis
   "metering_prices": [ { "from": "2025-01-01", "eur_per_year": 120 } ],     // Messpreis
   "co2_g_per_kwh": 180,                                       // Emissionsfaktor des Wärmenetzes
-  "primary_energy_factor": 0.6                                // nur zur Information
+  "primary_energy_factor": 0.6,                               // nur zur Information
+  "co2_heat_ets1": "yes"                                      // v3.15.0: Wärme aus Anlage im EU-ETS 1 (yes|no|unknown, fehlt = unknown)
 }
 ```
 
@@ -846,6 +912,13 @@ gegen den Standardtarif — Validierung und Fehler:
 [API](api.md#verträge-zeitvariables-netzentgelt-modul-3-v330-additiv). Kein
 Schema-Schritt.
 
+**Modul 2 (v3.15.0)** — nur Strom, optional: `"grid_module2": true` am Vertrag
+eines eigenen Zählpunkts mit dem reduzierten Netz-Arbeitspreis nach § 14a EnWG,
+Modul 2. Gespeichert wird nur `true`; nicht zusammen mit `grid_reduction`
+(Modul 1). Ändert keine Kostenrechnung; die Prüfung des Messentgelts liest es
+(Grenze für steuerbare Verbrauchseinrichtungen) — [API](api.md#verträge-reduziertes-netzentgelt-preismodell-gutschriften-v310-additiv).
+Kein Schema-Schritt: Das Feld reist mit dem Vertrag in der Sicherung.
+
 **Vertrags- und Kundennummer, Belege (v3.7.0)** — optional: `contract_number`
 und `customer_number` (Text, höchstens 64 Zeichen; leer entfernt das Feld),
 `attachment_ids` (Liste von Beleg-IDs, etwa das Dokument aus dem
@@ -877,6 +950,13 @@ ct/kWh, netto — gefüllt aus einer Datei (`source: "csv"`) oder auf Knopfdruck
 von SMARD (`"smard"`); ein Import ersetzt nur die Monate, die er enthält.
 Grundlage des Dynamik-Checks ([API](api.md#börsenstrompreise-und-dynamik-check-v310)).
 Teil der Sicherung; Schema 1.7.0 legt den Topf leer an.
+
+*(v3.15.0, additiv, kein Schemaschritt)* Ein Monat aus der Ausweichquelle
+Energy-Charts trägt `"source": "energy_charts"` neben `avg_ct`; SMARD und
+Dateien schreiben Monate ohne diese Angabe. `retry_at` (nur wenn gesetzt) hält je
+Quelle (`smard`, `energy_charts`) fest, ab wann sie nach einem `429` wieder
+gefragt wird, als ISO-Zeit; abgelaufene Einträge fallen beim nächsten Schreiben
+weg.
 
 **`special_payments` (F1003, ab v1.5.0)** — bei Gas, Strom, Wasser (seit
 v3.5.0, [#34](https://github.com/Bingerminger/energietracker/issues/34), neben
@@ -976,7 +1056,8 @@ Viertelstunden sind eine zusätzliche Ablage.
 | `step` | `900` — Sekunden je Platz |
 | `slots`, `filled` | Plätze des Jahres und davon die mit Wert |
 | `from`, `to` | Beginn der ersten und Ende der letzten Viertelstunde mit Wert, ISO 8601 in Ortszeit; `null` ohne Wert |
-| `source` | Quelle des letzten Schreibens: `import` (Zeitreihen-Import), `ingest` (Zählerstand mit Zeitstempel), `smard` (Börsenpreise) |
+| `source` | Quelle des letzten Schreibens: `import` (Zeitreihen-Import), `ingest` (Zählerstand mit Zeitstempel), `smard` (Börsenpreise). *(v3.15.0)* Die Ausweichquelle Energy-Charts ändert die Quelle einer vorhandenen Reihe nicht; legt sie eine Reihe an, steht dort `energy_charts` |
+| `source_days` | *(v3.15.0, additiv, nur wenn gesetzt)* `{"energy_charts": ["JJJJ-MM-TT", …]}`: die Tage, an denen die Ausweichquelle leere Plätze gefüllt hat. Ersetzt SMARD alle Plätze eines Tages, fällt er heraus |
 | `updated_at` | Zeitpunkt des letzten Schreibens |
 
 `samples` hält je `<art>/<zähler>` den letzten Zählerstand mit Zeitstempel aus
@@ -1111,7 +1192,7 @@ dem ersten Eintrag, fehlt sie, ist der Verlauf leer. Kein Schema-Schritt.
 | Feld | Bedeutung |
 |---|---|
 | `id` | `act_` und 12 Hexziffern |
-| `action` | `done` (von Hand abgehakt), `auto_done` (aus den Daten erledigt: lückenloser Folgevertrag, Ablesung, Lieferung, Nebenkostenabrechnung; seit v3.5.0 neuer Zeitraum, Versorgerrechnung), `dismissed` (Empfehlung ausgeblendet) oder seit v3.5.0 `updated` (geänderte Nebenkostenabrechnung, `subject.kind: "tenancy_statement"` — nur Nachweis, erledigt nichts) |
+| `action` | `done` (von Hand abgehakt), `auto_done` (aus den Daten erledigt: lückenloser Folgevertrag, Ablesung, Lieferung, Nebenkostenabrechnung (seit v3.15.0 nur mit Land Deutschland); seit v3.5.0 neuer Zeitraum, Versorgerrechnung), `dismissed` (Empfehlung ausgeblendet) oder seit v3.5.0 `updated` (geänderte Nebenkostenabrechnung, `subject.kind: "tenancy_statement"` — nur Nachweis, erledigt nichts) |
 | `subject` | `kind` = Art wie in der Agenda (`reminder`, `cancel_by`, `term_end`, `price_increase`, `tank_reorder`, `objection_deadline`, `co2_claim_deadline`, `reading_due`, `tenancy_statement_due`) bzw. `contract` (Folgevertrag) oder `recommendation`; *(v3.12.0)* `reading` (Ablesung von einer KI übernommen, `action: updated`, `ref.reading_id` und `ref.proposal_id`); `uid` wie in der Agenda; `occurrence` = `uid@anker` — Vertrag: sein Ende bzw. `renewed`/`open`, Tank: letzte Lieferung, Termin: Fälligkeit, Fristen: ihr Datum. Ein Haken gilt nur für dieses Vorkommen |
 | `ref` | Verweise: `utility`, `meter_id` bzw. `meter_group_id`, `contract_id`, `successor_id`, `reminder_id`, `tenancy_id`, `statement_id`, `delivery_id`, `recommendation_id`, `cancelled` (bei der Kündigung `auto_renews` auf `false` gesetzt) |
 | `title_key`, `params` | Katalogschlüssel und Bausteine — der Titel lässt sich in jeder Sprache neu darstellen; Tage stehen als `JJJJ-MM-TT` darin |
@@ -1226,7 +1307,7 @@ Eine Liste; die Datei entsteht mit dem ersten Dokument, kein Schema-Schritt.
   "queued_at": null,           // nur vorgemerkt: Reihenfolge der Warteschlange
   "type": "invoice",           // Dokumentart, s. u.; type_confidence 0–1 oder null
   "extraction": {              // das geprüfte Ergebnis, null vor dem Auslesen
-    "provider": "local", "model": "qwen3.8", "schema_version": 7, "type": "invoice",
+    "provider": "local", "model": "qwen3.8", "schema_version": 8, "type": "invoice",
     "fields": {
       "consumption": { "value": 10450, "raw": "10.450", "quote": "Verbrauch: 945,6 m³ = 10.540 kWh",
                        "page": 1, "status": "check", "reasons": ["value_not_in_quote"] }
@@ -1235,7 +1316,7 @@ Eine Liste; die Datei entsteht mit dem ersten Dokument, kein Schema-Schritt.
     "flags": 3, "seconds": 74.2, "extracted_at": "…",
     "text": { "chars": 1180, "kept": [1, 2], "dropped": [3], "truncated": false }   // AGB-Seiten nicht gesendet
   },
-  "cache": { "local|qwen3.8|7": { … } },   // Rohantworten je Anbieter, Modell und Schema-Version (höchstens drei)
+  "cache": { "local|qwen3.8|8": { … } },   // Rohantworten je Anbieter, Modell und Schema-Version (höchstens drei)
   "assignment": null,          // {utility, meter_id, contract_id} — vom Nutzer gesetzt, sonst gilt die Vorbelegung
   "edits": {},                 // bestätigte oder korrigierte Feldwerte, {feld: wert}
   "item_edits": {},            // v3.13.0: je Eintrag einer Liste {feld: {"<stelle>": {action: confirm|correct|discard, value?, at}}}; optional
@@ -1260,7 +1341,7 @@ Eine Liste; die Datei entsteht mit dem ersten Dokument, kein Schema-Schritt.
 
 - **Arten** (`type`): `invoice`, `contract_confirmation`, `price_change`,
   `cancellation`, `supply_start`, `meter_change`, `reading_request`,
-  `advance_change`; nur erkannt und abgelegt: `dunning`, `withdrawal`, `other`.
+  `advance_change`, *(v3.15.0)* `feed_in_credit`; nur erkannt und abgelegt: `dunning`, `withdrawal`, `other`.
 - **Abgelegt mit einem KI-Schlüssel** *(v3.12.0)*: `source: "mcp"` am Eintrag.
 - **Ausgelesen von einer KI** *(v3.12.0)*: `extraction.provider` ist dann
   `mcp_client`, `model` der Name des Clients (Selbstauskunft, nur Anzeige),
@@ -1285,7 +1366,9 @@ Eine Liste; die Datei entsteht mit dem ersten Dokument, kein Schema-Schritt.
   `net: {vat_pct, gross}`; in den Vertrag geht der Bruttopreis. Einen Satz
   ohne „%“ im Zitat, den der Server beim Auslesen in der Textebene liest
   (dieselbe Textzeile, Steuerspalte oder die eine Umsatzsteuerzeile), hält
-  `vat_read: {vat_pct, from: row|column|line}` fest.
+  `vat_read: {vat_pct, from: row|column|line}` fest. *(v3.15.0)* Netto oder
+  brutto laut Kopf der Preistabelle über der Zeile hält `basis_read: net|gross`
+  fest (nur bei neuem Auslesen; [API](api.md#posteingang-v370)).
 - **Datum, Titel, Stände je Zähler** *(v3.7.0, `schema_version` 3)*: jede
   ausgelesene Art `document_date` und `document_title`, die Rechnung
   `meter_readings` (`items`: `meter_number`, `reading_old`,
@@ -1384,6 +1467,7 @@ jedem Eintrag der Liste.
 | `inbox` | `name` | 120 |
 | `inbox` | `note` | 500 |
 | `activity` | `note` | 500 |
+| `attachments` | `label` | 120 |
 | `settings` | `location_name` | 120 |
 | `feed_in_payouts` | `note` | 500 |
 
@@ -1425,7 +1509,8 @@ eine Auswahl mit Hintergrund:
 | `alert_days_since_reading` | 45 | *(seit v2.9.0 wirksam)* „Ablesung überfällig": Warnung ab ⅔, Alarm ab dem Wert |
 | `alert_days_unchanged_ingest` | 3 | *(v3.14.0)* „Stand aus Home Assistant steht“: Hinweis unter „Zu tun“ (Agenda-Art `reading_stale`), wenn der letzte echte Stand vom Ingest kommt und so viele Tage unverändert ist; ganze Tage 0 bis 3650, `0` = aus |
 | `contract_remind_days_1/2/3` | 90 / 30 / 1 | Erinnerungsstufen; seit v2.9.0 Tage vor dem Kündigungsstichtag, ohne Frist vor dem Vertragsende |
-| `min_temp_days_forecast`, `baujahr` | 20, null | **veraltet (v2.9.0)**, ohne Wirkung und nicht mehr in der Oberfläche; entfallen mit v3.0.0 |
+| `min_temp_days_forecast` | 20 | **veraltet (v2.9.0)**, ohne Wirkung und nicht mehr in der Oberfläche; entfällt frühestens mit v4.0.0 |
+| `baujahr` | null | Jahreszahl 1000 bis 2100 oder leer. *(v3.15.0)* wieder wirksam: Die Werkstatt in drei Stufen schlägt daraus die Heizflächen vor (ab 1995 größere Heizkörper, ab 2009 Fußbodenheizung, sonst alte Heizkörper); einzutragen unter Haushalt → Haus |
 | `efficiency_class_thresholds` | A+…G | Bandgrenzen kWh/m²·a |
 | `billing_cycle_anchor_*` | 01-01 | Abrechnungsstichtag — gespeichert `MM-TT`, **angezeigt `TT-MM`** (v1.4.2); seit v2.9.0 muss es ein Kalendertag sein, sonst 400. Seit v2.13.0 auch `…_pv_einspeisung` (die Vergütung rechnet bis zum Stichtag) |
 | `billing_cycle_anchor_heizoel`, `…_pellets` | 01-01 | **veraltet (v2.13.0)**, ohne Wirkung (keine Abschläge, kein Saldo) und nicht mehr in der Oberfläche; entfallen mit v3.0.0 |
@@ -1450,12 +1535,12 @@ eine Auswahl mit Hintergrund:
 | `evcc_endpoint` | *(leer)* | *(v3.2.0)* Adresse von evcc im Heimnetz für den Abruf der Ladevorgänge; leer = aus, keine Verbindung, nur lokale Adressen; nur Verwalter — [Ladevorgänge aus evcc](../anleitungen/evcc.md) |
 | `ui_level` | expert | *(v3.2.0)* Nutzungsstufe der Installation: `beginner`, `advanced`, `expert` — was die Oberfläche zeigt, nicht was die App rechnet. Personen haben ihre eigene in `auth.json` (`prefs.ui_level`); Bestand nach dem Update: Experte |
 | `setup_pending` | false | *(v3.2.0)* `true` nur nach dem Erststart einer Neuinstallation, bis der Einrichtungsassistent fertig oder übersprungen ist |
-| `setup_persona` | null | *(v3.2.0)* zuletzt gewählte Persona des Assistenten bzw. geladener Beispielhaushalt (`mieterin`, `etw-fernwaerme`, `eigenheim-klassisch`, `eigenheim-modern`, `showcase`) |
+| `setup_persona` | null | *(v3.2.0)* zuletzt gewählte Persona des Assistenten bzw. geladener Beispielhaushalt (`mieterin`, `etw-fernwaerme`, `eigenheim-klassisch`, `eigenheim-modern`, `wohnung-balkonkraftwerk`, `showcase`) |
 | `setup_way` | null | *(v3.14.0)* im Assistenten gewählter laufender Weg der Werte (`hand`, `homeassistant`, `docs`, `later`); null = nicht gewählt; ein altes `move` gilt als `setup_source` |
 | `setup_source` | null | *(v3.14.0)* im Assistenten gewählte einmalige Herkunft der Werte (`none`, `move`, `docs`); null = nicht gewählt |
 | `setup_equipment` | `[]` | *(v3.14.0)* Ausstattung aus „Womit?“: `heat_pump` (Wärmepumpe als Heizung), `battery` (Speicher), `ev` (E-Auto), `pv` (PV), gespeichert in dieser Reihenfolge; leer = nichts gewählt (leer angefangen, Bestand). Liste „Erste Schritte“ und Assistent empfehlen damit das Messkonzept nach einer Regel, der Assistent „Messkonzept“ belegt damit vor, solange es nicht eingerichtet ist. Mitglieder dürfen es setzen; „Neu anfangen“ → „Ganz leer“ räumt es ab — [Einstellungen](einstellungen.md) |
 | `co2_price_eur_t_years` | `{}` | *(v3.1.0)* eigene CO₂-Preise je Jahr in €/t (Jahr → Wert, 0–1000); leer = Länderprofil — [CO₂-Preis](../verstehen/16-co2-preis.md) |
-| `co2_price_scenario_eur_t`, `co2_price_scenario_from` | null, 2028 | *(v3.1.0)* CO₂-Preis-Szenario der Prognose: Preis in €/t (leer = aus) und erstes Jahr |
+| `co2_price_scenario_eur_t`, `co2_price_scenario_from` | null, 2028 | *(v3.1.0)* CO₂-Preis-Szenario der Prognose (seit v3.15.0 auch der Werkstatt): Preis in €/t (leer = aus) und erstes Jahr |
 | `co2_pv_avoided` | null | *(v3.1.0)* eigener Vermeidungsfaktor der PV in g/kWh (0–2000); leer = Strommix |
 | `pv_assumed_self_consumption_pct` | null | *(v3.1.0)* angenommener Eigenverbrauch eines Balkonkraftwerks ohne Einspeisezähler in % (0–100); leer = keine Annahme |
 | `reference_strom_kwh`, `reference_heat_kwh_m2`, `reference_source`, `warmwasser_elektrisch` | null, null, leer, false | *(v3.1.0)* eigene Vergleichswerte für die Einordnung: Haushaltsstrom in kWh/a (0–100000), Heizung in kWh/m²·a (0–1000), Quelle (bis 120 Zeichen), Warmwasser mit Strom |
@@ -1507,6 +1592,23 @@ Schlüssel speichert `PATCH /api/settings` nicht und nennt sie seit v2.6.0 in
 Jede Stufe hat ein eigenes `needsVXXXUpgrade()` + `upgradeToVXXX()`-Paar und
 ist für sich idempotent (wiederholtes Ausführen ist ein No-Op).
 
+**Reparaturen ohne Schemaschritt** *(v3.15.0)*: Korrigiert ein Update gespeicherte Werte, ohne die Form der Daten
+zu ändern, bleibt die Schemaversion. Der Start führt die Reparatur einmal aus (`Migrator::repair()`), mit einer
+Sicherung davor, wenn sich etwas ändert (Name wie vor einer Migration, `pre-migration-<schema>_…`). Erledigte
+Reparaturen stehen in `meta.json` unter `repairs`. Ein frisch angelegtes Verzeichnis gilt als repariert. Nach einer
+Migration und nach dem Einspielen einer älteren Sicherung läuft die Reparatur erneut; sie ändert dann nur, was noch
+nicht stimmt. Daten einer neueren Version und ein nicht beschreibbares Datenverzeichnis fasst sie nicht an.
+
+- `reading_devices` (v3.15.0): Ablesungen bekommen das Gerät, das zu Tag und Stand passt
+  ([Device](#device-gerät-innerhalb-eines-zählers--zählertausch)). Ablesungen ohne `device_id` und Tage ohne Gerät
+  bleiben, wie sie sind.
+- `inbox_assignments` (v3.15.0): Abgelegte Dokumente ohne gespeicherte Zuordnung (`assignment: null`) bekommen Vertrag
+  und Zähler, wenn eine Kennung im Dokument im ganzen Bestand **genau ein** Ziel hat: Vertragsnummer, Zählernummer oder
+  Marktlokation. Tragen mehrere Verträge dieselbe Nummer, gilt der, in dessen Laufzeit das Dokument fällt, sonst nur der
+  Zähler. Widersprechen sich die Kennungen, bleibt das Dokument ohne Zuordnung, ebenso jede Wahl einer Person, auch
+  „kein Vertrag“. Der Verlauf nennt die Zahl der zugeordneten Dokumente; beim Einspielen einer älteren Sicherung steht
+  sie als `documents_assigned` im Bericht.
+
 Die mitgelieferten Demo-Daten tragen `schema_version: 1.1.0` und werden
 beim ersten Start additiv auf den aktuellen Stand (1.8.0) migriert —
 dabei kommen `meter_groups.json` je Utility (1.2.0) und die Zähler-Felder
@@ -1517,9 +1619,9 @@ einen separaten Migrations-Smoke geprüft. Vor jeder Migration legt der
 Migrator einen Snapshot `pre-migration-…` an (seit v2.5.3).
 
 **Beispielhaushalte *(v3.2.0)*.** Neben diesem Demo-Haushalt (dem
-„Schaufenster“ mit allen Verbrauchsarten) liegen vier Beispielhaushalte unter
+„Schaufenster“ mit allen Verbrauchsarten) liegen fünf Beispielhaushalte unter
 `demo-data/personas/<persona>.json`: `mieterin`, `etw-fernwaerme`,
-`eigenheim-klassisch`, `eigenheim-modern`. Sie haben das Sicherungsformat 3.0 mit
+`eigenheim-klassisch`, `eigenheim-modern`, `wohnung-balkonkraftwerk` *(v3.15.0)*. Sie haben das Sicherungsformat 3.0 mit
 Schema 1.8.0 und enthalten alle Töpfe aller Verbrauchsarten, auch leere — so
 ersetzt ein Beispielhaushalt den ganzen Haushalt (den Stand davor sichert die App vorher, „Verlassen“ holt ihn zurück). Seit v3.3.0 bringt
 `eigenheim-modern` Viertelstundenreihen für 2025 mit: Haushalt, Wärmepumpe

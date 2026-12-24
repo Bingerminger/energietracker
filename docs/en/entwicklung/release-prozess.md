@@ -885,6 +885,32 @@ accepted.
   promised something other than what the app did. `OnboardingNamesDocsTest`
   reads the names from the catalogs and looks for them in the docs; a list of
   terms per package belongs before the first text.
+- **Every kind of file needs a cache rule (v3.15.0).** Styles without a cache
+  rule of their own came from the browser’s storage after an update, although
+  the service worker was new. The development server could not show it, only a
+  web server with cache headers like the image.
+- **One rule in one place (v3.15.0).** The forecast knew whether a household
+  heats with its own electricity; the workshop asked separately and came to
+  another answer with metered heat. Now both ask the same rule.
+- **Two correct parts do not make a correct whole by themselves (v3.15.0).**
+  The AI proposal and § 14a in the workshop were each tested on their own;
+  together, a proposal without a contract would have switched § 14a off
+  silently. Only the merge showed it, and now a test holds the seam.
+- **What the page shows, the report has to show (v3.15.0).** The workshop
+  report had its own, shorter list of optional values and wrote “missing”
+  where the page calculated. Now both read the same list, and a test keeps
+  them equal.
+- **Slow hardware is a user of its own (v3.15.0).** The workshop search was
+  fast on the development machine and many times slower on small hardware.
+  Only measuring there showed that a coarse search is needed, and that it has
+  to find the same suggestions as the full one.
+- **A forecast is not a demand (v3.15.0).** An “additional payment” as large
+  as the yearly cost on a new contract without an advance read like a bill.
+  Result and forecast now have different words, and without an advance there
+  is no balance.
+- **A rework is done when everything stays the same (v3.15.0).** The country
+  core moved without a single response changing by a byte; every difference
+  was a finding, not rounding noise.
 
 ---
 

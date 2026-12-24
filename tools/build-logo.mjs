@@ -27,8 +27,9 @@ const color = (key) => {
 };
 const RING = ['strom', 'pv_einspeisung', 'wasser', 'fernwaerme', 'gas'].map(color);
 
-/** Symbole der README-Tabelle „Auf einen Blick“ (Namen aus public/js/lib/icons.js) */
-const README_ICONS = ['ki', 'waage', 'eingang', 'kolben', 'geld', 'beleg', 'stecker', 'schloss'];
+/** Symbole der README-Tabelle „Auf einen Blick“ (Namen aus public/js/lib/icons.js; v3.15.0: Dokumente wie im Menü,
+ *  dynamischer Tarif als Verlaufskurve) */
+const README_ICONS = ['ki', 'waage', 'eingang', 'kolben', 'geld', 'beleg', 'stecker', 'schloss', 'dokumente', 'verlaufskurve'];
 
 const THEMES = {
   light: { ink: '#334155', fill: '#2563eb', fillOpacity: 0.10, bg: '#f6f8fa' },

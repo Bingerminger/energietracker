@@ -12,8 +12,8 @@
 
 ## Requirements
 
-- PHP ≥ 8.4 (since v3.13.0, 8.3 in v3.12, 8.2 from v3.1.0 to v3.11.0; CI tests 8.4 and 8.5, since v3.4.0 the
-  Docker image ships 8.5; the CLI is sufficient for development). Ubuntu 24.04 and RHEL/AlmaLinux/Rocky
+- PHP ≥ 8.4 (since v3.13.0, 8.3 in v3.12, 8.2 from v3.1.0 to v3.11.0; CI tests 8.4 to 8.6, since v3.15.0 the
+  Docker image ships 8.6; the CLI is sufficient for development) with `mbstring`. Ubuntu 24.04 and RHEL/AlmaLinux/Rocky
   Linux 10 ship 8.3: PHP 8.4 on Ubuntu 24.04 from the PPA `ondrej/php`, on RHEL 10 and its rebuilds from
   10.2 on from AppStream (package `php8.4`) or from the Remi repository, otherwise Docker
   ([web server](docs/en/betrieb/webserver.md#apache))
@@ -33,7 +33,7 @@ cd energietracker
 energietracker/
 ├── api.php
 ├── index.php
-├── VERSION                ← 3.14.0
+├── VERSION                ← 3.15.0
 ├── public/                ← CSS + JS
 ├── src/                   ← PHP backend
 ├── data/                  ← must be writable
@@ -147,7 +147,7 @@ Templates for Synology, Unraid, CasaOS/ZimaOS and Umbrel (the last three under
 
 Easiest in the app: in the assistant (station “Look or set up”) or on the empty overview **“View a sample
 household”** and pick one of the five sample households. **Your data stays
-untouched:** the app saves a snapshot of the current state first, and
+untouched:** the app makes a backup of the current state first, and
 **“Leave”** takes you back ([Start over](docs/en/einstieg/tutorial-neu-anfangen.md)).
 The repository also ships the showcase as a backup file:
 [`demo-data/energietracker-demo-backup.json`](demo-data/energietracker-demo-backup.json).

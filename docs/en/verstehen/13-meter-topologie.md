@@ -146,6 +146,10 @@ Two amounts are then billed at two prices. This is how you model it:
 3. Give the meter a **contract of its own** with the lower unit price. If it
    sits behind the household meter, the household contract only bills the
    remainder from that contract’s start ([remainder billing](#remainder-billing-v390)).
+4. *(v3.15.0)* On the contract (level “Expert”) set the mark **“§ 14a module 2:
+   separate metering point”**. The metering charge check then uses the limit for
+   controllable devices. Whether module 2 pays off is worked out under
+   [Electricity → Module 1 or 2?](02-strom.md#module-1-or-2-v3150).
 
 Balance and costs then appear per meter; the sum of the utility is right in
 both cases.

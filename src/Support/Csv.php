@@ -68,6 +68,67 @@ final class Csv
         return $out;
     }
 
+    /**
+     * v3.15.0 (P6) — Datensätze nach derselben Regel wie records(), aber Zeile für Zeile erzeugt, ohne die ganze Datei
+     * als Liste zu halten (der Umzug liest Dateien mit Hunderttausenden Zeilen). Schlüssel ist die Nummer der Zeile
+     * (ab 0), in der der Datensatz beginnt; die Zeilen zählen wie bei preg_split('/\r\n|\r|\n/'), ohne die leere nach
+     * dem letzten Umbruch. Bleibt am Ende ein Anführungszeichen offen, kommen die Zeilen ab diesem Datensatz einzeln;
+     * was davor vollständig war, bleibt ein Datensatz (records() nimmt dann für die ganze Datei jede Zeile für sich).
+     * Ohne `"` in der Datei ist jede Zeile ein Datensatz.
+     *
+     * @return \Generator<int,string>
+     */
+    public static function streamRecords(string $csv): \Generator
+    {
+        $len = strlen($csv);
+        $quotes = str_contains($csv, '"');
+        $pos = 0; $no = 0;
+        $open = [];   // Zeilen eines Datensatzes mit offenem Anführungszeichen: [Nummer, Text, Zeilenende]
+        $in = false;
+        while ($pos < $len) {
+            $n = strcspn($csv, "\r\n", $pos);
+            $line = substr($csv, $pos, $n);
+            $pos += $n;
+            $eol = '';
+            if ($pos < $len) {
+                $eol = ($csv[$pos] === "\r" && ($csv[$pos + 1] ?? '') === "\n") ? "\r\n" : $csv[$pos];
+                $pos += strlen($eol);
+            }
+            $at = $no++;
+            if (!$quotes) { yield $at => $line; continue; }
+            $in = self::openAfter($line, $in);
+            if ($in) { $open[] = [$at, $line, $eol]; continue; }
+            if ($open === []) { yield $at => $line; continue; }
+            $text = '';
+            foreach ($open as [, $l, $e]) $text .= $l . $e;
+            yield $open[0][0] => $text . $line;
+            $open = [];
+        }
+        foreach ($open as [$at, $l]) yield $at => $l;   // offen bis zum Ende: jede Zeile für sich
+    }
+
+    /** Bleibt nach dieser Zeile ein Anführungszeichen offen? Regel wie records(): öffnet nur am Feldanfang. */
+    private static function openAfter(string $line, bool $in): bool
+    {
+        if (!$in && !str_contains($line, '"')) return false;
+        $fieldStart = !$in;
+        $n = strlen($line);
+        for ($i = 0; $i < $n; $i++) {
+            $ch = $line[$i];
+            if ($in) {
+                if ($ch === '"') {
+                    if ($i + 1 < $n && $line[$i + 1] === '"') { $i++; continue; }
+                    $in = false;
+                }
+                continue;
+            }
+            if ($ch === '"' && $fieldStart) { $in = true; $fieldStart = false; continue; }
+            if ($ch === ';' || $ch === ',' || $ch === "\t") $fieldStart = true;
+            elseif ($ch !== ' ') $fieldStart = false;
+        }
+        return $in;
+    }
+
     /** @return list<array{line:int, text:string}> jede Zeile für sich (Verhalten bis v3.11) */
     private static function physicalLines(string $csv): array
     {

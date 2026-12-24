@@ -6,13 +6,14 @@ namespace Energietracker\Services\Mcp;
 /**
  * v3.12.0 (F1037) — Herkunft einer Zahl für die KI (Konzept §3.1).
  *
- * Fünf Stufen, von stark nach schwach. Die KI rechnet nichts selbst: Jede Zahl
+ * Sechs Stufen (seit v3.15.0, st27), von stark nach schwach. Die KI rechnet nichts selbst: Jede Zahl
  * kommt aus einem Werkzeug und trägt ihre Herkunft, als Zahl-Objekt (`Num`)
  * oder, in Reihen, als `basis` je Zeile.
  *
  *  - `measured`    aus echten Ablesungen (Monat aus Abständen bis 45 Tage, Viertelstunden)
  *  - `entered`     von einer Person oder aus einem übernommenen Dokument eingetragen
  *                  (Preise, Abschläge, Rechnungsbeträge, datierte Faktoren)
+ *  - `law`         aus einem Gesetz oder einer amtlichen Veröffentlichung (Länderkern, mit Datum und Quelle)
  *  - `distributed` zwischen zwei echten Ablesungen gleichmäßig auf die Tage verteilt
  *  - `assumed`     ohne Eintrag fortgeschrieben (Preis nach der Preisgarantie,
  *                  weiterlaufender Vertrag, undatierter Gasfaktor, Klimanormal)
@@ -24,8 +25,13 @@ namespace Energietracker\Services\Mcp;
  */
 final class Provenance
 {
-    /** Reihenfolge von stark nach schwach (Index = Rang). */
-    public const BASES = ['measured', 'entered', 'distributed', 'assumed', 'estimated'];
+    /**
+     * Reihenfolge von stark nach schwach (Index = Rang).
+     * v3.15.0 (st27, L-ST27-2 F11) — `law`: aus einem Gesetz oder einer amtlichen Veröffentlichung, im Länderkern mit Datum
+     * und Quelle (etwa der Stromsteuersatz in `get_deadlines`). Kein Wert des Haushalts, darum nicht `entered`; so fest wie
+     * ein eingetragener Wert, darum gleich dahinter.
+     */
+    public const BASES = ['measured', 'entered', 'law', 'distributed', 'assumed', 'estimated'];
 
     /** Saldo-Vorzeichen: positiv heißt Nachzahlung (Verbrauch) … */
     public const SIGN_BACK_PAYMENT = 'positive_is_back_payment';
@@ -40,14 +46,16 @@ final class Provenance
      * `too_few_readings` (v3.13.0): noch kein verwertbarer gemessener Verbrauch, die Tage seit dem letzten Stand zählen mit
      * null; weder Guthaben noch Nachzahlung, der Satz nennt keinen Betrag.
      */
-    public const MEANINGS = ['credit', 'back_payment', 'balanced', 'payout', 'reclaim', 'no_price', 'too_few_readings'];
+    public const MEANINGS = ['credit', 'back_payment', 'balanced', 'payout', 'reclaim', 'no_price', 'too_few_readings',
+        'provisional',   // v3.15.0 (B-03) — Tage ohne Preis: vorläufig, ohne Urteil (wie die Saldo-Karte)
+        'no_advance'];   // v3.15.0 (E79) — kein Abschlag im laufenden Zeitraum: kein Saldo, die Zahl sind Kosten (additiv)
 
     public static function isBasis(mixed $basis): bool
     {
         return is_string($basis) && in_array($basis, self::BASES, true);
     }
 
-    /** Rang einer Herkunft (0 = gemessen … 4 = geschätzt). */
+    /** Rang einer Herkunft (0 = gemessen … 5 = geschätzt). */
     public static function rank(string $basis): int
     {
         $i = array_search($basis, self::BASES, true);
@@ -106,7 +114,8 @@ final class Provenance
      */
     public static function monthPrice(array $row, ?array $contract = null): string
     {
-        if (!empty($row['contract_assumed'])) return 'assumed';
+        // v3.15.0 (#88) — Vertrag mit Preisen je Monat, der Preis dieses Monats stammt aus einem früheren
+        if (!empty($row['contract_assumed']) || !empty($row['price_carried'])) return 'assumed';
         $guarantee = (string)($contract['price_guarantee_until'] ?? '');
         $ym = (string)($row['ym'] ?? '');
         if ($guarantee === '' || !preg_match('/^\d{4}-\d{2}$/', $ym)) return 'entered';

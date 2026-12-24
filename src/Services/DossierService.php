@@ -103,7 +103,7 @@ final class DossierService
             if (($as['utility'] ?? null) !== $u || !$match($as, $e)) continue;
             $att = (string)($e['attachment_id'] ?? '');
             $out[] = ['kind' => 'inbox', 'type' => (string)($e['type'] ?? 'other'), 'date' => self::documentDate($e),
-                'title' => (string)($e['name'] ?? ''), 'attachment_id' => $att !== '' ? $att : null, 'inbox_id' => (string)$e['id'],
+                'title' => $this->inbox->title($e), 'file_name' => (string)($e['name'] ?? ''), 'attachment_id' => $att !== '' ? $att : null, 'inbox_id' => (string)$e['id'],   // v3.15.0 (#124) — lesbarer Name
                 'status' => (string)$e['status'], 'gist' => is_array($e['gist'] ?? null) ? $e['gist'] : null,
                 // v3.7.0 (treffsicher) — dasselbe Schreiben in einer zweiten Datei: als Doppel kenntlich
                 'duplicate_of' => $this->inbox->olderDuplicateOf($e, $all)];
@@ -142,7 +142,7 @@ final class DossierService
             $meta = $this->attachments->get($a);
             if ($meta === null) continue;
             $items[] = ['kind' => 'receipt', 'type' => 'contract', 'date' => substr((string)($meta['created_at'] ?? ''), 0, 10),
-                'title' => (string)($meta['original_name'] ?? ''), 'attachment_id' => $a, 'contract_id' => (string)$c['id'],
+                'title' => $this->name($a), 'attachment_id' => $a, 'contract_id' => (string)$c['id'],
                 'provider' => (string)($c['provider'] ?? '')];
         }
     }
@@ -155,6 +155,14 @@ final class DossierService
         return false;
     }
 
+    private ?\Closure $titles = null;
+
+    /** v3.15.0 (#124) — lesbare Namen der Belege (DocumentArchive::titles), auch für Rechnungen, Belege und Fotos. */
+    public function attachTitles(callable $titles): void
+    {
+        $this->titles = $titles(...);
+    }
+
     private ?array $names = null;
 
     private function name(string $att): string
@@ -162,6 +170,7 @@ final class DossierService
         if ($this->names === null) {
             $this->names = [];
             foreach ($this->attachments->list() as $a) $this->names[(string)($a['id'] ?? '')] = (string)($a['original_name'] ?? '');
+            if ($this->titles !== null) $this->names = ($this->titles)() + $this->names;
         }
         return $this->names[$att] ?? '';
     }

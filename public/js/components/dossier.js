@@ -10,15 +10,21 @@ import { api } from '../api.js';
 import { t, tp } from '../lib/i18n.js';
 import { fmt, escapeHtml as esc } from '../lib/format.js';
 import { dossierText, dossierKind, dossierKindLabel } from '../lib/inbox.js';
-import { icon } from '../lib/icons.js';
+import { documentsHash } from '../lib/documents.js';   // v3.15.0 (#124)
+import { foldHtml } from '../lib/blocks.js';   // v3.15.0 (Feinschliff fs3, fs-F7) — der eine Aufklapper
 
-/** Platzhalter der Akte in einer Karte. `scope`: {utility, meterId} oder {utility, contractId}. */
+let seq = 0;
+
+/**
+ * Platzhalter der Akte in einer Karte. `scope`: {utility, meterId} oder {utility, contractId}.
+ * v3.15.0 (Feinschliff fs3, fs-F7) — der eine Aufklapper der App (lib/blocks.js, flach in der Karte) statt eines rohen
+ * <details>; der Rahmen `.dossier` trägt den Bezug, geladen wird beim ersten Aufklappen (`fold-toggle`).
+ */
 export function dossierHtml({ utility, meterId = null, contractId = null }) {
   const attrs = `data-dossier-utility="${esc(utility)}"${meterId ? ` data-dossier-meter="${esc(meterId)}"` : ''}${contractId ? ` data-dossier-contract="${esc(contractId)}"` : ''}`;
-  return `<details class="dossier" ${attrs}>
-    <summary class="dossier__summary">${icon('ordner')} ${esc(t('inbox.dossier.title'))}</summary>
-    <div class="dossier__body" data-role="dossier-body"><p class="muted small">${esc(t('common.loading'))}</p></div>
-  </details>`;
+  return `<div class="dossier" ${attrs}>${foldHtml({ id: `dossier-${++seq}-head`, level: 3, flat: true, icon: 'ordner', title: t('inbox.dossier.title'),
+    role: 'dossier', body: `<div class="dossier__body" data-role="dossier-body"><p class="muted small">${esc(t('common.loading'))}</p></div>` })}
+  </div>`;
 }
 
 /** Ein Eintrag der Akte als Listenzeile. */
@@ -60,10 +66,11 @@ export function filterDossier(items, { kind = '', query = '' } = {}) {
 
 /** Alle Akten eines Containers: laden beim ersten Aufklappen, dann filtern. */
 export function wireDossiers(container) {
-  container.querySelectorAll('details.dossier').forEach(d => {
+  container.querySelectorAll('div.dossier').forEach(d => {
     let items = null;
-    d.addEventListener('toggle', async () => {
-      if (!d.open || items !== null) return;
+    d.addEventListener('fold-toggle', async (ev) => {
+      // nur der eigene Aufklapper (das Ereignis steigt auf)
+      if (ev.target?.parentElement !== d || !ev.detail?.open || items !== null) return;
       const body = d.querySelector('[data-role="dossier-body"]');
       try {
         const res = await api.dossier(d.dataset.dossierUtility, { meterId: d.dataset.dossierMeter, contractId: d.dataset.dossierContract });
@@ -73,7 +80,8 @@ export function wireDossiers(container) {
         return;
       }
       if (!body) return;
-      body.innerHTML = dossierBodyHtml(items);
+      body.innerHTML = dossierBodyHtml(items) + (items.length ? `<p class="small"><a data-role="dossier-all" href="${esc(documentsHash(d.dataset.dossierContract
+        ? { contract: d.dataset.dossierContract } : { meter: d.dataset.dossierMeter, photos: '1' }))}">${esc(t('inbox.allDocuments'))}</a></p>` : '');
       const kindSel = body.querySelector('[data-role="dossier-kind"]');
       const search = body.querySelector('[data-role="dossier-search"]');
       const list = body.querySelector('[data-role="dossier-list"]');

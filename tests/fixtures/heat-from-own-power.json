@@ -1,0 +1,15 @@
+{
+  "_comment": "v3.15.0 (B-49) — Heizt der Haushalt mit eigenem Strom? Eine Fixture für beide Seiten: UtilityWeather::heatsWithOwnPower (PHP) und heatsWithOwnPower / equipmentOf in public/js/lib/onboarding-steps.js. Erfunden.",
+  "cases": [
+    { "name": "Strom als Quelle, kein Heizwärme-Zähler", "settings": { "waerme_energietraeger": "strom", "active_utilities": ["strom", "wasser"] }, "heat_meters": [], "own_power": true },
+    { "name": "zur Miete: Heizwärme gemessen (Rolle fehlt = Verbrauch)", "settings": { "waerme_energietraeger": "strom", "wohnverhaeltnis": "miete", "active_utilities": ["strom", "waerme"] }, "heat_meters": [ { "id": "m_waerme_1" } ], "own_power": false },
+    { "name": "Heizwärme mit Rolle Verbrauch ausdrücklich", "settings": { "waerme_energietraeger": "strom", "active_utilities": ["strom", "waerme"] }, "heat_meters": [ { "id": "m_waerme_1", "role": "consumption" } ], "own_power": false },
+    { "name": "ohne Liste der Arten zählen alle", "settings": { "waerme_energietraeger": "strom" }, "heat_meters": [ { "id": "m_waerme_1" } ], "own_power": false },
+    { "name": "Bestand bis v3.13: ungenutzter Wärmemengenzähler (Heizwärme nicht gewählt)", "settings": { "waerme_energietraeger": "strom", "active_utilities": ["gas", "strom", "wasser"] }, "heat_meters": [ { "id": "m_waerme_default" } ], "own_power": true },
+    { "name": "nur die Wärmemenge der eigenen Wärmepumpe", "settings": { "waerme_energietraeger": "strom", "active_utilities": ["strom", "waerme"] }, "heat_meters": [ { "id": "m_waerme_1", "role": "heat_pump_output" } ], "own_power": true },
+    { "name": "stillgelegter Heizwärme-Zähler zählt nicht", "settings": { "waerme_energietraeger": "strom", "active_utilities": ["strom", "waerme"] }, "heat_meters": [ { "id": "m_waerme_1", "active": false } ], "own_power": true },
+    { "name": "unbekannte Rolle zählt wie Verbrauch", "settings": { "waerme_energietraeger": "strom", "active_utilities": ["strom", "waerme"] }, "heat_meters": [ { "id": "m_waerme_1", "role": "etwas" } ], "own_power": false },
+    { "name": "Gas als Quelle", "settings": { "waerme_energietraeger": "gas", "active_utilities": ["strom", "waerme"] }, "heat_meters": [], "own_power": false },
+    { "name": "keine Quelle angegeben", "settings": {}, "heat_meters": [], "own_power": false }
+  ]
+}

@@ -74,5 +74,56 @@ for (const lang of LANGS) {
   t(`${lang}: kein Rohschlüssel`, !/analysis\.baseline/.test(li), li);
 }
 
+// v3.15.0 (#102) — Gaszähler nur für Warmwasser: Jahresprofil statt Heizkurve, und die Analyse sagt es
+console.log('Gas nur Warmwasser (#102)');
+{
+  const gas = { key: 'gas', hgt_relevant: true };
+  t('Rolle hot_water: keine Heizung, Hinweis', JSON.stringify(A.meterHeating(gas, { role: 'hot_water' })) === '{"heating":false,"hotWater":true}');
+  t('ohne Rolle: Heizung wie bisher', JSON.stringify(A.meterHeating(gas, {})) === '{"heating":true,"hotWater":false}'
+    && JSON.stringify(A.meterHeating(gas, null)) === '{"heating":true,"hotWater":false}');
+  t('Art ohne Heizbezug: weder noch', JSON.stringify(A.meterHeating({ key: 'strom', hgt_relevant: false }, { role: 'hot_water' })) === '{"heating":false,"hotWater":false}');
+  const src = readFileSync(resolve(ROOT, 'public', 'js', 'views', 'analysis.js'), 'utf8');
+  t('Hinweis steht über der Seite, die Heizkurve hängt an „heating“', src.includes("${hotWater ? `<p class=\"infobox infobox--info\" data-role=\"hot-water-note\">${rich('analysis.hotWaterOnly')}</p>` : ''}")
+    && /const \{ hotWater, heating \} = meterHeating\(u, meterData\.meter\);/.test(src) && /if \(heating && meterData\.regressions_note !== 'delivery_modelled'\) renderHgtScatter/.test(src));
+  for (const lang of LANGS) {
+    const v = CAT[lang].analysis.hotWaterOnly;
+    t(`${lang}: Hinweis vorhanden und fett eingeleitet`, typeof v === 'string' && v.startsWith('**') && v.length > 40, v);
+  }
+}
+
+// ── v3.15.0 (Feinschliff fs3, A5-22) — Monatsvergleich: das jüngste Jahrespaar mit einem gemeinsamen, ganz gemessenen Monat;
+// ohne ein solches Paar ein Satz statt zwölf Zeilen mit „–“. Am Handy trägt die Summenzeile die Spaltennamen. ──
+{
+  await initI18n('de');
+  const lab = ['Jan', 'Feb', 'Mär'];
+  const S = (values, partial = {}) => ({ keys: Object.keys(values), names: Object.fromEntries(Object.keys(values).map(k => [k, k])), labels: lab,
+    values, rows: Object.fromEntries(Object.keys(values).map(k => [k, []])), partial });
+  // wie im unordentlichen Haushalt: das jüngste Jahr nur mit einem angefangenen Januar
+  const messy = S({ 2024: [100, 90, 80], 2025: [110, 95, 70], 2026: [40, null, null] }, { 2026: [true, false, false] });
+  t('A5-22: jüngstes Paar ohne gemeinsamen ganzen Monat → das Paar davor', JSON.stringify(A.yoyPair(messy)) === '["2024","2025"]', JSON.stringify(A.yoyPair(messy)));
+  t('A5-22: mit gemeinsamem Monat das jüngste Paar', JSON.stringify(A.yoyPair(S({ 2025: [1, 2, 3], 2026: [1, null, null] }))) === '["2025","2026"]');
+  t('A5-22: ohne gemeinsamen Monat kein Paar', A.yoyPair(S({ 2025: [1, null, null], 2026: [null, 2, null] })) === null && A.yoyPair(S({ 2026: [1, 2, 3] })) === null);
+  const w = document.createElement('div');
+  w.innerHTML = A.renderYoyWidget(messy, { key: 'gas', consumption_unit: 'kWh' });
+  t('A5-22: Tabelle zeigt 2024 gegen 2025 mit Summe', /2024/.test(txt(w.querySelector('.card__title'))) && /2025/.test(txt(w.querySelector('.card__title')))
+    && [...w.querySelectorAll('tfoot td')].map(td => td.textContent.trim()).slice(1, 3).join('|') === '270|275', txt(w.querySelector('tfoot')));
+  const none = document.createElement('div');
+  none.innerHTML = A.renderYoyWidget(S({ 2025: [1, null, null], 2026: [null, 2, null] }), { key: 'gas', consumption_unit: 'kWh' });
+  t('A5-22: ohne Paar ein Satz statt der Tabelle', !!none.querySelector('[data-role="yoy-none"]') && !none.querySelector('table')
+    && txt(none.querySelector('p')) === fill(CAT.de.analysis.yoy.noCommon, {}), txt(none));
+  // Spaltennamen auch in der Summenzeile (lib/table-stack.js), leere Summenzellen ohne Namen
+  const { stackTable } = await import(`${JS}/lib/table-stack.js`);
+  const tb = w.querySelector('table');
+  stackTable(tb);
+  const foot = [...tb.tFoot.rows[0].cells];
+  t('A5-22: Summenzeile am Handy mit Spaltennamen', foot.slice(1).every((c, i) => c.dataset.label === [...tb.tHead.rows[0].cells][i + 1].textContent.trim())
+    && foot.length === 5, foot.map(c => c.dataset.label).join(' | '));
+  const t2 = document.createElement('table');
+  t2.className = 'table';
+  t2.innerHTML = '<thead><tr><th>A</th><th>B</th><th>C</th></tr></thead><tbody><tr><td>1</td><td>2</td><td>3</td></tr></tbody><tfoot><tr><td>Summe</td><td></td><td>3</td></tr></tfoot>';
+  stackTable(t2);
+  t('A5-22: leere Zelle der Summenzeile ohne Namen', t2.tFoot.rows[0].cells[1].dataset.label === '' && t2.tFoot.rows[0].cells[2].dataset.label === 'C');
+}
+
 console.log(`\nbaseline-grenzen: ${pass} bestanden, ${fail} fehlgeschlagen`);
 process.exit(fail ? 1 : 0);

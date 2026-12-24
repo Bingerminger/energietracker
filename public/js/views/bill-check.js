@@ -25,6 +25,9 @@ import { restNoteHtml } from '../lib/rest-billing.js';   // v3.9.0 (F1032, #40) 
 import { offerThanks, compareThanks } from '../lib/thanks.js';   // v3.10.0 — Danke sagen
 import { letterButton, bindLetterButtons, rightsFooterHtml } from '../lib/letter.js';   // v3.11.0 (F1035) — Rechte als Kunde
 import { icon } from '../lib/icons.js';
+import { inboxShown } from '../lib/levels.js';   // v3.15.0 (#104)
+import { foldHtml } from '../lib/blocks.js';   // v3.15.0 (Feinschliff fs3, fs-F7) — der eine Aufklapper
+import { monthlyPriceNotes } from '../lib/semantics.js';   // v3.15.0 (b4c, #88) — Preise je Monat: woher der Preis kommt
 
 /** v3.11.0 (Paket rechnung) — Arten eines Postens (BillService::ITEM_KINDS), „Sonstiges“ zuerst wie bisher. */
 const ITEM_KINDS = ['other', 'levy', 'fee', 'credit', 'metering'];
@@ -157,7 +160,7 @@ async function draw(container, sel) {
     </div>
     <!-- v3.11.0 (Nachprüfung NP6) — ohne erfasste Rechnung sichtbar, nicht im zugeklappten Abschnitt -->
     <p class="muted small" data-role="rights-no-bill" hidden></p>
-    <details class="card bill-capture" data-role="bills"><summary class="card__title">${escapeHtml(t('billCheck.invoice.capture'))}</summary></details>`;
+    <div class="card bill-capture" data-role="bills"${sel.capture ? ' data-open="1"' : ''}>${captureFoldHtml(!!sel.capture, 0, '')}</div>`;
 
   const readPeriod = () => ({
     from: container.querySelector('#bc-from')?.value || '',
@@ -177,10 +180,7 @@ async function draw(container, sel) {
   });
   wireBillCheck(container, u, () => current, (p) => { syncAddress(u, current, p); showBillPeriod(container); });
   ['#bc-from', '#bc-until'].forEach(s => container.querySelector(s)?.addEventListener('change', () => showBillPeriod(container)));
-  if (sel.capture) {
-    const capture = container.querySelector('[data-role="bills"]');
-    if (capture) capture.open = true;
-  }
+  // (capture=1: der Abschnitt steht schon offen da, captureFoldHtml; drawBills übernimmt den Zustand)
   drawBills(container, u, current, readPeriod);
   container.querySelector('#bc-run')?.click();
 }
@@ -301,7 +301,25 @@ export function renderBillCheck(bill, u = { key: 'gas' }) {
     ${tot.gaps - (tot.decreases || 0) > 0 ? `<p class="muted" style="margin-top:8px" data-role="bill-gaps">${tp('utility.billCheck.gapsN', tot.gaps - (tot.decreases || 0))}</p>` : ''}
     ${tot.decreases ? `<p class="muted" data-role="bill-decreases">${tp('utility.billCheck.decreasesN', tot.decreases)}</p>` : ''}
     ${tot.price_missing ? `<p class="muted">${escapeHtml(t('billCheck.reason.price_missing'))}</p>` : ''}
+    ${monthlyPriceNotes(tot.price_months).map(n => `<p class="muted" data-role="${escapeHtml(n.role.replace(/^balance-/, 'bill-'))}">${escapeHtml(n.text)}</p>`).join('')}
+    ${splitNotesHtml(rows)}
     ${gas ? `<p class="muted" style="margin-top:8px">${t('utility.billCheck.formula')}</p>` : ''}`;
+}
+
+/**
+ * v3.15.0 (F1045) — Wie die App einen Ableseabstand geteilt hat, aus den Zeilen (`split`): je berechnetem Stand an einem
+ * Schnitt „Stand am … berechnet: nach Gradtagzahlen …“, beim Rückfall ohne Temperaturen ein Satz. Nur, was angewandt ist.
+ */
+export function splitNotesHtml(rows) {
+  const dates = [...new Set((rows || []).filter(r => r.split === 'degree_days' && r.counter_from_kind === 'interpolated').map(r => r.from))];
+  const notes = dates.map(d => t('utility.billCheck.split.degreeDays', { date: fmt.date(d) }));
+  if ((rows || []).some(r => r.split_reason === 'no_temperatures')) notes.push(t('utility.billCheck.split.noTemperatures'));
+  return notes.map(n => `<p class="muted" data-role="bill-split">${escapeHtml(n)}</p>`).join('');
+}
+
+/** v3.15.0 (F1045) — der Grund „Preis ändert sich“ sagt, wie die App geteilt hat (nur wenn nach Gradtagzahlen) */
+function reasonKey(r, rows) {
+  return r === 'price_change_inside' && (rows || []).some(x => x.split === 'degree_days') ? 'price_change_inside_split' : r;
 }
 
 /**
@@ -341,6 +359,15 @@ export function wireBillCheck(container, u, getMeter, onRun = () => {}) {
 // der eine oben (bis einschließlich); bis v3.3 hatte das Formular einen
 // eigenen, und es stand gleich unter der Auswahl — die Seite las sich wie
 // „Rechnung erfassen“. Bearbeiten setzt den Zeitraum oben auf den der Rechnung.
+/**
+ * v3.15.0 (Feinschliff fs3, fs-F7) — „Rechnung des Versorgers erfassen (optional)“ im einen Aufklapper der App (flach, Kopf
+ * wie der Titel der Karte), rechts die Zahl der erfassten Rechnungen.
+ */
+function captureFoldHtml(open, n, body) {
+  return foldHtml({ id: 'bill-capture-head', level: 2, flat: true, role: 'bill-capture', open, title: t('billCheck.invoice.capture'),
+    count: n ? tp('billCheck.invoice.captured', n) : '', body });
+}
+
 async function drawBills(container, u, meter, readPeriod) {
   const el = container.querySelector('[data-role="bills"]');
   if (!el) return;
@@ -354,10 +381,15 @@ async function drawBills(container, u, meter, readPeriod) {
   if (noBill) {
     const on = !bills.length && (await api.rights().catch(() => null))?.enabled !== false;
     noBill.hidden = !on;
-    noBill.innerHTML = on ? `${escapeHtml(t('billCheck.rightsNoBill'))} <a href="#/inbox">${escapeHtml(t('billCheck.rightsInbox'))}</a>` : '';
+    // v3.15.0 (#104) — ausgeblendeter Posteingang: der Satz ohne Hochladen und ohne Link
+    noBill.innerHTML = !on ? '' : inboxShown()
+      ? `${escapeHtml(t('billCheck.rightsNoBill'))} <a href="#/inbox">${escapeHtml(t('billCheck.rightsInbox'))}</a>`
+      : escapeHtml(t('billCheck.rightsNoBillNoInbox'));
   }
-  el.innerHTML = `
-    <summary class="card__title">${escapeHtml(t('billCheck.invoice.capture'))}${bills.length ? ` <span class="muted small" data-role="bill-count">· ${escapeHtml(tp('billCheck.invoice.captured', bills.length))}</span>` : ''}</summary>
+  // v3.15.0 (Feinschliff fs3, fs-F7) — der eine Aufklapper der App statt <details>; beim Neuzeichnen (nach dem Speichern,
+  // beim Bearbeiten) bleibt er, wie er war; aus dem Hinweis „Abrechnung erwartet“ (capture=1) beim ersten Zeichnen offen
+  const wasOpen = el.querySelector(':scope > section.fold')?.classList.contains('fold--open') ?? el.dataset.open === '1';
+  el.innerHTML = captureFoldHtml(wasOpen, bills.length, `
     <h2 class="settings-subhead">${t('billCheck.invoice.title')}${info('utilityStatement')}</h2>
     <p class="muted">${t('billCheck.invoice.hint')}</p>
     <form id="bi-form" class="bill-form">
@@ -390,6 +422,19 @@ async function drawBills(container, u, meter, readPeriod) {
         </div>
         <p class="fgroup__hint">${t('billCheck.invoice.estimatedHint')}</p>
       </fieldset>
+      ${water ? `
+      <!-- v3.15.0 (E41) — Teilmengen der Wasserrechnung: je Sparte und Zeile mit eigenem Zeitraum (bei einer Preisänderung) -->
+      <fieldset class="fgroup" data-role="bill-parts"><legend>${t('billCheck.parts.legend')}</legend>
+        <button type="button" class="btn btn--ghost btn--sm fgroup__add" data-add-part>${t('billCheck.parts.add')}</button>
+        <div class="rowlist rowlist--parts" data-parts></div>
+        <p class="fgroup__hint">${t('billCheck.parts.hintWater')}</p>
+      </fieldset>` : `
+      <!-- v3.15.0 (E15) — Teilmengen der Rechnung: je Zeile „Arbeitspreis“ mit eigenem Zeitraum (etwa beim Preiswechsel) -->
+      <fieldset class="fgroup" data-role="bill-parts"><legend>${t('billCheck.parts.legend')}</legend>
+        <button type="button" class="btn btn--ghost btn--sm fgroup__add" data-add-part>${t('billCheck.parts.add')}</button>
+        <div class="rowlist rowlist--parts" data-parts></div>
+        <p class="fgroup__hint">${t('billCheck.parts.hint')}</p>
+      </fieldset>`}
       <fieldset class="fgroup"><legend>${t('billCheck.invoice.items')}</legend>
         <button type="button" class="btn btn--ghost btn--sm fgroup__add" data-add-item>${t('billCheck.invoice.addItem')}</button>
         <div class="rowlist rowlist--item" data-items></div>
@@ -425,7 +470,7 @@ async function drawBills(container, u, meter, readPeriod) {
       </div>
     </form>
     <div data-role="bill-list">${billList(bills, water, docNames, rights)}</div>
-    <div data-role="bill-compare"></div>`;
+    <div data-role="bill-compare"></div>`);
 
   let attachments = [];
   let editing = null;   // v3.2.0 — Rechnung, die gerade bearbeitet wird
@@ -445,6 +490,11 @@ async function drawBills(container, u, meter, readPeriod) {
     </div>`;
   el.querySelector('[data-add-item]').addEventListener('click', () => el.querySelector('[data-items]').insertAdjacentHTML('beforeend', itemRow()));
   el.addEventListener('click', (e) => { const d = e.target.closest('[data-del-item]'); if (d) d.closest('.bill-item')?.remove(); });
+  // v3.15.0 (E15) — Teilmengen: Zeitraum | Menge | Preis | Betrag | netto/brutto | Satz | ✕
+  // v3.15.0 (E41) — bei Wasser: Sparte | Zeitraum | Menge in m³ | Preis je m³ | …
+  const rowHtml = water ? waterPartRowHtml : partRowHtml;
+  el.querySelector('[data-add-part]')?.addEventListener('click', () => el.querySelector('[data-parts]').insertAdjacentHTML('beforeend', rowHtml()));
+  el.addEventListener('click', (e) => { const d = e.target.closest('[data-del-part]'); if (d) d.closest('.bill-part')?.remove(); });
   const pdf = el.querySelector('[data-role="bill-pdf"]');
   pdf.addEventListener('change', async () => {
     const file = pdf.files?.[0];
@@ -484,7 +534,21 @@ async function drawBills(container, u, meter, readPeriod) {
           served_on: f.notice_served.value || null, remedy: f.notice_remedy.value || null, file_number: f.notice_file.value.trim() || null } : null } : {}),
         attachment_ids: attachments,
       };
+      // v3.15.0 (E15) — Teilmengen nur, wenn welche da sind (oder die bearbeitete Rechnung welche hatte: leer entfernt sie)
+      const parts = [...el.querySelectorAll('.bill-part')].map(r => (water ? readWaterPartRow : readPartRow)(r, n)).filter(Boolean);
+      if (parts.length) data.quantity_parts = parts;
+      else if ((editing?.quantity_parts || []).length) data.quantity_parts = null;
     } catch (err) { toastErr(err.message); return; }
+    // v3.15.0 (E15) — Rückfrage, wenn die Teilmengen zusammen nicht die Menge der Rechnung ergeben
+    const sumCheck = water ? waterPartsSumCheck(data.quantity_parts, data.invoice?.volume_m3) : partsSumCheck(data.quantity_parts, data.invoice?.energy_kwh);
+    if (sumCheck.differs) {
+      // v3.15.0 (E41) — Wasser: die Teilmengen Trinkwasser gegen die Menge der Rechnung (Schmutzwasser kann kleiner sein)
+      const go = await confirmModal({ message: water
+        ? t('billCheck.parts.sumDiffersWater', { sum: fmt.num(sumCheck.sum, 2), total: fmt.num(sumCheck.total, 2) })
+        : t('billCheck.parts.sumDiffers', { sum: fmt.num(sumCheck.sum, 0), total: fmt.num(sumCheck.total, 0) }),
+        confirmLabel: t('billCheck.parts.saveAnyway') });
+      if (!go) return;
+    }
     try {
       const b = editing ? await api.updateBill(u.key, editing.id, data) : await api.createBill(u.key, data);
       toastOk(t(editing ? 'billCheck.updated' : 'billCheck.saved'));
@@ -531,6 +595,8 @@ async function drawBills(container, u, meter, readPeriod) {
     f.result.value = v(b.invoice?.result_eur);
     if (f.co2_kg) { f.co2_kg.value = v(b.co2?.emissions_kg); f.co2_eur.value = v(b.co2?.cost_eur); }
     el.querySelector('[data-items]').innerHTML = (b.items || []).map(itemRow).join('');
+    const partsEl = el.querySelector('[data-parts]');   // v3.15.0 (E15)
+    if (partsEl) partsEl.innerHTML = (b.quantity_parts || []).map(p => rowHtml(p)).join('');
     attachments = [...(b.attachment_ids || [])];
     el.querySelector('[data-role="bill-pdf-n"]').textContent = attachments.length ? tp('tenancy.statement.attached', attachments.length) : '';
     const note = el.querySelector('[data-role="bill-editing"]');
@@ -628,7 +694,8 @@ async function showCompare(container, u, id) {
           <tr><th scope="row">${t('billCheck.invoice.advances')}</th><td class="num">${eur(c.ours.advances)}</td><td class="num">${eur(c.invoice.advances_paid_eur)}</td><td></td></tr>
         </tbody>
       </table></div>
-      ${(c.reasons || []).length ? `<ul class="muted small">${c.reasons.map(r => `<li>${escapeHtml(t('billCheck.reason.' + r))}</li>`).join('')}</ul>` : ''}
+      ${water ? waterPartsCompareHtml(c) : partsCompareHtml(c)}
+      ${(c.reasons || []).length ? `<ul class="muted small">${c.reasons.map(r => `<li>${escapeHtml(t('billCheck.reason.' + reasonKey(r, c.rows)))}</li>`).join('')}</ul>` : ''}
       ${compareNotesHtml(c, u)}
       ${billRightsHtml(mine)}`;
     bindLetterButtons(el, (fid) => mine.find(f => f.id === fid) || null);
@@ -637,6 +704,202 @@ async function showCompare(container, u, id) {
     // eigenen Lücken stammen kann
     if (compareThanks(c)) offerThanks(el, 'bill_check', { where: 'after', apart: true });
   } catch (e) { el.innerHTML = ''; toastErr(e.message); }
+}
+
+// ── v3.15.0 (E15) — Teilmengen der Rechnung ──────────────────────────
+
+/** So weit dürfen die Teilmengen zusammen von der Menge der Rechnung abweichen (Rundung je Zeile): 1 kWh bzw. 0,1 %. */
+const PARTS_SUM_TOL_KWH = 1;
+const PARTS_SUM_TOL_SHARE = 0.001;
+
+/** Eine Zeile „Teilmenge“ im Formular: Von | Bis | Menge | Preis | Betrag | netto/brutto | Satz | ✕ */
+export function partRowHtml(p = {}) {
+  const sel = (v, label) => `<option value="${escapeHtml(v)}"${(p.basis || '') === v ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+  const num = (k, label) => `<div class="field"><label>${label}</label><input class="input" data-p="${k}" type="text" inputmode="decimal" value="${escapeHtml(formatForInput(p[k]))}"></div>`;
+  return `<div class="rowlist__row bill-part">
+      <div class="field"><label>${t('billCheck.parts.from')}</label><input class="input" data-p="from" type="date" value="${escapeHtml(p.from ?? '')}"></div>
+      <div class="field"><label>${t('billCheck.parts.to')}</label><input class="input" data-p="to" type="date" value="${escapeHtml(p.to ?? '')}"></div>
+      ${num('kwh', t('billCheck.parts.kwh'))}
+      ${num('ct_per_kwh', t('billCheck.row.price', { minor: getCurrencyMinor(), unit: 'kWh' }))}
+      ${num('amount_eur', t('billCheck.parts.amount'))}
+      <div class="field"><label>${t('billCheck.invoice.itemBasis')}</label><select class="input" data-p="basis">
+        ${sel('', t('billCheck.invoice.notStated'))}${sel('net', t('inbox.option.net'))}${sel('gross', t('inbox.option.gross'))}</select></div>
+      ${num('vat_pct', t('billCheck.invoice.itemVat'))}
+      <button type="button" class="btn btn--danger btn--icon rowlist__del" data-del-part title="${escapeHtml(t('tenancy.form.removeRow'))}" aria-label="${escapeHtml(t('tenancy.form.removeRow'))}"><span aria-hidden="true">×</span></button>
+    </div>`;
+}
+
+/**
+ * Eine Zeile des Formulars als Teilmenge, wie der Server sie nimmt; eine leere Zeile ist keine (null).
+ * @param {HTMLElement} row
+ * @param {(v: string) => number|null} n  Zahl aus der Eingabe (wirft bei Unlesbarem)
+ */
+export function readPartRow(row, n) {
+  const v = (k) => row.querySelector(`[data-p="${k}"]`)?.value ?? '';
+  if (['from', 'to', 'kwh', 'ct_per_kwh', 'amount_eur', 'vat_pct'].every(k => String(v(k)).trim() === '')) return null;
+  const p = { from: v('from'), to: v('to'), kwh: n(v('kwh')) };
+  for (const k of ['ct_per_kwh', 'amount_eur', 'vat_pct']) { const x = n(v(k)); if (x != null) p[k] = x; }
+  if (v('basis')) p.basis = v('basis');
+  return p;
+}
+
+/**
+ * Summe der Teilmengen gegen die Menge der Rechnung (Rückfrage beim Speichern, wenn sie nicht passt).
+ * @returns {{sum: number, total: number|null, differs: boolean}}
+ */
+export function partsSumCheck(parts, total) {
+  const list = parts || [];
+  const sum = list.reduce((s, p) => s + (Number(p?.kwh) || 0), 0);
+  const tot = total == null || total === '' || !Number.isFinite(Number(total)) ? null : Number(total);
+  if (!list.length || tot == null) return { sum, total: tot, differs: false };
+  return { sum, total: tot, differs: Math.abs(sum - tot) > Math.max(PARTS_SUM_TOL_KWH, Math.abs(tot) * PARTS_SUM_TOL_SHARE) };
+}
+
+/**
+ * „Rechnung prüfen“ je Teilmenge: Menge laut Rechnung und was deine Stände sagen, Preis laut Rechnung und laut
+ * Vertrag, Betrag laut Rechnung und nachgerechnet; darunter die Summe gegen deine Messung. Leer ohne Teilmengen.
+ */
+export function partsCompareHtml(c) {
+  const q = c?.quantity_parts;
+  if (!q || !(q.parts || []).length) return '';
+  const minor = getCurrencyMinor();
+  const off = (bad, text) => bad ? ` <span class="tag tag--warning" data-role="part-differs">${escapeHtml(text)}</span>` : '';
+  // Preis wie auf der Rechnung: mindestens zwei Stellen, bis zu vier („10,00“, „8,4034“)
+  const ct = (v) => (v == null ? '–' : Math.abs(v * 100 - Math.round(v * 100)) < 1e-9 ? fmt.num(v, 2) : fmt.dec(v, 4));
+  const price = (p) => {
+    if (p.ct_per_kwh == null) return '–';
+    const shown = ct(p.ct_per_kwh);
+    return p.basis === 'net' && p.gross_ct != null ? escapeHtml(t('billCheck.parts.net', { value: shown, gross: ct(p.gross_ct) })) : shown;
+  };
+  const rows = q.parts.map(p => `<tr data-role="part-row">
+      <td>${fmt.date(p.from)} – ${fmt.date(p.to)}</td>
+      <td class="num">${fmt.num(p.kwh, 0)}</td>
+      <td class="num muted">${fmt.num(p.estimate_kwh, 0)}</td>
+      <td class="num">${price(p)}${off(p.price_ok === false, t('billCheck.parts.differs'))}</td>
+      <td class="num">${ct(p.contract_ct)}${p.contract_ct_mixed ? `<sup class="muted" title="${escapeHtml(t('billCheck.parts.mixed'))}"> Ø</sup>` : ''}</td>
+      <td class="num">${eur(p.amount_eur)}${off(p.amount_ok === false, t('billCheck.parts.amountDiffers'))}</td>
+      <td class="num">${eur(p.ours_amount_eur)}</td>
+    </tr>`).join('');
+  return `<div class="bill-parts-check" data-role="bill-parts-check">
+    <h4 class="settings-subhead">${escapeHtml(t('billCheck.parts.title'))}</h4>
+    <div class="table-wrap"><table class="table table--compact">
+      <thead><tr>
+        <th scope="col">${t('utility.billCheck.col.period')}</th>
+        <th scope="col" class="num">${t('billCheck.parts.col.invoiceKwh')}</th>
+        <th scope="col" class="num">${t('billCheck.parts.col.estimate')}</th>
+        <th scope="col" class="num">${t('billCheck.parts.col.invoicePrice', { minor })}</th>
+        <th scope="col" class="num">${t('billCheck.parts.col.contractPrice', { minor })}</th>
+        <th scope="col" class="num">${t('billCheck.parts.col.invoiceAmount')}</th>
+        <th scope="col" class="num">${t('billCheck.delta.ours')}</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>
+    <p class="muted small" data-role="parts-sum">${escapeHtml(t('billCheck.parts.sum', { sum: fmt.num(q.sum_kwh, 0), ours: fmt.num(q.ours_kwh, 0) }))}</p>
+    <p class="muted small">${escapeHtml(t(q.used ? 'billCheck.parts.used' : 'billCheck.parts.notUsed'))}</p>
+  </div>`;
+}
+
+// ── v3.15.0 (E41) — Teilmengen einer Wasserrechnung je Sparte ────────
+
+/** Rückfrage bei Wasser: die Teilmengen Trinkwasser zusammen gegen die Menge der Rechnung, auf 0,1 m³ bzw. 0,1 % genau. */
+const PARTS_SUM_TOL_M3 = 0.1;
+
+/**
+ * Eine Zeile „Teilmenge“ einer Wasserrechnung: Sparte | Von | Bis | Menge (m³) | Preis ({minor}/m³ wie im Vertrag) | Betrag |
+ * netto/brutto | Satz | ✕. Niederschlagswasser (nach Fläche) gibt es hier nicht.
+ */
+export function waterPartRowHtml(p = {}) {
+  const choice = (v, label, cur) => `<option value="${escapeHtml(v)}"${cur === v ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+  const input = (k, label) => `<div class="field"><label>${label}</label><input class="input" data-p="${k}" type="text" inputmode="decimal" value="${escapeHtml(formatForInput(p[k]))}"></div>`;
+  const section = p.section === 'schmutzwasser' ? 'schmutzwasser' : 'trinkwasser';
+  return `<div class="rowlist__row bill-part bill-part--water">
+      <div class="field"><label>${t('billCheck.parts.section')}</label><select class="input" data-p="section">
+        ${choice('trinkwasser', t('contracts.water.tw'), section)}${choice('schmutzwasser', t('contracts.water.sw'), section)}</select></div>
+      <div class="field"><label>${t('billCheck.parts.from')}</label><input class="input" data-p="from" type="date" value="${escapeHtml(p.from ?? '')}"></div>
+      <div class="field"><label>${t('billCheck.parts.to')}</label><input class="input" data-p="to" type="date" value="${escapeHtml(p.to ?? '')}"></div>
+      ${input('m3', t('billCheck.parts.m3'))}
+      ${input('ct_per_m3', t('billCheck.row.price', { minor: getCurrencyMinor(), unit: 'm³' }))}
+      ${input('amount_eur', t('billCheck.parts.amount'))}
+      <div class="field"><label>${t('billCheck.invoice.itemBasis')}</label><select class="input" data-p="basis">
+        ${choice('', t('billCheck.invoice.notStated'), p.basis || '')}${choice('net', t('inbox.option.net'), p.basis || '')}${choice('gross', t('inbox.option.gross'), p.basis || '')}</select></div>
+      ${input('vat_pct', t('billCheck.invoice.itemVat'))}
+      <button type="button" class="btn btn--danger btn--icon rowlist__del" data-del-part title="${escapeHtml(t('tenancy.form.removeRow'))}" aria-label="${escapeHtml(t('tenancy.form.removeRow'))}"><span aria-hidden="true">×</span></button>
+    </div>`;
+}
+
+/**
+ * Eine Zeile einer Wasserrechnung als Teilmenge, wie der Server sie nimmt; eine Zeile ohne Eingabe ist keine (null).
+ * @param {HTMLElement} row
+ * @param {(v: string) => number|null} n
+ */
+export function readWaterPartRow(row, n) {
+  const val = (k) => String(row.querySelector(`[data-p="${k}"]`)?.value ?? '').trim();
+  const typed = ['from', 'to', 'm3', 'ct_per_m3', 'amount_eur', 'vat_pct'].filter(k => val(k) !== '');
+  if (!typed.length) return null;
+  const p = { section: val('section') || 'trinkwasser', from: val('from'), to: val('to'), m3: n(val('m3')) };
+  for (const k of ['ct_per_m3', 'amount_eur', 'vat_pct']) { const x = n(val(k)); if (x != null) p[k] = x; }
+  if (val('basis')) p.basis = val('basis');
+  return p;
+}
+
+/**
+ * Summe der Teilmengen Trinkwasser gegen die Menge der Rechnung (das Schmutzwasser kann mit Abzugszähler kleiner sein).
+ * @returns {{sum: number, total: number|null, differs: boolean}}
+ */
+export function waterPartsSumCheck(parts, total) {
+  const drinking = (parts || []).filter(p => p?.section === 'trinkwasser');
+  const sum = drinking.reduce((s, p) => s + (Number(p.m3) || 0), 0);
+  const tot = total == null || total === '' || !Number.isFinite(Number(total)) ? null : Number(total);
+  if (!drinking.length || tot == null) return { sum, total: tot, differs: false };
+  return { sum, total: tot, differs: Math.abs(sum - tot) > Math.max(PARTS_SUM_TOL_M3, Math.abs(tot) * PARTS_SUM_TOL_SHARE) + 1e-9 };
+}
+
+/**
+ * „Rechnung prüfen“ je Teilmenge einer Wasserrechnung: Sparte, Zeitraum, m³ laut Rechnung und was deine Stände sagen,
+ * Preis je m³ laut Rechnung und laut Vertrag, Betrag laut Rechnung und nachgerechnet; darunter die Summe Trinkwasser
+ * gegen deine Messung und, wenn eine Sparte fehlt, welche. Leer ohne Teilmengen.
+ */
+export function waterPartsCompareHtml(c) {
+  const q = c?.quantity_parts;
+  if (!q || !(q.parts || []).length) return '';
+  const minor = getCurrencyMinor();
+  const mark = (bad, key) => (bad ? ` <span class="tag tag--warning" data-role="part-differs">${escapeHtml(t(key))}</span>` : '');
+  const price = (v) => (v == null ? '–' : Math.abs(v * 100 - Math.round(v * 100)) < 1e-9 ? fmt.num(v, 2) : fmt.dec(v, 4));
+  const printed = (p) => {
+    if (p.ct_per_m3 == null) return '–';
+    return p.basis === 'net' && p.gross_ct != null ? escapeHtml(t('billCheck.parts.net', { value: price(p.ct_per_m3), gross: price(p.gross_ct) })) : price(p.ct_per_m3);
+  };
+  const name = (s) => t(s === 'schmutzwasser' ? 'contracts.water.sw' : 'contracts.water.tw');
+  const rows = q.parts.map(p => `<tr data-role="part-row">
+      <td>${escapeHtml(name(p.section))}</td>
+      <td>${fmt.date(p.from)} – ${fmt.date(p.to)}</td>
+      <td class="num">${fmt.num(p.m3, 2)}</td>
+      <td class="num muted">${fmt.num(p.estimate_m3, 2)}</td>
+      <td class="num">${printed(p)}${mark(p.price_ok === false, 'billCheck.parts.differs')}</td>
+      <td class="num">${price(p.contract_ct)}${p.contract_ct_mixed ? `<sup class="muted" title="${escapeHtml(t('billCheck.parts.mixed'))}"> Ø</sup>` : ''}</td>
+      <td class="num">${eur(p.amount_eur)}${mark(p.amount_ok === false, 'billCheck.parts.amountDiffers')}</td>
+      <td class="num">${eur(p.ours_amount_eur)}</td>
+    </tr>`).join('');
+  const missing = (q.missing_sections || []).map(name).join(', ');
+  return `<div class="bill-parts-check" data-role="bill-parts-check">
+    <h4 class="settings-subhead">${escapeHtml(t('billCheck.parts.title'))}</h4>
+    <div class="table-wrap"><table class="table table--compact">
+      <thead><tr>
+        <th scope="col">${t('billCheck.parts.section')}</th>
+        <th scope="col">${t('utility.billCheck.col.period')}</th>
+        <th scope="col" class="num">${t('billCheck.parts.col.invoiceM3')}</th>
+        <th scope="col" class="num">${t('billCheck.parts.col.estimateM3')}</th>
+        <th scope="col" class="num">${t('billCheck.parts.col.invoicePriceM3', { minor })}</th>
+        <th scope="col" class="num">${t('billCheck.parts.col.contractPriceM3', { minor })}</th>
+        <th scope="col" class="num">${t('billCheck.parts.col.invoiceAmount')}</th>
+        <th scope="col" class="num">${t('billCheck.delta.ours')}</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>
+    ${q.sum_m3 != null ? `<p class="muted small" data-role="parts-sum">${escapeHtml(t('billCheck.parts.sumWater', { sum: fmt.num(q.sum_m3, 2), ours: fmt.num(q.ours_m3, 2) }))}</p>` : ''}
+    ${missing ? `<p class="muted small" data-role="parts-missing">${escapeHtml(t('billCheck.parts.missingSections', { sections: missing }))}</p>` : ''}
+    <p class="muted small">${escapeHtml(t(q.used ? 'billCheck.parts.used' : 'billCheck.parts.notUsedWater'))}</p>
+  </div>`;
 }
 
 /**

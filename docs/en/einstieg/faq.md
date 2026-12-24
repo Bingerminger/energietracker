@@ -49,7 +49,7 @@ uses no cloud service —
 
 Yes: **“View a sample household”** in the assistant (station “Look or set
 up”, preselected is the household that matches your answers), on the empty
-overview or in the help, then choose one of the five sample households. **Your data stays untouched:**
+overview or in the help, then choose one of the six sample households. **Your data stays untouched:**
 the app saves the current state first. While one is loaded, a bar on every page
 says “not your data”; **“Leave”** takes you **“Back to before”** or to an empty
 household ([The sample households](einrichtung.md#viewing-and-leaving)).
@@ -155,7 +155,9 @@ consumption view of gas, heating oil, district heating and heat shows the card
 **“CO₂ price in the fuel”**: how much of it is in your costs, per kWh and for the
 year. For 10,000 kWh of gas that was about 119 € including VAT in 2025. It is not
 a surcharge but part of what you already pay. What a higher price would cost,
-the forecast works out with the field “CO₂ price from 2028”. When you rent, the
+the forecast works out with the field “CO₂ price from 2028”; since v3.15.0 the
+workshop uses it too, for instance whether a heat pump instead of gas pays back
+sooner. When you rent, the
 landlord bears a share depending on the building
 ([Share CO₂ costs](../anleitungen/co2-aufteilung.md)). More:
 [CO₂ price in fuel](../verstehen/16-co2-preis.md).
@@ -176,7 +178,8 @@ before then; the app sets a deadline on the day before. This right does not
 apply to district heating, and a pure change of VAT gives none under a special
 contract (§ 41(6) EnWG). When you save an electricity or gas contract it points
 out a minimum term longer than 24 months (§ 309 no. 9 BGB), for district heating
-only beyond ten years (§ 32 AVBFernwärmeV). These are notes, not legal advice.
+only beyond ten years (§ 32 AVBFernwärmeV); since v3.15.0 only with the country
+Germany. These are notes, not legal advice.
 
 ### Is a dynamic electricity tariff worth it?
 
@@ -310,7 +313,7 @@ the device.
 
 As JSON files in the data directory (`data/`, in the Docker container `/data`).
 A complete backup comes from Settings → Data and backup → **Download backup**; before
-every restore the app creates a snapshot itself.
+every restore the app creates a backup itself.
 
 ### What data leaves my server?
 
@@ -321,7 +324,12 @@ photos to your own text recognition service — which has to be in the home
 network ([Text recognition](../anleitungen/texterkennung.md)) — and, since
 v3.1.0 only on request (“Load from SMARD”), the download of wholesale
 electricity prices from SMARD, the platform of the German Federal Network
-Agency; nothing of yours is sent along. No accounts, no telemetry, no ads.
+Agency, and since v3.15.0 on failure or gaps from Energy-Charts (Fraunhofer ISE,
+the same data) in the same tap; only the period and the bidding zone are sent,
+nothing of yours. As with any request on the internet, the provider sees your
+server’s address. According to their privacy policies (as of December 2026),
+SMARD stores it anonymised and Energy-Charts deletes its logs after 30 days.
+No accounts, no telemetry, no ads.
 
 Two more ways are off until someone who manages the installation switches them
 on:

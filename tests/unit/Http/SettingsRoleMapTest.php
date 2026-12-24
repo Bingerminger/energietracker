@@ -82,9 +82,10 @@ final class SettingsRoleMapTest extends HttpServerTestCase
     /**
      * v3.14.0 — Die Antworten der Einrichtung (`setup_pending`, `setup_persona`, `setup_way`, `setup_source`,
      * `setup_equipment`) gehören der Verwaltung: Sie beschreiben die Einrichtung, die der Verwalter macht, und mit
-     * `setup_pending: false` schaltete ein Mitglied bisher den Assistenten eines leeren Hauses ab. Die Verbrauchsarten
-     * (`active_utilities`) ändert ein Mitglied weiter wie die übrigen Angaben des Haushalts. Ohne Anmeldung gibt es keine
-     * Rollen.
+     * `setup_pending: false` schaltete ein Mitglied bisher den Assistenten eines leeren Hauses ab. Ohne Anmeldung gibt es
+     * keine Rollen.
+     * v3.15.0 (B-59) — auch die Verbrauchsarten (`active_utilities`) wählt nur noch die Verwaltung. Der Name des Tests
+     * („MembersStillChooseTheUtilities“) bleibt, weil ältere Gegenproben ihn als Filter nennen; er ist seitdem überholt.
      */
     public function testOnlyAdminsChangeTheSetupAnswersMembersStillChooseTheUtilities(): void
     {
@@ -118,10 +119,14 @@ final class SettingsRoleMapTest extends HttpServerTestCase
         foreach (array_keys($changes) as $k) self::assertSame($before[$k] ?? null, $after[$k] ?? null, "$k unverändert");
         self::assertTrue($after['setup_pending'], 'der Assistent des leeren Hauses steht weiter aus');
 
-        // die Verbrauchsarten bleiben beim Mitglied (Rollentabelle: Einstellungen des Haushalts)
+        // v3.15.0 (B-59, P5-F2) — die Verbrauchsarten wählt die Verwaltung (Rollentabelle: Haushalt einrichten); bis v3.14
+        // durfte das Mitglied. Die Liste unverändert mitzuschicken (auch in anderer Reihenfolge) bleibt erlaubt
+        $now = (array)$this->json('GET', '/api/settings', null, $member)['active_utilities'];
         $res = $this->request('PATCH', '/api/settings', $h($member), json_encode(['active_utilities' => ['strom', 'wasser']]));
-        self::assertSame(200, $res['status'], $res['body']);
-        self::assertSame(['strom', 'wasser'], $this->json('GET', '/api/settings', null, $member)['active_utilities']);
+        self::assertSame([403, 'errors.auth.adminOnly'], [$res['status'], json_decode($res['body'], true)['code'] ?? null], $res['body']);
+        self::assertSame($now, $this->json('GET', '/api/settings', null, $member)['active_utilities']);
+        $res = $this->request('PATCH', '/api/settings', $h($member), json_encode(['active_utilities' => array_reverse($now), 'wohnflaeche_m2' => 88]));
+        self::assertSame(200, $res['status'], 'dieselben Arten mitgeschickt: ' . $res['body']);
 
         // die Verwaltung darf
         $res = $this->request('PATCH', '/api/settings', $h($admin), json_encode($changes));

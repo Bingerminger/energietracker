@@ -9,7 +9,7 @@
 
 import { t, tp, getCurrencyMinor } from './i18n.js';
 import { fmt, escapeHtml } from './format.js';
-import { resultText } from './inbox.js';
+import { resultText, storedPartText } from './inbox.js';
 import { proposalNotes } from './inbox-marks.js';
 import { priceBasisText } from './price-basis.js';
 import { advanceRhythm } from './advance-rhythm.js';   // v3.9.0 (F1034)
@@ -57,6 +57,8 @@ export function valueText(f, v = f.value, { unit = '' } = {}) {
     }
     case 'price_ct': return `${fmt.dec(v, 4)} ${getCurrencyMinor()}/kWh`;
     case 'factor': return t('inboxDraft.value.factor', { z: fmt.dec(v.z, 4), hs: fmt.dec(v.hs, 3), factor: fmt.dec(v.z * v.hs, 4) });
+    // v3.15.0 (E43) — Teilmengen der Rechnung, je Zeile wie im Posteingang („… bis …: Menge × Preis = Betrag“)
+    case 'parts': return (Array.isArray(v) ? v : []).map(storedPartText).join('; ') || '–';
     case 'enum': return t(`inbox.option.${v}`);
     case 'number': {
       const u = f.unit || (String(f.name).startsWith('r:') || ['old_final', 'new_initial'].includes(f.name) ? unit : '');

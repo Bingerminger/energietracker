@@ -14,7 +14,7 @@
         "extraction": {
             "provider": "local",
             "model": "qwen3.8",
-            "schema_version": 7,
+            "schema_version": 8,
             "type": "invoice",
             "fields": {
                 "utility": {
@@ -373,6 +373,17 @@
                         }
                     ]
                 },
+                "quantity_parts": {
+                    "value": [],
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ],
+                    "items": []
+                },
                 "base_price": {
                     "value": 9.9,
                     "raw": "9,90",
@@ -549,6 +560,849 @@
         },
         "cache": {},
         "assignment": null,
+        "edits": {},
+        "applied": [],
+        "error": null
+    },
+    {
+        "id": "inb_366983ca9ad4",
+        "attachment_id": "att_16666bde38b3c6b8",
+        "sha256": "1739f27bb63202a553e5c28b1589b02a233b2ce01edd4869fb473aa353b1edd2",
+        "size": 1671,
+        "name": "Scan_2024-02-17.pdf",
+        "pages": 1,
+        "created_at": "2024-02-17T09:40:00+01:00",
+        "updated_at": "2024-02-17T09:41:00+01:00",
+        "status": "filed",
+        "filed_by_person": true,
+        "type": "price_change",
+        "type_confidence": 0.97,
+        "extraction": {
+            "provider": "local",
+            "model": "qwen3.8",
+            "schema_version": 8,
+            "type": "price_change",
+            "fields": {
+                "utility": {
+                    "value": "gas",
+                    "raw": "gas",
+                    "quote": "zum 01.04.2024 passen wir den Arbeitspreis für Ihre Erdgaslieferung an.",
+                    "page": 1,
+                    "status": "ok",
+                    "reasons": []
+                },
+                "supplier": {
+                    "value": "Stadtwerke Musterstadt",
+                    "raw": "Stadtwerke Musterstadt",
+                    "quote": "Stadtwerke Musterstadt · Kundenservice",
+                    "page": 1,
+                    "status": "ok",
+                    "reasons": []
+                },
+                "valid_from": {
+                    "value": "2024-04-01",
+                    "raw": "01.04.2024",
+                    "quote": "Arbeitspreis ab 01.04.2024: 9,20 ct/kWh",
+                    "page": 1,
+                    "status": "ok",
+                    "reasons": []
+                },
+                "working_price_old": {
+                    "value": 8.5,
+                    "raw": "8,50",
+                    "quote": "Arbeitspreis bisher: 8,50 ct/kWh",
+                    "page": 1,
+                    "status": "ok",
+                    "reasons": []
+                },
+                "working_price_new": {
+                    "value": 9.2,
+                    "raw": "9,20",
+                    "quote": "Arbeitspreis ab 01.04.2024: 9,20 ct/kWh",
+                    "page": 1,
+                    "status": "ok",
+                    "reasons": []
+                },
+                "base_price_old": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "base_price_new": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "base_price_period": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "vat_pct": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "reason": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "special_termination_until": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "contract_number": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "customer_number": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "basic_supply": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "advance_new": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "advance_new_from": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "document_date": {
+                    "value": "2024-02-15",
+                    "raw": "15.02.2024",
+                    "quote": "Datum: 15.02.2024",
+                    "page": 1,
+                    "status": "ok",
+                    "reasons": []
+                },
+                "document_title": {
+                    "value": "Preisänderung",
+                    "raw": "Preisänderung",
+                    "quote": "Preisänderung zum 01.04.2024",
+                    "page": 1,
+                    "status": "ok",
+                    "reasons": []
+                }
+            },
+            "flags": 0,
+            "seconds": {
+                "classify": 7.8,
+                "extract": 41.2
+            },
+            "cached": false,
+            "extracted_at": "2024-02-17T09:41:00+01:00",
+            "text": {
+                "chars": 386,
+                "kept": [
+                    1
+                ],
+                "dropped": [],
+                "truncated": false
+            }
+        },
+        "cache": {},
+        "assignment": {
+            "utility": "gas",
+            "meter_id": "m_gas_main",
+            "contract_id": "c_gas_002"
+        },
+        "edits": {},
+        "applied": [],
+        "error": null
+    },
+    {
+        "id": "inb_faf40bdc3138",
+        "attachment_id": "att_d9a0c1fe742a5a62",
+        "sha256": "d5f99f74fd8dfbf9a67bcb0e7d42cb86318fe82bbbd8248489ad19d03926f236",
+        "size": 1738,
+        "name": "Abschlag Wasser.pdf",
+        "pages": 1,
+        "created_at": "2024-12-12T19:05:00+01:00",
+        "updated_at": "2024-12-12T19:06:00+01:00",
+        "status": "filed",
+        "filed_by_person": true,
+        "type": "advance_change",
+        "type_confidence": 0.97,
+        "extraction": {
+            "provider": "local",
+            "model": "qwen3.8",
+            "schema_version": 8,
+            "type": "advance_change",
+            "fields": {
+                "utility": {
+                    "value": "wasser",
+                    "raw": "wasser",
+                    "quote": "ab dem 01.01.2025 gilt für Trinkwasser, Schmutzwasser und Niederschlagswasser:",
+                    "page": 1,
+                    "status": "check",
+                    "reasons": [
+                        "mandatory"
+                    ]
+                },
+                "supplier": {
+                    "value": "Wasserwerke Musterstadt",
+                    "raw": "Wasserwerke Musterstadt",
+                    "quote": "Wasserwerke Musterstadt · Kundenservice",
+                    "page": 1,
+                    "status": "check",
+                    "reasons": [
+                        "mandatory"
+                    ]
+                },
+                "advance_new": {
+                    "value": 72,
+                    "raw": "72,00",
+                    "quote": "Neuer Abschlag: 72,00 € monatlich",
+                    "page": 1,
+                    "status": "check",
+                    "reasons": [
+                        "mandatory"
+                    ]
+                },
+                "valid_from": {
+                    "value": "2025-01-01",
+                    "raw": "01.01.2025",
+                    "quote": "Ihr neuer Abschlag ab 01.01.2025",
+                    "page": 1,
+                    "status": "check",
+                    "reasons": [
+                        "mandatory"
+                    ]
+                },
+                "contract_number": {
+                    "value": "V-2025-0031",
+                    "raw": "V-2025-0031",
+                    "quote": "Vertragsnummer: V-2025-0031",
+                    "page": 1,
+                    "status": "check",
+                    "reasons": [
+                        "mandatory"
+                    ]
+                },
+                "customer_number": {
+                    "value": "K-500321",
+                    "raw": "K-500321",
+                    "quote": "Kundennummer: K-500321",
+                    "page": 1,
+                    "status": "check",
+                    "reasons": [
+                        "mandatory"
+                    ]
+                },
+                "document_date": {
+                    "value": "2024-12-10",
+                    "raw": "10.12.2024",
+                    "quote": "Datum: 10.12.2024",
+                    "page": 1,
+                    "status": "ok",
+                    "reasons": []
+                },
+                "document_title": {
+                    "value": "Ihr neuer Abschlag",
+                    "raw": "Ihr neuer Abschlag",
+                    "quote": "Ihr neuer Abschlag ab 01.01.2025",
+                    "page": 1,
+                    "status": "ok",
+                    "reasons": []
+                }
+            },
+            "flags": 6,
+            "seconds": {
+                "classify": 6.9,
+                "extract": 22.4
+            },
+            "cached": false,
+            "extracted_at": "2024-12-12T19:06:00+01:00",
+            "text": {
+                "chars": 410,
+                "kept": [
+                    1
+                ],
+                "dropped": [],
+                "truncated": false
+            }
+        },
+        "cache": {},
+        "assignment": {
+            "utility": "wasser",
+            "meter_id": "m_wasser_haupt",
+            "contract_id": "c_wasser_haupt_2025"
+        },
+        "edits": {},
+        "applied": [],
+        "error": null
+    },
+    {
+        "id": "inb_434378ebbbce",
+        "attachment_id": "att_3b843ab83f783dd1",
+        "sha256": "aa5fcd09992137234830e2f3afc6a818e8a36990db4ac1c29d640b846488f251",
+        "size": 1938,
+        "name": "FW-Abrechnung-2025.pdf",
+        "pages": 1,
+        "created_at": "2026-02-18T20:31:00+01:00",
+        "updated_at": "2026-02-18T20:33:00+01:00",
+        "status": "filed",
+        "filed_by_person": true,
+        "type": "invoice",
+        "type_confidence": 0.97,
+        "extraction": {
+            "provider": "local",
+            "model": "qwen3.8",
+            "schema_version": 8,
+            "type": "invoice",
+            "fields": {
+                "utility": {
+                    "value": "fernwaerme",
+                    "raw": "fernwaerme",
+                    "quote": "Jahresabrechnung Fernwärme 2025",
+                    "page": 1,
+                    "status": "ok",
+                    "reasons": []
+                },
+                "supplier": {
+                    "value": "Stadtwerke Musterstadt",
+                    "raw": "Stadtwerke Musterstadt",
+                    "quote": "Stadtwerke Musterstadt · Fernwärme · Kundenservice",
+                    "page": 1,
+                    "status": "ok",
+                    "reasons": []
+                },
+                "kind": {
+                    "value": "annual",
+                    "raw": "annual",
+                    "quote": "Jahresabrechnung Fernwärme 2025",
+                    "page": 1,
+                    "status": "ok",
+                    "reasons": []
+                },
+                "period_from": {
+                    "value": "2025-01-01",
+                    "raw": "01.01.2025",
+                    "quote": "Abrechnungszeitraum: 01.01.2025 bis 31.12.2025",
+                    "page": 1,
+                    "status": "ok",
+                    "reasons": []
+                },
+                "period_to": {
+                    "value": "2025-12-31",
+                    "raw": "31.12.2025",
+                    "quote": "Abrechnungszeitraum: 01.01.2025 bis 31.12.2025",
+                    "page": 1,
+                    "status": "ok",
+                    "reasons": []
+                },
+                "consumption": {
+                    "value": 8621.6,
+                    "raw": "8.621,6",
+                    "quote": "Verbrauch: 8.621,6 kWh",
+                    "page": 1,
+                    "status": "ok",
+                    "reasons": []
+                },
+                "reading_new": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "reading_new_date": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "reading_new_estimated": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "reading_old": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "reading_old_date": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "reading_old_estimated": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "total_amount": {
+                    "value": 1301.62,
+                    "raw": "1.301,62",
+                    "quote": "Rechnungsbetrag brutto: 1.301,62 €",
+                    "page": 1,
+                    "status": "ok",
+                    "reasons": []
+                },
+                "advances_paid": {
+                    "value": [],
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ],
+                    "items": [],
+                    "sum": null
+                },
+                "advances_total": {
+                    "value": 1680,
+                    "raw": "1.680,00",
+                    "quote": "Geleistete Abschläge: 1.680,00 €",
+                    "page": 1,
+                    "status": "ok",
+                    "reasons": []
+                },
+                "result_kind": {
+                    "value": "credit",
+                    "raw": "credit",
+                    "quote": "Ihr Guthaben: 378,38 €",
+                    "page": 1,
+                    "status": "ok",
+                    "reasons": []
+                },
+                "result_amount": {
+                    "value": 378.38,
+                    "raw": "378,38",
+                    "quote": "Ihr Guthaben: 378,38 €",
+                    "page": 1,
+                    "status": "ok",
+                    "reasons": []
+                },
+                "advance_new": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "advance_new_from": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "advance_new_dates": {
+                    "value": [],
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ],
+                    "items": []
+                },
+                "advance_new_every": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "meter_number": {
+                    "value": "FW-2020-1123",
+                    "raw": "FW-2020-1123",
+                    "quote": "Zählernummer: FW-2020-1123",
+                    "page": 1,
+                    "status": "ok",
+                    "reasons": []
+                },
+                "meter_readings": {
+                    "value": [],
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ],
+                    "items": []
+                },
+                "market_location": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "contract_number": {
+                    "value": "V-2023-0007",
+                    "raw": "V-2023-0007",
+                    "quote": "Vertragsnummer: V-2023-0007",
+                    "page": 1,
+                    "status": "ok",
+                    "reasons": []
+                },
+                "customer_number": {
+                    "value": "K-400123",
+                    "raw": "K-400123",
+                    "quote": "Kundennummer: K-400123",
+                    "page": 1,
+                    "status": "ok",
+                    "reasons": []
+                },
+                "invoice_number": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "corrects_invoice": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "gas_factors": {
+                    "value": [],
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ],
+                    "items": []
+                },
+                "working_prices": {
+                    "value": [
+                        {
+                            "from": "2025-01-01",
+                            "ct": 11.2,
+                            "basis": null,
+                            "vat_pct": null,
+                            "part": null
+                        }
+                    ],
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "check",
+                    "reasons": [
+                        "price_from_invoice"
+                    ],
+                    "items": [
+                        {
+                            "value": {
+                                "from": "2025-01-01",
+                                "ct": 11.2,
+                                "basis": null,
+                                "vat_pct": null,
+                                "part": null
+                            },
+                            "quote": "Arbeitspreis ab 01.01.2025: 11,20 ct/kWh",
+                            "page": 1,
+                            "status": "check",
+                            "reasons": [
+                                "price_from_invoice"
+                            ]
+                        }
+                    ]
+                },
+                "quantity_parts": {
+                    "value": [],
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ],
+                    "items": []
+                },
+                "base_price": {
+                    "value": 28,
+                    "raw": "28,00",
+                    "quote": "Grundpreis: 28,00 € pro Monat",
+                    "page": 1,
+                    "status": "check",
+                    "reasons": [
+                        "price_from_invoice"
+                    ]
+                },
+                "base_price_period": {
+                    "value": "month",
+                    "raw": "month",
+                    "quote": "Grundpreis: 28,00 € pro Monat",
+                    "page": 1,
+                    "status": "ok",
+                    "reasons": []
+                },
+                "base_price_basis": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "base_price_vat_pct": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "water_prices": {
+                    "value": [],
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ],
+                    "items": []
+                },
+                "basic_supply": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "credits": {
+                    "value": [],
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ],
+                    "items": []
+                },
+                "metering_fee": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "metering_fee_basis": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "metering_fee_vat_pct": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "fee_notice": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "remedy": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "file_number": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                },
+                "document_date": {
+                    "value": "2026-02-17",
+                    "raw": "17.02.2026",
+                    "quote": "Rechnungsdatum: 17.02.2026",
+                    "page": 1,
+                    "status": "ok",
+                    "reasons": []
+                },
+                "document_title": {
+                    "value": null,
+                    "raw": null,
+                    "quote": null,
+                    "page": null,
+                    "status": "empty",
+                    "reasons": [
+                        "missing"
+                    ]
+                }
+            },
+            "flags": 2,
+            "seconds": {
+                "classify": 8.6,
+                "extract": 57.9
+            },
+            "cached": false,
+            "extracted_at": "2026-02-18T20:33:00+01:00",
+            "text": {
+                "chars": 532,
+                "kept": [
+                    1
+                ],
+                "dropped": [],
+                "truncated": false
+            }
+        },
+        "cache": {},
+        "assignment": {
+            "utility": "fernwaerme",
+            "meter_id": "m_fernwaerme_main",
+            "contract_id": "c_fw_001"
+        },
         "edits": {},
         "applied": [],
         "error": null

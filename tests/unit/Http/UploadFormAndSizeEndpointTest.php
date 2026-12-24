@@ -18,11 +18,39 @@ use PHPUnit\Framework\Attributes\CoversNothing;
  *
  * PHP-Grenzen des Testservers über `-d` (upload_max_filesize 1 MB, post_max_size 2 MB); die Gegenprobe roh mit 1,5 MB
  * (angenommen) und 2,5 MB (zu groß) zeigt, dass sie wirklich gelten. Eigene Werte: PDF-Kopf mit Füllbytes.
+ *
+ * v3.15.0 (N1033) — Ab PHP 8.6 beantwortet der eingebaute Server (`php -S`) einen Körper über `post_max_size` selbst
+ * mit 413 und einer eigenen HTML-Seite; die App sieht die Anfrage nicht. PHP-FPM (Docker-Image, nginx) lässt sie unter
+ * 8.6 weiter durch, die App antwortet dort mit ihrer Meldung (gemessen im Image, 09.12.2026). Darum gilt hier ab 8.6
+ * der 413 des Servers als „vor der App abgelehnt“; die Meldung der App über `post_max_size` prüft UploadBodyLimitTest
+ * ohne Server, unter jeder Version. Bis 8.5 bleibt die Prüfung hier wie bisher.
  */
 #[CoversNothing]
 final class UploadFormAndSizeEndpointTest extends HttpServerTestCase
 {
     private static int $n = 0;
+
+    /** PHP ab 8.6: `php -S` lehnt einen Körper über `post_max_size` selbst ab (413), bevor die App ihn sieht. */
+    private static function builtInServerRejectsOverPostMax(): bool
+    {
+        return PHP_VERSION_ID >= 80600;
+    }
+
+    /**
+     * Ein Körper über `post_max_size` (2 MB): bis PHP 8.5 die Meldung der App mit dieser Grenze; ab 8.6 der 413 des
+     * eingebauten Servers ohne Antwort der App (kein JSON, kein Code).
+     *
+     * @param array{status:int, code:?string, message:string, data:mixed} $r
+     */
+    private static function assertOverPostMaxSize(array $r, string $what): void
+    {
+        if (self::builtInServerRejectsOverPostMax()) {
+            self::assertSame([413, null, null], [$r['status'], $r['code'], $r['data']], "$what (PHP 8.6, php -S): " . json_encode($r));
+            return;
+        }
+        self::assertSame([400, 'errors.attachment.size'], [$r['status'], $r['code']], "$what: " . json_encode($r));
+        self::assertStringContainsString('höchstens 2 MB', $r['message'], $what);
+    }
 
     /** Ein PDF mit genau `$bytes` Bytes (Kopf `%PDF-`, eigene Füllbytes, jedes anders: kein Doppel im Posteingang). */
     private static function pdf(int $bytes = 300): string
@@ -97,14 +125,10 @@ final class UploadFormAndSizeEndpointTest extends HttpServerTestCase
             $r = $this->form($path, 'gross.pdf', self::pdf((int)(1.5 * $mb)));
             self::assertSame([400, 'errors.attachment.size'], [$r['status'], $r['code']], "$path Formular 1,5 MB: " . json_encode($r));
             self::assertStringContainsString('höchstens 1 MB', $r['message'], "$path: die Grenze, die griff");
-            // Formular über post_max_size (2 MB): zu groß mit dieser Grenze, nicht „falscher Typ“
-            $r = $this->form($path, 'groesser.pdf', self::pdf((int)(2.5 * $mb)));
-            self::assertSame([400, 'errors.attachment.size'], [$r['status'], $r['code']], "$path Formular 2,5 MB: " . json_encode($r));
-            self::assertStringContainsString('höchstens 2 MB', $r['message'], $path);
+            // Formular über post_max_size (2 MB): zu groß mit dieser Grenze, nicht „falscher Typ“ (ab PHP 8.6: 413 von php -S)
+            self::assertOverPostMaxSize($this->form($path, 'groesser.pdf', self::pdf((int)(2.5 * $mb))), "$path Formular 2,5 MB");
             // roh über post_max_size: dieselbe Meldung (am Beleg wie bisher, im Posteingang bisher fest 10 MB)
-            $r = $this->raw($path, self::pdf((int)(2.5 * $mb)));
-            self::assertSame([400, 'errors.attachment.size'], [$r['status'], $r['code']], "$path roh 2,5 MB: " . json_encode($r));
-            self::assertStringContainsString('höchstens 2 MB', $r['message'], $path);
+            self::assertOverPostMaxSize($this->raw($path, self::pdf((int)(2.5 * $mb))), "$path roh 2,5 MB");
             // knapp unter den Grenzen als Formular angenommen
             $r = $this->form($path, 'klein.pdf', self::pdf((int)(0.8 * $mb)));
             self::assertSame(201, $r['status'], "$path Formular 0,8 MB: " . json_encode($r));

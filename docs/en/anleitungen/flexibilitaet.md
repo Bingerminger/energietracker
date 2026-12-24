@@ -162,7 +162,10 @@ moment; then the app reports e.g. “Wholesale prices 2025 loaded: 35,040 quarte
 hours.”
 
 - **Only when you tap it**, per year. Only the request to SMARD goes out, none
-  of your data.
+  of your data. *(v3.15.0)* If past days are still missing afterwards, the same
+  tap asks Energy-Charts (Fraunhofer ISE) for **the same data** and only fills the
+  gaps; the series names the days (“SMARD · 3 days from Energy-Charts”), the page
+  both sources.
 - **Current year:** what SMARD has published so far is loaded. Loading again
   later adds the rest; existing values are replaced.
 - **Before 1 October 2025** SMARD provides hourly prices: then all four quarter
@@ -687,7 +690,8 @@ generation per quarter hour the page is left out
 |---|---|
 | Invitation “What this page can show as well” | Building blocks are missing (§ 4); each sentence says which one and what it brings. |
 | “No quarter hour with both consumption and wholesale price.” | Consumption and prices do not overlap — for example prices only up to a day, consumption only after it. Load the prices again. |
-| “SMARD could not be reached or returned no values — …” | SMARD does not answer or has nothing for the year (response `502`). Try again later. The app does not accept a file with quarter-hour prices. |
+| “SMARD could not be reached or returned no values — …” | SMARD does not answer or has nothing for the year (response `502`). Try again later. The app does not accept a file with quarter-hour prices. *(v3.15.0)* Now reads “Neither SMARD nor the fallback source Energy-Charts returned quarter-hour prices …” |
+| “… reports too many requests. Try again from …” *(v3.15.0)* | The source asked for a pause longer than loading waits by itself. Tap again at the time given; what is already there stays. |
 | “Module 3 time windows invalid (…): …” | When saving the contract: no quarter ticked, a time not in the format HH:MM, “From” not before “Until” (across midnight: two windows), a price outside 0 to 100 ct, no standard tariff or more than 24 windows. The brackets name the field, e.g. `windows[0]` for the first window. |
 | “Timestamp “…” not readable — expected ISO 8601 with time zone, …” | A push from Home Assistant with a `timestamp` without a time zone or in another format (response `400`). The template `{{ now().isoformat() }}` fits. |
 | Quarter hours from Home Assistant stay empty | The line `"timestamp"` is missing in the REST command (template before v3.3.0), only the daily push runs, or one of the cases from § 2 “Nothing is spread”. |

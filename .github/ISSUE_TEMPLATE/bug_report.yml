@@ -14,7 +14,7 @@ body:
     attributes:
       label: Version
       description: Einstellungen → System / Settings → System
-      placeholder: "3.14.0"
+      placeholder: "3.15.0"
     validations:
       required: true
   - type: dropdown

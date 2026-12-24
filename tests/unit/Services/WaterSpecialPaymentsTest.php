@@ -138,10 +138,28 @@ final class WaterSpecialPaymentsTest extends ServiceTestCase
         $this->contracts->update('wasser', 'c_wasser_alt', ['notes' => 'bearbeitet']);
         self::assertArrayNotHasKey('special_payments', $this->contracts->get('wasser', 'c_wasser_alt'),
             'andere Felder speichern lässt den Datensatz sonst, wie er ist (Beispieldaten)');
+        // v3.15.0 (#114) — eine zusätzliche Abschlagszahlung im Abrechnungsjahr; bis v3.14 eine Nachzahlung nach dem Ende
+        // (20.01.2026), die zählt wie im Abrechnungsjahr nicht mehr
         $this->contracts->update('wasser', 'c_wasser_alt', ['special_payments' => [
-            ['date' => '2026-01-20', 'kind' => 'nachzahlung_ohne', 'amount_eur' => 12.0],
+            ['date' => '2025-12-15', 'kind' => 'abschlagszahlung', 'amount_eur' => 12.0],
         ]]);
-        self::assertEqualsWithDelta(0.0, $this->waterStatus($meter)['current_balance'], 0.01, 'die Nachzahlung gleicht aus');
+        self::assertEqualsWithDelta(0.0, $this->waterStatus($meter)['current_balance'], 0.01, 'die Abschlagszahlung gleicht aus');
+    }
+
+    /**
+     * v3.15.0 (#114) — Ohne Abrechnungsjahr (Zähler noch ohne Ablesung) liest der Vertragsstatus die Sonderzahlungen aus dem
+     * Vertrag selbst: Ein alter Datensatz ohne das Feld bricht ihn nicht. Bis v3.14 deckte das der beendete Vertrag oben mit
+     * ab; der rechnet seit #114 im Abrechnungsjahr seines Endes mit einer eigenen Liste.
+     */
+    public function testAContractWithoutTheFieldOnAMeterWithoutReadingsKeepsWorking(): void
+    {
+        $meterId = $this->setMeterDevices('wasser', [self::DEVICE]);
+        $raw = $this->waterInput($meterId, '2025-01-01', null, null);
+        $raw['id'] = 'c_wasser_ohne_feld';
+        unset($raw['special_payments']);
+        $this->store->write('wasser/contracts.json', [$raw]);
+        $st = $this->waterStatus($this->meters->get('wasser', $meterId));
+        self::assertSame([[], 0], [$st['special_payments'], $st['special_payments_count']]);
     }
 
     // ── Saldo, Hochrechnung, Übersicht, Prognose ─────────────────────────
@@ -162,13 +180,15 @@ final class WaterSpecialPaymentsTest extends ServiceTestCase
         ]]);
         $after = $this->waterStatus($meter);
 
-        // Netto aus Kundensicht: 50 erhalten − 20 − 10 gezahlt = +20
-        self::assertEqualsWithDelta(20.0, $after['special_payment_net'], 1e-9);
-        self::assertSame([50.0, 20.0, 10.0, 3], [$after['special_refund_total'], $after['special_surcharge_total'],
-            $after['special_advance_total'], $after['special_payments_count']]);
-        self::assertSame(['rueckzahlung_ohne', 'nachzahlung_ohne', 'abschlagszahlung'], array_column($after['special_payments'], 'kind'));
-        self::assertEqualsWithDelta(20.0, $after['current_balance'] - $before['current_balance'], 0.001, 'Saldo heute');
-        self::assertEqualsWithDelta(20.0, $after['projected_end_balance'] - $before['projected_end_balance'], 0.001, 'Hochrechnung bis Vertragsende');
+        // v3.15.0 (#114, E74) — der Vertrag beginnt mit seiner Abrechnungsperiode (Stichtag am Vertragsbeginn): Wie im
+        // Abrechnungsjahr zählt nur die zusätzliche Abschlagszahlung, −10 €. Bis v3.14 auch die Rück- und die Nachzahlung
+        // (Netto +20 €), in einem Vertrag, der vor seiner Periode begann, schon seit v3.9 nicht.
+        self::assertEqualsWithDelta(-10.0, $after['special_payment_net'], 1e-9);
+        self::assertSame([0.0, 0.0, 10.0, 1], [(float)$after['special_refund_total'], (float)$after['special_surcharge_total'],
+            (float)$after['special_advance_total'], $after['special_payments_count']]);
+        self::assertSame(['abschlagszahlung'], array_column($after['special_payments'], 'kind'));
+        self::assertEqualsWithDelta(-10.0, $after['current_balance'] - $before['current_balance'], 0.001, 'Saldo heute');
+        self::assertEqualsWithDelta(-10.0, $after['projected_end_balance'] - $before['projected_end_balance'], 0.001, 'Hochrechnung bis Vertragsende');
     }
 
     public function testRefundWithImpactSetsTheWaterAdvanceFromItsDate(): void
@@ -188,21 +208,23 @@ final class WaterSpecialPaymentsTest extends ServiceTestCase
 
         $after = $this->waterStatus($meter);
         self::assertEqualsWithDelta(35.0, $after['current_advance_amount'], 1e-9);
-        // v3.7.0 — Saldo nach Kalender: +30 Rückzahlung, +6 × 5 € weniger Abschlag ab dem
+        // v3.7.0 — Saldo nach Kalender: +6 × 5 € weniger Abschlag ab dem
         // Stichtag bis heute (Monate 6 bis 11, der laufende zählt ganz, fällig am Monatsanfang)
-        self::assertEqualsWithDelta(30.0 + 6 * 5.0, $after['current_balance'] - $before['current_balance'], 0.01);
+        // v3.15.0 (#114) — die Rückzahlung selbst zählt in der Periode nicht mehr (bis v3.14 +30 € dazu), ihr neuer Abschlag schon
+        self::assertEqualsWithDelta(6 * 5.0, $after['current_balance'] - $before['current_balance'], 0.01);
         // v3.9.0 (V1) — Hochrechnung bis zur Abrechnung am Ende des Vertragsjahres (heute im
         // letzten Monat), nicht mehr bis zum Vertragsende nach zwei Jahren: dieselben 6 Monate
         self::assertSame(date('Y-m-t'), $after['settle_on']);
-        self::assertEqualsWithDelta(30.0 + 6 * 5.0, $after['projected_end_balance'] - $before['projected_end_balance'], 0.05);
+        self::assertEqualsWithDelta(6 * 5.0, $after['projected_end_balance'] - $before['projected_end_balance'], 0.05);
     }
 
     public function testDashboardSummaryCarriesTheWaterSpecialPayments(): void
     {
         [$meter, $c, $start] = $this->seedCurrentWater();
         $before = $this->summaryContract((string)$meter['id']);
+        // v3.15.0 (#114) — eine zusätzliche Abschlagszahlung (eine Nachzahlung zählt in der Abrechnungsperiode nicht mehr)
         $this->contracts->update('wasser', $c['id'], ['special_payments' => [
-            ['date' => $this->month($start, 2), 'kind' => 'nachzahlung_ohne', 'amount_eur' => 75.0],
+            ['date' => $this->month($start, 2), 'kind' => 'abschlagszahlung', 'amount_eur' => 75.0],
         ]]);
         $after = $this->summaryContract((string)$meter['id']);
         self::assertEqualsWithDelta(-75.0, $after['balance'] - $before['balance'], 0.001, 'Übersicht: Saldo');

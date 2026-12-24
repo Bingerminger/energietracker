@@ -49,6 +49,8 @@ final class FieldRules
             'price_cents' => ['number', 0, self::PRICE_MAX], 'note' => 'text', 'reported_on' => 'date',
             'client_ref' => 'text', 'attachment_id' => 'text', 'source' => 'text',
             'is_estimated' => 'bool', 'is_suspect' => 'bool', 'is_billing_only' => 'bool', 'is_verified' => 'bool', 'is_future' => 'bool',
+            'time_of_day' => 'time',   // v3.15.0 (B-12, E22) — Uhrzeit des Werts beim Push um Mitternacht, `HH:MM` Ortszeit
+            'edited' => 'bool',   // v3.15.0 (#113) — Stand aus Home Assistant, Stand oder Notiz von einer Person geändert
         ],
         'meters'       => [
             'name' => 'text', 'notes' => 'text', 'icon' => 'text', 'active' => 'bool', 'heat_source' => 'bool', 'plug_in' => 'bool',
@@ -59,6 +61,7 @@ final class FieldRules
             'baseline_events' => 'list', 'baseline_events.date' => 'date', 'baseline_events.label' => 'text',
             'tank_levels' => 'list', 'tank_levels.date' => 'date', 'tank_levels.level' => ['number', 0, self::TANK_MAX], 'tank_levels.note' => 'text',
             'investment_eur' => ['number', 0, 10000000], 'battery_capacity_kwh' => ['number', 0, 10000],
+            'stale_alert' => 'bool',   // v3.15.0 (B-13) — Schalter „Hinweis bei stehendem Stand“, fehlt = Vorgabe der Rolle
         ],
         'meter_groups' => ['name' => 'text'],
         'contracts'    => [
@@ -74,6 +77,8 @@ final class FieldRules
             'special_payments' => 'list', 'special_payments.date' => 'date',
             'special_payments.amount_eur' => ['number', -ContractService::AMOUNT_MAX, ContractService::AMOUNT_MAX],
             'trinkwasser' => 'object', 'schmutzwasser' => 'object', 'niederschlagswasser' => 'object', 'grid_tou' => 'object', 'grid_reduction' => 'list',
+            'quantity_split' => 'text',   // v3.15.0 (F1045) — degree_days | days; ein anderer Text gilt beim Rechnen als Vorgabe
+            'grid_module2' => 'bool',     // v3.15.0 (B3, E55) — § 14a Modul 2 am eigenen Zählpunkt (ContractService::gridModuleOf)
         ],
         'deliveries'   => [
             'meter_id' => 'text', 'date' => 'date', 'supplier' => 'text', 'note' => 'text',
@@ -91,6 +96,13 @@ final class FieldRules
             'received_on' => 'date', 'end_reading_on' => 'date', 'note' => 'text', 'invoice' => 'object', 'co2' => 'object',
             'items' => 'list', 'items.label' => 'text', 'items.amount_eur' => ['number', -1000000, 1000000],
             'factors' => 'list', 'factors.from' => 'date', 'factors.to' => 'date',
+            // v3.15.0 (E15) — Teilmengen der Rechnung, Grenzen wie BillService::quantityParts
+            'quantity_parts' => 'list', 'quantity_parts.from' => 'date', 'quantity_parts.to' => 'date',
+            'quantity_parts.kwh' => ['number', 0, 100000000], 'quantity_parts.ct_per_kwh' => ['number', 0, self::PRICE_MAX],
+            'quantity_parts.amount_eur' => ['number', 0, 10000000],
+            // v3.15.0 (E41) — Wasser je Sparte: Sparte, Menge in m³ und Preis in ct je m³ (BillService::waterQuantityParts)
+            'quantity_parts.section' => 'text', 'quantity_parts.m3' => ['number', 0, 10000000],
+            'quantity_parts.ct_per_m3' => ['number', 0, self::PRICE_MAX],
         ],
         'reminders'    => [
             'title' => 'text', 'notes' => 'text', 'next_due' => 'date', 'last_done' => 'date', 'active' => 'bool',
@@ -119,7 +131,10 @@ final class FieldRules
     ];
 
     /** Problemarten, die problems() melden kann (BackupProblemCatalogTest: Text in 7 Sprachen). */
-    public const KINDS = ['bool', 'date', 'date_range', 'counter', 'number', 'text', 'list', 'object'];
+    public const KINDS = ['bool', 'date', 'date_range', 'counter', 'number', 'text', 'list', 'object', 'time'];
+
+    /** v3.15.0 (B-12) — eine Uhrzeit `HH:MM` von 00:00 bis 23:59 (Regel 'time'). */
+    public const TIME_PATTERN = '/^([01]\d|2[0-3]):[0-5]\d$/D';
 
     // ── die Regeln je Art ────────────────────────────────────────────────
 
@@ -161,6 +176,7 @@ final class FieldRules
             'text'    => is_string($v) || is_int($v) || (is_float($v) && is_finite($v)) ? null : 'text',
             'list'    => is_array($v) && array_is_list($v) ? null : 'list',
             'object'  => is_array($v) && ($v === [] || !array_is_list($v)) ? null : 'object',
+            'time'    => is_string($v) && preg_match(self::TIME_PATTERN, $v) ? null : 'time',
             default   => throw new \LogicException("field rule: $kind"),
         };
     }
@@ -438,6 +454,8 @@ final class FieldRules
             'text'       => Input::textExpected($field),
             'list'       => new LocalizedException('errors.common.listExpected', ['field' => $field], "field $field: list expected"),
             'object'     => Input::objectExpected($field),
+            'time'       => new LocalizedException('errors.common.valueInvalid', ['field' => $field, 'value' => $shown, 'allowed' => 'HH:MM'],
+                                "field $field: time expected"),
             default      => new LocalizedException('errors.common.numberOutOfRange', ['field' => $field, 'value' => $shown,
                                 'min' => self::fmt(is_array($rule) ? (float)$rule[1] : 0.0),
                                 'max' => self::fmt(is_array($rule) ? (float)$rule[2] : ReadingService::MAX_COUNTER)], "field $field: number out of range"),

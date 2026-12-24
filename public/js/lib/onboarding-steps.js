@@ -20,6 +20,8 @@
 //   blocked   kann noch nicht beginnen (`reason`: was fehlt, z. B. needsMeter)
 //   waiting   wartet: es fehlt nur noch Zeit (v3.14.0, Tor; waitsForTime); zählt wie geschafft
 //   optional  freiwillig; zählt nicht
+// v3.15.0 (#117) — `settled` am Punkt „zweiter Stand“: offen, zählt aber wie geschafft, sobald die übrigen Grundlagen
+// stehen (eingerichtet bleibt eingerichtet)
 //
 // Home Assistant steht in der Gruppe Experte; wer Home Assistant schon nutzt (verbunden,
 // ein Zähler mit Alias) oder ihn als laufenden Weg gewählt hat (`setup_way`), findet ihn unter
@@ -32,6 +34,11 @@
 // =====================================================================
 
 export const GROUPS = ['restore', 'basics', 'advanced', 'expert', 'ways'];
+/**
+ * v3.15.0 (#104, E75 F1/F7) — Punkte der Technik und Anbindungen: Home Assistant, KI, evcc, Benachrichtigungen (an
+ * Home Assistant) und Personen mit Zugang (Anmeldung). Sie folgen dem Schalter statt der Stufe.
+ */
+export const TECH_STEPS = ['homeAssistant', 'ai', 'evcc', 'notifications', 'people'];
 export const LEVEL_GROUP = { beginner: 'basics', advanced: 'advanced', expert: 'expert' };
 const NEXT_LEVEL = { beginner: 'advanced', advanced: 'expert', expert: null };
 const RANK = { beginner: 0, advanced: 1, expert: 2 };
@@ -58,6 +65,22 @@ export function conceptSetUp(strom = []) {
 export const EQUIPMENT = ['heat_pump', 'battery', 'ev', 'pv'];
 
 /**
+ * v3.15.0 (B-49) — Heizt der Haushalt mit eigenem Strom? „Heizwärme kommt aus: Strom“ und kein aktiver Heizwärme-Zähler
+ * mit der Rolle „Verbrauch“ (fehlt die Rolle, ist es „Verbrauch“). Misst einer die Wärme, kommt sie von außen (zur Miete
+ * mit zentraler Wärmepumpe im Haus). Nur eine genutzte Heizwärme zählt (`active_utilities`; leer oder fehlend: alle).
+ * Dieselbe Regel wie UtilityWeather::heatsWithOwnPower am Server.
+ * @param {object} settings
+ * @param {object[]} heatMeters Zähler der Heizwärme
+ */
+export function heatsWithOwnPower(settings, heatMeters = []) {
+  if (settings?.waerme_energietraeger !== 'strom') return false;
+  const active = settings?.active_utilities;
+  if (Array.isArray(active) && active.length && !active.includes('waerme')) return true;
+  // Rolle wie Utilities::roleOf: alles außer der Wärmemenge der Wärmepumpe ist „Verbrauch“ (auch fehlend oder unbekannt)
+  return !(heatMeters || []).some(x => x && x.active !== false && x.role !== 'heat_pump_output');
+}
+
+/**
  * v3.14.0 (Onboarding O5) — Ausstattung des Haushalts aus dem Stand: was der Assistent gespeichert hat
  * (`setup_equipment`) und was die Zähler schon zeigen (Rollen des Messkonzepts, Heizung mit Strom).
  * @param {{settings?: object, meters?: Object<string, object[]>}} f
@@ -67,7 +90,7 @@ export function equipmentOf(f) {
   const out = new Set((Array.isArray(f?.settings?.setup_equipment) ? f.settings.setup_equipment : []).filter(e => EQUIPMENT.includes(e)));
   const m = (k) => f?.meters?.[k] || [];
   if (m('strom').some(x => x.role === 'heat_pump') || m('waerme').some(x => x.role === 'heat_pump_output')
-    || f?.settings?.waerme_energietraeger === 'strom') out.add('heat_pump');
+    || heatsWithOwnPower(f?.settings, m('waerme'))) out.add('heat_pump');
   if (m('strom').some(x => x.role === 'ev_charger')) out.add('ev');
   if (m('pv_erzeugung').some(x => String(x.role || '').startsWith('battery_'))) out.add('battery');
   return EQUIPMENT.filter(e => out.has(e));
@@ -202,8 +225,11 @@ export function tankWaitsFrom(meterList, tanks) {
   return new Date(Date.UTC(y, m - 1, d + TANK_RATE_DAYS)).toISOString().slice(0, 10);
 }
 
-/** Zählt für „fertig“: geschafft oder wartet (es fehlt nur noch Zeit). */
-const counts = (status) => status === 'done' || status === 'waiting';
+/**
+ * Zählt für „fertig“: geschafft oder wartet (es fehlt nur noch Zeit). v3.15.0 (#117) — dazu ein Punkt mit `settled`:
+ * der zweite Stand, wenn die übrigen Grundlagen stehen (er bleibt offen und erinnert, zählt aber).
+ */
+const counts = (item) => item.status === 'done' || item.status === 'waiting' || item.settled === true;
 
 /**
  * v3.14.0 (Tor) — Ab wann „Zu tun“ an die nächste Ablesung erinnert: „Ablesung fällig“ gilt, sobald seit dem letzten
@@ -224,12 +250,14 @@ export function readingDueOn(last, settings = {}) {
 /**
  * Die Liste aus dem Stand.
  * @param {Facts} f
- * @param {{level?: string, role?: string}} [o]
+ * @param {{level?: string, role?: string, tech?: boolean}} [o]  tech (v3.15.0, #104): Technik und Anbindungen zeigen
  * @returns {{items: object[], groups: object[], basics: {done: number, total: number, complete: boolean},
  *            here: string, next: object|null, more: {level: string}|null}}
  */
-export function deriveSteps(f, { level = 'beginner', role = 'admin' } = {}) {
+export function deriveSteps(f, { level = 'beginner', role = 'admin', tech } = {}) {
   const lvl = RANK[level] === undefined ? 'beginner' : level;
+  // v3.15.0 (#104) — „Technik und Anbindungen zeigen“; ohne Angabe die Vorgabe aus der Stufe (lib/levels.js techDefault)
+  if (typeof tech !== 'boolean') tech = lvl !== 'beginner';
   const admin = role !== 'member';
   const U = new Map((f?.utilities || []).map(u => [u.key, u]));
   const act = (f?.active || []).filter(k => U.has(k));
@@ -318,6 +346,14 @@ export function deriveSteps(f, { level = 'beginner', role = 'admin' } = {}) {
     add('advanced', { id: 'selfConsumption', admin: true, recommended: true,
       status: pct !== null && pct !== undefined && pct !== '' && Number.isFinite(Number(pct)) ? 'done' : 'open',
       href: '#/household/utilities?field=pv_assumed_self_consumption_pct' });
+    // v3.15.0 (F1052, #100) — danach „Anschaffungspreis eintragen“: ohne ihn keine Amortisation. Erledigt, sobald ein
+    // Balkonkraftwerk einen Preis trägt (wie PvSummaryService: Investition > 0); der Link öffnet den Zählerdialog des
+    // Geräts ohne Preis (`edit`)
+    const plugs = meters('pv_erzeugung').filter(m => m?.plug_in === true);
+    const priced = plugs.some(m => Number(m.investment_eur) > 0);
+    const target = plugs.find(m => !(Number(m.investment_eur) > 0)) || plugs[0];
+    add('advanced', { id: 'investment', admin: true, recommended: true, status: priced ? 'done' : 'open',
+      href: `#/household/meters?art=pv_erzeugung&edit=${encodeURIComponent(target?.id || '')}` });
   }
   const adv = cum.filter(k => U.get(k)?.has_advance_payment_contracts);
   if (adv.length) {
@@ -359,7 +395,8 @@ export function deriveSteps(f, { level = 'beginner', role = 'admin' } = {}) {
   const readingOn = !!String(settings.ocr_endpoint || '').trim() || settings.inbox_cloud_enabled === true;
   if (admin) add('ways', { id: 'inboxSetup', admin: true, status: readingOn ? 'done' : 'optional', href: '#/connections/reading',
     recommended: docsWay });
-  add('ways', { id: 'inboxFirst', status: (f?.inbox || 0) > 0 ? 'done' : 'optional', href: '#/inbox', recommended: docsWay });
+  // v3.15.0 (#104, W2-92) — ausgeblendeter Posteingang: kein Punkt „Erste Rechnung ablegen“
+  if (settings.inbox_hidden !== true) add('ways', { id: 'inboxFirst', status: (f?.inbox || 0) > 0 ? 'done' : 'optional', href: '#/inbox', recommended: docsWay });
   if (admin) add('ways', { id: 'move', admin: true, status: 'optional', href: '#/settings/data?move=1', recommended: settings.setup_source === 'move' });
 
   // ── v3.14.0 (O6b) — Wieder in Betrieb, Verbindungen ─────────────────
@@ -368,7 +405,14 @@ export function deriveSteps(f, { level = 'beginner', role = 'admin' } = {}) {
 
   // ── Stand und „als Nächstes“ ────────────────────────────────────────
   const counted = items.filter(i => i.group === 'basics' && i.status !== 'optional');
-  const done = counted.filter(i => counts(i.status)).length;
+  // v3.15.0 (#117, E74 F5) — einmal eingerichtet bleibt eingerichtet: Stehen alle übrigen Grundlagen, zählt der zweite
+  // Stand als geschafft (`settled`), auch wenn seine Ablesung fällig ist. Der Punkt bleibt offen (als Nächstes, wenn die
+  // Grundlagen die eigene Stufe sind) und erinnert wie „Zu tun“; der Kopf-Hinweis fällt nicht mehr auf „Einrichtung n
+  // von m“ zurück. Dieselbe Regel zählt der Server (HouseholdService::basicsFrom), tests/fixtures/onboarding-basics.json
+  // hält beide gleich.
+  const second = counted.find(i => i.id === 'secondReading');
+  if (second?.status === 'open' && counted.every(i => i === second || counts(i))) second.settled = true;
+  const done = counted.filter(counts).length;
   const complete = done === counted.length;
   const here = LEVEL_GROUP[lvl];
   // v3.14.0 (O6b) — nach dem Einspielen zuerst „Wieder in Betrieb“
@@ -381,8 +425,13 @@ export function deriveSteps(f, { level = 'beginner', role = 'admin' } = {}) {
   // v3.14.0 (O7, D10) — empfohlen, aber aus einer höheren Stufe (Messkonzept bei PV, Wärmepumpe, Speicher): in der Gruppe
   // der eigenen Stufe zeigen statt zugeklappt darüber, mit dem Hinweis, wohin der Punkt gehört (`shownIn`; `group` bleibt,
   // und damit zählen Grundlagen, Server und „als Nächstes“ wie bisher). Verschoben, nicht doppelt; er zählt in keiner Gruppe.
+  // v3.15.0 (#104, E75 F7) — Punkte der Technik folgen dem Schalter: an = offen in der Gruppe der eigenen Stufe (wie
+  // empfohlene, `tech: true` am Punkt), aus = in ihrer Gruppe wie bisher. Gezählt wird unverändert (sie zählen nie zu
+  // den Grundlagen; `group` bleibt).
   for (const i of items) {
+    if (TECH_STEPS.includes(i.id)) i.tech = true;
     if (i.recommended && i.status !== 'done' && GROUP_RANK[i.group] > RANK[lvl] && GROUP_RANK[here] >= 0) i.shownIn = here;
+    if (tech && i.tech && i.status !== 'done' && GROUP_RANK[i.group] > RANK[lvl] && GROUP_RANK[here] >= 0) i.shownIn = here;
   }
 
   const groups = GROUPS.map(id => {
@@ -392,7 +441,7 @@ export function deriveSteps(f, { level = 'beginner', role = 'admin' } = {}) {
       id, items: list, here: id === here,
       // Gruppen bis zur eigenen Stufe offen, darüber zugeklappt (nichts verschwindet); „Nach Weg“ immer offen
       open: id === 'ways' || GROUP_RANK[id] <= RANK[lvl],
-      done: n.filter(i => counts(i.status)).length, total: n.length,
+      done: n.filter(counts).length, total: n.length,
     };
   }).filter(g => g.items.length);
 

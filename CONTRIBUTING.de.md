@@ -50,7 +50,7 @@ Test oder von einem Agenten.
 
 ## Einrichten
 
-PHP ab 8.4 genügt zum Laufen (die CI prüft 8.4 und 8.5), ohne Composer,
+PHP ab 8.4 genügt zum Laufen (die CI prüft 8.4 bis 8.6), ohne Composer,
 ohne Build-Schritt:
 
 ```bash
@@ -69,7 +69,7 @@ composer install                                   # nur für PHPUnit (dev)
 vendor/bin/phpunit --no-coverage                   # Service-Schicht
 composer test:parallel                             # dasselbe, ein Prozess je Kern
 
-npm install --no-save jsdom                        # für die Browser-Tests
+npm ci --prefix tests                              # jsdom und Playwright, feste Versionen wie die CI
 cp -R demo-data /tmp/etdata
 ET_DATA_DIR=/tmp/etdata php -S 127.0.0.1:8899 router.php &
 node tests/frontend-api-shape.test.js              # API-Formate

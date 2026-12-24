@@ -7758,7 +7758,8 @@
         ],
         "letter_sender_name": "Anna und Paul Muster",
         "letter_sender_address": "Musterweg 12\n12345 Musterstadt",
-        "letter_supply_address": "Musterweg 12, 12345 Musterstadt"
+        "letter_supply_address": "Musterweg 12, 12345 Musterstadt",
+        "baujahr": 1978
     },
     "reminders": [
         {
@@ -10031,6 +10032,10 @@
                         {
                             "from": "2026-01-01",
                             "eur_per_month": 11.5
+                        },
+                        {
+                            "from": "2027-01-01",
+                            "eur_per_month": 11.5
                         }
                     ],
                     "advance_payments": [
@@ -10127,6 +10132,10 @@
                     "base_prices": [
                         {
                             "from": "2025-04-01",
+                            "eur_per_month": 9.9
+                        },
+                        {
+                            "from": "2027-01-01",
                             "eur_per_month": 9.9
                         }
                     ],
@@ -11006,6 +11015,10 @@
                             {
                                 "from": "2026-01-01",
                                 "ct_per_m3": 265
+                            },
+                            {
+                                "from": "2027-01-01",
+                                "ct_per_m3": 265
                             }
                         ],
                         "base_prices": [
@@ -11536,6 +11549,10 @@
                     "base_prices": [
                         {
                             "from": "2023-01-01",
+                            "eur_per_month": 28
+                        },
+                        {
+                            "from": "2027-01-01",
                             "eur_per_month": 28
                         }
                     ],
@@ -12185,7 +12202,12 @@
                         }
                     ],
                     "base_prices": [],
-                    "advance_payments": [],
+                    "advance_payments": [
+                        {
+                            "from": "2026-01-01",
+                            "amount_eur": 35
+                        }
+                    ],
                     "special_payments": [],
                     "bonuses": [],
                     "is_shadow": false,
@@ -12692,10 +12714,52 @@
                 "id": "inb_56ae17da0845"
             },
             "original_name": "Jahresabrechnung-Erdgas-2025.pdf"
+        },
+        {
+            "id": "att_16666bde38b3c6b8",
+            "kind": "inbox_pdf",
+            "mime": "application/pdf",
+            "size": 1671,
+            "sha256": "1739f27bb63202a553e5c28b1589b02a233b2ce01edd4869fb473aa353b1edd2",
+            "created_at": "2024-02-17T09:40:00+01:00",
+            "ref": {
+                "type": "inbox",
+                "id": "inb_366983ca9ad4"
+            },
+            "original_name": "Scan_2024-02-17.pdf"
+        },
+        {
+            "id": "att_d9a0c1fe742a5a62",
+            "kind": "inbox_pdf",
+            "mime": "application/pdf",
+            "size": 1738,
+            "sha256": "d5f99f74fd8dfbf9a67bcb0e7d42cb86318fe82bbbd8248489ad19d03926f236",
+            "created_at": "2024-12-12T19:05:00+01:00",
+            "ref": {
+                "type": "inbox",
+                "id": "inb_faf40bdc3138"
+            },
+            "original_name": "Abschlag Wasser.pdf"
+        },
+        {
+            "id": "att_3b843ab83f783dd1",
+            "kind": "inbox_pdf",
+            "mime": "application/pdf",
+            "size": 1938,
+            "sha256": "aa5fcd09992137234830e2f3afc6a818e8a36990db4ac1c29d640b846488f251",
+            "created_at": "2026-02-18T20:31:00+01:00",
+            "ref": {
+                "type": "inbox",
+                "id": "inb_434378ebbbce"
+            },
+            "original_name": "FW-Abrechnung-2025.pdf"
         }
     ],
     "attachment_files": {
-        "att_5240ff1e4d3c847a": "JVBERi0xLjQKJeLjz9MKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgL0xhbmcgKGRlLURFKSA+PgplbmRvYmoKMiAwIG9iago8PCAvVHlwZSAvUGFnZXMgL0tpZHMgWzYgMCBSIDggMCBSIDEwIDAgUl0gL0NvdW50IDMgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhIC9FbmNvZGluZyAvV2luQW5zaUVuY29kaW5nID4+CmVuZG9iago0IDAgb2JqCjw8IC9UeXBlIC9Gb250IC9TdWJ0eXBlIC9UeXBlMSAvQmFzZUZvbnQgL0hlbHZldGljYS1Cb2xkIC9FbmNvZGluZyAvV2luQW5zaUVuY29kaW5nID4+CmVuZG9iago1IDAgb2JqCjw8IC9MZW5ndGggMTI4NiA+PgpzdHJlYW0KQlQgL0YxIDggVGYgMSAwIDAgMSA1NiA3NzcgVG0gKE5vcmR3aW5kIEVuZXJnaWUgR21iSCC3IEt1bmRlbnNlcnZpY2UgtyBQb3N0ZmFjaCAxMiAzNCC3IDIwMDAxIE11c3RlcmhhZmVuKSBUaiBFVApCVCAvRjIgMTUgVGYgMSAwIDAgMSA1NiA3MzEgVG0gKEphaHJlc2FicmVjaG51bmcgRXJkZ2FzIDIwMjUpIFRqIEVUCkJUIC9GMSAxMCBUZiAxIDAgMCAxIDU2IDcwOCBUbSAoUmVjaG51bmdzZGF0dW06IDAzLjAyLjIwMjYpIFRqIEVUCkJUIC9GMSAxMCBUZiAxIDAgMCAxIDU2IDY5MyBUbSAoS3VuZGVubnVtbWVyOiBLRC0yMDI1LTA4MTUpIFRqIEVUCkJUIC9GMSAxMCBUZiAxIDAgMCAxIDU2IDY3OCBUbSAoVmVydHJhZ3Nrb250bzogTlctR0FTLTQ0MTcpIFRqIEVUCkJUIC9GMSAxMCBUZiAxIDAgMCAxIDU2IDY2MyBUbSAoVGFyaWY6IEVhc3kgR2FzIDEyKSBUaiBFVApCVCAvRjEgMTAgVGYgMSAwIDAgMSA1NiA2NDAgVG0gKEFicmVjaG51bmdzemVpdHJhdW06IDAxLjAxLjIwMjUgYmlzIDMxLjEyLjIwMjUpIFRqIEVUCkJUIC9GMSAxMCBUZiAxIDAgMCAxIDU2IDYyNSBUbSAoWuRobGVybnVtbWVyOiBHLTIwMjQtOTk4KSBUaiBFVApCVCAvRjEgMTAgVGYgMSAwIDAgMSA1NiA2MTAgVG0gKE1hcmt0bG9rYXRpb246IDUwMTIzNDU2Nzg5KSBUaiBFVApCVCAvRjEgMTAgVGYgMSAwIDAgMSA1NiA1ODcgVG0gKFrkaGxlcnN0YW5kIGFsdCBhbSAzMS4xMi4yMDI0OiAyOTAsMCBtsykgVGogRVQKQlQgL0YxIDEwIFRmIDEgMCAwIDEgNTYgNTcyIFRtICha5GhsZXJzdGFuZCBuZXUgYW0gMzEuMTIuMjAyNTogMS4yMzUsNiBtsykgVGogRVQKQlQgL0YxIDEwIFRmIDEgMCAwIDEgNTYgNTU3IFRtIChWZXJicmF1Y2g6IDk0NSw2IG2zID0gMTAuNTQwIGtXaCkgVGogRVQKQlQgL0YyIDEwIFRmIDEgMCAwIDEgNTYgNTM0IFRtIChSZWNobnVuZ3NiZXRyYWcgYnJ1dHRvOiA5NTEsNDYggCkgVGogRVQKQlQgL0YxIDEwIFRmIDEgMCAwIDEgNTYgNTE5IFRtIChHZWxlaXN0ZXRlIEFic2NobORnZTogMS41MDAsMDAggCkgVGogRVQKQlQgL0YyIDEwIFRmIDEgMCAwIDEgNTYgNTA0IFRtIChJaHIgR3V0aGFiZW46IDU0OCw1NCCAKSBUaiBFVApCVCAvRjEgMTAgVGYgMSAwIDAgMSA1NiA0ODEgVG0gKERhcyBHdXRoYWJlbiD8YmVyd2Vpc2VuIHdpciBpbiBkZW4gbuRjaHN0ZW4gVGFnZW4gYXVmIElociBLb250by4pIFRqIEVUCkJUIC9GMiAxMCBUZiAxIDAgMCAxIDU2IDQ2NiBUbSAoSWhyIG5ldWVyIEFic2NobGFnIGFiIDAxLjAyLjIwMjY6IDgwLDAwIIAgbW9uYXRsaWNoKSBUaiBFVAplbmRzdHJlYW0KZW5kb2JqCjYgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUgODQyXSAvUmVzb3VyY2VzIDw8IC9Gb250IDw8IC9GMSAzIDAgUiAvRjIgNCAwIFIgPj4gPj4gL0NvbnRlbnRzIDUgMCBSID4+CmVuZG9iago3IDAgb2JqCjw8IC9MZW5ndGggOTQxID4+CnN0cmVhbQpCVCAvRjIgMTMgVGYgMSAwIDAgMSA1NiA3NjIgVG0gKEFicmVjaG51bmdzZGV0YWlscykgVGogRVQKQlQgL0YxIDkgVGYgMSAwIDAgMSA1NiA3NDAgVG0gKFplaXRyYXVtIDAxLjAxLjIwMjUgYmlzIDMwLjA5LjIwMjU6IDY2MywwIG2zINcgWnVzdGFuZHN6YWhsIDAsOTYwMCDXIEJyZW5ud2VydCAxMSw2NTAga1doL22zID0gNy40MTUga1doKSBUaiBFVApCVCAvRjEgOSBUZiAxIDAgMCAxIDU2IDcyNiBUbSAoWmVpdHJhdW0gMDEuMTAuMjAyNSBiaXMgMzEuMTIuMjAyNTogMjgyLDYgbbMg1yBadXN0YW5kc3phaGwgMCw5NjAwINcgQnJlbm53ZXJ0IDExLDUyMCBrV2gvbbMgPSAzLjEyNSBrV2gpIFRqIEVUCkJUIC9GMSA5IFRmIDEgMCAwIDEgNTYgNzA0IFRtIChBcmJlaXRzcHJlaXMgYWIgMDEuMDEuMjAyNTogNyw5MCBjdC9rV2gg1yAxMC41NDAga1doID0gODMyLDY2IIApIFRqIEVUCkJUIC9GMSA5IFRmIDEgMCAwIDEgNTYgNjkwIFRtIChHcnVuZHByZWlzOiA5LDkwIIAgcHJvIE1vbmF0INcgMTIgTW9uYXRlID0gMTE4LDgwIIApIFRqIEVUCkJUIC9GMiA5IFRmIDEgMCAwIDEgNTYgNjc2IFRtIChHZXNhbXRiZXRyYWcgYnJ1dHRvIFwoaW5rbC4gMTkgJSBVU3QuXCk6IDk1MSw0NiCAKSBUaiBFVApCVCAvRjEgOSBUZiAxIDAgMCAxIDU2IDY1NCBUbSAoQWJzY2hs5GdlIEphbnVhciBiaXMgSnVuaSAyMDI1OiA2INcgMTI1LDAwIIAgPSA3NTAsMDAggCkgVGogRVQKQlQgL0YxIDkgVGYgMSAwIDAgMSA1NiA2NDAgVG0gKEFic2NobORnZSBKdWxpIGJpcyBEZXplbWJlciAyMDI1OiA2INcgMTI1LDAwIIAgPSA3NTAsMDAggCkgVGogRVQKQlQgL0YxIDkgVGYgMSAwIDAgMSA1NiA2MjYgVG0gKFN1bW1lIGRlciBBYnNjaGzkZ2U6IDEuNTAwLDAwIIApIFRqIEVUCkJUIC9GMiA5IFRmIDEgMCAwIDEgNTYgNjEyIFRtIChHdXRoYWJlbjogNTQ4LDU0IIApIFRqIEVUCmVuZHN0cmVhbQplbmRvYmoKOCAwIG9iago8PCAvVHlwZSAvUGFnZSAvUGFyZW50IDIgMCBSIC9NZWRpYUJveCBbMCAwIDU5NSA4NDJdIC9SZXNvdXJjZXMgPDwgL0ZvbnQgPDwgL0YxIDMgMCBSIC9GMiA0IDAgUiA+PiA+PiAvQ29udGVudHMgNyAwIFIgPj4KZW5kb2JqCjkgMCBvYmoKPDwgL0xlbmd0aCA1MzMgPj4Kc3RyZWFtCkJUIC9GMiAxMiBUZiAxIDAgMCAxIDU2IDc2MyBUbSAoRXJn5G56ZW5kZSBCZWRpbmd1bmdlbiBkZXIgTm9yZHdpbmQgRW5lcmdpZSBHbWJIKSBUaiBFVApCVCAvRjEgOSBUZiAxIDAgMCAxIDU2IDc0NSBUbSAopyAxIEdlbHR1bmdzYmVyZWljaCkgVGogRVQKQlQgL0YxIDkgVGYgMSAwIDAgMSA1NiA3MjcgVG0gKKcgMiBWZXJ0cmFnc3NjaGx1c3MgdW5kIExpZWZlcmJlZ2lubikgVGogRVQKQlQgL0YxIDkgVGYgMSAwIDAgMSA1NiA3MDkgVG0gKKcgMyBQcmVpc2UgdW5kIFByZWlz5G5kZXJ1bmdlbikgVGogRVQKQlQgL0YxIDkgVGYgMSAwIDAgMSA1NiA2OTEgVG0gKKcgNCBBYnJlY2hudW5nIHVuZCBBYnNjaGzkZ2UpIFRqIEVUCkJUIC9GMSA5IFRmIDEgMCAwIDEgNTYgNjczIFRtICinIDUgWmFobHVuZyB1bmQgVmVyenVnKSBUaiBFVApCVCAvRjEgOSBUZiAxIDAgMCAxIDU2IDY1NSBUbSAopyA2IExhdWZ6ZWl0IHVuZCBL/G5kaWd1bmcpIFRqIEVUCkJUIC9GMSA5IFRmIDEgMCAwIDEgNTYgNjM3IFRtICinIDcgSGFmdHVuZykgVGogRVQKZW5kc3RyZWFtCmVuZG9iagoxMCAwIG9iago8PCAvVHlwZSAvUGFnZSAvUGFyZW50IDIgMCBSIC9NZWRpYUJveCBbMCAwIDU5NSA4NDJdIC9SZXNvdXJjZXMgPDwgL0ZvbnQgPDwgL0YxIDMgMCBSIC9GMiA0IDAgUiA+PiA+PiAvQ29udGVudHMgOSAwIFIgPj4KZW5kb2JqCjExIDAgb2JqCjw8IC9UaXRsZSAoSmFocmVzYWJyZWNobnVuZyBFcmRnYXMgMjAyNSkgL1Byb2R1Y2VyIChFbmVyZ2lldHJhY2tlciBCZWlzcGllbGRhdGVuKSA+PgplbmRvYmoKeHJlZgowIDEyCjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAxNSAwMDAwMCBuIAowMDAwMDAwMDc4IDAwMDAwIG4gCjAwMDAwMDAxNDggMDAwMDAgbiAKMDAwMDAwMDI0NSAwMDAwMCBuIAowMDAwMDAwMzQ3IDAwMDAwIG4gCjAwMDAwMDE2ODQgMDAwMDAgbiAKMDAwMDAwMTgyMCAwMDAwMCBuIAowMDAwMDAyODExIDAwMDAwIG4gCjAwMDAwMDI5NDcgMDAwMDAgbiAKMDAwMDAwMzUzMCAwMDAwMCBuIAowMDAwMDAzNjY3IDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgMTIgL1Jvb3QgMSAwIFIgL0luZm8gMTEgMCBSID4+CnN0YXJ0eHJlZgozNzY4CiUlRU9GCg=="
+        "att_5240ff1e4d3c847a": "JVBERi0xLjQKJeLjz9MKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgL0xhbmcgKGRlLURFKSA+PgplbmRvYmoKMiAwIG9iago8PCAvVHlwZSAvUGFnZXMgL0tpZHMgWzYgMCBSIDggMCBSIDEwIDAgUl0gL0NvdW50IDMgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhIC9FbmNvZGluZyAvV2luQW5zaUVuY29kaW5nID4+CmVuZG9iago0IDAgb2JqCjw8IC9UeXBlIC9Gb250IC9TdWJ0eXBlIC9UeXBlMSAvQmFzZUZvbnQgL0hlbHZldGljYS1Cb2xkIC9FbmNvZGluZyAvV2luQW5zaUVuY29kaW5nID4+CmVuZG9iago1IDAgb2JqCjw8IC9MZW5ndGggMTI4NiA+PgpzdHJlYW0KQlQgL0YxIDggVGYgMSAwIDAgMSA1NiA3NzcgVG0gKE5vcmR3aW5kIEVuZXJnaWUgR21iSCC3IEt1bmRlbnNlcnZpY2UgtyBQb3N0ZmFjaCAxMiAzNCC3IDIwMDAxIE11c3RlcmhhZmVuKSBUaiBFVApCVCAvRjIgMTUgVGYgMSAwIDAgMSA1NiA3MzEgVG0gKEphaHJlc2FicmVjaG51bmcgRXJkZ2FzIDIwMjUpIFRqIEVUCkJUIC9GMSAxMCBUZiAxIDAgMCAxIDU2IDcwOCBUbSAoUmVjaG51bmdzZGF0dW06IDAzLjAyLjIwMjYpIFRqIEVUCkJUIC9GMSAxMCBUZiAxIDAgMCAxIDU2IDY5MyBUbSAoS3VuZGVubnVtbWVyOiBLRC0yMDI1LTA4MTUpIFRqIEVUCkJUIC9GMSAxMCBUZiAxIDAgMCAxIDU2IDY3OCBUbSAoVmVydHJhZ3Nrb250bzogTlctR0FTLTQ0MTcpIFRqIEVUCkJUIC9GMSAxMCBUZiAxIDAgMCAxIDU2IDY2MyBUbSAoVGFyaWY6IEVhc3kgR2FzIDEyKSBUaiBFVApCVCAvRjEgMTAgVGYgMSAwIDAgMSA1NiA2NDAgVG0gKEFicmVjaG51bmdzemVpdHJhdW06IDAxLjAxLjIwMjUgYmlzIDMxLjEyLjIwMjUpIFRqIEVUCkJUIC9GMSAxMCBUZiAxIDAgMCAxIDU2IDYyNSBUbSAoWuRobGVybnVtbWVyOiBHLTIwMjQtOTk4KSBUaiBFVApCVCAvRjEgMTAgVGYgMSAwIDAgMSA1NiA2MTAgVG0gKE1hcmt0bG9rYXRpb246IDUwMTIzNDU2Nzg5KSBUaiBFVApCVCAvRjEgMTAgVGYgMSAwIDAgMSA1NiA1ODcgVG0gKFrkaGxlcnN0YW5kIGFsdCBhbSAzMS4xMi4yMDI0OiAyOTAsMCBtsykgVGogRVQKQlQgL0YxIDEwIFRmIDEgMCAwIDEgNTYgNTcyIFRtICha5GhsZXJzdGFuZCBuZXUgYW0gMzEuMTIuMjAyNTogMS4yMzUsNiBtsykgVGogRVQKQlQgL0YxIDEwIFRmIDEgMCAwIDEgNTYgNTU3IFRtIChWZXJicmF1Y2g6IDk0NSw2IG2zID0gMTAuNTQwIGtXaCkgVGogRVQKQlQgL0YyIDEwIFRmIDEgMCAwIDEgNTYgNTM0IFRtIChSZWNobnVuZ3NiZXRyYWcgYnJ1dHRvOiA5NTEsNDYggCkgVGogRVQKQlQgL0YxIDEwIFRmIDEgMCAwIDEgNTYgNTE5IFRtIChHZWxlaXN0ZXRlIEFic2NobORnZTogMS41MDAsMDAggCkgVGogRVQKQlQgL0YyIDEwIFRmIDEgMCAwIDEgNTYgNTA0IFRtIChJaHIgR3V0aGFiZW46IDU0OCw1NCCAKSBUaiBFVApCVCAvRjEgMTAgVGYgMSAwIDAgMSA1NiA0ODEgVG0gKERhcyBHdXRoYWJlbiD8YmVyd2Vpc2VuIHdpciBpbiBkZW4gbuRjaHN0ZW4gVGFnZW4gYXVmIElociBLb250by4pIFRqIEVUCkJUIC9GMiAxMCBUZiAxIDAgMCAxIDU2IDQ2NiBUbSAoSWhyIG5ldWVyIEFic2NobGFnIGFiIDAxLjAyLjIwMjY6IDgwLDAwIIAgbW9uYXRsaWNoKSBUaiBFVAplbmRzdHJlYW0KZW5kb2JqCjYgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUgODQyXSAvUmVzb3VyY2VzIDw8IC9Gb250IDw8IC9GMSAzIDAgUiAvRjIgNCAwIFIgPj4gPj4gL0NvbnRlbnRzIDUgMCBSID4+CmVuZG9iago3IDAgb2JqCjw8IC9MZW5ndGggOTQxID4+CnN0cmVhbQpCVCAvRjIgMTMgVGYgMSAwIDAgMSA1NiA3NjIgVG0gKEFicmVjaG51bmdzZGV0YWlscykgVGogRVQKQlQgL0YxIDkgVGYgMSAwIDAgMSA1NiA3NDAgVG0gKFplaXRyYXVtIDAxLjAxLjIwMjUgYmlzIDMwLjA5LjIwMjU6IDY2MywwIG2zINcgWnVzdGFuZHN6YWhsIDAsOTYwMCDXIEJyZW5ud2VydCAxMSw2NTAga1doL22zID0gNy40MTUga1doKSBUaiBFVApCVCAvRjEgOSBUZiAxIDAgMCAxIDU2IDcyNiBUbSAoWmVpdHJhdW0gMDEuMTAuMjAyNSBiaXMgMzEuMTIuMjAyNTogMjgyLDYgbbMg1yBadXN0YW5kc3phaGwgMCw5NjAwINcgQnJlbm53ZXJ0IDExLDUyMCBrV2gvbbMgPSAzLjEyNSBrV2gpIFRqIEVUCkJUIC9GMSA5IFRmIDEgMCAwIDEgNTYgNzA0IFRtIChBcmJlaXRzcHJlaXMgYWIgMDEuMDEuMjAyNTogNyw5MCBjdC9rV2gg1yAxMC41NDAga1doID0gODMyLDY2IIApIFRqIEVUCkJUIC9GMSA5IFRmIDEgMCAwIDEgNTYgNjkwIFRtIChHcnVuZHByZWlzOiA5LDkwIIAgcHJvIE1vbmF0INcgMTIgTW9uYXRlID0gMTE4LDgwIIApIFRqIEVUCkJUIC9GMiA5IFRmIDEgMCAwIDEgNTYgNjc2IFRtIChHZXNhbXRiZXRyYWcgYnJ1dHRvIFwoaW5rbC4gMTkgJSBVU3QuXCk6IDk1MSw0NiCAKSBUaiBFVApCVCAvRjEgOSBUZiAxIDAgMCAxIDU2IDY1NCBUbSAoQWJzY2hs5GdlIEphbnVhciBiaXMgSnVuaSAyMDI1OiA2INcgMTI1LDAwIIAgPSA3NTAsMDAggCkgVGogRVQKQlQgL0YxIDkgVGYgMSAwIDAgMSA1NiA2NDAgVG0gKEFic2NobORnZSBKdWxpIGJpcyBEZXplbWJlciAyMDI1OiA2INcgMTI1LDAwIIAgPSA3NTAsMDAggCkgVGogRVQKQlQgL0YxIDkgVGYgMSAwIDAgMSA1NiA2MjYgVG0gKFN1bW1lIGRlciBBYnNjaGzkZ2U6IDEuNTAwLDAwIIApIFRqIEVUCkJUIC9GMiA5IFRmIDEgMCAwIDEgNTYgNjEyIFRtIChHdXRoYWJlbjogNTQ4LDU0IIApIFRqIEVUCmVuZHN0cmVhbQplbmRvYmoKOCAwIG9iago8PCAvVHlwZSAvUGFnZSAvUGFyZW50IDIgMCBSIC9NZWRpYUJveCBbMCAwIDU5NSA4NDJdIC9SZXNvdXJjZXMgPDwgL0ZvbnQgPDwgL0YxIDMgMCBSIC9GMiA0IDAgUiA+PiA+PiAvQ29udGVudHMgNyAwIFIgPj4KZW5kb2JqCjkgMCBvYmoKPDwgL0xlbmd0aCA1MzMgPj4Kc3RyZWFtCkJUIC9GMiAxMiBUZiAxIDAgMCAxIDU2IDc2MyBUbSAoRXJn5G56ZW5kZSBCZWRpbmd1bmdlbiBkZXIgTm9yZHdpbmQgRW5lcmdpZSBHbWJIKSBUaiBFVApCVCAvRjEgOSBUZiAxIDAgMCAxIDU2IDc0NSBUbSAopyAxIEdlbHR1bmdzYmVyZWljaCkgVGogRVQKQlQgL0YxIDkgVGYgMSAwIDAgMSA1NiA3MjcgVG0gKKcgMiBWZXJ0cmFnc3NjaGx1c3MgdW5kIExpZWZlcmJlZ2lubikgVGogRVQKQlQgL0YxIDkgVGYgMSAwIDAgMSA1NiA3MDkgVG0gKKcgMyBQcmVpc2UgdW5kIFByZWlz5G5kZXJ1bmdlbikgVGogRVQKQlQgL0YxIDkgVGYgMSAwIDAgMSA1NiA2OTEgVG0gKKcgNCBBYnJlY2hudW5nIHVuZCBBYnNjaGzkZ2UpIFRqIEVUCkJUIC9GMSA5IFRmIDEgMCAwIDEgNTYgNjczIFRtICinIDUgWmFobHVuZyB1bmQgVmVyenVnKSBUaiBFVApCVCAvRjEgOSBUZiAxIDAgMCAxIDU2IDY1NSBUbSAopyA2IExhdWZ6ZWl0IHVuZCBL/G5kaWd1bmcpIFRqIEVUCkJUIC9GMSA5IFRmIDEgMCAwIDEgNTYgNjM3IFRtICinIDcgSGFmdHVuZykgVGogRVQKZW5kc3RyZWFtCmVuZG9iagoxMCAwIG9iago8PCAvVHlwZSAvUGFnZSAvUGFyZW50IDIgMCBSIC9NZWRpYUJveCBbMCAwIDU5NSA4NDJdIC9SZXNvdXJjZXMgPDwgL0ZvbnQgPDwgL0YxIDMgMCBSIC9GMiA0IDAgUiA+PiA+PiAvQ29udGVudHMgOSAwIFIgPj4KZW5kb2JqCjExIDAgb2JqCjw8IC9UaXRsZSAoSmFocmVzYWJyZWNobnVuZyBFcmRnYXMgMjAyNSkgL1Byb2R1Y2VyIChFbmVyZ2lldHJhY2tlciBCZWlzcGllbGRhdGVuKSA+PgplbmRvYmoKeHJlZgowIDEyCjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAxNSAwMDAwMCBuIAowMDAwMDAwMDc4IDAwMDAwIG4gCjAwMDAwMDAxNDggMDAwMDAgbiAKMDAwMDAwMDI0NSAwMDAwMCBuIAowMDAwMDAwMzQ3IDAwMDAwIG4gCjAwMDAwMDE2ODQgMDAwMDAgbiAKMDAwMDAwMTgyMCAwMDAwMCBuIAowMDAwMDAyODExIDAwMDAwIG4gCjAwMDAwMDI5NDcgMDAwMDAgbiAKMDAwMDAwMzUzMCAwMDAwMCBuIAowMDAwMDAzNjY3IDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgMTIgL1Jvb3QgMSAwIFIgL0luZm8gMTEgMCBSID4+CnN0YXJ0eHJlZgozNzY4CiUlRU9GCg==",
+        "att_16666bde38b3c6b8": "JVBERi0xLjQKJeLjz9MKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgL0xhbmcgKGRlLURFKSA+PgplbmRvYmoKMiAwIG9iago8PCAvVHlwZSAvUGFnZXMgL0tpZHMgWzYgMCBSXSAvQ291bnQgMSA+PgplbmRvYmoKMyAwIG9iago8PCAvVHlwZSAvRm9udCAvU3VidHlwZSAvVHlwZTEgL0Jhc2VGb250IC9IZWx2ZXRpY2EgL0VuY29kaW5nIC9XaW5BbnNpRW5jb2RpbmcgPj4KZW5kb2JqCjQgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhLUJvbGQgL0VuY29kaW5nIC9XaW5BbnNpRW5jb2RpbmcgPj4KZW5kb2JqCjUgMCBvYmoKPDwgL0xlbmd0aCA4MTUgPj4Kc3RyZWFtCkJUIC9GMSA4IFRmIDEgMCAwIDEgNTYgNzc3IFRtIChTdGFkdHdlcmtlIE11c3RlcnN0YWR0ILcgS3VuZGVuc2VydmljZSkgVGogRVQKQlQgL0YyIDE1IFRmIDEgMCAwIDEgNTYgNzMxIFRtIChQcmVpc+RuZGVydW5nIHp1bSAwMS4wNC4yMDI0KSBUaiBFVApCVCAvRjEgMTAgVGYgMSAwIDAgMSA1NiA3MDggVG0gKERhdHVtOiAxNS4wMi4yMDI0KSBUaiBFVApCVCAvRjEgMTAgVGYgMSAwIDAgMSA1NiA2OTMgVG0gKFRhcmlmOiBOYXR1cmdhcyBCYXNpcyAyMDI0KSBUaiBFVApCVCAvRjEgMTAgVGYgMSAwIDAgMSA1NiA2NzAgVG0gKFNlaHIgZ2VlaHJ0ZSBLdW5kaW4sIHNlaHIgZ2VlaHJ0ZXIgS3VuZGUsKSBUaiBFVApCVCAvRjEgMTAgVGYgMSAwIDAgMSA1NiA2NTUgVG0gKHp1bSAwMS4wNC4yMDI0IHBhc3NlbiB3aXIgZGVuIEFyYmVpdHNwcmVpcyBm/HIgSWhyZSBFcmRnYXNsaWVmZXJ1bmcgYW4uKSBUaiBFVApCVCAvRjEgMTAgVGYgMSAwIDAgMSA1NiA2MzIgVG0gKEFyYmVpdHNwcmVpcyBiaXNoZXI6IDgsNTAgY3Qva1doKSBUaiBFVApCVCAvRjIgMTAgVGYgMSAwIDAgMSA1NiA2MTcgVG0gKEFyYmVpdHNwcmVpcyBhYiAwMS4wNC4yMDI0OiA5LDIwIGN0L2tXaCkgVGogRVQKQlQgL0YxIDEwIFRmIDEgMCAwIDEgNTYgNjAyIFRtIChEZXIgR3J1bmRwcmVpcyBibGVpYnQgdW52ZXLkbmRlcnQuKSBUaiBFVApCVCAvRjEgMTAgVGYgMSAwIDAgMSA1NiA1NzkgVG0gKE1pdCBmcmV1bmRsaWNoZW4gR3L832VuKSBUaiBFVApCVCAvRjEgMTAgVGYgMSAwIDAgMSA1NiA1NjQgVG0gKElocmUgU3RhZHR3ZXJrZSBNdXN0ZXJzdGFkdCkgVGogRVQKZW5kc3RyZWFtCmVuZG9iago2IDAgb2JqCjw8IC9UeXBlIC9QYWdlIC9QYXJlbnQgMiAwIFIgL01lZGlhQm94IFswIDAgNTk1IDg0Ml0gL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgMyAwIFIgL0YyIDQgMCBSID4+ID4+IC9Db250ZW50cyA1IDAgUiA+PgplbmRvYmoKNyAwIG9iago8PCAvVGl0bGUgKFByZWlz5G5kZXJ1bmcgenVtIDAxLjA0LjIwMjQpIC9Qcm9kdWNlciAoRW5lcmdpZXRyYWNrZXIgQmVpc3BpZWxkYXRlbikgPj4KZW5kb2JqCnhyZWYKMCA4CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAxNSAwMDAwMCBuIAowMDAwMDAwMDc4IDAwMDAwIG4gCjAwMDAwMDAxMzUgMDAwMDAgbiAKMDAwMDAwMDIzMiAwMDAwMCBuIAowMDAwMDAwMzM0IDAwMDAwIG4gCjAwMDAwMDExOTkgMDAwMDAgbiAKMDAwMDAwMTMzNSAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDggL1Jvb3QgMSAwIFIgL0luZm8gNyAwIFIgPj4Kc3RhcnR4cmVmCjE0MzUKJSVFT0YK",
+        "att_d9a0c1fe742a5a62": "JVBERi0xLjQKJeLjz9MKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgL0xhbmcgKGRlLURFKSA+PgplbmRvYmoKMiAwIG9iago8PCAvVHlwZSAvUGFnZXMgL0tpZHMgWzYgMCBSXSAvQ291bnQgMSA+PgplbmRvYmoKMyAwIG9iago8PCAvVHlwZSAvRm9udCAvU3VidHlwZSAvVHlwZTEgL0Jhc2VGb250IC9IZWx2ZXRpY2EgL0VuY29kaW5nIC9XaW5BbnNpRW5jb2RpbmcgPj4KZW5kb2JqCjQgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhLUJvbGQgL0VuY29kaW5nIC9XaW5BbnNpRW5jb2RpbmcgPj4KZW5kb2JqCjUgMCBvYmoKPDwgL0xlbmd0aCA4NzggPj4Kc3RyZWFtCkJUIC9GMSA4IFRmIDEgMCAwIDEgNTYgNzc3IFRtIChXYXNzZXJ3ZXJrZSBNdXN0ZXJzdGFkdCC3IEt1bmRlbnNlcnZpY2UpIFRqIEVUCkJUIC9GMiAxNSBUZiAxIDAgMCAxIDU2IDczMSBUbSAoSWhyIG5ldWVyIEFic2NobGFnIGFiIDAxLjAxLjIwMjUpIFRqIEVUCkJUIC9GMSAxMCBUZiAxIDAgMCAxIDU2IDcwOCBUbSAoRGF0dW06IDEwLjEyLjIwMjQpIFRqIEVUCkJUIC9GMSAxMCBUZiAxIDAgMCAxIDU2IDY5MyBUbSAoS3VuZGVubnVtbWVyOiBLLTUwMDMyMSkgVGogRVQKQlQgL0YxIDEwIFRmIDEgMCAwIDEgNTYgNjc4IFRtIChWZXJ0cmFnc251bW1lcjogVi0yMDI1LTAwMzEpIFRqIEVUCkJUIC9GMSAxMCBUZiAxIDAgMCAxIDU2IDY1NSBUbSAoU2VociBnZWVocnRlIEt1bmRpbiwgc2VociBnZWVocnRlciBLdW5kZSwpIFRqIEVUCkJUIC9GMSAxMCBUZiAxIDAgMCAxIDU2IDY0MCBUbSAoYWIgZGVtIDAxLjAxLjIwMjUgZ2lsdCBm/HIgVHJpbmt3YXNzZXIsIFNjaG11dHp3YXNzZXIgdW5kIE5pZWRlcnNjaGxhZ3N3YXNzZXI6KSBUaiBFVApCVCAvRjIgMTAgVGYgMSAwIDAgMSA1NiA2MTcgVG0gKE5ldWVyIEFic2NobGFnOiA3MiwwMCCAIG1vbmF0bGljaCkgVGogRVQKQlQgL0YxIDEwIFRmIDEgMCAwIDEgNTYgNjAyIFRtIChCaXNoZXI6IDY4LDAwIIAgbW9uYXRsaWNoKSBUaiBFVApCVCAvRjEgMTAgVGYgMSAwIDAgMSA1NiA1ODcgVG0gKEbkbGxpZyBqZXdlaWxzIHp1bSAxNS4gZGVzIE1vbmF0cy4pIFRqIEVUCkJUIC9GMSAxMCBUZiAxIDAgMCAxIDU2IDU2NCBUbSAoTWl0IGZyZXVuZGxpY2hlbiBHcvzfZW4pIFRqIEVUCkJUIC9GMSAxMCBUZiAxIDAgMCAxIDU2IDU0OSBUbSAoSWhyZSBXYXNzZXJ3ZXJrZSBNdXN0ZXJzdGFkdCkgVGogRVQKZW5kc3RyZWFtCmVuZG9iago2IDAgb2JqCjw8IC9UeXBlIC9QYWdlIC9QYXJlbnQgMiAwIFIgL01lZGlhQm94IFswIDAgNTk1IDg0Ml0gL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgMyAwIFIgL0YyIDQgMCBSID4+ID4+IC9Db250ZW50cyA1IDAgUiA+PgplbmRvYmoKNyAwIG9iago8PCAvVGl0bGUgKElociBuZXVlciBBYnNjaGxhZyBhYiAwMS4wMS4yMDI1KSAvUHJvZHVjZXIgKEVuZXJnaWV0cmFja2VyIEJlaXNwaWVsZGF0ZW4pID4+CmVuZG9iagp4cmVmCjAgOAowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMTUgMDAwMDAgbiAKMDAwMDAwMDA3OCAwMDAwMCBuIAowMDAwMDAwMTM1IDAwMDAwIG4gCjAwMDAwMDAyMzIgMDAwMDAgbiAKMDAwMDAwMDMzNCAwMDAwMCBuIAowMDAwMDAxMjYyIDAwMDAwIG4gCjAwMDAwMDEzOTggMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSA4IC9Sb290IDEgMCBSIC9JbmZvIDcgMCBSID4+CnN0YXJ0eHJlZgoxNTAyCiUlRU9GCg==",
+        "att_3b843ab83f783dd1": "JVBERi0xLjQKJeLjz9MKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgL0xhbmcgKGRlLURFKSA+PgplbmRvYmoKMiAwIG9iago8PCAvVHlwZSAvUGFnZXMgL0tpZHMgWzYgMCBSXSAvQ291bnQgMSA+PgplbmRvYmoKMyAwIG9iago8PCAvVHlwZSAvRm9udCAvU3VidHlwZSAvVHlwZTEgL0Jhc2VGb250IC9IZWx2ZXRpY2EgL0VuY29kaW5nIC9XaW5BbnNpRW5jb2RpbmcgPj4KZW5kb2JqCjQgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhLUJvbGQgL0VuY29kaW5nIC9XaW5BbnNpRW5jb2RpbmcgPj4KZW5kb2JqCjUgMCBvYmoKPDwgL0xlbmd0aCAxMDc4ID4+CnN0cmVhbQpCVCAvRjEgOCBUZiAxIDAgMCAxIDU2IDc3NyBUbSAoU3RhZHR3ZXJrZSBNdXN0ZXJzdGFkdCC3IEZlcm535HJtZSC3IEt1bmRlbnNlcnZpY2UpIFRqIEVUCkJUIC9GMiAxNSBUZiAxIDAgMCAxIDU2IDczMSBUbSAoSmFocmVzYWJyZWNobnVuZyBGZXJud+RybWUgMjAyNSkgVGogRVQKQlQgL0YxIDEwIFRmIDEgMCAwIDEgNTYgNzA4IFRtIChSZWNobnVuZ3NkYXR1bTogMTcuMDIuMjAyNikgVGogRVQKQlQgL0YxIDEwIFRmIDEgMCAwIDEgNTYgNjkzIFRtIChLdW5kZW5udW1tZXI6IEstNDAwMTIzKSBUaiBFVApCVCAvRjEgMTAgVGYgMSAwIDAgMSA1NiA2NzggVG0gKFZlcnRyYWdzbnVtbWVyOiBWLTIwMjMtMDAwNykgVGogRVQKQlQgL0YxIDEwIFRmIDEgMCAwIDEgNTYgNjU1IFRtIChBYnJlY2hudW5nc3plaXRyYXVtOiAwMS4wMS4yMDI1IGJpcyAzMS4xMi4yMDI1KSBUaiBFVApCVCAvRjEgMTAgVGYgMSAwIDAgMSA1NiA2NDAgVG0gKFrkaGxlcm51bW1lcjogRlctMjAyMC0xMTIzKSBUaiBFVApCVCAvRjEgMTAgVGYgMSAwIDAgMSA1NiA2MTcgVG0gKFZlcmJyYXVjaDogOC42MjEsNiBrV2gpIFRqIEVUCkJUIC9GMSAxMCBUZiAxIDAgMCAxIDU2IDYwMiBUbSAoQXJiZWl0c3ByZWlzIGFiIDAxLjAxLjIwMjU6IDExLDIwIGN0L2tXaCDXIDguNjIxLDYga1doID0gOTY1LDYyIIApIFRqIEVUCkJUIC9GMSAxMCBUZiAxIDAgMCAxIDU2IDU4NyBUbSAoR3J1bmRwcmVpczogMjgsMDAggCBwcm8gTW9uYXQg1yAxMiBNb25hdGUgPSAzMzYsMDAggCkgVGogRVQKQlQgL0YyIDEwIFRmIDEgMCAwIDEgNTYgNTY0IFRtIChSZWNobnVuZ3NiZXRyYWcgYnJ1dHRvOiAxLjMwMSw2MiCAKSBUaiBFVApCVCAvRjEgMTAgVGYgMSAwIDAgMSA1NiA1NDkgVG0gKEdlbGVpc3RldGUgQWJzY2hs5GdlOiAxLjY4MCwwMCCAKSBUaiBFVApCVCAvRjIgMTAgVGYgMSAwIDAgMSA1NiA1MzQgVG0gKElociBHdXRoYWJlbjogMzc4LDM4IIApIFRqIEVUCkJUIC9GMSAxMCBUZiAxIDAgMCAxIDU2IDUxMSBUbSAoRGFzIEd1dGhhYmVuIPxiZXJ3ZWlzZW4gd2lyIGluIGRlbiBu5GNoc3RlbiBUYWdlbiBhdWYgSWhyIEtvbnRvLikgVGogRVQKZW5kc3RyZWFtCmVuZG9iago2IDAgb2JqCjw8IC9UeXBlIC9QYWdlIC9QYXJlbnQgMiAwIFIgL01lZGlhQm94IFswIDAgNTk1IDg0Ml0gL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgMyAwIFIgL0YyIDQgMCBSID4+ID4+IC9Db250ZW50cyA1IDAgUiA+PgplbmRvYmoKNyAwIG9iago8PCAvVGl0bGUgKEphaHJlc2FicmVjaG51bmcgRmVybnfkcm1lIDIwMjUpIC9Qcm9kdWNlciAoRW5lcmdpZXRyYWNrZXIgQmVpc3BpZWxkYXRlbikgPj4KZW5kb2JqCnhyZWYKMCA4CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAxNSAwMDAwMCBuIAowMDAwMDAwMDc4IDAwMDAwIG4gCjAwMDAwMDAxMzUgMDAwMDAgbiAKMDAwMDAwMDIzMiAwMDAwMCBuIAowMDAwMDAwMzM0IDAwMDAwIG4gCjAwMDAwMDE0NjMgMDAwMDAgbiAKMDAwMDAwMTU5OSAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDggL1Jvb3QgMSAwIFIgL0luZm8gNyAwIFIgPj4Kc3RhcnR4cmVmCjE3MDIKJSVFT0YK"
     },
     "inbox": [
         {
@@ -12713,7 +12777,7 @@
             "extraction": {
                 "provider": "local",
                 "model": "qwen3.8",
-                "schema_version": 7,
+                "schema_version": 8,
                 "type": "invoice",
                 "fields": {
                     "utility": {
@@ -13072,6 +13136,17 @@
                             }
                         ]
                     },
+                    "quantity_parts": {
+                        "value": [],
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ],
+                        "items": []
+                    },
                     "base_price": {
                         "value": 9.9,
                         "raw": "9,90",
@@ -13251,6 +13326,849 @@
             "edits": {},
             "applied": [],
             "error": null
+        },
+        {
+            "id": "inb_366983ca9ad4",
+            "attachment_id": "att_16666bde38b3c6b8",
+            "sha256": "1739f27bb63202a553e5c28b1589b02a233b2ce01edd4869fb473aa353b1edd2",
+            "size": 1671,
+            "name": "Scan_2024-02-17.pdf",
+            "pages": 1,
+            "created_at": "2024-02-17T09:40:00+01:00",
+            "updated_at": "2024-02-17T09:41:00+01:00",
+            "status": "filed",
+            "filed_by_person": true,
+            "type": "price_change",
+            "type_confidence": 0.97,
+            "extraction": {
+                "provider": "local",
+                "model": "qwen3.8",
+                "schema_version": 8,
+                "type": "price_change",
+                "fields": {
+                    "utility": {
+                        "value": "gas",
+                        "raw": "gas",
+                        "quote": "zum 01.04.2024 passen wir den Arbeitspreis für Ihre Erdgaslieferung an.",
+                        "page": 1,
+                        "status": "ok",
+                        "reasons": []
+                    },
+                    "supplier": {
+                        "value": "Stadtwerke Musterstadt",
+                        "raw": "Stadtwerke Musterstadt",
+                        "quote": "Stadtwerke Musterstadt · Kundenservice",
+                        "page": 1,
+                        "status": "ok",
+                        "reasons": []
+                    },
+                    "valid_from": {
+                        "value": "2024-04-01",
+                        "raw": "01.04.2024",
+                        "quote": "Arbeitspreis ab 01.04.2024: 9,20 ct/kWh",
+                        "page": 1,
+                        "status": "ok",
+                        "reasons": []
+                    },
+                    "working_price_old": {
+                        "value": 8.5,
+                        "raw": "8,50",
+                        "quote": "Arbeitspreis bisher: 8,50 ct/kWh",
+                        "page": 1,
+                        "status": "ok",
+                        "reasons": []
+                    },
+                    "working_price_new": {
+                        "value": 9.2,
+                        "raw": "9,20",
+                        "quote": "Arbeitspreis ab 01.04.2024: 9,20 ct/kWh",
+                        "page": 1,
+                        "status": "ok",
+                        "reasons": []
+                    },
+                    "base_price_old": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "base_price_new": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "base_price_period": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "vat_pct": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "reason": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "special_termination_until": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "contract_number": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "customer_number": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "basic_supply": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "advance_new": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "advance_new_from": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "document_date": {
+                        "value": "2024-02-15",
+                        "raw": "15.02.2024",
+                        "quote": "Datum: 15.02.2024",
+                        "page": 1,
+                        "status": "ok",
+                        "reasons": []
+                    },
+                    "document_title": {
+                        "value": "Preisänderung",
+                        "raw": "Preisänderung",
+                        "quote": "Preisänderung zum 01.04.2024",
+                        "page": 1,
+                        "status": "ok",
+                        "reasons": []
+                    }
+                },
+                "flags": 0,
+                "seconds": {
+                    "classify": 7.8,
+                    "extract": 41.2
+                },
+                "cached": false,
+                "extracted_at": "2024-02-17T09:41:00+01:00",
+                "text": {
+                    "chars": 386,
+                    "kept": [
+                        1
+                    ],
+                    "dropped": [],
+                    "truncated": false
+                }
+            },
+            "cache": {},
+            "assignment": {
+                "utility": "gas",
+                "meter_id": "m_gas_main",
+                "contract_id": "c_gas_002"
+            },
+            "edits": {},
+            "applied": [],
+            "error": null
+        },
+        {
+            "id": "inb_faf40bdc3138",
+            "attachment_id": "att_d9a0c1fe742a5a62",
+            "sha256": "d5f99f74fd8dfbf9a67bcb0e7d42cb86318fe82bbbd8248489ad19d03926f236",
+            "size": 1738,
+            "name": "Abschlag Wasser.pdf",
+            "pages": 1,
+            "created_at": "2024-12-12T19:05:00+01:00",
+            "updated_at": "2024-12-12T19:06:00+01:00",
+            "status": "filed",
+            "filed_by_person": true,
+            "type": "advance_change",
+            "type_confidence": 0.97,
+            "extraction": {
+                "provider": "local",
+                "model": "qwen3.8",
+                "schema_version": 8,
+                "type": "advance_change",
+                "fields": {
+                    "utility": {
+                        "value": "wasser",
+                        "raw": "wasser",
+                        "quote": "ab dem 01.01.2025 gilt für Trinkwasser, Schmutzwasser und Niederschlagswasser:",
+                        "page": 1,
+                        "status": "check",
+                        "reasons": [
+                            "mandatory"
+                        ]
+                    },
+                    "supplier": {
+                        "value": "Wasserwerke Musterstadt",
+                        "raw": "Wasserwerke Musterstadt",
+                        "quote": "Wasserwerke Musterstadt · Kundenservice",
+                        "page": 1,
+                        "status": "check",
+                        "reasons": [
+                            "mandatory"
+                        ]
+                    },
+                    "advance_new": {
+                        "value": 72,
+                        "raw": "72,00",
+                        "quote": "Neuer Abschlag: 72,00 € monatlich",
+                        "page": 1,
+                        "status": "check",
+                        "reasons": [
+                            "mandatory"
+                        ]
+                    },
+                    "valid_from": {
+                        "value": "2025-01-01",
+                        "raw": "01.01.2025",
+                        "quote": "Ihr neuer Abschlag ab 01.01.2025",
+                        "page": 1,
+                        "status": "check",
+                        "reasons": [
+                            "mandatory"
+                        ]
+                    },
+                    "contract_number": {
+                        "value": "V-2025-0031",
+                        "raw": "V-2025-0031",
+                        "quote": "Vertragsnummer: V-2025-0031",
+                        "page": 1,
+                        "status": "check",
+                        "reasons": [
+                            "mandatory"
+                        ]
+                    },
+                    "customer_number": {
+                        "value": "K-500321",
+                        "raw": "K-500321",
+                        "quote": "Kundennummer: K-500321",
+                        "page": 1,
+                        "status": "check",
+                        "reasons": [
+                            "mandatory"
+                        ]
+                    },
+                    "document_date": {
+                        "value": "2024-12-10",
+                        "raw": "10.12.2024",
+                        "quote": "Datum: 10.12.2024",
+                        "page": 1,
+                        "status": "ok",
+                        "reasons": []
+                    },
+                    "document_title": {
+                        "value": "Ihr neuer Abschlag",
+                        "raw": "Ihr neuer Abschlag",
+                        "quote": "Ihr neuer Abschlag ab 01.01.2025",
+                        "page": 1,
+                        "status": "ok",
+                        "reasons": []
+                    }
+                },
+                "flags": 6,
+                "seconds": {
+                    "classify": 6.9,
+                    "extract": 22.4
+                },
+                "cached": false,
+                "extracted_at": "2024-12-12T19:06:00+01:00",
+                "text": {
+                    "chars": 410,
+                    "kept": [
+                        1
+                    ],
+                    "dropped": [],
+                    "truncated": false
+                }
+            },
+            "cache": {},
+            "assignment": {
+                "utility": "wasser",
+                "meter_id": "m_wasser_haupt",
+                "contract_id": "c_wasser_haupt_2025"
+            },
+            "edits": {},
+            "applied": [],
+            "error": null
+        },
+        {
+            "id": "inb_434378ebbbce",
+            "attachment_id": "att_3b843ab83f783dd1",
+            "sha256": "aa5fcd09992137234830e2f3afc6a818e8a36990db4ac1c29d640b846488f251",
+            "size": 1938,
+            "name": "FW-Abrechnung-2025.pdf",
+            "pages": 1,
+            "created_at": "2026-02-18T20:31:00+01:00",
+            "updated_at": "2026-02-18T20:33:00+01:00",
+            "status": "filed",
+            "filed_by_person": true,
+            "type": "invoice",
+            "type_confidence": 0.97,
+            "extraction": {
+                "provider": "local",
+                "model": "qwen3.8",
+                "schema_version": 8,
+                "type": "invoice",
+                "fields": {
+                    "utility": {
+                        "value": "fernwaerme",
+                        "raw": "fernwaerme",
+                        "quote": "Jahresabrechnung Fernwärme 2025",
+                        "page": 1,
+                        "status": "ok",
+                        "reasons": []
+                    },
+                    "supplier": {
+                        "value": "Stadtwerke Musterstadt",
+                        "raw": "Stadtwerke Musterstadt",
+                        "quote": "Stadtwerke Musterstadt · Fernwärme · Kundenservice",
+                        "page": 1,
+                        "status": "ok",
+                        "reasons": []
+                    },
+                    "kind": {
+                        "value": "annual",
+                        "raw": "annual",
+                        "quote": "Jahresabrechnung Fernwärme 2025",
+                        "page": 1,
+                        "status": "ok",
+                        "reasons": []
+                    },
+                    "period_from": {
+                        "value": "2025-01-01",
+                        "raw": "01.01.2025",
+                        "quote": "Abrechnungszeitraum: 01.01.2025 bis 31.12.2025",
+                        "page": 1,
+                        "status": "ok",
+                        "reasons": []
+                    },
+                    "period_to": {
+                        "value": "2025-12-31",
+                        "raw": "31.12.2025",
+                        "quote": "Abrechnungszeitraum: 01.01.2025 bis 31.12.2025",
+                        "page": 1,
+                        "status": "ok",
+                        "reasons": []
+                    },
+                    "consumption": {
+                        "value": 8621.6,
+                        "raw": "8.621,6",
+                        "quote": "Verbrauch: 8.621,6 kWh",
+                        "page": 1,
+                        "status": "ok",
+                        "reasons": []
+                    },
+                    "reading_new": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "reading_new_date": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "reading_new_estimated": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "reading_old": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "reading_old_date": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "reading_old_estimated": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "total_amount": {
+                        "value": 1301.62,
+                        "raw": "1.301,62",
+                        "quote": "Rechnungsbetrag brutto: 1.301,62 €",
+                        "page": 1,
+                        "status": "ok",
+                        "reasons": []
+                    },
+                    "advances_paid": {
+                        "value": [],
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ],
+                        "items": [],
+                        "sum": null
+                    },
+                    "advances_total": {
+                        "value": 1680,
+                        "raw": "1.680,00",
+                        "quote": "Geleistete Abschläge: 1.680,00 €",
+                        "page": 1,
+                        "status": "ok",
+                        "reasons": []
+                    },
+                    "result_kind": {
+                        "value": "credit",
+                        "raw": "credit",
+                        "quote": "Ihr Guthaben: 378,38 €",
+                        "page": 1,
+                        "status": "ok",
+                        "reasons": []
+                    },
+                    "result_amount": {
+                        "value": 378.38,
+                        "raw": "378,38",
+                        "quote": "Ihr Guthaben: 378,38 €",
+                        "page": 1,
+                        "status": "ok",
+                        "reasons": []
+                    },
+                    "advance_new": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "advance_new_from": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "advance_new_dates": {
+                        "value": [],
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ],
+                        "items": []
+                    },
+                    "advance_new_every": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "meter_number": {
+                        "value": "FW-2020-1123",
+                        "raw": "FW-2020-1123",
+                        "quote": "Zählernummer: FW-2020-1123",
+                        "page": 1,
+                        "status": "ok",
+                        "reasons": []
+                    },
+                    "meter_readings": {
+                        "value": [],
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ],
+                        "items": []
+                    },
+                    "market_location": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "contract_number": {
+                        "value": "V-2023-0007",
+                        "raw": "V-2023-0007",
+                        "quote": "Vertragsnummer: V-2023-0007",
+                        "page": 1,
+                        "status": "ok",
+                        "reasons": []
+                    },
+                    "customer_number": {
+                        "value": "K-400123",
+                        "raw": "K-400123",
+                        "quote": "Kundennummer: K-400123",
+                        "page": 1,
+                        "status": "ok",
+                        "reasons": []
+                    },
+                    "invoice_number": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "corrects_invoice": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "gas_factors": {
+                        "value": [],
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ],
+                        "items": []
+                    },
+                    "working_prices": {
+                        "value": [
+                            {
+                                "from": "2025-01-01",
+                                "ct": 11.2,
+                                "basis": null,
+                                "vat_pct": null,
+                                "part": null
+                            }
+                        ],
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "check",
+                        "reasons": [
+                            "price_from_invoice"
+                        ],
+                        "items": [
+                            {
+                                "value": {
+                                    "from": "2025-01-01",
+                                    "ct": 11.2,
+                                    "basis": null,
+                                    "vat_pct": null,
+                                    "part": null
+                                },
+                                "quote": "Arbeitspreis ab 01.01.2025: 11,20 ct/kWh",
+                                "page": 1,
+                                "status": "check",
+                                "reasons": [
+                                    "price_from_invoice"
+                                ]
+                            }
+                        ]
+                    },
+                    "quantity_parts": {
+                        "value": [],
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ],
+                        "items": []
+                    },
+                    "base_price": {
+                        "value": 28,
+                        "raw": "28,00",
+                        "quote": "Grundpreis: 28,00 € pro Monat",
+                        "page": 1,
+                        "status": "check",
+                        "reasons": [
+                            "price_from_invoice"
+                        ]
+                    },
+                    "base_price_period": {
+                        "value": "month",
+                        "raw": "month",
+                        "quote": "Grundpreis: 28,00 € pro Monat",
+                        "page": 1,
+                        "status": "ok",
+                        "reasons": []
+                    },
+                    "base_price_basis": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "base_price_vat_pct": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "water_prices": {
+                        "value": [],
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ],
+                        "items": []
+                    },
+                    "basic_supply": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "credits": {
+                        "value": [],
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ],
+                        "items": []
+                    },
+                    "metering_fee": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "metering_fee_basis": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "metering_fee_vat_pct": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "fee_notice": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "remedy": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "file_number": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    },
+                    "document_date": {
+                        "value": "2026-02-17",
+                        "raw": "17.02.2026",
+                        "quote": "Rechnungsdatum: 17.02.2026",
+                        "page": 1,
+                        "status": "ok",
+                        "reasons": []
+                    },
+                    "document_title": {
+                        "value": null,
+                        "raw": null,
+                        "quote": null,
+                        "page": null,
+                        "status": "empty",
+                        "reasons": [
+                            "missing"
+                        ]
+                    }
+                },
+                "flags": 2,
+                "seconds": {
+                    "classify": 8.6,
+                    "extract": 57.9
+                },
+                "cached": false,
+                "extracted_at": "2026-02-18T20:33:00+01:00",
+                "text": {
+                    "chars": 532,
+                    "kept": [
+                        1
+                    ],
+                    "dropped": [],
+                    "truncated": false
+                }
+            },
+            "cache": {},
+            "assignment": {
+                "utility": "fernwaerme",
+                "meter_id": "m_fernwaerme_main",
+                "contract_id": "c_fw_001"
+            },
+            "edits": {},
+            "applied": [],
+            "error": null
         }
     ],
     "feed_in_payouts": [
@@ -13264,17 +14182,6 @@
             "note": "",
             "source": "manual",
             "created_at": "2026-02-16T18:40:00+01:00"
-        },
-        {
-            "id": "fip_a040e43b7924",
-            "meter_id": "m_pv_einspeisung_main",
-            "date": "2026-04-15",
-            "amount": 60,
-            "period_from": "2026-01-01",
-            "period_until": "2026-03-31",
-            "note": "",
-            "source": "manual",
-            "created_at": "2026-04-15T19:05:00+02:00"
         }
     ]
 }

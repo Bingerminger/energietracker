@@ -59,7 +59,8 @@ Seite anzeigt:
    nicht; die erfasst du von Hand.
 2. **Art erkennen** — Rechnung, Vertragsbestätigung, Preisänderung,
    Kündigung, Lieferbeginn, Zählerwechsel, Zählerstandsanforderung,
-   Abschlagsänderung; Mahnung, Widerruf und Sonstiges werden nur erkannt und
+   Abschlagsänderung, *(v3.15.0)* Gutschrift des Netzbetreibers für
+   eingespeisten Strom (experimentell); Mahnung, Widerruf und Sonstiges werden nur erkannt und
    abgelegt.
 3. **Felder lesen** — genau die Felder dieser Art, jedes mit seinem Wert, der
    **wörtlichen Belegstelle** und der Seite.
@@ -134,7 +135,10 @@ erfassen“ nennt die Gutschriften, die als Posten in die Rechnung gehen.
   Belegstelle, gilt er auch aus derselben Textzeile, wenn das Modell genau ihn
   nennt, aus einer Steuerspalte (Kopf „USt %“ über der Zeile, die Zahl ohne
   „%“) oder aus der einen Umsatzsteuerzeile der Rechnung; weist sie zwei Sätze
-  aus, rechnet die App nicht um.
+  aus, rechnet die App nicht um. *(v3.15.0)* Steht im Kopf der Preistabelle
+  „netto“, das Modell sagt aber „brutto“ (oder umgekehrt), bleibt die Marke, und
+  der Preis geht nicht in einen Vertrag aus der Rechnung. Das prüft erst ein
+  neues Auslesen.
 - **Gleicher Preis, anderer Steuersatz** *(v3.7.0)*: Ist der Nettopreis
   derselbe wie im Vertrag und nur der Steuersatz ein anderer (etwa die
   Bestätigung „brutto inkl. 7 % USt“, die Rechnung netto mit 19 %), ist das
@@ -292,6 +296,7 @@ bestätigst oder korrigierst. **„Übernehmen“** schreibt genau das Angehakte
 | Zählerwechsel | Zählertausch mit Endstand und Anfangsstand (alles zu prüfen) |
 | Zählerstandsanforderung | Termin „Zählerstand melden“ am Zähler, bei der zuständigen Person |
 | Abschlagsänderung | neuer Abschlag ab dem Stichtag; *(v3.9.0)* im Rhythmus des laufenden Abschlags (alle zwei oder drei Monate bleibt so) |
+| Gutschrift für Einspeisung *(v3.15.0, experimentell)* | Auszahlung oder Rückforderung und die schon gezahlten Abschläge als [Auszahlung der Einspeisung](../verstehen/12-pv.md#13-auszahlungen-erfassen-v3130), nie vorab angehakt ([Gutschrift des Netzbetreibers](#gutschrift-des-netzbetreibers-v3150)) |
 
 **Termine aus Dokumenten** hängen am zugeordneten Zähler und landen bei der
 Person, die zuständig ist: Hat der Vertrag eine, steht sie am Termin; sonst erbt
@@ -330,6 +335,13 @@ auch für Wasser, und hakt ihn vorab an. Er übernimmt:
   14.05.2026: kein Abschlag eingetragen …“); hast du in der Zeit noch gezahlt,
   trägst du den Betrag dort ein. Die App führt den alten Abschlag nicht geraten
   weiter, weil die Rechnung weder Betrag noch Termine nach dem Zeitraum nennt.
+  **Welche Summe gilt** *(v3.15.0)*: Passen die Einzelbeträge nicht zur genannten
+  Summe, nimmt die App die Summe nur, wenn die Rechnung mit ihr aufgeht
+  (Gesamtbetrag minus Abschläge = Ergebnis). Geht sie nicht auf oder ist die
+  Summe unsicher gelesen, trägt die App **keine** Zeile ein und sagt es unter dem
+  Vorschlag; dann trägst du die Abschläge am Vertrag selbst nach. Hast du **jeden**
+  Abschlag mit „Stimmt“ bestätigt oder korrigiert, gilt deine Liste, auch wenn die
+  Rechnung nicht aufgeht. Das gilt auch für Dokumente, die schon ausgelesen sind.
   So zählen Abrechnungsjahr,
   Jahresbericht und „Rechnung prüfen“ dasselbe Bezahlte wie die Rechnung,
 - den **neuen Abschlagsplan** mit seinem Rhythmus (siehe unten).
@@ -339,7 +351,7 @@ Die Rechnung hängt dann am neuen Vertrag, und
 den Vertrag an, dann die Rechnung, dann bucht sie das Ergebnis. Nimmst du den Haken am Vertrag weg, ist
 das Buchen gesperrt („Nur zusammen mit dem Vertrag aus dieser Rechnung.“);
 erfassen kannst du die Rechnung trotzdem. Nach dem Übernehmen steht die
-Zuordnung des Dokuments am neuen Vertrag („Beim Übernehmen festgehalten.“).
+Zuordnung des Dokuments am neuen Vertrag („Von der App zugeordnet.“).
 
 Gilt im Zeitraum schon ein Vertrag, überschreibt die App nichts:
 
@@ -425,6 +437,56 @@ im Jahr mit Spanne und was ein Jahr zu den neuen Preisen kostet. Beides rechnet
 mit derselben Menge wie der Tarifvergleich; nach dem Übernehmen kommt der
 Tarifvergleich auf dieselben Beträge.
 
+### Gutschrift des Netzbetreibers *(v3.15.0)*
+
+**Experimentell:** Die Erkennung ist nach öffentlichen Musterabrechnungen gebaut
+und an echten Dokumenten noch nicht geprüft. Zwei nachgebaute Muster liest der
+Posteingang mit qwen3.8 vollständig und richtig aus. Vergleiche Betrag und
+Zeitraum mit dem Schreiben. Kein Vorschlag ist vorab angehakt.
+
+Der Posteingang liest Zeitraum, eingespeiste Menge, Gesamtbetrag, Umsatzsteuer,
+schon gezahlte Abschläge und das Ergebnis. Daraus entstehen bis zu zwei
+Vorschläge am Zähler der PV-Einspeisung, auch wenn der Stromzähler dieselbe
+Nummer trägt:
+
+- **Das Ergebnis:** eine Auszahlung an dich oder eine Rückforderung.
+- **Die schon gezahlten Abschläge** der Vergütung, wenn die Abrechnung aufgeht.
+  Was du für den Zeitraum schon von Hand erfasst hast, zieht die App ab.
+
+Übernimmst du beide, zeigt die Saldo-Karte für den Zeitraum genau das als
+„Auszahlungen“, was die Gutschrift abrechnet.
+
+> **Beispiel (erfunden).** 2.500 kWh zu 7,94 ct ergeben 198,50 €. Der
+> Netzbetreiber zieht 14,28 € für die Messung ab, 160,00 € hat er schon als
+> Abschläge gezahlt: Er überweist noch **24,22 €**. Nach dem Übernehmen stehen
+> 184,22 € als ausgezahlt an der Karte. Offen bleiben 14,28 €, das Entgelt für
+> die Messung.
+
+**Gut zu wissen:**
+
+- **Das Minus im Druck sagt nicht, wer zahlt.** Manche Netzbetreiber drucken Geld
+  an dich mit Minus. Die App liest die Richtung aus der Rechnung (Gesamtbetrag
+  gegen Abschläge) oder aus dem Wort, etwa „Guthaben“ oder „Forderung“. Ist
+  beides nicht eindeutig, etwa bei einer „Korrekturgutschrift“ mit Minus, gibt es
+  keinen Vorschlag, bis du das Ergebnis auswählst.
+- **Mit Umsatzsteuer** gilt der Betrag, der auf dein Konto kommt. Ist dein
+  Vergütungssatz in der App ohne Umsatzsteuer eingetragen, zählt die Saldo-Karte
+  die Steuer als zu viel erhalten: Bei 198,50 € Vergütung und 19 % sind das
+  37,72 €. Mit dem Satz einschließlich Umsatzsteuer geht sie auf. Ohne
+  Umsatzsteuer (Kleinunternehmer, Nullsteuersatz) fehlt nichts.
+- **Ein Abzug für die Messung** steht am Vorschlag, wenn die Gutschrift ihn als
+  eigenen Block nennt und die Rechnung mit ihm aufgeht. Steckt er schon im
+  Gesamtbetrag, erkennt die App ihn nicht sicher und nennt ihn nicht. An der
+  Saldo-Karte bleibt er in beiden Fällen als Unterschied stehen.
+- **Nennt das Schreiben keinen Zahltag,** trägt die App sein Datum ein. Für das
+  Abrechnungsjahr zählt der Zeitraum.
+- **Nicht übernommen** werden Zählerstände, der neue Abschlagsplan und der
+  Vergütungssatz.
+- **„Haushalt aus Dokumenten“** lässt die Gutschrift im Posteingang. Leg zuerst
+  den Zähler der Einspeisung an.
+- **Über die KI-Schnittstelle** lässt sich die Gutschrift nur lesen; übernehmen
+  kannst du sie in der App.
+
 ---
 
 ## Was heißt das für dich?
@@ -444,6 +506,7 @@ rechnen — nichts wird geschätzt, was die App nicht schon weiß.
 | Zählerstandsanforderung | Frist und wer zuständig ist; liegt schon ein Zählerstand vor, der höchstens 30 Tage vor der Frist abgelesen wurde, ist es erledigt | „Zählerstand erfassen“ — direkt zum Zähler |
 | Zählerwechsel | Tag, Endstand, neuer Zähler und Anfangsstand | „Zählertausch eintragen“ öffnet den Dialog mit allen Werten vorbelegt |
 | Vertragsbestätigung, Lieferbeginn | neuer Vertrag bzw. Beginn der Lieferung | „Vertrag anlegen“ bzw. „Übernehmen“ |
+| Gutschrift für Einspeisung *(v3.15.0)* | was dir der Netzbetreiber zahlt oder was er zurückfordert, für welchen Zeitraum; darunter Vergütung, Menge und schon gezahlte Abschläge | „Vorschläge prüfen“ führt zu den Vorschlägen, übernimmt aber nichts; ist die Richtung unklar, „Angaben prüfen“ |
 | Mahnung | „Prüfe, ob eine Zahlung offen ist“ — die App liest Mahnungen nicht aus | **„Termin anlegen“** mit Frist, vorgeschlagen 7 Tage nach dem Eingang (änderbar); danach ist das Dokument abgelegt |
 | Widerruf, Sonstiges | nur zur Kenntnis | „Ablegen“ |
 
@@ -469,9 +532,20 @@ Tab-Leiste. Auch ein Formular im Dialog lässt das Dokument frei. „Zur Vorscha
 führt zurück, ✕ schließt es.
 
 **Ablegen ohne Übernahme** nimmt ein Dokument aus der Liste der offenen, ohne
-etwas zu ändern; „Wieder in den Posteingang“ holt es zurück. **Löschen**
-entfernt das Dokument; hängt es schon als Beleg an einer Rechnung oder einem
-Vertrag, bleibt es dort.
+Werte zu ändern; „Wieder in den Posteingang“ holt es zurück. *(v3.15.0)* Dabei
+hält die App die Zuordnung fest, die sie zeigt: Das Dokument steht danach in der
+[Akte](#akte-je-vertrag-und-zähler) des Vertrags und des Zählers, auch wenn du
+nichts übernommen hast. Mit **„Zuordnung bestätigen“** legst du die Vorbelegung
+selbst fest, ohne sie noch einmal auszuwählen. Gibt es nichts zu übernehmen, weil
+**alles schon im Vertrag steht**, sagt die App das, und der Knopf heißt
+**„Am Vertrag ablegen“**.
+
+**Löschen** *(v3.15.0)*: Hängt das Dokument nirgends, genügt ein Klick. Ist es
+einem Vertrag oder Zähler zugeordnet oder steckt es in einer Rechnung oder
+Ablesung, **zeigt die App, woran es hängt, und fragt nach**. Nach deinem Ja ist
+das PDF endgültig weg. Nur wo „PDF bleibt“ steht, ist es weiter da: als Beleg an
+einer Rechnung oder einem Vertrag. Bis v3.14 verschwand ein zugeordnetes Dokument
+ohne diese Rückfrage auch aus der Akte.
 
 ---
 
@@ -686,6 +760,28 @@ Aktion `imap.fetch_part` beschreibt die
 (nachgesehen am 21.10.2026). *(v3.9.0)* Dieser Weg ist in einem laufenden Home
 Assistant noch ungeprüft; geprüft ist die Seite des Energietrackers
 ([Home Assistant → Versorgerpost per E-Mail](home-assistant.md#versorgerpost-per-e-mail)).
+
+---
+
+<a id="inbox-documents"></a>
+
+## Alle Dokumente *(v3.15.0)*
+
+Der **Posteingang** zeigt, was noch offen ist. Unter **Dokumente** stehen **alle**: übernommene und abgelegte Post, PDFs an
+Rechnungen, Verträgen und Nebenkostenabrechnungen, Belege erledigter Hinweise. Jedes Dokument steht einmal da und nennt
+alle Stellen, an denen es hängt.
+
+- **Lesbarer Name:** Art, Anbieter und Datum, etwa „Vertragsbestätigung · Musterstrom · 16.12.2026“. Unter
+  **Einzelheiten** vergibst du einen eigenen. Der Dateiname steht daneben und gilt beim Herunterladen.
+- **Suchen und filtern** nach Art, Verbrauchsart, Vertrag (auch beendete), Zähler, Anbieter und Jahr. Der Filter steht in
+  der Adresse: „Alle Dokumente“ in der Akte führt gleich zu diesem Vertrag oder Zähler.
+- **Fotos von Zählerständen** sind anfangs ausgeblendet, ein Haken zeigt sie.
+- **An mehreren Stellen:** Unter **Einzelheiten** legst du ein Dokument zusätzlich an einem Vertrag, einem Zähler oder
+  einer Rechnung ab oder löst es dort. Die Datei bleibt dabei.
+- **Ohne Bezug:** was an keiner Stelle hängt, mit dem Grund, etwa „hing an einer gelöschten Rechnung“. **Von selbst
+  verschwindet nichts:** Auch ein PDF, dessen Rechnung du löschst, bleibt hier liegen, bis du es löschst.
+
+Ist der Posteingang ausgeblendet, bleiben „Dokumente“ im Menü, sobald es welche gibt.
 
 ---
 
@@ -923,6 +1019,41 @@ Die Einstellungen im Einzelnen:
   im Heimnetz noch in die Cloud. Hinaus geht nur, was im Dokument steht.
 
 Mehr: [Sicherheit → Posteingang](../betrieb/sicherheit.md#posteingang-v370).
+
+---
+
+## Posteingang ausblenden *(v3.15.0)*
+
+Wer keine Post vom Versorger in die App legt, blendet den Posteingang aus:
+**Einstellungen → Anzeige und Erinnerungen → Posteingang → „Posteingang
+ausblenden“**. Das gilt für den ganzen Haushalt; ändern kann es, wer die
+Installation verwaltet. Im leeren Posteingang steht der Weg dorthin.
+
+**Was verschwindet:**
+
+- der Menüpunkt (Seitenleiste und „Mehr“ am iPhone) samt seiner Zahl,
+- „Versorgerpost ablegen“ im Erfassen-Blatt,
+- in „Zu tun“ die Zeilen und der Filter „Post“,
+- in „Erste Schritte“ der Punkt „Erste Rechnung ablegen“,
+- unter Verbindungen → Post und Fotos auslesen der Abschnitt mit Kurzbefehl
+  und Ordner,
+- die Benachrichtigung „Neues Dokument“ an Home Assistant (sie ruht).
+
+**Was bleibt:**
+
+- alle Dokumente, die Akte je Vertrag und Zähler und das Auslesen (auch für
+  Fotos von Zählerständen),
+- die Schnittstelle `/api/inbox` (lesen und ablegen), der überwachte Ordner und
+  der Kurzbefehl,
+- eine KI über die [Schnittstelle](ki-assistent.md) bekommt bei
+  Dokumenten die Antwort „ausgeblendet“ statt eines Fehlers.
+
+Ein Link auf den Posteingang öffnet ihn trotzdem, darüber steht „Der
+Posteingang ist ausgeblendet …“ mit **„Wieder einblenden“**. Wieder
+eingeblendet ist alles wie vorher; die nächste Benachrichtigung nennt dann auch
+die Dokumente, die in der Zwischenzeit kamen. Wählt jemand im
+Einrichtungsassistenten den Weg über Dokumente, blendet die Einrichtung den
+Posteingang wieder ein.
 
 ---
 

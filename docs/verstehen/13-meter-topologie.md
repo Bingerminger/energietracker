@@ -146,6 +146,10 @@ Abgerechnet werden dann zwei Mengen zu zwei Preisen. So bildest du das ab:
 3. Dem Zähler einen **eigenen Vertrag** mit dem niedrigeren Arbeitspreis geben.
    Hängt er hinter dem Haushaltszähler, rechnet der Haushaltsvertrag ab dessen
    Beginn nur noch den Rest ([Rest-Abrechnung](#rest-abrechnung-v390)).
+4. *(v3.15.0)* Am Vertrag (Stufe „Experte“) die Kennung **„§ 14a Modul 2:
+   eigener Zählpunkt“** setzen. Die Prüfung des Messentgelts rechnet dann mit der
+   Grenze für steuerbare Verbrauchseinrichtungen. Ob sich Modul 2 lohnt, rechnet
+   [Strom → Modul 1 oder 2?](02-strom.md#modul-1-oder-2-v3150) nach.
 
 Saldo und Kosten stehen dann je Zähler da; die Summe der Verbrauchsart stimmt
 in beiden Fällen.

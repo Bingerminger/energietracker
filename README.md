@@ -14,7 +14,7 @@ Self-hosted, no account and no database. And, if you like, with your own AI in y
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.en.md"><img src="https://img.shields.io/badge/version-3.14.0-blue.svg" alt="Version 3.14.0"></a>
+  <a href="CHANGELOG.en.md"><img src="https://img.shields.io/badge/version-3.15.0-blue.svg" alt="Version 3.15.0"></a>
   <a href="https://github.com/Bingerminger/energietracker/actions/workflows/ci.yml"><img src="https://github.com/Bingerminger/energietracker/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0--or--later-success.svg" alt="License: AGPL-3.0-or-later"></a>
   <a href="docs/en/betrieb/docker.md"><img src="https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ed.svg" alt="Docker: amd64 and arm64"></a>
@@ -28,13 +28,15 @@ Self-hosted, no account and no database. And, if you like, with your own AI in y
 <!-- doc-claim: readme-auf-einen-blick (ReadmeClaimsTest) -->
 | | What you get |
 |:---:|---|
-| <img src="docs/assets/promo/icons/ki.svg" width="32" alt=""> | **Ask your AI how electricity and gas are doing.** Over MCP it looks up balance, consumption, contracts and deadlines with 20 tools and says where every figure comes from. It changes nothing without you: by default you confirm every proposal in the app. Off by default, tested with Open WebUI and a local model through Ollama, other programs and cloud AI experimental. [Guide](docs/en/anleitungen/ki-assistent.md) |
-| <img src="docs/assets/promo/icons/waage.svg" width="32" alt=""> | **Your rights as a customer, with a source.** Seven checks under German law: late bill, advance payment too high, special termination after a price increase, missing bonus and more. The matching letter comes as text and PDF, in German. A note, not legal advice. [Rights](docs/en/verstehen/17-rechte.md) |
-| <img src="docs/assets/promo/icons/eingang.svg" width="32" alt=""> | **File supplier mail instead of typing it.** Drop the PDF into the inbox, an AI in your home network reads it, every figure shows its place in the document. One click takes it over, even a whole household from a stack of letters. [Inbox](docs/en/anleitungen/posteingang.md) |
-| <img src="docs/assets/promo/icons/geld.svg" width="32" alt=""> | **Will I get money back?** Balance per contract: measured up to the last reading, estimated up to today, expected at the bill, with an honest range. As on the bill: “credit” or “additional payment”. [Balance](docs/en/verstehen/00-overview.md#balance-in-one-piece-since-v3100) |
-| <img src="docs/assets/promo/icons/kolben.svg" width="32" alt=""> | **What does a cold winter cost?** The forecast workshop runs winter, insulation, room temperature and tariff through your own data, with a ranking and the result as a PDF. [What if](docs/en/anleitungen/was-waere-wenn.md) |
+| <img src="docs/assets/promo/icons/kolben.svg" width="32" alt=""> | **What can we save?** The forecast workshop works in three stages with your own data: what you pay today, what you can save without spending money and what an investment in solar, a battery, a heat pump or insulation brings, and after how many years it has paid for itself. The result comes as a PDF report. [What if](docs/en/anleitungen/was-waere-wenn.md) |
+| <img src="docs/assets/promo/icons/dokumente.svg" width="32" alt=""> | **Where do I find that letter again?** All documents sit in one place, with search, filters and readable names: under “Documents”, filed ones and PDFs on bills included. The inbox shows the open ones, and nothing disappears on its own. [Documents](docs/en/anleitungen/posteingang.md#all-documents-v3150) |
+| <img src="docs/assets/promo/icons/verlaufskurve.svg" width="32" alt=""> | **Is a dynamic tariff worth it?** The app checks it against your last twelve full months: every dynamic offer against your bill, with your quarter hours where there are any, as a range with the assumptions behind it. It fetches wholesale prices only at the press of a button. [Dynamic tariffs](docs/en/verstehen/02-strom.md#dynamic-tariffs-v310) |
+| <img src="docs/assets/promo/icons/geld.svg" width="32" alt=""> | **Will I get money back?** Balance per contract: measured up to the last reading, estimated up to today, expected at the bill, with an honest range. “Credit” or “additional payment” appears on the result, as on the bill; while the period runs, the app says whether your advance is enough. [Balance](docs/en/verstehen/00-overview.md#balance-in-one-piece-since-v3100) |
 | <img src="docs/assets/promo/icons/beleg.svg" width="32" alt=""> | **Save where it can be shown.** Set the advance payment right, check a switch with notice period and break-even point, recalculate the annual bill section by section. No made-up savings: you see your own figures. [Annual bill](docs/en/anleitungen/jahresabrechnung.md) |
+| <img src="docs/assets/promo/icons/eingang.svg" width="32" alt=""> | **File supplier mail instead of typing it.** Drop the PDF into the inbox, an AI in your home network reads it, every figure shows its place in the document. One click takes it over, even a whole household from a stack of letters. [Inbox](docs/en/anleitungen/posteingang.md) |
+| <img src="docs/assets/promo/icons/waage.svg" width="32" alt=""> | **Your rights as a customer, with a source.** Seven checks under German law: late bill, advance payment too high, special termination after a price increase, missing bonus and more. The matching letter comes as text and PDF, in German. A note, not legal advice. [Rights](docs/en/verstehen/17-rechte.md) |
 | <img src="docs/assets/promo/icons/stecker.svg" width="32" alt=""> | **Home Assistant measures, Energietracker settles the bill.** Readings come from Home Assistant, when moving in from another app the whole history too ([Moving in](docs/en/anleitungen/umzug.md)), deadlines and new mail go back as notifications. As an app for Home Assistant OS, sensors without YAML through the integration from the Marketplace (formerly HACS). [Home Assistant](docs/en/anleitungen/home-assistant.md) |
+| <img src="docs/assets/promo/icons/ki.svg" width="32" alt=""> | **Ask your AI how electricity and gas are doing.** Over MCP it looks up balance, consumption, contracts and deadlines with 24 tools and says where every figure comes from. It changes nothing without you: by default you confirm every proposal in the app. Off by default, tested with Open WebUI and a local model through Ollama, other programs and cloud AI experimental. [Guide](docs/en/anleitungen/ki-assistent.md) |
 | <img src="docs/assets/promo/icons/schloss.svg" width="32" alt=""> | **Your data stays with you.** No accounts, no ads, no telemetry, no database, just files on your server. By default only the weather sync goes out, and it can be switched off; everything else you switch on yourself. [Your data](#your-data) |
 
 **Nine utilities:** gas, electricity, water, district heating, heating oil, pellets, PV feed-in, PV generation
@@ -43,7 +45,7 @@ swaps, sub-meters, metering concepts with heat pump and peak/off-peak, weather a
 tenancy and in-app help with a glossary and an ⓘ next to technical terms.
 → [All features](docs/en/einstieg/funktionen.md) · [All views with pictures](docs/en/referenz/ansichten.md)
 
-<p align="center"><img src="docs/ui/screenshots/en/gas-view.png" alt="Gas: balance, consumption and cost with trend and monthly chart" width="560"> <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/promo/screens/iphone-dunkel.en.png"><img src="docs/assets/promo/screens/iphone.en.png" alt="Overview on the iPhone" width="200"></picture></p>
+<p align="center"><img src="docs/ui/screenshots/en/prognose.png" alt="Workshop “What can we save?” in the sample household: today, save now and invest as stairs, below the frame and the suggestions within the budget" width="560"> <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/promo/screens/iphone-dunkel.en.png"><img src="docs/assets/promo/screens/iphone.en.png" alt="Overview on the iPhone" width="200"></picture></p>
 
 ## Quick start
 
@@ -84,7 +86,8 @@ home:
 - **Sensors in Home Assistant without YAML:** search for “Energietracker” in the Marketplace
   ([energietracker-integration](https://github.com/Bingerminger/energietracker-integration)). With Home Assistant
   2026.3 to 2026.10 the way is still called HACS, likewise through the search.
-- **Without Docker,** PHP 8.4 or later is enough: `git clone`, then `php -S 127.0.0.1:8080 router.php`.
+- **Without Docker,** PHP 8.4 or later is enough (tested with 8.4 to 8.6): `git clone`, then
+  `php -S 127.0.0.1:8080 router.php`.
 - **For permanent use:** [Installation](docs/en/betrieb/installation.md) ·
   [Docker, also on Synology](docs/en/betrieb/docker.md) · [Apache and nginx](docs/en/betrieb/webserver.md) ·
   [Use on your phone](docs/en/einstieg/handy.md).
@@ -124,7 +127,8 @@ switched off) and the place search, if you use it.
 - your evcc in your home network, when you fetch its charging sessions;
 - your Home Assistant, when you switch on notifications to it;
 - wholesale electricity prices for the dynamic tariff check, when you tap “Load from SMARD” (Federal Network
-  Agency; nothing of yours is sent);
+  Agency); if SMARD does not answer or days are missing, the same tap asks Energy-Charts (Fraunhofer ISE) for the
+  same data. Only the period and the bidding zone are sent, nothing of yours;
 - the note about new versions (once a day GitHub is asked for the newest version number; only your server’s
   address is visible).
 
@@ -162,7 +166,7 @@ checks under German law. Elsewhere it calculates without classes and says why; i
 
 ## Status
 
-**v3.14.0** is the current version; what changed is in the [CHANGELOG](CHANGELOG.en.md) (German version:
+**v3.15.0** is the current version; what changed is in the [CHANGELOG](CHANGELOG.en.md) (German version:
 [CHANGELOG.md](CHANGELOG.md)). **APIs, CSV formats and the backup format change only additively;** anything is
 removed only with a new major version and after notice. What comes next is in the [roadmap](roadmap.en.md).
 Coming from a private v0.9.0: since 3.4.0 no version reads its backups any more; install 3.3.0, migrate there,

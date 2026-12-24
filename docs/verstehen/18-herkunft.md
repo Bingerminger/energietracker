@@ -18,7 +18,7 @@ denselben Dienst wie die Ansicht und hängt nur die Herkunft an.
 
 ---
 
-## Die fünf Herkünfte
+## Die sechs Herkünfte
 
 Von stark nach schwach. Das Feld heißt `basis`.
 
@@ -26,6 +26,7 @@ Von stark nach schwach. Das Feld heißt `basis`.
 |---|---|---|---|
 | `measured` | gemessen | aus echten Ablesungen | Verbrauch eines Monats, dessen Verbrauch und Tage mindestens zur Hälfte aus Ablesungsabständen bis 45 Tage stammen; Viertelstundenwerte; ein abgelesener Zählerstand |
 | `entered` | eingetragen | von einer Person eingegeben oder aus einem übernommenen Dokument | Arbeits- und Grundpreis, Abschlag, Beträge einer Rechnung, Gasfaktor mit Datum |
+| `law` | gesetzlich | aus einem Gesetz oder einer amtlichen Veröffentlichung, im Länderkern mit Datum und Quelle *(v3.15.0)* | Stromsteuersatz vor und nach einer Änderung und der Unterschied je kWh (`tax_change` in `get_deadlines`) |
 | `distributed` | verteilt | zwischen zwei echten Ablesungen auf die Tage verteilt (seit v3.14.0 bei Gas, Wärme und PV nach dem Wetter, sonst gleichmäßig) | ein Monat zwischen zwei Ablesungen, die weiter als 45 Tage auseinanderliegen |
 | `assumed` | angenommen | ohne Eintrag fortgeschrieben | Preis nach dem Ende der Preisgarantie, weiterlaufender Vertrag ohne Nachfolger, Gasfaktor ohne Datum, Klimanormal |
 | `estimated` | geschätzt | über die letzte Ablesung hinaus hochgerechnet oder aus einem Modell | Verbrauch seit der letzten Ablesung, Saldo bei der Abrechnung, Prognose, Szenario, eine als geschätzt erfasste Ablesung |

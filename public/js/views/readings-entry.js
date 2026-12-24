@@ -40,8 +40,9 @@ import { showFieldError } from '../lib/form.js';
 import { info } from '../components/info.js';
 import * as outbox from '../lib/outbox.js';
 import { shrinkPhoto } from '../lib/photo.js';
-import { icon, meterGlyph } from '../lib/icons.js';
+import { icon, meterGlyph, artIcon } from '../lib/icons.js';
 import { maxAttr } from '../lib/text-limits.js';   // v3.13.0 (Paket F) — Höchstlängen
+import { foldHtml } from '../lib/blocks.js';   // v3.15.0 (Feinschliff fs3, fs-F7) — der eine Aufklapper
 
 // Zeichen einer Zeile: die Grafik der Art, oder was jemand selbst am Zähler eingetragen hat
 const readingGlyph = (r) => meterGlyph({ icon: r.meter_icon }, { key: r.utility, icon: r.utility_icon }, { size: 24 });
@@ -104,9 +105,13 @@ export async function render(container, _params = [], ctx = {}) {
   // Lieferungen, auf der leeren wie auf der vollen Seite
   const active = await activeUtilities().catch(() => []);
   const deliveryKinds = active.filter(u => u.reading_kind === 'delivery');
+  // v3.15.0 (Sichtung E84) — der Satz für sich, darunter die Arten als kleine Knöpfe nebeneinander (Symbol und kurzer
+  // Name, der ganze Weg im aria-label); bis dahin standen lange Knöpfe im Satz und rutschten einzeln in die nächste Zeile
   const deliveryHint = deliveryKinds.length
-    ? `<p class="infobox infobox--info" data-role="delivery-hint">${rich('readingsEntry.deliveryHint', { list: deliveryKinds.map(u => u.label).join(', ') })}
-        ${deliveryKinds.map(u => `<a class="btn btn--ghost btn--sm" href="#/utility/${esc(u.key)}" data-role="to-deliveries">${esc(t('readingsEntry.toDeliveries', { utility: u.label }))}</a>`).join(' ')}</p>`
+    ? `<div class="infobox infobox--info delivery-hint" data-role="delivery-hint">
+        <p>${rich('readingsEntry.deliveryHint', { list: deliveryKinds.map(u => u.label).join(', ') })}</p>
+        <p class="delivery-hint__arten">${deliveryKinds.map(u => `<a class="btn btn--ghost btn--sm delivery-hint__art" href="#/utility/${esc(u.key)}" data-role="to-deliveries" aria-label="${esc(t('readingsEntry.toDeliveries', { utility: u.label }))}">${artIcon(u, { size: 16 })}<span class="delivery-hint__name">${esc(u.label)}</span></a>`).join('')}</p>
+      </div>`
     : '';
 
   if (rows.length === 0) {
@@ -248,7 +253,8 @@ export async function render(container, _params = [], ctx = {}) {
       // Letzten Stand in den „Letzter Stand"-Anzeigen aktualisieren,
       // damit ein zweiter Speicher-Klick die frischen Werte sieht.
       await refreshLastReadings(listEl, rows, today);
-    } else if (skipped > 0 && held === 0) {
+    } else if (skipped > 0 && held === 0 && queued === 0) {
+      // v3.15.0 (#118) — ohne Verbindung eingereiht ist nicht „nichts zu speichern“: dann nur die Meldung der Warteschlange
       toastOk(t('readingsEntry.toast.nothing'));
     }
     saveLbl.textContent = progressText();
@@ -416,7 +422,7 @@ export function previewText(r, value, dateVal, history = null) {
   if (value == null || Number.isNaN(value)) return null;
   const opts = { value, unit: r.unit, num: (n) => fmt.num(n, 3), view: 'readingsEntry' };
   if (history && needsHistory(r, dateVal)) {
-    const n = neighbours(history.readings, history.meter, dateVal);
+    const n = neighbours(history.readings, history.meter, dateVal, value);   // v3.15.0 (#111) — mit dem Stand
     return readingPreview({ ...opts, date: dateVal, prev: n.prev, next: n.next, deviceChanged: n.deviceChanged, nextDeviceChanged: n.nextDeviceChanged });
   }
   const last = r.last_reading;
@@ -453,7 +459,7 @@ function rowSameDay(r, date, history = null) {
 function rowIssues(r, value, date, today, history = null, expected = null) {
   if (history && needsHistory(r, date)) {
     const sameDay = rowSameDay(r, date, history);
-    return checkReading({ value, date, today, typical: r.typical_per_day ?? null, sameDay, ...neighbours(history.readings, history.meter, date), expected });
+    return checkReading({ value, date, today, typical: r.typical_per_day ?? null, sameDay, ...neighbours(history.readings, history.meter, date, value), expected });
   }
   const last = r.last_reading;
   const sameDay = rowSameDay(r, date);
@@ -654,16 +660,15 @@ function renderPeriodRow(r) {
         </label>
       </div>
       <div class="field-error" data-role="error" id="rc-err-${i}" role="alert" hidden></div>
-      <details class="reading-card__ref">
-        <summary>${t('readingsEntry.period.reference')}</summary>
+      ${/* v3.15.0 (Feinschliff fs3, fs-F7) — der eine Aufklapper der App (freiwillige Vergleichswerte, kein Pflichtfeld) */ ''}
+      ${foldHtml({ id: `rc-ref-${i}-head`, level: 3, flat: true, cls: 'reading-card__ref', role: 'reading-ref', title: t('readingsEntry.period.reference'), body: `
         <div class="reading-card__inputs">
           ${['prev_month', 'prev_year_month', 'average_user'].map(f => `
           <label class="field field--counter">
             <span class="field__label">${t('readingsEntry.period.ref.' + f, { unit: esc(unit) })}</span>
             <input class="input" data-ref="${f}" type="text" inputmode="decimal" autocomplete="off" />
           </label>`).join('')}
-        </div>
-      </details>
+        </div>` })}
       <div class="reading-card__extras">
         <span class="toggle-wrap">
           <label class="toggle"><input type="checkbox" data-role="estimated" /><span>${t('readingsEntry.row.estimated')}</span></label>

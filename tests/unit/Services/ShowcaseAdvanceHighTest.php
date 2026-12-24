@@ -23,6 +23,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
  * es 2026 (8.385 kWh × 8,2 ct + 126 € = 813,57 € ÷ 12 = 67,80 €). Bis v3.11 rechneten die Monatszeilen am
  * echten Datum: Vor dem 01.03.2027 fehlten ihnen die Ablesungen bis zum Stichtag, die Periode 2026 hatte
  * Lücken, und die Prüfung griff auf 2025 zurück (81,29 €); ab März 2027 kam 67,80 € heraus.
+ *
+ * v3.15.0 (F1045) — Die Periode 2025 teilt den Ableseabstand über den Jahreswechsel nach Gradtagzahlen statt nach Tagen:
+ * rund 10.355 kWh statt 10.359 kWh, die Bemessung 81,26 € statt 81,29 € (⚠, rückwirkend nach E12). 2026 bleibt 67,80 €.
  */
 #[CoversClass(ContractChecks::class)]
 final class ShowcaseAdvanceHighTest extends ServiceTestCase
@@ -30,7 +33,7 @@ final class ShowcaseAdvanceHighTest extends ServiceTestCase
     /** @return array<string, array{0:string, 1:?float}> Stichtag, Bemessung je Rate (null: kein Befund) */
     public static function days(): array
     {
-        return ['Juni' => ['2026-06-10', 81.29], 'März' => ['2027-03-01', 67.8], 'September' => ['2026-09-15', 81.29], 'November' => ['2026-11-03', null]];
+        return ['Juni' => ['2026-06-10', 81.26], 'März' => ['2027-03-01', 67.8], 'September' => ['2026-09-15', 81.26], 'November' => ['2026-11-03', null]];
     }
 
     #[DataProvider('days')]

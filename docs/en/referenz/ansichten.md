@@ -29,6 +29,7 @@ The menu is the same at every experience level.
 | To do *(v3.12.0)* | Open (deadlines, recommendations, rights notices, mail, AI proposals) · Dates · History (with the AI's access) |
 | Meter readings | all meters in one go |
 | Inbox *(v3.7.0)* | File, read and take over supplier mail; key message per document (“What does this mean for you?”), review list; a file below every contract and meter — [guide](../anleitungen/posteingang.md) |
+| Documents *(v3.15.0)* | All documents with readable names, search and filters; what each is linked to, rename, link, unlink — [guide](../anleitungen/posteingang.md#all-documents-v3150) |
 | Consumption | one page per active utility, since v3.12.0 in views: Overview · Balance and contract · Months · Readings |
 | Costs & contracts | Contracts & payments · Past contracts (v3.12.0) · Tariff switch · Check a bill · Tenancy (v3.1.0, only “in a rented home”) |
 | Insights | Key figures (v3.12.0) · Analysis · Forecast · Flexibility (v3.3.0) · Annual report |
@@ -74,11 +75,22 @@ installation (`ui_level`), with sign-in to the person signed in
 ([Users in the household](../anleitungen/benutzer.md)); the public demo keeps
 it in the browser. An existing installation is on “Expert” after the update.
 
+**Technology and connections (v3.15.0):** the level says how much energy
+detail you see, not how technical you are. Home Assistant, AI assistants,
+keys, evcc, home network security, access and system come with a separate
+switch: **“Show technology and connections”** in Settings → Overview, card
+“Experience level and setup”, and in the setup assistant at the “Level” step.
+Like the level it applies to the person or the installation (`ui_tech`).
+Without a choice of your own it follows the level: off for “Beginner”, on
+from “Experienced”. Up to v3.14 Home Assistant and AI hung on “Experienced”,
+the rest on “Expert”.
+
 | From level | Pages | Parts of pages |
 |---|---|---|
-| Beginner | Overview (a view of its own, §1), To do with dates and history (v3.12.0), Meter readings, Inbox (v3.7.0), Consumption per utility, Contracts & payments, Past contracts (v3.12.0), Forecast workshop (v3.6.0, three sliders), Flexibility (v3.6.0: result, action sentences, typical day), Annual report, Help; Household with all four pages (v3.12.0); Connections → Reading mail and photos, Calendar; Settings → Overview, Region and language, Display and reminders, Data and backup | since v3.7.0 in the contract dialog the notice period and, for district heating, capacity charge, metering charge and connected load |
-| Experienced | Insights → Key figures (v3.12.0), Tariff switch, Check a bill, Tenancy, Analysis; Connections → Home Assistant, Weather data, AI assistants | the overview with every key figure and, since v3.7.0, the “Explainers” section; in Flexibility (v3.6.0) the week, the best time windows, “Using solar power at home” and “Your lever”; in the forecast workshop room temperature, base load, forecast model, measures, since v3.7.0 electric car and SPF, ranking, month-by-month curve, balance and CO₂; in the consumption view the CO₂ tile, “Measured”/“Weather-adjusted”, the monthly table, the PV energy flow, “Check a bill” and “Charging sessions from evcc” (§3), since v3.7.0 charging record, heat pump and the PV battery and payback; in the contract dialog price guarantee, how cancellation takes effect, minimum term, “Renews unless cancelled”, bonuses and special payments; in the meter dialog since v3.7.0 PV system and the heat pump’s electricity meter; in the tenancy since v3.7.0 “Sharing CO₂ costs”; in the settings Display, Reminders, Own reference values, Water reference values, Physical constants, Energy sources (delivery) and since v3.7.0 Photovoltaics |
-| Expert | Settings → Access and security, Calculation, System; Connections → Keys, evcc, Home network security | in Flexibility the check per meter, battery, module 3 and the quarter-hour series (up to v3.5.0 the whole page was reserved for experts); in the consumption view hot-water heat and CO₂ price in the fuel; in the analysis the baseline date and “Effect of the measure”; in the forecast the model and the CO₂ price scenario, in the workshop heating curve, budget with optimisation, model comparison, range and CSV; under Tariff switch the dynamic tariff and “Wholesale electricity prices”; in the contract list the counts per contract (v3.4.0); in the contract dialog the key figures of district heating, the reduced grid fee (§ 14a), the time-variable grid fee (§ 14a module 3, v3.3.0), the energy price per meter of a group, credit notes from the direct marketer and “Import monthly prices”; in the meter dialog group, baseline dates and “Import time series”; in the settings CO₂ emission factors |
+| Beginner | Overview (a view of its own, §1), To do with dates and history (v3.12.0), Meter readings, Inbox (v3.7.0), Documents (v3.15.0), Consumption per utility, Contracts & payments, Past contracts (v3.12.0), Forecast workshop (v3.6.0, since v3.15.0 in three stages and complete at every level), Flexibility (v3.6.0: result, action sentences, typical day), Annual report, Help; Household with all four pages (v3.12.0); Connections → Reading mail and photos, Calendar; Settings → Overview, Region and language, Display and reminders, Data and backup | since v3.7.0 in the contract dialog the notice period and, for district heating, capacity charge, metering charge and connected load |
+| Experienced | Insights → Key figures (v3.12.0), Tariff switch, Check a bill, Tenancy, Analysis; Connections → Weather data | the overview with every key figure and, since v3.7.0, the “Explainers” section; in Flexibility (v3.6.0) the week, the best time windows, “Using solar power at home” and “Your lever”; under Tariff switch since v3.15.0 the card “Is a dynamic tariff worth it?”; in the consumption view the CO₂ tile, “Measured”/“Weather-adjusted”, the monthly table, the PV energy flow, “Check a bill”, since v3.7.0 charging record, heat pump and the PV battery and payback; in the contract dialog price guarantee, how cancellation takes effect, minimum term, “Renews unless cancelled”, bonuses and special payments; in the meter dialog since v3.7.0 PV system and the heat pump’s electricity meter; in the tenancy since v3.7.0 “Sharing CO₂ costs”; in the settings Display, Reminders, Own reference values, Water reference values, Physical constants, Energy sources (delivery) and since v3.7.0 Photovoltaics |
+| Expert | Settings → Calculation | in Flexibility the check per meter, battery, module 3 and the quarter-hour series (up to v3.5.0 the whole page was reserved for experts); in the consumption view hot-water heat and CO₂ price in the fuel; in the analysis the baseline date and “Effect of the measure”; in the forecast in detail the model and the CO₂ price scenario, in the workshop the view “Expert” preselected (since v3.15.0, switchable at every level); under Tariff switch “Wholesale electricity prices” (the tick “Dynamic tariff” and the card “Is a dynamic tariff worth it?” from “Experienced” since v3.15.0); in the contract list the counts per contract (v3.4.0); in the contract dialog the key figures of district heating, the reduced grid fee (§ 14a), the time-variable grid fee (§ 14a module 3, v3.3.0), the energy price per meter of a group, credit notes from the direct marketer and “Import monthly prices”; in the meter dialog group, baseline dates and “Import time series”; in the settings CO₂ emission factors |
+| Technology and connections | Settings → Access and security, System; Connections → Home Assistant, AI assistants, Keys, evcc, Home network security | at the wallbox “Charging sessions from evcc” (§3); in the meter dialog “Note when the reading stands still”; under Data and backup the attachments (storage limit) |
 
 Every feature on its own, ordered by task and checked against the code:
 [What can I do at each level?](stufen.md)
@@ -88,7 +100,10 @@ An area shows as tabs only the pages of its level, none if just one is left;
 bookmark or an old address still opens a hidden page. A notice then sits on
 top: “This page belongs to the “Experienced” level. It is open anyway.” with
 **“Switch to “Experienced””** and ✕ — for example when a beginner follows a
-recommendation to “Tariff switch”. Details:
+recommendation to “Tariff switch”. A page of the technology opens the same way
+while the switch is off, with “This page belongs to “Technology and
+connections”. It is open anyway.” and **“Show technology and connections”**
+(v3.15.0). Details:
 [Setup and experience levels](../einstieg/einrichtung.md#3-experience-levels).
 
 ![Navigation on the Mac](../../ui/screenshots/en/navigation-mac.png)
@@ -314,7 +329,7 @@ level ([Ticking off notices §11](../anleitungen/hinweise-erledigen.md#11-check-
 **Without data (v2.13.0, rewritten in v3.14.0)** a welcome replaces the empty
 tiles: what the Energietracker does, the **“Getting started”** list with its
 groups and the **“Next: …”** button to the next item, for administrators also
-**“View a sample household”** (the choice of five sample households; your data
+**“View a sample household”** (the choice of six sample households; your data
 stays untouched, “Leave” takes you back). With data the list sits as the
 “Getting started” card at the top of the overview until the basics are in
 place, with **“Hide”** per device
@@ -417,6 +432,16 @@ shows the welcome.
 - **“Does the prepayment cover it?”** — only “in a rented home” with a
   running tenancy: “Yes, probably about … back.” or “Tight: probably about …
   additional payment.”, then with “Suitable prepayment: … a month.”
+- **“Has the plug-in solar paid for itself?”** *(v3.15.0)* — only with a PV
+  generation meter ticked “plug-in solar” and no feed-in meter, at every level:
+  “… saved since commissioning” and “Paid back since …” or “Paid back probably
+  by …”, below it “Self-consumption assumed at …%”. Without a purchase price,
+  the saving of the year and **“Enter the purchase price”** (opens the meter
+  dialog); without a share, the sentence “For the saving, … is missing” with
+  **“Assume self-consumption”**; only admins see the links. “Saving per month”
+  leads to the PV generation view. The same figures as there
+  (`GET /api/pv-summary`, part of the combined request). *(v3.15.0)* The same figure is the
+  second value of the “PV generation” tile ([PV §plug-in solar](../verstehen/12-pv.md)).
 - **“What needs doing?”** — the first four entries from “To do”, each with
   “›”; otherwise “Nothing right now. Good.”
 
@@ -711,6 +736,25 @@ location, so the comparison shows whether you saved — not whether the winter w
 mild. The monthly table has an "adjusted" column for it, the tooltip names a
 meter replacement in the month.
 
+**Comparison year (v3.15.0):** <!-- doc-claim: compare-year (CompareYearPhotoDocsTest) -->From the Experienced level,
+**“Compare with”** sits above the chart. The previous year is preselected, in the billing year the previous period. Any
+other year with monthly values can be chosen, a later one too. The choice is a **fixed year**: whoever picks 2019 sees
+every year shown against 2019; when the year shown is 2019 itself, the previous year applies there. It holds for
+measured and weather-adjusted and stays while the browser tab is open, also after reloading. If the comparison year
+has no weather-adjusted values in the months shown, a sentence below the chart says so. That is the case **before a
+baseline date**, for example: whoever enters a change to the heating as a baseline date compares adjusted values only
+for years from the baseline date on, measured values for every year. In the billing year the choice holds the same
+way, measured and weather-adjusted.<!-- /doc-claim -->
+
+**Billing year weather-adjusted (v3.15.0, GitHub #92):** <!-- doc-claim: billing-adjusted (BillingYearAdjustedDocsTest) -->In
+the billing year too, gas and district heating switch between *Measured* and *Weather-adjusted*, and the monthly table
+has the column “adjusted”. **The adjusted value comes from the same calculation as in the calendar year** (heating
+model, normal year at your location). If the settlement date splits a month, each part gets its measured quantity and,
+of the month's adjustment, the share of its days. **Both parts together give the adjusted month**
+([calculation](../verstehen/00-overview.md#fields-per-month)). Measured here is the quantity of the billing year, not
+the one of the calendar year distributed by the weather. With rare readings a month can therefore differ from the
+calendar year, measured as well as adjusted.<!-- /doc-claim -->
+
 **Balance card (v2.8.0):** computes by calendar up to today — "Consumed (as of
 today)" breaks down into working price and base price (minus bonuses); below it,
 the card states up to when consumption is measured and from when it is
@@ -789,8 +833,11 @@ the tile names start and advance payments of the card in the running year if the
 card starts in that year: all advance payments from the start of the balance to the
 day after the last period, also for months before and between without a period
 (until then it counted only months with a period); the card then names the balance.
-In earlier years and if the card already starts in an earlier year, the tile still
-counts only months with a period. The monthly average of the “Costs” tile counts a
+*(v3.15.0)* In earlier years and if the card already starts in an earlier year, the tile
+adds the advance payments of months without a period after the first period up to today
+from the contract’s plan (`plan_advances`); instead of the balance it then says “Balance: the
+consumption is missing for n months.” or “see the balance card”. A year without any period has
+its year button; consumption, cost and CO₂ show “—” there. The monthly average of the “Costs” tile counts a
 started month by its days and is left out below four weeks. The width of a reliable estimate also shows for
 electricity and water since v3.10.0 (“Depending on the estimate …”) and on the
 beginner overview, “Where does my money go?”, Costs & contracts and in the annual
@@ -895,7 +942,15 @@ of the year, a sentence below the table says by how much the two totals differ b
 **Photo with the reading (v3.1.0):** if a reading carries a photo, the readings
 table shows a small thumbnail. A click opens the large view with “Open in new
 tab” and “Remove photo” — removing detaches the photo from the reading; the
-file is cleaned up after 24 hours.
+photo stays *(v3.15.0)* under “Documents” as not linked until you delete it there.
+
+**Photo later (v3.15.0):** <!-- doc-claim: photo-later (CompareYearPhotoDocsTest) -->A reading without a photo, for
+example from the CSV import, has the **“Add photo”** button (camera) in the readings table; planned readings in the
+future do not. It opens a dialog: take a photo or choose one from the gallery, then **“Save photo”**. Only the photo is
+saved; reading, note and “estimated” stay as they are. If text recognition is set up, it reads the photo as a
+**cross-check**: with less than one unit of difference it says “That matches the saved reading.”, otherwise it shows
+both numbers and the button **“Save photo and edit reading”**, which leads to the familiar dialog. The cross-check
+never changes the reading.<!-- /doc-claim -->
 
 **Periods instead of readings (v3.1.0):** for a meter with “consumption per
 period” the readings table gives way to the card **“Periods”** (since v3.4.0
@@ -979,7 +1034,7 @@ contradicts itself; it no longer caps the measured feed-in
 ([PV](../verstehen/12-pv.md)).
 
 **Charging sessions from evcc (v3.2.0):** for an electricity meter with the
-role “Wallbox”, from the “Experienced” level on, the card **“Charging sessions
+role “Wallbox”, with “Show technology and connections” *(v3.15.0; up to v3.14 from the “Experienced” level)*, the card **“Charging sessions
 from evcc {year}”** follows for the selected year. A sentence explains that
 evcc controls the wallbox and the app checks the result. With sessions it reads
 “… charging sessions, … kWh, … of it from the sun”, with “· … according to
@@ -1058,44 +1113,39 @@ per year, with the sentence that without a heating curve the same calendar
 months before and after the baseline date are compared, scaled up to a year,
 and that the weather is not adjusted.
 
+**Year comparison weather-adjusted (v3.15.0, GitHub #92):** <!-- doc-claim: years-adjusted (BillingYearAdjustedDocsTest) -->For
+meters that heat, the year comparison switches between *Measured* and *Weather-adjusted* from the Experienced level.
+**Adjusted, it shows the same values as the column “adjusted” of the monthly table**, in the billing year those of the
+periods. The table below with the differences per month follows the choice. Years without weather-adjusted values,
+**before a baseline date** for example, are then left out; a sentence below the chart names them. A gas meter for hot
+water only has no switch, adjusted would equal measured there. The choice holds per utility while the page is open.<!-- /doc-claim -->
+
 ![Analysis](../../ui/screenshots/en/analyse.png)
 
 ---
 
 ## 6. Forecast
 
-### Forecast workshop (v3.6.0)
+### Forecast workshop (v3.6.0, since v3.15.0 in three stages)
 
-Since v3.6.0 the page opens with the **forecast workshop** — “What if? Try
-it”. Sliders on the left (on top on a phone), on the right the **result
-card** with one big number (“A cold winter costs you €214 more a year.”),
-then key figures, the **Cumulative cost** curve (baseline dashed, scenario in
-the utility’s colour) and — from Experienced — **Month by month** and the
-ranking **“What makes the biggest difference?”**. Every change recalculates
-at once (debounced); the server calculates, the page recalculates nothing.
-Above the sliders sit **example scenarios** to click: Cold winter, Roof
-insulated, Cheapest offer, Save 10% (whichever fit the meter).
+The page opens with the **workshop in three stages** “What can we save?”: **Today**, **Save now**, **Invest**, as
+stairs with the amount per month for each stage. Above them the **Winter**, **Living** and **View** switches (Simple,
+Expert); the workshop is there at every level of the app. The server calculates, the page recalculates nothing; the
+**report as a PDF** carries the same figures. In the page header **Guide** leads to
+[What if? The forecast workshop](../anleitungen/was-waere-wenn.md) with the method and its limits.
 
-| Level | Sliders | Result |
-|---|---|---|
-| Beginner | Winter (heating degree days ± %), Save (%), Tariff (current contract, offer, cheapest offer) | result card; cost per year, consumption per year, recommended advance payment; cumulative cost |
-| Experienced | plus room temperature (± °C), base load (± %), forecast model (weather-adjusted, same as last year, trend), measures with % heating, % base load and cost, own price; since v3.7.0 electric car (km, kWh/100 km) and heat pump (SPF today → scenario), when the household has them | plus balance at the next bill, CO₂, month by month, ranking with payback |
-| Expert | plus heating curve (regression model), budget | plus forecast models compared, range, best combination within the budget, CSV |
-
-Scenarios can be named, **saved per device** (in the browser) and compared.
-**Save result as image** stores the card as a PNG, **Print or save as PDF**
-opens the print view `#/forecast/print` with assumptions, baseline against
-scenario, curves, monthly table and ranking on A4. None of this leaves the
-device without a click. The overview invites into the workshop with the
-**“What if?”** card. How it calculates and its limits:
-[What if? The forecast workshop](../anleitungen/was-waere-wenn.md). In the
-public demo the baseline and the example scenarios are precomputed; your own
-installation calculates any slider value.
+Until v3.15.0 the **workshop per meter** (sliders, example scenarios, saving and comparing, image, CSV, ranking,
+optimisation) stood below it, with the entry “What are you considering?”. Both were dropped with v3.15.0, each lever
+has a place in the three stages. The annual report still attaches saved scenarios.
+Old addresses lead on: `#/forecast/print` to the forecast page, `?preset=cold_winter` and `?preset=mild_winter` to
+the winter switch.
+The overview invites into the workshop with the **“What if?”** card. In the public demo the start and the choices of
+the stages are precomputed; your own installation calculates your own values.
 
 ### Detailed forecast
 
-Below the workshop, collapsible (“Detailed forecast”, the state is kept per
-device): the previous view.
+Below the workshop, per meter (header “Per meter” with utility and meter), collapsible (“Detailed forecast”, the
+state is kept per device): the previous view.
 
 Model selection (all five), a 12-month forecast as an R²-weighted blend of
 regression and seasonal profile, a cost forecast with the balance of open contracts.
@@ -1115,13 +1165,13 @@ and horizon are pre-set from the settings.
 **CO₂ price scenario (v3.1.0):** next to the what-if fields sits **“CO₂ price
 from 2028 (€/t)”** with an ⓘ — empty = off, pre-filled from Settings → Calculation →
 “CO₂ price”. With a value the page writes below the forecast something like
-“With 150 €/t CO₂ from 2028: +1.94 ct/kWh, … more over the next 12 months (incl.
+“With 150 €/t CO₂ from 2028: +1.83 ct/kWh, … more over the next 12 months (incl.
 VAT).” The forecast itself does not change. The start year comes from “Scenario
 from year” in the same settings; if the forecast does not reach it, the line is
 missing. For gas, heating oil and heat with gas or heating oil as the energy
 source ([CO₂ price in fuel](../verstehen/16-co2-preis.md#6-where-you-see-it)).
 
-![Forecast workshop with the example “Cold winter”](../../ui/screenshots/en/prognose.png)
+![Forecast workshop in three stages](../../ui/screenshots/en/prognose.png)
 
 ### Valuing flexibility (v3.3.0, under Insights)
 
@@ -1508,7 +1558,7 @@ nobody knows that when entering it), price guarantee and notice period. The
 calculated switch date is pre-filled as the start.
 
 **Dynamic tariff (v3.1.0, electricity):** the offer form has the tick
-**“Dynamic tariff (wholesale price per month)”**. With it the unit price field
+**“Dynamic tariff (wholesale price)”** (up to v3.14 “… per month”; since v3.15.0 from “Experienced”, with the field “Metering system: extra cost per year”). With it the unit price field
 disappears; instead there are “Mark-up per kWh” (with a hint on what belongs to
 it) and “VAT on the wholesale price (%)”, pre-filled with 19. In the ranking and
 the look-back, such an offer carries “Wholesale price as a monthly average — as
@@ -1522,6 +1572,19 @@ carries “Wholesale price with your quarter-hour load profile in {N} months,
 otherwise the monthly average.” instead of the sentence about the monthly
 average. The ranking of the switching decision stays with the monthly average
 ([Flexibility](#valuing-flexibility-v330-under-insights)).
+
+**“Is a dynamic tariff worth it?” (v3.15.0, electricity, from “Experienced”):**
+the card applies every dynamic offer to the last twelve full months and
+compares it with the bill for the same months, as a range with the assumptions
+below it. “Load wholesale prices” fetches monthly averages and quarter-hour
+prices, only on request
+([Electricity → Dynamic tariffs](../verstehen/02-strom.md#dynamic-tariffs-v310)).
+
+**“§ 14a: module 1 or 2?” (v3.15.0, electricity):** if an electricity meter
+has the role “Heat pump (heating electricity)” or “Wallbox (EV charger)” and
+the country is Germany, the card works out whether a separate metering point
+with module 2 saves more than the flat reduction of module 1. Your entries are
+not saved ([Electricity → Module 1 or 2?](../verstehen/02-strom.md#module-1-or-2-v3150)).
 
 **Wholesale electricity prices (v3.1.0, electricity):** the card **“Wholesale
 electricity prices”** with an ⓘ names the range of available monthly averages
@@ -1804,23 +1867,23 @@ own, and the settings have seven pages. A test checks the level of every page ag
 |---|---|---|
 | Settings → Overview | search, “For you”: experience level and setup, your own language, appearance, with sign-in “My account”; corrected defaults | Beginner |
 | Settings → Region and language | default language, country, currency, time zone | Beginner |
-| Settings → Display and reminders | notice of new versions, support, environment; display (months, forecast horizon, warn after days without a reading), contract reminders | Beginner; the groups “Display” and “Reminders” from Experienced |
-| Settings → Data and backup | *(v3.14.0)* “Move from another app”: take over meters and readings from a file, with a preview and a backup first, for administrators only and not in the demo ([Move from another app](../anleitungen/umzug.md)); CSV export (spreadsheet in the default language or format 1), backup & restore with snapshots, sample data, receipts (storage limit); link to the annual report | Beginner; moving at every level, administrators only; receipts from Expert |
-| Settings → Access and security | “Security check” (does the web server serve `data/`?, proxy header, open operation without a host list), sign-in with “Sign out everywhere”, “Users and roles”, embedding, “Host names” | Expert |
+| Settings → Display and reminders | notice of new versions, support, *(v3.15.0)* “Hide inbox” (admins only, applies to the household), environment; display (months, forecast horizon, warn after days without a reading), contract reminders | Beginner; the groups “Display” and “Reminders” from Experienced |
+| Settings → Data and backup | *(v3.14.0)* “Move from another app”: take over meters and readings from a file, with a preview and a backup first, for administrators only and not in the demo ([Move from another app](../anleitungen/umzug.md)); CSV export (spreadsheet in the default language or format 1), backup & restore with stored backups, sample data, receipts (storage limit); link to the annual report | Beginner; moving at every level, administrators only; receipts with “Technology and connections” |
+| Settings → Access and security | “Security check” (does the web server serve `data/`?, proxy header, open operation without a host list), sign-in with “Sign out everywhere”, “Users and roles”, embedding, “Host names” | Technology and connections |
 | Settings → Calculation | with a warning: regression, forecast model, anomaly and recommendation thresholds, CO₂ factors (since v3.1.0 with “CO₂ avoided by PV”), CO₂ price, corrected defaults | Expert |
-| Settings → System | version, licence, “Support Energietracker”, system diagnostics | Expert |
+| Settings → System | version, licence, “Support Energietracker”, system diagnostics | Technology and connections |
 | Household → Meters | every meter in one place, filter per utility (§12) | Beginner |
 | Household → People | “People in the household”: add, rename and delete names for “Responsible”, also without sign-in ([Users in the household](../anleitungen/benutzer.md#people-in-the-household-v390)) | Beginner |
 | Household → Building | living area, building type, heated basement, hot water; “Details for letters”; “Home and hot water”; “Own reference values” (for the benchmark); water reference values with the number of people in the household | Beginner; “Own reference values” and “Water reference values” from Experienced |
 | Household → Utilities | active utilities (since v3.1.0 including heat), “Metering concept” (assistant, below), all billing dates in one card, “Counting advance payments” (below), physical constants (gas factors, heating threshold), calorific values and tank warning, own flexibility values, “Photovoltaics” (assumed self-consumption of plug-in solar) | Beginner; counting advance payments, physical constants, calorific values, flexibility and Photovoltaics from Experienced |
 | Connections → Reading mail and photos | the “Reading documents” card (Local \| Cloud), text recognition of meter photos, input channels | Beginner |
-| Connections → Home Assistant | token, assigning meters, “Notifications to Home Assistant”, templates | Experienced |
+| Connections → Home Assistant | token, assigning meters, “Notifications to Home Assistant”, templates | Technology and connections |
 | Connections → Weather data | §10 | Experienced |
-| Connections → evcc | “evcc in your home network” | Expert |
+| Connections → evcc | “evcc in your home network” | Technology and connections |
 | Connections → Calendar | calendar subscription | Beginner |
-| Connections → AI assistants | “AI assistants (MCP)”, admins only (below) | Experienced |
-| Connections → Keys | API keys for scripts, admins only | Expert |
-| Connections → Home network security | “Connections in the home network”: your own root certificate, “do not verify” | Expert |
+| Connections → AI assistants | “AI assistants (MCP)”, admins only (below) | Technology and connections |
+| Connections → Keys | API keys for scripts, admins only | Technology and connections |
+| Connections → Home network security | “Connections in the home network”: your own root certificate, “do not verify” | Technology and connections |
 
 Each page saves through a bar at the bottom ("Discard" · "Save") that appears
 only after a change. Leaving the page with unsaved changes asks first.
@@ -1882,17 +1945,21 @@ or a restore the app restarts, so that sidebar, language and cache match the
 new state.
 
 **Experience level and setup (v3.2.0, Overview page):** the card
-“Experience level and setup” sits at the very top. Its hint reads “Decides what the interface shows — every level
-calculates everything.” and says who the level applies to: “Applies to all
+“Experience level and setup” sits at the very top. Its hint reads “Decides how much energy detail the interface
+shows, not how technical you are. Every level calculates everything.” and says who the level applies to: “Applies to all
 devices of this installation.” or, with sign-in, “Applies to you (…) on all
 devices.” Below it the choice “Experience level” — the same as in the top bar;
 it saves at once (“Level saved.”) — and one line per level on what you can do
-there (since v3.7.0): Beginner “See what you use, what it costs and whether
+there (since v3.7.0, wording since v3.15.0): Beginner “See what you use, what it costs and whether
 the advance payment is enough. Enter readings, let the app read supplier mail,
 deal with reminders.”, Experienced “Plus compare and check: tariffs and
-switching, bills, analyses with weather, meter structure, tenancy, Home
-Assistant.”, Expert “See and connect everything: quarter hours and
-recalculation per meter, calculation parameters, access, API keys, system.” The
+switching, bills, analyses with weather, meter structure, tenancy.”, Expert
+“All the energy detail: quarter hours and recalculation per meter, calculation
+parameters, CO₂ factors, special cases of tariff and grid fee.” *(v3.15.0)* Below
+that the switch **“Show technology and connections”** with “Home Assistant, AI
+assistants, keys, evcc, access and system. Independent of the level.” and
+“Without your own choice the switch follows the level: off for “Beginner”, on from
+“Experienced”.” ([Experience levels § 4](stufen.md#4-technology-and-connections-v3150)). The
 buttons **“Set up again”** (§16; your values stay), **“Guide”**
 ([Setup and experience levels](../einstieg/einrichtung.md)) and since v3.7.0
 **“What can I do at each level?”** ([feature table](stufen.md)) close the card.
@@ -1943,8 +2010,8 @@ such as a Home Assistant dashboard. The **Home Assistant integration
 ready-made templates: the REST command, the `secrets.yaml` entry and (since v2.5.3)
 an automation built from the aliases that checks `has_value` before every push.
 Since v3.3.0 the REST command also sends
-`"timestamp": "{{ now().isoformat() }}"`. The automation still sends once a day
-(23:55); for consumption per quarter hour, switch its trigger to every 15
+`"timestamp": "{{ now().isoformat() }}"`, since v3.15.0 also `"day": "midnight"`. The automation sends once a day,
+since v3.15.0 at 0:00 (before that 23:55); for consumption per quarter hour, switch its trigger to every 15
 minutes (`time_pattern`, `minutes: "/15"`).
 Since v3.1.0 **“Step 5 · Values back into Home Assistant”** follows: REST
 sensors for `configuration.yaml` that query `GET /api/summary` once an hour —
@@ -1963,19 +2030,20 @@ Number fields and billing anchors are validated before saving; errors appear in
 red at the field.
 
 **Data export (CSV, v3.1.0):** above the buttons sits the choice of format:
-“Spreadsheet in the default language (…, recommended)” opens directly in
+“Spreadsheet (…, recommended)”, the spreadsheet in the default language, opens directly in
 Excel or LibreOffice with the column names, decimal separator and dates of the
 default language; "CSV format 1 (stable, for scripts)" stays as it has been
 since version 1.1. The browser remembers the choice; both can be imported
 again. Exported are the monthly overview, readings or deliveries per utility
 and the temperature series ([CSV formats](api.md#csv-formats-v310)).
 
-**Backup and restore (v2.6.0):** buttons **“Download backup”**, **“Save snapshot”**
+**Backup and restore (v2.6.0):** buttons **“Download backup”**, **“Save backup”** (on the server; *(v3.15.0)* up to
+v3.14 “Save snapshot”)
 and, for administrators only, **“Restore a backup…”** and **“View a sample
 household”** (opens the choice of the sample household). *(v3.14.0)* **Members**
 see instead of these two the sentence on who can: “Restoring a backup, bringing
-back or deleting a snapshot and viewing a sample household is up to whoever
-manages this installation. You can download the backup and save a snapshot
+back or deleting a stored backup and viewing a sample household is up to whoever
+manages this installation. You can download the backup and save a backup
 yourself.” Before restoring, a backup is checked completely and shown as the
 preview “Restore backup?” (what is restored, what stays unchanged for lack of content); a faulty
 backup changes nothing and names the findings. *(v3.14.0)* **Entries without their meter or group** (for example
@@ -1983,13 +2051,13 @@ deliveries to a tank that no longer exists, from an older version) are not an er
 notice per utility and kind of entry (“Heating oil – deliveries: 2”), they are restored unchanged, and afterwards the
 “System” page lists them under “System diagnostics”. Likewise **values by older rules** (for example a reading in the
 year 0150 or a note as an object): a second notice names them per utility and kind of entry (“Electricity – readings:
-1”, “Settings: 1”); they are restored as saved. Up to v3.13 the app rejected such a backup, even its own. A snapshot
-takes the same way, without a preview. *(v3.14.0)* After restoring, the “Getting started” list first shows
+1”, “Settings: 1”); they are restored as saved. Up to v3.13 the app rejected such a backup, even its own. A stored
+backup takes the same way, without a preview. *(v3.14.0)* After restoring, the “Getting started” list first shows
 administrators **“Back in service”** (sign-ins, tokens, connections; [Getting started](../einstieg/erste-schritte.md)).
 “Check connections” ticks itself off as soon as an administrator opens the “Connections” page or one of its sub-pages;
-the weather location comes along unchanged and does not add an item. Below, the **stored snapshots**
+the weather location comes along unchanged and does not add an item. Below, the **“Stored backups”**
 with time, occasion and size — **“Download”**, **“Restore…”** (the app saves the
-current state first) or **“Delete”**. If the safety snapshot fails, the app asks
+current state first) or **“Delete”**. If backing up the state before fails, the app asks
 whether to restore anyway. Since v3.1.0, as soon as there are receipts, a line
 above the buttons reads “Receipts in the backup: 12 files, 3.4 MB of 500
 MB.”; from 80 % of the limit in the warning colour with “The storage
@@ -2024,7 +2092,7 @@ list or by hand, time limit and “Switched on”. A **Save** button of its own;
 admins change the switch and the cloud fields
 ([Inbox](../anleitungen/posteingang.md#setting-up-reading)).
 
-**evcc in your home network (v3.2.0; since v3.12.0 under Connections → evcc, from Expert):** the field **“evcc
+**evcc in your home network (v3.2.0; since v3.12.0 under Connections → evcc, since v3.15.0 with “Show technology and connections”):** the field **“evcc
 address”** (`evcc_endpoint`) takes the address you open evcc at in the
 browser, such as `http://192.168.178.30:7070` or `http://evcc.local:7070`;
 only addresses in your own network. Left empty, fetching stays off — the CSV
@@ -2032,8 +2100,8 @@ file from evcc always works. With an address, the card “Charging sessions from
 evcc” shows the button “Fetch from evcc” (§3,
 [Charging sessions from evcc](../anleitungen/evcc.md)).
 
-**Connections in the home network (v3.10.0; since v3.12.0 under Connections → Home network security, from
-Expert):** for Home Assistant, text recognition,
+**Connections in the home network (v3.10.0; since v3.12.0 under Connections → Home network security, since
+v3.15.0 with “Show technology and connections”):** for Home Assistant, text recognition,
 reading in the home network and evcc over `https://` with self-issued
 certificates. **“Own root certificate (PEM)”** is a text field for the text
 from `-----BEGIN CERTIFICATE-----`; it applies in addition to the usual root
@@ -2101,7 +2169,7 @@ there any more.
 To a **member** the Access and security page shows only “Access is managed by whoever
 manages the installation. Change your own password under Settings → For you.”
 What only admins may do — people, API keys and sign-in, restoring a backup or
-snapshot, loading sample data, the addresses for embedding, text recognition
+stored backup, loading sample data, the addresses for embedding, text recognition
 and evcc, since v3.9.0 the notifications to Home Assistant — the server refuses
 for members with “Only someone who manages this
 installation may do that.” ([Users in the household](../anleitungen/benutzer.md)).
@@ -2400,7 +2468,8 @@ the app shows after saving the note “The minimum term is longer than 24 months
 For electricity and gas, the law does not allow a longer initial term in consumer
 contracts with standard terms (§ 309 no. 9 BGB).” For district heating a note
 only comes beyond ten years (§ 32 AVBFernwärmeV), for water none. The contract is
-saved anyway.
+saved anyway. *(v3.15.0)* Both notes cite German law and only come with the
+country Germany.
 
 **Type of supply and origin of a price (v3.11.0):** for electricity and gas the
 contract dialog asks “Type of supply” (basic supply, special contract or not
@@ -2480,7 +2549,7 @@ of 5” in the footer:
    legend and the list of steps. A notice says with a date from when the
    parent meter’s contract only bills the remainder, retroactively if the new
    contract has already started, and whether a contract starts before the
-   installation. “Create” saves the current state as a snapshot first.
+   installation. “Create” makes a backup of the current state first.
 
 The diagrams are line drawings in the colours of the utilities, light and dark;
 a screen reader reads their name (“Diagram: Cascade”). Obstacles (such as a
@@ -2780,7 +2849,11 @@ overview.
 | “Own house” | `eigenheim-klassisch` | Experienced |
 | “Own house” with heat pump, solar, battery or electric car | `eigenheim-modern` | Experienced (with heat pump, solar and battery the note on “Expert”) |
 
-**View a sample household** — two steps: **“Sample household”** (five cards
+*(v3.15.0)* With **“Plug-in solar”** in a rented or owner-occupied flat the
+assistant suggests **“Flat with plug-in solar”** to look at, whatever the
+heating; `setup_persona` stays the type of home.
+
+**View a sample household** — two steps: **“Sample household”** (six cards
 with a drawing, each naming the household’s utilities; “The sample household
 brings its own utilities”) and **“Level”** (the household’s suggestion). The
 button is **“View a sample household”**. If there is data already, the app
@@ -2791,6 +2864,7 @@ and cancelling saves nothing.
 |---|---|---|
 | “Renting” (`mieterin`) | Electricity, Water, Heat | Beginner |
 | “Flat with district heating” (`etw-fernwaerme`) | Electricity, District heating | Beginner |
+| “Flat with plug-in solar” (`wohnung-balkonkraftwerk`) *(v3.15.0)* | Electricity, PV generation | Beginner |
 | “House with gas heating” (`eigenheim-klassisch`) | Gas, Electricity, Water | Experienced |
 | “House with heat pump and PV” (`eigenheim-modern`) | Electricity, PV feed-in, PV generation, Heat | Experienced |
 | “Showcase” (`showcase`) | all except Heat | Expert |

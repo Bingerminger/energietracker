@@ -132,7 +132,10 @@ await scenario('U8 in der App für Home Assistant: laufend Home Assistant vorgew
   t('U8 HA-App: Home Assistant vorgewählt, mit dem Satz warum', wizardAt(app) === 'values' && app.q('input[name="setup-values"]:checked')?.value === 'ha'
     && !!app.q('[data-role="setup-ha-app"]'), app.q('input[name="setup-values"]:checked')?.value);
   await app.click(app.q('[data-act="next"]'));
-  t('U8 HA-App: Vorschlag „Erfahren“ (die Seite Home Assistant zeigt die App ab „Erfahren“)', app.q('[data-role="level-suggested"]')?.closest('label')?.querySelector('input')?.value === 'advanced');
+  // v3.15.0 (#104, L-A3 F9) — Wohnung: Vorschlag Einsteiger; der Weg Home Assistant schaltet „Technik und Anbindungen
+  // zeigen“ ein (bis v3.14 schlug er „Erfahren“ vor)
+  t('U8 HA-App: Vorschlag Einsteiger, „Technik und Anbindungen zeigen“ an', app.q('[data-role="level-suggested"]')?.closest('label')?.querySelector('input')?.value === 'beginner'
+    && app.q('#setup-tech')?.checked === true);
   await app.click(app.q('[data-act="next"]'));
   await app.click(app.q('[data-act="next"]'));
   await app.until(() => !app.$('#modal-root [data-role="setup-body"]'));
@@ -140,6 +143,8 @@ await scenario('U8 in der App für Home Assistant: laufend Home Assistant vorgew
   const s = await srv.api('GET', '/api/settings');
   t('U8 HA-App: laufend Home Assistant gespeichert, danach Verbindungen → Home Assistant', s.setup_way === 'homeassistant' && app.hash.startsWith('#/connections/homeassistant'),
     `${s.setup_way} · ${app.hash}`);
+  t('U8 HA-App: gespeichert Stufe Einsteiger und „Technik an“; die Seite Home Assistant ohne Hinweis', s.ui_level === 'beginner' && s.ui_tech === true
+    && !app.$('[data-role="tech-page-hint"]'), `${s.ui_level} · ${s.ui_tech}`);
 });
 
 finish('usecase-u8');

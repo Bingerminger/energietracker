@@ -84,8 +84,8 @@ household, sets the Expert level and takes every view in light mode, on the Mac 
 takes the README images (light and dark) under `docs/assets/promo/screens/`. Then
 `pngquant --quality=88-100 --strip`, **no image above 150 KB**. **The images of the table show the interface
 of v3.12.0; the preview of the move, help, handbook, settings, connections, AI assistants, metering concept, welcome
-and the two images of the setup assistant that of v3.14.0; the README images that of v3.13.0, each in German and
-English.**
+and the two images of the setup assistant that of v3.14.0; the forecast workshop (`prognose.png`) that of v3.15.0;
+the README images that of v3.13.0, each in German and English.**
 
 **Three runs per language**, each against a server of its own with an empty data directory:
 
@@ -102,7 +102,7 @@ NODE_PATH=… node tools/build-screenshots.mjs http://127.0.0.1:8913 de /tmp/sho
 NODE_PATH=… node tools/build-screenshots.mjs http://127.0.0.1:8911 en /tmp/shots-en   # and so on for English
 ```
 
-A fourth value takes single images only (`prognose,werkstatt-pv`). **What the script does on top:**
+A fourth value takes single images only (`prognose,jahresbericht`). **What the script does on top:**
 
 - **It opens dialogs and details itself:** letter, contract, metering concept, CSV preview, preview of the
   move, question on a jump, country profile, ⓘ explanation.
@@ -115,6 +115,10 @@ A fourth value takes single images only (`prognose,werkstatt-pv`). **What the sc
   on a jump saves nothing.
 - **Date fields:** English with the headless shell and `--lang=en-GB` (“dd/mm/yyyy”), German with the full
   Chromium, which follows the system language on the Mac (“tt.mm.jjjj” on a German Mac).
+- **The workshop** *(v3.15.0)*: stage 3 “Invest” with the workshop’s first suggestion. The script folds away the
+  prepared “AI proposal” of the showcase with “Discard” and the bar of the sample household with its ×; nothing is
+  saved. The image ends below the suggestion cards. For the project site it also takes `prognose-detail`: “History +
+  forecast” from “Detailed forecast”, stored under `site/tools/quellen/`, not in the docs.
 
 | File | View | Address | Window |
 |---|---|---|---|
@@ -146,9 +150,7 @@ A fourth value takes single images only (`prognose,werkstatt-pv`). **What the sc
 | `navigation-iphone.png` | Overview on the iPhone | `#/dashboard` | 390 × 844 |
 | `mehr-iphone.png` | “More” on the iPhone, footer at the bottom | `#/dashboard`, “More” | 390 × 844 |
 | `erfassen-iphone.png` | Add sheet on the iPhone | `#/dashboard`, ＋ | 390 × 844 |
-| `prognose.png` | Forecast workshop, example “Cold winter” | `#/forecast` | 1440 × 1500 |
-| `werkstatt-heizoel.png` | Workshop for heating oil, example “Heat pump instead of boiler” | `#/forecast`, utility heating oil | 1440 × 1440 |
-| `werkstatt-pv.png` | Workshop for solar, example “Add a battery” | `#/forecast`, utility PV feed-in | 1440 × 1440 |
+| `prognose.png` | Forecast workshop in three stages (until v3.15.0 the workshop per meter with “Cold winter”) | `#/forecast` | 1440 × 1500 |
 | `jahresbericht.png` | Annual report 2025 | `#/report/print?year=2025` | 1440 × 1500 |
 | `uebersicht-abrechnungsjahr.png` | Overview in the billing year, first row of tiles | `#/dashboard`, “Billing year” | detail |
 | `zaehler-vertraege.png` | Contracts of a utility, ended ones expanded | `#/utility/gas/contracts` | 1440 × 1500 |

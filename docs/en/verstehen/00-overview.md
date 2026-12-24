@@ -111,8 +111,10 @@ and the meter's heating limit, even when you try another one in the analysis.
 
 **Only the monthly values change:** monthly table, charts, analysis, PV summary,
 workshop (previous year, PV months) and the monthly CSV. **Billing year,
-balance, costs, the advance suggestion and the forecast still count by days**, as
-up to v3.13. The amount the contracts of a month bill stands next to it as
+balance, costs and the advance suggestion do not follow the weather model** but the
+split as in the bill: since v3.15.0 heating gas by degree days, otherwise by days
+(section 10, [Split at a price change](#split-at-a-price-change-since-v3150)). The
+forecast still counts its months by days. The amount the contracts of a month bill stands next to it as
 `billed_kwh`; the monthly table shows it in the “Billed” column. The
 heating-limit suggestion also counts by days, because the spreading presumes the
 configured heating limit.
@@ -121,7 +123,13 @@ configured heating limit.
 
 - when the interval lies within one month (reading on the first, daily readings);
 - when the heating model has fewer than eight intervals or no heating signal;
-- when PV lacks solar radiation (more than a tenth of an interval's days).
+- <!-- doc-claim: weather-gaps (WeatherDocsTest) -->for gas, district heating and heat, when
+  **more than a tenth of the days** of an interval have neither a temperature nor a normal (the climate normal,
+  otherwise the average from your own temperature history). If only the temperature is missing, the day counts with
+  the degree days of the normal;
+- for PV, when the measured solar radiation is missing for **more than a tenth of the days** of an interval, so it is
+  not measured on at least 90 % of the days. Up to that point days without a measurement count with the normal; if a
+  day has neither, the interval stays even. <!-- /doc-claim -->
 
 **Base load:** if `c` is below half of the measured summer (intervals with fewer
 than 0.5 degree days per day), the app takes the summer rate. Otherwise a summer
@@ -224,7 +232,8 @@ the list the reading carries the mark “UNUSUAL”. Three buttons, all with und
   year, costs, advance payments), but monthly values, heating model and forecast skip it
   (`is_billing_only`). The consumption from the reading before to the next one is spread
   **by the weather**: per day `a × HDD + c` from the same heating model (evenly for types
-  without a heating model). That fits when the supplier billed with an estimated or wrong
+  without a heating model, and also when temperature and normal are missing for
+  more than a tenth of the days). That fits when the supplier billed with an estimated or wrong
   reading: their next bill evens it out, and until then the balance follows theirs.
 - **Correct it:** opens the edit dialog with the reading that would fit.
 
@@ -493,6 +502,34 @@ gives the reason — `summer` (at most `min_hdd_regression` degree days),
 normal and only one year of own temperatures for this month: the "normal" is the
 month itself) — otherwise `model`. The last case is a candidate for "adjusted =
 raw in many measured months" with real data.
+
+**Gas meter for hot water only (since v3.15.0):** With the role **“hot water
+only”** on the meter (`hot_water`, for hot water or cooking) the heating model
+works without a heating part (`a = 0`, `c` = amount per day). “Adjusted” is then
+the measured value (`heat_adjusted_basis` = `hot_water`), there is no heating
+curve and no heating limit suggestion, gaps are spread evenly by days, and
+forecast and workshop calculate without heating degree days. The meter counts in
+totals like any gas meter; if it hangs below the main meter as a sub-meter, the
+main meter's heating model stays as it was (the hot water share is part of `c`
+there; it does not change the adjustment `a × (HDD_normal − HDD)`).
+
+**In the billing year (since v3.15.0, GitHub #92):** <!-- doc-claim: billing-adjusted-calc (BillingYearAdjustedDocsTest) -->Every
+month of a billing period carries `heat_adjusted` from **the same month rows**, no second calculation: the measured
+quantity of the month in the period plus the adjustment of the month row (`heat_adjusted − actual`). If the period
+month contains all days of the row, the adjustment counts in full, otherwise by its days. **If the settlement date
+splits a month, both parts together give the adjusted month.** In the last month up to the reading the row has only the
+days up to then, the period the same ones: the adjustment counts in full. Without an adjusted value of the row (before a
+baseline date, without temperatures) the period month has none either. Made-up example (`BillingYearHeatAdjustedTest`),
+settlement date 15.01., read on 15.01. too, 0.3 kWh per degree day:
+
+```text
+January 2025     measured 336.5 kWh, degree days 605, normal 511.7
+adjusted         336.5 + 0.3 × (511.7 − 605) = 308.5 kWh, adjustment −28.0
+1–14 January     175.0 − 28.0 × 14/31 = 162.4 kWh   (period up to 14.01.2025)
+15–31 January    161.5 − 28.0 × 17/31 = 146.1 kWh   (period from 15.01.2025)
+together         308.5 kWh
+```
+<!-- /doc-claim -->
 
 ### Heating limit suggestion *(since v3.7.0)*
 
@@ -1318,9 +1355,12 @@ workshop      = sum of the card balances; the scenario only changes the days fro
 ```
 
 One date for every view: the **last day** of the period (31.12.2026), not the
-day after. A superseded contract ends on the day before its successor. In a
-period that is only partly covered, only additional advance payments count among
-the special payments; refunds and back payments settle an earlier bill. Up to
+day after. A superseded contract ends on the day before its successor. In the
+period, only **additional advance payments up to the contract end** count among
+the special payments, as in the billing year; refunds and back payments settle
+an earlier bill and do not count. Since v3.15.0 this also holds for a contract
+that starts with its period or within it; up to v3.14 only in a period that is
+only partly covered. Up to
 v3.8 the card counted from the contract start without a captured bill: in the
 messy test household it showed about €1,163 credit as of 01.01.2027 next to €357
 as of 31.12.2026 in the workshop, outside the card's range. Contracts outside the
@@ -1439,7 +1479,7 @@ width although almost a year is estimated. Invented examples
 ```
 
 The same width (`projection_band`, one source) appears on the balance card, the
-beginner overview (“Will I get money back?”), “Where does my money go?”,
+beginner overview (“Is my advance enough?”), “Where does my money go?”,
 Costs & contracts and the annual report (“Depending on the weather and the
 estimate, between … and …”). Up to v3.9 the band was only on the card and only
 for heating types.
@@ -1580,6 +1620,102 @@ Switch                 Sat 05.12.2026   (switch_date = today + 15 days)
 
 > **Note, not legal advice.** Whether you are in basic supply is shown on your
 > bill. In a special contract, what the contract says applies.
+
+### Split at a price change *(since v3.15.0)*
+
+**If the price changes between two readings, the app splits the amount of the
+reading interval as gas billing does: heating gas by degree days, otherwise by
+days.** The basis is § 12 (2) GasGVV and StromGVV (likewise § 24 (3)
+AVBFernwärmeV, § 24 (2) AVBWasserV): consumption for the new prices is
+“calculated pro rata”, seasonal fluctuations are to be “taken into account
+appropriately”. The law prescribes no method. For gas, the technical rule DVGW
+G 685 names modified degree days. This is a note on the bill, not legal advice.
+
+| Type | Default |
+|---|---|
+| Gas, role heating (default) | by modified degree days (DVGW G 685) |
+| Gas, role “hot water only” (cooking, hot water) | by days |
+| Electricity (also heat pump), water | by days |
+| District heating | by days, “by degree days” selectable on the contract |
+| Heating oil, pellets, consumption per period, feed-in | as before |
+
+```text
+Gt,m(day)  = (20 − daily mean if the daily mean is below 15 °C, otherwise 0) + 2
+part       = amount of the reading interval × Σ Gt,m (part) / Σ Gt,m (interval)
+```
+
+- **Fixed formula, no household values:** not your meter's heating limit, not the
+  app's heating model. The daily mean comes from the temperatures at your
+  location (G 685 uses a weather station, mean of the hours 0 to 23 UTC). A missing
+  day takes the climate normal of the calendar day; a day without either gets the
+  mean of the others. If more than a tenth of the days are missing, the app splits
+  that interval by days and says so (“split by days: temperatures are missing for
+  this interval”, `split_reason: no_temperatures`).
+- **Every cut within a reading interval:** price and contract date, calorific value
+  date, boundary of the billing year, the amount the contracts bill per month
+  (`billed_kwh`, `billed_by: degree_days`), balance window, submeter deduction, the
+  amount of a year and the CO₂ split within a tenancy. **Retroactively for all
+  years.** The sum over a whole reading interval always stays the same.
+- **No split** without a contract in the interval, on a day without an interval
+  (daily readings) and in an interval entirely in summer (all days equal, i.e. by
+  days). Monthly values (column “Consumption”), heating model, calibration and
+  forecast months stay as they are.
+- **A reading on the day of the price change takes precedence** (G 685:
+  intermediate reading). “To do” reminds you: “take a reading at the price change”
+  (kind `price_change_reading`, announced in the calendar beforehand, due from
+  three days before to three days after, done with a reading in this week around
+  the day). A reading close to the day splits old and new price **more
+  accurately**, not exactly: the app keeps splitting the days between the reading
+  and the price change by days or degree days. You enter a reading from the bill
+  as a reading “only for the bill”.
+  <!-- doc-claim: price-change-triggers (ElectricityTax2027Test) -->
+  *(v3.15.0)* **When the reminder comes:** with an entered working price from that
+  day, with a tax change on the working price (electricity: the electricity tax
+  falls on 01 January 2027 and rises again on 01 January 2028) and while “New year
+  without a new price” is open. “Price stays the same” ends the last two, since
+  without a price change there is nothing to split.
+  <!-- /doc-claim -->
+  <!-- doc-claim: price-change-skip (PriceChangeReadingTest) -->
+  *(v3.15.0)* **If you do not take a reading, choose “I won’t take a reading”:**
+  the row disappears without a dialog, the history names the reason “no reading
+  taken”, and “Undo” brings it back. The app then splits the quantity itself.
+  <!-- /doc-claim -->
+- <!-- doc-claim: new-year-price-user (NewYearPriceTest) -->
+  *(v3.15.0)* **New year without a new price:** if your contract applies on
+  01 January and you have not entered a price since 01 December, “To do” (also on
+  the start page) and the contract card show a notice from 01 December to
+  31 January. Without a new price, balance and forecast keep using the last price.
+  “Enter the new price” opens the contract; if the price stays, choose “Price
+  stays the same” (for this year, with “Undo”). No notice with a price guarantee
+  beyond 01 January, for offers, feed-in, monthly prices and dynamic tariffs.
+  *(st27)* **If a tax on the working price changes on 01 January** (electricity
+  tax 2027, its return in 2028), the notice also asks with a price guarantee, and
+  only a price from 01 January counts as new. It names the change, for 2027:
+  1.95 ct/kWh, about 2.32 ct/kWh with VAT. For 2027 your supplier has to bill the
+  lower rate; the law makes no exception for price guarantees (section 118 (55)
+  EnWG). Often no letter comes; the new price is then on the next bill.
+  <!-- /doc-claim -->
+- **On the contract** you choose under “Split at a price change” (from
+  “Experienced”, field `quantity_split`): default, “by degree days” or “by days”.
+  The contract on the first day of the reading interval decides. A country without
+  its own rule splits by days.
+- **No promise “like your supplier”:** it may use another weather station, split by
+  days or by load profile, or use a reported reading. If the bill shows partial
+  amounts, those count when checking it.
+- **After the last reading** the balance card keeps estimating the days with the
+  app's own model. When the next reading arrives, the app splits the interval by
+  degree days, and the balance may jump.
+
+**Worked example** (invented, `GasBillDegreeDaysTest`): readings on 1 July 2022 and
+1 July 2023, 1,500 m³ = 15,000 kWh, new price from 1 January 2023, degree days of a
+published yearly table (Σ Gt,m July to December 1,885.6, January to June 2,634.2):
+
+<!-- doc-claim: quantity-split (GasBillDegreeDaysTest) -->
+```text
+1 Jul–31 Dec 2022   15,000 × 1,885.6 / 4,519.8 = 6,257.8 kWh   (by days 7,561.6)
+1 Jan–30 Jun 2023   15,000 × 2,634.2 / 4,519.8 = 8,742.2 kWh   (by days 7,438.4)
+Reading on 1 Jan 2023: 10,000 + 625.78 = 10,625.8 m³ (calculated)
+```
 
 ### Cancellation deadline and reminder (since v2.9.0)
 

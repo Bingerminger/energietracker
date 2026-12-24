@@ -27,8 +27,12 @@ import { deleteMeterFlow } from '../components/meter-delete.js';   // v3.14.0 (O
 import { icon, artIcon, meterGlyph } from '../lib/icons.js';
 import { meterTreeHtml } from '../lib/meter-tree.js';   // v3.12.0 (Sichtung S8)
 import { rich } from '../lib/rich.js';
+import { foldHtml } from '../lib/blocks.js';   // v3.15.0 (Feinschliff fs3, A5-15) — „Mehr dazu“ im einen Aufklapper
 import { maxAttr } from '../lib/text-limits.js';   // v3.13.0 (Paket F) — Höchstlängen
+import { sessionRole } from '../lib/levels.js';   // v3.15.0 (B-59) — Zähler anlegen nur die Verwaltung
 import { MIN_DAY, earlierInput, earlierTank, dayBefore } from '../lib/tank.js';   // v3.14.0 (Tor) — Bestand an einem früheren Tag
+// v3.15.0 (B-13) — Schalter „Hinweis bei stehendem Stand“, Vorgabe nach Rolle
+import { staleAlertChecked, wireStaleAlert, staleAlertPayload } from '../lib/standing-readings.js';
 
 /** v3.14.0 (Tor) — Fehler des früheren Bestands: Feld und Satz (dieselben Sätze wie im Assistenten) */
 const EARLIER_FIELD = { earlierStock: 'earlierStock', earlierDate: 'earlierDate', earlier_not_before: 'earlierDate', earlier_above: 'earlierStock' };
@@ -53,7 +57,16 @@ export async function render(container, params, ctx = {}) {
   // v3.9.0 (F1032) — aus der Ersteinrichtung: #/household/meters?art=strom&concept=1 öffnet den Assistenten „Messkonzept“
   if (q?.get('concept') && conceptOffered(u.key)) {
     try { history.replaceState(history.state, '', `#/household/meters?art=${u.key}`); } catch { /* egal */ }
-    openConceptWizard().then(done => { if (done && container.isConnected) refresh(container, u); }).catch(() => {});
+    // v3.15.0 (E29) — übernehmen darf nur die Verwaltung: für Mitglieder öffnet der Link nur die Zählerseite
+    if (sessionRole() === 'admin') openConceptWizard().then(done => { if (done && container.isConnected) refresh(container, u); }).catch(() => {});
+  }
+  // v3.15.0 (F1052) — aus „Erste Schritte“ und von der Startseite (Anschaffungspreis eintragen):
+  // #/household/meters?art=pv_erzeugung&edit=<id> öffnet den Zählerdialog wie der Knopf am Zähler; die Adresse verliert
+  // `edit` sofort (wie bei replace unten), sonst öffnete jedes Neuladen ihn wieder
+  const editId = q?.get('edit');
+  if (editId) {
+    try { history.replaceState(history.state, '', `#/household/meters?art=${u.key}`); } catch { /* egal */ }
+    [...container.querySelectorAll('[data-edit-meter]')].find(b => b.getAttribute('data-edit-meter') === editId)?.click();
   }
   if (m && m.capture !== 'period') {
     // v3.12.0 (M3b) — sofort aus der Adresse, wie beim Messkonzept oben: Sonst führt der Weg aus dem Dialog zurück auf
@@ -82,9 +95,12 @@ export async function renderHouseholdMeters(container, ctx = {}) {
       <a class="section-tabs__tab${wanted ? '' : ' active'}" href="#/household/meters"${wanted ? '' : ' aria-current="page"'}>${escapeHtml(t('household.meters.all'))}</a>
       ${active.map(u => `<a class="section-tabs__tab${u.key === wanted ? ' active' : ''}" href="#/household/meters?art=${encodeURIComponent(u.key)}"${u.key === wanted ? ' aria-current="page"' : ''} data-utility="${escapeHtml(u.key)}">${artIcon(u, { size: 16 })} ${escapeHtml(u.label)}</a>`).join('')}
     </nav>`;
-  const info = `<div class="infobox infobox--info">
-      <strong>${t('meters.info.title')}</strong> ${t('meters.info.text')}
-      <br><strong>${t('meters.info.topologyLabel')}</strong> ${t('meters.info.topologyText')}
+  // v3.15.0 (Feinschliff fs3, A5-15) — ein Satz, der Rest im Aufklapper „Mehr dazu“, ohne Fachwörter wie „Topologie“,
+  // „Elternzähler“ oder „Gerätehistorie“ (bis dahin am Handy elf Zeilen über der Liste)
+  const info = `<div class="infobox infobox--info" data-role="meters-info">
+      <p>${escapeHtml(t('meters.info.lead'))}</p>
+      ${foldHtml({ id: 'meters-info-more', level: 2, title: t('blocks.more'), flat: true, role: 'meters-info-more',
+        body: `<p class="small">${escapeHtml(t('meters.info.devices'))}</p><p class="small">${escapeHtml(t('meters.info.sub'))}</p>` })}
     </div>`;
   container.innerHTML = `${head}${filter}${info}<div data-role="household-meters"></div>`;
   const list = container.querySelector('[data-role="household-meters"]');
@@ -148,6 +164,8 @@ async function refresh(container, u, preloaded = null) {
     ...(groups.length ? [tp('meters.summary.groups', groups.length)] : []),
   ].join(' · ') : '';
 
+  // v3.15.0 (B-59) — einen Zähler anlegen nur die Verwaltung, wie der Server (Mitglieder sehen, wer es einrichtet)
+  const canAddMeter = sessionRole() === 'admin';
   container.innerHTML = `
     <div data-utility="${u.key}">
       <div class="section-head">
@@ -155,17 +173,18 @@ async function refresh(container, u, preloaded = null) {
         <div class="section-actions">
           <a class="btn btn--ghost" href="#/utility/${u.key}">${t('meters.toOverview')}</a>
           ${meters.length >= 2 ? `<button type="button" class="btn btn--ghost" data-action="merge-meters">${t('meters.merge')}</button>` : ''}
-          ${conceptOffered(u.key) ? `<button type="button" class="btn btn--ghost" data-action="concept">${escapeHtml(t('concept.title'))}</button>` : ''}
-          <button type="button" class="btn btn--primary" data-action="new-meter">${t('meters.newMeter')}</button>
+          ${conceptOffered(u.key) && canAddMeter ? `<button type="button" class="btn btn--ghost" data-action="concept">${escapeHtml(t('concept.title'))}</button>` : ''}
+          ${canAddMeter ? `<button type="button" class="btn btn--primary" data-action="new-meter">${t('meters.newMeter')}</button>` : ''}
         </div>
       </div>
+      ${canAddMeter ? '' : `<p class="settings-field__hint" data-role="meter-admin-only">${escapeHtml(t('settings.adminOnlyCard'))}</p>`}
 
       ${renderGroupsBar(groups)}
 
       ${summaryLine ? `<div class="muted" style="margin:8px 0">${summaryLine}</div>` : ''}
 
       <div class="meters-list" id="meters-list-${u.key}">
-        ${meters.length === 0 ? `<p class="muted">${t('meters.empty')}</p><button type="button" class="btn btn--primary" data-action="new-meter">${t('meters.emptyCta')}</button>` : ''}
+        ${meters.length === 0 ? `<p class="muted">${t('meters.empty')}</p>${canAddMeter ? `<button type="button" class="btn btn--primary" data-action="new-meter">${t('meters.emptyCta')}</button>` : ''}` : ''}
         ${renderMeterTree(meters, groups, u)}
       </div>
     </div>
@@ -398,6 +417,15 @@ async function openMeterModal(u, existing, allMeters = [], groups = []) {
               </select>
               <span class="settings-field__hint" id="mf-capture-hint">${t('meters.modal.captureHint')}</span>
             </div>`}
+            ${isDelivery ? '' : `
+            <!-- v3.15.0 (B-13) — Hinweis „Stand aus Home Assistant steht“: Vorgabe nach Rolle, hier je Zähler; ab Erfahren
+                 wie die Schwelle (E26), die Vorgabe nach Rolle gilt auf jeder Stufe. v3.15.0 (#104, E75 F1) — eine Einstellung
+                 der Anbindung: nach dem Schalter „Technik und Anbindungen“, nicht nach der Stufe -->
+            <div class="field field--full" data-role="stale-alert" data-tech>
+              <label class="check"><input type="checkbox" name="stale_alert" id="mf-stale-alert" aria-describedby="mf-stale-alert-hint"
+                ${staleAlertChecked(u, existing, hasRoles ? roleOf(u, existing) : null) ? 'checked' : ''}> ${t('meters.modal.staleAlert')}</label>
+              <span class="settings-field__hint" id="mf-stale-alert-hint">${t('meters.modal.staleAlertHint')}</span>
+            </div>`}
             ${personSelectHtml({ id: 'mf-assignee', record: existing, people, hintKey: 'assignee.hintMeter' })}
           </div>
         </fieldset>
@@ -542,20 +570,21 @@ async function openMeterModal(u, existing, allMeters = [], groups = []) {
         ${u.key === 'pv_erzeugung' ? `
         <!-- v3.1.0 (H7, CALC-29) — Balkonkraftwerk, Amortisation, Speicher
              v3.7.0 — ab Erfahren (bis v3.6 Experte), wie Speicher und Amortisation in der Verbrauchsansicht -->
-        <fieldset class="fgroup" data-role="pv-plant" data-min-level="advanced"><legend>${t('meters.pv.title')}</legend>
+        <fieldset class="fgroup" data-role="pv-plant" data-min-level="advanced"><legend data-role="pv-plant-title">${pvPlantTexts(!!existing?.plug_in).title}</legend>
           <div class="fgrid">
             <div class="field field--full">
               <label class="check"><input type="checkbox" name="plug_in" ${existing?.plug_in ? 'checked' : ''}> ${t('meters.pv.plugIn')}</label>
               <span class="settings-field__hint">${t('meters.pv.plugInHint')}</span>
             </div>
-            <div class="field field--s"><label for="mf-invest">${t('meters.pv.investment')}</label>
+            <div class="field field--s"><label for="mf-invest" data-role="pv-plant-investment">${pvPlantTexts(!!existing?.plug_in).investment}</label>
               <input class="input" id="mf-invest" name="investment_eur" type="text" inputmode="decimal" autocomplete="off" value="${escapeHtml(formatForInput(existing?.investment_eur))}"></div>
             <div class="field field--s"><label for="mf-comm">${t('meters.pv.commissionedOn')}</label>
               <input class="input" id="mf-comm" name="commissioned_on" type="date" value="${escapeHtml(existing?.commissioned_on || '')}"></div>
-            <div class="field field--s"><label for="mf-batcap">${t('meters.pv.batteryCapacity')}</label>
+            <!-- v3.15.0 (F1052) — die Speicherkapazität bleibt ab Erfahren, auch wenn der Abschnitt beim Balkonkraftwerk für alle steht -->
+            <div class="field field--s" data-min-level="advanced"><label for="mf-batcap">${t('meters.pv.batteryCapacity')}</label>
               <input class="input" id="mf-batcap" name="battery_capacity_kwh" type="text" inputmode="decimal" autocomplete="off" value="${escapeHtml(formatForInput(existing?.battery_capacity_kwh))}"></div>
           </div>
-          <p class="fgroup__hint">${t('meters.pv.hint')}</p>
+          <p class="fgroup__hint" data-role="pv-plant-hint">${pvPlantTexts(!!existing?.plug_in).hint}</p>
         </fieldset>` : ''}
         ${u.key === 'waerme' ? `
         <!-- v3.1.0 (H7, MKT-18) — Stromzähler der Wärmepumpe für die Jahresarbeitszahl
@@ -691,6 +720,8 @@ async function openMeterModal(u, existing, allMeters = [], groups = []) {
 
         drawBaseline();
         wireHeatLimitField(modalEl, u, existing);   // v3.9.0 (#38)
+        wireStaleAlert(modalEl.querySelector('#meter-form'), u, existing);   // v3.15.0 (B-13) — folgt der Rolle, bis angefasst
+        wirePvPlant(modalEl, existing);   // v3.15.0 (F1052) — Bezeichnungen und Sichtbarkeit beim Balkonkraftwerk
 
         // v3.1.0 (H7) — Wärmezähler: Stromzähler mit der Rolle Wärmepumpe zur Auswahl
         const hpList = modalEl.querySelector('[data-role="hp-list"]');
@@ -808,6 +839,7 @@ async function openMeterModal(u, existing, allMeters = [], groups = []) {
                 ...energyFields(f),                // v3.1.0 (H7)
                 ...personPayload(f.querySelector('[name="assignee_id"]'), existing),   // v3.7.0
                 ...heatLimitPayload(f, true),      // v3.9.0 (#38) — leer entfernt die eigene Grenze
+                ...staleAlertPayload(u, f.role ? f.role.value : null, f.stale_alert),   // v3.15.0 (B-13) — nur angefasst
               };
               // v2.1.1 — Fix #18: Tank-Felder mitsenden (nur Heizöl/Pellets).
               if (isDelivery) {
@@ -836,6 +868,7 @@ async function openMeterModal(u, existing, allMeters = [], groups = []) {
                 ...energyFields(f),                                                  // v3.1.0 (H7)
                 ...personPayload(f.querySelector('[name="assignee_id"]'), null),     // v3.7.0
                 ...heatLimitPayload(f, false),                                       // v3.9.0 (#38)
+                ...staleAlertPayload(u, f.role ? f.role.value : null, f.stale_alert),   // v3.15.0 (B-13)
               };
               // v2.1.1 — Fix #18: Delivery-Utilities bekommen Tank-Kapazität +
               // Anfangsbestand statt eines kumulativen Anfangsstands.
@@ -868,6 +901,41 @@ async function openMeterModal(u, existing, allMeters = [], groups = []) {
 // Vorschlag aus der Analyse darunter, mit einem Knopf, der ihn einträgt.
 const HDD_BASE_MIN = 6;
 const HDD_BASE_MAX = 22;
+
+/**
+ * v3.15.0 (F1052, #100) — Abschnitt der PV-Erzeugung: beim Balkonkraftwerk heißt er „Balkonkraftwerk“ und das Feld
+ * „Anschaffungspreis (brutto)“ (dasselbe Feld `investment_eur`, dieselbe Prüfung), sonst wie bisher „PV-Anlage“ und
+ * „Investition (brutto)“. Klartext aus dem Katalog (ohne Marken).
+ * @param {boolean} plugIn
+ * @returns {{title: string, investment: string, hint: string}}
+ */
+export function pvPlantTexts(plugIn) {
+  return plugIn
+    ? { title: t('meters.pv.plugInTitle'), investment: t('meters.pv.plugInInvestment'), hint: t('meters.pv.plugInSectionHint') }
+    : { title: t('meters.pv.title'), investment: t('meters.pv.investment'), hint: t('meters.pv.hint') };
+}
+
+/**
+ * v3.15.0 (F1052) — Haken „Balkonkraftwerk“ wechselt die Bezeichnungen sofort; ein Zähler mit Haken zeigt den Abschnitt in
+ * jeder Stufe (die Speicherkapazität bleibt ab „Erfahren“): „Anschaffungspreis eintragen“ aus „Erste Schritte“ und von der
+ * Startseite führt auch Einsteiger hierher.
+ */
+export function wirePvPlant(modalEl, existing) {
+  const box = modalEl?.querySelector('[data-role="pv-plant"]');
+  if (!box) return;
+  if (existing?.plug_in) box.removeAttribute('data-min-level');
+  const check = box.querySelector('input[name="plug_in"]');
+  const apply = () => {
+    const x = pvPlantTexts(!!check?.checked);
+    const title = box.querySelector('[data-role="pv-plant-title"]');
+    const inv = box.querySelector('[data-role="pv-plant-investment"]');
+    const hint = box.querySelector('[data-role="pv-plant-hint"]');
+    if (title) title.textContent = x.title;
+    if (inv) inv.textContent = x.investment;
+    if (hint) hint.textContent = x.hint;
+  };
+  check?.addEventListener('change', apply);
+}
 
 function heatLimitFieldsetHtml(u, existing, defaultBase) {
   if (!u.hgt_relevant) return '';
@@ -924,11 +992,14 @@ export function heatLimitPayload(f, editing) {
 async function openReplaceDeviceModal(u, meter, prefill = {}) {
   // v2.5.3 — Letzter erfasster Stand als Orientierung und Plausibilitätsgrenze
   // für den Endstand des alten Geräts (UI-03 im Review 2026-09-24).
-  let last = null;
+  // v3.15.0 (Feinschliff, #111) — der letzte Stand **vor dem Tauschtag**, nicht der jüngste überhaupt: Wird der Tausch
+  // nach Ablesungen des neuen Zählers erfasst, war der jüngste ein Stand des neuen. Folgt dem Datum im Dialog.
+  let known = [];
   try {
     const rs = await api.readings(u.key, meter.id);
-    last = (rs || []).filter(r => !r.is_future).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || null;
+    known = (rs || []).filter(r => !r.is_future && r.date).sort((a, b) => String(b.date).localeCompare(String(a.date)));
   } catch { /* ohne Hinweis weiter */ }
+  const lastBefore = (day) => known.find(r => String(r.date) < String(day || '')) || null;
   // v3.7.0 (Paket betrieb) — aus dem Posteingang vorbelegt (Zählerwechsel des Netzbetreibers)
   const pre = {
     date: prefill.date || todayIso(),
@@ -936,6 +1007,8 @@ async function openReplaceDeviceModal(u, meter, prefill = {}) {
     new: formatForInput(prefill.new !== null && prefill.new !== undefined ? prefill.new : 0),
     serial: prefill.serial || '',
   };
+  const lastHint = (r) => r ? t('meters.replace.lastKnown', { value: fmt.num(r.counter, 2), unit: u.unit, date: fmt.date(r.date) }) : '';
+  let last = lastBefore(pre.date);
   return new Promise(resolve => {
     const body = `
       <p>${t('meters.replace.intro')}</p>
@@ -950,8 +1023,8 @@ async function openReplaceDeviceModal(u, meter, prefill = {}) {
           </div>
           <div class="field field--s">
             <label>${t('meters.replace.oldFinal', { unit: u.unit })}</label>
-            <input class="input" name="old_final_counter" type="text" inputmode="decimal" autocomplete="off" required value="${escapeHtml(pre.old)}" aria-describedby="rp-old-msg${last ? ' rp-old-hint' : ''}">
-            ${last ? `<small class="settings-field__hint" id="rp-old-hint">${t('meters.replace.lastKnown', { value: fmt.num(last.counter, 2), unit: u.unit, date: fmt.date(last.date) })}</small>` : ''}
+            <input class="input" name="old_final_counter" type="text" inputmode="decimal" autocomplete="off" required value="${escapeHtml(pre.old)}" aria-describedby="rp-old-msg${known.length ? ' rp-old-hint' : ''}">
+            ${known.length ? `<small class="settings-field__hint" id="rp-old-hint" data-role="swap-last-before"${last ? '' : ' hidden'}>${escapeHtml(lastHint(last))}</small>` : ''}
             <div class="field-error" id="rp-old-msg" role="alert" hidden></div>
           </div>
           <div class="field field--s">
@@ -979,10 +1052,17 @@ async function openReplaceDeviceModal(u, meter, prefill = {}) {
       `,
       onMount({ modalEl, close }) {
         associateFieldLabels(modalEl);
+        // v3.15.0 (Feinschliff, #111) — Hinweis und Grenze folgen dem Tauschtag
+        const hintEl = modalEl.querySelector('#rp-old-hint');
+        modalEl.querySelector('#replace-form [name="date"]')?.addEventListener('change', (ev) => {
+          last = lastBefore(ev.target.value);
+          if (hintEl) { hintEl.textContent = lastHint(last); hintEl.hidden = !last; }
+        });
         modalEl.querySelector('[data-act="cancel"]').addEventListener('click', () => { close(false); resolve(false); });
         const saveBtn = modalEl.querySelector('[data-act="save"]');
         saveBtn.addEventListener('click', guardSubmit(saveBtn, async () => {
           const f = modalEl.querySelector('#replace-form');
+          last = lastBefore(f.date.value);
           // v2.5.3 — Leere Felder sind Fehler, keine 0. Ein Tausch mit
           // Endstand 0 schloss das alte Gerät scheinbar sauber ab und ließ
           // sich in der Oberfläche nicht rückgängig machen (UI-03, Issue #13).
@@ -1096,7 +1176,7 @@ async function openImportReadingsModal(u, meter) {
             const errs = res.errors || [];
             result.innerHTML = `
               <div class="infobox ${res.skipped || errs.length ? 'infobox--achtung' : 'infobox--erfolg'}">
-                <div>${t('meters.import.result', { imported: res.imported, overwritten: res.overwritten, skipped: res.skipped })}</div>
+                <div>${importResultText(res)}</div>
                 ${errs.length ? `<div style="margin-top:6px;color:var(--text-2)">
                   ${errs.slice(0, 8).map(e => `· ${escapeHtml(e)}`).join('<br>')}
                   ${errs.length > 8 ? `<br>${t('meters.import.moreErrors', { count: errs.length - 8 })}` : ''}
@@ -1281,6 +1361,16 @@ export async function previewWeather(u, meter, items) {
  * v3.13.0 (Paket K1, #65) — `weather`: Erwartung nach dem Wetter je Abstand (`vorher|Datum`, previewWeather); bei
  * Heizarten misst der Sprung daran wie in Dialog und Seite „Zählerstände“, ohne Antwort die bisherige Regel.
  */
+/**
+ * Ergebnis des CSV-Imports je Zähler. v3.15.0 (E30) — mit „unverändert“: Ein gespeicherter Stand mit gleichem Inhalt
+ * bleibt unberührt (`unchanged`); bis dahin ging die Summe beim zweiten Einspielen derselben Datei nicht auf.
+ * @param {{imported?: number, overwritten?: number, unchanged?: number, skipped?: number}} res
+ */
+export function importResultText(res) {
+  const n = (v) => Number.isFinite(Number(v)) ? Number(v) : 0;
+  return t('meters.import.result', { imported: n(res?.imported), overwritten: n(res?.overwritten), unchanged: n(res?.unchanged), skipped: n(res?.skipped) });
+}
+
 function previewHtml(u, meter, preview, existing, weather = new Map(), sorted = previewRows(preview, existing)) {
   const unit = u.unit || '';
   const today = todayIso();
@@ -1293,8 +1383,9 @@ function previewHtml(u, meter, preview, existing, weather = new Map(), sorted = 
     const effect = !old ? 'new' : Number(old.counter) === Number(r.counter) ? 'same' : 'overwrite';
     const issues = checkReading({
       value: Number(r.counter), date: r.date, today, prev, typical,
-      deviceChanged: prev ? deviceChangedBetween(meter, prev.date, r.date) : false,
-      next, nextDeviceChanged: next ? deviceChangedBetween(meter, r.date, next.date) : false,
+      // v3.15.0 (#111) — mit den Ständen: am Tauschtag entscheidet der Stand das Gerät (lib/plausibility.js)
+      deviceChanged: prev ? deviceChangedBetween(meter, prev.date, r.date, prev.counter, Number(r.counter)) : false,
+      next, nextDeviceChanged: next ? deviceChangedBetween(meter, r.date, next.date, Number(r.counter), next.counter) : false,
       expected: prev ? weather.get(`${prev.date}|${r.date}`) ?? null : null,
     });
     const notes = issues.map(i => issueText(i, { unit, date: r.date }));

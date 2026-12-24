@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Energietracker\Services;
 
 use Energietracker\Config\Countries;
+use Energietracker\Country\Registry;
 use Energietracker\Services\Pdf\PdfWriter;
 
 /**
@@ -95,10 +96,14 @@ final class Co2SplitService
         [$stage, $share] = Co2CostService::stage($kg, $days);
         $factor = 1.0;
         $reductions = [];
-        if (!empty($t['co2_own_appliances'])) { $factor *= 0.95; $reductions[] = 'own_appliances'; }
+        // v3.15.0 (N1027) — die Faktoren aus dem Länderkern (§ 6 Abs. 3, § 9 CO2KostAufG, De\DeData::CO2_SPLIT_REDUCTIONS),
+        // am ersten Tag des Zeitraums; ein Land mit Schema, aber ohne Kürzungen kürzt nicht
+        $red = Registry::current($this->settings)->charges()->co2SplitReductions($period['from'])
+            ?? ['own_appliances' => 1.0, 'restriction_one' => 1.0, 'restriction_both' => 1.0];
+        if (!empty($t['co2_own_appliances'])) { $factor *= $red['own_appliances']; $reductions[] = 'own_appliances'; }
         $restriction = (string)($t['co2_restriction'] ?? 'none');
-        if ($restriction === 'one') { $factor *= 0.5; $reductions[] = 'restriction_one'; }
-        if ($restriction === 'both') { $factor = 0.0; $reductions[] = 'restriction_both'; }
+        if ($restriction === 'one') { $factor *= $red['restriction_one']; $reductions[] = 'restriction_one'; }
+        if ($restriction === 'both') { $factor = $red['restriction_both']; $reductions[] = 'restriction_both'; }
         return array_merge($base, [
             'case' => 'self_supplied', 'source' => implode(',', array_unique(array_column($rows, 'source'))), 'days' => $days,
             'emissions_kg' => round($em, 1), 'kg_per_m2' => $kg, 'stage' => $stage, 'landlord_share_pct' => $share,

@@ -182,7 +182,9 @@ t('Passwortfelder im Formular (mit Benutzername für Passwortmanager)', /<form c
 t('arbeitende Knöpfe zeigen ein Rad, still bei „Bewegung reduzieren“', /animation: et-spin/.test(rule(C, '.btn[aria-busy="true"]::after'))
   && /prefers-reduced-motion: reduce\) \{ \.btn\[aria-busy="true"\]::after \{ animation: none; \}/.test(C));
 const flexSrc = read('public/js/views/flexibility.js');
-t('Börsenpreise Monat für Monat mit Fortschritt', /syncSmardIntervals\(year, m\)/.test(flexSrc) && /<progress/.test(flexSrc) && /flex\.loadingPrices/.test(flexSrc));
+t('Börsenpreise Monat für Monat mit Fortschritt', /syncSmardIntervals\(year, m\)/.test(flexSrc) && /flex\.loadingPrices/.test(flexSrc)
+  // v3.15.0 (W2b, E68) — der Balken steht in der gemeinsamen Komponente, die Schritte zählt weiter die Ansicht
+  && /progressHtml\('smard-progress'\)/.test(flexSrc) && /progress\.start\(\{ total: last \}\)/.test(flexSrc) && /progress\.step\(m\)/.test(flexSrc) && /<progress>/.test(read('public/js/components/progress.js')));
 const haAdd = 'https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FBingerminger%2Fenergietracker-ha';
 t('Home-Assistant-App: Knopf in README (DE/EN), Handbuch (DE/EN) und App',
   ['README.md', 'README.de.md', 'docs/anleitungen/home-assistant.md', 'docs/en/anleitungen/home-assistant.md'].every(f => read(f).includes(haAdd))
@@ -222,10 +224,11 @@ console.log('Schaubilder, Saldo-Karte, Werkstatt, Vertragskarten (components.css
   // A2 — die Spanne der unsicheren Schätzung in Fließschrift und kleiner, nicht 22 px Mono über fünf Zeilen
   const range = decl('.balance-verdict__value[data-role="verdict-range"]');
   t('A2: Spanne der Saldo-Karte kompakt (Fließschrift, 13 px)', /font-family: var\(--font-sans/.test(range) && /font-size: var\(--fs-sm\)/.test(range), range);
-  // A4 — Werkstatt am Touchgerät: Felder, Auswahl, Regler und Chips 44 px
-  const coarse = (C.match(/@media \(pointer: coarse\) \{ ([^{}]*)\{ min-height: 44px; \} \}/g) || []).join(' ');
-  t('A4: Werkstatt bei Touch 44 px (Chips, Zahlenfelder, Auswahl, Regler)', ['.ws-chip', '.ws__controls input[type="number"]', '.ws__controls select', '.ws-range input[type="range"]']
-    .every(sel => coarse.includes(sel)), coarse.slice(0, 200));
+  // A4 — Werkstatt am Touchgerät: Felder, Auswahl, Regler und Chips 44 px. v3.15.0 (K3b, E91) — die Werkstatt je Zähler ist
+  // entfallen; die drei Stufen (werkstatt.css) haben Zahlenfelder, Regler, Schalter und Knöpfe immer 44 px hoch
+  const WK = read('public/css/werkstatt.css');
+  t('A4: Werkstatt 44 px (Zahlenfelder, Regler, Schalter, Knöpfe)', ['.wk-input .input { width: 7.5rem; min-height: 44px;', '.wk input[type="range"] { width: 100%; min-height: 44px;',
+    '.wk-switch { display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; }', '.wk-next .btn { min-height: 44px; }'].every(x => WK.includes(x)));
   // A5 — leere Vertragskarte: unten nicht mehr Abstand als oben
   t('A5: Vertragskarte ohne Absatzrand unten', /margin-bottom: 0/.test(decl('.contract-overview__row > p:last-child')));
 }

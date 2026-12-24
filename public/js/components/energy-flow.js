@@ -35,7 +35,7 @@
 import { t, tp } from '../lib/i18n.js';
 import { fmt, escapeHtml, intlLocale } from '../lib/format.js';
 import { api } from '../api.js';
-import { info } from './info.js';
+import { info, infoNote } from './info.js';
 import { icon } from '../lib/icons.js';
 
 const esc = escapeHtml;
@@ -368,6 +368,9 @@ function estimateNotes(st, e, est, m) {
       readings = ` (${tp('interpolation.readingsRange', inf.readings, { count: inf.readings, from: fmt.month(inf.from), to: fmt.month(inf.to) })})`;
     }
     out.push(t('explainer.energy.interpolatedNote', { series: names, readings }));
+    // v3.15.0 (Feinschliff fs3, A5-14) — derselbe Satz kurz, ohne Ablesungen und Folgesatz (für die Fußnote mit ⓘ)
+    out.long = out[out.length - 1];
+    out.short = t('explainer.energy.interpolatedShort', { series: names });
   }
   if (est.above.length) {
     out.push(st.scope === 'month'
@@ -421,8 +424,22 @@ function renderView(st, uid) {
   const notes = [];
   if (m.calc) notes.push(t('explainer.energy.calcNote'));
   if (e.row.self_consumption_assumed) notes.push(t('explainer.energy.assumedNote'));
-  notes.push(...estimateNotes(st, e, est, m));   // v3.9.0 (V4)
-  return { svg, chips: chipsHtml(st.focus, m, set), items, label, caption: captionText(m, label), note: notes.join(' ') };
+  const estNotes = estimateNotes(st, e, est, m);   // v3.9.0 (V4)
+  notes.push(...estNotes);
+  const note = notes.join(' ');
+  // v3.15.0 (Feinschliff fs3, A5-14) — langer Hinweis (verteilte Reihen mit dem Zeitraum der Ablesungen, im unordentlichen
+  // Haushalt über 400 Zeichen klein): der Satz zu den verteilten Reihen kurz, die übrigen Hinweise (Widerspruch, Teilmonat)
+  // bleiben sichtbar; der ganze Text im ⓘ
+  const noteShort = estNotes.short && note.length > NOTE_MAX ? notes.map(n => (n === estNotes.long ? estNotes.short : n)).join(' ') : '';
+  return { svg, chips: chipsHtml(st.focus, m, set), items, label, caption: captionText(m, label), note, noteShort };
+}
+
+/** v3.15.0 (Feinschliff fs3, A5-14) — ab so vielen Zeichen steht unter dem Bild nur der erste Satz, der Rest im ⓘ. */
+export const NOTE_MAX = 160;
+
+/** Fußnote unter dem Bild: kurz mit ⓘ, sonst der ganze Text (escaped). */
+export function noteHtml(v) {
+  return v?.noteShort ? `${esc(v.noteShort)}\u2060${infoNote(t('explainer.energy.noteTerm'), v.note)}` : esc(v?.note || '');
 }
 
 /** v3.9.0 (V4) — „≈ “ vor einem Wert, der an einer verteilten Reihe hängt. */
@@ -485,7 +502,7 @@ export function energyFigureHtml(input, opts = {}) {
     <div class="ef-chips" role="group" aria-label="${esc(t('explainer.energy.chipsGroup'))}">${v.chips}</div>
     <p class="ef-detail" aria-live="polite"></p>
     <ul class="sr-only ef-list">${v.items.map(i => `<li>${esc(i.text)}</li>`).join('')}</ul>
-    <p class="fussnote"${v.note ? '' : ' hidden'}>${esc(v.note)}</p>
+    <p class="fussnote"${v.note ? '' : ' hidden'}>${noteHtml(v)}</p>
     <p class="explainer__text">${esc(v.caption)}</p>
   </figure>`;
 }
@@ -603,7 +620,7 @@ function update(fig, st) {
   const list = fig.querySelector('.ef-list');
   if (list) list.innerHTML = v.items.map(i => `<li>${esc(i.text)}</li>`).join('');
   const note = fig.querySelector('.fussnote');
-  if (note) { note.textContent = v.note; note.hidden = !v.note; }
+  if (note) { note.innerHTML = noteHtml(v); note.hidden = !v.note; }
   const text = fig.querySelector('.explainer__text');
   if (text) text.textContent = v.caption;
   const period = fig.querySelector('.ef-period');

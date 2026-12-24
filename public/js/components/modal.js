@@ -404,17 +404,19 @@ let confirmSeq = 0;
 // v3.14.0 — `icons`: Grafik je Knopf ({ cancel, ok }, Namen aus lib/icons.js), etwa für die Rückfrage des Einstiegs, wo
 // jeder Knopf eine Grafik trägt; ohne `icons` bleiben die Knöpfe wie bisher
 // v3.14.0 — `pulse`: Rückfrage des Einstiegs, die Bestätigung pulsiert beim Öffnen einmal (pulseOnce)
-export function confirmModal({ title, message, detail = '', confirmLabel = 'OK', danger = false, icons = null, pulse = false }) {
+export function confirmModal({ title, message, items = [], detail = '', confirmLabel = 'OK', danger = false, icons = null, pulse = false }) {
   return new Promise(resolve => {
     // v3.7.0 (Qualität) — alertdialog: Der Bildschirmleser liest beim Öffnen
     // Titel UND Frage; der Fokus steht auf „Abbrechen“ (erster Knopf der
     // Fußleiste), ein versehentliches Enter löscht nichts.
     const msgId = `modal-message-${++confirmSeq}`;
+    // v3.15.0 (#123) — `items`: Liste unter der Frage (woran ein Dokument hängt), vorgelesen wie Frage und Zusatz
+    const list = items.length ? `<ul id="${msgId}-items" data-role="confirm-items">${items.map(i => `<li>${escapeHtml(i)}</li>`).join('')}</ul>` : '';
     const ctrl = openModal({
       title: title ?? t('common.confirm'),
       role: 'alertdialog',
-      describedBy: detail ? `${msgId} ${msgId}-detail` : msgId,
-      body: `<p id="${msgId}">${escapeHtml(message)}</p>${detail ? `<p class="muted" id="${msgId}-detail" data-role="confirm-detail">${escapeHtml(detail)}</p>` : ''}`,
+      describedBy: [msgId, list ? `${msgId}-items` : '', detail ? `${msgId}-detail` : ''].filter(Boolean).join(' '),
+      body: `<p id="${msgId}">${escapeHtml(message)}</p>${list}${detail ? `<p class="muted" id="${msgId}-detail" data-role="confirm-detail">${escapeHtml(detail)}</p>` : ''}`,
       footer: icons ? `
         <button type="button" class="btn btn--ghost" data-act="cancel">${icon(icons.cancel, { size: 16 })}<span>${escapeHtml(t('common.cancel'))}</span></button>
         <button type="button" class="btn ${danger ? 'btn--danger' : 'btn--primary'}" data-act="ok">${icon(icons.ok, { size: 16 })}<span>${escapeHtml(confirmLabel)}</span></button>

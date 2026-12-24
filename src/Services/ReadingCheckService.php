@@ -232,13 +232,20 @@ final class ReadingCheckService
     /**
      * Befund eines Zählers.
      *
-     * @return array{checks:list<array<string,mixed>>, duplicates:list<array<string,mixed>>, level_shift:?array<string,mixed>, basis:?string, unit:string, billing_only:list<string>, skipped:list<array<string,mixed>>}
+     * @return array{checks:list<array<string,mixed>>, duplicates:list<array<string,mixed>>, level_shift:?array<string,mixed>, basis:?string, unit:string, billing_only:list<string>, skipped:list<array<string,mixed>>, rounded:list<array<string,mixed>>}
      */
     public function forMeter(string $utility, array $meter, ?string $today = null): array
     {
         $today ??= date('Y-m-d');
+        // v3.15.0 (zr2) — übergangene Stände und die Rechnung der App am Tag der Prüfung (atDate), nicht an der echten Uhr
+        return $this->consumption->atDate($today, fn() => $this->forMeterOn($utility, $meter, $today));
+    }
+
+    /** @return array<string,mixed> forMeter() am Tag `$today` */
+    private function forMeterOn(string $utility, array $meter, string $today): array
+    {
         $unit = (string)(Utilities::exists($utility) ? (Utilities::get($utility)['unit'] ?? '') : '');
-        $out = ['checks' => [], 'duplicates' => [], 'level_shift' => null, 'basis' => null, 'unit' => $unit, 'billing_only' => [], 'skipped' => []];
+        $out = ['checks' => [], 'duplicates' => [], 'level_shift' => null, 'basis' => null, 'unit' => $unit, 'billing_only' => [], 'skipped' => [], 'rounded' => []];
         if (!Utilities::exists($utility) || !Utilities::isCumulative($utility) || !empty($meter['is_group'])
             || ($meter['capture'] ?? 'counter') === 'period' || empty($meter['id'])) {
             return $out;
@@ -251,9 +258,15 @@ final class ReadingCheckService
         foreach ($all as $r) if (!empty($r['is_billing_only'])) $out['billing_only'][] = (string)($r['id'] ?? '');
         // v3.12.0 (Skeptiker M7) — Ein Stand, den die Rechnung übergeht, wirkt sonst still nicht. Nur zum Nachsehen: Die Agenda meldet ihn nicht
         $out['skipped'] = $this->consumption->skippedReadings($utility, $meter, $all);
+        // v3.15.0 (#111, additiv) — getrennt davon die Stände am Tauschtag, die zählen und vermutlich gerundet sind
+        // (MeterService::swapRoundingHints, dieselben wie `swap_rounded` in den Warnungen der Ansicht). Nur zum Nachsehen wie
+        // `skipped`; die Agenda meldet sie nicht.
+        $skippedIds = array_flip(array_filter(array_map(fn($w) => is_scalar($w['reading_id'] ?? null) ? (string)$w['reading_id'] : null, $out['skipped'])));
+        $out['rounded'] = array_values(array_filter(MeterService::swapRoundingHints($meter, $all),
+            fn($w) => !isset($skippedIds[(string)($w['reading_id'] ?? '')])));
 
         $points = $this->points($utility, $meter, $all, $today);
-        $iv = $this->intervals($utility, $meter, $points);
+        $iv = $this->intervals($utility, $meter, $points, $today);
         $ctx = $this->context($utility, $meter, $iv);
         if ($ctx !== null) {
             $out['basis'] = $ctx['method'];
@@ -287,7 +300,7 @@ final class ReadingCheckService
     private function undecidedChecks(string $utility, array $meter, array $all, string $today, ?string $minFrom): array
     {
         $points = $this->points($utility, $meter, $all, $today, true);
-        $iv = $this->intervals($utility, $meter, $points);
+        $iv = $this->intervals($utility, $meter, $points, $today);
         $ctx = $this->context($utility, $meter, $iv);
         if ($ctx !== null && $minFrom !== null) $ctx = $this->withMinFrom($ctx, $iv, $minFrom);
         if ($ctx === null) return [];
@@ -390,7 +403,7 @@ final class ReadingCheckService
         $today ??= date('Y-m-d');
         $out = []; $one = [];
         foreach (array_values($pairs) as $i => $p) {
-            [$out[$i], $x] = $this->expectationStart($utility, $meter, (string)$p[0], (string)$p[1]);
+            [$out[$i], $x] = $this->expectationStart($utility, $meter, (string)$p[0], (string)$p[1], $today);
             if ($x !== null) $one[$i] = $x;
         }
         if ($one === []) return $out;
@@ -410,7 +423,7 @@ final class ReadingCheckService
      *
      * @return array{0: array<string,mixed>, 1: ?array<string,mixed>}
      */
-    private function expectationStart(string $utility, array $meter, string $from, string $to): array
+    private function expectationStart(string $utility, array $meter, string $from, string $to, ?string $today = null): array
     {
         $unit = (string)(Utilities::exists($utility) ? (Utilities::get($utility)['unit'] ?? '') : '');
         $days = self::days($from, $to);
@@ -421,7 +434,7 @@ final class ReadingCheckService
             || !self::isHeatMeter($utility, $meter)) {
             return [$out, null];   // andere Arten wie bisher
         }
-        $baseline = MeterService::activeBaselineDate($meter);
+        $baseline = MeterService::activeBaselineDate($meter, $today);   // v3.15.0 (zr2) — wie intervals(), am Tag der Prüfung
         return [$out, ['j' => 0, 'from' => $from, 'to' => $to, 'd0' => self::dayNo($from), 'd1' => self::dayNo($to), 'days' => $days,
                        'raw' => 0.0, 'kwh' => 0.0, 'valid' => true, 'pre' => $baseline !== null && $from < $baseline, 'hdd' => 0.0, 'temp_ok' => false]];
     }
@@ -441,7 +454,7 @@ final class ReadingCheckService
         $all = array_values(array_filter($readings ?? $this->readings->list($utility, (string)$meter['id']),
             fn($r) => !isset($skip[(string)($r['id'] ?? '')])));
         $points = $this->points($utility, $meter, $all, $today);
-        $iv = $this->intervals($utility, $meter, $points);
+        $iv = $this->intervals($utility, $meter, $points, $today);
         $ctx = $this->context($utility, $meter, $iv);   // ergänzt `hdd` und `temp_ok` je Abstand
         if ($ctx === null) $this->addDegreeDays($iv, $base);
         $usable = array_values(array_filter($iv, fn($y) => $y['valid'] && !$y['pre']));
@@ -519,7 +532,8 @@ final class ReadingCheckService
     /** Heizart der Prüfung: Art mit Heizbezug oder Strom der Wärmepumpe (context(), expectationFor()). */
     private static function isHeatMeter(string $utility, array $meter): bool
     {
-        return Utilities::isHgtRelevant($utility)
+        // v3.15.0 (#102) — ein Gaszähler nur für Warmwasser prüft ohne Wetter (Utilities::isHeatingMeter)
+        return Utilities::isHeatingMeter($utility, $meter)
             || ($utility === 'strom' && Utilities::roleOf('strom', $meter) === 'heat_pump');
     }
 
@@ -551,18 +565,21 @@ final class ReadingCheckService
     /**
      * Abstände zwischen aufeinanderfolgenden Punkten. Index j: von Punkt j−1 bis j.
      * `d0`, `d1`: Tagesnummern von Beginn und Ende (für Suche und Fenster).
+     * v3.15.0 (zr2) — `$today`: die Zäsur, die an diesem Tag wirkt (wie die Punkte bis zu ihm), ohne Tag heute; bis
+     * v3.14 immer die echte Uhr.
      *
      * @param list<array<string,mixed>> $points
      * @return array<int,array<string,mixed>>
      */
-    private function intervals(string $utility, array $meter, array $points): array
+    private function intervals(string $utility, array $meter, array $points, ?string $today = null): array
     {
         $u = Utilities::get($utility);
         $toKwh = !empty($u['unit_to_kwh']);
         $devicesById = [];
         foreach ($meter['devices'] ?? [] as $d) $devicesById[(string)($d['id'] ?? '')] = $d;
-        $dev = fn(array $r): ?string => isset($r['device_id']) ? (string)$r['device_id'] : ($this->meters->deviceOnDate($meter, (string)$r['date'])['id'] ?? null);
-        $baseline = MeterService::activeBaselineDate($meter);
+        // v3.15.0 (#111) — ohne Gerät nach Tag und Stand wie beim Speichern (MeterService::deviceFor)
+        $dev = fn(array $r): ?string => isset($r['device_id']) ? (string)$r['device_id'] : (MeterService::deviceFor($meter, (string)$r['date'], $r['counter'] ?? null)['id'] ?? null);
+        $baseline = MeterService::activeBaselineDate($meter, $today);
         $out = [];
         $n = count($points);
         for ($j = 1; $j < $n; $j++) {

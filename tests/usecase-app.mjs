@@ -29,6 +29,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { guardServer } from './server-guard.mjs';   // v3.15.0 — Server endet mit der Suite
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -99,14 +100,17 @@ async function pickPort() {
  * v3.14.0 (O6) — `ingress`: wie in der App für Home Assistant; der Server vertraut 127.0.0.1 (wie dem Supervisor), und die
  * Seite kommt mit `X-Ingress-Path` (index.php setzt dann `<meta name="et-ingress-host">`).
  */
-export async function startServer({ proxy = false, lang = 'de', admin = 'Verwalterin', ingress = false } = {}) {
+export async function startServer({ proxy = false, lang = 'de', admin = 'Verwalterin', ingress = false, ini = {} } = {}) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const dataDir = mkdtempSync(join(tmpdir(), 'et-usecase-'));
     const port = await pickPort();
-    const env = { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null', ET_WEATHER: 'off' };
+    const env = { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null', ET_WEATHER: 'off', ET_MARKET_PRICES: 'off' };   // v3.15.0 (b4c)
     if (proxy) Object.assign(env, { ET_AUTH: 'proxy', ET_TRUSTED_PROXIES: '127.0.0.1', ET_PROXY_USER_HEADER: PERSON_HEADER });
     if (ingress) env.ET_TRUSTED_PROXIES = '127.0.0.1';
-    const proc = spawn('php', ['-S', `127.0.0.1:${port}`, 'router.php'], { cwd: ROOT, env, stdio: 'ignore' });
+    // v3.15.0 (Paket res) — `ini`: PHP-Werte des Servers (`-d`), etwa eine kleine post_max_size
+    const php = Object.entries(ini).flatMap(([k, v]) => ['-d', `${k}=${v}`]);
+    const proc = spawn('php', [...php, '-S', `127.0.0.1:${port}`, 'router.php'], { cwd: ROOT, env, stdio: 'ignore' });
+    guardServer(proc);
     const base = `http://127.0.0.1:${port}/`;
     let up = false;
     for (let i = 0; i < 100 && !up && proc.exitCode === null; i++) { try { up = (await realFetch(base + 'api/health')).ok; } catch { await sleep(100); } }

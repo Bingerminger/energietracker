@@ -15,8 +15,9 @@ final class ForecastPriceMissingEndpointTest extends HttpServerTestCase
     {
         $this->startServer();
         $m = $this->json('POST', '/api/utility/strom/meters', ['name' => 'Werkstatt']);
-        // 230 kWh je Monat über 14 Monate bis zum Ersten dieses Monats (Tage relativ zu heute, kein fester Kalender)
-        $start = date('Y-m-01', strtotime(date('Y-m-01') . ' -14 months'));
+        // 230 kWh je Monat über 14 Monate bis zum Ersten dieses Monats (Tage relativ zu heute, kein fester Kalender);
+        // v3.15.0 (zr) — der Monat der App, nicht des Testprozesses
+        $start = date('Y-m-01', strtotime(substr($this->appToday(), 0, 7) . '-01 -14 months'));
         for ($i = 0; $i <= 14; $i++) {
             $this->json('POST', '/api/utility/strom/readings', ['meter_id' => $m['id'],
                 'date' => date('Y-m-d', strtotime("$start +$i months")), 'counter' => 1000 + 230 * $i]);

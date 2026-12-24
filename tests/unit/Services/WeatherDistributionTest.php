@@ -177,11 +177,17 @@ final class WeatherDistributionTest extends ServiceTestCase
         self::assertSame($this->rows('gas', $meter, false), $this->rows('gas', $meter));
     }
 
-    /** Saldo, Abrechnungsjahr und Kosten bleiben nach Tagen: Byte für Byte wie gleichmäßig, nur die Menge der Monate ändert sich. */
-    public function testBalanceBillingYearAndCostsStayByDays(): void
+    /**
+     * Saldo, Abrechnungsjahr und Kosten folgen nicht der Verteilung nach dem Wetter: Byte für Byte wie gleichmäßig, nur die
+     * Menge der Monate ändert sich. v3.15.0 (F1045) — hieß `testBalanceBillingYearAndCostsStayByDays`: Seit der
+     * Mengenaufteilung teilt die Abrechnung Heizgas nach Gradtagzahlen, nicht mehr nach Tagen. Der Vertrag hier wählt
+     * „nach Tagen“, damit die Beträge von Hand nachrechenbar bleiben; dieselbe Gleichheit mit der Vorgabe am Ende.
+     */
+    public function testBalanceBillingYearAndCostsDoNotFollowTheWeatherDistribution(): void
     {
         $meter = $this->gasHouse();
-        $this->contracts->create('gas', ['meter_id' => $meter['id'], 'provider' => 'Stadtwerke Musterstadt', 'tariff_name' => 'Basis', 'start' => '2023-01-01', 'end' => null,
+        $created = $this->contracts->create('gas', ['meter_id' => $meter['id'], 'provider' => 'Stadtwerke Musterstadt', 'tariff_name' => 'Basis', 'start' => '2023-01-01', 'end' => null,
+            'quantity_split' => 'days',
             'working_prices' => [['from' => '2023-01-01', 'ct_per_kwh' => 10.0]], 'base_prices' => [['from' => '2023-01-01', 'eur_per_month' => 12.0]],
             'advance_payments' => [['from' => '2023-01-01', 'amount_eur' => 150.0]]]);
         $meter = $this->meters->list('gas')[0];
@@ -222,6 +228,13 @@ final class WeatherDistributionTest extends ServiceTestCase
         $yd = $this->consumption->atDate('2025-07-01', fn() => (new \ReflectionMethod($model, 'yearData'))->invoke($model, 'gas', 2023));
         self::assertEqualsWithDelta(10.0, $yd['kwh_cost'] / $yd['value_priced'] * 100, 0.0005, 'Arbeitspreis im Bericht');
         self::assertLessThan($yd['value_priced'] - 20.0, $yd['value'], 'Monatswerte 2023 nach dem Wetter');
+        // v3.15.0 (F1045) — mit der Vorgabe (Gradtagzahlen) ebenso: Die Verteilung nach dem Wetter ändert die Abrechnung nicht
+        $this->contracts->update('gas', (string)$created['id'], ['quantity_split' => null]);
+        $meter = $this->meters->list('gas')[0];
+        [$statusOld, $billingOld] = $state(false);
+        [$statusNew, $billingNew] = $state(null);
+        self::assertSame($statusOld, $statusNew, 'mit Gradtagzahlen: Saldo-Karte');
+        self::assertSame($billingOld, $billingNew, 'mit Gradtagzahlen: Abrechnungsjahr');
     }
 
     /**

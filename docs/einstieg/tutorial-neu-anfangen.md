@@ -59,6 +59,11 @@ unter Einstellungen → Daten und Sicherung.
 ist, bewahrt die App sie für dein Haus auf; die Leiste unten nennt, wie viele warten. **„Zum Stand davor“ trägt sie in
 dein Haus ein.** Mit „Leer anfangen“ gehen sie wie deine übrigen Daten; die Sicherung davor hält sie.
 
+*(v3.15.0)* **Das Klimanormal des Beispiels geht mit.** Beide Wege bringen das Klimanormal von vorher zurück (oder
+keins). Liegt es nach dem Verlassen mit einer älteren Version noch da und gilt für deinen Standort, steht unter „Zu tun“:
+**„Das Klimanormal stammt vermutlich aus dem Beispielhaushalt. Bitte Standort prüfen.“** Trag deinen Ort unter
+Verbindungen → Wetterdaten ein; wohnst du wirklich am Ort der Beispiele, hakst du den Hinweis ab.
+
 ### 3. Neu anfangen
 
 Einstellungen → **Daten und Sicherung** → ganz unten **„Neu anfangen …“** (oder in der Liste „Erste Schritte“ unten
@@ -91,12 +96,15 @@ ohne Daten.
 
 ### 5. Sicherung zurückholen
 
-Jeder Weg oben legt vorher einen Snapshot an. Einstellungen → **Daten und Sicherung** → „Gespeicherte Snapshots“: Der
+Jeder Weg oben legt vorher eine Sicherung an. Einstellungen → **Daten und Sicherung** → „Gespeicherte Sicherungen“: Der
 Grund steht dabei (**„vor Neu anfangen“**, **„vor Beispielhaushalt“**, **„vor Löschen eines Zählers“**). Klick auf
 **„Einspielen …“** und bestätige. Auch dabei sichert die App den jetzigen Stand zuerst.
 
-**Wie lange?** Automatische Snapshots räumt die App nach **30 Tagen** auf, mindestens drei je Anlass bleiben. Den
-Stand vor einem Beispielhaushalt behält sie, solange der Beispielhaushalt geladen ist. Für länger: „Herunterladen“.
+**Wie lange?** Automatische Sicherungen räumt die App nach **30 Tagen** auf, mindestens drei je Anlass bleiben. Den
+Stand vor einem Beispielhaushalt behält sie, solange der Beispielhaushalt geladen ist. *(v3.15.0)* Lag darunter dein
+eigenes Haus und geht es danach **leer** weiter („Leer anfangen“ beim Verlassen oder „Ganz leer“ im Beispiel), behält sie
+ihn **dauerhaft**, bis du ihn löschst (Anlass **„eigenes Haus vor Beispielhaushalt (bleibt)“**). Für eine Kopie außerhalb
+der App: „Herunterladen“.
 
 Eine Sicherung aus einer anderen Installation spielst du in der ersten Station **„Sprache“** (klein darunter) oder unter
 Daten und Sicherung über **„Sicherung einspielen“** ein. Danach führt die Liste **„Wieder in Betrieb“** durch das, was

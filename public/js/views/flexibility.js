@@ -26,16 +26,20 @@
 // Umsatzsteuer, das Auto mit seinen Steckzeiten aus evcc (Schild und Satz
 // zur Grundlage). Die Sätze stehen in lib/flex-text.js.
 // =====================================================================
-import { api } from '../api.js';
+import { api, marketStep } from '../api.js';
+import { energyChartsNote } from '../components/dynamic-tariff-card.js';   // v3.15.0 (b4c, #88) — zweite Nennung
 import { fmt, escapeHtml, todayIso } from '../lib/format.js';
 import { toastErr, toastOk } from '../components/toast.js';
 import { confirmModal } from '../components/modal.js';
-import { t } from '../lib/i18n.js';
-import { info } from '../components/info.js';
+import { progressHtml, progressOf } from '../components/progress.js';   // v3.15.0 (W2b, E68)
+import { t, tp } from '../lib/i18n.js';
+import { info, infoNote } from '../components/info.js';
 import { docUrl } from '../lib/docs.js';
 import { resultCardHtml, downloadResultCard } from '../components/result-card.js';
 import { windowText, leverLabel, actionText, evBasisText, availabilityTagText, assumptionsText } from '../lib/flex-text.js';
 import { icon } from '../lib/icons.js';
+import { getUtilities } from '../state.js';   // v3.15.0 (Feinschliff F4) — Art der Reihen aus der SSOT
+import { foldHtml } from '../lib/blocks.js';   // v3.15.0 (Feinschliff F3) — der eine Aufklapper (Verhalten: Router)
 
 const esc = escapeHtml;
 
@@ -53,6 +57,9 @@ export async function render(container, _params = [], ctx = {}) {
   }
   const years = [now, now - 1, now - 2, now - 3];
   const meters = [...(r.meters || [])].sort((a, b) => Number(b.controllable) - Number(a.controllable));
+  // v3.15.0 (Feinschliff F4, A5-13) — Reihen mit Art und Zählername, nie mit internen Schlüsseln (bis dahin
+  // „pv_erzeugung · m_pv_speicher_entladen“ für Zähler, die die Flexibilität nicht rechnet)
+  const seriesNames = await seriesLabels(series.series || [], meters);
   const ins = r.insights || null;
   let season = ins?.season_now || 'winter';
   const spec = ins ? cardSpec(ins, year) : null;
@@ -67,27 +74,25 @@ export async function render(container, _params = [], ctx = {}) {
         <button type="button" class="btn btn--ghost" id="flex-smard">${esc(t('flex.loadPrices', { year }))}</button>
       </div>
     </div>
-    <div class="load-progress" data-role="smard-progress" role="status" aria-live="polite" hidden>
-      <progress max="12" value="0"></progress> <span class="muted small" data-role="smard-text"></span>
-    </div>
+    ${progressHtml('smard-progress')}
     <p class="muted">${esc(t('flex.intro'))} <a href="${esc(docUrl('flexibility'))}">${esc(t('common.guide'))}</a></p>
     ${ins ? missingCard(ins, year) : legacyBanners(r, meters, year)}
     ${spec ? `<div class="flex-result">${resultCardHtml(spec)}
       <div class="ws-actions"><button type="button" class="btn btn--primary" id="flex-image">${esc(t('flex.card.image'))}</button></div></div>` : ''}
     ${ins ? actionsCard(ins) : ''}
-    ${ins?.pattern ? `<div class="card flex-ampel" id="flex-ampel">${ampelHtml(ins, season, year)}</div>` : ''}
+    ${ins?.pattern ? `<div class="card flex-ampel">${flexFold('ampel', t('flex.ampel.title'), `<div id="flex-ampel">${ampelHtml(ins, season, year)}</div>`)}</div>` : ''}
     ${ins ? windowsCard(ins, season) : ''}
     ${ins?.solar ? solarCard(ins, year) : ''}
     ${ins ? leversCard(ins) : ''}
     ${r.prices?.available || r.battery || (r.module3 || []).length ? `<section class="flex-check" data-min-level="expert">
-      <h2 class="flex-check__title">${esc(t('flex.check.title'))}</h2>
-      <p class="muted small">${esc(t('flex.check.lead'))}</p>
+      ${flexFold('check', t('flex.check.title'), `<p class="muted small flex-check__lead">${esc(t('flex.check.lead'))}</p>
       ${r.prices?.available ? meters.map(m => meterCard(m, r.year)).join('') : ''}
       ${r.battery ? batteryCard(r.battery) : ''}
-      ${(r.module3 || []).map(module3Card).join('')}
+      ${(r.module3 || []).map(module3Card).join('')}`)}
     </section>` : ''}
-    ${seriesCard(series.series || [], new Map(meters.map(m => [m.meter_id, m.name])))}
-    ${r.prices?.available ? `<p class="muted small">${esc(t('flex.attribution'))}</p>` : ''}`;
+    ${seriesCard(series.series || [], seriesNames)}
+    ${r.prices?.available ? `<p class="muted small">${esc(t('flex.attribution'))}</p>` : ''}
+    ${energyChartsNote(!!(r.prices?.available && r.prices?.energy_charts_days), 'flex-energy-charts')}`;
 
   container.querySelector('#flex-year').addEventListener('change', (e) => { location.hash = `#/flexibility?year=${e.target.value}`; });
   // v3.6.0 — Jahreszeit der Ampel: dieselben Zahlen vom Server, nur eine andere Auswahl
@@ -96,8 +101,9 @@ export async function render(container, _params = [], ctx = {}) {
     if (!b) return;
     season = b.dataset.season;
     container.querySelector('#flex-ampel').innerHTML = ampelHtml(ins, season, year);
-    const w = container.querySelector('#flex-windows');
-    if (w) w.outerHTML = windowsCard(ins, season);
+    // v3.15.0 (Feinschliff fs3, A5-13) — nur der Inhalt: Der Abschnitt bleibt, wie er ist (offen oder zu)
+    const w = container.querySelector('#flex-windows [data-role="flex-windows-body"]');
+    if (w) w.innerHTML = windowsBody(ins, season);
     container.querySelector(`#flex-ampel [data-season="${season}"]`)?.focus();
   });
   container.querySelector('#flex-image')?.addEventListener('click', async () => {
@@ -108,30 +114,29 @@ export async function render(container, _params = [], ctx = {}) {
   // Wochenpakete von smard.de; bei langsamer Verbindung wartete man bisher stumm
   const smard = async (e) => {
     const btn = e.currentTarget;
-    const box = container.querySelector('[data-role="smard-progress"]');
-    const bar = box.querySelector('progress');
-    const text = box.querySelector('[data-role="smard-text"]');
+    const progress = progressOf(container, 'smard-progress');   // v3.15.0 (W2b, E68) — gemeinsame Komponente
     const now = new Date();
     const last = year < now.getFullYear() ? 12 : now.getMonth() + 1;
     btn.disabled = true; btn.setAttribute('aria-busy', 'true');
-    bar.max = last; bar.value = 0; box.hidden = false;
+    progress.start({ total: last });
     let slots = 0;
     try {
       for (let m = 1; m <= last; m++) {
-        text.textContent = t('flex.loadingPrices', { month: month(year, m), n: m, total: last });
-        const s = await api.syncSmardIntervals(year, m);
+        progress.say(t('flex.loadingPrices', { month: month(year, m), n: m, total: last }));
+        // v3.15.0 (b4c) — nach 429 eine kurze Pause abwarten und weitermachen (Energy-Charts: 2 Anfragen je Minute)
+        const s = await marketStep(() => api.syncSmardIntervals(year, m),
+          (dt) => progress.say(t('tariff.market.waiting', { source: dt?.source || '', time: dt?.time || '' })));
         slots = s.slots;
-        bar.value = m;
+        progress.step(m);
       }
       toastOk(t('flex.pricesLoaded', { year, slots: fmt.int(slots) }));
       render(container, _params, ctx);
     } catch (err) {
       toastErr(err.message);
-      btn.disabled = false; btn.removeAttribute('aria-busy'); box.hidden = true;
+      btn.disabled = false; btn.removeAttribute('aria-busy'); progress.stop();
     }
   };
   container.querySelector('#flex-smard').addEventListener('click', smard);
-  container.querySelector('[data-act="flex-smard"]')?.addEventListener('click', () => container.querySelector('#flex-smard').click());
   container.querySelectorAll('[data-series-del]').forEach(b => b.addEventListener('click', async () => {
     if (!await confirmModal({ message: t('flex.series.confirmDelete'), confirmLabel: t('flex.series.delete'), danger: true })) return;
     try { await api.deleteInterval(b.dataset.seriesDel); render(container, _params, ctx); }
@@ -169,14 +174,25 @@ function cardSpec(ins, year) {
 
 // ── Karten ────────────────────────────────────────────────────────────
 
+/**
+ * v3.15.0 (Feinschliff fs3, A5-13) — die Seite in Abschnitten: Jede Karte ist ein Aufklapper der App (Kopf mit Pfeil wie
+ * „Rechenweg und Hinweise“), gemerkt je Gerät. Offen beim ersten Aufruf nur „Was du tun kannst“ und „Dein Hebel“; bis dahin
+ * war die Seite am iPad rund 5500 px lang. Der Rahmen (Karte, `id`, Stufe) bleibt außen, damit Jahreszeit und Stufe den
+ * Abschnitt nicht neu zeichnen.
+ */
+function flexFold(name, title, body, { open = false, icon: ico = '' } = {}) {
+  return foldHtml({ id: `flex-${name}-head`, level: 2, title, body, flat: true, open, icon: ico, key: `et.fold.flex-${name}`, role: `flex-${name}` });
+}
+
 /** v3.6.0 — Einladung: was fehlt und was es bringt. */
+// v3.15.0 (Feinschliff fs3, A5-19) — ein Knopf je Aufgabe: Börsenpreise lädt der Knopf oben rechts (`#flex-smard`); bis dahin
+// stand derselbe Knopf noch einmal in dieser Liste
 function missingCard(ins, year) {
   const miss = ins.missing || [];
   if (!miss.length) return '';
   return `<div class="card flex-missing">
     <h2 class="card__title">${esc(t('flex.missing.title'))}</h2>
-    <ul class="flex-missing__list">${miss.map(k => `<li class="zeile" data-missing="${esc(k)}">${icon('info', { size: 20 })}<span class="zeile__text">${t(`flex.missing.${k}`, { year })}</span>${k === 'prices'
-      ? `<button type="button" class="btn btn--sm btn--primary zeile__aktion" data-act="flex-smard">${esc(t('flex.loadPrices', { year }))}</button>` : ''}</li>`).join('')}</ul>
+    <ul class="flex-missing__list">${miss.map(k => `<li class="zeile" data-missing="${esc(k)}">${icon('info', { size: 20 })}<span class="zeile__text">${t(`flex.missing.${k}`, { year })}</span></li>`).join('')}</ul>
     <p class="muted small"><a href="${esc(docUrl('flexibility'))}">${esc(t('flex.missing.guide'))}</a></p>
   </div>`;
 }
@@ -220,14 +236,13 @@ function actionsCard(ins) {
   const acts = (ins.actions || []).filter(a => a.window);
   if (!acts.length) return '';
   const other = ins.season_now === 'summer' ? 'winter' : 'summer';
-  return `<div class="card flex-actions">
-    <h2 class="card__title">${esc(t('flex.actions.title'))}</h2>
+  return `<div class="card flex-actions">${flexFold('actions', t('flex.actions.title'), `
     <p class="muted small">${esc(t('flex.actions.lead', { season: t(`flex.season.${ins.season_now}`) }))}</p>
     <ol class="flex-actions__list">${acts.map(a => `<li class="flex-action flex-action--${esc(a.signal)}">
       <span class="flex-action__icon" aria-hidden="true">${icon(a.signal === 'solar' ? 'sonne' : a.signal === 'tou' ? 'mond' : 'stoppuhr', { size: 20 })}</span>
       <span class="flex-action__body"><strong>${esc(actionText(a))}</strong> ${tagFor(a, ins)}
         ${a.other ? `<span class="muted small flex-action__other">${esc(t('flex.actions.other', { season: t(`flex.seasonBtn.${other}`), window: windowText(a.other) }))}</span>` : ''}</span>
-    </li>`).join('')}</ol>
+    </li>`).join('')}</ol>`, { open: true })}
   </div>`;
 }
 
@@ -259,7 +274,8 @@ function ampelHtml(ins, season, year) {
   const cheap = p.windows?.[0];
   const peak = hasPrice ? p.day_peak : null;
   const summary = cheap ? t('flex.ampel.summary', { cheap: windowText(cheap), peak: peak ? windowText(peak) : '–' }) : '';
-  return `<div class="flex-ampel__head"><h2 class="card__title">${esc(t('flex.ampel.title'))}</h2>${seg}</div>
+  // v3.15.0 (Feinschliff fs3, A5-13) — der Titel steht im Kopf des Abschnitts, hier die Wahl der Jahreszeit
+  return `<div class="flex-ampel__head">${seg}</div>
     <p class="muted small">${esc(lead)}</p>
     <h3 class="flex-ampel__sub">${esc(t('flex.ampel.day'))}</h3>
     ${band}
@@ -273,33 +289,39 @@ function ampelHtml(ins, season, year) {
 }
 
 function windowsCard(ins, season) {
+  const ws = ins.signal ? (ins.pattern?.[season]?.windows || []) : [];
+  if (!ws.length) return '';
+  return `<div class="card" id="flex-windows" data-min-level="advanced">${flexFold('windows', t('flex.windows.title'),
+    `<div data-role="flex-windows-body">${windowsBody(ins, season)}</div>`)}
+  </div>`;
+}
+
+/** Inhalt der Karte „Beste Zeitfenster der Woche“ einer Jahreszeit; das Schild „netto“ steht beim Satz (Titel ist Text). */
+function windowsBody(ins, season) {
   const p = ins.pattern?.[season];
   const ws = ins.signal ? (p?.windows || []) : [];
   if (!ws.length) return '';
-  return `<div class="card" id="flex-windows" data-min-level="advanced">
-    <h2 class="card__title">${esc(t('flex.windows.title'))}${ins.signal === 'spot' ? netTag() : ''}</h2>
-    <p class="muted small">${esc(t('flex.windows.lead', { season: t(`flex.seasonBtn.${season}`), hours: ins.assumptions?.window_hours ?? 3 }))}</p>
+  return `<p class="muted small">${esc(t('flex.windows.lead', { season: t(`flex.seasonBtn.${season}`), hours: ins.assumptions?.window_hours ?? 3 }))}${ins.signal === 'spot' ? netTag() : ''}</p>
     <div class="table-wrap"><table class="table table--compact">
       <thead><tr><th scope="col">${esc(t('flex.windows.col.window'))}</th><th scope="col" class="num">${esc(t(ins.signal === 'tou' ? 'flex.windows.col.grid' : 'flex.windows.col.price'))}</th>
         <th scope="col" class="num flex-col-opt">${esc(t('flex.windows.col.vsMean'))}</th><th scope="col">${esc(t('flex.windows.col.sun'))}</th></tr></thead>
       <tbody>${ws.map(w => `<tr><th scope="row">${esc(windowText(w))}</th><td class="num">${esc(ct1(w.ct))}</td>
         <td class="num flex-col-opt">${w.below_ct == null ? '–' : esc(t('flex.windows.below', { ct: ct1(w.below_ct) }))}</td>
         <td>${w.sun == null ? '–' : esc(t(`flex.ampel.sun.${w.sun >= 0.5 ? 'strong' : w.sun >= 0.15 ? 'some' : 'none'}`))}</td></tr>`).join('')}</tbody>
-    </table></div>
-  </div>`;
+    </table></div>`;
 }
 
 function solarCard(ins, year) {
   const s = ins.solar;
-  return `<div class="card flex-solar" data-min-level="advanced">
-    <h2 class="card__title">${icon('art-pv_einspeisung')} ${esc(t('flex.solar.title'))}</h2>
+  return `<div class="card flex-solar" data-min-level="advanced">${flexFold('solar', t('flex.solar.title'), `
     <p>${esc(t('flex.solar.now', { year, self: fmt.unit(s.self_kwh, 'kWh'), gen: fmt.unit(s.generation_kwh, 'kWh'), share: fmt.pct(s.self_share, 0), feed: fmt.unit(s.feed_kwh, 'kWh') }))}</p>
     <div class="flex-solar__bars" aria-hidden="true">
       <span class="flex-solar__bar flex-solar__bar--self" style="width:${(s.self_share * 100).toFixed(1)}%"></span>
       <span class="flex-solar__bar flex-solar__bar--more" style="width:${(s.more_share * 100).toFixed(1)}%"></span>
     </div>
     ${s.more_kwh > 0 ? `<p>${esc(t('flex.solar.more', { more: fmt.unit(s.more_kwh, 'kWh'), after: fmt.pct(s.self_share_after, 0), share: fmt.pct(s.self_share, 0),
-      eur: fmt.eur0(s.more_eur), wp: ct1(s.working_ct), feed: ct1(s.feed_ct) }))}</p>` : `<p class="muted">${esc(t('flex.solar.noMore'))}</p>`}
+      eur: fmt.eur0(s.more_eur), wp: ct1(s.working_ct), feed: ct1(s.feed_ct) }))}</p>` : `<p class="muted">${esc(t('flex.solar.noMore'))}</p>`}`,
+    { icon: 'art-pv_einspeisung' })}
   </div>`;
 }
 
@@ -307,9 +329,10 @@ function leversCard(ins) {
   const levers = ins.levers || [];
   if (!levers.length) return '';
   const sig = (l) => t(`flex.signal.${l.signal}`);
-  return `<div class="card flex-levers" data-min-level="advanced">
-    <h2 class="card__title">${esc(t('flex.lever.title'))}</h2>
-    <p class="muted small">${esc(t('flex.lever.lead'))}</p>
+  // v3.15.0 (Feinschliff fs3, A5-13) — die Annahmen (Geräte, Mengen, Fenster) im ⓘ am ersten Satz statt als eigener Absatz
+  const assumed = `<span data-role="assumptions">${infoNote(t('flex.lever.title'), assumptionsText(ins.assumptions || {}))}</span>`;
+  return `<div class="card flex-levers" data-min-level="advanced">${flexFold('levers', t('flex.lever.title'), `
+    <p class="muted small">${esc(t('flex.lever.lead'))}\u2060${assumed}</p>
     <div class="table-wrap"><table class="table table--compact">
       <thead><tr><th scope="col">${esc(t('flex.lever.col.device'))}</th><th scope="col">${esc(t('flex.lever.col.signal'))}</th>
         <th scope="col" class="num flex-col-opt">${esc(t('flex.lever.col.shift'))}</th><th scope="col" class="num">${esc(t('flex.lever.col.eur'))}</th></tr></thead>
@@ -318,9 +341,8 @@ function leversCard(ins) {
         <td class="num flex-col-opt">${esc(fmt.unit(l.shift_kwh, 'kWh'))}</td><td class="num"><strong>${esc(fmt.eur0(l.eur))}</strong></td></tr>`).join('')}</tbody>
     </table></div>
     <p class="small">${esc(t('flex.lever.total', { eur: fmt.eur0(ins.total_eur), real: fmt.eur0(ins.total_real_eur) }))}</p>
-    <p class="muted small" data-role="assumptions">${esc(assumptionsText(ins.assumptions || {}))}</p>
     ${ins.ev_availability ? `<p class="muted small" data-role="ev-basis">${esc(evBasisText(ins.ev_availability))}</p>` : ''}
-    <p class="muted small">${esc(t('flex.lever.upper', { vat: fmt.pct((ins.vat_pct ?? 19) / 100, 0) }))}</p>
+    <p class="muted small">${esc(t('flex.lever.upper', { vat: fmt.pct((ins.vat_pct ?? 19) / 100, 0) }))}</p>`, { open: true })}
   </div>`;
 }
 
@@ -342,7 +364,7 @@ function meterCard(m, year) {
       [t('flex.kpi.advantage'), fmt.eur(tot.advantage_eur)],
     ]) : `<p class="muted">${esc(t('flex.noOverlap'))}</p>`}
     ${tot ? `<p class="small">${esc(t(tot.advantage_eur >= 0 ? 'flex.verdict.good' : 'flex.verdict.bad', { eur: fmt.eur(Math.abs(tot.advantage_eur)), factor: fmt.num(tot.profile_factor ?? 1, 2) }))}</p>` : ''}
-    <details class="flex-months"><summary>${esc(t('flex.months'))}</summary>
+    ${foldHtml({ id: `flex-months-${String(m.meter_id || '').replace(/[^a-z0-9_-]/gi, '')}-head`, level: 3, title: t('flex.months'), flat: true, cls: 'flex-months', body: `
       <div class="table-wrap"><table class="table table--compact">
         <thead><tr><th>${esc(t('flex.col.month'))}</th><th class="num">kWh</th><th class="num">${esc(t('flex.col.cheap'))}</th>
           <th class="num">${esc(t('flex.col.negative'))}</th><th class="num">${esc(t('flex.col.own'))}</th><th class="num">${esc(t('flex.col.market'))}</th>
@@ -351,8 +373,7 @@ function meterCard(m, year) {
           <td class="num">${fmt.num(x.kwh, 1)}</td><td class="num">${fmt.num(x.cheap_kwh, 1)}</td><td class="num">${fmt.num(x.negative_kwh, 1)}</td>
           <td class="num">${ct(x.own_ct)}</td><td class="num">${ct(x.market_ct)}</td>
           <td class="num">${x.advantage_eur == null ? '–' : fmt.eur(x.advantage_eur)}</td><td class="num">${fmt.pct(x.coverage, 0)}</td></tr>`).join('')}</tbody>
-      </table></div>
-    </details>
+      </table></div>` })}
   </div>`;
 }
 
@@ -369,7 +390,8 @@ function batteryCard(b) {
   </div>`;
 }
 
-function module3Card(m) {
+/** Karte „§ 14a Modul 3“ je Zähler; v3.15.0 (B3) mit Verweis auf „§ 14a: Modul 1 oder 2?“ (exportiert für die Tests). */
+export function module3Card(m) {
   const tot = m.total;
   return `<div class="card">
     <h2 class="card__title">${esc(t('flex.module3.title', { name: m.name }))}${info('module14a')}</h2>
@@ -381,23 +403,58 @@ function module3Card(m) {
     ])}
     <p class="small muted">${esc(t('flex.module3.hint'))}</p>
     ${m.prices_net ? `<p class="small muted" data-role="module3-net">${esc(t('flex.module3.net', { vat: fmt.pct((m.vat_pct ?? 19) / 100, 0) }))}</p>` : ''}
+    <p class="small" data-role="module3-para14a"><a href="#/tariffs?utility=strom">${esc(t('flex.module3.para14a'))}</a></p>
   </div>`;
 }
 
-/** names: Zählername je ID aus der Auswertung — Reihen anderer Zähler (Speicher an der PV) zeigen Art · ID. */
+/**
+ * v3.15.0 (Feinschliff F4, A5-13) — Name je Reihe: „Art · Zähler“ aus der Verbrauchsart (SSOT) und dem Zählernamen. Zähler,
+ * die die Auswertung nicht nennt (PV, Speicher an der PV), holt sie je Art einmal nach; ohne Namen bleibt die Art allein.
+ * Exportiert für die Tests.
+ * @returns {Promise<Map<string, string>>} meter_id → Name
+ */
+export async function seriesLabels(list, meters = [], { utilities = null, metersOf = (u) => api.meters(u) } = {}) {
+  const us = utilities || await getUtilities().catch(() => []);
+  const label = (key) => us.find(u => u.key === key)?.label || key;
+  const names = new Map(meters.map(m => [m.meter_id, m.name]));
+  const missing = [...new Set(list.filter(s => s.kind !== 'price' && s.meter_id && !names.has(s.meter_id)).map(s => s.utility))];
+  const fetched = new Map();
+  await Promise.all(missing.map(async u => {
+    try { for (const m of await metersOf(u) || []) fetched.set(m.id, m.name); } catch { /* ohne Namen */ }
+  }));
+  const out = new Map();
+  for (const s of list) {
+    if (s.kind === 'price' || !s.meter_id) continue;
+    const name = names.get(s.meter_id) || fetched.get(s.meter_id) || '';
+    out.set(s.meter_id, names.has(s.meter_id) ? name : [label(s.utility), name].filter(Boolean).join(' · '));
+  }
+  return out;
+}
+
+/**
+ * v3.15.0 (b4c, #88) — Quelle einer Reihe, dazu die Tage aus der Ausweichquelle Energy-Charts (`source_days`), etwa
+ * „SMARD · 3 Tage aus Energy-Charts“. Unbekannte Quellen heißen wie bisher „Datei“.
+ * @param {{source?: string, source_days?: Object<string, string[]>}} s
+ */
+export function seriesSourceText(s) {
+  const base = t('flex.series.sources.' + (['import', 'ingest', 'smard', 'energy_charts'].includes(s.source) ? s.source : 'import'));
+  const n = (s.source_days?.energy_charts || []).length;
+  return n > 0 && s.source !== 'energy_charts' ? `${base} · ${tp('flex.series.energyChartsDays', n, { count: n })}` : base;
+}
+
+/** names: Name je Reihe (seriesLabels). */
 function seriesCard(list, names = new Map()) {
   if (!list.length) return '';
-  return `<div class="card" data-min-level="expert">
-    <h2 class="card__title">${esc(t('flex.series.title'))}</h2>
+  return `<div class="card" data-min-level="expert">${flexFold('series', t('flex.series.title'), `
     <div class="table-wrap"><table class="table table--compact">
       <thead><tr><th>${esc(t('flex.series.what'))}</th><th class="num">${esc(t('flex.year'))}</th>
         <th class="num">${esc(t('flex.col.coverage'))}</th><th>${esc(t('flex.series.source'))}</th><th></th></tr></thead>
       <tbody>${list.map(s => `<tr>
-        <td>${esc(s.kind === 'price' ? t('flex.series.prices') : (names.get(s.meter_id) || `${s.utility} · ${s.meter_id}`))}</td>
+        <td>${esc(s.kind === 'price' ? t('flex.series.prices') : (names.get(s.meter_id) || t('flex.series.title')))}</td>
         <td class="num">${s.year}</td><td class="num">${fmt.pct(s.slots ? s.filled / s.slots : 0, 0)}</td>
-        <td>${esc(t('flex.series.sources.' + (['import', 'ingest', 'smard'].includes(s.source) ? s.source : 'import')))}</td>
+        <td>${esc(seriesSourceText(s))}</td>
         <td class="row-actions"><button type="button" class="icon-btn" data-series-del="${esc(s.id)}" aria-label="${esc(t('flex.series.delete'))}">${icon('eimer')}</button></td>
       </tr>`).join('')}</tbody>
-    </table></div>
+    </table></div>`)}
   </div>`;
 }

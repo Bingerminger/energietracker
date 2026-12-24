@@ -64,6 +64,17 @@ final class AgendaController
         exit;
     }
 
+    /**
+     * v3.15.0 (B1, #83, E75) — `GET /api/calendar?days=365`: der Kalender für Home Assistant als JSON (Klasse A,
+     * CalendarService::json): Einträge mit eigenem Datum aus derselben Quelle wie das Abo, dazu die Abschläge.
+     * `days` wie bei der Agenda (0 bis 730, Vorgabe 365).
+     */
+    public function calendarJson(Request $req): never
+    {
+        $days = (int)($req->queryParam('days') ?? 365);
+        Response::json($this->calendar->json(null, $days));
+    }
+
     public function summary(Request $req): never
     {
         $utility = $req->queryParam('utility');

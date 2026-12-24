@@ -11,5 +11,44 @@
             "id": "inb_56ae17da0845"
         },
         "original_name": "Jahresabrechnung-Erdgas-2025.pdf"
+    },
+    {
+        "id": "att_16666bde38b3c6b8",
+        "kind": "inbox_pdf",
+        "mime": "application/pdf",
+        "size": 1671,
+        "sha256": "1739f27bb63202a553e5c28b1589b02a233b2ce01edd4869fb473aa353b1edd2",
+        "created_at": "2024-02-17T09:40:00+01:00",
+        "ref": {
+            "type": "inbox",
+            "id": "inb_366983ca9ad4"
+        },
+        "original_name": "Scan_2024-02-17.pdf"
+    },
+    {
+        "id": "att_d9a0c1fe742a5a62",
+        "kind": "inbox_pdf",
+        "mime": "application/pdf",
+        "size": 1738,
+        "sha256": "d5f99f74fd8dfbf9a67bcb0e7d42cb86318fe82bbbd8248489ad19d03926f236",
+        "created_at": "2024-12-12T19:05:00+01:00",
+        "ref": {
+            "type": "inbox",
+            "id": "inb_faf40bdc3138"
+        },
+        "original_name": "Abschlag Wasser.pdf"
+    },
+    {
+        "id": "att_3b843ab83f783dd1",
+        "kind": "inbox_pdf",
+        "mime": "application/pdf",
+        "size": 1938,
+        "sha256": "aa5fcd09992137234830e2f3afc6a818e8a36990db4ac1c29d640b846488f251",
+        "created_at": "2026-02-18T20:31:00+01:00",
+        "ref": {
+            "type": "inbox",
+            "id": "inb_434378ebbbce"
+        },
+        "original_name": "FW-Abrechnung-2025.pdf"
     }
 ]

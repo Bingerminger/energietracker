@@ -8,6 +8,7 @@ use Energietracker\Services\ActivityService;
 use Energietracker\Services\AgendaService;
 use Energietracker\Services\BenchmarkService;
 use Energietracker\Services\BillExpectedService;
+use Energietracker\Services\BillingPeriodService;
 use Energietracker\Services\BillService;
 use Energietracker\Services\CalendarService;
 use Energietracker\Services\DeliveryService;
@@ -186,13 +187,19 @@ final class BillExpectedTest extends ServiceTestCase
     public function testFinalBillAfterTheContractEndsUnlessTheSameSupplierContinues(): void
     {
         $m = $this->meter('strom');
-        $this->settings->set(['billing_cycle_anchor_strom' => '01-01']);
+        // v3.15.0 (zr, L-ZR1) — Stichtag 120 Tage zurück: Das Vertragsende (heute − 20) liegt 100 Tage danach, nie im Kurzrest
+        // nach dem Stichtag (BillingPeriodService::SHORT_REST_DAYS, mit festen Tagen in testTheShortRestAtTheContractEndOnFixedDays).
+        // Bis zr stand hier der 01.01.: Vom 21.01. bis 02.02. fiel das Ende in die ersten 13 Tage danach, die App zählte sie
+        // richtig zur Periode davor, und der Test war rot.
+        $this->anchorDaysAgo('strom', 120);
+        $anchor = (string)$this->settings->get('billing_cycle_anchor_strom');
         $old = $this->contract('strom', $m, ['end' => $this->day(-20), 'auto_renews' => false]);
         $this->contract('strom', $m, ['provider' => 'Werk Süd', 'start' => $this->day(-19)]);
         $final = array_values(array_filter($this->expected->expected($this->today), fn($x) => $x['contract_id'] === $old['id']));
         self::assertCount(1, $final);
         $x = $final[0];
-        [$cutoff] = TenancyBudgetService::periodAround('01-01', $this->day(-20));
+        [$cutoff] = TenancyBudgetService::periodAround($anchor, $this->day(-20));
+        self::assertGreaterThanOrEqual(BillingPeriodService::SHORT_REST_DAYS, (int)(new \DateTimeImmutable($cutoff))->diff(new \DateTimeImmutable($this->day(-20)))->days + 1, 'kein Kurzrest');
         self::assertSame([true, max($cutoff, $old['start']), $this->day(-20)], [$x['final'], $x['from'], $x['until']]);
         self::assertSame('calendar.event.finalBillExpected', BillExpectedService::titleKey($x));
         $e = array_values(array_filter($this->billEvents(), fn($e) => $e['ref']['contract_id'] === $old['id']))[0];
@@ -252,6 +259,9 @@ final class BillExpectedTest extends ServiceTestCase
     public function testTheHintEndsOneHundredTwentyDaysAfterThePeriod(): void
     {
         self::assertSame(120, BillExpectedService::WINDOW_DAYS);
+        // v3.15.0 (zr) — ist heute − 119 der 29.02., weicht anchorDaysAgo um einen Tag aus und die Grenze „genau 120 Tage“
+        // verrutscht (rot am 27.06.2028): dann einen Tag früher rechnen, vor allen Daten des Tests
+        if (substr($this->day(-119), 5) === '02-29') $this->today = $this->day(-1);
         $this->contract('strom', $this->meter('strom'));
         $until = $this->anchorDaysAgo('strom', 119);   // Ende vor genau 120 Tagen: noch drin
         self::assertSame($this->day(-120), $until);
@@ -406,5 +416,27 @@ final class BillExpectedTest extends ServiceTestCase
         $this->contracts->update('strom', (string)$c['id'], ['end' => $this->day(9, $anchor)]);
         $x = array_values(array_filter($this->expected->expected(), fn($e) => $e['contract_id'] === (string)$c['id']))[0];
         self::assertLessThan($anchor, $x['from'], '10 Tage: Kurzrest, die Schlussrechnung beginnt mit der Periode davor');
+    }
+
+    /**
+     * v3.15.0 (zr, L-ZR1) — der Kurzrest am Vertragsende mit festen Tagen (Stichtag 01.01., heute 31.01.2027): Endet der Vertrag
+     * höchstens 13 Tage nach dem Stichtag, beginnt die Schlussrechnung mit der Periode davor (#33); ab 14 Tagen ist sie eine
+     * eigene, kurze ab dem Stichtag; nie vor dem Beginn des Vertrags. Der Fall, an dem
+     * testFinalBillAfterTheContractEndsUnlessTheSameSupplierContinues bis zr am 22.01. und 31.01. rot wurde.
+     */
+    public function testTheShortRestAtTheContractEndOnFixedDays(): void
+    {
+        self::assertSame(14, BillingPeriodService::SHORT_REST_DAYS);
+        $period = function (string $start, string $end): ?array {
+            $c = ['id' => 'c_alt', 'start' => $start, 'end' => $end, 'auto_renews' => false];
+            return BillExpectedService::periodOf($c, [$c], '01-01', '2027-01-31');
+        };
+        self::assertSame(['2026-01-01', '2026-12-31', true], $period('2024-03-01', '2026-12-31'), 'Ende am Tag vor dem Stichtag: die ganze Periode');
+        self::assertSame(['2026-01-01', '2027-01-01', true], $period('2024-03-01', '2027-01-01'), '1 Tag: Kurzrest');
+        self::assertSame(['2026-01-01', '2027-01-11', true], $period('2024-03-01', '2027-01-11'), '11 Tage: Kurzrest (am 31.01. das Ende „heute − 20“)');
+        self::assertSame(['2026-01-01', '2027-01-13', true], $period('2024-03-01', '2027-01-13'), '13 Tage: Kurzrest');
+        self::assertSame(['2027-01-01', '2027-01-14', true], $period('2024-03-01', '2027-01-14'), '14 Tage: eigene Schlussrechnung');
+        self::assertSame(['2026-05-01', '2027-01-11', true], $period('2026-05-01', '2027-01-11'), 'Kurzrest, aber nicht vor dem Beginn des Vertrags');
+        self::assertSame(['2027-01-05', '2027-01-11', true], $period('2027-01-05', '2027-01-11'), 'Beginn nach dem Stichtag: kein Kurzrest, der Vertrag allein');
     }
 }

@@ -25,6 +25,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { guardServer } from './server-guard.mjs';   // v3.15.0 — Server endet mit der Suite
 
 const require = createRequire(import.meta.url);
 const pw = require('playwright');
@@ -206,6 +207,7 @@ cpSync(join(ROOT, 'demo-data'), dataDir, { recursive: true });
 const proc = spawn('php', ['-S', `127.0.0.1:${port}`, 'router.php'], {
   cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null', ET_AUTH: 'off', ET_WEATHER: 'off' }, stdio: 'ignore',   // v3.14.0 (E6): der Auto-Abgleich fragte bis hier Open-Meteo
 });
+guardServer(proc);
 const BASE = `http://127.0.0.1:${port}/`;
 for (let i = 0; i < 40; i++) {
   const up = await fetch(`${BASE}api.php/api/health`).then(r => r.status < 500).catch(() => false);

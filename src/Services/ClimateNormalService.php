@@ -52,6 +52,8 @@ final class ClimateNormalService
 
     /** @var array<string,mixed>|null */
     private ?array $cached = null;
+    /** @var array<string,mixed>|null v3.15.0 (#112) — das gespeicherte Normal, ob es zum Standort passt oder nicht */
+    private ?array $stored = null;
     private int $cachedAt = -1;
 
     /**
@@ -59,15 +61,59 @@ final class ClimateNormalService
      *
      * v2.10.0 — je Schreibstand des Stores einmal gelesen: Das Tankbuch
      * fragt für jeden Tag ohne Temperatur `dayAvg()`.
+     *
+     * v3.15.0 (#112) — nur ein Normal, das zum eingestellten Standort passt: dieselbe Regel wie isStale (Ort auf zwei
+     * Stellen gerundet wie der Abgleich, TemperatureService::fetchClimateNormal; höchstens 0,05° daneben, rund 5 km).
+     * Ein Normal eines anderen Orts (etwa das des Beispielhaushalts, das bis v3.14 nach dem Verlassen liegen blieb, oder
+     * eins von vor einem Umzug) rechnet nicht mehr mit; bis der nächste Abgleich das passende holt, rechnet alles wie ohne
+     * Normal. Ein Normal ohne Ort passt nirgends. Jeder Leser geht über get(): Prognose, Bereinigung, Saldo, Tankbuch,
+     * Effizienzklasse und die Werkstatt (ohne passendes Normal etwa die Warnung `pv_new_no_radiation`).
      */
     public function get(): ?array
     {
         $gen = $this->store->generation();
         if ($this->cachedAt === $gen) return $this->cached;
         $n = $this->store->read(self::FILE, []);
-        $this->cached = is_array($n) && isset($n['hdd']) && is_array($n['hdd']) ? $n : null;
+        $this->stored = is_array($n) && isset($n['hdd']) && is_array($n['hdd']) ? $n : null;
+        [$lat, $lon] = $this->place();
+        $this->cached = $this->stored !== null && !self::elsewhere($this->stored, $lat, $lon) ? $this->stored : null;
         $this->cachedAt = $gen;
         return $this->cached;
+    }
+
+    /**
+     * v3.15.0 (#112) — das gespeicherte Normal ohne Blick auf den Standort: für isStale und lacksOnlyRadiation, die mit
+     * einem Ort gefragt werden und selbst vergleichen (outdated).
+     *
+     * @return array<string,mixed>|null
+     */
+    private function stored(): ?array
+    {
+        $this->get();
+        return $this->stored;
+    }
+
+    /**
+     * v3.15.0 (#112, E78) — Gleicht das gespeicherte Normal **genau** dem einer Datei (dem der Beispielhaushalte,
+     * DemoService::climateNormalPath)? Eindeutiger Fingerabdruck: derselbe Inhalt in derselben Reihenfolge, jedes Feld samt
+     * Zeitpunkt des Abrufs (`fetched_at`); keine Ähnlichkeit (ein eigener Abruf am selben Ort gleicht ihm nie).
+     */
+    public function isSample(string $samplePath): bool
+    {
+        $n = $this->stored();
+        if ($n === null || !is_file($samplePath)) return false;
+        $sample = json_decode((string)file_get_contents($samplePath), true);
+        return is_array($sample) && $sample === $n;
+    }
+
+    /**
+     * v3.15.0 (#112) — der eingestellte Standort, gerundet wie beim Abgleich (TemperatureService: Einstellung samt Vorgabe).
+     *
+     * @return array{0:float, 1:float}
+     */
+    private function place(): array
+    {
+        return [round((float)$this->settings->get('latitude', 51.3397), 2), round((float)$this->settings->get('longitude', 12.3731), 2)];
     }
 
     public function save(array $normal): void
@@ -82,7 +128,7 @@ final class ClimateNormalService
      */
     public function isStale(float $lat, float $lon, ?int $currentYear = null): bool
     {
-        $n = $this->get();
+        $n = $this->stored();
         if ($n === null || self::outdated($n, $lat, $lon, $currentYear)) return true;
         // v3.13.0 (Paket sonne) — ein Normal ohne Einstrahlung samt Trend (RAD_MARKER) einmal ergänzen
         // v3.13.0 (Paket waermepumpe, E2) — ebenso ohne Trend der Temperatur (TEMP_MARKER), im selben Abruf
@@ -222,11 +268,16 @@ final class ClimateNormalService
     /** Mindestzahl vollständiger Jahre für einen Trend der Einstrahlung. */
     public const RAD_TREND_MIN_YEARS = 10;
 
+    /** v3.15.0 (#112) — liegt das Normal an einem anderen Ort (mehr als 0,05° daneben, rund 5 km; ohne Ort: ja)? */
+    private static function elsewhere(array $n, float $lat, float $lon): bool
+    {
+        return abs((float)($n['latitude'] ?? 999) - $lat) > 0.05 || abs((float)($n['longitude'] ?? 999) - $lon) > 0.05;
+    }
+
     /** Ort, Raster oder Referenzperiode passen nicht mehr (alles außer der Einstrahlung). */
     private static function outdated(array $n, float $lat, float $lon, ?int $currentYear): bool
     {
-        if (abs((float)($n['latitude'] ?? 999) - $lat) > 0.05) return true;
-        if (abs((float)($n['longitude'] ?? 999) - $lon) > 0.05) return true;
+        if (self::elsewhere($n, $lat, $lon)) return true;
         $year = $currentYear ?? (int)date('Y');
         if (!self::gridComplete($n)) return true;   // v3.7.0 — Raster ab 6 °C fehlt
         return (int)substr((string)($n['period']['to'] ?? '0000'), 0, 4) < $year - 1;
@@ -240,7 +291,7 @@ final class ClimateNormalService
      */
     public function lacksOnlyRadiation(float $lat, float $lon, ?int $currentYear = null): bool
     {
-        $n = $this->get();
+        $n = $this->stored();
         // v3.13.0 (E2) — ebenso, wenn nur der Trend der Temperatur fehlt (TEMP_MARKER): derselbe Abruf, Gradtage bleiben
         return $n !== null && (!array_key_exists(self::RAD_MARKER, $n) || !array_key_exists(self::TEMP_MARKER, $n))
             && !self::outdated($n, $lat, $lon, $currentYear);

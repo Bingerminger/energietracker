@@ -80,6 +80,10 @@ final class ReadingService
      * der ersten davon, also der Tag, an dem der Zähler zuletzt einen neuen Stand zeigte. `standing` sind die Ablesungen
      * danach mit demselben Stand (die stehenden, älteste zuerst). Ein Gerätewechsel beendet den Lauf. `source` ist die
      * Herkunft der letzten Ablesung (`ingest`, `csv`, `inbox`, `mcp` oder null für von Hand). Null ohne echte Ablesung.
+     * v3.15.0 (#113) — Ein Stand aus Home Assistant, den eine Person bearbeitet hat (editedByPerson), zählt in `standing`
+     * wie einer von Hand (`source` null): „Stehende Stände entfernen“ lässt ihn stehen. Als letzter Stand zählt nur ein
+     * bestätigter so („Stand ist richtig“, bestätigter Stillstand: kein „Stand steht“, keine Lücke); eine geänderte Notiz
+     * wie „Sensor defekt“ sagt nicht, dass der Zähler stand. Gespeichert bleibt die Herkunft `ingest`.
      *
      * @param list<array<string,mixed>> $readings Ablesungen eines Zählers, nach Datum sortiert (wie list())
      * @return array{changed_on:string, last_date:string, counter:float, device_id:?string, source:?string,
@@ -107,7 +111,8 @@ final class ReadingService
                 || abs((float)($p['counter'] ?? 0) - $counter) > 1e-9) break;
             $first--;
         }
-        $source = fn(array $r): ?string => is_string($r['source'] ?? null) ? $r['source'] : null;
+        $source = fn(array $r): ?string => is_string($r['source'] ?? null) && !($r['source'] === 'ingest' && self::editedByPerson($r)) ? $r['source'] : null;
+        $lastSource = fn(array $r): ?string => is_string($r['source'] ?? null) && !($r['source'] === 'ingest' && !empty($r['is_verified'])) ? $r['source'] : null;
         $standing = [];
         for ($i = $first + 1; $i < $n; $i++) {
             $standing[] = ['id' => (string)($real[$i]['id'] ?? ''), 'date' => self::dateKey($real[$i]), 'source' => $source($real[$i])];
@@ -117,9 +122,55 @@ final class ReadingService
             'last_date'  => self::dateKey($last),
             'counter'    => $counter,
             'device_id'  => $device,
-            'source'     => $source($last),
+            'source'     => $lastSource($last),
             'standing'   => $standing,
         ];
+    }
+
+    /**
+     * v3.15.0 (#113, E77) — Hat eine Person diesen Stand angefasst? Merker `edited` (updateNow, nur an Ständen aus Home
+     * Assistant: ein Feld aus HANDLED geändert), „Stand ist richtig“ (`is_verified`) oder „Nur für die Abrechnung“
+     * (`is_billing_only`). Die beiden letzten direkt gelesen: Rückgängig nimmt sie zurück, und Stände, die vor v3.15.0 so
+     * markiert wurden, zählen mit. Ein Stand aus Home Assistant wird damit zum eigenen Stand, den „Stehende Stände
+     * entfernen“ stehen lässt (lastChangeIn).
+     *
+     * @param array<string,mixed> $r
+     */
+    public static function editedByPerson(array $r): bool
+    {
+        return !empty($r['edited']) || !empty($r['is_verified']) || !empty($r['is_billing_only']);
+    }
+
+    /**
+     * v3.15.0 (#113, E77) — Felder einer Ablesung, deren Änderung durch eine Person einen Stand aus Home Assistant zum
+     * eigenen macht (Merker `edited`): Stand, Tag, Notiz, Preis, „geschätzt“, Zähler, „gemeldet am“, Foto (setzen, ersetzen,
+     * entfernen), Uhrzeit, Verdacht. „Stand ist richtig“ und „Nur für die Abrechnung“ liest editedByPerson direkt.
+     */
+    public const HANDLED = ['counter', 'date', 'note', 'price_cents', 'is_estimated', 'meter_id', 'reported_on', 'attachment_id',
+                            'time_of_day', 'is_suspect'];
+
+    /**
+     * v3.15.0 (#113, E77) — Hat sich zwischen dem gespeicherten und dem geänderten Stand ein Feld aus HANDLED geändert?
+     * Zahlen als Zahl, Wahrheitswerte als Wahrheitswert, sonst als Text (fehlt und leer sind dasselbe). Ein unverändert
+     * gespeicherter Dialog ändert nichts.
+     *
+     * @param array<string,mixed> $before
+     * @param array<string,mixed> $after
+     */
+    private static function handled(array $before, array $after): bool
+    {
+        foreach (self::HANDLED as $f) {
+            $a = $before[$f] ?? null;
+            $b = $after[$f] ?? null;
+            $changed = match ($f) {
+                'counter', 'price_cents' => ($a === null || $a === '') !== ($b === null || $b === '')
+                    || (is_numeric($a) && is_numeric($b) && (float)$a !== (float)$b),
+                'is_estimated', 'is_suspect' => !empty($a) !== !empty($b),
+                default => (is_scalar($a) ? (string)$a : '') !== (is_scalar($b) ? (string)$b : ''),
+            };
+            if ($changed) return true;
+        }
+        return false;
     }
 
     /**
@@ -289,13 +340,14 @@ final class ReadingService
             }
         }
 
-        $device = $this->meters->deviceOnDate($meter, $date);
+        // v3.15.0 (#111) — Gerät nach Tag und Stand (am Tauschtag kann es der Endstand des alten sein, MeterService::deviceFor)
+        $device = MeterService::deviceFor($meter, $date, $counter);
         if (!$device && $this->meters->backdateFirstDevice($utility, (string)$meterId, $date) !== null) {
             // v2.5.3 — Ablesung vor dem Einbau des ersten Geräts: Einbau
             // vorverlegen (s. MeterService::backdateFirstDevice), sonst kam
             // niemand mit seiner Historie in eine Neuinstallation.
             $meter  = $this->meters->get($utility, (string)$meterId) ?? $meter;
-            $device = $this->meters->deviceOnDate($meter, $date);
+            $device = MeterService::deviceFor($meter, $date, $counter);
         }
         if (!$device) {
             throw new \InvalidArgumentException(
@@ -326,6 +378,8 @@ final class ReadingService
         // v3.11.0 (F1035, A5) — an den Versorger gemeldet am (optional, nur wenn gesetzt)
         if (($rep = $this->reportedOn($input)) !== null) $reading['reported_on'] = $rep;
         if ($clientRef !== null) $reading['client_ref'] = $clientRef;
+        // v3.15.0 (B-12, E22) — Uhrzeit des Werts beim Push um Mitternacht (optional, nur wenn gesetzt)
+        if (($tod = self::timeOfDay($input)) !== null) $reading['time_of_day'] = $tod;
         // v3.1.0 (Paket H2, MKT-08) — Foto des Zählerstands als Beleg
         if (!empty($input['attachment_id'])) {
             AttachmentService::link($this->store, (string)$input['attachment_id'], 'reading_photo',
@@ -380,6 +434,7 @@ final class ReadingService
         $all = \Energietracker\Support\FieldRules::stored($this->store, "$utility/readings.json", 'readings');   // v3.13.0 (K2d) — dasselbe gelesene Array wie die Sicht
         if (!is_array($all)) $all = [];
         $found = null;
+        $backdated = null;   // v3.15.0 (#111) — der Zähler, dessen erstes Gerät die Änderung vorverlegt hat
         foreach ($all as &$r) {
             if (($r['id'] ?? null) !== $id) continue;
             $before = $r;
@@ -414,6 +469,14 @@ final class ReadingService
                 if (!empty($input[$flag])) $r[$flag] = true; else unset($r[$flag]);
             }
             if (!array_key_exists('is_verified', $input) && ($counterChanged || $dateChanged)) unset($r['is_verified']);
+            // v3.15.0 (B-12) — die Uhrzeit gehört zum Wert: mitgeschickt setzen (leer entfernt), sonst mit einem anderen Stand
+            // oder Tag weg (sonst stünde 00:00 an einem Wert von 14 Uhr)
+            if (array_key_exists('time_of_day', $input)) {
+                $tod = self::timeOfDay($input);
+                if ($tod === null) unset($r['time_of_day']); else $r['time_of_day'] = $tod;
+            } elseif ($counterChanged || $dateChanged) {
+                unset($r['time_of_day']);
+            }
             // v3.1.0 (Paket H2) — Foto setzen, ersetzen oder entfernen
             if (array_key_exists('attachment_id', $input) && ($input['attachment_id'] ?? null) !== ($r['attachment_id'] ?? null)) {
                 if (!empty($r['attachment_id'])) AttachmentService::unlinkRef($this->store, 'reading', (string)$r['id']);
@@ -425,13 +488,20 @@ final class ReadingService
                     unset($r['attachment_id']);
                 }
             }
-            // Recompute device_id from date
+            // v3.15.0 (#113, E77) — Jeder Handgriff einer Person an einem Stand aus Home Assistant macht ihn zu ihrem Stand:
+            // Merker `edited` (bleibt, auch nach einem weiteren Push am selben Tag), wenn sich ein Feld aus HANDLED ändert.
+            // Nicht beim Ingest selbst und den anderen Wegen, die eine Herkunft mitschicken. „Stand ist richtig“ und „Nur für
+            // die Abrechnung“ liest editedByPerson direkt (Rückgängig nimmt sie zurück).
+            if (($before['source'] ?? null) === 'ingest' && !in_array($input['source'] ?? null, self::SOURCES, true)
+                && self::handled($before, $r)) $r['edited'] = true;
+            // Recompute device_id from date — v3.15.0 (#111): und am Tauschtag aus dem Stand (MeterService::deviceFor)
             $meter = $this->meters->get($utility, $r['meter_id']);
             if ($meter) {
-                $d = $this->meters->deviceOnDate($meter, $r['date']);
+                $d = MeterService::deviceFor($meter, (string)$r['date'], $r['counter'] ?? null);
                 if (!$d && $this->meters->backdateFirstDevice($utility, (string)$r['meter_id'], (string)$r['date']) !== null) {
                     $meter = $this->meters->get($utility, $r['meter_id']) ?? $meter;
-                    $d = $this->meters->deviceOnDate($meter, $r['date']);
+                    $d = MeterService::deviceFor($meter, (string)$r['date'], $r['counter'] ?? null);
+                    $backdated = $meter;
                 }
                 $r['device_id'] = $d['id'] ?? $r['device_id'];
             }
@@ -441,6 +511,9 @@ final class ReadingService
         }
         unset($r);
         if (!$found) throw new NotFoundException($this->i18n->t('errors.reading.notFound'));
+        // v3.15.0 (#111) — Der vorverlegte Einbau hat die Ablesungen des Zählers neu zugeordnet (backdateFirstDevice); diese
+        // Liste ist älter und überdeckte das beim Schreiben. Dieselbe Zuordnung hier (die eben geänderte passt schon).
+        if ($backdated !== null) [$all] = MeterService::alignReadings([$backdated], $all);
         // v3.9.0 (ablesung-pruefen, Skeptiker M1) — doppelt eingetragene Stände (derselbe Zähler,
         // Tag und Stand) bekommen „Stand ist richtig“ und „nur für die Abrechnung“ gemeinsam.
         // Sonst rechnet der Zwilling in den Monatswerten weiter, und die Prüfung meldet denselben
@@ -468,7 +541,9 @@ final class ReadingService
      * gleiches Datum → überschreiben, Datum und Stand geprüft, Gerät je Datum.
      *
      * @param list<array<string,mixed>> $rows je Zeile date, counter, note?,
-     *        is_estimated?, line? (Zeilennummer für die Meldung)
+     *        is_estimated?, line? (Zeilennummer für die Meldung); seit v3.12/v3.13 price_cents?, is_billing_only?,
+     *        is_verified?, reported_on?; v3.15.0 (P6) is_future? (nur true wirkt); v3.15.0 (E44) time_of_day? (`HH:MM`,
+     *        leer entfernt sie)
      * @return array{imported:int,overwritten:int,skipped:int,errors:list<string>}
      */
     public function upsertMany(string $utility, string $meterId, array $rows, ?string $source = 'csv'): array
@@ -509,7 +584,7 @@ final class ReadingService
                 \Energietracker\Support\TextLimits::assert($row, 'readings');   // v3.13.0 (Paket F) — Notiz, auch evcc und Portale
                 // v3.13.0 (K2d) — „gemeldet am“ aus dem CSV wie beim Anlegen: ein Tag im Eingabebereich
                 if (is_string($row['reported_on'] ?? null) && $row['reported_on'] !== '') $this->assertDate($row['reported_on']);
-                $device = $this->meters->deviceOnDate($meter, $date);
+                $device = MeterService::deviceFor($meter, $date, $counter);   // v3.15.0 (#111) — Tag und Stand
                 if (!$device) {
                     throw new \InvalidArgumentException($this->i18n->t('errors.reading.noDevice', ['date' => $date]));
                 }
@@ -524,18 +599,28 @@ final class ReadingService
                 'counter'      => $counter,
                 'note'         => is_scalar($row['note'] ?? null) ? (string)$row['note'] : '',
                 'is_estimated' => !empty($row['is_estimated']),
-                'is_future'    => $date > $today,
+                // v3.15.0 (P6, E27) — künftig ist ein Tag nach heute oder eine Zeile, die es sagt (`is_future` true, der
+                // Merker der eigenen Datei): Ein vorgemerkter Stand, dessen Tag in der Quelle schon vorbei ist, bleibt
+                // ausgeschlossen. Ohne den Schlüssel wie bisher nur der Tag.
+                'is_future'    => $date > $today || ($row['is_future'] ?? null) === true,
             ];
             // v3.12.0 — Preis nur, wenn die Zeile einen trägt (CSV mit Preisspalte); sonst bleibt er
             if (isset($row['price_cents']) && is_numeric($row['price_cents'])) $fields['price_cents'] = (float)$row['price_cents'];
             // v3.13.0 (K2d) — Merker aus dem CSV (verlustfreie Rundreise): nur, wenn die Datei die Spalte hat; gesetzt
             // wie beim Anlegen nur, wenn ja (bzw. ein Tag), sonst entfernt
             $marks = array_intersect_key($row, ['is_billing_only' => true, 'is_verified' => true, 'reported_on' => true]);
-            $withMarks = function (array $r) use ($marks): array {
+            // v3.15.0 (E44) — Uhrzeit aus dem CSV (Spalte „Uhrzeit“ des eigenen Exports): nur, wenn die Zeile den Schlüssel
+            // trägt; `HH:MM` setzt sie, leer entfernt sie, eine andere Form zählt wie ohne den Schlüssel. Ohne ihn wie bisher
+            // (ein anderer Stand nimmt die Uhrzeit weg)
+            $tod = array_key_exists('time_of_day', $row) ? (is_string($row['time_of_day']) ? $row['time_of_day'] : '') : null;
+            if ($tod !== null && $tod !== '' && preg_match(\Energietracker\Support\FieldRules::TIME_PATTERN, $tod) !== 1) $tod = null;
+            $withMarks = function (array $r) use ($marks, $tod): array {
                 foreach ($marks as $f => $v) {
                     if ($f === 'reported_on' ? (is_string($v) && $v !== '') : $v === true) $r[$f] = $f === 'reported_on' ? $v : true;
                     else unset($r[$f]);
                 }
+                if ($tod === '') unset($r['time_of_day']);
+                elseif ($tod !== null) $r['time_of_day'] = $tod;
                 return $r;
             };
             if (isset($byDate[$date])) {
@@ -543,6 +628,14 @@ final class ReadingService
                 unset($r['is_suspect']);
                 // v3.9.0 (ablesung-pruefen) — ein anderer Stand ist nicht mehr der bestätigte
                 if ((float)($r['counter'] ?? 0) !== $counter) unset($r['is_verified']);
+                // v3.15.0 (B-12) — und nicht mehr der Wert zur gespeicherten Uhrzeit des Pushs
+                if ((float)($r['counter'] ?? 0) !== $counter) unset($r['time_of_day']);
+                // v3.15.0 (#118) — ein anderer Stand ist der des Imports: dessen Herkunft (ohne Herkunft wie von Hand) und
+                // kein Merker eines bearbeiteten Stands aus Home Assistant mehr; derselbe Stand bleibt, wie er ist
+                if ((float)($r['counter'] ?? 0) !== $counter) {
+                    if (in_array($source, self::SOURCES, true)) $r['source'] = $source; else unset($r['source']);
+                    unset($r['edited']);
+                }
                 $all[$byDate[$date]] = $withMarks(array_merge($r, $fields));
                 $overwritten++;
             } else {
@@ -552,7 +645,8 @@ final class ReadingService
                 $all[] = $new;
                 $byDate[$date] = array_key_last($all);
                 $imported++;
-                if ($date <= $today && ($newest === null || $date > $newest)) $newest = $date;
+                // v3.15.0 (P6) — ein vorgemerkter Stand ist keine neue Ablesung (ohne den Merker wie bisher: bis heute)
+                if (!$fields['is_future'] && ($newest === null || $date > $newest)) $newest = $date;
             }
         }
 
@@ -802,15 +896,12 @@ final class ReadingService
             if ($r['date'] < $date) $prev = $r;
             elseif ($r['date'] > $date && $next === null) $next = $r;
         }
-        $changed = static function (string $from, string $to) use ($meter): bool {
-            foreach ((array)($meter['devices'] ?? []) as $d) {
-                $on = is_array($d) ? (string)($d['installed_on'] ?? '') : '';
-                if ($on !== '' && $on > $from && $on <= $to) return true;
-            }
-            return false;
-        };
-        $swapped = $prev !== null && $changed((string)$prev['date'], $date);
-        $swappedNext = $next !== null && $changed($date, (string)$next['date']);
+        // v3.15.0 (#111) — Gerätetausch dazwischen: die beiden Stände gehören verschiedenen Geräten, nach Tag und Stand wie
+        // beim Speichern (MeterService::changesDevice). Bis v3.14 hieß das „ein Einbau im Abstand“; der Endstand des
+        // alten Zählers am Tauschtag galt damit als neues Gerät, und der erste Stand des neuen fragte „niedriger?“.
+        $mine = ['date' => $date, 'counter' => $value];
+        $swapped = $prev !== null && MeterService::changesDevice($meter, $prev, $mine);
+        $swappedNext = $next !== null && MeterService::changesDevice($meter, $mine, $next);
         $typical = $this->typicalPerDay($real);
         $expected = null;
         if ($checks !== null && $prev !== null && !$swapped) {
@@ -820,6 +911,46 @@ final class ReadingService
         }
         return ['issues' => self::plausibilityIssues($value, $date, $prev, $typical, $swapped, $next, $swappedNext, $expected), 'prev' => $prev, 'next' => $next,
                 'typical' => $typical, 'device_changed' => $swapped, 'real' => $real, 'expected' => $expected];
+    }
+
+    /**
+     * v3.15.0 (B-12, E22) — Uhrzeit des Werts (`time_of_day`, `HH:MM` Ortszeit), die der Ingest mit `"day": "midnight"`
+     * mitschreibt: Daran wählt er im Fenster um Mitternacht den Push, der ihr am nächsten liegt. Leer: keine; anderes →
+     * 400 nach der Regel 'time' (FieldRules).
+     */
+    private static function timeOfDay(array $input): ?string
+    {
+        $v = $input['time_of_day'] ?? null;
+        if ($v === null || $v === '') return null;
+        if (($k = \Energietracker\Support\FieldRules::problem('time', $v)) !== null) {
+            throw \Energietracker\Support\FieldRules::error($k, 'time_of_day', $v, 'time');
+        }
+        return (string)$v;
+    }
+
+    /**
+     * v3.15.0 (B-12) — Ein Push um Mitternacht vor 0 Uhr legt den Stand des Tags an, der um Mitternacht beginnt; beim
+     * Anlegen liegt dieser Tag noch in der Zukunft, `is_future` steht dann auf ja und bliebe so (die Rechnung liest den
+     * Merker). Ist sein Tag erreicht, ist er ein gemessener Stand: der nächste Push desselben Zählers nimmt den Merker
+     * zurück. Nur Stände aus dem Ingest mit Uhrzeit; ein vorgemerkter Stand von Hand oder aus einer Datei bleibt.
+     *
+     * @return int Zahl der Stände, die jetzt zählen
+     */
+    public function settleMidnight(string $utility, string $meterId, ?string $today = null): int
+    {
+        $today ??= date('Y-m-d');
+        $all = \Energietracker\Support\FieldRules::stored($this->store, "$utility/readings.json", 'readings');
+        if (!is_array($all)) return 0;
+        $n = 0;
+        foreach ($all as &$r) {
+            if (!is_array($r) || ($r['meter_id'] ?? null) !== $meterId || empty($r['is_future']) || ($r['source'] ?? null) !== 'ingest'
+                || !is_string($r['time_of_day'] ?? null) || !is_string($r['date'] ?? null) || $r['date'] > $today) continue;
+            $r['is_future'] = false;
+            $n++;
+        }
+        unset($r);
+        if ($n > 0) $this->store->write("$utility/readings.json", $all);
+        return $n;
     }
 
     /**

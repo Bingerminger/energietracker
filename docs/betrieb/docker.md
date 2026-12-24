@@ -12,7 +12,7 @@
 ## Warum Docker?
 
 Ein **Container** ist eine fertig geschnürte Box, in der schon alles steckt,
-was Energietracker braucht (PHP 8.5, nginx, der App-Code). Du musst auf deinem
+was Energietracker braucht (PHP 8.6, nginx, der App-Code). Du musst auf deinem
 Rechner/Server **nichts** außer Docker installieren. Vorteile:
 
 - **Ein Befehl, läuft überall** gleich (Mac, Linux, Windows, Synology/NAS).
@@ -325,7 +325,7 @@ fragt er **„Wie möchtest du anfangen?“**:
    Zähler, die dein Haus braucht ([Erste Schritte](../einstieg/erste-schritte.md),
    [So richtest du ein](../einstieg/so-richtest-du-ein.md)).
 2. **„Leer anfangen“:** ohne Fragen; die Liste „Erste Schritte“ führt dich.
-3. **„Beispielhaushalt ansehen“:** einen von fünf Beispielhaushalten laden,
+3. **„Beispielhaushalt ansehen“:** einen von sechs Beispielhaushalten laden,
    mit Sicherung davor und **„Verlassen“** zurück zum Stand davor.
 
 In der ersten Station klein **„Sicherung einspielen“**, etwa das mitgelieferte
@@ -373,7 +373,9 @@ docker run -e ET_LOG_LEVEL=debug …   # bzw. in docker-compose.yml unter enviro
 | `ET_CA_FILE` | *(leer)* | *(v3.10.0)* eigenes Stammzertifikat (PEM-Datei im Container, auch mehrere Zertifikate) für Verbindungen ins Heimnetz: Home Assistant, Texterkennung, Auslesen im Heimnetz, evcc. Gilt **zusätzlich** zu den Stammzertifikaten des Images, die Prüfung bleibt an; die Datei nur lesend einhängen. Dasselbe geht in den Einstellungen (`home_ca_pem`), siehe [Home Assistant, HTTPS mit eigenem Zertifikat](../anleitungen/home-assistant.md#https-mit-eigenem-zertifikat-v3100) |
 | `ET_MCP` | *(leer)* | *(v3.12.0)* `off` (auch `0`, `false`, `no`) sperrt die [KI-Schnittstelle](../anleitungen/ki-assistent.md) fest, auch wenn der Schalter in den Einstellungen an ist; leer = der Schalter entscheidet (ab Werk aus) |
 | `ET_WEATHER` | *(leer)* | *(v3.14.0)* `off`, `0`, `false` oder `no` (wie bei `ET_MCP`) sperrt jeden Abruf bei Open-Meteo fest: Archiv, Vorhersage, Klimanormal und Ortssuche. Der [Wetterabgleich](../referenz/einstellungen.md#standort-und-abgleich) antwortet dann ohne Fehler mit `skipped` und schreibt nichts. Die Ortssuche zeigt einen grauen Hinweis, dass der Wetterabruf abgeschaltet ist (`403`, Code `errors.weather.off`). Temperaturen kommen dann nur aus einer CSV-Datei oder von Hand. Gedacht für Tests und für Betreiber, die keinen Abruf nach außen wollen; leer = der Abgleich läuft wie eingestellt |
+| `ET_MARKET_PRICES` | *(leer)* | *(v3.15.0)* `off`, `0`, `false` oder `no` (wie bei `ET_WEATHER`) sperrt jeden Abruf von Börsenpreisen fest: SMARD und die Ausweichquelle Energy-Charts, Monatsmittel und Viertelstunden. Die Knöpfe „Von SMARD laden“ und „Börsenpreise laden“ melden das (`403` wie beim Wetter, Code `errors.marketPrices.off`). Monatsmittel kommen dann nur aus einer Datei. Leer = Abruf nur auf Knopfdruck wie bisher |
 | `ET_CACHE` | *(leer)* | *(v3.14.0)* Mit `off` merkt sich die App keine Rechenergebnisse mehr zwischen zwei Anfragen. Jede Anfrage rechnet dann alle Monatswerte neu, wie bis v3.13. Gleichwertig sind `0`, `false` und `no`. Leer = die App merkt sich die Ergebnisse im Ordner `cache/` des Datenverzeichnisses ([Ergebnisse über Anfragen](webserver.md#ergebnisse-über-anfragen-v3140)). Gedacht für die Fehlersuche und für Vergleiche |
+| `ET_FPM_MAX_CHILDREN` | `5` | *(v3.15.0)* wie viele PHP-Prozesse höchstens gleichzeitig Anfragen beantworten (ganze Zahl von 1 bis 100). Jeder Prozess darf bis `memory_limit` belegen. **Auf einem kleinen Gerät 1 oder 2**; die Startseite fragt seit v3.15.0 mit einer Sammelanfrage, ein Prozess reicht für einen Haushalt. Ein ungültiger Wert ergibt eine Warnung im Protokoll und die Vorgabe |
 | `ET_FRAME_ANCESTORS` | *(leer)* | *(v2.6.0)* Ursprünge, die die App einbetten dürfen (z. B. das Home-Assistant-Dashboard) |
 | `ET_DEBUG` | *(leer)* | *(v2.6.0)* `1` = Datei/Zeile in Fehlerantworten — nur kurz zur Fehlersuche |
 
@@ -401,13 +403,18 @@ das Zertifikat ein, nie den privaten Schlüssel. Ob die App die Datei lesen
 kann, zeigt die Diagnose unter Einstellungen → System.
 
 **PHP-Einstellungen (seit v2.6.0):** Das Image bringt eine eigene `php.ini`
-mit — `max_execution_time` 120 s, Fehlerausgabe aus, OPcache an. Seit v3.4.0
-läuft es auf **PHP 8.5** (OPcache ist dort fest eingebaut). Seit v3.1.0
+mit — `max_execution_time` 120 s, Fehlerausgabe aus, OPcache an. Seit v3.15.0
+läuft es auf **PHP 8.6** (v3.4.0 bis v3.14 auf PHP 8.5; OPcache ist fest eingebaut). Das
+Basis-Image bringt ab 8.6 die Erweiterung `mbstring` nicht mehr mit; das Image baut sie
+selbst, prüft beim Bau jede Erweiterung, die die App braucht, und bricht ab, wenn eine
+fehlt. Seit v3.1.0
 `post_max_size`/`upload_max_filesize` **256 MB** und `memory_limit` **768 MB**
 (vorher 32 MB und 256 MB): Mit Belegen (Fotos, PDFs) wird eine
-Sicherung schnell größer, und die App hält sie beim Einspielen etwa doppelt im
-Speicher. nginx nimmt seit v3.4.0 so große Anfragen nur noch für das
-Einspielen einer Sicherung, Belege und die CSV-/Zeitreihen-Importe an, sonst höchstens
+Sicherung schnell größer. *(v3.15.0)* Eine Sicherung hochladen geht bis **1 GB** (`post_max_size` 1024 MB, nginx nur
+für `/api/backup/import`); die App liest die Belege darin Datei für Datei, der Speicher wächst nicht mehr mit ihnen (bis
+v3.14 brauchte das Einspielen rund das Zweieinhalbfache der Sicherung). Ist sie größer, die Datei in `data/backups/` im Volume legen
+([Grenze je Installation](webserver.md#upload-grenzen-und-php-speicher-v310)). nginx nimmt seit v3.4.0 große
+Anfragen nur noch für Belege und die CSV-/Zeitreihen-Importe an (256 MB) und für das Einspielen einer Sicherung, sonst höchstens
 8 MB (`client_max_body_size`; v3.1 bis v3.3 256 MB überall) —
 [Größengrenzen](sicherheit.md#12-größengrenzen-und-schreibsperre-v340). Bis v2.5.3 galten die PHP-Vorgaben (128 MB, 8 MB); eine Sicherung mit
 vielen Jahren Tagesdaten ließ sich damit nicht zurückspielen. Ebenfalls seit
@@ -479,11 +486,12 @@ bis v2.5.3 still auf das alte Schema zurückzustempeln.
   ([Erste Schritte](../einstieg/erste-schritte.md)); „Verbindungen prüfen“ hakt
   sich ab, sobald du die Seite „Verbindungen“ öffnest. Der Wetter-Ort kommt
   unverändert mit.
-- **Snapshots** (seit v2.6.0): *Einstellungen → Daten und Sicherung → Sicherung und
-  Wiederherstellung → Gespeicherte Snapshots* listet sie mit Zeitpunkt und
+- **Gespeicherte Sicherungen** (seit v2.6.0, in `data/backups/`): *Einstellungen → Daten und Sicherung → Sicherung
+  und Wiederherstellung → Gespeicherte Sicherungen* listet sie mit Zeitpunkt und
   Anlass; von dort herunterladen, einspielen oder löschen. Automatische
-  Snapshots räumt die App nach 30 Tagen auf (mindestens drei je Anlass
-  bleiben), eigene nach zehn.
+  räumt die App nach 30 Tagen auf (mindestens drei je Anlass
+  bleiben), eigene nach zehn. Das eigene Haus vor einem Beispielhaushalt
+  bleibt nach „Leer anfangen“ dauerhaft *(v3.15.0)*.
 - Auf Dateiebene liegt alles im gemounteten `data/`-Ordner — den kannst du
   zusätzlich klassisch sichern (kopieren).
 - **Belege** (seit v3.1.0): Fotos von Zählerständen liegen in

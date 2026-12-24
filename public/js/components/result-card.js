@@ -73,7 +73,10 @@ export function drawResultCard(canvas, c) {
   ctx.fillText(c.brand.toUpperCase(), P, P + 10);
   ctx.fillStyle = '#101828'; ctx.font = `600 34px ${FONT}`;
   ctx.fillText(c.title, P, P + 62, W - 2 * P);
-  ctx.fillStyle = col.accent; ctx.font = `800 132px ${FONT}`;
+  // v3.15.0 (W2a) — die große Zahl trägt Worte („kostet 214 € mehr“): zu breit, wird die Schrift kleiner statt gestaucht
+  let size = 132;
+  ctx.fillStyle = col.accent; ctx.font = `800 ${size}px ${FONT}`;
+  while (size > 72 && ctx.measureText(c.big).width > W - 2 * P) { size -= 6; ctx.font = `800 ${size}px ${FONT}`; }
   ctx.fillText(c.big, P, P + 210, W - 2 * P);
   ctx.fillStyle = '#101828'; ctx.font = `500 36px ${FONT}`;
   let y = P + 280;

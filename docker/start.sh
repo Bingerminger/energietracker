@@ -42,6 +42,29 @@ trap 'on_signal TERM' TERM
 trap 'on_signal INT' INT
 trap 'on_signal QUIT' QUIT
 
+# v3.15.0 — Zahl der PHP-Prozesse: ET_FPM_MAX_CHILDREN, ganze Zahl von 1 bis 100, Vorgabe 5 (wie bisher im
+# Basis-Image). Jeder Prozess darf bis memory_limit belegen; auf einem kleinen Gerät 1 oder 2 (docs/betrieb/docker.md).
+# Daraus die übrigen Werte des Pools, wie im Basis-Image bei 5 (2 zum Start, 1 bis 3 in Reserve), nie mehr als die
+# Obergrenze; php-fpm liest sie über ${…} in zz-app.conf. Ein ungültiger Wert: Warnung im Protokoll, Vorgabe 5.
+fpm_max=${ET_FPM_MAX_CHILDREN:-5}
+case "$fpm_max" in
+    ''|*[!0-9]*|0*) fpm_ok= ;;
+    *) fpm_ok=1; [ "$fpm_max" -gt 100 ] && fpm_ok= ;;
+esac
+if [ -z "$fpm_ok" ]; then
+    log warning "ET_FPM_MAX_CHILDREN ungültig (ganze Zahl von 1 bis 100), Vorgabe 5" '{"variable":"ET_FPM_MAX_CHILDREN","used":5}'
+    fpm_max=5
+fi
+fpm_start=2
+[ "$fpm_max" -lt 2 ] && fpm_start=$fpm_max
+fpm_spare=3
+[ "$fpm_max" -lt 3 ] && fpm_spare=$fpm_max
+ET_FPM_MAX_CHILDREN=$fpm_max
+ET_FPM_START_SERVERS=$fpm_start
+ET_FPM_MIN_SPARE_SERVERS=1
+ET_FPM_MAX_SPARE_SERVERS=$fpm_spare
+export ET_FPM_MAX_CHILDREN ET_FPM_START_SERVERS ET_FPM_MIN_SPARE_SERVERS ET_FPM_MAX_SPARE_SERVERS
+
 php-fpm -F &
 fpm=$!
 nginx -e /dev/stderr -g 'daemon off;' &

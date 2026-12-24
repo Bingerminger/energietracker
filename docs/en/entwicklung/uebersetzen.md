@@ -141,7 +141,7 @@ for now the heating limit).
 | Verbrauchsart | utility | type de consommation | utenza | suministro | serviço | verbruikssoort |
 | Subzähler | sub-meter | sous-compteur | sottocontatore | subcontador | subcontador | tussenmeter |
 | Heizgrenze | heating limit | température de non-chauffage | soglia di riscaldamento | umbral de calefacción | limiar de aquecimento | stookgrens |
-| Snapshot | snapshot | instantané | istantanea | instantánea | instantâneo | momentopname |
+| Sicherung *(v3.15.0, stored ones too; before “Snapshot”)* | backup | sauvegarde | backup | copia de seguridad | cópia de segurança | back-up |
 | Jahresbericht | annual report | rapport annuel | relazione annuale | informe anual | relatório anual | jaarverslag |
 
 The complete list is in the file. Names of the utilities follow the catalogue

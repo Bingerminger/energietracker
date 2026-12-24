@@ -85,5 +85,35 @@ h = view([], ERROR_BOX);
 t('Fehlerbox allein: der Durchklick meldet sie', brokenText(h) === 'HTTP 500', brokenText(h));
 t('ohne fällige Erinnerung kein Banner', A.renderContractReminders({ contracts: [{ ...gas, should_remind: false, remind_stage: 0 }] }) === '');
 
+// v3.15.0 (kf) — die Kernaussage eines Dokuments mit schlechter Nachricht (Preis steigt, Abschlag zu niedrig) trägt den
+// Fehlerton mit Absicht (views/inbox.js, gistCardHtml: Ton „bad“ → infobox--fehler, Klasse inbox-gist). Seit 3.15 öffnet
+// der Durchklick der Demo solche Dokumente im Schaufenster; eine echte Fehlerbox daneben meldet er weiter.
+console.log('Kernaussage eines Dokuments mit schlechter Nachricht');
+const inboxSrc = readFileSync(resolve(ROOT, 'public', 'js', 'views', 'inbox.js'), 'utf8');
+t('Karte „Was heißt das für dich?“: Fehlerton bei schlechter Nachricht, Klasse inbox-gist', /bad: 'fehler'/.test(inboxSrc)
+  && /class="infobox infobox--\$\{GIST_TONE\[g\.figure\?\.tone\] \|\| 'neutral'\} inbox-card inbox-gist"/.test(inboxSrc));
+const GIST_BAD = '<div class="infobox infobox--fehler inbox-card inbox-gist" id="inbox-gist"><h2>Was heißt das für dich?</h2><p>Ab 01.04.2024 kostet dich die Stadtwerke rund 65 € mehr im Jahr.</p></div>';
+h = document.createElement('div');
+h.innerHTML = GIST_BAD;
+t('Kernaussage im Fehlerton: keine kaputte Ansicht', brokenText(h) === '', brokenText(h));
+h.innerHTML = GIST_BAD + ERROR_BOX;
+t('Fehlerbox neben der Kernaussage: der Durchklick meldet die Fehlerbox', brokenText(h) === 'HTTP 500', brokenText(h));
+
+// v3.15.0 (tf) — der Hinweis zur letzten Ablesung trägt den Fehlerton mit Absicht, sobald sie länger her ist als die
+// Schwelle (views/utility.js: Klasse infobox--${tone}, Kennzeichen reading-status). Das Gas des Schaufensters wird etwa
+// alle zwei Monate abgelesen; am 24.03.2027 war der Durchklick deshalb rot. Eine echte Fehlerbox daneben meldet er weiter.
+console.log('Hinweis zur letzten Ablesung im Fehlerton');
+const utilSrc = readFileSync(resolve(ROOT, 'public', 'js', 'views', 'utility.js'), 'utf8');
+t('Hinweis „Letzte Ablesung vor …“: Fehlerton über der Schwelle, Kennzeichen reading-status',
+  /if \(days > alertDays\)\s+tone = 'fehler';/.test(utilSrc) && /<div class="infobox infobox--\$\{tone\} infobox--zeile" data-role="reading-status">/.test(utilSrc));
+const READING_OLD = '<div class="infobox infobox--fehler infobox--zeile" data-role="reading-status"><div class="infobox__text"><strong>Letzte Ablesung vor 58 Tagen</strong> · 25.01.2027</div></div>';
+h = document.createElement('div');
+h.innerHTML = READING_OLD;
+t('Hinweis im Fehlerton: keine kaputte Ansicht', brokenText(h) === '', brokenText(h));
+h.innerHTML = READING_OLD + ERROR_BOX;
+t('Fehlerbox neben dem Hinweis: der Durchklick meldet die Fehlerbox', brokenText(h) === 'HTTP 500', brokenText(h));
+h.innerHTML = ERROR_BOX + READING_OLD;
+t('… auch, wenn sie davor steht', brokenText(h) === 'HTTP 500', brokenText(h));
+
 console.log(`\nvertragsende-erinnerung: ${pass} bestanden, ${fail} fehlgeschlagen`);
 process.exit(fail ? 1 : 0);

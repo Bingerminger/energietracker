@@ -90,13 +90,26 @@ enough.
 
 | Values in the file | Meter with | Result |
 |---|---|---|
-| Meter readings | meter readings | the **last reading** of each day as a reading; an existing reading on the same day is replaced |
+| Meter readings | meter readings | one reading per day: in a dense series the **reading at midnight**, for single readings the one with the **latest time** *(v3.15.0)*; an existing reading on the same day is replaced |
 | Consumption per interval | consumption per period | one **period** per day with the day’s total — like the [period import](../verstehen/15-waerme.md#2-consumption-per-period); days that overlap existing periods are skipped |
 | Consumption per interval | meter readings | **readings**, summed up from a starting reading — the reading on the first day or the start value. The reading at the end of a day sits on the next day (0:00) |
 | Meter readings | consumption per period | refused: “The column mapping does not fit the file …” |
 
 Without a starting reading the app asks for one: “Consumption values need a
 starting reading: a reading on … or a start value”.
+
+<!-- doc-claim: counter-midnight -->**Meter readings with a time** *(v3.15.0)*: which value is the reading of a day
+depends on how densely the values stand in the file. The order of the lines does not matter. Files with dates only stay
+as they were.
+
+- **Dense series** (at least 24 values, on average at most 60 minutes apart, for example every 15 minutes): the reading of
+  a day is the **reading at midnight**, the latest value up to the midnight at the start of the day, as the bill reads a
+  meter reading. A value at exactly 00:00 belongs to the day that begins then; whether the file names the start or the
+  end of the interval does not matter then. Values from today make up tomorrow’s reading; it comes only after its
+  midnight. **If the file only contains values from today, the app says so.** Up to v3.14 the latest value counted on its
+  own day, one day too early.
+- **All other files** (single readings): the reading with the **latest time** of the day counts, on that day, as
+  in the [move](umzug.md) (07:10 and 22:40 on 01.03.: the reading of 01.03. is the one from 22:40).<!-- /doc-claim -->
 
 After that everything calculates as with readings you type in: monthly
 consumption, costs, balance, forecast, plausibility — in days and months.
@@ -140,7 +153,8 @@ deleted there without touching the daily values. A year of quarter hours takes u
   or 100 quarter hours. The app counts them all towards their day; nothing is
   missing, nothing doubled.
 - **End stamp at 0:00:** with “the end of the interval”, an interval that ends
-  at 0:00 belongs to the previous day.
+  at 0:00 belongs to the previous day. This applies to consumption and to single meter readings; in a dense series a
+  meter reading at 0:00 is, since v3.15.0, the reading at the start of the day that begins then.
 
 The app reads a year of quarter-hour values (35,040 lines) into 365 days in a
 few seconds.

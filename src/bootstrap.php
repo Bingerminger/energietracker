@@ -97,8 +97,10 @@ final class App
     public BenchmarkService $benchmark;
     public TariffComparisonService $tariffs;
     public TariffSwitchService $tariffSwitch;
+    public \Energietracker\Services\DynamicTariffService $dynamicTariff;   // v3.15.0 (B4, E56)
     public \Energietracker\Services\Inbox\FolderIntake $inboxFolder;   // v3.7.0 (Paket betrieb) — überwachter Ordner
     public \Energietracker\Services\DossierService $dossier;           // v3.7.0 (Paket betrieb) — Akte je Zähler und Vertrag
+    public \Energietracker\Services\DocumentArchive $documents;       // v3.15.0 (#124) — alle Dokumente
     public RecommendationService $recommendations;
     public ReminderService $reminders;
     public PdfReportService $reports;
@@ -133,6 +135,8 @@ final class App
     public EvccService $evcc;               // v3.2.0 (F1022)
     public IntervalService $intervals;      // v3.3.0 (F1021)
     public FlexibilityService $flexibility; // v3.3.0 (F1021)
+    public \Energietracker\Services\Para14aService $para14a;   // v3.15.0 (B3, E54) — § 14a: Modul 1 oder 2?
+    public \Energietracker\Services\WorkshopPara14a $workshopPara14a;   // v3.15.0 (W4) — § 14a in der Werkstatt, Schätzung der Wärmepumpe
     public FlexibilityInsightService $flexInsights; // v3.6.0 — Ampel, Hebel, Zeitfenster
     public EnergyFlowDayService $energyFlowDay; // v3.5.0 (F1027)
     public ReportModelService $reportModel; // v3.4.0 (F1025)
@@ -144,6 +148,9 @@ final class App
     public \Energietracker\Services\HouseholdImportService $householdImport;   // v3.14.0 (Paket B3) — Umzug aus einer anderen App
     public \Energietracker\Services\HouseholdService $household;   // v3.14.0 (Onboarding O1) — Haushalt einrichten, neu anfangen
     public ScenarioService $scenarios;           // v3.6.0 (F1031) — Prognose-Werkstatt
+    public \Energietracker\Services\ScenarioHousehold $scenarioHousehold;   // v3.15.0 (W1) — Werkstatt: Haushaltsrechnung
+    public \Energietracker\Services\ScenarioStages $scenarioStages;   // v3.15.0 (K1) — Werkstatt in drei Stufen
+    public \Energietracker\Services\ScenarioUncertainty $scenarioUncertainty;   // v3.15.0 (K4) — Werkstatt: Wie sicher ist das?
     public \Energietracker\Services\MeteringConceptService $meteringConcepts;   // v3.9.0 (F1032) — Assistent „Messkonzept“
     public \Energietracker\Services\InboxDraftService $inboxDraft;   // v3.7.0 — Haushalt aus Dokumenten
     public \Energietracker\Services\ResponsibilityService $responsibility;   // v3.7.0 — Zuständig an Zählern und Verträgen
@@ -197,7 +204,9 @@ final class App
         $this->settings->attachI18n($this->i18n);
         // v2.6.0 — stabile Fehlercodes und übersetzte generische Fehlermeldung
         Response::setErrorCodeResolver(fn(string $message): ?string => $this->i18n->errorCodeFor($message));
-        ErrorHandler::attachTranslator(fn(string $key, array $params): string => $this->i18n->t($key, $params));
+        // v3.15.0 — mit Rückfall ohne Daten: Die Übersetzung liest Einstellungen, die an einer beschädigten Datei scheitern können
+        ErrorHandler::attachTranslator(fn(string $key, array $params): string => $this->i18n->t($key, $params),
+            fn(string $key, array $params): string => $this->i18n->catalogText($key, $params));
         $this->meters       = new MeterService($this->store, $this->i18n);
         $this->readings     = new ReadingService($this->store, $this->meters, $this->i18n);
         $this->contracts    = new ContractService($this->store, $this->meters, $this->i18n);
@@ -236,6 +245,16 @@ final class App
         $this->marketPrices = new MarketPriceService($this->store, $this->i18n, null, $this->intervals);   // v3.1.0 (H6)
         $this->tariffs      = new TariffComparisonService($this->consumption, $this->contracts, $this->meters, $this->i18n, $this->marketPrices, $this->flexibility);
         $this->tariffSwitch = new TariffSwitchService($this->forecasts, $this->contracts, $this->meters, $this->i18n, $this->marketPrices, $this->settings);
+        // v3.15.0 (B4, E56) — Lohnt sich ein dynamischer Tarif? (liest nur)
+        $this->dynamicTariff = new \Energietracker\Services\DynamicTariffService($this->consumption, $this->contracts, $this->meters,
+            $this->marketPrices, $this->flexibility, $this->settings);
+        // v3.15.0 (B3, E54) — § 14a: Modul 1 oder 2? (liest nur; dieselbe Rechnung für die Werkstatt)
+        // v3.15.0 (b3b, #89) — dazu Viertelstunden (Netzbezug mit PV) und der dynamische Tarif nur für das Gerät
+        // v3.15.0 (W4) — die Naht für die Wärmepumpe ohne eigenen Zähler (b3b-F7) mit der Schätzung von K1-2 (Heizanteil aus dem
+        // Sommer am Hausanschluss); die Closure bindet spät, die Werkstatt entsteht weiter unten
+        $this->workshopPara14a = new \Energietracker\Services\WorkshopPara14a($this->consumption, $this->meters, $this->settings);
+        $this->para14a = new \Energietracker\Services\Para14aService($this->meters, $this->contracts, $this->consumption, $this->settings, $this->flexibility,
+            $this->intervals, $this->dynamicTariff, fn(array $m, int $y, string $t): ?array => $this->workshopPara14a->estimate($m, $y, $t));
         $this->recommendations = new RecommendationService($this->store, $this->meters, $this->consumption, $this->settings, $this->benchmark, $this->deliveries, $this->i18n);
         $this->reminders    = new ReminderService($this->store, $this->settings, $this->i18n);
         // F1005 + N1003 (v1.7.0)
@@ -275,6 +294,7 @@ final class App
         $this->agenda       = new AgendaService($this->settings, $this->meters, $this->readings, $this->contracts,
             $this->consumption, $this->reminders, $this->recommendations, $this->i18n, $this->tenancies, $this->co2Split);
         $this->calendar     = new CalendarService($this->agenda, $this->settings, $this->instance, $this->i18n);
+        $this->calendar->attachContracts($this->contracts);   // v3.15.0 (B1, #83) — Abschläge für den Kalender in Home Assistant
         $this->summary      = new SummaryService($this->settings, $this->meters, $this->readings, $this->consumption,
             $this->forecasts, $this->deliveries, $this->pvSummary, $this->stromSaldo, $this->agenda, $this->instance, $this->i18n);
         // v3.1.0 (Paket H2) — Belege und Texterkennung im Heimnetz
@@ -361,8 +381,17 @@ final class App
         // v3.6.0 (F1031) — Prognose-Werkstatt: Szenarien auf der Prognose, liest nur
         $this->scenarios = new ScenarioService($this->forecasts, $this->consumption, $this->contracts, $this->meters,
             $this->settings, $this->tariffSwitch, $this->billingPeriods, $this->pvSummary, $this->intervals);   // v3.12.0 — PV-Werkstatt
+        // v3.15.0 (W1, E58/E59) — Werkstatt: Heizung, Strom und PV des Hauses zusammen, liest nur
+        $this->scenarioHousehold = new \Energietracker\Services\ScenarioHousehold($this->scenarios, $this->forecasts, $this->consumption,
+            $this->meters, $this->settings, $this->pvSummary, $this->intervals);
+        // v3.15.0 (K1, E83) — Werkstatt in drei Stufen: heute, nach dem Sparen, nach der Investition, liest nur
+        // v3.15.0 (W4) — mit § 14a (Vorbelegung wie die Karte „§ 14a: Modul 1 oder 2?“)
+        $this->scenarioStages = new \Energietracker\Services\ScenarioStages($this->scenarioHousehold, $this->scenarios, $this->consumption,
+            $this->meters, $this->settings, $this->intervals, null, $this->para14a);
         // v3.9.0 (F1032, #40) — Assistent „Messkonzept“: Zähler, Gruppen, Subzähler, Verträge aus dem Aufbau
         $this->meteringConcepts = new \Energietracker\Services\MeteringConceptService($this->meters, $this->contracts, $this->settings, $this->i18n, $this->backups, $this->readings);
+        // v3.15.0 (K4, E76 R1) — Werkstatt: Wie sicher ist das? (Sobol mit Owen-Verwürfelung, liest nur)
+        $this->scenarioUncertainty = new \Energietracker\Services\ScenarioUncertainty($this->scenarioStages, $this->settings, $this->consumption);
         // v3.11.0 (D, #54) — Verträge widersprechen sich: Empfehlung `r_contract_conflict` (auch Abschläge
         // ein Vielfaches der Kosten im Abrechnungsjahr); (E) Zuständigkeit am Mietverhältnis
         $this->recommendations->attachContractConflicts($this->contracts, $this->billingPeriods);
@@ -376,21 +405,33 @@ final class App
         $this->rights = new RightsService($this->settings, $this->i18n);
         $this->recommendations->attachRights($this->rights);
         $this->agenda->attachRights($this->rights);
+        // v3.15.0 (#112, E78) — Hinweis „Klimanormal stammt vermutlich aus dem Beispielhaushalt“ unter „Zu tun“
+        $this->agenda->attachSampleNormal(fn(): ?string => $this->demo->sampleClimateNormal());
+
+        // v3.15.0 (N1027, Welle 2) — Welche Prüfungen und in welcher Reihenfolge, sagt der Länderkern
+        // (RightsCatalog::checks(), für Deutschland DeRights::CHECKS); hier steht je Name seine Prüfmaschine. Angemeldet
+        // wird immer, unabhängig vom eingestellten Land (das Land kann sich nach dem Start ändern; RightsService::all()
+        // fragt nur in Ländern mit Regeln). Deutschland ist das einzige Land mit Prüfungen.
+        $rightsChecks = [];
 
         // Paket rechnung: bill_late (A1), bonus_missing (A4), estimate_despite_reading (A5), metering_cap (A6),
         // fee_notice_deadline (A7, Paketschnitt: gehört zu rechnung)
         $billChecks = new \Energietracker\Services\Rights\BillChecks($this->bills, $this->contracts, $this->meters, $this->readings, $this->consumption);
-        $this->rights->register('bill_late', fn(string $today, string $country): array => $billChecks->late($today, $country));
-        $this->rights->register('bonus_missing', fn(string $today, string $country): array => $billChecks->bonus($today, $country));
-        $this->rights->register('estimate_despite_reading', fn(string $today, string $country): array => $billChecks->estimate($today, $country));
-        $this->rights->register('metering_cap', fn(string $today, string $country): array => $billChecks->metering($today, $country));
-        $this->rights->register('fee_notice_deadline', fn(string $today, string $country): array => $billChecks->feeNotice($today, $country));
+        $rightsChecks['bill_late'] = fn(string $today, string $country): array => $billChecks->late($today, $country);
+        $rightsChecks['bonus_missing'] = fn(string $today, string $country): array => $billChecks->bonus($today, $country);
+        $rightsChecks['estimate_despite_reading'] = fn(string $today, string $country): array => $billChecks->estimate($today, $country);
+        $rightsChecks['metering_cap'] = fn(string $today, string $country): array => $billChecks->metering($today, $country);
+        $rightsChecks['fee_notice_deadline'] = fn(string $today, string $country): array => $billChecks->feeNotice($today, $country);
 
         // Paket vertrag: advance_high (A2), special_termination (A3)
         $contractChecks = new \Energietracker\Services\Rights\ContractChecks($this->contracts, $this->meters, $this->consumption,
             $this->bills, $this->billingPeriods, $this->i18n);
-        $this->rights->register('advance_high', fn(string $today, string $country): array => $contractChecks->advanceHigh($today, $country));
-        $this->rights->register('special_termination', fn(string $today, string $country): array => $contractChecks->specialTermination($today, $country));
+        $rightsChecks['advance_high'] = fn(string $today, string $country): array => $contractChecks->advanceHigh($today, $country);
+        $rightsChecks['special_termination'] = fn(string $today, string $country): array => $contractChecks->specialTermination($today, $country);
+
+        foreach (\Energietracker\Country\Registry::for('DE')->rights()->checks() as $check) {
+            $this->rights->register($check, $rightsChecks[$check]);
+        }
 
         // Paket briefe (F1036): fünf Vorlagen, Text und PDF (POST /api/letters/render), nichts gespeichert
         $this->letters = new \Energietracker\Services\LetterService($this->rights, $this->contracts, $this->meters, $this->bills, consumption: $this->consumption, settings: $this->settings);   // v3.12.0 (m4b) — Absender aus dem Haushalt
@@ -400,10 +441,13 @@ final class App
         // weitere Anbieter melden sich mit $this->inboxProviders->register() an
         $this->inboxProviders = new ProviderRegistry($this->settings, new LocalProvider($this->settings, $this->ocr, $this->i18n));
         $inboxProposals = new InboxProposals($this->meters, $this->contracts, $this->readings, $this->bills, $this->reminders, $this->settings);
+        $inboxApplier = new InboxApplier($this->meters, $this->contracts, $this->readings, $this->bills, $this->reminders, $this->settings, $this->i18n);
         $this->inbox = new InboxService($this->store, $this->i18n, $this->attachments, $this->inboxProviders,
-            $inboxProposals,
-            new InboxApplier($this->meters, $this->contracts, $this->readings, $this->bills, $this->reminders, $this->settings, $this->i18n));
+            $inboxProposals, $inboxApplier);
         $this->inbox->attachActivity($this->activity);
+        // v3.15.0 (#82) — Gutschrift des Netzbetreibers: abgleichen und als Auszahlung der Einspeisung übernehmen
+        $inboxProposals->attachFeedInPayouts($this->feedInPayouts);
+        $inboxApplier->attachFeedInPayouts($this->feedInPayouts);
         // v3.7.0 (Paket betrieb) — Kernaussage je Dokument, überwachter Ordner, Akte
         $inboxProposals->attachResponsibility($this->responsibility);
         // v3.11.0 (F1035, Paket posteingang) — Termin der Sonderkündigung nur einmal: legt A3 ihn für diesen
@@ -416,6 +460,9 @@ final class App
         $this->inboxFolder = new \Energietracker\Services\Inbox\FolderIntake($this->store, $this->inbox);
         $this->dossier = new \Energietracker\Services\DossierService($this->inbox, $this->attachments, $this->bills,
             $this->contracts, $this->meters, $this->readings, $this->i18n);
+        $this->documents = new \Energietracker\Services\DocumentArchive($this->store, $this->inbox, $this->attachments, $this->contracts,
+            $this->bills, $this->meters, $this->i18n);
+        $this->dossier->attachTitles(fn(): array => $this->documents->titles());
         // v3.7.0 (Haushalt aus Dokumenten) — ein Entwurf über alle ausgelesenen Dokumente
         $this->inboxDraft = new \Energietracker\Services\InboxDraftService($this->inbox,
             new \Energietracker\Services\Inbox\HouseholdDraft($this->meters, $this->contracts, $this->readings, $this->bills, $this->reminders, $this->settings, $this->i18n, $inboxProposals),
@@ -456,7 +503,9 @@ final class App
         // Erststart entscheidet jetzt der erste andere Aufruf (der Browser schickt seine Sprache mit).
         $healthOnPristine = $migrator->isPristine() && self::isHealthRequest()
             && !self::namesALanguage((string)($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? ''));
-        if (!$healthOnPristine && ($migrator->isPristine() || $migrator->needsMigration() || !$migrator->isAlreadyMigrated())) {
+        // v3.15.0 (#111) — auch für eine Reparatur ohne Schemaschritt (Migrator::needsRepair, liest nur meta.json)
+        if (!$healthOnPristine && ($migrator->isPristine() || $migrator->needsMigration() || !$migrator->isAlreadyMigrated()
+                || $migrator->needsRepair())) {
             $this->lockOrFail();
             try {
                 // v2.7.0 — Erststart (I18N-01): Sprache und Land aus dem Browser,
@@ -482,6 +531,16 @@ final class App
                     $this->settings->set($lang + ['setup_pending' => true]);
                 }
                 $this->logStartup($result, $dataDir);
+                // v3.15.0 (#123) — nachträglich zugeordnete Dokumente: eine Zeile im Verlauf, damit es niemanden überrascht
+                $assigned = (int)($result['repaired'][Migrator::REPAIR_INBOX_ASSIGNMENTS] ?? 0);
+                if ($assigned > 0) {
+                    try {
+                        $this->activity->record(['action' => 'updated', 'subject' => ['kind' => 'inbox', 'uid' => 'inbox:assigned', 'occurrence' => 'inbox:assigned@' . date('c')],
+                            'title_key' => 'activity.inbox.assigned', 'params' => ['count' => $assigned], 'by' => ['type' => 'auto']]);
+                    } catch (\Throwable) {
+                        // der Verlauf hält den Start nie auf
+                    }
+                }
             } finally {
                 $this->writeLock->release();
             }
@@ -559,11 +618,16 @@ final class App
         '#^/api/market-prices/sync-smard(-intervals)?$#',
         '#^/api/utility/strom/meters/[^/]+/sync-evcc$#',
         '#^/api/forecast/scenario$#',   // v3.6.0 (F1031) — schreibt nichts
+        '#^/api/forecast/scenario/household$#',   // v3.15.0 (W1) — Haushaltsrechnung, schreibt nichts
+        '#^/api/forecast/scenario/stages$#',   // v3.15.0 (K1) — Werkstatt in drei Stufen, schreibt nichts
+        '#^/api/forecast/scenario/stages/uncertainty$#',   // v3.15.0 (K4) — Wie sicher ist das?, schreibt nichts
+        '#^/api/forecast/scenario/stages/report\.pdf$#',   // v3.15.0 (K5) — Bericht der Werkstatt als PDF, schreibt nichts
         '#^/api/inbox/[^/]+/(classify|extract)$#',   // v3.7.0 — Posteingang: erst die KI, dann schreiben
         '#^/api/metering-concept/preview$#',   // v3.9.0 (F1032) — Vorschau, schreibt nichts
         '#^/api/letters/render$#',             // v3.11.0 (F1036) — Brief, schreibt nichts
         '#^/api/mcp$#',                        // v3.12.0 (F1037) — KI: lesen ohne Sperre, Übernehmen sperrt selbst
         '#^/api/utility/[^/]+/meters/[^/]+/reading-expectations$#',   // v3.13.0 (Paket K1) — Erwartung, schreibt nichts
+        '#^/api/household/import-format$#',    // v3.15.0 (Paket P6) — Format einer Datei für den Umzug, schreibt nichts
     ];
 
     /**
@@ -571,6 +635,10 @@ final class App
      * mit einem API-Schlüssel erlaubt, der nur lesen darf.
      */
     private const READ_ONLY_POST = ['#^/api/forecast/scenario$#', '#^/api/metering-concept/preview$#',   // v3.9.0 — Vorschau des Messkonzepts
+                                    '#^/api/forecast/scenario/household$#',   // v3.15.0 (W1) — Haushaltsrechnung
+                                    '#^/api/forecast/scenario/stages$#',   // v3.15.0 (K1) — Werkstatt in drei Stufen
+                                    '#^/api/forecast/scenario/stages/uncertainty$#',   // v3.15.0 (K4) — Wie sicher ist das?
+                                    '#^/api/forecast/scenario/stages/report\.pdf$#',   // v3.15.0 (K5) — Bericht der Werkstatt als PDF
                                     '#^/api/letters/render$#',    // v3.11.0 (F1036) — Brief entwerfen
                                     '#^/api/utility/[^/]+/meters/[^/]+/reading-expectations$#'];   // v3.13.0 (Paket K1) — Erwartung für die CSV-Vorschau
 
@@ -614,18 +682,45 @@ final class App
      * (Ingest, Anmeldung) höchstens 1 MB; Backup-Import, Belege und die
      * CSV-/Zeitreihen-Importe bis 256 MB; alles andere 8 MB. Dieselbe Liste
      * steht in docker/nginx.conf (WebrootRulesTest gleicht ab).
+     * v3.15.0 (Paket res) — der Backup-Import bis 1 GB (BODY_BACKUP).
      */
     public const BODY_PUBLIC = 1048576;
     public const BODY_DEFAULT = 8 * 1048576;
     public const BODY_LARGE = 256 * 1048576;
     /** v3.12.0 (Skeptiker M8) — Posteingang mit einem KI-Schlüssel: ein PDF bis 10 MB, auch als Base64 (AttachmentService::PDF_MAX) */
     public const BODY_MCP_INBOX = 14 * 1048576;
-    public const LARGE_BODY_ROUTES = '#^/api/(backup/import|attachments|inbox|.+/import-(csv|series|evcc))$#';   // v3.7.0 — inbox: PDF ablegen
+    // v3.7.0 — inbox: PDF ablegen. v3.15.0 (Paket res) — ohne backup/import: Die Route hat ihre eigene Grenze (BODY_BACKUP)
+    public const LARGE_BODY_ROUTES = '#^/api/(attachments|inbox|.+/import-(csv|series|evcc))$#';
+    /**
+     * v3.15.0 (Paket res, L-RES) — eine Sicherung einspielen bis 1 GB: Der Import liest sie Datei für Datei
+     * (BackupService::importStream), der Speicher wächst nicht mit ihr. 500 MB Belege (attachments_max_mb) ergeben rund
+     * 700 MB Sicherung. Nur diese Route; alle anderen großen bleiben bei BODY_LARGE (docker/nginx.conf, WebrootRulesTest).
+     */
+    public const BODY_BACKUP = 1024 * 1048576;
+    public const BACKUP_BODY_ROUTE = '#^/api/backup/import$#';
 
     public static function bodyLimit(Request $req): int
     {
         if (self::isPublic($req)) return self::BODY_PUBLIC;
+        if (preg_match(self::BACKUP_BODY_ROUTE, $req->path)) return self::BODY_BACKUP;
         return preg_match(self::LARGE_BODY_ROUTES, $req->path) ? self::BODY_LARGE : self::BODY_DEFAULT;
+    }
+
+    /**
+     * v3.15.0 (Paket res, L-RES) — so groß darf eine hochgeladene Sicherung hier sein, soweit PHP es weiß: die eigene Grenze
+     * (BODY_BACKUP) oder `post_max_size`, wenn kleiner. Grenzen davor (Webserver, Proxy, Ingress von Home Assistant) sieht
+     * PHP nicht; sie zeigen sich erst als 413, die Oberfläche nennt dann den Weg über die Datei auf dem Server.
+     */
+    public static function backupUploadMax(): int
+    {
+        $post = \Energietracker\Http\UploadBody::iniBytes((string)ini_get('post_max_size'));
+        return $post > 0 ? min(self::BODY_BACKUP, $post) : self::BODY_BACKUP;
+    }
+
+    /** v3.15.0 (Paket res) — Routen, die ihren Körper selbst als Strom lesen: Die Pipeline liest und prüft ihn nicht vorab. */
+    public static function streamsBody(Request $req): bool
+    {
+        return $req->method === 'POST' && preg_match(self::BACKUP_BODY_ROUTE, $req->path) === 1;
     }
 
     /**
@@ -692,11 +787,16 @@ final class App
         if (!empty($result['snapshot_error'])) {
             $this->logger->error('Snapshot vor der Migration fehlgeschlagen', ['error' => $result['snapshot_error']]);
         }
+        // v3.15.0 (#111) — Reparatur ohne Schemaschritt (Migrator::repair): je Reparatur die Zahl der Änderungen
+        if ($result['action'] === 'repaired') {
+            $this->logger->info('Daten repariert', ['repaired' => $result['repaired'] ?? [], 'snapshot' => $result['snapshot'] ?? null]);
+            return;
+        }
         $this->logger->info('Datenmigration ausgeführt', [
             'from'           => $result['from'] ?? null,
             'schema_version' => $this->store->read('meta.json', [])['schema_version'] ?? null,
             'snapshot'       => $result['snapshot'] ?? null,
-        ]);
+        ] + (isset($result['repaired']) ? ['repaired' => $result['repaired']] : []));   // v3.15.0 (#111)
     }
 
     public function handle(Request $req): void
@@ -716,11 +816,12 @@ final class App
         //    Browser-Navigation, deren Accept-Language die Browsersprache ist),
         //    Home Assistant, Skripte.
         // 3. Accept-Language, solange kein gültiges Setting vorliegt.
+        // v3.15.0 — die Einstellung erst lesen, wenn kein Gerät seine Sprache nennt: Scheitern die Einstellungen an einer
+        // beschädigten Datei, steht die Sprache der Fehlermeldung dann schon fest (ErrorHandler, Rückfall ohne Daten)
         $device = $this->i18n->normalize($_SERVER['HTTP_X_ET_LANGUAGE'] ?? null);
-        $langSetting = (string)$this->settings->get('language', '');
         if ($device !== null) {
             $this->i18n->setLocale($device);
-        } elseif (in_array($langSetting, $this->i18n->supported(), true)) {
+        } elseif (in_array($langSetting = (string)$this->settings->get('language', ''), $this->i18n->supported(), true)) {
             $this->i18n->setLocale($langSetting);
         } else {
             $negotiated = $this->i18n->negotiate($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? null);
@@ -802,7 +903,9 @@ final class App
 
         // v3.12.0 — kaputtes JSON als solches melden (400 errors.http.bodyInvalid), statt es als leeren
         // Körper weiterzureichen. Die KI-Schnittstelle antwortet selbst im JSON-RPC-Format (-32700).
-        if (in_array($req->method, ['POST', 'PUT', 'PATCH'], true) && $req->path !== '/api/mcp' && $req->jsonBodyInvalid()) {
+        // v3.15.0 (Paket res) — nicht für Routen, die ihren Körper als Strom lesen (streamsBody): Die Prüfung läse ihn ganz in
+        // den Speicher; der Backup-Import meldet kaputtes JSON selbst mit demselben Schlüssel
+        if (in_array($req->method, ['POST', 'PUT', 'PATCH'], true) && $req->path !== '/api/mcp' && !self::streamsBody($req) && $req->jsonBodyInvalid()) {
             Response::error($this->i18n->t('errors.http.bodyInvalid'), 400, null, 'errors.http.bodyInvalid');
         }
         // v3.13.0 (K2d) — Datenordner nicht beschreibbar (fremder Besitzer nach einem Wechsel der UID, etwa das Image
@@ -827,6 +930,111 @@ final class App
             register_shutdown_function(static fn() => $logger->debug('result cache', $results->stats()));
         }
         $this->router->dispatch($req);
+    }
+
+    /**
+     * v3.15.0 (B-64, Discussion #99) — GET /api/dashboard: was die Startseite beim Laden fragt, in einer Anfrage. Bis v3.14
+     * waren es rund zehn gleichzeitige; auf einem Gerät mit einem Kern und wenigen PHP-Prozessen warteten sie aufeinander,
+     * und jede las die Daten neu. Jeder Teil läuft über seine eigene Route im selben Prozess (Response::capture), also mit
+     * derselben Rechnung und denselben Zahlen wie einzeln; die gemerkten Zwischenergebnisse teilen sie sich. Nur lesende
+     * Routen, die jede Rolle sieht (Rechte prüft die äußere Anfrage); die Zusammenfassung kommt aus SummaryService wie
+     * `GET /api/summary` ohne ETag.
+     *
+     * Abfrage: `utilities` (Arten der Oberfläche, kommagetrennt, Reihenfolge bleibt; unbekannt → 400), `billing=1` (dazu
+     * die Abrechnungsjahre der Arten mit Rechnungsprüfung). Antwort `{parts: {Schlüssel: {status, data} oder {status,
+     * error, code[, detail]}}}`: `consumption.<art>`, `billing_periods.<art>`, `efficiency`, `strom_saldo`, `pv_summary`,
+     * `summary`, `comparison`, `agenda` (90 Tage), `recommendations`, `inbox`, `rights`, für Lieferarten `meters.<art>`
+     * und `stock_history.<art>.<zähler>` je aktivem Zähler. Ein Fehler eines Teils bleibt bei ihm.
+     *
+     * v3.15.0 (C2) — dazu `reminders` (für die Zahl an „Termine“), und `parts=agenda,inbox,…` wählt Teile nach ihrem Namen
+     * vor dem Punkt (DASHBOARD_PARTS; unbekannt → 400 `errors.common.valueInvalid`); ohne `parts` alle. Die Seitenleiste
+     * fragt ihre Teile so auf jeder Seite in einer Anfrage (bis dahin einzeln, mit Post zweimal); auf der Startseite nimmt
+     * sie die Teile der Startseite mit.
+     */
+    private function dashboardBundle(Request $req): never
+    {
+        $list = trim((string)$req->queryParam('utilities', ''));
+        $utils = $list === '' ? [] : array_values(array_unique(array_map('trim', explode(',', $list))));
+        foreach ($utils as $u) {
+            if (!\Energietracker\Config\Utilities::exists($u)) {
+                Response::error($this->i18n->t('errors.common.unknownUtility', ['utility' => $u]), 400, null, 'errors.common.unknownUtility');
+            }
+        }
+        $wanted = trim((string)$req->queryParam('parts', ''));
+        $only = $wanted === '' ? null : array_values(array_unique(array_map('trim', explode(',', $wanted))));
+        foreach ($only ?? [] as $p) {
+            if (!in_array($p, self::DASHBOARD_PARTS, true)) {
+                Response::error($this->i18n->t('errors.common.valueInvalid', ['field' => 'parts', 'value' => $p]), 400, null, 'errors.common.valueInvalid');
+            }
+        }
+        $on = static fn(string $part): bool => $only === null || in_array($part, $only, true);
+        $billing = $req->flag('billing');
+        $parts = [];
+        foreach ($utils as $u) {
+            if ($on('consumption')) $parts["consumption.$u"] = $this->subGet("/api/utility/$u/consumption");
+            if ($on('billing_periods') && $billing && \Energietracker\Config\Utilities::supportsBillCheck($u)) {
+                $parts["billing_periods.$u"] = $this->subGet("/api/utility/$u/billing-periods");
+            }
+        }
+        if ($on('efficiency')) $parts['efficiency'] = $this->subGet('/api/benchmarks/efficiency');
+        if ($on('strom_saldo')) $parts['strom_saldo'] = $this->subGet('/api/strom-saldo');
+        if ($on('pv_summary')) $parts['pv_summary'] = $this->subGet('/api/pv-summary');
+        if ($on('summary')) {
+            try {
+                $parts['summary'] = ['status' => 200, 'data' => $this->summary->build(null, null)];
+            } catch (\Throwable $e) {
+                $parts['summary'] = self::partOf(ErrorHandler::captured($e));
+            }
+        }
+        if ($on('comparison')) $parts['comparison'] = $this->subGet('/api/benchmarks/comparison');
+        if ($on('agenda')) {
+            $parts['agenda'] = $this->subGet('/api/agenda', ['days' => '90']);
+        }
+        if ($on('recommendations')) $parts['recommendations'] = $this->subGet('/api/recommendations');
+        if ($on('inbox')) $parts['inbox'] = $this->subGet('/api/inbox');
+        if ($on('rights')) {
+            $parts['rights'] = $this->subGet('/api/rights');
+        }
+        if ($on('reminders')) $parts['reminders'] = $this->subGet('/api/reminders');
+        // Tanks der Lieferarten: Zähler, dazu die Bestandskurve je aktivem Zähler
+        foreach ($utils as $u) {
+            if (!\Energietracker\Config\Utilities::isDelivery($u) || (!$on('meters') && !$on('stock_history'))) continue;
+            $meters = $this->subGet("/api/utility/$u/meters");
+            if ($on('meters')) $parts["meters.$u"] = $meters;
+            if (!$on('stock_history')) continue;
+            foreach (is_array($meters['data'] ?? null) ? $meters['data'] : [] as $m) {
+                $id = is_array($m) ? (string)($m['id'] ?? '') : '';
+                if ($id === '' || !preg_match('/^[A-Za-z0-9_-]+$/', $id) || ($m['active'] ?? true) === false) continue;
+                $parts["stock_history.$u.$id"] = $this->subGet("/api/utility/$u/meters/$id/stock-history");
+            }
+        }
+        Response::json(['parts' => $parts]);
+    }
+
+    /** v3.15.0 (C2) — Namen der Teile von GET /api/dashboard (vor dem Punkt), wählbar über `parts`. */
+    public const DASHBOARD_PARTS = ['consumption', 'billing_periods', 'efficiency', 'strom_saldo', 'pv_summary', 'summary', 'comparison',
+        'agenda', 'recommendations', 'inbox', 'rights', 'reminders', 'meters', 'stock_history'];
+
+    /**
+     * v3.15.0 (B-64) — eine Leseroute im selben Prozess, ihre Antwort aufgefangen (Response::capture); eine Ausnahme wie
+     * der ErrorHandler (Status, Meldung, Code, Protokoll).
+     *
+     * @param array<string,string> $query
+     * @return array<string,mixed> {status, data} oder {status, error, code[, detail]}
+     */
+    private function subGet(string $path, array $query = []): array
+    {
+        $sub = Request::internalGet($path, $query);
+        return self::partOf(ErrorHandler::run(fn() => $this->router->dispatch($sub)));
+    }
+
+    /** @param array{status:int, body:array<string,mixed>} $r @return array<string,mixed> */
+    private static function partOf(array $r): array
+    {
+        $body = $r['body'];
+        if (($body['success'] ?? false) === true) return ['status' => $r['status'], 'data' => $body['data'] ?? null];
+        unset($body['success']);
+        return ['status' => $r['status']] + $body;
     }
 
     /**
@@ -864,6 +1072,12 @@ final class App
     private bool $authenticated = false;
     /** v2.6.0 — die Anfrage kam mit einem API-Schlüssel, der nur lesen darf. */
     private bool $readOnlyKey = false;
+
+    /** v3.15.0 (B1, #83) — die eine schreibende Route eines Schlüssels `read_todo`: einen Punkt aus „Zu tun“ abhaken. */
+    public static function todoKeyMayWrite(Request $req): bool
+    {
+        return $req->method === 'POST' && $req->path === '/api/todo/done';
+    }
     /** v3.2.0 (F1023) — angemeldete Person dieser Anfrage (ohne Anmeldung: null) */
     private ?string $userId = null;
     /** v3.2.0 (F1023) — admin | member; ohne Anmeldung darf jeder alles (admin) */
@@ -887,8 +1101,24 @@ final class App
             || preg_match('#^/api/backup/snapshots/[^/]+/restore$#', $p))) return true;
         // v3.14.0 (Paket B3, E10) — Umzug aus einer anderen App: schreibt in jeden Zähler, legt Zähler an, auch der Trockenlauf
         if ($req->method === 'POST' && $p === '/api/household/import-csv') return true;
+        // v3.15.0 (Paket P6) — das Format der Datei erkennen gehört zum Umzug (liest nur, wie dessen Trockenlauf)
+        if ($req->method === 'POST' && $p === '/api/household/import-format') return true;
         // v3.14.0 (Onboarding O1) — den Haushalt einrichten: legt Zähler an und setzt die Verbrauchsarten für alle
         if ($req->method === 'POST' && $p === '/api/household/setup') return true;
+        // v3.15.0 (B-59, P5-F2: Server gleich Oberfläche, nur Verwaltung) — einen Zähler anlegen, wie beim Einrichten
+        if ($req->method === 'POST' && preg_match('#^/api/utility/[^/]+/meters$#', $p)) return true;
+        // v3.15.0 (E29) — auch die beiden Wege, die mehrere Zähler auf einmal anlegen: das Messkonzept übernehmen und den
+        // Haushalt aus Dokumenten übernehmen. Ihre Vorschau schreibt nichts und bleibt offen (`POST
+        // /api/metering-concept/preview`, `GET /api/inbox/draft`)
+        if ($req->method === 'POST' && ($p === '/api/metering-concept' || $p === '/api/inbox/draft/apply')) return true;
+        // v3.15.0 (B-59) — den Abgleich mit Open-Meteo von Hand starten (auch bei abgeschaltetem Auto-Abgleich). Der
+        // Abgleich beim Start der App (`auto=1`, höchstens einmal am Tag, nur mit eingeschaltetem Auto-Abgleich) bleibt für
+        // alle; mit `reload`, `start` oder `end` ist er ein Abgleich von Hand
+        if ($req->method === 'POST' && $p === '/api/temperatures/sync-open-meteo') {
+            $q = $req->query;
+            $auto = in_array($q['auto'] ?? null, ['1', 'true'], true);
+            if (!$auto || array_intersect_key($q, ['reload' => 1, 'start' => 1, 'end' => 1]) !== []) return true;
+        }
         // v3.14.0 (Onboarding O1) — neu anfangen leert den Haushalt (mit Snapshot davor)
         if ($req->method === 'POST' && $p === '/api/household/reset') return true;
         // v3.14.0 (Onboarding O1) — den Beispielhaushalt verlassen ersetzt den Haushalt (Stand davor oder leer)
@@ -951,6 +1181,15 @@ final class App
             return $clean === null || $clean !== (is_string($old) ? $old : '');
         }
         if ($new === null) return $old !== null && $old !== '';
+        // v3.15.0 (B-59) — die Verbrauchsarten als Menge: Die Seite „Haushalt › Verbrauchsarten“ schickt die Liste bei
+        // jedem Speichern mit; dieselben Arten (auch in anderer Reihenfolge) sind keine Änderung. Unlesbares ist eine.
+        if ($key === 'active_utilities') {
+            if (!is_array($new) || !array_is_list($new) || array_filter($new, fn($u) => !is_string($u)) !== []) return true;
+            $o = is_array($old) ? array_values(array_filter($old, 'is_string')) : [];
+            $n = array_values(array_unique($new)); sort($n);
+            $o = array_values(array_unique($o)); sort($o);
+            return $n !== $o;
+        }
         // v3.13.0 (K2d) — Einstellungen der Benachrichtigung bereinigt verglichen, wie sie gespeichert werden (die Liste
         // der Ereignisse ohne Reihenfolge): Die Seite schickt sie unverändert mit, das ist keine Änderung
         if (str_starts_with($key, 'ha_notify_')) {
@@ -1007,10 +1246,15 @@ final class App
         'ha_notify_events', 'ha_notify_hour',
         // v3.13.0 — Speicher für Belege: eine Grenze für den ganzen Haushalt, wie die übrigen Einstellungen für alle
         'attachments_max_mb',
+        // v3.15.0 (B-59, P5-F2) — die Verbrauchsarten für alle, wie beim Einrichten (bis v3.14 auch für Mitglieder); dieselben
+        // Arten in anderer Reihenfolge sind keine Änderung (adminSettingChanged)
+        'active_utilities',
+        // v3.15.0 (#104, W2-92) — Posteingang ausblenden: gilt für den ganzen Haushalt und für die KI-Schnittstelle
+        'inbox_hidden',
         // v3.14.0 — die Antworten der Einrichtung, die der Verwalter macht (ein Mitglied schließt den Assistenten mit
         // „Meine Einstellungen“ ab und schreibt keine davon); mit `setup_pending: false` schaltete ein Mitglied bisher den
-        // Assistenten eines leeren Hauses ab. Die Verbrauchsarten (`active_utilities`) bleiben beim Mitglied. „Ganz leer“
-        // behält sie nicht (HouseholdService::KEEP_SETTINGS): Die Einrichtung beginnt dort neu.
+        // Assistenten eines leeren Hauses ab. „Ganz leer“ behält sie nicht (HouseholdService::KEEP_SETTINGS): Die
+        // Einrichtung beginnt dort neu.
         'setup_pending', 'setup_persona', 'setup_way', 'setup_source', 'setup_equipment'];
 
     /**
@@ -1025,9 +1269,11 @@ final class App
         'billing_cycle_anchor_gas', 'billing_cycle_anchor_strom', 'billing_cycle_anchor_wasser', 'billing_cycle_anchor_fernwaerme',
         'billing_cycle_anchor_heizoel', 'billing_cycle_anchor_pellets', 'billing_cycle_anchor_pv_einspeisung', 'advance_counting', 'advance_due_day',
         'contract_remind_days_1', 'contract_remind_days_2', 'contract_remind_days_3', 'wasser_sparindex_gut', 'wasser_sparindex_warnung',
-        'active_utilities', 'gas_cv_unit', 'co2_price_eur_t_years', 'co2_price_scenario_eur_t', 'co2_price_scenario_from',
+        'gas_cv_unit', 'co2_price_eur_t_years', 'co2_price_scenario_eur_t', 'co2_price_scenario_from',
         'co2_pv_avoided', 'pv_assumed_self_consumption_pct', 'reference_strom_kwh', 'reference_heat_kwh_m2', 'reference_source',
         'warmwasser_elektrisch', 'support_hint', 'env_name', 'ui_level',
+        // v3.15.0 (#104) — Technik und Anbindungen zeigen: wie die Stufe (ohne Anmeldung gilt sie für die Installation)
+        'ui_tech',
         'flex_heat_pump_share_pct',
         'flex_washer_cycles_per_week', 'flex_washer_kwh_per_cycle', 'flex_dishwasher_cycles_per_week', 'flex_dishwasher_kwh_per_cycle',
         'flex_ev_plugged_from', 'flex_ev_plugged_until', 'wohnflaeche_m2', 'baujahr', 'gebaeudetyp', 'beheizter_keller', 'warmwasser_dezentral',
@@ -1128,6 +1374,16 @@ final class App
             if ($scope !== 'mcp_write' || $req->method !== 'POST' || $req->path !== '/api/inbox') return false;
             $this->keyName = $this->auth->apiKeyName($req->bearerToken());
             $this->mcpInboxKey = $bearerKey;   // v3.12.0 (Skeptiker M8)
+            $this->usedKeyId = $bearerKey['id'];
+            return true;
+        }
+        // v3.15.0 (B1, #83, E75) — Schlüssel „Lesen und abhaken“ (Home Assistant): liest wie `read` und darf genau eine
+        // schreibende Route, das Abhaken eines Punkts aus „Zu tun“ (`POST /api/todo/done`, s. todoKeyMayWrite); an jeder
+        // anderen Route ist er ein Lese-Schlüssel. Eigener Zweig: Ohne ihn fiele er unten in den Fall „alles erlaubt“ wie
+        // ein `admin`-Schlüssel.
+        if ($scope === 'read_todo') {
+            $this->readOnlyKey = !self::todoKeyMayWrite($req);
+            $this->keyName = $this->auth->apiKeyName($req->bearerToken());
             $this->usedKeyId = $bearerKey['id'];
             return true;
         }
@@ -1320,6 +1576,8 @@ final class App
             if (self::dryRunImport($req)) $this->consumption->attachResultCache(null);
             $hiCtrl->import($req);
         });
+        // v3.15.0 (Paket P6) — Erkennung am Kopf: bekanntes Format und vorbelegte Zuordnung für den Dialog
+        $r->post('/api/household/import-format', fn($req) => $hiCtrl->detect($req));
 
         // v3.2.0 (F1022) — Ladevorgänge aus evcc: CSV-Export oder Abruf im Heimnetz
         $evccCtrl = new EvccController($this->evcc, $this->i18n);
@@ -1367,7 +1625,9 @@ final class App
                                                              fn($req) => $deliveryCtrl->stockHistory($req));
 
         // ── Contracts ──
-        $contractCtrl = new ContractController($this->contracts, $this->i18n, $this->responsibility, $this->letters);   // v3.7.0 — Zuständig
+        $contractCtrl = new ContractController($this->contracts, $this->i18n, $this->responsibility, $this->letters,   // v3.7.0 — Zuständig
+            new \Energietracker\Services\NewYearPrice($this->contracts, $this->meters, $this->activity,   // v3.15.0 (C1)
+                fn() => \Energietracker\Country\Registry::current($this->settings)));   // v3.15.0 (st27) — Steueränderung, wie AgendaService; erst bei Bedarf (nach der Sprachwahl)
         $r->get('/api/utility/{utility}/contracts',         fn($req) => $contractCtrl->index($req));
         $r->post('/api/utility/{utility}/contracts',        fn($req) => $contractCtrl->create($req));
         $r->get('/api/utility/{utility}/contracts/{id}',    fn($req) => $contractCtrl->show($req));
@@ -1382,7 +1642,8 @@ final class App
         $r->delete('/api/utility/{utility}/contracts/{id}', fn($req) => $contractCtrl->destroy($req));
 
         // ── Consumption (monthly aggregates) ──
-        $cCtrl = new ConsumptionController($this->consumption, $this->anomalies, $this->meters, $this->regression, $this->settings, $this->i18n, $this->contracts, $this->billingPeriods);
+        // v3.15.0 (E33, B-07) — dazu BillService: Abschläge aus dem Plan je Monat ohne Zeitraum (`plan_advances`)
+        $cCtrl = new ConsumptionController($this->consumption, $this->anomalies, $this->meters, $this->regression, $this->settings, $this->i18n, $this->contracts, $this->billingPeriods, $this->bills);
         $r->get('/api/utility/{utility}/consumption',              fn($req) => $cCtrl->utility($req));
         $r->get('/api/utility/{utility}/meters/{id}/consumption',  fn($req) => $cCtrl->meter($req));
         $r->get('/api/utility/{utility}/meters/{id}/contract-status', fn($req) => $cCtrl->contractStatus($req));
@@ -1398,8 +1659,20 @@ final class App
         $fCtrl = new ForecastController($this->forecasts, $this->meters, $this->i18n, $this->consumption);
         $r->get('/api/utility/{utility}/meters/{id}/forecast', fn($req) => $fCtrl->forMeter($req));
         // v3.6.0 (F1031) — Prognose-Werkstatt: Szenario rechnen (liest nur)
-        $scCtrl = new ScenarioController($this->scenarios, $this->meters, $this->i18n);
+        $scCtrl = new ScenarioController($this->scenarios, $this->meters, $this->i18n, $this->scenarioHousehold, $this->scenarioStages, $this->scenarioUncertainty);
         $r->post('/api/forecast/scenario', fn($req) => $scCtrl->compute($req));
+        // v3.15.0 (K1, E83) — Werkstatt in drei Stufen (liest nur)
+        $r->post('/api/forecast/scenario/stages', fn($req) => $scCtrl->stages($req));
+        // v3.15.0 (K4) — Wie sicher ist das? (liest nur)
+        $r->post('/api/forecast/scenario/stages/uncertainty', fn($req) => $scCtrl->uncertainty($req));
+        // v3.15.0 (K5, E87) — Bericht der Werkstatt als PDF vom Server (liest nur). Kapitel 6 „Wie sicher ist das?“ rechnet
+        // K4 (5. Argument: fn(array $body, ?string $today): ?array, dieselbe Antwort wie /stages/uncertainty; null = ein Satz).
+        $wrCtrl = new \Energietracker\Controllers\WorkshopReportController(new \Energietracker\Services\WorkshopReportService(
+            $this->scenarioStages, $this->i18n, $this->settings, $this->contracts,
+            fn(array $b, ?string $d): ?array => $this->scenarioUncertainty->compute($b, $d)), $this->i18n);
+        $r->post('/api/forecast/scenario/stages/report.pdf', fn($req) => $wrCtrl->pdf($req));
+        // v3.15.0 (W1, E58/E59) — Werkstatt: Haushaltsrechnung (liest nur)
+        $r->post('/api/forecast/scenario/household', fn($req) => $scCtrl->household($req));
         // v3.9.0 (F1032, #40) — Assistent „Messkonzept“: Vorschau (schreibt nichts) und Anlegen
         $mcCtrl = new \Energietracker\Controllers\MeteringConceptController($this->meteringConcepts, $this->i18n);
         $r->post('/api/metering-concept/preview', fn($req) => $mcCtrl->preview($req));
@@ -1457,14 +1730,20 @@ final class App
         $r->get('/api/benchmarks/comparison', fn($req) => $bCtrl->comparison($req));   // v3.1.0 (H8, MKT-11)
 
         // ── Tarifvergleich (v1.3.0 — Schattenverträge) ──
-        $tcCtrl = new TariffComparisonController($this->tariffs);
+        $tcCtrl = new TariffComparisonController($this->tariffs, $this->dynamicTariff);
         $r->get('/api/utility/{utility}/meters/{id}/tariff-comparison',
                                               fn($req) => $tcCtrl->compare($req));
+        // v3.15.0 (B4, E56) — Lohnt sich ein dynamischer Tarif? (nur Strom)
+        $r->get('/api/utility/{utility}/meters/{id}/dynamic-tariff-check',
+                                              fn($req) => $tcCtrl->dynamicCheck($req));
 
         // ── Wechselentscheidung (v2.3.0 — Prognose gegen Angebot) ──
         $tsCtrl = new TariffSwitchController($this->tariffSwitch);
         $r->get('/api/utility/{utility}/meters/{id}/tariff-switch',
                                               fn($req) => $tsCtrl->analyze($req));
+        // v3.15.0 (B3, E54) — § 14a: Modul 1 oder 2? (Wechsel prüfen, liest nur)
+        $p14Ctrl = new \Energietracker\Controllers\Para14aController($this->para14a);
+        $r->get('/api/para14a', fn($req) => $p14Ctrl->evaluate($req));
 
         // v3.1.0 (H6, #17) — Gruppenvertrag: dieselben Auswertungen für eine Zählergruppe
         $r->get('/api/utility/{utility}/meter-groups/{id}/consumption',     fn($req) => $cCtrl->meter($req));
@@ -1507,10 +1786,22 @@ final class App
         $r->get('/api/calendar.ics',  fn($req) => $agCtrl->calendar($req));
         // v3.14.0 — liest Home Assistant (Kennung `HomeAssistant/…`), merkt die App den Zeitpunkt (höchstens stündlich)
         $r->get('/api/summary',       function ($req) use ($agCtrl) { $this->haReads->note($_SERVER['HTTP_USER_AGENT'] ?? null); $agCtrl->summary($req); });
+        // v3.15.0 (B-64) — die Startseite in einer Anfrage (additiv; die Einzelrouten bleiben), s. dashboardBundle()
+        $r->get('/api/dashboard',     fn($req) => $this->dashboardBundle($req));
         // v3.9.0 (F1033, #36) — Sensor „Zu tun“ und Benachrichtigungen an Home Assistant
         // (PATCH und Test nur Verwalter, adminOnly)
-        $haCtrl = new \Energietracker\Controllers\HomeAssistantController($this->haNotify, $this->agenda, $this->instance, $this->settings);
+        $haCtrl = new \Energietracker\Controllers\HomeAssistantController($this->haNotify, $this->agenda, $this->instance, $this->settings, $this->i18n);
         $r->get('/api/todo',                         function ($req) use ($haCtrl) { $this->haReads->note($_SERVER['HTTP_USER_AGENT'] ?? null); $haCtrl->todo($req); });
+        // v3.15.0 (B1, #83) — Abhaken aus Home Assistant (Schlüssel `read_todo` oder mit Schreibrecht), Kalender als JSON
+        // L-B1 (G1, 15.12.) — ohne Anmeldung (keine Person, kein Schlüssel als Handelnder) steht ein Haken aus Home Assistant
+        // (Kennung `HomeAssistant/…`, ReadMarker) im Verlauf als „Home Assistant“, wie ein Push des Ingest
+        $r->post('/api/todo/done',                   function ($req) use ($haCtrl) {
+            if ($this->actor() === null && \Energietracker\Services\HomeAssistant\ReadMarker::fromHomeAssistant($_SERVER['HTTP_USER_AGENT'] ?? null)) {
+                $this->activity->actAs('home_assistant');
+            }
+            $haCtrl->done($req);
+        });
+        $r->get('/api/calendar',                     function ($req) use ($agCtrl) { $this->haReads->note($_SERVER['HTTP_USER_AGENT'] ?? null); $agCtrl->calendarJson($req); });
         $r->get('/api/homeassistant/notify',         fn($req) => $haCtrl->show($req));
         $r->patch('/api/homeassistant/notify',       fn($req) => $haCtrl->update($req));
         $r->post('/api/homeassistant/notify/test',   fn($req) => $haCtrl->test($req));
@@ -1526,7 +1817,8 @@ final class App
         $r->patch('/api/activity/{id}',       fn($req) => $actCtrl->update($req));
 
         // v3.1.0 (Paket H2) — Belege (Fotos, PDFs) und Texterkennung
-        $attCtrl = new AttachmentController($this->attachments, $this->ocr, $this->i18n);
+        $attCtrl = new AttachmentController($this->attachments, $this->ocr, $this->i18n,
+            fn(): array => ['size_bytes' => $this->backups->estimatedSize(), 'upload_max_bytes' => self::backupUploadMax()]);
         $r->get('/api/attachments',          fn($req) => $attCtrl->index($req));
         $r->post('/api/attachments',         fn($req) => $attCtrl->create($req));
         $r->get('/api/attachments/{id}',     fn($req) => $attCtrl->show($req));
@@ -1572,6 +1864,12 @@ final class App
         // v3.7.0 (Paket betrieb) — Akte je Zähler und Vertrag
         $dosCtrl = new \Energietracker\Controllers\DossierController($this->dossier, $this->i18n);
         $r->get('/api/utility/{utility}/dossier', fn($req) => $dosCtrl->show($req));
+        // v3.15.0 (#124) — alle Dokumente: Liste, Name, Stellen
+        $docCtrl = new \Energietracker\Controllers\DocumentController($this->documents);
+        $r->get('/api/documents',             fn($req) => $docCtrl->index($req));
+        $r->patch('/api/documents/{id}',      fn($req) => $docCtrl->update($req));
+        $r->post('/api/documents/{id}/links/{type}/{utility}/{target}',   fn($req) => $docCtrl->attach($req));
+        $r->delete('/api/documents/{id}/links/{type}/{utility}/{target}', fn($req) => $docCtrl->detach($req));
 
         // ── F1005 (v1.7.0) — Strom-Saldo + PV-Summary ──
         $saldoCtrl = new StromSaldoController($this->stromSaldo);

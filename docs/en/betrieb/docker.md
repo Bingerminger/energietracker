@@ -12,7 +12,7 @@
 ## Why Docker?
 
 A **container** is a ready-packed box that already contains everything
-Energietracker needs (PHP 8.5, nginx, the app code). You need to install **nothing**
+Energietracker needs (PHP 8.6, nginx, the app code). You need to install **nothing**
 on your computer/server except Docker. Advantages:
 
 - **One command, runs everywhere** the same (Mac, Linux, Windows, Synology/NAS).
@@ -318,7 +318,7 @@ then starts; at the station “Look or set up” it asks **“How would you like
 1. **“Set up my home”:** on to data and level, then exactly the meters your home needs
    ([Getting started](../einstieg/erste-schritte.md), [How to set up](../einstieg/so-richtest-du-ein.md)).
 2. **“Start empty”:** no questions; the “Getting started” list guides you.
-3. **“View a sample household”:** load one of five sample households, with a backup
+3. **“View a sample household”:** load one of six sample households, with a backup
    first and **“Leave”** back to the state before.
 
 Small, at the first station, **“Restore a backup”**, for instance the bundled
@@ -366,7 +366,9 @@ docker run -e ET_LOG_LEVEL=debug …   # or in docker-compose.yml under environm
 | `ET_CA_FILE` | *(empty)* | *(v3.10.0)* your own root certificate (PEM file in the container, several certificates are fine) for connections into the home network: Home Assistant, text recognition, reading in the home network, evcc. Applies **in addition** to the image's root certificates, checking stays on; mount the file read-only. The same works in the settings (`home_ca_pem`), see [Home Assistant, HTTPS with your own certificate](../anleitungen/home-assistant.md#https-with-your-own-certificate-v3100) |
 | `ET_MCP` | *(empty)* | *(v3.12.0)* `off` (also `0`, `false`, `no`) locks the [AI interface](../anleitungen/ki-assistent.md) for good, even when the switch in the settings is on; empty = the switch decides (off by default) |
 | `ET_WEATHER` | *(empty)* | *(v3.14.0)* `off`, `0`, `false` or `no` (as with `ET_MCP`) locks every request to Open-Meteo for good: archive, forecast, climate normal and place search. The [weather sync](../referenz/einstellungen.md#location-and-sync) then answers `skipped` without an error and writes nothing. The place search shows a grey note that weather requests are switched off (`403`, code `errors.weather.off`). Temperatures then only come from a CSV file or by hand. Meant for tests and for operators who want no request to the outside; empty = the sync runs as set |
+| `ET_MARKET_PRICES` | *(empty)* | *(v3.15.0)* `off`, `0`, `false` or `no` (as with `ET_WEATHER`) locks every request for wholesale prices for good: SMARD and the fallback source Energy-Charts, monthly means and quarter hours. The buttons “Load from SMARD” and “Load wholesale prices” say so (`403` as for the weather, code `errors.marketPrices.off`). Monthly means then only come from a file. Empty = requests only on a button press as before |
 | `ET_CACHE` | *(empty)* | *(v3.14.0)* With `off` the app no longer keeps computed results between two requests. Every request then computes all monthly values again, as up to v3.13. `0`, `false` and `no` do the same. Empty = the app keeps the results in the `cache/` folder of the data directory ([Results across requests](webserver.md#results-across-requests-v3140)). Meant for troubleshooting and for comparisons |
+| `ET_FPM_MAX_CHILDREN` | `5` | *(v3.15.0)* how many PHP processes at most answer requests at the same time (whole number from 1 to 100). Each process may use up to `memory_limit`. **On a small device 1 or 2**; since v3.15.0 the start page asks with one combined request, one process is enough for a household. An invalid value gives a warning in the log and the default |
 | `ET_FRAME_ANCESTORS` | *(empty)* | *(v2.6.0)* origins allowed to embed the app (e.g. the Home Assistant dashboard) |
 | `ET_DEBUG` | *(empty)* | *(v2.6.0)* `1` = file/line in error responses — only briefly for troubleshooting |
 
@@ -393,13 +395,18 @@ the certificate, never the private key. The diagnostics under Settings → Syste
 show whether the app can read the file.
 
 **PHP settings (since v2.6.0):** the image ships its own `php.ini` —
-`max_execution_time` 120 s, error display off, OPcache on. Since v3.4.0 it runs
-on **PHP 8.5** (OPcache is built in there). Since v3.1.0
+`max_execution_time` 120 s, error display off, OPcache on. Since v3.15.0 it runs
+on **PHP 8.6** (v3.4.0 to v3.14 on PHP 8.5; OPcache is built in). From 8.6 on the
+base image no longer ships the `mbstring` extension; the image builds it itself,
+checks every extension the app needs while building and stops the build if one
+is missing. Since v3.1.0
 `post_max_size`/`upload_max_filesize` **256 MB** and `memory_limit` **768 MB**
 (previously 32 MB and 256 MB): with receipts (photos, PDFs) a
-backup quickly grows, and the import holds it about twice in memory while
-restoring. Since v3.4.0 nginx accepts requests that large only for the backup
-import, receipts and the CSV/time-series imports, otherwise at most 8 MB
+backup quickly grows. *(v3.15.0)* Uploading a backup works up to **1 GB** (`post_max_size` 1024 MB, nginx only for
+`/api/backup/import`); the app reads the receipts in it file by file, memory no longer grows with them (up to v3.14
+restoring needed about two and a half times the backup). If it is larger, put the file into `data/backups/` in the volume
+([limit per installation](webserver.md#upload-limits-and-php-memory-v310)). Since v3.4.0 nginx accepts large requests
+only for receipts and the CSV/time-series imports (256 MB) and for restoring a backup, otherwise at most 8 MB
 (`client_max_body_size`; v3.1 to v3.3 256 MB everywhere) —
 [Size limits](sicherheit.md#12-size-limits-and-write-lock-v340). Up to v2.5.3 the PHP defaults applied (128 MB, 8 MB); a backup with
 many years of daily data could not be restored with them. Also since v3.1.0,
@@ -466,10 +473,11 @@ recognises newer data and **writes nothing** (HTTP 503, `/api/health` reports
   sign-ins, tokens and connections ([Getting started](../einstieg/erste-schritte.md));
   “Check connections” ticks itself off as soon as you open the “Connections”
   page. The weather location comes along unchanged.
-- **Snapshots** (since v2.6.0): *Settings → Data and backup → Backup and restore → Stored
-  snapshots* lists them with time and occasion; download, restore or delete
-  them from there. Automatic snapshots are cleaned up after 30 days (at least
-  three per occasion remain), your own after ten.
+- **Stored backups** (since v2.6.0, in `data/backups/`): *Settings → Data and backup → Backup and restore → Stored
+  backups* lists them with time and occasion; download, restore or delete
+  them from there. Automatic ones are cleaned up after 30 days (at least
+  three per occasion remain), your own after ten. Your own household before a
+  sample household stays permanently after “Start empty” *(v3.15.0)*.
 - On the file level everything is in the mounted `data/` folder — you can
   additionally back it up classically (copy it).
 - **Receipts** (since v3.1.0): photos of meter readings live in

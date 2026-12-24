@@ -21,7 +21,7 @@ import { t, getLocale } from './i18n.js';
 import { escapeHtml, todayIso, fmt } from './format.js';
 import { rich } from './rich.js';
 import { icon } from './icons.js';
-import { currentLevel, sessionRole, saveLevel, sessionMode, sessionUser, LEVEL_ICONS } from './levels.js';
+import { currentLevel, sessionRole, saveLevel, sessionMode, sessionUser, LEVEL_ICONS, techShown } from './levels.js';
 import { toastErr, toastOk } from '../components/toast.js';
 import { openDemoLeave } from '../components/demo-leave.js';
 import { wizardPlace } from '../components/household-reset.js';   // v3.14.0 (O2+O3) — der Weg „Neu einrichten“
@@ -33,6 +33,9 @@ import { ACTION_ICONS, LIST_ICONS, LIST_STAGES, listStages } from './onboarding-
 import { deriveSteps, activeKeys, restoreMarker } from './onboarding-steps.js';
 import { connectionsSetUp } from './onboarding-steps.js';   // v3.14.0 (Tor) — „Verbindungen prüfen“: Öffnen genügt
 import { haConnected } from './onboarding-steps.js';        // v3.14.0 — Home Assistant verbunden: Token oder gelesen (eine Regel)
+import { foldHtml, setFold } from './blocks.js';             // v3.15.0 (Feinschliff fs3, fs-F7) — zugeklappte Stufen im einen Aufklapper
+
+let foldSeq = 0;   // eindeutige Kennungen, auch wenn die Liste zweimal auf einer Seite steht
 
 export { deriveSteps, activeKeys } from './onboarding-steps.js';
 
@@ -66,16 +69,19 @@ const count = (x) => (Array.isArray(x) ? x.length : 0);
  * (Home Assistant, KI), fragt es nicht.
  * @returns {Promise<import('./onboarding-steps.js').Facts & {demo: object|null}>}
  */
-export async function loadFacts({ full = false } = {}) {
+export async function loadFacts({ full = false, base = null } = {}) {
   const admin = sessionRole() !== 'member';
   // ohne Navigationssignal: Kopf-Hinweis und Liste teilen eine Ladung, die einen Seitenwechsel überlebt (api.js appScope)
   const A = (fn) => appScope(fn);
+  // v3.15.0 (Feinschliff F6, A5-25) — `base`: die eben geladenen Grundlagen (Übersicht: erst die Grundlagen, dann die ganze
+  // Liste). Zähler, Ablesungen und Verträge kommen dann von dort statt ein zweites Mal vom Server.
+  const raw = base?._raw || null;
   const [settings, utilities, countries, metersOv, readingsOv] = await Promise.all([
     A(() => getSettings()).catch(() => ({})),
     A(() => getUtilities()).catch(() => []),
     A(() => getCountries()).catch(() => []),
-    A(() => api.metersOverview()).catch(() => null),
-    A(() => api.readingsOverview()).catch(() => null),
+    raw ? raw.metersOv : A(() => api.metersOverview()).catch(() => null),
+    raw ? raw.readingsOv : A(() => api.readingsOverview()).catch(() => null),
   ]);
   const active = activeKeys(settings, utilities);
   const meters = {};
@@ -89,12 +95,12 @@ export async function loadFacts({ full = false } = {}) {
   const deliveryKinds = withMeters.filter(k => byKey.get(k)?.reading_kind === 'delivery');
   const connectP = loadConnectFacts(settings, { full, admin, A, metersKnown: !!metersOv });   // v3.14.0 (O6b) — Zugänge, Schlüssel der KI
   const [contractLists, deliveryLists, reminders, tenancies, intervals, inbox, ha] = await Promise.all([
-    Promise.all(contractKinds.map(k => A(() => api.contracts(k)).catch(() => []))),
+    Promise.all(contractKinds.map(k => (raw?.contracts?.has(k) ? raw.contracts.get(k) : A(() => api.contracts(k)).catch(() => [])))),
     Promise.all(deliveryKinds.map(k => A(() => api.deliveries(k)).catch(() => []))),
     full ? A(() => api.reminders()).catch(() => null) : null,
     full && settings?.wohnverhaeltnis === 'miete' ? A(() => api.tenancies()).catch(() => null) : null,
     full ? A(() => api.intervals()).catch(() => null) : null,
-    full ? A(() => api.inbox()).catch(() => null) : null,
+    full && settings?.inbox_hidden !== true ? A(() => api.inbox()).catch(() => null) : null,   // v3.15.0 (#104) — ausgeblendet: nicht fragen
     full && admin ? A(() => api.authStatus()).catch(() => null) : null,
   ]);
   const contracts = {};
@@ -111,7 +117,7 @@ export async function loadFacts({ full = false } = {}) {
   const locationDefault = !!profile
     && Number(settings.latitude) === Number(profile.latitude)
     && Number(settings.longitude) === Number(profile.longitude);
-  return {
+  const out = {
     // v3.14.0 (Tor) — `today`: der Tag des Servers (household_state.today, Zeitzone der Installation), mit dem auch der
     // Hauszustand zählt; ohne ihn (älterer Server) die Ortszeit des Geräts wie das Vorgabedatum der Seite „Zählerstände“
     utilities: utilities || [], active, meters, readings, contracts, deliveries, settings: settings || {}, locationDefault,
@@ -128,6 +134,10 @@ export async function loadFacts({ full = false } = {}) {
     ...(tanks ? { tanks } : {}),
     ...(await connectP),
   };
+  // v3.15.0 (Feinschliff F6) — die Antworten selbst für eine folgende Ladung (`base`), nicht aufzählbar: Die Fakten bleiben,
+  // wie Tests und deriveSteps sie kennen
+  Object.defineProperty(out, '_raw', { value: { metersOv, readingsOv, contracts: new Map(contractKinds.map((k, i) => [k, contractLists[i]])) } });
+  return out;
 }
 
 /**
@@ -181,10 +191,11 @@ async function loadConnectFacts(settings, { full, admin, A, metersKnown = true }
  * Kopf-Hinweis beim Start) teilen sich eine Ladung.
  */
 let pending = null;
-export function loadSteps({ full = false } = {}) {
+export function loadSteps({ full = false, base = null } = {}) {
   const key = full ? 'full' : 'basics';
   if (pending?.key === key || (pending && !full && pending.key === 'full')) return pending.p;
-  const p = loadFacts({ full }).then(facts => ({ facts, ...deriveSteps(facts, { level: currentLevel(), role: sessionRole() }) }));
+  // v3.15.0 (Feinschliff F6) — `base`: eben geladene Grundlagen (loadSteps), deren Antworten die ganze Liste übernimmt
+  const p = loadFacts({ full, base: base?.facts || null }).then(facts => ({ facts, ...deriveSteps(facts, { level: currentLevel(), role: sessionRole(), tech: techShown() }) }));
   if (full) p.then(settleRestore).catch(() => {});   // v3.14.0 (O6b) — „Wieder in Betrieb“ fertig: Merker weg
   pending = { key, p };
   // nur gleichzeitige Aufrufe teilen sich die Ladung; danach gilt wieder der Stand des Servers (nichts Gemerktes)
@@ -361,6 +372,17 @@ export function listPathStations(res) {
  * @param {{context?: 'dashboard'|'help'|'dialog', admin?: boolean, nextButton?: boolean}} [o]  nextButton (v3.14.0): der Punkt
  *        „Als Nächstes“ als gefüllter Knopf; aus, wo daneben schon ein Hauptknopf dorthin führt (Willkommen)
  */
+/**
+ * v3.15.0 (Feinschliff F4, E76 R5) — nur der nächste Schritt, gezeichnet wie in der Liste (Nummer, Grafik, Knopf), für die
+ * zugeklappte Karte „Erste Schritte“ der Übersicht. Leer ohne nächsten Schritt.
+ */
+export function nextStepHtml(res, { context = 'dashboard', admin = sessionRole() !== 'member' } = {}) {
+  const it = res?.next;
+  if (!it) return '';
+  const n = (res.groups || []).flatMap(g => g.items || []).indexOf(it) + 1;
+  return `<ol class="setup-list onb-next-only" data-role="onb-next-step">${itemHtml(it, n > 0 ? n : 1, res?.facts?.utilities || [], context, admin)}</ol>`;
+}
+
 export function stepsHtml(res, { context = 'help', admin = sessionRole() !== 'member', only = null, nextButton = true } = {}) {
   const utilities = res?.facts?.utilities || [];
   let n = 0;
@@ -376,9 +398,11 @@ export function stepsHtml(res, { context = 'help', admin = sessionRole() !== 'me
         .map(it => itemHtml(it, ++n, utilities, context, admin)).join('')}</ol>
       ${g.id === 'restore' ? `<p class="onb-foot"><button type="button" class="btn btn--ghost btn--sm" data-act="onb-restore-dismiss">${icon(ACTION_ICONS.hide, { size: 16 })}<span>${escapeHtml(t('onboarding.restore.dismiss'))}</span></button></p>` : ''}
       ${g.here && res.more ? moreHtml(res.more, { quiet: !!res.next }) : ''}`;
+    // v3.15.0 (Feinschliff fs3, fs-F7) — eine zugeklappte Stufe im einen Aufklapper der App statt eines rohen <details>
     return g.open
       ? `<section class="onb-group${g.here ? ' onb-group--here' : ''}" data-group="${g.id}"><h3 class="onb-group__title">${head}</h3>${body}</section>`
-      : `<details class="onb-group${g.here ? ' onb-group--here' : ''}" data-group="${g.id}"><summary class="onb-group__title">${head}</summary>${body}</details>`;
+      : foldHtml({ id: `onb-group-${g.id}-${context}-${++foldSeq}`, level: 3, cls: `onb-group${g.here ? ' onb-group--here' : ''}`, headCls: 'onb-group__title',
+        data: { group: g.id }, titleHtml: head, body });
   };
   const foot = [];
   // v3.14.0 (O7, D16) — „Neu einrichten“ aus der Liste (Übersicht, Hilfe, Dialog); Mitglieder: „Meine Einstellungen“,
@@ -426,7 +450,7 @@ export function wireSteps(root) {
     const box = ev.currentTarget.closest('[data-role="onboarding"]');
     const group = box?.querySelector(`[data-group="${ev.currentTarget.dataset.goto}"]`);
     if (!group) return;
-    if (group.tagName === 'DETAILS') group.open = true;
+    if (group.matches('.fold')) setFold(group, true);   // v3.15.0 (Feinschliff fs3, fs-F7)
     group.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
     group.querySelector('.onb-group__title')?.setAttribute('tabindex', '-1');
     group.querySelector('.onb-group__title')?.focus?.();

@@ -37,10 +37,10 @@ Switching it on: the password under Settings → Access and security → “Sign
 with `ET_AUTH=proxy` and `ET_TRUSTED_PROXIES`
 ([Security § 6](../betrieb/sicherheit.md#6-sign-in-via-an-upstream-proxy)).
 
-The page **Settings → Access and security** belongs to the “Expert” level. At a lower level
-it is missing from the navigation; the address `#/settings/access` still opens
-it — with a note and the button to switch
-([Experience levels](../einstieg/einrichtung.md#3-experience-levels)).
+The page **Settings → Access and security** belongs to “Technology and connections” *(v3.15.0; up to v3.14
+to the “Expert” level)*. With the switch “Show technology and connections” off it is missing from the navigation; the address `#/settings/access` still opens
+it — with a note and the button that turns the
+switch on ([Experience levels § 4](../referenz/stufen.md#4-technology-and-connections-v3150)).
 
 ---
 
@@ -192,23 +192,24 @@ them; the dialog says so beforehand.
 |---|---|---|
 | record and change meter readings, deliveries, contracts, bills, reminders, temperatures | ✓ | ✓ |
 | see all data, annual report, CSV export, download a backup | ✓ | ✓ |
-| household settings (floor area, utilities, heating limit, calculation parameters …) | ✓ | ✓ |
-| own experience level, own language, own password | ✓ | ✓ |
+| household settings (floor area, heating limit, calculation parameters …) | ✓ | ✓ |
+| own experience level and own “Show technology and connections” switch *(v3.15.0)*, own language, own password | ✓ | ✓ |
 | tick off notices, undo, note in the history *(v3.4.0)* | ✓ | ✓ |
 | clear the history, retention of the history *(v3.4.0)* | ✓ | — |
 | add people, change roles, reset passwords, delete people | ✓ | — |
 | switch sign-in on and off, API keys, Home Assistant token | ✓ | — |
-| restore a backup, restore or delete a snapshot, load a sample household | ✓ | — |
+| restore a backup and then complete “Back in service” *(v3.14.0)*, restore or delete a stored backup, load a sample household | ✓ | — |
 | move from another app (take over meters and readings from a file) | ✓ | — |
-| set up the household (one meter per chosen utility; the answers of the setup assistant), start over, leave the sample household, delete a meter with its data *(v3.14.0)* | ✓ | — |
+| set up the household (one meter per chosen utility; the answers of the setup assistant), start over, leave the sample household, delete a meter with its data *(v3.14.0)*; choose the utilities, add a meter, also through “Set up metering concept” and “Household from documents” (everyone sees the preview) *(v3.15.0)* | ✓ | — |
 | addresses in the network: embedding, text recognition, evcc; allowed host names *(v3.4.0)* | ✓ | — |
 | reading documents in the inbox: local or in the cloud, watched folder *(v3.7.0)*; interface, models and time limits *(v3.13.0)* | ✓ | — |
 | notifications to Home Assistant: switch on, destination, test message *(v3.9.0)*; events and hour *(v3.13.0)* | ✓ | — |
 | security in the home network: own root certificate, do not check certificates *(v3.10.0)* | ✓ | — |
 | AI interface: switch on, give identifiers and originals, confirm changes in the app only, log and open proposals *(v3.12.0)* | ✓ | — |
 | the default for everyone: language, country, currency, time zone *(v3.12.0)* | ✓ | — |
-| notice of new versions, location and automatic weather sync *(v3.12.0)* | ✓ | — |
+| notice of new versions, location and automatic weather sync *(v3.12.0)*; weather sync by hand *(v3.15.0)* | ✓ | — |
 | storage for receipts (upper limit) *(v3.13.0)* | ✓ | — |
+| hiding the inbox (for the whole household) *(v3.15.0)* | ✓ | — |
 | details for letters (sender, supply address) under Household → Building | ✓ | ✓ (no longer once “Only admins change these details” is on, *v3.13.0*) |
 | the switch “Only admins change these details” *(v3.13.0)* | ✓ | — |
 
@@ -285,7 +286,7 @@ Anyone without a level or language of their own sees the installation’s.
 
 Accounts, password hashes and each person’s own settings are stored in
 `data/auth.json` — like the password, API keys and the Home Assistant token.
-This file is **not** part of the backup or the snapshots:
+This file is **not** part of the backup or the stored backups:
 
 - Restoring a backup does not change any accounts: whoever could sign in still
   can.

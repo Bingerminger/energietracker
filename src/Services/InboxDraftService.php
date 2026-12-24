@@ -144,9 +144,13 @@ final class InboxDraftService
             $missing[] = $m + ['contract_id' => $cid];
         }
         $read = count(array_filter($this->inbox->all(), fn($e) => ($e['status'] ?? '') === 'read'));
+        // v3.15.0 (#124) — wie viele Dokumente des Entwurfs jetzt irgendwo hängen, und wie viele nicht
+        $mine = array_column($draft['documents'], 'id');
+        $loose = count(array_filter($mine, fn($id) => $this->inbox->links((string)$id) === []));
         return [
             'applied' => $res['applied'], 'failed' => $res['failed'], 'created' => $created, 'bills' => $bills, 'missing' => $missing,
-            'documents' => ['done' => $done, 'filed' => count(array_filter($updates, fn($u) => ($u['status'] ?? null) === 'filed')), 'open' => $read],
+            'documents' => ['done' => $done, 'filed' => count(array_filter($updates, fn($u) => ($u['status'] ?? null) === 'filed')), 'open' => $read,
+                'linked' => count($mine) - $loose, 'unlinked' => $loose],
             'snapshot' => $snapshot,
         ];
     }
@@ -179,23 +183,33 @@ final class InboxDraftService
                 $refs[] = ['id' => $iid, 'kind' => $it['kind'], 'key' => $applied[$iid]['key'], 'ref' => $applied[$iid]['ref'], 'draft' => true];
             }
             if (isset($failedDocs[$doc['id']])) $covered = false;
-            if ($refs === [] && !$covered) continue;
+            // v3.15.0 (#124) — auch ein Dokument, aus dem diesmal nichts gewählt wurde, behält seinen Bezug
             $u = ['applied' => $refs];
             if ($doc['utility'] !== null) {
                 $u['assignment'] = ['utility' => $doc['utility'], 'meter_id' => $res['meters'][$doc['meter_key'] ?? ''] ?? null,
                     'contract_id' => $res['contracts'][$doc['contract_key'] ?? ''] ?? null];
             }
             if ($covered) $u['status'] = 'done';
+            if ($refs === [] && !$covered && ($u['assignment']['meter_id'] ?? $u['assignment']['contract_id'] ?? null) === null) continue;
             $updates[$doc['id']] = $u;
         }
         // Wohl doppelt: abgelegt, wenn das Original jetzt oder schon vorher übernommen ist.
         // `duplicate_of` wird nicht gespeichert — Liste und Akte rechnen es aus dem
         // Inhalt (InboxService::olderDuplicateOf), ein gespeicherter Wert könnte nur veralten.
         $status = array_column($this->inbox->all(), 'status', 'id');
+        $stored = array_column($this->inbox->all(), 'assignment', 'id');
         foreach ($draft['documents'] as $doc) {
             if ($doc['state'] !== 'duplicate') continue;
             $of = (string)$doc['duplicate_of'];
             if (($updates[$of]['status'] ?? $status[$of] ?? null) === 'done') $updates[$doc['id']] = ['status' => 'filed'];
+            // v3.15.0 (#124) — ein Doppel hängt am selben Vertrag und Zähler wie das Original
+            $as = $updates[$of]['assignment'] ?? $stored[$of] ?? null;
+            $updates[$doc['id']] = ($updates[$doc['id']] ?? []) + ['unlinked_reason' => 'duplicate'] + (is_array($as) ? ['assignment' => $as] : []);
+        }
+        // Die übrigen: mit der Vorbelegung, wo sie eindeutig ist, und immer mit dem Grund, warum nichts aus ihnen entstand
+        foreach ($draft['documents'] as $doc) {
+            if (in_array($doc['state'], ['used', 'duplicate'], true)) continue;
+            $updates[$doc['id']] = ['unlinked_reason' => (string)$doc['state'], 'suggest' => in_array($doc['state'], ['no_start', 'nothing'], true)];
         }
         return $updates;
     }

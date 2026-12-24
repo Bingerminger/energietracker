@@ -131,6 +131,10 @@
       {
         "from": "2026-01-01",
         "eur_per_month": 11.5
+      },
+      {
+        "from": "2027-01-01",
+        "eur_per_month": 11.5
       }
     ],
     "advance_payments": [
@@ -225,6 +229,10 @@
     "base_prices": [
       {
         "from": "2025-04-01",
+        "eur_per_month": 9.9
+      },
+      {
+        "from": "2027-01-01",
         "eur_per_month": 9.9
       }
     ],

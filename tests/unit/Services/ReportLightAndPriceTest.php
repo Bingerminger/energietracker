@@ -124,7 +124,7 @@ final class ReportLightAndPriceTest extends ServiceTestCase
         self::assertSame('gas', $task[0]['utility'], 'Aufgabe 1: Abschläge über den Kosten beim Gas');
         $light = array_column($r['lights'], null, 'key')['billing'];
         self::assertSame(['warn', $this->i18n->t('report.light.billing.credit')], [$light['level'], $light['word']]);
-        self::assertSame('Gas: zur Abrechnung voraussichtlich ca. 600 € Guthaben.', self::plain($light['detail']));
+        self::assertSame('Gas: Abschlag reicht voraussichtlich, zur Abrechnung ca. 600 € zu viel.', self::plain($light['detail']));
         // genau an der Schwelle (ein Abschlag, 100 €) gilt die Aufgabe und damit die Ampel; knapp darunter „passen“
         $at = array_column($this->advice()->evaluate(self::facts([self::contract('Gas', -100.0, 100.0)]))['lights'], null, 'key')['billing'];
         self::assertSame('warn', $at['level']);
@@ -134,7 +134,7 @@ final class ReportLightAndPriceTest extends ServiceTestCase
         $fut = array_column($this->advice()->evaluate(self::facts([self::contract('Strom', -20.0, 80.0),
             self::contract('Strom', -900.0, 100.0, ['is_current' => false, 'is_future' => true])]))['lights'], null, 'key')['billing'];
         self::assertSame('ok', $fut['level']);
-        self::assertSame('Strom: zur Abrechnung voraussichtlich ca. 20 € Guthaben.', self::plain($fut['detail']));
+        self::assertSame('Strom: Abschlag reicht voraussichtlich, zur Abrechnung ca. 20 € zu viel.', self::plain($fut['detail']));
     }
 
     /**
@@ -148,11 +148,11 @@ final class ReportLightAndPriceTest extends ServiceTestCase
             'dieselbe Tabelle wie der Test der JS-Hilfe');
         $unc = ['projected_range' => [-1700.0, -150.0], 'reasons' => ['poor_fit'], 'fit_ratio' => 0.3];
         $light = array_column($this->advice()->evaluate(self::facts([self::contract('Gas', -900.0, 100.0, ['projection_uncertain' => $unc])]))['lights'], null, 'key')['billing'];
-        self::assertSame('Gas: unsicher, zwischen ca. 150 € Guthaben und ca. 1.700 € Guthaben', self::plain($light['detail']));
+        self::assertSame('Gas: unsicher, zwischen ca. 150 € zu viel und ca. 1.700 € zu viel', self::plain($light['detail']));
         [$text] = $this->advice()->uncertainBalance($unc, '31.12.2026');
-        self::assertStringContainsString('zwischen ca. 150 € Guthaben und ca. 1.700 € Guthaben', self::plain($text));
+        self::assertStringContainsString('zwischen ca. 150 € zu viel und ca. 1.700 € zu viel', self::plain($text));
         [$mixed] = $this->advice()->uncertainBalance(['projected_range' => [-150.0, 300.0], 'reasons' => ['poor_fit'], 'fit_ratio' => 0.3], '31.12.2026');
-        self::assertStringContainsString('zwischen ca. 150 € Guthaben und ca. 300 € Nachzahlung', self::plain($mixed));
+        self::assertStringContainsString('zwischen ca. 150 € zu viel und ca. 300 € fehlen', self::plain($mixed));
     }
 
     /**

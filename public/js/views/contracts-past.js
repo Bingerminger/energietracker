@@ -15,7 +15,7 @@ import { t, tp, getCurrencyMinor } from '../lib/i18n.js';
 import { rich } from '../lib/rich.js';
 import { artIcon } from '../lib/icons.js';
 import { emptyHtml } from '../lib/empty.js';
-import { balanceView, isFeedIn } from '../lib/semantics.js';
+import { balanceView, isFeedIn, byHandNote } from '../lib/semantics.js';
 import { advanceAmountText } from '../lib/advance-rhythm.js';
 import { groupOf, compareContracts, phasePill } from '../lib/contract-order.js';
 import { dispatchContractModal } from './contracts.js';
@@ -58,14 +58,17 @@ export function pastRowHtml(row) {
   const prices = [];
   if (c.current_working_price_ct != null) prices.push(`${fmt.num(c.current_working_price_ct, 4)} ${getCurrencyMinor()}`);
   if (c.current_base_price_eur != null) prices.push(t('utility.contractsTable.gpSuffix', { value: fmt.num(c.current_base_price_eur, 2) }));
-  const bv = balanceView(c.current_balance, u);
+  const bv = balanceView(c.current_balance, u);   // v3.15.0 (E79) — Art 'result' (Vorgabe): beendeter Vertrag, Ergebnis
   const bonus = c.bonus_to_date ?? c.actual_bonus_total;
   const special = Number(c.special_payment_net) || 0;
   // v3.13.0 — abgerechnet: Eine gebuchte Rechnung deckt das Ende (`settled_until`). Nichts ist mehr offen, der Saldo steht
   // bei 0,00 €; Verbraucht und Bezahlt zählen erst nach der Rechnung, also nichts mehr (–), statt 0,00 € neben einem
   // Vertrag, der lief
   const settled = typeof c.settled_until === 'string' && c.settled_until !== '';
-  const settledNote = settled ? `<small data-role="past-settled">${escapeHtml(t('contractsPast.settled', { date: fmt.date(c.settled_until) }))}</small>` : '';
+  // v3.15.0 (E76 R6) — sonst der Vermerk, wenn eine Rück- oder Nachzahlung von Hand nach dem Ende ihn ausgleicht
+  const byHand = byHandNote(c);
+  const settledNote = settled ? `<small data-role="past-settled">${escapeHtml(t('contractsPast.settled', { date: fmt.date(c.settled_until) }))}</small>`
+    : byHand ? `<small data-role="past-by-hand">${escapeHtml(byHand)}</small>` : '';
   // v3.13.0 (Paket K2e) — „Rechnung prüfen/erfassen“ steht bei „Ansehen“ in der angehefteten Spalte der Aktionen
   // (.spalte-aktionen): Zwischen 900 und 1280 px lagen beide Knöpfe außerhalb des Tabellenrahmens. Die Spalte
   // „Rechnung“ nennt den Stand.

@@ -1,5 +1,5 @@
 {
-  "commit": "67f965b7",
+  "commit": "8bbcf680",
   "bilder": [
     {
       "datei": "assets/img/screens/uebersicht.de.webp",
@@ -251,51 +251,31 @@
     },
     {
       "datei": "assets/img/screens/prognose.de.webp",
-      "quelle": "energietracker/docs/ui/screenshots/prognose.png",
-      "ausschnitt": [
-        624,
-        836,
-        792,
-        664
-      ],
-      "breite": 792,
-      "hoehe": 664
+      "quelle": "tools/quellen/prognose-detail.de.png",
+      "ausschnitt": null,
+      "breite": 1138,
+      "hoehe": 554
     },
     {
       "datei": "assets/img/screens/prognose-dunkel.de.webp",
-      "quelle": "tools/quellen/dunkel/prognose.de.png",
-      "ausschnitt": [
-        624,
-        836,
-        792,
-        664
-      ],
-      "breite": 792,
-      "hoehe": 664
+      "quelle": "tools/quellen/dunkel/prognose-detail.de.png",
+      "ausschnitt": null,
+      "breite": 1138,
+      "hoehe": 554
     },
     {
       "datei": "assets/img/screens/prognose.en.webp",
-      "quelle": "energietracker/docs/ui/screenshots/en/prognose.png",
-      "ausschnitt": [
-        624,
-        836,
-        792,
-        664
-      ],
-      "breite": 792,
-      "hoehe": 664
+      "quelle": "tools/quellen/prognose-detail.en.png",
+      "ausschnitt": null,
+      "breite": 1138,
+      "hoehe": 554
     },
     {
       "datei": "assets/img/screens/prognose-dunkel.en.webp",
-      "quelle": "tools/quellen/dunkel/prognose.en.png",
-      "ausschnitt": [
-        624,
-        836,
-        792,
-        664
-      ],
-      "breite": 792,
-      "hoehe": 664
+      "quelle": "tools/quellen/dunkel/prognose-detail.en.png",
+      "ausschnitt": null,
+      "breite": 1138,
+      "hoehe": 554
     },
     {
       "datei": "assets/img/screens/werkstatt.de.webp",
@@ -304,10 +284,10 @@
         220,
         48,
         1220,
-        762
+        900
       ],
       "breite": 1220,
-      "hoehe": 762
+      "hoehe": 900
     },
     {
       "datei": "assets/img/screens/werkstatt-dunkel.de.webp",
@@ -316,10 +296,10 @@
         220,
         48,
         1220,
-        762
+        900
       ],
       "breite": 1220,
-      "hoehe": 762
+      "hoehe": 900
     },
     {
       "datei": "assets/img/screens/werkstatt.en.webp",
@@ -328,10 +308,10 @@
         220,
         48,
         1220,
-        762
+        900
       ],
       "breite": 1220,
-      "hoehe": 762
+      "hoehe": 900
     },
     {
       "datei": "assets/img/screens/werkstatt-dunkel.en.webp",
@@ -340,10 +320,10 @@
         220,
         48,
         1220,
-        762
+        900
       ],
       "breite": 1220,
-      "hoehe": 762
+      "hoehe": 900
     },
     {
       "datei": "assets/img/screens/jahresbericht.de.webp",
@@ -630,6 +610,34 @@
       "hoehe": 900
     },
     {
+      "datei": "assets/img/screens/dokumente.de.webp",
+      "quelle": "tools/quellen/anim/dokumente.de.png",
+      "ausschnitt": null,
+      "breite": 1280,
+      "hoehe": 800
+    },
+    {
+      "datei": "assets/img/screens/dokumente-dunkel.de.webp",
+      "quelle": "tools/quellen/anim/dokumente-dunkel.de.png",
+      "ausschnitt": null,
+      "breite": 1280,
+      "hoehe": 800
+    },
+    {
+      "datei": "assets/img/screens/dokumente.en.webp",
+      "quelle": "tools/quellen/anim/dokumente.en.png",
+      "ausschnitt": null,
+      "breite": 1280,
+      "hoehe": 800
+    },
+    {
+      "datei": "assets/img/screens/dokumente-dunkel.en.webp",
+      "quelle": "tools/quellen/anim/dokumente-dunkel.en.png",
+      "ausschnitt": null,
+      "breite": 1280,
+      "hoehe": 800
+    },
+    {
       "datei": "assets/img/screens/fristen.de.webp",
       "quelle": "tools/quellen/anim/fristen.de.png",
       "ausschnitt": null,
@@ -742,34 +750,6 @@
       "hoehe": 800
     },
     {
-      "datei": "assets/img/screens/prognose-strom.de.webp",
-      "quelle": "tools/quellen/anim/prognose-strom.de.png",
-      "ausschnitt": null,
-      "breite": 1280,
-      "hoehe": 800
-    },
-    {
-      "datei": "assets/img/screens/prognose-strom-dunkel.de.webp",
-      "quelle": "tools/quellen/anim/prognose-strom-dunkel.de.png",
-      "ausschnitt": null,
-      "breite": 1280,
-      "hoehe": 800
-    },
-    {
-      "datei": "assets/img/screens/prognose-strom.en.webp",
-      "quelle": "tools/quellen/anim/prognose-strom.en.png",
-      "ausschnitt": null,
-      "breite": 1280,
-      "hoehe": 800
-    },
-    {
-      "datei": "assets/img/screens/prognose-strom-dunkel.en.webp",
-      "quelle": "tools/quellen/anim/prognose-strom-dunkel.en.png",
-      "ausschnitt": null,
-      "breite": 1280,
-      "hoehe": 800
-    },
-    {
       "datei": "assets/img/screens/rueckfrage.de.webp",
       "quelle": "tools/quellen/anim/rueckfrage.de.png",
       "ausschnitt": null,
@@ -849,6 +829,34 @@
     {
       "datei": "assets/img/screens/umzug-dunkel.en.webp",
       "quelle": "tools/quellen/anim/umzug-dunkel.en.png",
+      "ausschnitt": null,
+      "breite": 1280,
+      "hoehe": 800
+    },
+    {
+      "datei": "assets/img/screens/werkstatt-stufen.de.webp",
+      "quelle": "tools/quellen/anim/werkstatt-stufen.de.png",
+      "ausschnitt": null,
+      "breite": 1280,
+      "hoehe": 800
+    },
+    {
+      "datei": "assets/img/screens/werkstatt-stufen-dunkel.de.webp",
+      "quelle": "tools/quellen/anim/werkstatt-stufen-dunkel.de.png",
+      "ausschnitt": null,
+      "breite": 1280,
+      "hoehe": 800
+    },
+    {
+      "datei": "assets/img/screens/werkstatt-stufen.en.webp",
+      "quelle": "tools/quellen/anim/werkstatt-stufen.en.png",
+      "ausschnitt": null,
+      "breite": 1280,
+      "hoehe": 800
+    },
+    {
+      "datei": "assets/img/screens/werkstatt-stufen-dunkel.en.webp",
+      "quelle": "tools/quellen/anim/werkstatt-stufen-dunkel.en.png",
       "ausschnitt": null,
       "breite": 1280,
       "hoehe": 800

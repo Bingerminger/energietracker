@@ -5,7 +5,7 @@ offenen Punkte, sortiert nach dem Release, in das sie geplant sind. Konzepte und
 früherer Releases stehen unverändert im [Archiv](roadmap-archiv.md); was ausgeliefert ist, im
 [CHANGELOG](CHANGELOG.md).
 
-**Stand:** 2026-12-09 · **Baseline:** v3.14.0 · **Schema:** 1.8.0
+**Stand:** 2026-12-24 · **Baseline:** v3.15.0 · **Schema:** 1.8.0
 
 ---
 
@@ -81,7 +81,7 @@ F-Codes (`F1`, `F2`, …) — diese Reihe ist mit `F1003` (v1.5.0) auf
 Spalten: Code, Thema, Größe, Abhängigkeit, Auslöser. Ausgelieferte Releases stehen im CHANGELOG; echte Reste daraus
 stehen unten unter „Mit Auslöser oder laufend“ und „Ohne Release“.
 
-### v3.15.0 — Preise und Kosten (Planung seit 2026-12-09, Ziel um den 14.01.2027)
+### v3.15.0 — Was können wir sparen? (erschienen am 24.12.2026)
 
 Ein Thema: Preise und Kosten, dazu der deutsche Länderkern als Grundlage für weitere Länder. Jede Zeile kommt mit Test
 und Gegenprobe; der Länderkern und F1045 werden an echten Rechnungen und mit unveränderten Zahlen (byte-gleich) belegt.
@@ -97,19 +97,17 @@ und Gegenprobe; der Länderkern und F1045 werden an echten Rechnungen und mit un
 | — | **Kleine Installationen:** Messung auf einem Kern nach einem Neustart, Startseite mit einer Sammelanfrage, Zahl der PHP-Prozesse im Docker-Image einstellbar, Warnung bei knappem `memory_limit` | S–M | Ergebnisse über Anfragen (v3.14) | Discussion #99 |
 | — | **Reste aus 3.14:** neue Abschlagszeile übernimmt die Termine, Kachel „Abschläge“ bei Verbrauch je Zeitraum, Sicherung des eigenen Hauses nach „Leer anfangen“ bleibt, CSV-Import schützt gespeicherte Stände, Sicherung aus einer neueren Version abweisen, Rechte der Mitglieder am Server wie in der Oberfläche, Regel „KI-Schnittstelle: lesen oder vorschlagen?“ für jede neue Funktion, Daten und Kandidaten zu #38 | M | — | Bau und Tor 3.14, #38 |
 | — | **Umzug:** Erkennung bekannter Dateiformate am Kopf (Vorlagen selbst in 3.16), mehrere Stände am Tag nach der spätesten Uhrzeit | S–M | Umzug (v3.14) | Planung 2026-12-09 |
+| — | **Dazu im Bau entschieden (E60, E88):** die Werkstatt „Was können wir sparen?“ in drei Stufen mit PDF-Bericht, Dokumente zuordnen und Archiv (#123, #124), „Lohnt sich ein dynamischer Tarif?“ (#88), § 14a Modul 1, 2 oder 3 (#89), Kalender, Aufgaben und Diagnose in Home Assistant (#83, #86), Technik getrennt von der Nutzungsstufe (#104), Gutschrift des Netzbetreibers im Posteingang (#82, experimentell), Hinweis „neues Jahr ohne neuen Preis“, Abschlagsplan der Einspeisung ([#128](https://github.com/Bingerminger/energietracker/issues/128)), Stromsteuer 2027 bei Preisgarantie | L | — | Planung 3.15, Wünsche im Bau |
 
 ### v3.16.0 — Für alle verständlich (Kandidaten, Schnitt in der Planung 3.16)
 
 | Code | Thema | Größe | Abhängigkeit | Auslöser |
 |---|---|---|---|---|
 | — | **Lange Texte im Stil der neuen Hilfe:** Abschnitte beim ersten Aufruf zu, Suche oben, Kacheln | M–L | Hilfe v3.14 | Wunsch des Maintainers 2026-11 |
-| — | **Technik und Nutzungsstufe trennen** ([#104](https://github.com/Bingerminger/energietracker/issues/104)): Schalter „Technik und Anbindungen zeigen“ unabhängig von der Stufe, Stufen neu beschrieben, Posteingang ausblendbar | M | Nutzungsstufen (v3.12) | Discussion #103 |
-| — | **Gutschrift des Netzbetreibers im Posteingang** als Auszahlung der Einspeisung erkennen ([#82](https://github.com/Bingerminger/energietracker/issues/82)) | S–M | v3.13 Auszahlungen | Entscheidung 2026-11-18 |
 | N1028 | `ConsumptionService.php` in kleinere Dienste aufteilen, byte-gleich belegt, vor dem neuen Anlauf der Prognose | L | N1027 | Ideenrunde 2026-11-18 |
 | — | **Prognose der Wärmepumpe und der PV nach dem Wetter, neuer Anlauf** (#38): Heizgrenze statt zweitem Term, nicht stationäre Grundlast, neues Maß für den Monatsfehler; Schalter `HeatPumpWeather`, `PvWeatherModel` | L | N1028, Daten aus #38 | Vorstudie 2026-11-18 |
-| — | **Home Assistant:** Kosten als eigene Statistik (Menge aus Home Assistant mal Preis aus der App), Kalender und To-do (F1047), Diagnose und Reparaturen (N1032) | M–L | F1048 | Planung 2026-12-09 |
+| — | **Home Assistant:** Kosten als eigene Statistik (Menge aus Home Assistant mal Preis aus der App) | M | F1048 | Planung 2026-12-09 |
 | — | **Umzug-Vorlagen** für verbreitete Dateiformate, je Vorlage mit echter Datei | S–M | Umzug-Mechanik (v3.15) | Planung 2026-12-09 |
-| — | **Hinweis „neues Jahr ohne neuen Preis“**, Quelle und Gültigkeit der Länderwerte im ⓘ | S–M | F1045, N1027 | Planung 2026-12-09 |
 | — | **v4.0.0 vorbereiten:** Konzept „Mehrere Objekte“ und Umfrage in Discussions → Polls | S | — | Planung 2026-10-28 |
 
 ### Länder-Release (ohne Nummer)

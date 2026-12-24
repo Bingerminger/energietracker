@@ -6,6 +6,9 @@ namespace Energietracker\Services;
 use Energietracker\Storage\JsonStore;
 use Energietracker\Config\Utilities;
 use Energietracker\Config\Rights;   // v3.11.0 (F1035, Paket vertrag) — priceIncrease()
+use Energietracker\Country\Registry;   // v3.15.0 (N1027) — Fristrechnung im Länderkern
+use Energietracker\Country\De\DeData;   // v3.15.0 (N1027, Welle 2) — Aliase der Fristen
+use Energietracker\Config\Countries;    // v3.15.0 (N1027, Welle 2) — Vorgabe-Land für warnings()
 use Energietracker\Support\Dates;
 use Energietracker\Http\NotFoundException;
 use Energietracker\Support\LocalizedException;
@@ -84,12 +87,55 @@ final class ContractService
     public const AMOUNT_MAX = 10000000;
 
     /**
+     * v3.15.0 (F1045) — Wie der Vertrag eine Menge bei einer Preisänderung innerhalb eines Ableseabstands teilt
+     * (`quantity_split`): `degree_days` (modifizierte Gradtagzahlen, DVGW G 685) oder `days` (gleichmäßig nach Tagen).
+     * Fehlt das Feld, gilt die Vorgabe des Länderkerns (Heizgas nach Gradtagzahlen, sonst nach Tagen). Nur an Verträgen
+     * von Arten, deren Verbrauch vom Wetter abhängt und die Zählerstände haben (Gas, Fernwärme).
+     */
+    public const QUANTITY_SPLIT_FIELD = 'quantity_split';
+
+    /** v3.15.0 (F1045) — Kann ein Vertrag dieser Art das Verfahren der Mengenaufteilung wählen? */
+    public static function offersQuantitySplit(string $utility): bool
+    {
+        return Utilities::exists($utility) && Utilities::isCumulative($utility) && !Utilities::isDelivery($utility)
+            && Utilities::hasContracts($utility) && Utilities::isHgtRelevant($utility);
+    }
+
+    /**
+     * v3.15.0 (F1045) — `quantity_split` aus der Eingabe übernehmen (fehlt = unverändert; leer oder null = Vorgabe des
+     * Lands, das Feld entfällt). Gespeichert wird es nur, wenn gewählt: Bestehende Verträge bleiben Byte für Byte.
+     *
+     * @param array<string,mixed> $c
+     * @param array<string,mixed> $input
+     * @return array<string,mixed>
+     */
+    private function withQuantitySplit(string $utility, array $c, array $input): array
+    {
+        if (!array_key_exists(self::QUANTITY_SPLIT_FIELD, $input)) return $c;
+        $v = $input[self::QUANTITY_SPLIT_FIELD];
+        if ($v === null || $v === '') {
+            unset($c[self::QUANTITY_SPLIT_FIELD]);
+            return $c;
+        }
+        if (!self::offersQuantitySplit($utility) || !is_string($v) || !in_array($v, BillingSplit::METHODS, true)) {
+            throw new \InvalidArgumentException($this->i18n->t('errors.contract.quantitySplitInvalid',
+                ['value' => is_scalar($v) ? (string)$v : '', 'allowed' => implode(', ', BillingSplit::METHODS)]));
+        }
+        $c[self::QUANTITY_SPLIT_FIELD] = $v;
+        return $c;
+    }
+
+    /**
      * v3.1.0 (Paket H5, CALC-31) — Felder eines Fernwärmevertrags: Anschluss-
      * leistung in kW, Leistungspreis €/kW·a, Mess-/Verrechnungspreis €/a (beide
      * datiert), Emissionsfaktor des Netzes in g CO₂/kWh laut Versorger und der
      * Primärenergiefaktor (nur zur Information).
      */
-    public const DISTRICT_HEATING_FIELDS = ['capacity_kw', 'capacity_prices', 'metering_prices', 'co2_g_per_kwh', 'primary_energy_factor'];
+    // v3.15.0 (co2) — dazu co2_heat_ets1: Wärme aus einer Anlage im EU-ETS 1 (yes, no, unknown; leer = unknown)
+    public const DISTRICT_HEATING_FIELDS = ['capacity_kw', 'capacity_prices', 'metering_prices', 'co2_g_per_kwh', 'primary_energy_factor', 'co2_heat_ets1'];
+
+    /** v3.15.0 (co2) — Werte von co2_heat_ets1 (Co2CostService::heatEts1Flag). */
+    public const HEAT_ETS1_VALUES = ['yes', 'no', 'unknown'];
 
     /** Water component field groups (v1.0.3). */
     private const FIELD_GROUPS_WATER_COMMON = [
@@ -299,15 +345,16 @@ final class ContractService
             $contract = $this->normalizeWater($base);
         } else {
             $base['working_prices']   = $input['working_prices']   ?? [];
-            // F1005 — PV-Einspeisung: vereinfachtes Schema (nur ct/kWh-
-            // Einspeisevergütung). Kein Grundpreis, kein Abschlagsplan
-            // (Verteilnetzbetreiber zahlt nach Erzeugung, nicht nach Plan),
-            // keine Sonderzahlungen. Eingaben in diesen Feldern werden
-            // ignoriert, damit das Frontend keine versteckten Felder
-            // hinterhertragen muss.
+            // F1005 — PV-Einspeisung: vereinfachtes Schema (ct/kWh-
+            // Einspeisevergütung). Kein Grundpreis, keine Sonderzahlungen.
+            // Eingaben in diesen Feldern werden ignoriert, damit das Frontend
+            // keine versteckten Felder hinterhertragen muss.
+            // v3.15.0 (#128, E99) — der Abschlagsplan schon: Der Netzbetreiber zahlt auf die erwartete Vergütung monatliche
+            // Abschläge, jeweils zum 15. für den Vormonat, und gleicht sie mit der Endabrechnung des Kalenderjahres aus
+            // (§ 26 Abs. 1 EEG). Bis v3.14 verwarf die App ihn hier still („der Netzbetreiber zahlt nach Erzeugung“).
             $isFeedIn = Utilities::isFeedIn($utility);
             $base['base_prices']      = $isFeedIn ? [] : ($input['base_prices']      ?? []);
-            $base['advance_payments'] = $isFeedIn ? [] : ($input['advance_payments'] ?? []);
+            $base['advance_payments'] = $input['advance_payments'] ?? [];
             // F1003 — Sonderzahlungen (Gas/Strom/Fernwärme; Wasser oben). Bei
             // Heizöl/Pellets und PV-Einspeisung existiert keine Abschlagslogik.
             $base['special_payments'] = Utilities::hasSpecialPayments($utility)
@@ -327,6 +374,7 @@ final class ContractService
             }
             if ($utility === 'strom' && array_key_exists('grid_reduction', $input)) $base['grid_reduction'] = $input['grid_reduction'];
             if ($utility === 'strom' && array_key_exists('grid_tou', $input)) $base['grid_tou'] = $input['grid_tou'];   // v3.3.0 (F1021)
+            if ($utility === 'strom' && array_key_exists('grid_module2', $input)) $base['grid_module2'] = $input['grid_module2'];   // v3.15.0 (B3, E55)
             // v3.1.0 (H7, MKT-16) — Einspeisung: Gutschriften des Direktvermarkters
             if (Utilities::isFeedIn($utility) && array_key_exists('revenue_statements', $input)) $base['revenue_statements'] = $input['revenue_statements'];
             // v3.1.0 (H6, MKT-12) — Preismodell: fest (fehlt), Monatspreise, dynamisch (Schattenvertrag Strom)
@@ -337,6 +385,9 @@ final class ContractService
             $this->assertPriceModel($utility, $contract);
         }
 
+        $contract = $this->withQuantitySplit($utility, $contract, $input);   // v3.15.0 (F1045)
+        // v3.15.0 (B-06) — eine weitere Abschlagszeile ohne Termine übernimmt die der Zeile davor
+        if (!empty($contract['advance_payments'])) $contract['advance_payments'] = self::inheritAdvanceDates($contract['advance_payments'], [], self::givenRhythm($input));
         $contract = $this->withAssignee($contract, $input, null);   // v3.7.0
         $all = $this->store->read("$utility/contracts.json", []);
         if (!is_array($all)) $all = [];
@@ -345,7 +396,7 @@ final class ContractService
         $this->store->write("$utility/contracts.json", $all);
         $this->linkAttachments($utility, (string)$contract['id'], [], (array)($contract['attachment_ids'] ?? []));   // v3.7.0
         $this->noteSuccession($utility, (string)$contract['id'], $contract);   // v3.4.0 (F1024)
-        return $contract + self::warnings($contract, $utility);
+        return $contract + self::warnings($contract, $utility, (string)$this->settings()->get('country', Countries::DEFAULT));   // v3.15.0 — mit Land
     }
 
     /**
@@ -377,9 +428,10 @@ final class ContractService
         $found = null;
 
         // F1005 — PV-Einspeisung: nur working_prices updaten; die anderen
-        // Preis-Felder gibt es semantisch nicht (kein Grundpreis, kein
-        // Abschlagsplan, keine Sonderzahlungen). Anbieter/Tarif-Stammdaten
-        // ja, Felder die das Frontend ohnehin nicht anzeigt nein.
+        // Preis-Felder gibt es semantisch nicht (kein Grundpreis, keine
+        // Sonderzahlungen). Anbieter/Tarif-Stammdaten ja, Felder die das
+        // Frontend ohnehin nicht anzeigt nein.
+        // v3.15.0 (#128, E99) — dazu der Abschlagsplan des Netzbetreibers (§ 26 Abs. 1 EEG, wie in create())
         $isFeedIn = Utilities::isFeedIn($utility);
         // v2.3.0 — die Wechselfelder gelten für jede Vertragsart, auch für
         // Wasser und Einspeisung: eine Kündigungsfrist hat jeder Vertrag.
@@ -391,12 +443,13 @@ final class ContractService
         $standardFields = array_merge($isFeedIn
             ? ['provider', 'tariff_name', 'start', 'end', 'notes', 'meter_id',
                'working_prices', 'bonuses', 'revenue_statements',   // v3.1.0 (H7)
+               'advance_payments',                                  // v3.15.0 (#128)
                'is_shadow', 'shadow_label']
             : ['provider', 'tariff_name', 'start', 'end', 'notes', 'meter_id',
                'working_prices', 'base_prices', 'advance_payments', 'bonuses',
                'is_shadow', 'shadow_label'], $switchFields);
         if ($utility === 'fernwaerme') $standardFields = array_merge($standardFields, self::DISTRICT_HEATING_FIELDS);   // v3.1.0
-        if ($utility === 'strom') array_push($standardFields, 'grid_reduction', 'grid_tou');   // v3.1.0 (H6, MKT-13); v3.3.0 Modul 3
+        if ($utility === 'strom') array_push($standardFields, 'grid_reduction', 'grid_tou', 'grid_module2');   // v3.1.0 (H6, MKT-13); v3.3.0 Modul 3; v3.15.0 Modul 2
         array_push($standardFields, 'price_model', 'dynamic');            // v3.1.0 (H6, MKT-12)
         $waterFields    = array_merge(['provider', 'tariff_name', 'start', 'end', 'notes', 'meter_id',
                            'trinkwasser', 'schmutzwasser', 'niederschlagswasser',
@@ -442,6 +495,9 @@ final class ContractService
             $c = $this->withAssignee($c, $input, is_string($c['assignee_id'] ?? null) ? $c['assignee_id'] : null);   // v3.7.0
             $fields = $utility === 'wasser' ? $waterFields : $standardFields;
             $oldSpecial = is_array($c['special_payments'] ?? null) ? $c['special_payments'] : [];
+            // v3.15.0 (B-06) — die Abschlagszeilen, die es schon gibt (sie bleiben, wie sie sind)
+            $knownAdvance = [];
+            foreach ((array)($c['advance_payments'] ?? []) as $e) if (is_array($e) && is_string($e['from'] ?? null)) $knownAdvance[$e['from']] = true;
             foreach ($fields as $f) {
                 if (array_key_exists($f, $input)) $c[$f] = $input[$f];
             }
@@ -464,6 +520,11 @@ final class ContractService
                 $c['working_prices_by_meter'] = $input['working_prices_by_meter'];
             }
             $c = $utility === 'wasser' ? $this->normalizeWater($c) : $this->normalize($c);
+            $c = $this->withQuantitySplit($utility, $c, $input);   // v3.15.0 (F1045)
+            // v3.15.0 (B-06, P3-F11 a) — eine neue Abschlagszeile ohne Termine übernimmt die der Zeile davor (beim Anlegen)
+            if (array_key_exists('advance_payments', $input) && !empty($c['advance_payments'])) {
+                $c['advance_payments'] = self::inheritAdvanceDates($c['advance_payments'], $knownAdvance, self::givenRhythm($input));
+            }
             if (!empty($c['meter_group_id'])) $this->assertGroupPrices($utility, $c);
             if ($utility !== 'wasser') $this->assertPriceModel($utility, $c);
             $this->assertNoGroupOverlap($utility, $c, $all);
@@ -475,7 +536,7 @@ final class ContractService
         $this->store->write("$utility/contracts.json", $all);
         if (array_key_exists('attachment_ids', $input)) $this->linkAttachments($utility, $id, $oldAttachments, (array)($found['attachment_ids'] ?? []));   // v3.7.0
         $this->noteSuccession($utility, $id, $found);   // v3.4.0 (F1024)
-        return $found + self::warnings($found, $utility);
+        return $found + self::warnings($found, $utility, (string)$this->settings()->get('country', Countries::DEFAULT));   // v3.15.0 — mit Land
     }
 
     public function delete(string $utility, string $id): void
@@ -533,29 +594,34 @@ final class ContractService
             $tou = self::normalizeGridTou($c['grid_tou']);
             if ($tou === null) unset($c['grid_tou']); else $c['grid_tou'] = $tou;
         }
+        // v3.15.0 (B3, E55) — § 14a Modul 2: Der Vertrag gehört zu einem eigenen Zählpunkt der steuerbaren
+        // Verbrauchseinrichtung mit reduziertem Arbeitspreis (BK8-22/010-A Tenor 2). Nur `true` wird gespeichert; „nein“
+        // entfernt das Feld. Modul 2 ist eine Alternative zu Modul 1 („Eine Kombination von Modul 1 und 2 an einer
+        // Marktlokation ist nicht möglich“, Rn. 110): mit einem Rabatt `grid_reduction` am selben Vertrag → 400.
+        if (array_key_exists('grid_module2', $c)) {
+            $v = $c['grid_module2'];
+            if ($v === null || $v === '' || !self::boolField($v, 'grid_module2')) unset($c['grid_module2']);
+            else $c['grid_module2'] = true;
+            if (($c['grid_module2'] ?? false) === true && !empty($c['grid_reduction'])) {
+                throw new LocalizedException('errors.contract.module2WithModule1', [], 'grid_module2 with grid_reduction');
+            }
+        }
         // v3.1.0 (H7, MKT-16) — Gutschriften des Direktvermarkters (Einspeisung)
         if (array_key_exists('revenue_statements', $c)) $c['revenue_statements'] = $this->normalizeRevenueStatements((array)($c['revenue_statements'] ?? []));
         // v3.1.0 (H6, MKT-12) — Preismodell; „fest" wird nicht gespeichert
         if (array_key_exists('price_model', $c)) {
             $pm = $c['price_model'];
             if ($pm === null || $pm === '' || $pm === 'fixed') unset($c['price_model']);
-            elseif (!in_array($pm, ['monthly', 'dynamic'], true)) {
+            elseif (!in_array($pm, self::PRICE_MODELS, true)) {
                 throw new LocalizedException('errors.contract.priceModelInvalid', ['value' => is_scalar($pm) ? (string)$pm : ''], 'price model');
             }
         }
         if (($c['price_model'] ?? null) === 'dynamic') {
             $d = is_array($c['dynamic'] ?? null) ? $c['dynamic'] : [];
-            $num = function (string $k, float $def, float $max) use ($d): float {
-                $v = $d[$k] ?? null;
-                if ($v === null || $v === '') return $def;
-                $n = is_string($v) ? ReadingImportService::parseNum($v) : (is_numeric($v) ? (float)$v : null);
-                if ($n === null || $n < 0 || $n > $max) {
-                    throw new LocalizedException('errors.contract.valueInvalid', ['field' => $k, 'value' => is_scalar($v) ? (string)$v : ''], 'dynamic');
-                }
-                return round($n, 4);
-            };
-            $c['dynamic'] = ['markup_ct_per_kwh' => $num('markup_ct_per_kwh', 0.0, 100), 'base_eur_month' => $num('base_eur_month', 0.0, 1000),
-                             'vat_pct' => $num('vat_pct', 19.0, 30), 'weighting' => 'flat'];
+            [$c['dynamic'], $bad] = self::dynamicObject($d);
+            if ($bad !== []) {
+                throw new LocalizedException('errors.contract.valueInvalid', ['field' => $bad[0], 'value' => is_scalar($d[$bad[0]]) ? (string)$d[$bad[0]] : ''], 'dynamic');
+            }
         } else {
             unset($c['dynamic']);
         }
@@ -575,6 +641,15 @@ final class ContractService
                 throw new \InvalidArgumentException($this->i18n->t('errors.contract.valueInvalid', ['field' => $this->i18n->t(['capacity_kw' => 'contracts.fw.capacityKw', 'co2_g_per_kwh' => 'contracts.fw.co2Factor', 'primary_energy_factor' => 'contracts.fw.primaryEnergy'][$f]), 'value' => is_scalar($v) ? (string)$v : '']));
             }
             $c[$f] = round($n, 4);
+        }
+        // v3.15.0 (co2) — Wärme aus einer Anlage im EU-ETS 1: yes, no, unknown; leer wird null (gilt als unknown)
+        if (array_key_exists('co2_heat_ets1', $c)) {
+            $v = $c['co2_heat_ets1'];
+            if ($v === null || $v === '') {
+                $c['co2_heat_ets1'] = null;
+            } elseif (!is_string($v) || !in_array($v, self::HEAT_ETS1_VALUES, true)) {
+                throw new \InvalidArgumentException($this->i18n->t('errors.contract.valueInvalid', ['field' => $this->i18n->t('contracts.fw.ets1'), 'value' => is_scalar($v) ? (string)$v : '']));
+            }
         }
         if (!empty($c['capacity_prices']) && empty($c['capacity_kw'])) {
             throw new \InvalidArgumentException($this->i18n->t('errors.contract.capacityMissing'));
@@ -855,6 +930,21 @@ final class ContractService
     public const SUPPLY_KINDS = \Energietracker\Config\Rights::SUPPLY_KINDS;
 
     /**
+     * v3.15.0 (B3, E55) — Die eine Stelle für „§ 14a EnWG an diesem Vertrag“: 2 mit der Kennung `grid_module2`
+     * (eigener Zählpunkt, reduzierter Arbeitspreis), 1 mit einem Netzentgelt-Rabatt `grid_reduction` (Modul 1, dazu
+     * wahlweise Modul 3 `grid_tou`), sonst null. Die Prüfung des Messentgelts (Rights\BillChecks::metering, § 30 Abs. 1
+     * Nr. 4 MsbG: „Vereinbarung nach § 14a“, gleich welches Modul) und die Karte „§ 14a: Modul 1 oder 2?“
+     * (Para14aService) fragen nur hier.
+     *
+     * @param array<string,mixed> $contract
+     */
+    public static function gridModuleOf(array $contract): ?int
+    {
+        if (($contract['grid_module2'] ?? null) === true) return 2;
+        return !empty($contract['grid_reduction']) ? 1 : null;
+    }
+
+    /**
      * v2.3.0 — Wann ist ein Wechsel frühestens möglich, und bis wann muss dafür
      * gekündigt werden?
      *
@@ -932,7 +1022,8 @@ final class ContractService
                 ];
             }
             if ($rules && $utility !== null && Rights::isEnergy((string)$country, $utility) && ($contract['supply_kind'] ?? null) === 'basic') {
-                $last = self::addNotice($today, ['months' => null, 'days' => self::BASIC_NOTICE_DAYS]);
+                // v3.15.0 (N1027) — die Frist aus dem Länderkern, mit dem Tag der Kündigung
+                $last = self::addNotice($today, ['months' => null, 'days' => Registry::for((string)$country)->deadlines()->basicSupplyNoticeDays($utility, $today)]);
                 return ['switch_date' => date('Y-m-d', (int)strtotime($last . ' +1 day')), 'cancel_by' => null, 'days_to_cancel' => null, 'basis' => 'basic_supply'];
             }
             return ['switch_date' => null, 'cancel_by' => null, 'days_to_cancel' => null, 'basis' => 'renewed'];
@@ -948,8 +1039,9 @@ final class ContractService
             $switch   = date('Y-m-d', strtotime($end . ' +1 day'));
             $heatLaw  = $notice === null && $heat && self::renews($contract) && Dates::isIsoDate($end);
             // v3.13.0 — die neun Monate nach § 32 AVBFernwärmeV wie jede Frist in Monaten (lastNoticeDay)
+            // v3.15.0 (N1027) — die Frist aus dem Länderkern, mit dem Vertragsende
             $cancelBy = $notice !== null ? self::subNotice($end, $notice)
-                : ($heatLaw ? self::lastNoticeDay((string)$end, self::HEAT_NOTICE_MONTHS) : null);
+                : ($heatLaw ? self::lastNoticeDay((string)$end, Registry::for((string)$country)->deadlines()->heatRenewal((string)$end)['notice_months']) : null);
             $out = [
                 'switch_date'    => $switch,
                 'cancel_by'      => $cancelBy,
@@ -1004,11 +1096,11 @@ final class ContractService
      * weiterwandert. switchTiming() selbst bleibt unverändert.
      */
     /** v3.11.0 (Skeptiker H3) — § 32 Abs. 1 AVBFernwärmeV: Verlängerung um jeweils fünf Jahre (Prüfbericht 30). */
-    public const HEAT_RENEWAL_MONTHS = 60;
+    public const HEAT_RENEWAL_MONTHS = DeData::HEAT_RENEWAL[0]['value']['months'];   // v3.15.0 (N1027) — Alias, Länderkern
     /** … wenn nicht neun Monate vor Ablauf gekündigt wird. */
-    public const HEAT_NOTICE_MONTHS = 9;
+    public const HEAT_NOTICE_MONTHS = DeData::HEAT_RENEWAL[0]['value']['notice_months'];   // v3.15.0 (N1027) — Alias
     /** v3.11.0 (Nachprüfung) — Grundversorgung: Kündigung mit zwei Wochen Frist (§ 20 Abs. 1 StromGVV/GasGVV, Prüfbericht 26). */
-    public const BASIC_NOTICE_DAYS = 14;
+    public const BASIC_NOTICE_DAYS = DeData::BASIC_NOTICE_DAYS[0]['value'];   // v3.15.0 (N1027) — Alias, Länderkern
 
     /**
      * v3.14.0 — Kündigung der Grundversorgung (Strom, Gas, Land mit Regeln) vor dem Ende oder ohne Ende: immer zwei Wochen
@@ -1034,7 +1126,8 @@ final class ContractService
     {
         if ($country === null || !Rights::supports($country) || $utility === null || !Rights::isEnergy($country, $utility)
             || ($contract['supply_kind'] ?? null) !== 'basic') return null;
-        $last  = self::addNotice($today, ['months' => null, 'days' => self::BASIC_NOTICE_DAYS]);
+        // v3.15.0 (N1027) — die Frist aus dem Länderkern, mit dem Tag der Kündigung
+        $last  = self::addNotice($today, ['months' => null, 'days' => Registry::for($country)->deadlines()->basicSupplyNoticeDays($utility, $today)]);
         $start = (string)($contract['start'] ?? '');
         $end   = Dates::isIsoDate($contract['end'] ?? null) ? (string)$contract['end'] : null;
         if ($start > $today) return null;
@@ -1052,19 +1145,14 @@ final class ContractService
      * `until` = der Tag vor dem Tag mit derselben Zahl fünf Jahre nach dem Beginn; fehlt er (Beginn 29.02.), endet sie
      * am 28.02. Bis v3.12 Ende + 60 Monate, geklemmt, bei einem Ende am 28.02. vor einem Schaltjahr einen Tag zu früh
      * (28.02.2027 → 28.02.2032 statt 29.02.2032). Der Kündigungstag ist lastNoticeDay() wie bei jeder Frist in Monaten.
+     * v3.15.0 (N1027) — Fassade ohne Land: Rechnung und Daten im Länderkern (DeRules::heatRenewalTerm, DeData::HEAT_RENEWAL);
+     * jeder Aufrufer fragt sie nur für Fernwärme in einem Land mit Regeln (switchTiming, `$heat`).
      *
      * @return array{until:string, cancel_by:string}
      */
     public static function heatRenewalTerm(string $end, string $today): array
     {
-        $next = (new \DateTimeImmutable($end))->modify('+1 day');
-        for ($k = 1; $k <= 40; $k++) {
-            // ohne Klemmen: Beginn 29.02. + fünf Jahre läuft auf den 01.03. über, der Tag davor ist der 28.02.
-            $until = $next->modify('+' . (self::HEAT_RENEWAL_MONTHS * $k) . ' months')->modify('-1 day')->format('Y-m-d');
-            $cancelBy = self::lastNoticeDay($until, self::HEAT_NOTICE_MONTHS);
-            if ($cancelBy >= $today) return ['until' => $until, 'cancel_by' => $cancelBy];
-        }
-        return ['until' => $until, 'cancel_by' => $cancelBy];
+        return (array)Registry::for('DE')->deadlines()->heatRenewalTerm($end, $today);
     }
 
     /**
@@ -1184,53 +1272,34 @@ final class ContractService
         return null;
     }
 
-    /** Datum plus Frist (Monate über den Monatsersten geklemmt, Lesson 26). */
+    /**
+     * Datum plus Frist (Monate über den Monatsersten geklemmt, Lesson 26).
+     * v3.15.0 (N1027) — Fassade: Die Fristrechnung steht im Länderkern (BaseRules, heute für jedes Land).
+     */
     private static function addNotice(string $date, array $notice): string
     {
-        if (($notice['days'] ?? null) !== null) {
-            return (new \DateTimeImmutable($date))->modify('+' . (int)$notice['days'] . ' days')->format('Y-m-d');
-        }
-        $months = (int)($notice['months'] ?? 0);
-        $d      = new \DateTimeImmutable($date);
-        $target = $d->modify('first day of this month')->add(new \DateInterval("P{$months}M"));
-        $day    = min((int)$d->format('j'), (int)$target->format('t'));
-        return $target->setDate((int)$target->format('Y'), (int)$target->format('n'), $day)->format('Y-m-d');
+        return Registry::base()->deadlines()->addNotice($date, $notice);
     }
 
     /**
-     * Ende minus Frist: der letzte Tag, an dem die Kündigung zugehen kann (Kündigungsstichtag). Tage: Ende minus
-     * Tage (§ 188 Abs. 1 BGB: Zugang am Tag D, die Frist endet mit Ablauf von D + Tage). Monate: lastNoticeDay().
+     * Ende minus Frist: der letzte Tag, an dem die Kündigung zugehen kann (Kündigungsstichtag).
+     * v3.15.0 (N1027) — Fassade: Die Fristrechnung steht im Länderkern (BaseRules, heute für jedes Land).
      */
     private static function subNotice(string $date, array $notice): string
     {
-        if (($notice['days'] ?? null) !== null) {
-            return (new \DateTimeImmutable($date))->modify('-' . (int)$notice['days'] . ' days')->format('Y-m-d');
-        }
-        return self::lastNoticeDay($date, (int)($notice['months'] ?? 0));
+        return Registry::base()->deadlines()->subNotice($date, $notice);
     }
 
     /**
-     * v3.13.0 — Kündigungsstichtag einer Frist von `$months` Monaten zum Ende `$end` (Rechtsgrundlagen Nr. 52): der
-     * letzte Tag, an dem die Kündigung zugehen kann, damit die Frist nach §§ 187 Abs. 1, 188 Abs. 2, 3 BGB spätestens
-     * mit dem Ablauf von `$end` endet. Vorwärts gerechnet: Zugang am Tag D, die Frist endet am Tag mit derselben Zahl
-     * `$months` Monate später, im kürzeren Monat an dessen Letztem.
-     *   - Endet der Vertrag am Monatsletzten, ist der Stichtag der Letzte des Monats `$months` davor: Jeder Zugang in
-     *     diesem Monat lässt die Frist spätestens am Monatsletzten enden (Ende 29.02.2028, ein Monat → 31.01.2028;
-     *     Ende 30.09.2029, sechs Monate → 31.03.2029).
-     *   - Sonst der Tag mit derselben Zahl, im kürzeren Monat dessen Letzter (Ende 15.05.2028 → 15.04.2028).
-     * Bis v3.12 immer der Tag mit derselben Zahl: bei einem Ende am Monatsletzten 1 bis 3 Tage zu früh, und an diesen
-     * Tagen hieß die Frist schon „verpasst“. § 193 BGB verschiebt den Stichtag nicht (BGH, III ZR 172/04).
-     *
-     * Über den Monatsersten gerechnet (den es in jedem Monat gibt): PHPs `strtotime('2026-03-31 -1 month')` liefert
-     * 2026-03-03, einen Stichtag vier Wochen nach dem echten (Lektion 26).
+     * v3.13.0 — Kündigungsstichtag einer Frist von `$months` Monaten zum Ende `$end`: der letzte Tag, an dem die
+     * Kündigung zugehen kann, damit die Frist nach §§ 187 Abs. 1, 188 Abs. 2, 3 BGB spätestens mit dem Ablauf von
+     * `$end` endet (Ende 29.02.2028, ein Monat → 31.01.2028; Ende 15.05.2028 → 15.04.2028).
+     * v3.15.0 (N1027) — Fassade: Rechnung und Begründung stehen im Länderkern (BaseRules::lastNoticeDay, heute für
+     * jedes Land). Name und Signatur bleiben (Aufrufer, Tests, MCP).
      */
     public static function lastNoticeDay(string $end, int $months): string
     {
-        $d      = new \DateTimeImmutable($end);
-        $target = $d->modify('first day of this month')->sub(new \DateInterval('P' . max(0, $months) . 'M'));
-        $len    = (int)$target->format('t');
-        $day    = (int)$d->format('j') === (int)$d->format('t') ? $len : min((int)$d->format('j'), $len);
-        return $target->setDate((int)$target->format('Y'), (int)$target->format('n'), $day)->format('Y-m-d');
+        return Registry::base()->deadlines()->lastNoticeDay($end, $months);
     }
 
     private static function daysBetween(string $from, string $to): int
@@ -1998,6 +2067,73 @@ final class ContractService
         return $schedule;
     }
 
+    /**
+     * v3.15.0 (B-06, P3-F11 a) — Eine neu angelegte Abschlagszeile (ihr `from` steht noch nicht in `$known`) ohne eigene
+     * Termine übernimmt bei einem Plan alle zwei oder drei Monate die genannten Termine der Zeile davor, im Jahrestakt auf die Zeit ab ihrem `from` geschoben (derselbe
+     * Tag im Jahr; der 29.02. außerhalb eines Schaltjahrs wird der 28.02.), dazu deren Rhythmus. So wie die Sonderzahlung
+     * „mit Auswirkung“ den Plan weiterführt. Nicht, wenn die neue Zeile einen anderen Rhythmus nennt. Vorhandene Zeilen
+     * bleiben, wie sie sind (nur beim Anlegen, nicht im Rechenweg).
+     *
+     * @param list<array<string,mixed>> $rows normalizeAdvancePayments(), aufsteigend
+     * @param array<string,true> $known `from` der gespeicherten Zeilen
+     * @param array<string,int> $given `from` → Rhythmus, wo die Eingabe ihn nennt (`every_months`, auch 1)
+     * @return list<array<string,mixed>>
+     */
+    public static function inheritAdvanceDates(array $rows, array $known, array $given = []): array
+    {
+        for ($i = 1, $n = count($rows); $i < $n; $i++) {
+            $row = $rows[$i];
+            $prev = $rows[$i - 1];
+            if (isset($known[(string)$row['from']]) || !empty($row['due_dates']) || empty($prev['due_dates'])) continue;
+            // ein ausdrücklich genannter Rhythmus (auch „monatlich“, `every_months: 1`) wird nicht überschrieben
+            if (isset($given[(string)$row['from']]) && (int)$given[(string)$row['from']] !== (int)($prev['every_months'] ?? 1)) continue;
+            $prevEvery = (int)($prev['every_months'] ?? 1);
+            // nur ein Plan alle zwei oder drei Monate: Ein monatlicher Plan mit genannten Terminen (etwa der erste nach dem
+            // Einzug) endet mit ihnen, danach gilt die neue Zeile monatlich (v3.14.0, advance_plan_end)
+            if ($prevEvery <= 1) continue;
+            if (isset($row['every_months']) && (int)$row['every_months'] !== $prevEvery) continue;
+            $from = (string)$row['from'];
+            $y = (int)substr($from, 0, 4);
+            $dates = [];
+            foreach ((array)$prev['due_dates'] as $d) {
+                $md = substr((string)$d, 5);
+                $on = self::sameDayIn($y, $md);
+                if ($on < $from) $on = self::sameDayIn($y + 1, $md);
+                $dates[$on] = true;
+            }
+            $dates = array_map('strval', array_keys($dates));
+            sort($dates);
+            $rows[$i]['due_dates'] = $dates;
+            if ($prevEvery > 1) $rows[$i]['every_months'] = $prevEvery;
+        }
+        return $rows;
+    }
+
+    /**
+     * v3.15.0 (B-06) — Rhythmus je `from`, wo die Eingabe ihn nennt (`every_months`, auch 1 für monatlich).
+     *
+     * @param array<string,mixed> $input
+     * @return array<string,int>
+     */
+    private static function givenRhythm(array $input): array
+    {
+        $out = [];
+        foreach ((array)($input['advance_payments'] ?? []) as $e) {
+            if (!is_array($e) || !is_string($e['from'] ?? null)) continue;
+            $v = $e['every_months'] ?? null;
+            if ($v !== null && $v !== '' && is_numeric($v)) $out[trim($e['from'])] = (int)$v;
+        }
+        return $out;
+    }
+
+    /** Tag MM-TT im Jahr $y (29.02. außerhalb eines Schaltjahrs: 28.02.) */
+    private static function sameDayIn(int $y, string $md): string
+    {
+        [$m, $d] = array_map('intval', explode('-', $md));
+        if (!checkdate($m, $d, $y)) $d = (int)date('t', (int)mktime(0, 0, 0, $m, 1, $y));
+        return sprintf('%04d-%02d-%02d', $y, $m, $d);
+    }
+
     /** v3.9.0 (F1034) — die Rhythmusfelder einer Abschlagszeile (leer = monatlich). */
     private static function rhythmFields(array $row): array
     {
@@ -2101,18 +2237,35 @@ final class ContractService
      * Fernwärme darf bis zehn Jahre laufen (§ 32 AVBFernwärmeV, Prüfbericht 30):
      * `term_over_10_years` erst darüber. Wasser und alle anderen Arten: kein Hinweis.
      *
+     * v3.15.0 (N1027) — Fassade: die Regel steht im Länderkern (Deadlines::termWarning). `$country` additiv, ohne Angabe
+     * die Vorgabe (Countries::DEFAULT); create() und update() geben das eingestellte Land mit. Seit 3.15 nur in
+     * Deutschland (Entscheidung P2-F1 b): Der Hinweis nennt deutsches Recht, andere Länder bekommen keinen.
+     *
      * @return array{warnings?: list<string>}
      */
-    public static function warnings(array $c, string $utility): array
+    public static function warnings(array $c, string $utility, ?string $country = null): array
     {
-        $w = [];
-        $start = (string)($c['start'] ?? '');
-        $min = (string)($c['min_term_end'] ?? '');
-        $months = match ($utility) { 'strom', 'gas' => 24, 'fernwaerme' => 120, default => null };
-        if ($months !== null && $start !== '' && $min !== '' && $min > date('Y-m-d', (int)strtotime("$start +$months months -1 day"))) {
-            $w[] = $months === 24 ? 'term_over_24_months' : 'term_over_10_years';
+        $w = Registry::for($country ?? Countries::DEFAULT)->deadlines()->termWarning($c, $utility);
+        $out = $w === null ? [] : [$w];
+        // v3.15.0 (#128, E99 F2c) — Einspeisung: Ein Abschlag gilt für ganze Monate (der für Mai kommt zum 15. Juni). Eine
+        // Zeile ab einem Tag mitten im Monat zählt die Monatszeile erst ab dem nächsten Monatsersten (der Betrag am
+        // Monatsersten gilt, advanceIn); gespeichert wird sie trotzdem, die Oberfläche sagt es
+        if (Utilities::isFeedIn($utility) && self::advanceFromMidMonth($c)) $out[] = 'feed_in_advance_mid_month';
+        return $out === [] ? [] : ['warnings' => $out];
+    }
+
+    /**
+     * v3.15.0 (#128) — Beginnt eine monatliche Zeile des Abschlagsplans nicht am Monatsersten? Zeilen mit Rhythmus oder
+     * genannten Terminen (hasRhythm) zählen ihre Raten an ihrem Tag, dort fehlt kein Monat.
+     */
+    public static function advanceFromMidMonth(array $c): bool
+    {
+        foreach ((array)($c['advance_payments'] ?? []) as $e) {
+            if (!is_array($e) || self::hasRhythm($e)) continue;
+            $from = (string)($e['from'] ?? '');
+            if (Dates::isIsoDate($from) && substr($from, 8, 2) !== '01') return true;
         }
-        return $w === [] ? [] : ['warnings' => $w];
+        return false;
     }
 
     /**
@@ -3083,10 +3236,68 @@ final class ContractService
         return $out;
     }
 
+    /** Preismodelle außer „fest“ (das nicht gespeichert wird). */
+    public const PRICE_MODELS = ['monthly', 'dynamic'];
+
+    /** Werte eines dynamischen Angebots: Vorgabe (null: nur gespeichert, wenn angegeben) und Höchstwert, mindestens 0. */
+    public const DYNAMIC_FIELDS = [
+        'markup_ct_per_kwh' => [0.0, 100], 'base_eur_month' => [0.0, 1000], 'vat_pct' => [19.0, 30],
+        // v3.15.0 (B4, E56) — Mehrkosten des Messsystems je Jahr; leer: Obergrenzen im Länderkern (DynamicTariffService)
+        'metering_eur_year' => [null, 1000],
+    ];
+
+    /**
+     * v3.15.0 — Die eine Regel für das Objekt `dynamic`, für Schreibweg (normalize()) und Import einer Sicherung
+     * (priceModelProblems()): Zahl oder Zahl in Textform („12,5“), 0 bis zum Höchstwert, leer heißt Vorgabe.
+     *
+     * @param array<array-key,mixed> $d
+     * @return array{0:array<string,mixed>,1:list<string>} Objekt, wie es gespeichert wird, und die Felder, die die Regel brechen
+     */
+    public static function dynamicObject(array $d): array
+    {
+        $out = []; $bad = [];
+        foreach (self::DYNAMIC_FIELDS as $k => [$def, $max]) {
+            $v = $d[$k] ?? null;
+            if ($v === null || $v === '') {
+                $n = $def;
+            } else {
+                $n = is_string($v) ? ReadingImportService::parseNum($v) : (is_numeric($v) ? (float)$v : null);
+                if ($n === null || !is_finite($n) || $n < 0 || $n > $max) { $bad[] = $k; continue; }
+                $n = round($n, 4);
+            }
+            if ($n !== null) $out[$k] = $n;
+            if ($k === 'vat_pct') $out['weighting'] = 'flat';
+        }
+        return [$out, $bad];
+    }
+
+    /**
+     * v3.15.0 — Was der Schreibweg an Preismodell und `dynamic` abweist, als Problemarten des Imports (`art:feld`). Bis v3.14
+     * prüfte der Import beides nicht.
+     *
+     * @return list<string>
+     */
+    public static function priceModelProblems(string $utility, array $c): array
+    {
+        $pm = $c['price_model'] ?? null;
+        if ($pm === null || $pm === '' || $pm === 'fixed') return [];
+        if (!in_array($pm, self::PRICE_MODELS, true) || !self::priceModelAllowed($utility, $c)) return ['value:price_model'];
+        if ($pm !== 'dynamic') return [];
+        $d = $c['dynamic'] ?? [];
+        if (!is_array($d)) return ['object:dynamic'];
+        return array_map(fn(string $k) => "number:dynamic.$k", self::dynamicObject($d)[1]);
+    }
+
     /** v3.1.0 (H6, MKT-12) — dynamisch nur als Schattenvertrag für Strom (Dynamik-Check). */
+    private static function priceModelAllowed(string $utility, array $c): bool
+    {
+        return ($c['price_model'] ?? null) !== 'dynamic'
+            || ($utility === 'strom' && \Energietracker\Support\Input::bool($c['is_shadow'] ?? false) === true);
+    }
+
     private function assertPriceModel(string $utility, array $c): void
     {
-        if (($c['price_model'] ?? null) === 'dynamic' && ($utility !== 'strom' || empty($c['is_shadow']))) {
+        if (!self::priceModelAllowed($utility, $c)) {
             throw new LocalizedException('errors.contract.dynamicShadowOnly', [], 'dynamic contract');
         }
     }
@@ -3142,6 +3353,118 @@ final class ContractService
     {
         if ($meterId !== null && !empty($c['working_prices_by_meter'][$meterId])) return (array)$c['working_prices_by_meter'][$meterId];
         return (array)($c['working_prices'] ?? []);
+    }
+
+    // ── v3.15.0 (GitHub #88, E86) — Verträge mit Preisen je Monat ─────
+
+    /**
+     * So viele künftige Monate bekommen eine Annahme: genug für Prognose, erwarteten Saldo und das zweite Vergleichsjahr
+     * von „Wechsel prüfen“ auch bei langer Bindung. Danach gälte wieder still der letzte Preis.
+     */
+    public const MONTHLY_ASSUMED_MONTHS = 120;
+
+    /**
+     * Ein echter Vertrag mit Preisen je Monat (`price_model: monthly`, gesetzt vom Monatspreis-Import). Ein Angebot
+     * (Schattenvertrag) ist ein Preisblatt und rechnet wie eingetragen.
+     */
+    public static function hasMonthlyPrices(array $c): bool
+    {
+        return ($c['price_model'] ?? null) === 'monthly' && empty($c['is_shadow']);
+    }
+
+    /**
+     * Die eine Regel für einen Monat ohne eigenen Preis in einer Liste von Monatspreisen:
+     *  - bis zum laufenden Monat (`$current`, JJJJ-MM): der letzte Preis davor, `carried` (so rechnet die App schon immer);
+     *  - danach: derselbe Kalendermonat des jüngsten Jahres mit Preis, sonst der letzte Preis, `assumed`.
+     * Ein Preis, der erst im Lauf des Monats beginnt, ist der Preis dieses Monats. Null, wenn der Monat einen eigenen Preis
+     * hat oder davor keiner steht (dann fehlt er: `price_missing`).
+     *
+     * @param array<int,array<string,mixed>> $prices Arbeitspreise (`from`, `ct_per_kwh`); angenommene Einträge zählen nicht
+     * @return array{kind:string,from:string,ct:float,same_month:bool}|null `from`: Monat, aus dem der Preis kommt
+     */
+    public static function monthlyPriceOrigin(array $prices, string $ym, string $current): ?array
+    {
+        $byMonth = [];   // JJJJ-MM → letzter Preis, der in diesem Monat beginnt
+        usort($prices, fn($a, $b) => strcmp((string)($a['from'] ?? ''), (string)($b['from'] ?? '')));
+        foreach ($prices as $e) {
+            $from = (string)($e['from'] ?? '');
+            if ($from === '' || isset($e['assumed_from']) || !is_numeric($e['ct_per_kwh'] ?? null)) continue;
+            $byMonth[substr($from, 0, 7)] = (float)$e['ct_per_kwh'];
+        }
+        if (isset($byMonth[$ym])) return null;
+        $before = array_filter($byMonth, fn($m) => (string)$m < $ym, ARRAY_FILTER_USE_KEY);
+        if ($before === []) return null;
+        $last = (string)array_key_last($before);
+        if ($ym <= $current) return ['kind' => 'carried', 'from' => $last, 'ct' => $before[$last], 'same_month' => false];
+        $same = array_filter($before, fn($m) => substr((string)$m, 5) === substr($ym, 5), ARRAY_FILTER_USE_KEY);
+        $from = $same !== [] ? (string)array_key_last($same) : $last;
+        return ['kind' => 'assumed', 'from' => $from, 'ct' => $before[$from], 'same_month' => $same !== []];
+    }
+
+    /**
+     * Der Vertrag, wie Prognose, erwarteter Saldo, Werkstatt und „Wechsel prüfen“ ihn nach vorn rechnen: Künftige Monate ohne
+     * Preis stehen als eigene Einträge in den Arbeitspreisen (`assumed_from`: Monat, aus dem der Preis kommt). So schneiden
+     * alle Rechenwege am Monatsersten und lesen denselben Preis. Nur eine Sicht: nie speichern, nie ausgeben. Feste Preise
+     * und Angebote bleiben, wie sie sind („gilt bis zum nächsten Eintrag“).
+     */
+    public static function withAssumedMonthlyPrices(array $c, string $today): array
+    {
+        if (!self::hasMonthlyPrices($c)) return $c;
+        $current = substr($today, 0, 7);
+        $expand = function (array $list) use ($current): array {
+            $own = array_values(array_filter($list, fn($e) => is_array($e) && !isset($e['assumed_from'])));
+            $out = $own;
+            for ($i = 1; $i <= self::MONTHLY_ASSUMED_MONTHS; $i++) {
+                $ym = substr(self::addMonthsClamped("$current-01", $i), 0, 7);
+                $o = self::monthlyPriceOrigin($own, $ym, $current);
+                if ($o !== null) $out[] = ['from' => "$ym-01", 'ct_per_kwh' => $o['ct'], 'assumed_from' => $o['from']];
+            }
+            usort($out, fn($a, $b) => strcmp((string)($a['from'] ?? ''), (string)($b['from'] ?? '')));
+            return $out;
+        };
+        $c['working_prices'] = $expand((array)($c['working_prices'] ?? []));
+        foreach ((array)($c['working_prices_by_meter'] ?? []) as $mid => $list) $c['working_prices_by_meter'][$mid] = $expand((array)$list);
+        return $c;
+    }
+
+    /**
+     * Die Monate von `$from` bis `$until` (einschließlich, JJJJ-MM-TT), in denen der Vertrag ohne eigenen Monatspreis
+     * rechnet: `carried` bis zum laufenden Monat, `assumed` danach. Leer bei festen Preisen.
+     *
+     * @return array{carried?:list<array<string,mixed>>,assumed?:list<array<string,mixed>>}
+     */
+    public static function monthsWithoutOwnPrice(array $c, string $from, string $until, string $today, ?string $member = null): array
+    {
+        if (!self::hasMonthlyPrices($c) || $from === '' || $until < $from) return [];
+        $out = [];
+        for ($ym = substr($from, 0, 7); $ym <= substr($until, 0, 7); $ym = substr(self::addMonthsClamped("$ym-01", 1), 0, 7)) {
+            $note = self::monthlyPriceNote($c, $ym, $today, $member);
+            foreach ($note as $key => $n) $out[$key === 'price_carried' ? 'carried' : 'assumed'][] = ['ym' => $ym] + $n;
+        }
+        return $out;
+    }
+
+    /**
+     * Das Kennzeichen eines Monats für die Antwort (additiv, leer mit eigenem Preis): `price_carried` {from, running?} bis zum
+     * laufenden Monat (`running`: Der Monat läuft noch, sein Preis steht erst danach fest), `price_assumed` {from, same_month}.
+     * Im Gruppenvertrag mit Preisen je Zählwerk ohne `$member` das erste Zählwerk, dem der Preis fehlt.
+     *
+     * @return array{price_carried?:array<string,mixed>,price_assumed?:array<string,mixed>}
+     */
+    public static function monthlyPriceNote(array $c, string $ym, string $today, ?string $member = null): array
+    {
+        if (!self::hasMonthlyPrices($c)) return [];
+        $current = substr($today, 0, 7);
+        $lists = $member !== null ? [self::workingPricesFor($c, $member)]
+            : (array_values(array_filter((array)($c['working_prices_by_meter'] ?? []))) ?: [(array)($c['working_prices'] ?? [])]);
+        foreach ($lists as $list) {
+            $o = self::monthlyPriceOrigin((array)$list, $ym, $current);
+            if ($o === null) continue;
+            return $o['kind'] === 'carried'
+                ? ['price_carried' => ['from' => $o['from']] + ($ym === $current ? ['running' => true] : [])]
+                : ['price_assumed' => ['from' => $o['from'], 'same_month' => $o['same_month']]];
+        }
+        return [];
     }
 
     /**

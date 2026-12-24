@@ -153,19 +153,19 @@ final class ProjectionBandRatesTest extends ServiceTestCase
         // v3.10.0 (Skeptiker N12) — „Auf einen Blick“ nennt dieselbe Breite, kein Punktwert
         $light = array_values(array_filter($m['headline']['lights'], fn($l) => $l['key'] === 'billing'))[0] ?? null;
         [$lo, $hi] = ReportAdviceService::balanceRangeEnds([$band['low'], $band['high']]);
-        self::assertSame(sprintf('Strom: zur Abrechnung voraussichtlich zwischen ca. %d € Guthaben und ca. %d € Guthaben.', round(-$lo), round(-$hi)),
+        self::assertSame(sprintf('Strom: zur Abrechnung voraussichtlich zwischen ca. %d € zu viel und ca. %d € zu viel.', round(-$lo), round(-$hi)),
             $light['detail'] ?? null);
     }
 
     public function testTheReportSaysItInWords(): void
     {
         $advice = new ReportAdviceService($this->i18n);
-        self::assertSame('Je nach Schätzung zwischen ca. 65 € Guthaben und ca. 92 € Guthaben.',
+        self::assertSame('Je nach Schätzung zwischen ca. 65 € zu viel und ca. 92 € zu viel.',
             $advice->bandSentence(['low' => -91.99, 'high' => -65.01, 'weather' => 0.0]));
-        self::assertSame('Je nach Wetter und Schätzung zwischen ca. 20 € Guthaben und ca. 30 € Nachzahlung.',
+        self::assertSame('Je nach Wetter und Schätzung zwischen ca. 20 € zu viel und ca. 30 € fehlen.',
             $advice->bandSentence(['low' => -20.0, 'high' => 30.0, 'weather' => 4.0]));
         // v3.10.0 (Skeptiker H2) — nur die Untergrenze: der Satz sagt es
-        self::assertSame('Zu wenige gemessene Monate, je nach Schätzung zwischen ca. 65 € Guthaben und ca. 92 € Guthaben.',
+        self::assertSame('Zu wenige gemessene Monate, je nach Schätzung zwischen ca. 65 € zu viel und ca. 92 € zu viel.',
             $advice->bandSentence(['low' => -91.99, 'high' => -65.01, 'weather' => 0.0, 'few_measured' => true]));
     }
 }

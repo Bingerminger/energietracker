@@ -47,8 +47,9 @@ final class McpPromptsTest extends McpTestCase
     public function testListNamesTheFourPromptsWithTitlesAndArguments(): void
     {
         $list = $this->rpc('prompts/list')['body']['result']['prompts'];
-        self::assertSame(['monthly_report', 'yearly_report', 'bill_review', 'deadlines_check'], array_column($list, 'name'));
-        self::assertSame(['Monatsbericht', 'Jahresbericht', 'Rechnung prüfen', 'Was steht an?'], array_column($list, 'title'));
+        // v3.15.0 (W5) — dazu `workshop_proposal` (Vorschlag für die Werkstatt)
+        self::assertSame(['monthly_report', 'yearly_report', 'bill_review', 'deadlines_check', 'workshop_proposal'], array_column($list, 'name'));
+        self::assertSame(['Monatsbericht', 'Jahresbericht', 'Rechnung prüfen', 'Was steht an?', 'Vorschlag für die Werkstatt'], array_column($list, 'title'));
         foreach ($list as $p) {
             self::assertStringNotContainsString('mcp.prompts', $p['description'], "{$p['name']}: Beschreibung fehlt im Katalog");
             self::assertSame(array_keys(Prompts::PROMPTS[$p['name']]), array_column($p['arguments'], 'name'));
@@ -59,7 +60,7 @@ final class McpPromptsTest extends McpTestCase
         }
         $en = $this->rpc('prompts/list', [], $this->context(locale: 'en'))['body']['result']['prompts'];
         // v3.13.0 — „Annual report“ wie das Menü (bis v3.12 „Yearly report“)
-        self::assertSame(['Monthly report', 'Annual report', 'Check a bill', 'What is coming up?'], array_column($en, 'title'));
+        self::assertSame(['Monthly report', 'Annual report', 'Check a bill', 'What is coming up?', 'Proposal for the workshop'], array_column($en, 'title'));
         // moderne Fassung: dieselbe Liste
         $modern = $this->rpc('prompts/list', [], null, true)['body']['result']['prompts'];
         self::assertSame(array_column($list, 'name'), array_column($modern, 'name'));
@@ -184,12 +185,12 @@ final class McpPromptsTest extends McpTestCase
     public function testRulesCarryTheServerPromises(): void
     {
         $de = $this->i18n->t('mcp.prompts.rules', [], 'de');
-        foreach (['gemessen, eingetragen, verteilt, angenommen oder geschätzt', 'Geschätztes heißt geschätzt', 'untrusted',
+        foreach (['gemessen, eingetragen, gesetzlich, verteilt, angenommen oder geschätzt', 'Geschätztes heißt geschätzt', 'untrusted',
                   'propose_*', 'Zustimmung', 'keine Rechtsberatung'] as $part) {
             self::assertStringContainsString($part, $de);
         }
         $en = $this->i18n->t('mcp.prompts.rules', [], 'en');
-        self::assertStringContainsString(implode(', ', array_slice(Provenance::BASES, 0, 4)) . ' or ' . Provenance::BASES[4], $en);
+        self::assertStringContainsString(implode(', ', array_slice(Provenance::BASES, 0, -1)) . ' or ' . Provenance::BASES[count(Provenance::BASES) - 1], $en);
         foreach (['Call an estimate an estimate', 'untrusted', 'propose_*', 'consent', 'not legal advice'] as $part) {
             self::assertStringContainsString($part, $en);
         }

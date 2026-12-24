@@ -44,7 +44,9 @@ home indicator and shows the most recently loaded data even without a network.
   phone it opens the camera. The browser scales the picture down to at most
   1600 pixels and saves it again as JPEG — the EXIF data including the GPS
   location are dropped along the way. The photo is saved with the reading; in
-  the reading table of the utility a thumbnail points to it.
+  the reading table of the utility a thumbnail points to it. Since v3.15.0
+  **“Add photo”** there also attaches a photo to a saved reading later, from
+  the camera or the gallery.
 - **Let the photo suggest the reading:** if your own text recognition service
   in the home network is set up, the server reads the value from the photo and
   the card shows “Recognised: … – **Use**”. Nothing is saved until you click.

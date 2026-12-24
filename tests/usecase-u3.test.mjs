@@ -31,8 +31,10 @@ await scenario('U3 Mieterin: Strom, Heizwärme, Wasser', async () => {
   const list = await overviewList(app);
   const group = (id) => app.$(`[data-group="${id}"]`, list);
   t('U3: „Du bist hier“ an den Grundlagen, die Grundlagen offen', !!app.$('[data-role="here"]', group('basics')) && group('basics')?.tagName === 'SECTION');
-  t('U3: Erfahren und Experte zugeklappt, nicht entfernt', group('advanced')?.tagName === 'DETAILS' && !group('advanced').open
-    && group('expert')?.tagName === 'DETAILS' && !group('expert').open, `${group('advanced')?.tagName}/${group('expert')?.tagName}`);
+  // v3.15.0 (Feinschliff fs3, fs-F7) — zugeklappt im einen Aufklapper der App (section.fold), nicht mehr als <details>
+  const shut = (g) => !!g?.matches('section.fold') && !g.classList.contains('fold--open');
+  t('U3: Erfahren und Experte zugeklappt, nicht entfernt', shut(group('advanced')) && shut(group('expert')),
+    `${group('advanced')?.className}/${group('expert')?.className}`);
   t('U3: als Nächstes ein Punkt der Grundlagen (keiner aus Erfahren oder Experte)', app.$('[data-status="next"]', list)?.closest('[data-group]')?.dataset.group === 'basics'
     && !app.$('[data-group="expert"] [data-status="next"], [data-group="expert"] [data-status="open"]', list), app.steps(list).join(' '));
   t('U3: Mietverhältnis steht unter Erfahren (mit Link)', app.step(group('advanced'), 'tenancy')?.querySelector('a')?.getAttribute('href') === '#/tenancy');

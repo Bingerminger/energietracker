@@ -116,8 +116,10 @@ final class ReportPriceMissingTest extends McpHouseholdTestCase
         $b = $this->tenancy();
         self::assertTrue($b['price_missing'] ?? false, 'Budget: Preis fehlt');
         $text = (string)json_encode($this->report(), JSON_UNESCAPED_UNICODE);
-        self::assertStringNotContainsString('Nebenkosten-Guthaben', $text, 'keine Empfehlung „Guthaben erwartet“');
-        self::assertStringNotContainsString('ein Guthaben von', $text, 'nicht die ganze Vorauszahlung als Guthaben');
+        // v3.15.0 (E79, #122) — die Empfehlung spricht über die Vorauszahlung („voraussichtlich zu hoch“, „zu viel vorausgezahlt“)
+        self::assertStringNotContainsString('Vorauszahlung voraussichtlich zu hoch', $text, 'keine Empfehlung „Vorauszahlung zu hoch“');
+        self::assertStringNotContainsString('zu viel vorausgezahlt', $text, 'nicht die ganze Vorauszahlung als zu viel');
+        self::assertStringNotContainsString('Guthaben von', $text);
         self::assertStringContainsString('Die Kosten kennt die App nicht', $text);
     }
 

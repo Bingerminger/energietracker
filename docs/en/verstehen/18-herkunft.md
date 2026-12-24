@@ -18,7 +18,7 @@ same service as the view and only adds the basis.
 
 ---
 
-## The five bases
+## The six bases
 
 From strong to weak. The field is called `basis`.
 
@@ -26,6 +26,7 @@ From strong to weak. The field is called `basis`.
 |---|---|---|---|
 | `measured` | gemessen | from real readings | consumption of a month whose consumption and days come at least half from reading intervals of up to 45 days; quarter-hour values; a meter reading taken |
 | `entered` | eingetragen | typed in by a person or taken over from a document | unit price and standing charge, advance payment, amounts of a bill, gas factor with a date |
+| `law` | gesetzlich | from a law or an official publication, in the country core with date and source *(v3.15.0)* | electricity tax rate before and after a change and the difference per kWh (`tax_change` in `get_deadlines`) |
 | `distributed` | verteilt | spread over the days between two real readings (since v3.14.0 by the weather for gas, heat and PV, otherwise evenly) | a month between two readings more than 45 days apart |
 | `assumed` | angenommen | carried forward without an entry | price after the end of the price guarantee, contract running on without a successor, gas factor without a date, climate normal |
 | `estimated` | geschätzt | projected beyond the last reading or from a model | consumption since the last reading, balance at settlement, forecast, scenario, a reading recorded as estimated |

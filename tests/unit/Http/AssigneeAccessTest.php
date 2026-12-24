@@ -32,7 +32,7 @@ final class AssigneeAccessTest extends HttpServerTestCase
     {
         $this->startServer();
         self::assertSame([], $this->json('GET', '/api/people'), 'noch keine Personen');
-        $free = $this->json('POST', '/api/reminders', ['title' => 'Rauchmelder', 'next_due' => date('Y-m-d'), 'assignee' => ' Lena ']);
+        $free = $this->json('POST', '/api/reminders', ['title' => 'Rauchmelder', 'next_due' => $this->appToday(), 'assignee' => ' Lena ']);
         self::assertSame(['Lena', null, false], [$free['assignee'], $free['assignee_id'], $free['assignee_former']]);
 
         $admin = $this->cookieFrom($this->send('POST', '/api/session/password', ['password' => 'geheim-123']));
@@ -49,10 +49,10 @@ final class AssigneeAccessTest extends HttpServerTestCase
         self::assertSame(200, $this->send('GET', '/api/people', null, ["Authorization: Bearer $read"])['status']);
 
         // Mitglied weist zu: Person aus der Liste, unbekannte Person abgelehnt
-        $r = $this->json('POST', '/api/reminders', ['title' => 'Heizung warten', 'next_due' => date('Y-m-d'), 'recurrence' => 'yearly',
+        $r = $this->json('POST', '/api/reminders', ['title' => 'Heizung warten', 'next_due' => $this->appToday(), 'recurrence' => 'yearly',
             'assignee' => 'egal', 'assignee_id' => $anna['id']], $member);
         self::assertSame(['Anna', $anna['id']], [$r['assignee'], $r['assignee_id']]);
-        $bad = $this->send('POST', '/api/reminders', ['title' => 'X', 'next_due' => date('Y-m-d'), 'assignee_id' => 'u_00000000'], $member);
+        $bad = $this->send('POST', '/api/reminders', ['title' => 'X', 'next_due' => $this->appToday(), 'assignee_id' => 'u_00000000'], $member);
         self::assertSame(400, $bad['status']);
         self::assertSame('errors.reminder.assigneeUnknown', $bad['json']['code'] ?? null);
         $listed = array_values(array_filter($this->json('GET', '/api/reminders', null, $member), fn($x) => $x['id'] === $r['id']))[0];
@@ -81,7 +81,7 @@ final class AssigneeAccessTest extends HttpServerTestCase
         $this->startServer();
         $admin = $this->cookieFrom($this->send('POST', '/api/session/password', ['password' => 'geheim-123']));
         $ben = $this->json('POST', '/api/users', ['name' => 'Ben', 'password' => 'bens-passwort', 'role' => 'member'], $admin);
-        $r = $this->json('POST', '/api/reminders', ['title' => 'Zähler', 'next_due' => date('Y-m-d'), 'assignee_id' => $ben['id']], $admin);
+        $r = $this->json('POST', '/api/reminders', ['title' => 'Zähler', 'next_due' => $this->appToday(), 'assignee_id' => $ben['id']], $admin);
         self::assertSame(200, $this->send('DELETE', '/api/users/' . $ben['id'], null, $admin)['status']);
         $after = array_values(array_filter($this->json('GET', '/api/reminders', null, $admin), fn($x) => $x['id'] === $r['id']))[0];
         self::assertSame(['admin', 'u_admin', false], [$after['assignee'], $after['assignee_id'], $after['assignee_former']]);
@@ -96,9 +96,9 @@ final class AssigneeAccessTest extends HttpServerTestCase
     public function testHistoryAsCsv(): void
     {
         $this->startServer();
-        $r = $this->json('POST', '/api/reminders', ['title' => '=SUMME(A1)', 'next_due' => date('Y-m-d', strtotime('-1 day')), 'recurrence' => 'yearly']);
+        $r = $this->json('POST', '/api/reminders', ['title' => '=SUMME(A1)', 'next_due' => $this->appToday(-1), 'recurrence' => 'yearly']);
         $this->json('POST', '/api/reminders/' . $r['id'] . '/done', ['note' => '@Notiz']);
-        $r2 = $this->json('POST', '/api/reminders', ['title' => 'Zweiter', 'next_due' => date('Y-m-d', strtotime('-1 day'))]);
+        $r2 = $this->json('POST', '/api/reminders', ['title' => 'Zweiter', 'next_due' => $this->appToday(-1)]);
         $done2 = $this->json('POST', '/api/reminders/' . $r2['id'] . '/done', []);
         $this->json('POST', '/api/activity/' . $done2['activity_id'] . '/undo', []);
 

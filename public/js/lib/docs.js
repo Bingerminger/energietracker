@@ -90,6 +90,7 @@ export const CASES = [
   { id: 'heat',          page: 'useCases', anchor: 'case-heat' },            // F
   { id: 'control',       page: 'useCases', anchor: 'case-control' },         // G
   { id: 'cascade',       page: 'useCases', anchor: 'case-cascade' },         // H (v3.9.0, F1032)
+  { id: 'balcony',       page: 'useCases', anchor: 'case-balcony' },         // I (v3.15.0, F1052)
   { id: 'levels',        page: 'setup',    anchor: 'case-levels' },          // Nutzungsstufen
 ];
 

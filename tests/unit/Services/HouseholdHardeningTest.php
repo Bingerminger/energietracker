@@ -227,6 +227,7 @@ final class HouseholdHardeningTest extends ServiceTestCase
             . ' header("Content-Type: application/json"); $chunk = str_repeat("x", 1048576); for ($i = 0; $i < 22; $i++) { echo $chunk; flush(); }');
         $port = TestPorts::free();
         $proc = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", "$dir/router.php"], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+        \Energietracker\Tests\Support\ServerWatch::add($proc);   // v3.15.0 — endet auch bei einem Abbruch
         try {
             for ($i = 0; $i < 100 && @fsockopen('127.0.0.1', $port) === false; $i++) usleep(50_000);
             $get = new \ReflectionMethod(EvccService::class, 'curlGet');

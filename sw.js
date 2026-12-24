@@ -21,7 +21,7 @@
 // VERSION, damit das Bumpen nicht vergessen werden kann.
 // =====================================================================
 
-const VERSION = 'v3.14.0';
+const VERSION = 'v3.15.0';
 // v3.1.0 (Ökosystem G1) — Caches tragen den Scope der Installation im Namen.
 // Zwei Installationen auf einem Ursprung (ACC und Prod auf derselben NAS,
 // die App unter Home-Assistant-Ingress neben HAs eigenem Worker) löschten
@@ -47,6 +47,7 @@ const SHELL_URLS = [
   './public/css/readings-entry.css',
   './public/css/inbox.css',            // v3.7.0 — Posteingang
   './public/css/inbox-draft.css',      // v3.7.0 — Haushalt aus Dokumenten
+  './public/css/werkstatt.css',        // v3.15.0 — Werkstatt in drei Stufen
   './public/css/print.css',
   './public/vendor/fonts.css',
   './public/vendor/fonts/dm-sans.woff2',
@@ -58,10 +59,14 @@ const SHELL_URLS = [
   './public/locales/languages.json',
 ];
 
+// v3.15.0 (#127, L-SW1) — Vorabladen am HTTP-Cache des Browsers vorbei (`cache: 'reload'`). Die Shell-URLs tragen keine
+// Version; ohne `reload` durfte der Browser sie aus seinem Cache liefern (Stile hatten auf dem Server keine Cache-Regel, nur
+// Last-Modified, also schätzt er selbst, wie lange sie frisch sind). Dann lagen nach einem Update die alten Stile im neuen
+// Cache, und stale-while-revalidate lieferte sie bei jedem Aufruf aus, bis jemand den Browser-Cache leerte (Discussion #125).
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(STATIC_CACHE)
-      .then(cache => cache.addAll(SHELL_URLS).catch(() => {}))
+      .then(cache => cache.addAll(SHELL_URLS.map(u => new Request(u, { cache: 'reload' }))).catch(() => {}))
       .then(() => self.skipWaiting())
   );
 });
@@ -87,9 +92,11 @@ function isStaticAsset(url) {
 }
 
 // v2.2.0 — `ignoreSearch`, damit der Cache-Buster (?v=<version>-<mtime>) einen
-// Treffer nicht verhindert. Die Cache-Namen tragen ohnehin die Release-Version:
-// Bei einem Update wird der gesamte alte Cache verworfen, es kann also nichts
-// Veraltetes überleben.
+// Treffer nicht verhindert. Die Cache-Namen tragen die Release-Version, bei einem
+// Update wird der alte Cache verworfen. v3.15.0 (#127): Das allein reichte nicht.
+// Der neue Cache wurde aus dem HTTP-Cache des Browsers befüllt (siehe `install`),
+// und der Treffer ohne Query übersieht, dass die Shell eine neue Version verlangt.
+// Darum Vorabladen mit `reload` und Stile network-first wie der Programmcode.
 const MATCH_OPTS = { ignoreSearch: true };
 
 async function staleWhileRevalidate(request, cacheName) {
@@ -196,13 +203,16 @@ self.addEventListener('fetch', (event) => {
   // „Lädt…" stehen. Ein einziger veralteter Baustein legt die ganze Anwendung
   // lahm; das ist den Geschwindigkeitsvorteil nicht wert. Offline greift
   // weiterhin der Cache.
+  // v3.15.0 (#127, L-SW1) — Stile ebenso: Die Shell bringt neue Bausteine mit (etwa den Stand der Einrichtung in 3.14), die
+  // ohne ihre Stile kaputt aussehen. Offline greift weiter der Cache.
   if (sameOrigin && (url.pathname.includes('/public/js/')
+                     || url.pathname.includes('/public/css/')
                      || url.pathname.includes('/public/locales/'))) {
     event.respondWith(networkFirst(request, STATIC_CACHE));
     return;
   }
 
-  // Übrige statische Assets (Stile, Schriften, Bilder, Chart.js):
+  // Übrige statische Assets (Schriften, Bilder, Chart.js, Stile unter public/vendor/):
   // stale-while-revalidate — sie stehen für sich und reißen nichts mit.
   if ((sameOrigin && isStaticAsset(url)) || !sameOrigin) {
     event.respondWith(staleWhileRevalidate(request, sameOrigin ? STATIC_CACHE : RUNTIME_CACHE));

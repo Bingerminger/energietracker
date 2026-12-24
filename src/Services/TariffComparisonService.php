@@ -188,6 +188,8 @@ final class TariffComparisonService
                 foreach (ContractService::bonusesForMonth($c, (int)substr($ym, 0, 4), (int)substr($ym, 5, 2)) as $b) $bonusItems[] = $b;
             }
 
+            // v3.15.0 (B4, E56) — Monate ohne Börsenpreis (auch nicht in den Vorjahren): genannt, nicht in Summe und Menge
+            $missingYms = ($c['price_model'] ?? null) === 'dynamic' ? ['dynamic_missing_months' => array_values((array)($c['dynamic_missing'] ?? []))] : [];
             $rows[] = [
                 'contract_id'        => (string)$c['id'],
                 'label'              => $rowLabel,
@@ -216,7 +218,7 @@ final class TariffComparisonService
                 // v3.7.0 (#35) — additiv: Boni im Betrag, Summe und einzeln
                 'bonus_eur'          => round(array_sum(array_column($bonusItems, 'amount_eur')), 2),
                 'bonus_items'        => $bonusItems,
-            ];
+            ] + $missingYms;
         }
 
         // Sortierung: echte Verträge zuerst (die Ist-Linie), dann die
@@ -294,10 +296,13 @@ final class TariffComparisonService
         $total = 0.0;
         $consumption = 0.0;
         $yms = [];
+        // v3.15.0 (B4, E56) — ein dynamisches Angebot ohne Börsenpreis im Monat ist dort nicht rechenbar. Bis v3.14
+        // fand valueValidOn den Preis des Vormonats bzw. firstValue den eines späteren Monats (stille Lücke).
+        $missing = array_flip(array_map('strval', (array)($c['dynamic_missing'] ?? [])));
 
         foreach ($monthly as $m) {
             $ym = (string)($m['ym'] ?? '');
-            if ($ym === '') continue;
+            if ($ym === '' || isset($missing[$ym])) continue;
 
             $y  = (int)($m['year'] ?? 0);
             $mn = (int)($m['month'] ?? 0);

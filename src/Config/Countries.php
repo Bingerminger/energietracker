@@ -3,6 +3,9 @@ declare(strict_types=1);
 
 namespace Energietracker\Config;
 
+use Energietracker\Country\De\DeData;
+use Energietracker\Country\Registry;
+
 /**
  * v2.7.0 — Länderprofile (N1014, Review 2026-09-24, I18N-03/04/05).
  *
@@ -36,66 +39,35 @@ final class Countries
     public const DEFAULT = 'DE';
 
     /**
-     * v2.10.0 (Review CALC-19) — CO₂ je kWh Strom in Deutschland, je Jahr:
-     * Umweltbundesamt, „Emissionsfaktor Strommix" (direktes CO₂, ohne
-     * Vorkette). 2015–2022 aus Climate Change 13/2025, Tabelle 2; 2023–2025
-     * aus der UBA-Veröffentlichung 2026 (2024 vorläufig, 2025 geschätzt).
-     * Für Jahre danach gilt der letzte Wert, für Jahre davor `co2_strom`.
+     * v2.10.0 (Review CALC-19) — CO₂ je kWh Strom in Deutschland, je Jahr (Umweltbundesamt, „Emissionsfaktor
+     * Strommix"). Für Jahre danach gilt der letzte Wert, für Jahre davor `co2_strom`.
+     * v3.15.0 (N1027) — Alias auf den Länderkern; Werte, Quelle und Fortschreibung dort.
      */
-    public const CO2_STROM_DE_UBA = [
-        2015 => 530.0, 2016 => 524.0, 2017 => 490.0, 2018 => 474.0, 2019 => 409.0,
-        2020 => 365.0, 2021 => 406.0, 2022 => 433.0, 2023 => 379.0, 2024 => 353.0,
-        2025 => 344.0,
-    ];
+    public const CO2_STROM_DE_UBA = DeData::CO2_STROM_G_PER_KWH;
 
     /**
-     * v3.1.0 (Paket H4, B4) — maßgeblicher CO₂-Preis in €/t (CO2KostAufG § 4,
-     * BEHG § 10): 2021–2025 Festpreise, 2026 Mitte des Korridors 55–65 €/t. Ab
-     * 2027 gilt der Durchschnitt der Versteigerungen vom 1. Juli bis 30. November
-     * des Vorjahres (CO2KostAufG § 4 Abs. 1 Nr. 3), veröffentlicht vom
-     * Umweltbundesamt spätestens zehn Werktage vor Jahresbeginn (§ 4 Abs. 2). Bis
-     * er hier oder in der Einstellung co2_price_eur_t_years steht, gilt der
-     * letzte Wert als Annahme (Co2CostService meldet das).
+     * v3.1.0 (Paket H4, B4) — maßgeblicher CO₂-Preis in €/t (CO2KostAufG § 4, BEHG § 10). Bis ein Jahr hier oder in
+     * der Einstellung co2_price_eur_t_years steht, gilt der letzte Wert als Annahme (Co2CostService meldet das).
+     * v3.15.0 (N1027) — Alias auf den Länderkern; Werte, Quelle und Fortschreibung dort.
      */
-    public const CO2_PRICE_DE_BEHG = [2021 => 25.0, 2022 => 30.0, 2023 => 30.0, 2024 => 45.0, 2025 => 55.0, 2026 => 60.0];
+    public const CO2_PRICE_DE_BEHG = DeData::CO2_PRICE_EUR_T;
 
     /**
-     * v3.1.0 (H6, MKT-14) — Strompreispauschale für das Laden des Dienstwagens
-     * zu Hause in ct/kWh, Kalenderjahre 2026 bis 2030 (BMF-Schreiben vom
-     * 11.11.2025, Rn. 30; für betriebliche Fahrzeuge von Unternehmern je
-     * Wirtschaftsjahr: BMF-Schreiben vom 21.07.2026, Rn. 20). Regel: Destatis-
-     * Tabelle 61243-0001, Durchschnittspreis inkl. Steuern, Abgaben und Umlagen,
-     * Jahresverbrauch 5.000 bis unter 15.000 kWh, 1. Halbjahr des Vorjahres, auf
-     * volle Cent abgerundet.
-     *   2026: 34 (1. Hj. 2025: 34,36 ct)
-     *   2027: 32 (1. Hj. 2026: 32,14 ct, endgültig; veröffentlicht 30.09.2026) — v3.5.0
-     * Ein Jahr fehlt hier, bis Destatis das 1. Halbjahr des Vorjahres
-     * veröffentlicht hat (jeweils Ende September); dann den Wert ergänzen.
+     * v3.1.0 (H6, MKT-14) — Strompreispauschale für das Laden des Dienstwagens zu Hause in ct/kWh, je Kalenderjahr.
      * Die Anleitung nennt jeden Wert (EvChargingReportTest prüft das).
+     * v3.15.0 (N1027) — Alias auf den Länderkern; Werte, Quelle und Fortschreibung dort.
      */
-    public const EV_FLAT_RATE_DE = [2026 => 34.0, 2027 => 32.0];
+    public const EV_FLAT_RATE_DE = DeData::EV_FLAT_RATE_CT;
 
     /**
-     * v3.5.0 (F1029) — gesetzliche Frist für die Abrechnung des Versorgers in
-     * Tagen, je Land und Verbrauchsart. Deutschland, Strom und Gas
-     * („Energie“ = Elektrizität, Gas, Wasserstoff, § 3 Nr. 31 EnWG):
-     * § 40c Abs. 2 EnWG — Rechnung „spätestens sechs Wochen nach Beendigung des
-     * abzurechnenden Zeitraums“, Abschlussrechnung „spätestens sechs Wochen nach
-     * Beendigung des Lieferverhältnisses“; bei monatlicher Abrechnung drei
-     * Wochen (bildet die App nicht ab — sie kennt nur Abrechnungszeiträume nach
-     * dem Stichtag, höchstens ein Jahr nach § 40b Abs. 1 S. 1 EnWG). Gerechnet
-     * schlicht Ende + 42 Tage (§§ 187 Abs. 1, 188 Abs. 2 BGB); ob § 193 BGB
-     * (Wochenende, Feiertag) die Frist verschiebt, ist ungeklärt und nicht
-     * modelliert.
-     * Keine gesetzliche Frist: Fernwärme (§ 24 Abs. 1 AVBFernwärmeV verweist auf
-     * §§ 4, 5 FFVAV; § 4 Abs. 3 FFVAV: „mindestens einmal jährlich“ — eine
-     * Sechs-Wochen-Frist steht nur in einem Referentenentwurf und gilt nicht),
-     * Wasser (§ 24 Abs. 1 AVBWasserV: Zeitabschnitte, die „zwölf Monate nicht
-     * wesentlich überschreiten“; kommunale Gebühren nach Landesrecht, § 35
-     * Abs. 1 AVBWasserV). Dort ist eine Abrechnung nur „erwartet“, nie
-     * „überfällig“. Geprüft gegen gesetze-im-internet.de am 2026-10-13.
+     * v3.5.0 (F1029) — gesetzliche Frist für die Abrechnung des Versorgers in Tagen, je Land und Verbrauchsart
+     * (Deutschland: Strom und Gas, § 40c Abs. 2 EnWG; Fernwärme und Wasser haben keine). Dort ohne Frist ist eine
+     * Abrechnung nur „erwartet“, nie „überfällig“.
+     * v3.15.0 (N1027) — Alias auf die erste Zeile der datierten Liste im Länderkern (De\DeData::BILL_DEADLINE_DAYS,
+     * Begründung und Quelle dort). Gilt, solange die Liste eine Zeile hat; danach fragen die Aufrufer
+     * Registry::for($land)->deadlines()->billDeadlineDays($art, $ende) (DeDataTest hält das).
      */
-    public const BILL_DEADLINE_DAYS = ['DE' => ['strom' => 42, 'gas' => 42]];
+    public const BILL_DEADLINE_DAYS = ['DE' => ['strom' => DeData::BILL_DEADLINE_DAYS[0]['value'], 'gas' => DeData::BILL_DEADLINE_DAYS[0]['value']]];
 
     /** v3.5.0 (F1029) — gesetzliche Abrechnungsfrist in Tagen oder null (keine bekannt). */
     public static function billDeadlineDays(string $country, string $utility): ?int
@@ -104,36 +76,46 @@ final class Countries
     }
 
     /**
-     * v3.1.0 (H4) — Standardemissionsfaktoren des Brennstoffemissionshandels
-     * (EBeV 2030, Anlage 2 Teil 4) in kg CO₂ je kWh, so wie die App rechnet:
-     * Gas je kWh der Rechnung (Brennwert Hs: 0,0558 t/GJ × 3,2508 GJ/MWh),
-     * Heizöl je kWh Heizwert. Nicht die BAFA-Faktoren der CO₂-Bilanz (mit
-     * Vorkette). Holz/Pellets und Strom kennt das BEHG nicht; Fernwärme rechnet
-     * nur mit dem Wert des Versorgers.
+     * v3.1.0 (H4) — Standardemissionsfaktoren des Brennstoffemissionshandels in kg CO₂ je kWh (EBeV 2030, Anlage 2
+     * Teil 4), so wie die App rechnet. v3.15.0 (N1027) — Alias auf den Länderkern (De\DeData::CO2_BEHG_FACTORS, Begründung
+     * und Quelle dort); gilt, solange die Liste eine Zeile hat.
      */
-    public const CO2_BEHG_FACTORS = ['gas' => 0.18139, 'heizoel' => 0.2664];
+    public const CO2_BEHG_FACTORS = DeData::CO2_BEHG_FACTORS[0]['value'];
 
     /**
-     * v3.1.0 — Regelsatz der Umsatzsteuer auf den CO₂-Preis, je Schema. Der
-     * Preisbestandteil auf der Rechnung enthält sie: Emissionen × Preis
-     * „zuzüglich einer auf diesen Betrag anfallenden Umsatzsteuer“
-     * (CO2KostAufG § 3 Abs. 3).
+     * v3.1.0 — Regelsatz der Umsatzsteuer auf den CO₂-Preis, je Schema (Anteil, nicht %). Der Preisbestandteil auf der
+     * Rechnung enthält sie: Emissionen × Preis „zuzüglich einer auf diesen Betrag anfallenden Umsatzsteuer“ (CO2KostAufG
+     * § 3 Abs. 3). v3.15.0 (N1027) — Alias auf den Regelsatz im Länderkern (De\DeData::VAT_STANDARD_PCT / 100).
      */
-    public const CO2_VAT = ['behg' => 0.19];
+    public const CO2_VAT = ['behg' => DeData::VAT_STANDARD_PCT[0]['value'] / 100];
 
     /**
-     * v3.2.0 — befristet ermäßigte Umsatzsteuer je Schema: Gas über das
-     * Erdgasnetz und Fernwärme 7 % vom 01.10.2022 bis 31.03.2024 (§ 28 UStG).
+     * v3.2.0 — befristet ermäßigte Umsatzsteuer je Schema: Gas über das Erdgasnetz und Fernwärme 7 % vom 01.10.2022 bis
+     * 31.03.2024 (§ 28 UStG). v3.15.0 (N1027) — Projektion der datierten Liste De\DeData::VAT_REDUCED_ENERGY_PCT in der
+     * alten Form (Monate JJJJ-MM; DeChargesTest hält beide gleich); gerechnet wird über den Länderkern (co2Vat).
      */
-    public const CO2_VAT_REDUCED = ['behg' => [['from' => '2022-10', 'to' => '2024-03', 'rate' => 0.07, 'utilities' => ['gas', 'fernwaerme']]]];
+    public const CO2_VAT_REDUCED = ['behg' => [['from' => '2022-10', 'to' => '2024-03', 'rate' => DeData::VAT_REDUCED_ENERGY_PCT[0]['value'] / 100,
+        'utilities' => DeData::VAT_REDUCED_ENERGY_PCT[0]['utilities']]]];
 
-    /** Umsatzsteuer auf den CO₂-Preis einer Verbrauchsart in einem Monat (JJJJ-MM). */
+    /**
+     * Umsatzsteuer auf den CO₂-Preis einer Verbrauchsart in einem Monat (JJJJ-MM), als Anteil.
+     * v3.15.0 (N1027) — Fassade: der Satz am Monatsersten aus dem Länderkern des Lands mit diesem Schema (behg → DE).
+     */
     public static function co2Vat(string $scheme, string $utility, string $ym): float
     {
-        foreach (self::CO2_VAT_REDUCED[$scheme] ?? [] as $r) {
-            if ($ym >= $r['from'] && $ym <= $r['to'] && in_array($utility, $r['utilities'], true)) return (float)$r['rate'];
+        $code = self::schemeCountry($scheme);
+        $pct = $code === null ? null : Registry::for($code)->charges()->vatPct($utility, $ym . '-01');
+        return $pct === null ? 0.0 : $pct / 100;
+    }
+
+    /** v3.15.0 (N1027) — das Land, dessen Profil das CO₂-Preis-Schema führt (behg → DE), sonst null. */
+    private static function schemeCountry(string $scheme): ?string
+    {
+        if (!isset(self::CO2_VAT[$scheme])) return null;
+        foreach (self::PROFILES as $code => $p) {
+            if (($p['co2_price_scheme'] ?? null) === $scheme) return $code;
         }
-        return (float)(self::CO2_VAT[$scheme] ?? 0.0);
+        return null;
     }
 
     /** Währungen mit Untereinheit (Katalog-Platzhalter {code}, {cur}, {minor}). */
@@ -155,7 +137,7 @@ final class Countries
      */
     private const PROFILES = [
         'DE' => ['languages' => ['de'], 'currency' => 'EUR', 'timezone' => 'Europe/Berlin',
-                 'hdd_base_temp' => 15.0, 'co2_strom' => 380.0, 'co2_strom_source' => 'uba',
+                 'hdd_base_temp' => 15.0, 'co2_strom' => DeData::CO2_STROM_BEFORE_G_PER_KWH, 'co2_strom_source' => 'uba',
                  'co2_strom_years' => self::CO2_STROM_DE_UBA,
                  'location' => ['Leipzig Zentrum', 51.3397, 12.3731],
                  'efficiency_scale' => 'geg', 'gas_cv_unit' => 'kwh',
@@ -277,7 +259,10 @@ final class Countries
             $p = self::get($code);
             [$name, $lat, $lon] = $p['location'];
             unset($p['location']);
-            $out[] = $p + ['location_name' => $name, 'latitude' => $lat, 'longitude' => $lon];
+            $p += ['location_name' => $name, 'latitude' => $lat, 'longitude' => $lon];
+            // v3.15.0 (C1) — Quelle und Gültigkeit der Länderwerte für das ⓘ, aus dem Länderkern (nur wo er welche nennt)
+            $sources = \Energietracker\Country\Registry::for($code)->valueSources();
+            $out[] = $sources !== [] ? $p + ['value_sources' => $sources] : $p;
         }
         return $out;
     }

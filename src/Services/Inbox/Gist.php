@@ -43,11 +43,12 @@ use Energietracker\Services\TariffSwitchService;
  *   Zählerstandsanforderung  Frist und zuständige Person (ResponsibilityService:
  *                      Vertrag, sonst Zähler), Knopf in die Erfassung des Zählers
  *   Zählerwechsel      Zählertausch-Dialog mit End- und Anfangsstand vorbelegt
+ *   Gutschrift des Netzbetreibers  v3.15.0 (#82) Auszahlung oder Rückforderung (FeedInCredit)
  *   Mahnung            Termin mit Frist (Vorschlag: DUNNING_DAYS nach Eingang)
  *   Widerruf, Sonstiges  nur ablegen
  *
  * Form: {type, key, params, figure: {kind, value, tone, signed?}|null,
- *        action: {kind: apply|link|remind|file, key, params?, href?, due?}|null,
+ *        action: {kind: apply|link|remind|file|review, key, params?, href?, due?, target?}|null,
  *        details: [{key, params}], computed_at}
  * `figure.kind`: money_year | money_month | money | result | date | price_ct.
  * `tone`: good | warn | bad | neutral. Die Texte entstehen in der Oberfläche
@@ -97,6 +98,7 @@ final class Gist
             'contract_confirmation' => $this->confirmation($c),
             'supply_start'          => $this->supplyStart($c),
             'dunning'               => $this->dunning($c),
+            FeedInCredit::TYPE      => $this->feedInCredit($c),   // v3.15.0 (#82)
             default                 => $this->filed($c),
         };
         // ohne Zuordnung fehlt jede Zahl, die am Bestand hängt
@@ -112,6 +114,12 @@ final class Gist
         }
         foreach (['missing' => 'inbox.note.missing', 'unsure' => 'inbox.note.unsure'] as $r => $k) {
             if ($open[$r] !== []) $g['details'][] = ['key' => $k, 'params' => ['fields' => $open[$r]]];
+        }
+        // v3.15.0 (#123) — nichts zu übernehmen und der Vertrag klar: Der nächste Schritt ist, das Dokument an ihm abzulegen
+        if ($g['action'] === null && $contract !== null && InboxSchema::extracts($type) && !in_array($entry['status'] ?? '', ['done', 'filed'], true)
+            && array_filter($proposals, fn($p) => ($p['status'] ?? '') !== 'exists') === []) {
+            $g['action'] = ['kind' => 'file', 'key' => 'inbox.gist.action.fileContract'];
+            if ($proposals !== []) $g['known'] = true;   // „Alles steht schon im Vertrag“
         }
         // Den Hinweis mit Sprung zeigt die Vorschau in dieser Karte (lib/inbox-marks.js duplicateHtml);
         // hat das andere Dokument schon alles übernommen, ist der nächste Schritt: ablegen
@@ -175,8 +183,13 @@ final class Gist
         if ($until !== null && ($facts['legal_deadline'] ?? null) === null) $details[] = ['key' => $until < $c['today'] ? 'inbox.gist.detail.terminationPassed' : 'inbox.gist.detail.termination', 'params' => ['date' => $until]];
         $saving = $switch['saving'] ?? null;
         if ($saving !== null) $details[] = ['key' => 'inbox.gist.detail.saving', 'params' => ['amount' => $saving, 'offer' => $switch['offer']]];
-        elseif (($switch['offers'] ?? 0) === 0 && $switch !== null) $details[] = ['key' => 'inbox.gist.detail.noOffers', 'params' => []];
-        elseif ($switch !== null) $details[] = ['key' => 'inbox.gist.detail.noBetterOffer', 'params' => []];
+        elseif ($switch !== null && $switch['offers'] > 0) $details[] = ['key' => 'inbox.gist.detail.noBetterOffer', 'params' => []];
+        elseif ($switch !== null && $switch['skipped'] === []) $details[] = ['key' => 'inbox.gist.detail.noOffers', 'params' => []];
+        // v3.15.0 — nicht rechenbare Angebote mit Grund; sie zählen nicht als „nicht günstiger“
+        foreach ($switch['skipped'] ?? [] as $x) {
+            $details[] = $x['label'] === null ? ['key' => 'inbox.gist.detail.dynamicNoPrices', 'params' => []]
+                : ['key' => 'inbox.gist.detail.offerSkipped', 'params' => ['offer' => $x['label'], 'reason' => $x['reason']]];
+        }
 
         $key = $extra === null ? 'inbox.gist.priceChange.new'
             : ($extra > 0.5 ? 'inbox.gist.priceChange.more' : ($extra < -0.5 ? 'inbox.gist.priceChange.less' : 'inbox.gist.priceChange.same'));
@@ -352,6 +365,30 @@ final class Gist
         $action = $this->applyAction($c, 'inbox.gist.action.applyAdvance');
         return ['key' => $key, 'params' => ['amount' => $new, 'date' => $from, 'diff' => $v !== null ? abs($v['diff']) : null,
             'recommended' => $v['recommended'] ?? null], 'figure' => $figure, 'action' => $action, 'details' => $details];
+    }
+
+    /**
+     * v3.15.0 (#82) — Gutschrift des Netzbetreibers: Geld an dich (positiv, gut) oder eine Rückforderung (negativ).
+     * Ohne feststehende Richtung keine Zahl, die eine der beiden behauptet.
+     */
+    private function feedInCredit(array $c): array
+    {
+        $g = FeedInCredit::read($c['entry']);
+        $kind = $g['result'] !== null ? $g['kind'] : null;
+        $details = [];
+        if ($g['total'] !== null) $details[] = ['key' => 'inbox.gist.detail.feedInTotal', 'params' => ['amount' => $g['total']]];
+        if ($g['kwh'] !== null) $details[] = ['key' => 'inbox.gist.detail.feedInKwh', 'params' => ['kwh' => $g['kwh']]];
+        if ($g['advances'] !== null) $details[] = ['key' => 'inbox.gist.detail.feedInAdvances', 'params' => ['amount' => $g['advances']]];
+        // nie vorab angehakt: Der Knopf führt dorthin, wo die Person weitermacht, statt „nichts mehr zu tun“
+        $open = !in_array($c['entry']['status'] ?? '', ['done', 'filed'], true)
+            && ($c['proposals'] === [] || array_filter($c['proposals'], fn($p) => ($p['status'] ?? '') !== 'exists') !== []);
+        $noMeter = $c['meter'] === null || $c['u'] !== FeedInCredit::UTILITY;
+        $target = $noMeter ? 'assign' : ($kind === null ? 'fields' : 'proposals');
+        return ['key' => 'inbox.gist.feedIn.' . ($kind ?? 'unknown'),
+            'params' => ['amount' => $g['result'], 'from' => $g['from'], 'to' => $g['to']],
+            'figure' => $kind !== null ? ['kind' => 'money', 'value' => $kind === 'payout' ? $g['result'] : -$g['result'], 'tone' => $kind === 'payout' ? 'good' : 'warn'] : null,
+            'action' => $open ? ['kind' => 'review', 'key' => 'inbox.gist.action.review.' . $target, 'target' => $target] : null,
+            'details' => $noMeter ? [...$details, ['key' => 'inbox.gist.detail.noFeedInMeter', 'params' => []]] : $details];
     }
 
     private function cancellation(array $c): array
@@ -563,7 +600,9 @@ final class Gist
      * Erwarteter Verbrauch und bestes Angebot laut Wechselentscheidung; null ohne
      * Prognose (zu wenig Monate, Wasser, Lieferarten) oder ohne Zähler.
      *
-     * @return array{kwh: ?float, unit: string, saving: ?float, offer: ?string, offers: int}|null
+     * `offers` zählt die verglichenen Angebote, `skipped` nennt die nicht rechenbaren mit Grund (v3.15.0).
+     *
+     * @return array{kwh: ?float, unit: string, saving: ?float, offer: ?string, offers: int, skipped: list<array{label:?string,reason:string}>}|null
      */
     private function switchView(array $c): ?array
     {
@@ -578,13 +617,13 @@ final class Gist
         $best = null; $offers = 0;
         foreach ($a['candidates'] ?? [] as $cand) {
             if (!empty($cand['is_reference'])) continue;
-            $offers++;
             if (($cand['vs_reference_year2_eur'] ?? null) === null) continue;
+            $offers++;
             if ($best === null || $cand['vs_reference_year2_eur'] < $best['vs_reference_year2_eur']) $best = $cand;
         }
         $saving = $best !== null && (float)$best['vs_reference_year2_eur'] < -0.5 ? round(-(float)$best['vs_reference_year2_eur'], 2) : null;
         return ['kwh' => isset($a['expected_consumption']) ? (float)$a['expected_consumption'] : null, 'unit' => (string)($a['unit'] ?? 'kWh'),
-            'saving' => $saving, 'offer' => $saving !== null ? (string)($best['label'] ?? '') : null, 'offers' => $offers,
+            'saving' => $saving, 'offer' => $saving !== null ? (string)($best['label'] ?? '') : null, 'offers' => $offers, 'skipped' => $this->tariffSwitch->skippedOffers($a),
             'band' => $a['forecast']['annual_band'] ?? null];   // v3.11.0 — Spanne der Mehrkosten
     }
 

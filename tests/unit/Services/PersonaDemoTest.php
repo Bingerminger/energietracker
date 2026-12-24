@@ -32,7 +32,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
  */
 final class PersonaDemoTest extends ServiceTestCase
 {
-    private const PERSONAS = ['mieterin', 'etw-fernwaerme', 'eigenheim-klassisch', 'eigenheim-modern'];
+    private const PERSONAS = ['mieterin', 'etw-fernwaerme', 'eigenheim-klassisch', 'eigenheim-modern', 'wohnung-balkonkraftwerk'];   // v3.15.0 (F1052)
 
     /** Exportstand der Haupt-Demo = letzter Tag der Persona-Daten. */
     private const END = '2026-05-31';
@@ -134,7 +134,9 @@ final class PersonaDemoTest extends ServiceTestCase
             foreach ($util['meters'] as $pm) {
                 $m = $pm['meter'];
                 // v3.6.0 — ein stillgelegter Zähler (kein offenes Gerät) hat nur seine Historie
-                self::assertGreaterThanOrEqual(self::retired($m) ? 12 : 35, count($pm['monthly']), "$u/{$m['id']}: drei Jahre Monate");
+                // v3.15.0 (F1052) — ein Gerät, das erst im Zeitraum dazukam (Balkonkraftwerk seit Frühjahr 2025), seine Monate seitdem
+                $late = (string)($m['devices'][0]['installed_on'] ?? '') > '2024-06-01';
+                self::assertGreaterThanOrEqual(self::retired($m) || $late ? 12 : 35, count($pm['monthly']), "$u/{$m['id']}: drei Jahre Monate");
                 self::assertSame([], $this->consumption->readingWarnings($u, $m), "$u/{$m['id']}: Stände ohne Warnung");
                 foreach ($pm['monthly'] as $row) {
                     self::assertGreaterThanOrEqual(0.0, (float)($row['kwh'] ?? 0) + (float)($row['m3'] ?? 0), "$u/{$m['id']} {$row['ym']}");

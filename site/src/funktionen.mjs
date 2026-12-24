@@ -3,9 +3,9 @@
 export const FUNKTIONEN = {
  "de": {
   "n": 153,
-  "ki": 63,
+  "ki": 65,
   "ha": 44,
-  "an": 45,
+  "an": 44,
   "spalten": {
    "ki": "KI-Assistent",
    "ha": "Home Assistant",
@@ -173,7 +173,7 @@ export const FUNKTIONEN = {
      ],
      [
       "Stand steht",
-      "Bleibt ein automatisch gelieferter Stand drei Tage stehen, sagt es die App und räumt die stehenden Stände weg, sobald der Zähler wieder zählt.",
+      "Bleibt ein automatisch gelieferter Stand drei Tage stehen, sagt es die App und räumt die stehenden Stände weg, sobald der Zähler wieder zählt. Bei Einspeisung, Speicher, Wallbox und Garten kommt der Hinweis nur, wenn er am Zähler eingeschaltet ist.",
       "teilweise",
       "liest zum Teil",
       "ja",
@@ -548,8 +548,8 @@ export const FUNKTIONEN = {
      [
       "Speicher und Amortisation",
       "Für Anlage und Speicher rechnet die App Verluste, Wirkungsgrad, Vollzyklen und den Stand der Amortisation aus.",
-      "nein",
-      "noch nicht",
+      "teilweise",
+      "liest zum Teil",
       "nein",
       "",
       "nein",
@@ -557,7 +557,7 @@ export const FUNKTIONEN = {
      ],
      [
       "Auszahlungen der Einspeisung",
-      "Du hältst fest, was der Netzbetreiber für die Einspeisung schon ausgezahlt hat, und siehst, was noch offen ist.",
+      "Du hältst fest, was der Netzbetreiber für die Einspeisung schon ausgezahlt hat, und siehst, was noch offen ist. Seit 3.15 auch mit seinem Abschlagsplan am Vertrag: Die Karte rechnet die Abschläge selbst und sagt, ob sie reichen. Seine Gutschrift liest auf Wunsch der Posteingang aus (seit 3.15, experimentell).",
       "teilweise",
       "liest zum Teil",
       "ja",
@@ -745,9 +745,9 @@ export const FUNKTIONEN = {
      ],
      [
       "Dynamik-Check mit Börsenpreisen",
-      "Die App rechnet nach, was ein dynamischer Stromtarif gekostet hätte, mit Börsenpreisen und, wo vorhanden, deinem eigenen Lastgang.",
-      "nein",
-      "noch nicht",
+      "Die App rechnet nach, was ein dynamischer Stromtarif gekostet hätte, mit Börsenpreisen und, wo vorhanden, deinem eigenen Lastgang. Seit 3.15 antwortet die Karte „Lohnt sich ein dynamischer Tarif?“ mit einer Spanne gegen deine Rechnung.",
+      "ja",
+      "liest",
       "nein",
       "",
       "ja",
@@ -893,9 +893,9 @@ export const FUNKTIONEN = {
      ],
      [
       "Prognose-Werkstatt: Was wäre wenn?",
-      "Mit Reglern für Winter, Sparen und Tarif spielst du durch, was sich an Verbrauch, Kosten, Saldo und CO₂ ändert.",
+      "Das Haus in drei Stufen: was es heute kostet, was Sparen ohne Geld bringt und wie ein Budget am meisten spart.",
       "ja",
-      "liest",
+      "schlägt vor",
       "nein",
       "",
       "nein",
@@ -903,7 +903,7 @@ export const FUNKTIONEN = {
      ],
      [
       "Maßnahmen vergleichen",
-      "Dämmung, neue Heizung, E-Auto, größere PV-Anlage oder Speicher stehen als Rangliste nebeneinander, Monat für Monat.",
+      "Dämmung, neue Heizung, PV-Anlage, Speicher oder E-Auto: Die Werkstatt rechnet jede Kombination im Rahmen und schlägt drei vor.",
       "ja",
       "liest",
       "nein",
@@ -912,8 +912,8 @@ export const FUNKTIONEN = {
       ""
      ],
      [
-      "Ergebnis drucken oder als Bild",
-      "Das Ergebnis eines Szenarios druckst du aus oder lädst es als Bild, um es weiterzugeben.",
+      "Ergebnis als Bericht",
+      "Die Werkstatt gibt ihr Ergebnis als Bericht im PDF weiter; ein gespeichertes Szenario hängt der Jahresbericht an.",
       "nein",
       "",
       "nein",
@@ -922,14 +922,14 @@ export const FUNKTIONEN = {
       ""
      ],
      [
-      "Für Fachleute: Modell, Budget, Rohdaten",
-      "Wer es genau wissen will, sieht das Regressionsmodell, lässt die beste Kombination für ein Budget suchen und lädt die Reihen als Tabelle.",
+      "Für Fachleute: Annahmen, Modell, Streuung",
+      "Wer es genau wissen will, sieht jede Annahme mit Herkunft, wählt Modell und Heizkurve, stellt die Streuungen ein und sieht alle Kombinationen.",
       "nein",
       "noch nicht",
       "nein",
       "",
-      "ja",
-      "Tabelle (CSV)"
+      "nein",
+      ""
      ],
      [
       "Flexibilität: wann Strom günstig ist",
@@ -1357,7 +1357,7 @@ export const FUNKTIONEN = {
      ],
      [
       "Sicherung und Wiederherstellung",
-      "Alle Daten samt Fotos gehen in eine Datei, vor dem Einspielen geprüft und als Vorschau gezeigt, und vor jedem Einspielen legt die App einen Snapshot an.",
+      "Alle Daten samt Fotos gehen in eine Datei, vor dem Einspielen geprüft und als Vorschau gezeigt, und vor jedem Einspielen legt die App eine Sicherung des Stands an.",
       "nein",
       "bleibt in der App",
       "teilweise",
@@ -1505,7 +1505,7 @@ export const FUNKTIONEN = {
      ],
      [
       "Beispielhaushalte ansehen",
-      "Vier Beispielhaushalte und ein Schaufenster zeigen die App mit Daten, deine eigenen bleiben unberührt, und „Verlassen“ führt zum Stand davor.",
+      "Fünf Beispielhaushalte und ein Schaufenster zeigen die App mit Daten, deine eigenen bleiben unberührt, und „Verlassen“ führt zum Stand davor.",
       "teilweise",
       "liest zum Teil",
       "teilweise",
@@ -1639,9 +1639,9 @@ export const FUNKTIONEN = {
  },
  "en": {
   "n": 153,
-  "ki": 63,
+  "ki": 65,
   "ha": 44,
-  "an": 45,
+  "an": 44,
   "spalten": {
    "ki": "AI assistant",
    "ha": "Home Assistant",
@@ -1809,7 +1809,7 @@ export const FUNKTIONEN = {
      ],
      [
       "Reading unchanged",
-      "If an automatically sent reading stays the same for three days, the app tells you and removes the unchanged readings as soon as the meter counts again.",
+      "If an automatically sent reading stays the same for three days, the app tells you and removes the unchanged readings as soon as the meter counts again. For feed-in, battery, EV charger and garden meters, the note only appears when switched on at the meter.",
       "teilweise",
       "reads in part",
       "ja",
@@ -2184,8 +2184,8 @@ export const FUNKTIONEN = {
      [
       "Battery and payback",
       "For the system and battery, the app works out losses, efficiency, full cycles and how far along the payback is.",
-      "nein",
-      "not yet",
+      "teilweise",
+      "reads in part",
       "nein",
       "",
       "nein",
@@ -2193,7 +2193,7 @@ export const FUNKTIONEN = {
      ],
      [
       "Feed-in payouts",
-      "You record what the grid operator has already paid out for the feed-in and see what is still outstanding.",
+      "You record what the grid operator has already paid out for the feed-in and see what is still outstanding. Since 3.15 also with its advance plan at the contract: the card counts the advances itself and tells you whether they are enough. The inbox can read its credit statement (since 3.15, experimental).",
       "teilweise",
       "reads in part",
       "ja",
@@ -2381,9 +2381,9 @@ export const FUNKTIONEN = {
      ],
      [
       "Dynamic tariff check with wholesale prices",
-      "The app works out what a dynamic electricity tariff would have cost, using wholesale prices and, where available, your own load profile.",
-      "nein",
-      "not yet",
+      "The app works out what a dynamic electricity tariff would have cost, using wholesale prices and, where available, your own load profile. Since 3.15 the card “Is a dynamic tariff worth it?” answers with a range against your bill.",
+      "ja",
+      "reads",
       "nein",
       "",
       "ja",
@@ -2529,9 +2529,9 @@ export const FUNKTIONEN = {
      ],
      [
       "Forecast workshop: what if?",
-      "Sliders for winter, savings and tariff let you try out what changes in consumption, costs, balance and CO₂.",
+      "The house in three stages: what it costs today, what saving without money brings and how a budget saves the most.",
       "ja",
-      "reads",
+      "proposes",
       "nein",
       "",
       "nein",
@@ -2539,7 +2539,7 @@ export const FUNKTIONEN = {
      ],
      [
       "Compare measures",
-      "Insulation, new heating, an electric car, a larger solar system or a battery, ranked side by side, month by month.",
+      "Insulation, new heating, a solar system, a battery or an electric car: the workshop calculates every combination within the limits and suggests three.",
       "ja",
       "reads",
       "nein",
@@ -2548,8 +2548,8 @@ export const FUNKTIONEN = {
       ""
      ],
      [
-      "Print the result or save it as an image",
-      "You print a scenario’s result or download it as an image to pass on.",
+      "The result as a report",
+      "The workshop passes on its result as a report in a PDF; the annual report attaches a saved scenario.",
       "nein",
       "",
       "nein",
@@ -2558,14 +2558,14 @@ export const FUNKTIONEN = {
       ""
      ],
      [
-      "For experts: model, budget, raw data",
-      "If you want the details, you see the regression model, search for the best combination within a budget and download the series as a table.",
+      "For experts: assumptions, model, spread",
+      "If you want the details, you see every assumption with its origin, choose the model and heating curve, set the spreads and see all combinations.",
       "nein",
       "not yet",
       "nein",
       "",
-      "ja",
-      "Table (CSV)"
+      "nein",
+      ""
      ],
      [
       "Flexibility: when electricity is cheap",
@@ -2993,7 +2993,7 @@ export const FUNKTIONEN = {
      ],
      [
       "Backup and restore",
-      "All data including photos goes into one file, checked and shown as a preview before restoring, and before every restore the app takes a snapshot.",
+      "All data including photos goes into one file, checked and shown as a preview before restoring, and before every restore the app makes a backup of the current state.",
       "nein",
       "stays in the app",
       "teilweise",
@@ -3141,7 +3141,7 @@ export const FUNKTIONEN = {
      ],
      [
       "View sample households",
-      "Four sample households and a showcase show the app with data; your own data stays untouched, and “Leave” takes you back to where you were.",
+      "Five sample households and a showcase show the app with data; your own data stays untouched, and “Leave” takes you back to where you were.",
       "teilweise",
       "reads in part",
       "teilweise",

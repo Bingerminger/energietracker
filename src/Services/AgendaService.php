@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Energietracker\Services;
 
 use Energietracker\Config\Utilities;
+use Energietracker\Country\Registry;   // v3.15.0 (N1027) — Fristen der Nebenkostenabrechnung im Länderkern
 use Energietracker\Http\HttpStatusException;
 use Energietracker\Support\Dates;
 
@@ -54,6 +55,9 @@ use Energietracker\Support\Dates;
  *                        decken (etwa nach einem Einzug), endet: Datum = sein letzter
  *                        Termin, fällig danach; die App nimmt die Raten im Takt an, bis
  *                        der neue Plan aus der Rechnung eingetragen ist (aus den Daten)
+ *   climate_normal_sample v3.15.0 (#112, E78) — das Klimanormal gleicht genau dem der
+ *                        Beispielhaushalte, ohne geladenes Beispiel und am eingestellten
+ *                        Ort in Gebrauch: Standort prüfen (heute, abhakbar)
  *   rights               v3.11.0 (F1035) — Befund „Deine Rechte als Kunde“
  *                        (RightsService, Prüfung in `ref.check`), nur im Fenster (`todo`).
  *                        Ohne Frist: heute, fällig, solange die Empfehlung (Kategorie
@@ -66,7 +70,10 @@ use Energietracker\Support\Dates;
  *                        gezählt ab der letzten Änderung (ReadingService::lastChangeIn). Datum
  *                        heute, fällig; abhakbar je Lücke (Vorkommen am Tag der letzten
  *                        Änderung). Von Hand, per CSV, aus dem Posteingang oder von der KI
- *                        eingetragene Stände bleiben außen vor.
+ *                        eingetragene Stände bleiben außen vor. v3.15.0 (B-13): nur für Zähler,
+ *                        die StandingReadingService::watches nennt (Schalter `stale_alert` am
+ *                        Zähler, sonst Vorgabe der Rolle: nicht bei Einspeisung, Speicher,
+ *                        Wallbox und Gartenwasser); dieselbe Regel für `reading_catchup`.
  *   reading_catchup      v3.14.0 (#69, E11) — Nachholverbrauch: Der Zähler zählt nach einer
  *                        Lücke mit stehenden Ständen aus dem Ingest wieder, und am Tag vor dem
  *                        Sprung war `reading_stale` fällig (StandingReadingService). Je Lücke,
@@ -74,6 +81,9 @@ use Energietracker\Support\Dates;
  *                        `reading_stale` für diese Lücke abgehakt ist. Datum heute, fällig;
  *                        abhakbar je Lücke (Vorkommen am Tag der letzten Änderung), erledigt aus
  *                        den Daten mit „Stehende Stände entfernen“.
+ *   new_year_price       v3.15.0 (C1) — neues Jahr ohne neuen Preis (NewYearPrice): Datum der 01.01., fällig vom 01.12.
+ *                        bis 31.01.; abhakbar („Preis bleibt gleich“, gilt für das Jahr), erledigt aus den Daten mit
+ *                        einem Preis ab dem 01.12.
  *
  * v3.5.0 (F1028) — Jedes Ereignis trägt `assignee`, `assignee_id` und
  * `assignee_former` (bei Terminen die Zuständigkeit, sonst null/false);
@@ -119,7 +129,46 @@ final class AgendaService
                           'reading_catchup',     // v3.14.0 (#69, E11) — zählt wieder nach stehendem Stand
                           'rights',              // v3.11.0 (F1035) — Unterart in `ref.check`
                           'contract_conflict',   // v3.11.0 (D, #54) — Unterart in `ref.conflict`
+                          'price_change_reading',   // v3.15.0 (F1045) — Stand am Preiswechsel ablesen
+                          'new_year_price',      // v3.15.0 (C1) — neues Jahr ohne neuen Preis (NewYearPrice)
+                          'climate_normal_sample',   // v3.15.0 (#112, E78) — Klimanormal der Beispiele: Standort prüfen
                           'advance_plan_end'];   // v3.14.0 — kurzer Abschlagsplan endet
+
+    /**
+     * v3.15.0 (F1045, E40; st27, E104) — Fenster der Erinnerung „Stand am Preiswechsel ablesen“ um den Tag D:
+     * fällig von D − PRICE_CHANGE_READING_BEFORE bis D + PRICE_CHANGE_READING_DAYS, erledigt mit einem Stand von
+     * D − PRICE_CHANGE_READING_NEAR bis D + PRICE_CHANGE_READING_NEAR (bei einer Gruppe an jedem Mitglied). Ein Stand in
+     * diesem Abstand teilt alten und neuen Preis genauer, nicht genau: Die Tage zwischen Stand und D teilt die App weiter
+     * nach Tagen bzw. Gradtagzahlen. Bis st27 (E40): fällig D bis D + 7, erledigt D − 1 bis D + 1.
+     */
+    public const PRICE_CHANGE_READING_DAYS = 3;
+    public const PRICE_CHANGE_READING_BEFORE = 3;
+    public const PRICE_CHANGE_READING_NEAR = 3;
+
+    /**
+     * v3.15.0 (B1, #83, E75) — Hinweise ohne eigenes Datum: Sie stehen immer auf „heute“ und wandern jeden Tag weiter
+     * (Lektion 93). Der Kalender in Home Assistant (`GET /api/calendar`) zeigt sie nicht, sie stehen in „Zu tun“. Dazu
+     * isDated(): die fällige Ablesung (dann ebenfalls heute) und Rechte ohne Frist. Jede Art aus KINDS steht entweder
+     * hier oder hat ein Datum; AgendaDatedKindsTest hält das für neue Arten fest.
+     */
+    public const UNDATED_KINDS = ['reading_stale', 'reading_catchup', 'tank_reorder', 'contract_conflict', 'heat_limit',
+                                  'reading_check', 'reading_duplicate', 'level_shift', 'climate_normal_sample'];
+
+    /**
+     * v3.15.0 (B1, E75) — Hat das Ereignis ein eigenes Datum (Termin, Frist, Stichtag)? Nicht die Arten aus
+     * UNDATED_KINDS, nicht die fällige Ablesung (ihr Datum ist dann heute; vorher der Tag, an dem sie fällig wird) und
+     * nicht ein Befund der Rechte ohne Frist (`ref.deadline` leer).
+     *
+     * @param array<string,mixed> $event aus events()
+     */
+    public static function isDated(array $event): bool
+    {
+        $kind = (string)($event['kind'] ?? '');
+        if (in_array($kind, self::UNDATED_KINDS, true)) return false;
+        if ($kind === 'reading_due') return empty($event['due_now']);
+        if ($kind === 'rights') return is_string($event['ref']['deadline'] ?? null) && $event['ref']['deadline'] !== '';
+        return true;
+    }
 
     /** v3.11.0 (F1035) — Rechte als Kunde (optional; ohne den Dienst keine Art `rights`). */
     private ?RightsService $rights = null;
@@ -167,6 +216,15 @@ final class AgendaService
     public function attachReadingChecks(ReadingCheckService $readingChecks): void
     {
         $this->readingChecks = $readingChecks;
+    }
+
+    /** @var (callable(): ?string)|null v3.15.0 (#112, E78) — Klimanormal der Beispiele ohne Beispiel (DemoService::sampleClimateNormal) */
+    private $sampleNormal = null;
+
+    /** v3.15.0 (#112, E78) — Hinweis `climate_normal_sample` (optional; ohne ihn keiner). */
+    public function attachSampleNormal(callable $check): void
+    {
+        $this->sampleNormal = $check;
     }
 
     public function __construct(
@@ -247,6 +305,98 @@ final class AgendaService
     }
 
     /**
+     * v3.15.0 (F1045) — Tage, an denen ein neuer Arbeitspreis des Vertrags gilt (nicht sein Beginn) und für die „Stand am
+     * Preiswechsel ablesen“ gilt: angekündigt bis zum Ende des Fensters der Agenda, fällig ab dem Tag bis
+     * PRICE_CHANGE_READING_DAYS danach. Erledigt aus den Daten: ein Stand am Vortag, am Tag oder am Tag danach (bei einer
+     * Gruppe an jedem Mitglied).
+     *
+     * v3.15.0 (E40, Nachtrag) — ein Preis zählt nur, wenn der Vertrag an diesem Tag gilt, nach derselben Regel wie die
+     * Vertragsauswahl (ContractService::resolveForDate): Ein weiterlaufender Vertrag (`auto_renews`) gilt nach seinem
+     * gespeicherten Ende weiter, solange kein Folgevertrag beginnt; ein beendeter nicht, ein abgelöster nur bis zum Vortag des
+     * Folgevertrags. Bis dahin endete die Erinnerung am gespeicherten `end`, beim weiterlaufenden Vertrag (dem Normalfall) kam
+     * sie für einen neuen Preis in der Verlängerung nie.
+     *
+     * v3.15.0 (st27, E102, L-ST27-1 F2/F4) — drei Auslöser, eine Regel, ein Eintrag je Vertrag und Tag (`trigger`, Vorrang
+     * in dieser Reihenfolge):
+     *   price           eine eingetragene Arbeitspreis-Zeile ab D (wie bisher)
+     *   tax             eine Steuer auf den Arbeitspreis der Art ändert sich an D (Länderkern, Charges::taxChanges; nicht
+     *                   bei Monatspreis und dynamischem Tarif, wie NewYearPrice)
+     *   new_year_price  der Hinweis „neues Jahr ohne neuen Preis“ ist offen (`$newYear`, D = 01.01.)
+     * „Preis bleibt gleich“ (Haken des Jahres an NewYearPrice) beendet `tax` und `new_year_price`: ohne Preiswechsel nichts
+     * zu teilen. Eine eingetragene Zeile bleibt ein Preiswechsel. Fenster: PRICE_CHANGE_READING_* (Klassenkopf).
+     *
+     * @param array<string,mixed> $meter Zähler oder Gruppe
+     * @param array<string,mixed> $contract wie gespeichert
+     * @param list<array<string,mixed>> $contracts alle Verträge dieses Zählers bzw. dieser Gruppe, wie gespeichert
+     * @param array<string,mixed>|null $newYear Treffer von NewYearPrice::check für diesen Vertrag am Tag `$today`
+     * @return list<array{date:string, trigger:string, tax_change:?array<string,mixed>}>
+     */
+    private function priceChangeReadings(string $utility, array $meter, array $contract, array $contracts, string $today, string $until,
+                                         ?array $newYear = null, ?\Energietracker\Country\Charges $country = null): array
+    {
+        if (!Utilities::isCumulative($utility) || !empty($contract['is_shadow']) || ($meter['capture'] ?? 'counter') === 'period') return [];
+        $start = (string)($contract['start'] ?? '');
+        $why = [];   // Tag → Auslöser
+        foreach ((array)($contract['working_prices'] ?? []) as $p) $why[(string)($p['from'] ?? '')]['price'] = true;
+        foreach ((array)($contract['working_prices_by_meter'] ?? []) as $list) foreach ((array)$list as $p) $why[(string)($p['from'] ?? '')]['price'] = true;
+        $from = date('Y-m-d', (int)strtotime("$today -" . self::PRICE_CHANGE_READING_DAYS . ' days'));
+        $taxes = [];
+        if ($country !== null && !in_array($contract['price_model'] ?? null, ['monthly', 'dynamic'], true) && $from <= $until) {
+            foreach ($country->taxChanges($utility, $from, $until) as $tc) {
+                $why[$tc['on']]['tax'] = true;
+                $taxes[$tc['on']] = NewYearPrice::taxNotice($tc, $country->vatPct($utility, $tc['on']));
+            }
+        }
+        // nur, wo die Regel Arbeitspreise liest (wie `price`): Wasser führt seine Preise je Sparte und bleibt draußen (F7 A)
+        $working = !empty($contract['working_prices']) || !empty($contract['working_prices_by_meter']);
+        if ($working && is_string($newYear['from'] ?? null)) $why[$newYear['from']]['new_year_price'] = true;
+        $out = [];
+        $real = array_values(array_filter($contracts, fn($c) => empty($c['is_shadow'])));   // Angebote rechnen nicht ab
+        foreach ($why as $d => $w) {
+            $d = (string)$d;
+            if (!\Energietracker\Support\Dates::isIsoDate($d) || $d <= $start || $d < $from || $d > $until) continue;
+            $applies = $this->contracts->resolveForDate($real, $d);
+            if ((string)($applies['contract']['id'] ?? '') !== (string)($contract['id'] ?? '')) continue;
+            if (!isset($w['price']) && $this->priceKept((string)($contract['id'] ?? ''), $d)) continue;
+            $out[$d] = ['date' => $d, 'trigger' => isset($w['price']) ? 'price' : (isset($w['tax']) ? 'tax' : 'new_year_price'),
+                        'tax_change' => $taxes[$d] ?? null];
+        }
+        if ($out === []) return [];
+        $ids = !empty($meter['is_group'])
+            ? array_map(fn($m) => (string)($m['id'] ?? ''), $this->meters->groupMembers($utility, (string)$meter['id']))
+            : [(string)$meter['id']];
+        $read = [];
+        foreach ($ids as $id) {
+            foreach ($this->readings->list($utility, $id) as $r) {
+                if (empty($r['is_future'])) $read[$id][(string)($r['date'] ?? '')] = true;
+            }
+        }
+        $near = function (string $d) use ($ids, $read): bool {
+            foreach ($ids as $id) {
+                $hit = false;
+                foreach (range(-self::PRICE_CHANGE_READING_NEAR, self::PRICE_CHANGE_READING_NEAR) as $o) {
+                    $hit = $hit || isset($read[$id][date('Y-m-d', (int)strtotime("$d $o days"))]);
+                }
+                if (!$hit) return false;
+            }
+            return true;
+        };
+        ksort($out);
+        return array_values(array_filter($out, fn($p) => !$near($p['date'])));
+    }
+
+    /**
+     * v3.15.0 (st27, L-ST27-1 F4.1) — Hat jemand für das Jahr von D (D = 01.01.) „Preis bleibt gleich“ abgehakt (Haken des
+     * Hinweises NewYearPrice)? Ohne Verlauf nie.
+     */
+    private function priceKept(string $contractId, string $d): bool
+    {
+        if ($this->activity === null || substr($d, 5) !== '01-01') return false;
+        $year = (int)substr($d, 0, 4);
+        return $this->activity->doneEntry(ActivityService::occurrence(NewYearPrice::uid($contractId, $year), NewYearPrice::anchor($year))) !== null;
+    }
+
+    /**
      * Ereignisse von heute bis `$days` Tage voraus, dazu alles Überfällige.
      *
      * @return list<array<string,mixed>>
@@ -262,7 +412,7 @@ final class AgendaService
         $this->meterIndex = [];   // v3.7.0 — Zähler je Aufruf frisch
 
         // ── Termine ──
-        foreach ($this->reminders->listWithStatus() as $r) {
+        foreach ($this->reminders->listWithStatus($today) as $r) {   // v3.15.0 (zr2) — Status am Stichtag der Agenda
             $date = (string)($r['next_due'] ?? '');
             if ($date === '' || $date > $until) continue;
             $status = (string)($r['status'] ?? 'ok');
@@ -311,6 +461,9 @@ final class AgendaService
             if (!Utilities::isCumulative($u)) continue;
             foreach ($this->meters->list($u) as $m) {
                 if (!MeterService::inService($m) || ($m['capture'] ?? 'counter') === 'period') continue;
+                // v3.15.0 (B-13) — nicht für Zähler, die zu Recht stehen (Einspeisung, Speicher, Wallbox, Garten), außer
+                // der Schalter am Zähler sagt es
+                if (!StandingReadingService::watches($u, $m)) continue;
                 $mid = (string)$m['id'];
                 $change = $this->readings->lastChange($u, $mid, $today);
                 if ($change === null || $change['source'] !== 'ingest') continue;
@@ -340,6 +493,7 @@ final class AgendaService
             if (!Utilities::isCumulative($u)) continue;
             foreach ($this->meters->list($u) as $m) {
                 if (($m['capture'] ?? 'counter') === 'period' || !MeterService::inService($m)) continue;
+                if (!StandingReadingService::watches($u, $m)) continue;   // v3.15.0 (B-13) — dieselbe Regel wie oben
                 $mid = (string)$m['id'];
                 foreach (StandingReadingService::gapsIn($this->readings->list($u, $mid), $catchUp, $today) as $gap) {
                     if ($gap['resumed_on'] < $windowFrom) continue;
@@ -361,6 +515,9 @@ final class AgendaService
         }
 
         // ── Verträge: Kündigungsstichtag, Vertragsende, Preisgarantie, Preiserhöhung ──
+        // v3.15.0 (C1; st27) — mit dem Länderkern des eingestellten Lands (Steueränderung), dieselbe Regel wie die Vertragskarte
+        $country = Registry::current($this->settings);
+        $newYearPrice = new NewYearPrice($this->contracts, $this->meters, null, $country);
         foreach ($this->activeUtilities() as $u) {
             if (!Utilities::hasContracts($u)) continue;
             $label = $this->i18n->utilityLabel($u);
@@ -449,6 +606,41 @@ final class AgendaService
                         $ev['title'] = $this->i18n->t('calendar.event.advancePlanEnd', ['date' => $this->i18n->date($planEnd)] + $params);
                         $events[] = $ev;
                     }
+                    // v3.15.0 (C1) — neues Jahr ohne neuen Preis (unten); hier schon gefragt, weil eine offene Frage auch den
+                    // Stand am Preiswechsel auslöst (st27)
+                    $nyp = $newYearPrice->check($u, $raw[$cid] ?? [], array_values($raw), $today);
+                    // v3.15.0 (F1045, P3-F9 b) — Stand am Preiswechsel ablesen: Ohne Stand an diesem Tag teilt die App die
+                    // Menge des Ableseabstands (Heizgas nach Gradtagzahlen), der Versorger vielleicht anders. v3.15.0 (st27) —
+                    // auch bei einer Steueränderung und bei offener Frage nach dem neuen Preis (`ref.trigger`); fällig ab
+                    // D − PRICE_CHANGE_READING_BEFORE
+                    foreach ($this->priceChangeReadings($u, $meter, $raw[$cid] ?? [], array_values($raw), $today, $until, $nyp, $country) as $pc) {
+                        $pd = $pc['date'];
+                        $pdue = $today >= date('Y-m-d', (int)strtotime("$pd -" . self::PRICE_CHANGE_READING_BEFORE . ' days'));
+                        $ev = $this->event('price_change_reading', self::uid('price_change_reading', $cid, $pd), $pd,
+                            'calendar.event.priceChangeReading', $params + ['date' => $pd], $pdue ? 'due' : 'upcoming', $pdue,
+                            empty($meter['is_group']) ? '#/zaehlerstaende?meter=' . rawurlencode((string)$meter['id']) : $href,
+                            $ref + ['price_from' => $pd, 'trigger' => $pc['trigger']]
+                                + ['near_from' => date('Y-m-d', (int)strtotime("$pd -" . self::PRICE_CHANGE_READING_NEAR . ' days')),
+                                   'near_until' => date('Y-m-d', (int)strtotime("$pd +" . self::PRICE_CHANGE_READING_NEAR . ' days'))]
+                                + ($pc['tax_change'] !== null ? ['tax_change' => $pc['tax_change']] : []),
+                            $pd, null, $who);
+                        $ev['title'] = $this->i18n->t('calendar.event.priceChangeReading', ['date' => $this->i18n->date($pd)] + $params);
+                        $events[] = $ev;
+                    }
+                    // v3.15.0 (C1) — neues Jahr ohne neuen Preis: eine Regel mit der Vertragskarte (NewYearPrice). Datum der
+                    // 01.01., fällig im Fenster (01.12. bis 31.01.); „Preis bleibt gleich“ hakt das Jahr ab, ein eingetragener
+                    // Preis erledigt es aus den Daten. v3.15.0 (st27) — mit Steueränderung `ref.tax_change`
+                    if ($nyp !== null) {
+                        $nyParams = $params + ['date' => $nyp['from'], 'year' => $nyp['year']];
+                        $ev = $this->event(NewYearPrice::KIND, NewYearPrice::uid($cid, $nyp['year']), $nyp['from'], 'calendar.event.newYearPrice',
+                            $nyParams, 'due', true, $href,
+                            $ref + ['year' => $nyp['year'], 'price_from' => $nyp['from'], 'last_price_from' => $nyp['last_price_from'], 'until' => $nyp['until']]
+                                + (isset($nyp['tax_change']) ? ['tax_change' => $nyp['tax_change']] : [])
+                                + (isset($nyp['guarantee_until']) ? ['guarantee_until' => $nyp['guarantee_until']] : []),
+                            NewYearPrice::anchor($nyp['year']), null, $who);
+                        $ev['title'] = $this->i18n->t('calendar.event.newYearPrice', ['date' => $this->i18n->date($nyp['from'])] + $nyParams);
+                        $events[] = $ev;
+                    }
                 }
             }
         }
@@ -489,6 +681,16 @@ final class AgendaService
                 $this->who(null, $cid !== '' ? $this->contracts->get($u, $cid) : null,
                     empty($ev['is_group']) && is_string($ev['meter_id'] ?? null) ? $this->meterOf($u, $ev['meter_id']) : null));
             $events[count($events) - 1]['title'] = (string)$r['title'];
+        }
+
+        // ── v3.15.0 (#112, E78) — das Klimanormal gleicht genau dem der Beispielhaushalte (kein Beispiel geladen, am
+        // eingestellten Ort in Gebrauch; DemoService::sampleClimateNormal): Standort prüfen. Erledigt aus den Daten mit
+        // einem anderen Normal oder Standort; abhakbar (wer wirklich am Ort der Beispiele wohnt), je Fassung der Beispiele
+        // (Anker = Tag des Abrufs im Beispiel-Normal) ──
+        $sample = $this->sampleNormal !== null ? ($this->sampleNormal)() : null;
+        if (is_string($sample)) {
+            $events[] = $this->event('climate_normal_sample', 'climate_normal_sample', $today, 'calendar.event.climateNormalSample', [],
+                'due', true, '#/connections/weather', ['fetched_on' => $sample], $sample);
         }
 
         // ── v3.9.0 (#38) — Heizgrenze anpassen (Empfehlung, „Nicht jetzt“ = Ausblenden für diesen Datenstand) ──
@@ -612,25 +814,35 @@ final class AgendaService
         }
 
         // ── v3.1.0 (H3, F1008) — Fristen der Nebenkostenabrechnung ──
+        // v3.15.0 (N1027) — die Fristen sagt der Länderkern (Deadlines::tenancyStatementDue, tenancyObjectionDue); null:
+        // Das Land kennt sie nicht, dann kein Termin
         if ($this->tenancies !== null && $this->settings->get('wohnverhaeltnis', 'eigentum') === 'miete') {
+            $tenancyDeadlines = Registry::current($this->settings)->deadlines();
             foreach ($this->tenancies->list() as $t) {
                 $label = (string)(($t['label'] ?? '') !== '' ? $t['label'] : '—');
                 $statements = $this->tenancies->statements((string)$t['id']);
                 $lastEnd = self::openStatementPeriod($t, $statements, $today);
                 if ($lastEnd !== null) {
-                    $deadline = date('Y-m-d', (int)strtotime("$lastEnd +1 year"));
-                    if ($deadline <= $until) {
-                        $events[] = $this->event('tenancy_statement_due', "tenancy_statement_due-{$t['id']}-$lastEnd", $deadline,
+                    $deadline = $tenancyDeadlines->tenancyStatementDue($lastEnd);
+                    if ($deadline !== null && $deadline <= $until) {
+                        $ev = $this->event('tenancy_statement_due', "tenancy_statement_due-{$t['id']}-$lastEnd", $deadline,
                             'calendar.event.tenancyStatementDue', ['label' => $label, 'period' => $this->i18n->date($lastEnd)],
                             $deadline < $today ? 'overdue' : 'upcoming', false, '#/tenancy',
                             ['tenancy_id' => (string)$t['id'], 'period_to' => $lastEnd], $lastEnd, null, $this->whoTenancy($t));   // v3.11.0 (E)
+                        // v3.15.0 (N4-F5, E63) — Ende am Wochenende oder Feiertag: der Termin bleibt beim frühesten Ende, ein
+                        // Satz sagt, dass die Verschiebung nicht abschließend geklärt ist (Länderkern; nur, wo er gilt)
+                        if ($tenancyDeadlines->tenancyStatementDueMayMove($deadline)) {
+                            $ev['hint_key'] = 'calendar.hint.statementDueMayMove';
+                            $ev['hint'] = $this->i18n->t('calendar.hint.statementDueMayMove');
+                        }
+                        $events[] = $ev;
                     }
                 }
                 foreach ($statements as $s) {
                     $rec = $s['received_on'] ?? null;
                     if (!is_string($rec) || $rec === '') continue;
-                    $deadline = date('Y-m-d', (int)strtotime("$rec +1 year"));
-                    if ($deadline < $today || $deadline > $until) continue;
+                    $deadline = $tenancyDeadlines->tenancyObjectionDue($rec);
+                    if ($deadline === null || $deadline < $today || $deadline > $until) continue;
                     $days = (int)round((strtotime($deadline) - strtotime($today)) / 86400);
                     $events[] = $this->event('objection_deadline', "objection_deadline-{$s['id']}", $deadline,
                         'calendar.event.objectionDeadline', ['label' => $label],
@@ -725,7 +937,14 @@ final class AgendaService
             'attachment_id' => $attachment,
             'revert'        => $revert,
             // v3.5.0 (F1029) — von Hand abgehakt heißt: kam ohne Erfassung
-            'reason'        => $event['kind'] === 'bill_expected' ? ['key' => 'activity.reason.billWithout', 'params' => []] : null,
+            // v3.15.0 (E40) — beim Stand am Preiswechsel heißt es: „Ich lese nicht ab“ (nicht abgelesen)
+            'reason'        => match ($event['kind']) {
+                'bill_expected'        => ['key' => 'activity.reason.billWithout', 'params' => []],
+                'price_change_reading' => ['key' => 'activity.reason.notRead', 'params' => []],
+                // v3.15.0 (C1) — beim neuen Jahr ohne neuen Preis: „Preis bleibt gleich“ (für dieses Jahr)
+                NewYearPrice::KIND     => ['key' => 'activity.reason.priceUnchanged', 'params' => []],
+                default                => null,
+            },
             // v3.7.0 — wer zuständig war (geerbt vom Vertrag oder Zähler), als Momentaufnahme
             'assignee'      => ResponsibilityService::snapshot($event),
         ]);

@@ -18,7 +18,7 @@ final class McpLetterDataTest extends McpReadTestCase
     /** Teile, die in keiner Antwort stehen dürfen (nur in den Angaben für Briefe vorhanden) */
     private const SECRETS = ['Quellfeld', 'Zora', 'Brombeerpfad', '54321', 'Lindenallee', '98765'];
     private const GROUPS = [Tools\MeterTools::class, Tools\ReadTools::class, Tools\ContractTools::class,
-        Tools\ConsumptionTools::class, Tools\ScenarioTool::class, Tools\BillTools::class];
+        Tools\ConsumptionTools::class, Tools\DynamicTariffTool::class, Tools\ScenarioTool::class, Tools\WorkshopStagesTool::class, Tools\BillTools::class];
 
     private function withLetterData(): void
     {
@@ -122,7 +122,9 @@ final class McpLetterDataTest extends McpReadTestCase
         sort($called);
         self::assertSame($names, $called);
         $all = array_map(fn($t) => $t->name, (new ToolRegistry($this->mcpServices()))->all());
-        $docs = ['list_documents', 'get_document', 'get_document_schema', 'read_document', 'propose_reading', 'propose_document', 'apply_proposal', 'cancel_proposal'];
+        // v3.15.0 (W5) — propose_workshop_scenario: ein Vorschlag mit Zahlen und festen Wörtern, ohne Angaben für Briefe
+        $docs = ['list_documents', 'get_document', 'get_document_schema', 'read_document', 'propose_reading', 'propose_document', 'apply_proposal', 'cancel_proposal',
+            'propose_workshop_scenario'];
         self::assertSame([], array_values(array_diff($all, $names, $docs)), 'ein Werkzeug ohne Prüfung der Angaben für Briefe');
     }
 }

@@ -24,9 +24,9 @@ Two ways bring the sessions in: the **CSV file** from evcc — always works — 
 - evcc with at least one charging point.
 - In the Energietracker an **electricity meter with the role “Wallbox (EV
   charger)”** (§ 2).
-- The **“Experienced”** level or higher: only then does the wallbox view show
-  the card “Charging sessions from evcc”. The address for fetching is under
-  Connections → evcc (“Expert” level).
+- The switch **“Show technology and connections”** *(v3.15.0; on from the “Experienced” level unless you
+  choose otherwise)*: only then does the wallbox view show the card “Charging sessions from evcc” and the menu
+  Connections → evcc with the address for fetching ([Experience levels § 4](../referenz/stufen.md#4-technology-and-connections-v3150)).
 - With [users in the household](benutzer.md): only someone who manages the
   installation enters the evcc address. Everyone may take over sessions.
 

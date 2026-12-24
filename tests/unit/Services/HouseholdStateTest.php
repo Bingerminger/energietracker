@@ -152,21 +152,53 @@ final class HouseholdStateTest extends ServiceTestCase
     /**
      * v3.14.0 (Tor) — „Zweiter Stand“ wartet bis zu dem Tag, an dem „Zu tun“ „Ablesung fällig“ meldet (dieselbe Regel,
      * AgendaService::readingDue mit `alert_days_since_reading`): Ein Haus mit nur einem Stand von vorgestern bleibt
-     * „eingerichtet“ (kein Rückfall am Tag danach). Mit „Warnung nach“ 1 Tag ist derselbe Stand fällig, dann fehlt der
-     * Punkt wieder — der Zustand liest die Einstellung, nicht nur die Vorgabe.
+     * „eingerichtet“ (kein Rückfall am Tag danach).
+     * v3.15.0 (#117, E74 F5) — umbenannt (vorher …UntilTheReadingIsDue, Lektion 51) und umgedreht: Auch wenn die Ablesung
+     * fällig ist (hier „Warnung nach“ 1 Tag), bleibt das Haus eingerichtet; die übrigen Grundlagen stehen. An die Ablesung
+     * erinnert „Zu tun“ (readingDue). Bis v3.14 fiel es auf „Einrichtung 3 von 4“ zurück. Ohne Vertrag zählt der fällige
+     * zweite Stand nicht: Dann fehlt eine Grundlage, und die Einrichtung ist nicht fertig.
      */
-    public function testTheHouseStaysReadyAfterTheFirstDayUntilTheReadingIsDue(): void
+    public function testTheHouseStaysReadyWhenTheSecondReadingIsDue(): void
     {
         $this->settings->set(['setup_pending' => false, 'active_utilities' => ['strom']]);
         $id = (string)$this->meters->create('strom', ['name' => 'Haus'])['id'];
+        $day = date('Y-m-d', strtotime('-2 days'));
+        $this->readings->create('strom', ['meter_id' => $id, 'date' => $day, 'counter' => 1000]);
+        $this->settings->set(['alert_days_since_reading' => 1]);
+        self::assertTrue(\Energietracker\Services\AgendaService::readingDue($day, date('Y-m-d'), 1)[1], 'Vorbedingung: „Zu tun“ meldet die Ablesung');
+        $s = $this->household->state();
+        self::assertSame(['setup', 2, 4], [$s['state'], $s['basics_done'], $s['basics_total']], 'ohne Vertrag: der fällige zweite Stand zählt nicht');
+
         $this->contracts->create('strom', ['meter_id' => $id, 'provider' => 'Versorger A', 'start' => '2026-01-01',
             'working_prices' => [['from' => '2026-01-01', 'ct_per_kwh' => 30]], 'base_prices' => [['from' => '2026-01-01', 'eur_per_month' => 10]]]);
-        $this->readings->create('strom', ['meter_id' => $id, 'date' => date('Y-m-d', strtotime('-2 days')), 'counter' => 1000]);
         $s = $this->household->state();
-        self::assertSame(['ready', 4, 4], [$s['state'], $s['basics_done'], $s['basics_total']], 'zwei Tage nach dem ersten Stand: eingerichtet');
+        self::assertSame(['ready', 4, 4], [$s['state'], $s['basics_done'], $s['basics_total']], 'mit Vertrag: eingerichtet, obwohl die Ablesung fällig ist');
+        $this->settings->set(['alert_days_since_reading' => 45]);
+        $s = $this->household->state();
+        self::assertSame(['ready', 4, 4], [$s['state'], $s['basics_done'], $s['basics_total']], 'zwei Tage nach dem ersten Stand (Vorgabe 45): eingerichtet, der Stand wartet');
+    }
+
+    /**
+     * v3.15.0 (#117) — „wartet“ entscheidet weiter, solange eine andere Grundlage fehlt (hier der Vertrag): Der Zustand
+     * liest den Tag des letzten Stands und „Warnung nach“ aus den Daten (basicsFacts), ein Stand von gestern wartet und
+     * zählt (3 von 4), ein fälliger nicht (2 von 4). Ohne diesen Fall prüfte nach der Regel „eingerichtet bleibt
+     * eingerichtet“ kein Test mehr, dass der Server wartet.
+     */
+    public function testTheStateWaitsForTheSecondReadingWhileAnotherBasicIsMissing(): void
+    {
+        $this->settings->set(['setup_pending' => false, 'active_utilities' => ['strom']]);
+        $id = (string)$this->meters->create('strom', ['name' => 'Haus'])['id'];
+        $this->readings->create('strom', ['meter_id' => $id, 'date' => date('Y-m-d', strtotime('-1 day')), 'counter' => 1000]);
+        $s = $this->household->state();
+        self::assertSame(['setup', 3, 4], [$s['state'], $s['basics_done'], $s['basics_total']], 'Stand von gestern: wartet und zählt');
         $this->settings->set(['alert_days_since_reading' => 1]);
-        $s = $this->household->state();
-        self::assertSame(['setup', 3, 4], [$s['state'], $s['basics_done'], $s['basics_total']], '„Warnung nach“ 1 Tag: die Ablesung ist fällig');
+        self::assertSame(3, $this->household->state()['basics_done'], '„Warnung nach“ 1 Tag: gestern noch nicht fällig');
+        $this->settings->set(['alert_days_since_reading' => 45]);
+        // statt des Stands von gestern ein einziger vor 50 Tagen (fällig)
+        foreach ($this->store->read('strom/readings.json', []) as $r) $this->readings->delete('strom', (string)$r['id']);
+        $this->readings->create('strom', ['meter_id' => $id, 'date' => date('Y-m-d', strtotime('-50 days')), 'counter' => 900]);
+        self::assertSame(['setup', 2, 4], [$this->household->state()['state'], $this->household->state()['basics_done'], $this->household->state()['basics_total']],
+            'ein einziger Stand vor 50 Tagen: fällig, offen, zählt nicht (der Vertrag fehlt)');
     }
 
     public function testRestoredWhileTheMarkerOfO6bStands(): void

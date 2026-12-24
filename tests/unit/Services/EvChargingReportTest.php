@@ -66,6 +66,19 @@ final class EvChargingReportTest extends ServiceTestCase
         self::assertSame(['date' => '2025-01-01', 'counter' => 0.0], $rows['2025-01']['first_reading']);
     }
 
+    /**
+     * v3.15.0 (B-03) — Der erste Arbeitspreis gilt erst ab 15.01.: Die Kosten des Januars zählen nur die 17 Tage mit Preis
+     * (E22). Der Preis je kWh für die Wallbox ist der dieser Tage (30 ct), nicht die Kosten durch alle 500 kWh (16,45 ct).
+     */
+    public function testAPartialMonthWithoutPriceTakesThePriceOfTheDaysWithPrice(): void
+    {
+        $this->contracts->create('strom', ['meter_id' => $this->house, 'provider' => 'A', 'start' => '2025-01-01',
+            'working_prices' => [['from' => '2025-01-15', 'ct_per_kwh' => 30.0]]]);
+        $rows = array_column($this->service()->report($this->wallbox, 2025, 'contract')['rows'], null, 'ym');
+        self::assertEqualsWithDelta(30.0, $rows['2025-01']['price_ct'], 0.001);
+        self::assertEqualsWithDelta(30.0, $rows['2025-02']['price_ct'], 0.001, 'ganzer Monat mit Preis wie bisher');
+    }
+
     /** v3.2.0 — PV lädt hinter dem Hauszähler: Die Wallbox misst mehr als der Netzbezug, der Grundpreis zählt höchstens ganz. */
     public function testPvBehindTheMeterNeverChargesMoreThanTheWholeStandingCharge(): void
     {

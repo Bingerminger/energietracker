@@ -274,8 +274,13 @@ with long histories of many meters the monthly rows and the degree-day grid per
 meter and month, with tanks the day spans of the tank ledger. A rule that fitted
 the large households clearly underestimated the showcase carried forward to
 2099; a second one with these parts also underestimated a household outside its
-derivation. So there is no notice; the docs give the measured values and the
+derivation. So there is no notice from the amount of data; the docs give the measured values and the
 sign in the app's log ([Web server](../betrieb/webserver.md#upload-limits-and-php-memory-v310)).
+*(v3.15.0)* **Measured, not estimated:** the diagnostics warn as soon as the
+highest measured peak of a request in the last days (“Memory per request”)
+reaches <!-- doc-claim: memory-tight -->75 %<!-- /doc-claim --> of today's limit;
+up to 72 % every sequence above got through, from 81 % on it did not. A raised
+limit ends the warning.
 The **75 years** of the showcase remain a known limit.
 
 ## v3.14.0: Results across requests (N1006)
@@ -327,6 +332,38 @@ unchanged.
   still read all readings and compute their basis per request (bill check,
   advances); that is why the annual report with appendix stays the slowest
   request.
+
+## v3.15.0: Restoring a backup file by file
+
+Up to v3.14 the app read a backup as one text, decoded it with `json_decode` and every receipt once more with
+`base64_decode`: about **two and a half times** the backup in memory. Since v3.15.0 it reads in pieces of 1 MiB; the
+pots go through `json_decode` as before, each receipt is only measured and, after the check, read again from its place
+in the file and written (API reference, “Receipts in the backup”). The snapshot before it writes each receipt in pieces
+of 768 KiB.
+
+Measured on 21 Dec 2026 with the showcase and made-up PDFs of 1 MiB each, peak per request (allocated memory, as PHP
+checks the limit), same installation:
+
+| PDFs (backup) | Way | v3.14 (base) 128 / 512 / 768 MB | v3.15.0, Mac | v3.15.0, Docker image, one core |
+|---|---|---|---|---|
+| 50 (70 MB) | upload | abort / 173 MB / 173 MB | 6 to 8 MB | 6 to 12 MB, 5 to 9 s |
+| 50 (70 MB) | file on the server | abort / 169 MB / 169 MB | 10 MB | 10 to 16 MB, 1 s |
+| 200 (280 MB) | upload | `413` (limit 256 MB) | 6 to 8 MB | 6 to 12 MB, 6 to 18 s |
+| 200 (280 MB) | file on the server | abort / abort / 671 MB | 10 MB | 10 MB, 3 s |
+| 500 (700 MB) | upload | `413` (limit 256 MB) | 6 to 10 MB, 39 to 48 s (see below) | 6 to 12 MB, 11 to 26 s |
+| 500 (700 MB) | file on the server | abort with all three | 10 MB, 5 to 14 s | 16 MB, 8 s |
+
+- Each limit of 128, 512 and 768 MB gave the same figures; memory no longer depends on the receipts. Pots and
+  quarter-hour series still go through `json_decode` at once (with many years of daily values that counts, above).
+- “Upload” means dry run and restore; in the image also with missing receipt files, which the second pass writes from
+  the request body. “File on the server” is a stored backup (`…/snapshots/{name}/restore`).
+- Mac: `php -S` (PHP 8.6). Uploads of 700 MB that took longer than about 60 s under heavy load of the machine ended
+  without an answer (curl without a status line, no entry of the app); the cause is not clear. With less load, dry run
+  and restore went through (39 and 48 s, peak 6 and 10 MB, all 501 PDFs). The Docker image (nginx and PHP-FPM,
+  `--cpus=1`) accepted every upload.
+- The times in the image include the upload over the Docker Desktop network; the computing share is the smaller one.
+- The test `BackupLargeRestoreTest` holds this: six PDFs of 9 MiB (backup about 72 MB) with `memory_limit = 32M`,
+  uploaded and as a stored backup.
 
 ## What remains — and the threshold for N1006
 

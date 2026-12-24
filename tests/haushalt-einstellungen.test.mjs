@@ -108,6 +108,15 @@ t('Einsteiger: Themen seiner Stufe', topics() === '#/settings/region,#/settings/
 $('#themen-zeigen').click();
 t('„Weitere Themen zeigen“ öffnet alle, Stufe bleibt', topics().includes('#/settings/calculation') && topics().includes('#/settings/access') && !$('#themen-zeigen') && levels.currentLevel() === 'beginner', topics());
 t('Für dich: Stufe, Einrichtung, Sprache, Darstellung', !!$('#level-select-settings') && !!$('#btn-setup-wizard') && !!$('#lang-select') && !!$('#theme-select'));
+// v3.15.0 (#104, E75 F3) — „Technik und Anbindungen zeigen“ in der Karte der Stufe, vorbelegt nach der Vorgabe (Einsteiger: aus)
+t('Für dich: Haken „Technik und Anbindungen zeigen“ in der Karte der Stufe, als Einsteiger ohne Wahl aus',
+  !!$('[data-field="ui_level"] #tech-toggle-settings') && $('#tech-toggle-settings').checked === false
+  && $('#tech-toggle-settings').closest('label')?.textContent.trim() === i18n.t('tech.switch'));
+levels.applyTech(true);
+await page('');
+t('Einsteiger mit Technik: Themen Zugang und System, Rechnen nicht', topics() === '#/settings/region,#/settings/display,#/settings/data,#/settings/access,#/settings/system', topics());
+levels.applyTech(null);
+await page('');
 t('Mein Konto fehlt ohne Anmeldung', !$('[data-field="my_account"]'));
 t('Steht woanders führt zu Haushalt und Verbindungen', !!$('[data-role="elsewhere"] a[href="#/household"]') && !!$('[data-role="elsewhere"] a[href="#/connections"]'));
 t('Keine korrigierten Standardwerte: keine Zeile', !$('a[href="#/settings/calculation?field=default_updates"]'));
@@ -195,7 +204,8 @@ beWho('admin', 'expert');
 await page('calculation', 'field=co2_strom_years');
 const box = $('[data-year-key="co2_strom_years"]');
 t('Feld ohne Gestalt: Ziel ist die Tabelle', box.hasAttribute('data-target') && document.activeElement === box);
-t('… im aufgeklappten Bereich', !!box.closest('details')?.open);
+// v3.15.0 (Feinschliff F3) — der Bereich ist der eine Aufklapper (lib/blocks.js), offen nach dem Sprung
+t('… im aufgeklappten Bereich', !!box.closest('.fold')?.classList.contains('fold--open') && !box.closest('.fold__body')?.hidden);
 await page('calculation', 'field=../x');
 t('Unsinn in der Adresse: kein Sprung', !$('[data-target]'));
 
@@ -295,13 +305,56 @@ t('Änderung zeigt die Speicherleiste', $('[data-role="savebar"]').hidden === fa
 await page('data');
 t('Daten: Export, Sicherung, Belege mit Speicherleiste', !!$('[data-field="export"]') && !!$('[data-field="backup"]') && !!$('[data-key="attachments_max_mb"]') && !!$('[data-role="savebar"]'));
 t('Daten: Verweis-Karte Jahresbericht entfällt', !$('#pdf-card'));
-t('Belege ab Experte', $('[data-key="attachments_max_mb"]').closest('[data-min-level]')?.getAttribute('data-min-level') === 'expert');
+// v3.15.0 (#104, E75 F1) — die Speichergrenze der Belege ist Betrieb: nach „Technik und Anbindungen“, nicht nach der Stufe (bis v3.14 ab Experte)
+t('Belege nach „Technik und Anbindungen“ (seit #104), ohne Stufe', !!$('[data-key="attachments_max_mb"]').closest('[data-tech]')
+  && !$('[data-key="attachments_max_mb"]').closest('[data-min-level]'));
+// … bei ausgeschalteter Technik öffnet „Weitere zeigen“ die Karte, der Schalter bleibt
+{
+  const lvBefore = levels.currentLevel();
+  levels.applyTech(false);
+  await page('data');
+  const card = () => $('[data-key="attachments_max_mb"]').closest('.settings-card');
+  t('Technik aus: „Weitere zeigen“ öffnet die Karte der Belege, Technik bleibt aus', !!$('#weitere-zeigen') && card()?.hasAttribute('data-tech')
+    && ($('#weitere-zeigen').click(), !card()?.hasAttribute('data-tech')) && levels.techShown() === false);
+  levels.applyTech(null);
+  levels.applyLevel(lvBefore);
+}
+// v3.15.0 (#104, W2-92) — „Posteingang ausblenden“ unter Anzeige und Erinnerungen, nur Verwalter
+await page('display');
+t('Anzeige: Schalter „Posteingang ausblenden“', !!$('[data-key="inbox_hidden"][data-type="bool"]'));
+await page('data');
 await page('system');
 t('System: Über, Unterstützen, Diagnose', !!$('[data-field="about"]') && !!$('[data-field="support"]') && !!$('[data-field="diagnostics"]'));
 t('System: kein zweiter Sicherheits-Check', !$('#security-check'));
 await page('access');
 t('Zugang: Sicherheits-Check, Anmeldung, Hostnamen, Personen', !!$('#security-check') && !!$('[data-field="security"]') && !!$('[data-key="allowed_hosts"]') && !!$('[data-field="users"]'));
 t('Zugang: Weg zu den Schlüsseln', !!$('#keys-moved a[href="#/connections/keys"]'));
+// v3.15.0 (Feinschliff fs3, A5-14) — lange Hinweise: der erste Satz sichtbar (Befund fett), der ganze Text im ⓘ
+{
+  const acc = await import(`${JS}/views/settings-access.js`);
+  const sd = await import(`${JS}/views/settings-data.js`);
+  const frag = (html) => { const d = document.createElement('div'); d.innerHTML = html; return d; };
+  const sc = frag(acc.renderSecurityCheck({ security: { notices: [{ code: 'open_without_hosts', host: 'nas.local' }] } }, true));
+  const item = sc.querySelector('[data-role="open-no-hosts"]');
+  t('A5-14: Sicherheits-Check ohne Hostliste: ein Satz fett, Erklärung und Abhilfe im ⓘ, Knopf bleibt',
+    item?.querySelector('strong')?.textContent === i18n.t('settings.securityCheck.openNoHostsShort')
+    && item.querySelector('.info-btn')?.getAttribute('data-info-text') === i18n.t('settings.securityCheck.openNoHosts')
+    && !!item.querySelector('[data-adopt-host="nas.local"]') && !/DNS-Rebinding/.test(item.textContent), item?.textContent);
+  // A5-20 — Format der Dateien: breitere Feldspalte, kurze Option; die Doku nennt die Option so (DE, EN)
+  const ec = frag(sd.renderExportCard({ language: 'de' }, []));
+  const opt = ec.querySelector('#csv-format option[value="local"]')?.textContent || '';
+  const docs = (rel) => readFileSync(resolve(ROOT, rel), 'utf8');
+  t('A5-20: Format der Dateien mit kurzer Option in breiter Spalte, die Doku nennt sie so', /^Tabelle \(.+, empfohlen\)$/.test(opt) && opt.length <= 30
+    && !!ec.querySelector('.settings-field--weit #csv-format')
+    && ['docs/betrieb/fehlersuche.md', 'docs/referenz/ansichten.md', 'docs/referenz/api.md'].every(f => docs(f).includes('„Tabelle (…, empfohlen)“'))
+    && ['docs/en/betrieb/fehlersuche.md', 'docs/en/referenz/ansichten.md', 'docs/en/referenz/api.md'].every(f => /"Spreadsheet\s+\(…, recommended\)"|“Spreadsheet \(…, recommended\)”/.test(docs(f))), opt);
+  const bc = frag(sd.renderBackupCard([], null, true));
+  const hint = bc.querySelector('[data-role="snapshots-hint"]');
+  // (U+2060 hält das ⓘ am letzten Wort)
+  t('A5-14: gespeicherte Sicherungen: erster Satz, Aufräumen und Aufbewahren im ⓘ', hint?.textContent.replace('\u2060', '').trim() === i18n.t('settings.backup.snapshotsLead')
+    && /\u2060<button type="button" class="info-btn"/.test(hint.innerHTML)
+    && /30 Tagen/.test(hint.querySelector('.info-btn')?.getAttribute('data-info-text') || ''), hint?.textContent);
+}
 beWho('member', 'expert');
 await page('access');
 t('Mitglied: Sicherheits-Check bleibt, keine Verwalter-Karten', !!$('#security-check') && !$('[data-field="security"]') && !$('[data-key="allowed_hosts"]'));
@@ -428,7 +481,8 @@ t('CO₂ steht nicht mehr hier', !$('[data-key="co2_gas"]'));
   const dayField = () => $('[data-key="advance_due_day"]')?.closest('.settings-field');
   const note = () => $('[data-role="advance-note"]');
   t('Abschläge zählen: Auswahl ab Erfahren, tagesanteilig vorgewählt', !!adv && adv.value === 'pro_rata' && adv.closest('[data-min-level]')?.getAttribute('data-min-level') === 'advanced');
-  t('Abschläge zählen: Tag und Warnung verborgen', dayField()?.hidden === true && note()?.hidden === true);
+  // v3.15.0 (B1, E75) — der Tag steht immer da (bei „tagesanteilig“ für die Abschläge im Kalender von Home Assistant)
+  t('Abschläge zählen: Tag sichtbar, Warnung verborgen', dayField()?.hidden === false && note()?.hidden === true);
   t('Abschläge zählen: ⓘ zum Abschlag am Titel', !!adv?.closest('.card')?.querySelector('.card__title [data-glossary="advance"]'));
   t('Abschläge zählen: Beispiel im Hinweis', (adv?.closest('.settings-field')?.textContent || '').includes('40,65 €'));
   adv.value = 'due_day';
@@ -445,15 +499,14 @@ t('CO₂ steht nicht mehr hier', !$('[data-key="co2_gas"]'));
   const back = $('[data-key="advance_counting"]');
   back.value = 'pro_rata';
   back.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-  t('Zurück auf tagesanteilig: Tag und Warnung wieder verborgen', dayField()?.hidden === true && note()?.hidden === true);
+  t('Zurück auf tagesanteilig: Tag bleibt, Warnung wieder verborgen', dayField()?.hidden === false && note()?.hidden === true);
   delete STATE.settings.advance_counting;
   delete STATE.settings.advance_due_day;
-  // Sprung aus Suche oder Lesezeichen: bei „tagesanteilig“ ist der Tag verborgen, Ziel ist die Karte, nicht das Nichts
+  // Sprung aus Suche oder Lesezeichen: seit v3.15.0 (B1) steht der Tag auch bei „tagesanteilig“ da, Ziel ist das Feld
   await house('utilities', 'field=advance_due_day');
   await tick(10);
-  const card = $('[data-key="advance_counting"]')?.closest('.card');
-  t('Sprung zum verborgenen Tag: Fokus und Marke an der Karte', !!card && document.activeElement === card && card.hasAttribute('data-target') && dayField()?.hidden === true,
-    document.activeElement?.className);
+  t('Sprung zum Tag bei „tagesanteilig“: Fokus am Feld', document.activeElement === $('[data-key="advance_due_day"]')
+    && dayField()?.hasAttribute('data-target') && dayField()?.hidden === false, document.activeElement?.className);
   STATE.settings.advance_counting = 'due_day';
   await house('utilities', 'field=advance_due_day');
   await tick(10);
@@ -468,8 +521,18 @@ t('Personen: eigene Seite ohne Speicherleiste', !!$('[data-field="people"]') && 
 
 await house('');
 t('Haushalt öffnet die Zähler', !!$('[data-role="household-meters"]'));
-t('Zähler an einem Ort: je aktive Art ein Abschnitt', !!$('#art-gas') && !!$('#art-strom') && $$('[data-role="household-meters"] section').length === 2);
+// v3.15.0 (Feinschliff fs3) — gezählt werden die Abschnitte der Arten; die Akte je Zähler ist seither selbst ein Aufklapper (section.fold)
+t('Zähler an einem Ort: je aktive Art ein Abschnitt', !!$('#art-gas') && !!$('#art-strom') && $$('[data-role="household-meters"] > section.household-art').length === 2);
 t('Die Erklärung steht einmal', $$('.infobox--info').length === 1);
+// v3.15.0 (Feinschliff fs3, A5-15) — ein Satz, der Rest im Aufklapper „Mehr dazu“ (zu), ohne Fachwörter
+{
+  const box = $('[data-role="meters-info"]');
+  const more = box?.querySelector('section.fold[data-fold="meters-info-more"]');
+  t('A5-15: Zähler-Seite beginnt mit einem Satz, der Rest im Aufklapper „Mehr dazu“', !!box && box.querySelectorAll(':scope > p').length === 1
+    && box.querySelector(':scope > p')?.textContent === i18n.t('meters.info.lead') && !!more && !more.classList.contains('fold--open')
+    && more.querySelector('.fold__title')?.textContent === 'Mehr dazu' && more.querySelectorAll('.fold__body p').length === 2, box?.textContent.replace(/\s+/g, ' ').slice(0, 200));
+  t('A5-15: keine Fachwörter Topologie, Elternzähler, Gerätehistorie, verlustfrei', !/Topologie|Elternzähler|Gerätehistorie|verlustfrei/.test(box?.textContent || ''));
+}
 const mids = $$('[id]').map(e => e.id);
 t('Zähler: keine doppelte id', new Set(mids).size === mids.length, mids.filter((x, i) => mids.indexOf(x) !== i).join(' '));
 t('Eine Überschrift erster Ordnung', $$('h1').length === 1);
@@ -477,7 +540,7 @@ t('Unterzähler eingerückt unter dem Hauptzähler', !!$('#art-gas [data-role="m
 t('Knöpfe je Art', !!$('#art-gas [data-action="new-meter"]') && !!$('#art-strom [data-action="new-meter"]') && !!$('#art-gas [data-edit-meter]') && !!$('#art-gas [data-replace-device]'));
 t('Filter „Alle“ aktiv', $('.section-tabs--filter [aria-current="page"]')?.getAttribute('href') === '#/household/meters');
 await house('meters', 'art=gas');
-t('Filter: eine Art', $$('[data-role="household-meters"] section').length === 1 && !!$('#art-gas') && $('.section-tabs--filter [aria-current="page"]')?.getAttribute('href') === '#/household/meters?art=gas');
+t('Filter: eine Art', $$('[data-role="household-meters"] > section.household-art').length === 1 && !!$('#art-gas') && $('.section-tabs--filter [aria-current="page"]')?.getAttribute('href') === '#/household/meters?art=gas');
 await house('meters', 'art=gibtsnicht');
 t('Unbekannte Art: Meldung statt leerer Seite', !!$('#art-gibtsnicht .infobox--fehler'));
 

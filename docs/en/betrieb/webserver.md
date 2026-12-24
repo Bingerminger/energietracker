@@ -41,12 +41,12 @@ The shipped `.htaccess` implements points 1, 2 (`/api/…`), 4 and 5,
 - `AllowOverride` at least `FileInfo` for the project directory,
 - the modules `mod_rewrite` (or alternatively `mod_alias`, since v3.4.0; then
   the API only works through `api.php/api/…`), `mod_headers` and `mod_setenvif`,
-- PHP 8.4 or newer (PHP-FPM or `mod_php`; tested with 8.4 and 8.5).
+- PHP 8.4 or newer (PHP-FPM or `mod_php`; tested with 8.4 to 8.6).
   Ubuntu 24.04 and RHEL, AlmaLinux or Rocky Linux 10 ship PHP 8.3: on Ubuntu
   24.04, 8.4 comes from the PPA `ppa:ondrej/php` (for the move to
   packages.sury.org see the maintainer’s notes on the PPA page), on RHEL 10, AlmaLinux 10
   and Rocky Linux 10 from 10.2 on from AppStream (package `php8.4`) or from the
-  Remi repository. Otherwise use the [Docker image](docker.md); it ships PHP 8.5.
+  Remi repository. Otherwise use the [Docker image](docker.md); it ships PHP 8.6.
 
 A VirtualHost for it:
 
@@ -71,8 +71,12 @@ A VirtualHost for it:
 
     # v3.4.0 — size limits like the app: 8 MB, large only for the imports
     LimitRequestBody 8388608
-    <LocationMatch "/api(\.php/api)?/(backup/import|attachments|inbox|.+/import-(csv|series|evcc))$">
+    <LocationMatch "/api(\.php/api)?/(attachments|inbox|.+/import-(csv|series|evcc))$">
         LimitRequestBody 268435456
+    </LocationMatch>
+    # v3.15.0 — restoring a backup up to 1 GB
+    <LocationMatch "/api(\.php/api)?/backup/import$">
+        LimitRequestBody 1073741824
     </LocationMatch>
 </VirtualHost>
 ```
@@ -107,7 +111,7 @@ server {
     server_name energietracker.example;
     root /var/www/energietracker;
     index index.php;
-    client_max_body_size 256m;             # backup import with receipts, CSV upload (v3.1.0; previously 32m)
+    client_max_body_size 256m;             # receipts, CSV upload (v3.1.0; previously 32m); a backup up to 1 GB: 1024m (v3.15.0, table below)
 
     # 1. only what is meant to be served
     location ~ ^/(data|src|tests|scripts|docker|docs|vendor|demo-data|tools|dist|deploy)/ { return 404; }
@@ -139,7 +143,7 @@ server {
     location ~ \.php$ { return 404; }
 
     # 4. cache headers; nosniff in every location with files (v3.12.0)
-    location ~ ^/public/(js|locales)/ {
+    location ~ ^/public/(js|css|locales)/ {
         add_header Cache-Control "no-cache, must-revalidate" always;
         add_header X-Content-Type-Options "nosniff" always;
         try_files $uri =404;
@@ -180,11 +184,32 @@ same values:
 
 | Where | Setting | Docker image | What for |
 |---|---|---|---|
-| PHP | `post_max_size`, `upload_max_filesize` | `256M` | the largest backup import, a PDF receipt up to 10 MB |
-| PHP | `memory_limit` | `768M` | importing a large backup needs about twice its size in PHP memory; many years of daily values need more as well (below) *(v3.14.0)* |
+| PHP | `post_max_size` | `1024M` *(v3.15.0, previously `256M`)* | the largest backup upload (the app itself accepts at most 1 GB there, all other large routes 256 MB) |
+| PHP | `upload_max_filesize` | `256M` | a file in a form, for example a PDF receipt up to 10 MB |
+| PHP | `memory_limit` | `768M` | many years of daily values need more than the PHP default (below) *(v3.14.0)*. *(v3.15.0)* The app restores the receipts of a backup file by file; memory no longer grows with them; pots and quarter-hour series are read at once as before ([measurement](../entwicklung/messung-grosse-daten.md#v3150-restoring-a-backup-file-by-file)); up to v3.14 restoring needed about two and a half times the backup |
 | PHP | `max_execution_time` | `120` | large imports |
-| nginx | `client_max_body_size` | `8m`, `256m` only for backup import, receipts and imports *(v3.4.0)* | otherwise `413 Request Entity Too Large` before PHP |
+| nginx | `client_max_body_size` | `8m`, `256m` only for receipts and imports *(v3.4.0)*, `1024m` only for restoring a backup *(v3.15.0)* | otherwise `413 Request Entity Too Large` before PHP |
 | nginx | `fastcgi_read_timeout` | `310s`; `660s` only for recognising and reading in the inbox *(v3.7.0)* | large imports, text recognition: its time limit (`ocr_timeout_s`) goes up to 300 s; previously `120s`, when nginx cut off a slow recognition before PHP. The inbox waits for a cloud service up to 600 s (`inbox_cloud_timeout_s`), PHP raises its limit to 660 s for that — nginx waits just as long on these two routes (`/api/inbox/{id}/classify`, `/extract`) |
+
+**Uploading a backup: limit per installation** *(v3.15.0)*. The page “Data and backup” knows the limit PHP knows and
+warns beforehand when a backup of this household grows larger. If a place in front of the app refuses (web server,
+proxy, Home Assistant ingress), the page says so with the same way out.
+
+| Installation | Upload limit | Where it is set | If the backup is larger |
+|---|---|---|---|
+| Docker image | 1 GB | nginx (own location for `/api/backup/import`), PHP `post_max_size` | put the file into `data/backups/` in the volume |
+| Home Assistant app | 1 GB, through Ingress as well (checked with Home Assistant 2026.12 and 900 MB) | in the image (nginx, PHP); the ingress sets no lower limit | no way without an upload: the app's data folder is not reachable from outside |
+| Apache with PHP (for example a NAS) | the smallest of `post_max_size`, `LimitRequestBody` and the app's 1 GB | `php.ini` or PHP profile, VirtualHost (template above) | put the file into `data/backups/` |
+| own nginx with PHP-FPM | the smallest of `client_max_body_size`, `post_max_size` and the app's 1 GB | locations from `docker/nginx.conf`, PHP-FPM pool | put the file into `data/backups/` |
+
+A file in `data/backups/` appears under “Stored backups” when its name looks like `backup_2026-12-21_120000.json`
+(any date and time); from there it can be restored without an upload and without a size limit.
+
+**Space while uploading:** during the request the backup sits twice in the temporary area: nginx buffers the body, PHP
+stores it as a temporary file. Measured in the Docker image for a 700 MB backup: 667 MB under `/tmp` and 667 MB under
+`/var/lib/nginx/tmp` (both under `/tmp` in the variant without root). In hardened operation (`read_only: true`,
+[Docker](docker.md)) these are `tmpfs`, that is RAM: a 1 GB backup then needs about 2 GB of free RAM on the device,
+otherwise put the file into `data/backups/`.
 
 - **PHP values** go into `php.ini` or the PHP-FPM pool
   (`php_admin_value[post_max_size] = 256M`); in Synology Web Station into the
@@ -232,7 +257,9 @@ same values:
     `php -S`.
 - An upload above `post_max_size` reaches PHP empty; the app recognises this
   and answers with `400` and `errors.attachment.size` including the limit
-  (“The file is too large. … MB at most.”).
+  (“The file is too large. … MB at most.”). *(v3.15.0)* A backup above `post_max_size` gets `413` with
+  `errors.backup.uploadTooLarge`: size, limit and the way via `data/backups/` (up to v3.14 this read “No
+  backup_version field”).
 - If a reverse proxy sits in front, it too needs a time limit above 300
   seconds when text recognition may take long — for reading in the inbox via a
   cloud service up to 660 seconds *(v3.7.0)*.

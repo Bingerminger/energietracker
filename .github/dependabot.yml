@@ -19,7 +19,7 @@ updates:
     schedule:
       interval: "monthly"
     # v3.10.0 — PHPUnit bleibt bei 11: Die Mindestversion des Energietrackers
-    # ist seit v3.13.0 PHP 8.4, die CI prüft 8.4 und 8.5. PHPUnit 12 und 13
+    # ist seit v3.13.0 PHP 8.4, die CI prüft 8.4 bis 8.6. PHPUnit 12 und 13
     # gingen damit (ein Wechsel ist eine eigene Entscheidung). Updates innerhalb
     # von 11 kommen weiter.
     ignore:

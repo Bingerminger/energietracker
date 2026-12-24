@@ -47,8 +47,11 @@ long-term statistics as soon as your period reaches back before the kept states.
 - The columns are fixed: `entity_id,state,last_changed`. **One series per `entity_id`.**
 - The time is in UTC. The app converts it to the **day of your time zone**. On the day the clocks go
   back in autumn this day has 25 hours.
-- **Per day the last reading counts.** A reading at exactly 00:00 belongs to the day before. This fits
-  Home Assistant: the automation from the [guide](home-assistant.md) sends the reading at 23:55.
+- <!-- doc-claim: ha-history-midnight -->**Per day the reading at midnight counts** *(v3.15.0)*: the latest reading up
+  to the midnight at the start of the day. A reading at exactly 00:00 belongs to the day that begins then. This is how the
+  bill reads a meter reading too. Values from today make up tomorrow’s reading; it comes once its midnight has passed.
+  **If the file only contains values from today, the app says so.** Up to v3.14 the reading from the end of a day landed
+  on that day, one day too early; readings already moved stay as they are.<!-- /doc-claim -->
 - **The first row** is the reading that applied at the start of your period. It counts like any other
   reading at that time.
 - **States without a number** (`unavailable`, `unknown`) are left out. The preview says how many.
@@ -67,6 +70,49 @@ You assign the columns: header rows, date, time (if separate), meter or the colu
 Values as **meter readings** or as **consumption per interval** (then with a start value). The app reads
 date, time and numbers as in the [time series import](daten-aus-portalen.md): decimal comma or point,
 `DD.MM.YYYY`, `YYYY-MM-DD` and ISO 8601.
+
+<!-- doc-claim: latest-clock-per-day -->**Several readings on one day** *(v3.15.0)*: the reading with the **latest time**
+counts (of 07:10 and 22:40, that is 22:40), however the file is sorted, also with the newest line first. Two readings
+without a time on the same day are equally late; then the later line counts. Up to v3.14 the last line of the file
+always counted.<!-- /doc-claim -->
+
+### Recognised formats *(v3.15.0)*
+
+After you choose the file, the app checks its **head**: the separator, the lines before the header row, the header row
+itself and the date in the first row. If the file matches a known format, the app chooses “Another app or a table” and
+says **“Recognised: …”**.
+
+- The columns are then **already assigned**. You see the assignment and can change any column.
+- The app takes nothing over on its own: **“Check file” and the preview stay.**
+- If the file matches no format, it says: “The file does not match any template. Assign the columns yourself.”
+- A format is only added once a **real export file** of that format is available, per language or region.
+
+<!-- doc-claim: import-formats -->
+| Format | Header row | Evidence |
+|---|---|---|
+| Readings from Energietracker (CSV format 1) | `Zaehler-ID;Zaehler;Geraet-ID;Datum;Zaehlerstand;Preis (ct);Notiz;Geschaetzt;Zukunft` | version 1.1.0 to 3.12.0, as of 2026-12-09 |
+| Readings from Energietracker (CSV format 1) | `Zaehler-ID;Zaehler;Geraet-ID;Datum;Zaehlerstand;Preis (ct);Notiz;Geschaetzt;Zukunft;Nur-Abrechnung;Gemeldet-am;Bestaetigt` | version 3.13.0 to 3.14.0, as of 2026-12-10 |
+| Readings from Energietracker (CSV format 1) | `Zaehler-ID;Zaehler;Geraet-ID;Datum;Zaehlerstand;Preis (ct);Notiz;Geschaetzt;Zukunft;Nur-Abrechnung;Gemeldet-am;Bestaetigt;Uhrzeit` | from version 3.15.0, as of 2026-12-10 |
+<!-- /doc-claim -->
+
+**Readings from Energietracker** are the file another installation exports under Settings → Data and backup as
+“CSV format 1”: one file per utility, one row per reading.
+
+- The move takes the **meter from the column “Zaehler”** (its name), the date from “Datum” and the reading from
+  “Zaehlerstand”. If two meters of the file have the same name, choose “Zaehler-ID” as the meter column.
+- <!-- doc-claim: move-flags -->**All flags come along:** note, price, “estimated”, “Only for the bill”, “the reading is
+  correct”, “reported on”, “Zukunft” (future) and *(v3.15.0)* the **time** of the value that the push at midnight
+  writes. The moved reading counts in totals, balance and checks as in the
+  source. A **planned reading** (column “Zukunft” = ja) stays planned even when its day has passed and does not count
+  in the consumption. The preview says per meter how many readings carry which flag, for example “Flags from the file:
+  Future (1), Bill only (1), Estimated (2), Verified (1), Reported on (1), Price (3), Note (2), Time (4).” A row with an
+  unreadable flag (such as a price that is not a number) is not taken over; the app names the reason. A time it cannot
+  read is left out.<!-- /doc-claim -->
+- If the target already has **the same reading** on that day, it stays as it is, with its flags. A different reading
+  replaces it with the flags from the file; an empty note in the file keeps the stored one.
+- **A whole household** moves to another installation with a backup.
+- The app **suggests** a target only if exactly one meter has the name from the file. The setup names the meters for
+  electricity, gas and water all “Main meter”; then you choose the target yourself.
 
 ## 4. Step by step
 
@@ -116,8 +162,9 @@ correct a wrong reading afterwards under **Meter readings**.
 
 ## 7. Good to know
 
-- **Origin:** moved readings carry the origin as with the CSV import. The notices about readings from
-  Home Assistant (“reading unchanged”, catch-up consumption) only apply to readings that Home Assistant
+- **Origin:** moved readings carry the origin as with the CSV import, *(v3.15.0, #118)* also a reading that the
+  move replaces with a different value. A reading with the same value stays as it was. The notices about readings
+  from Home Assistant (“reading unchanged”, catch-up consumption) only apply to readings that Home Assistant
   sends.
 - **Not taken over** are heating oil and pellets (deliveries instead of readings) and meters with
   consumption per period. The move creates no quarter-hour values; use the

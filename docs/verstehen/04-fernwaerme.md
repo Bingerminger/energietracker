@@ -82,6 +82,12 @@ Rechnen) in der CO₂-Bilanz. Er ist außerdem die einzige Grundlage für den
 **CO₂-Preis** der Fernwärme — einen Standardfaktor dafür gibt es nicht
 ([CO₂-Preis im Brennstoff](16-co2-preis.md)).
 
+**Wärme aus einer Anlage im EU-Emissionshandel (EU-ETS 1)** *(v3.15)* — Ja,
+Nein oder Weiß nicht. Für Wärme aus solchen Anlagen gilt ein eigener CO₂-Preis
+je Jahr der Rechnung (§ 3 Abs. 4 CO2KostAufG). Ohne Angabe rechnet die Karte
+„CO₂-Preis“ mit dem BEHG-Preis und nennt die Spanne
+([§ 4](16-co2-preis.md#4-preis-je-jahr)).
+
 ## Typische Stolpersteine
 
 - **Feste Kosten unterschätzt**: Bei Fernwärme ist der feste Anteil oft

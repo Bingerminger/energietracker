@@ -62,7 +62,7 @@ In der App steht dieselbe Karte unter **Hilfe → So richtest du ein**, mit **�
 
 **Frage:** Welchen Beispielhaushalt möchtest du ansehen?
 
-- **Einer der fünf Beispielhaushalte:** **Deine Daten bleiben unberührt:** Vorher sichert die App den jetzigen Stand. Du kannst den Beispielhaushalt jederzeit verlassen, zurück zum Stand davor oder leer.
+- **Einer der sechs Beispielhaushalte:** **Deine Daten bleiben unberührt:** Vorher sichert die App den jetzigen Stand. Du kannst den Beispielhaushalt jederzeit verlassen, zurück zum Stand davor oder leer.
 
 > ⓘ Der Beispielhaushalt bringt seine Arten mit; die App zeigt danach genau diese.
 
@@ -90,9 +90,9 @@ In der App steht dieselbe Karte unter **Hilfe → So richtest du ein**, mit **�
 
 **Frage:** Wie viel Erfahrung hast du?
 
-- **Einsteiger:** Sehen, was du verbrauchst, was es kostet und ob der Abschlag reicht. Stände erfassen, Versorgerpost auslesen lassen, Termine erledigen.
-- **Erfahren:** Dazu vergleichen und prüfen: Tarife und Wechsel, Rechnungen, Analysen mit Wetter, Zähler-Aufbau, Mietverhältnis, Home Assistant.
-- **Experte:** Alles sehen und anbinden: Viertelstunden und Nachrechnung je Zähler, Rechenparameter, Zugriff, API-Schlüssel, System.
+- **Einsteiger:** Sehen, was du verbrauchst, was es kostet und ob der Abschlag reicht. Stände erfassen, Post vom Versorger auslesen lassen, Termine erledigen.
+- **Erfahren:** Dazu vergleichen und prüfen: Tarife und Wechsel, Rechnungen, Analysen mit Wetter, Zähler-Aufbau, Mietverhältnis.
+- **Experte:** Alles Fachliche: Viertelstunden und Nachrechnung je Zähler, Rechenparameter, CO₂-Faktoren, Sonderfälle von Tarif und Netzentgelt.
 
 > ⓘ Die Stufe lässt sich jederzeit oben neben Tag/Nacht umstellen. Braucht dein Haushalt mehr, schlägt die App es dir einmal vor.
 
@@ -143,7 +143,7 @@ Der Beispielhaushalt, der zu deinen Antworten passt. Eine Leiste sagt auf jeder 
 
 ### Erste Schritte
 
-Nach „Einrichten“ führt die Liste Punkt für Punkt weiter, nach Stufen. Ein Häkchen entsteht nur aus deinen Daten. Was nur noch Zeit braucht (der zweite Stand, bis die nächste Ablesung fällig ist), wartet und zählt schon.
+Nach „Einrichten“ führt die Liste Punkt für Punkt weiter, nach Stufen. Ein Häkchen entsteht nur aus deinen Daten. Der zweite Stand wartet bis zur nächsten Ablesung und zählt so lange schon; danach erinnern die Liste und „Zu tun“ daran. Stehen die übrigen Grundlagen, bleibt das Haus eingerichtet.
 
 <picture><source media="(max-width: 600px)" srcset="../ui/einstieg/sub-u-l.de.narrow.svg"><img src="../ui/einstieg/sub-u-l.de.svg" alt="Karte: Erste Schritte" width="760"></picture>
 
@@ -259,7 +259,7 @@ Eine Regel entscheidet, was von selbst erscheint. Ein eingerichtetes Haus stört
 
 <picture><source media="(max-width: 600px)" srcset="../ui/einstieg/stages.de.narrow.svg"><img src="../ui/einstieg/stages.de.svg" alt="Karte: Drei Stufen zum eigenen Haus" width="760"></picture>
 
-1. **Beispielhaushalt wählen:** Fünf Haushalte, von der Mietwohnung bis zum Haus mit Wärmepumpe und PV. In der Demo wird nichts gespeichert.
+1. **Beispielhaushalt wählen:** Sechs Haushalte, von der Mietwohnung bis zum Haus mit Wärmepumpe und PV. In der Demo wird nichts gespeichert.
 2. **Passend zu meinem Zuhause:** Zwei kurze Fragen zu deinem Zuhause, dann der Beispielhaushalt, der dazu passt.
 3. **Mein Haus einrichten:** Weiter zu deinen Daten und zur Stufe. Angelegt wird erst am Schluss, genau was dein Haus braucht.
 

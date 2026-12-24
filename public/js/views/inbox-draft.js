@@ -31,6 +31,10 @@ import {
   blockedBy, dependentsOf, pickItem, dropBlocked,
 } from '../lib/inbox-draft.js';
 import { icon, artIcon } from '../lib/icons.js';
+import { sessionRole } from '../lib/levels.js';   // v3.15.0 (E29) — übernehmen nur die Verwaltung
+import { foldHtml } from '../lib/blocks.js';   // v3.15.0 (Feinschliff fs3, fs-F7) — der eine Aufklapper
+
+let foldSeq = 0;   // eindeutige Kennungen der Aufklapper je Zeichnen
 
 const BADGE = { new: 'badge--info', exists: 'badge--success', conflict: 'badge--danger', overlap: 'badge--warning', update: 'badge--info' };
 
@@ -43,6 +47,8 @@ export async function render(container) {
   let result = null;
   let busy = false;
   let lastDone = queueProgress().done;
+  // v3.15.0 (E29) — übernehmen legt Zähler an: nur die Verwaltung, wie der Server; den Entwurf sehen alle
+  const canApply = sessionRole() === 'admin';
 
   const load = async () => {
     draft = await api.inboxDraft();
@@ -84,7 +90,7 @@ export async function render(container) {
       ${byU.map(({ u, items }) => utilityHtml(u, items, draft, sel)).join('')}
       ${missingHtml(draft.missing || [], util)}
       ${documentsHtml(draft.documents || [])}
-      ${draft.items.some(i => i.actionable) ? applyBarHtml(sel) : ''}`;
+      ${draft.items.some(i => i.actionable) ? applyBarHtml(sel, canApply) : ''}`;
     wire();
   };
 
@@ -92,7 +98,7 @@ export async function render(container) {
     const btn = container.querySelector('#draft-apply');
     if (!btn) return;
     btn.textContent = tp('inboxDraft.apply', sel.items.size);
-    btn.disabled = DEMO || busy || sel.items.size === 0;
+    btn.disabled = DEMO || busy || sel.items.size === 0 || !canApply;
   };
 
   // Preise, Abschläge und Rechnungen eines Vertrags, der erst entsteht: mit seinem Haken gekoppelt
@@ -231,8 +237,8 @@ function itemHtml(item, u, sel, draft) {
     ${item.optional ? `<p class="muted small">${esc(t('inboxDraft.optional'))}</p>` : ''}
     ${count ? `<p class="muted small">${esc(count)}</p>` : ''}
     ${shown.length ? `<ul class="draft-fields">${shown.map(f => fieldHtml(item, f, u, sel)).join('')}</ul>` : ''}
-    ${hidden.length ? `<details class="draft-exists"><summary>${esc(tp('inboxDraft.existsRows', hidden.length))}</summary>
-      <ul class="draft-fields">${hidden.map(f => fieldHtml(item, f, u, sel)).join('')}</ul></details>` : ''}
+    ${hidden.length ? foldHtml({ id: `draft-exists-${++foldSeq}-head`, level: 4, flat: true, cls: 'draft-exists', role: 'draft-exists',
+      title: tp('inboxDraft.existsRows', hidden.length), body: `<ul class="draft-fields">${hidden.map(f => fieldHtml(item, f, u, sel)).join('')}</ul>` }) : ''}
   </li>`;
 }
 
@@ -273,10 +279,11 @@ function choiceHtml(item, f, u, chosen) {
 function sourcesHtml(sources) {
   const list = (sources || []).filter(s => s.doc);
   if (!list.length) return '';
-  return `<details class="draft-src"><summary>${esc(tp('inboxDraft.sources', list.length))}</summary><ul>
+  // v3.15.0 (Feinschliff fs3, fs-F7) — der eine Aufklapper der App statt <details>
+  return foldHtml({ id: `draft-src-${++foldSeq}-head`, level: 4, flat: true, cls: 'draft-src', role: 'draft-src', title: tp('inboxDraft.sources', list.length), body: `<ul>
     ${list.map(s => `<li><a href="#/inbox/${esc(encodeURIComponent(s.doc))}">${esc(s.name || typeLabel(s.type))}</a>${s.page ? ` · ${esc(t('inbox.doc.page', { n: s.page }))}` : ''}
       ${s.quote ? `<blockquote class="inbox-quote">${esc(s.quote)}</blockquote>` : ''}</li>`).join('')}
-  </ul></details>`;
+  </ul>` });
 }
 
 function missingHtml(list, util) {
@@ -291,17 +298,19 @@ function missingHtml(list, util) {
 function documentsHtml(docs) {
   if (!docs.length) return '';
   const name = (id) => docs.find(d => d.id === id)?.name || id;
-  return `<details class="card draft-docs" id="draft-docs"><summary>${esc(tp('inboxDraft.documents.title', docs.length))}</summary>
+  // v3.15.0 (Feinschliff fs3, fs-F7) — Karte mit dem einen Aufklapper der App als Kopf statt <details class="card">
+  return `<div class="card draft-docs" id="draft-docs">${foldHtml({ id: 'draft-docs-head', level: 2, flat: true, role: 'draft-docs',
+    title: tp('inboxDraft.documents.title', docs.length), body: `
     <ul>${docs.map(d => `<li data-doc="${esc(d.id)}"><a href="#/inbox/${esc(encodeURIComponent(d.id))}">${esc(d.name || d.id)}</a>
       · ${esc(typeLabel(d.type))} · <span class="${d.state === 'used' ? 'muted' : ''}">${esc(d.state === 'duplicate'
-        ? t('inboxDraft.docState.duplicateOf', { name: name(d.duplicate_of) }) : docStateText(d.state))}</span></li>`).join('')}</ul>
-  </details>`;
+        ? t('inboxDraft.docState.duplicateOf', { name: name(d.duplicate_of) }) : docStateText(d.state))}</span></li>`).join('')}</ul>` })}
+  </div>`;
 }
 
-function applyBarHtml(sel) {
+export function applyBarHtml(sel, canApply = true) {
   return `<div class="draft-applybar">
-    <button type="button" class="btn btn--primary" id="draft-apply"${DEMO ? ' disabled' : ''}>${esc(tp('inboxDraft.apply', sel.items.size))}</button>
-    <span class="muted small">${esc(t('inboxDraft.applyHint'))}</span>
+    <button type="button" class="btn btn--primary" id="draft-apply"${DEMO || !canApply ? ' disabled' : ''}>${esc(tp('inboxDraft.apply', sel.items.size))}</button>
+    <span class="muted small">${esc(t(canApply ? 'inboxDraft.applyHint' : 'settings.adminOnlyCard'))}</span>
   </div>`;
 }
 
@@ -318,6 +327,8 @@ function resultHtml(res, util) {
       <ul>${res.missing.map(m => `<li>${esc(missingText(m, util(m.utility).label))} ${m.href ? `<a href="${esc(m.href)}">${esc(t('inboxDraft.missing.go'))}</a>` : ''}</li>`).join('')}</ul>` : ''}
     ${res.snapshot ? `<p class="muted small">${esc(t('inboxDraft.result.snapshot'))} <a href="#/settings/data">${esc(t('inboxDraft.result.snapshotLink'))}</a></p>` : ''}
     ${res.documents?.open ? `<p class="muted small">${esc(tp('inboxDraft.result.open', res.documents.open))}</p>` : ''}
+    ${res.documents?.linked !== undefined ? `<p class="small" data-role="draft-documents">${esc(tp('inboxDraft.result.linked', res.documents.linked))}
+      ${res.documents.unlinked ? `<a href="#/documents?unlinked=1">${esc(tp('inboxDraft.result.unlinked', res.documents.unlinked))}</a>` : `<a href="#/documents">${esc(t('inbox.allDocuments'))}</a>`}</p>` : ''}
   </section>`;
 }
 

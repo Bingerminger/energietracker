@@ -3,9 +3,11 @@ declare(strict_types=1);
 
 namespace Energietracker\Services;
 
+use Energietracker\Config\ImportFormats;
 use Energietracker\Config\Utilities;
 use Energietracker\Http\NotFoundException;
 use Energietracker\Storage\JsonStore;
+use Energietracker\Support\Csv;
 use Energietracker\Support\Dates;
 use Energietracker\Support\Encoding;
 use Energietracker\Support\FieldRules;
@@ -45,6 +47,9 @@ use Energietracker\Support\TextLimits;
  *
  * Echter Lauf: alles geprüft, dann ein Snapshot (`pre-import-…`), dann ein Stapel über alle Zähler mit dem Eintrag im
  * Verlauf (`household_import`, nennt den Snapshot). Umgezogene Stände tragen `source: csv` wie der CSV-Import (W2-30).
+ *
+ * v3.15.0 (Paket P6, E14) — Erkennung am Kopf (detect(), Config\ImportFormats): ein bekanntes Format und seine
+ * Zuordnung als Vorschlag für den Dialog; der Umzug selbst rechnet nur mit der Zuordnung, die er bekommt.
  */
 final class HouseholdImportService
 {
@@ -67,6 +72,13 @@ final class HouseholdImportService
      * (Abweichung von „der Reihe nach“: Zeilen eines Jahres sehen das Modell vom Beginn dieses Jahres).
      */
     public const MODEL_DAYS = 365;
+    /**
+     * v3.15.0 (P6, E27) — Merker einer Ablesung, die eine Zuordnung aus Spalten lesen darf (`mapping.field_cols`: Feld →
+     * Spalte, nur lange Form mit Zählerständen). Dieselben Felder wie ReadingService::upsertMany; ein weiteres Feld (etwa
+     * die Uhrzeit einer Ablesung) kommt hier, in withFields() und in upsertMany additiv dazu.
+     * v3.15.0 (E44) — die Uhrzeit des Werts (`time_of_day`, Spalte „Uhrzeit“ des eigenen Exports seit 3.15.0).
+     */
+    public const FIELD_COLS = ['note', 'price_cents', 'is_estimated', 'is_future', 'is_billing_only', 'is_verified', 'reported_on', 'time_of_day'];
     public const SNAPSHOT_PREFIX = 'pre-import-';
     /** Art des Eintrags im Verlauf */
     public const KIND = 'household_import';
@@ -104,12 +116,34 @@ final class HouseholdImportService
         [$csv] = Encoding::normalizeCsv($csv);
         $map = $preset === self::PRESET_HOME_ASSISTANT ? $this->haMapping($csv) : $this->mapping((array)($in['mapping'] ?? []));
         $assign = $this->assignments($in['series'] ?? null);
-        $parsed = $this->parse($csv, $map, $assign);
+        $parsed = $this->parse($csv, $map, $assign, $today);   // v3.15.0 (B-12) — mit dem Tag der Daten
+        // v3.15.0 (P4b-F7) — nur Werte von heute (Verlauf aus Home Assistant am Nachmittag geladen): Sie bilden den Stand von
+        // morgen, der erst nach Mitternacht kommt. Eine eigene Meldung statt „Keine Zeile mit Datum und Stand erkannt“
+        if ($parsed['series'] === [] && $parsed['only_today']) throw new LocalizedException('errors.import.onlyToday', [], 'only today');
         if ($parsed['series'] === []) throw new \InvalidArgumentException($this->i18n->t('errors.import.noRows'));
 
         $plan = $this->plan($parsed, $map, $assign);
         if ($dryRun) return $this->preview($parsed, $plan, $preset, $map, $today);
         return $this->write($plan);
+    }
+
+    /**
+     * v3.15.0 (Paket P6, E14) — Welches bekannte Format hat die Datei? Liest nur den Kopf (Config\ImportFormats) und
+     * schreibt nichts. Antwort `format`: null (passt zu keiner Vorlage) oder `{id, name, mapping, evidence}`; die
+     * Zuordnung belegt der Dialog vor, angewandt wird sie erst, wenn er sie mit dem Umzug schickt.
+     *
+     * @param array<string,mixed> $in {csv}
+     * @return array{format: array<string,mixed>|null}
+     */
+    public function detect(array $in): array
+    {
+        Input::assertTexts($in, ['csv']);
+        $csv = (string)($in['csv'] ?? '');
+        if (trim($csv) === '') throw new \InvalidArgumentException($this->i18n->t('errors.import.emptyCsv'));
+        [$csv] = Encoding::normalizeCsv($csv);
+        $f = ImportFormats::detect($csv, 'move');
+        if ($f === null) return ['format' => null];
+        return ['format' => ['id' => $f['id'], 'name' => $this->i18n->t($f['name']), 'mapping' => $f['mapping'], 'evidence' => $f['evidence']]];
     }
 
     // ── Zuordnung ───────────────────────────────────────────────────────
@@ -123,14 +157,15 @@ final class HouseholdImportService
     private function haMapping(string $csv): array
     {
         $first = '';
-        foreach (self::lines($csv) as $raw) {
+        foreach (Csv::streamRecords($csv) as $raw) {
             if (trim($raw) !== '') { $first = $raw; break; }
         }
         $head = array_map(fn($c) => mb_strtolower(trim((string)$c, " \t\"'\u{FEFF}")), array_slice(str_getcsv($first, ',', '"', ''), 0, 3));
         if ($head !== self::HA_HEADER) throw new LocalizedException('errors.import.haHeader', ['header' => implode(',', self::HA_HEADER)], 'ha header');
         $m = $this->series->mapping(['delimiter' => ',', 'skip_rows' => 1, 'date_col' => 2, 'value_col' => 1,
                                      'value_kind' => 'counter', 'interval_stamp' => 'end']);
-        return $m + ['form' => 'long', 'meter_col' => 0, 'value_cols' => null];
+        // v3.15.0 (B-12, P4a-F2 b) — der Stand um 0 Uhr von D gehört zu D (SeriesImportService::addCells, `day_rule`)
+        return $m + ['form' => 'long', 'meter_col' => 0, 'value_cols' => null, 'day_rule' => 'midnight'];
     }
 
     /**
@@ -163,10 +198,22 @@ final class HouseholdImportService
         $common = array_intersect_key($in, array_flip(['delimiter', 'skip_rows', 'date_col', 'time_col', 'tz', 'value_kind', 'interval_stamp', 'unit_factor']));
         // ohne Angabe Zählerstände (der Zeitreihen-Import nimmt Verbrauch an: Portale liefern Mengen je Intervall)
         $m = $this->series->mapping($common + ['value_col' => $valueCol, 'value_kind' => 'counter']);
-        // keine Spalte doppelt: Datum, Uhrzeit, Zähler und Werte
-        $used = array_merge([$m['date_col']], $m['time_col'] !== null ? [$m['time_col']] : [], $meterCol !== null ? [$meterCol] : [], $valueCols ?? [$valueCol]);
+        // v3.15.0 (P6, E27) — Merker aus Spalten: nur lange Form mit Zählerständen, nur Felder aus FIELD_COLS
+        $fieldCols = null;
+        if (isset($in['field_cols'])) {
+            $fc = $in['field_cols'];
+            if (!is_array($fc) || ($fc !== [] && array_is_list($fc)) || $form !== 'long' || $m['value_kind'] !== 'counter') throw $bad('field_cols');
+            $fieldCols = [];
+            foreach ($fc as $f => $c) {
+                if (!in_array($f, self::FIELD_COLS, true)) throw $bad('field_cols');
+                $fieldCols[$f] = $col($c, 'field_cols');
+            }
+        }
+        // keine Spalte doppelt: Datum, Uhrzeit, Zähler, Werte und Merker
+        $used = array_merge([$m['date_col']], $m['time_col'] !== null ? [$m['time_col']] : [], $meterCol !== null ? [$meterCol] : [], $valueCols ?? [$valueCol],
+            array_values($fieldCols ?? []));
         if (count(array_unique($used)) !== count($used)) throw $bad('columns');
-        return $m + ['form' => $form, 'meter_col' => $meterCol, 'value_cols' => $valueCols];
+        return $m + ['form' => $form, 'meter_col' => $meterCol, 'value_cols' => $valueCols, 'field_cols' => $fieldCols ?: null];
     }
 
     /**
@@ -208,31 +255,17 @@ final class HouseholdImportService
     // ── Lesen ───────────────────────────────────────────────────────────
 
     /**
-     * Zeilen wie preg_split('/\r\n|\r|\n/') im Zeitreihen-Import, ohne die ganze Datei als Liste zu halten.
-     *
-     * @return \Generator<int,string>
-     */
-    private static function lines(string $csv): \Generator
-    {
-        $len = strlen($csv);
-        $pos = 0; $no = 0;
-        while ($pos < $len) {
-            $n = strcspn($csv, "\r\n", $pos);
-            yield $no++ => substr($csv, $pos, $n);
-            $pos += $n;
-            if ($pos >= $len) break;
-            $pos += ($csv[$pos] === "\r" && ($csv[$pos + 1] ?? '') === "\n") ? 2 : 1;
-        }
-    }
-
-    /**
      * Die Datei lesen und je Reihe zu Tagen verdichten.
+     * v3.15.0 (P6) — Datensätze statt Zeilen (Support\Csv::streamRecords, Zeile für Zeile wie bisher): Eine mehrzeilige
+     * Notiz in Anführungszeichen, wie sie der eigene Export schreibt, gehört zu ihrem Datensatz. Bis v3.14 wurde jede
+     * Folgezeile eine unlesbare Zeile und in der langen Form eine eigene Reihe. Nummern der Zeilen in Meldungen und
+     * `skip_rows` zählen weiter Zeilen der Datei (die erste Zeile eines Datensatzes).
      *
      * @param array<string,mixed> $map
      * @param array<string,array<string,mixed>> $assign
-     * @return array{series: array<string, array<string,mixed>>, skipped:int, errors:list<string>, read:int, not_countable: array{total:int, states: array<string,int>}}
+     * @return array{series: array<string, array<string,mixed>>, skipped:int, errors:list<string>, read:int, not_countable: array{total:int, states: array<string,int>}, only_today:bool}
      */
-    private function parse(string $csv, array $map, array $assign): array
+    private function parse(string $csv, array $map, array $assign, ?string $today = null): array
     {
         $tz = new \DateTimeZone($map['tz']);
         $series = []; $skipped = 0; $errors = []; $read = 0;
@@ -242,7 +275,7 @@ final class HouseholdImportService
             $skipped++;
             if (count($errors) < self::ERRORS_MAX) $errors[] = $this->i18n->t('errors.import.seriesRow', ['line' => $no + 1, 'value' => mb_substr(trim($raw), 0, 60)]);
         };
-        foreach (self::lines($csv) as $no => $raw) {
+        foreach (Csv::streamRecords($csv) as $no => $raw) {
             if ($no < $map['skip_rows']) {
                 if ($no === $map['skip_rows'] - 1) $header = $raw;
                 continue;
@@ -262,7 +295,7 @@ final class HouseholdImportService
             foreach ($targets as [$key, $col]) {
                 if (!isset($series[$key])) {
                     if (count($series) >= self::MAX_SERIES) throw new LocalizedException('errors.import.tooManySeries', ['max' => self::MAX_SERIES], 'too many series');
-                    $series[$key] = ['acc' => SeriesImportService::emptyDays(), 'rows' => 0, 'not_countable' => ['total' => 0, 'states' => []]];
+                    $series[$key] = ['acc' => SeriesImportService::emptyDays(), 'rows' => 0, 'not_countable' => ['total' => 0, 'states' => []], 'fields' => []];
                 }
                 $cell = trim((string)($cells[$col] ?? ''));
                 // breit: an diesem Tag kein Wert für diesen Zähler
@@ -280,6 +313,11 @@ final class HouseholdImportService
                 }
                 $maps[$key] ??= $this->mapFor($map, $assign[$key] ?? null);
                 if (!SeriesImportService::addCells($series[$key]['acc'], $cells, $col, $maps[$key], $tz, false)) { $rowBad = true; continue; }
+                // v3.15.0 (P6, E27) — die Merkerzellen der Zeile, die der Stand ihres Tages wurde (Wahl in addCells)
+                $picked = $series[$key]['acc']['picked'];
+                if (($map['field_cols'] ?? null) !== null && $picked !== null) {
+                    $series[$key]['fields'][$picked] = ['line' => $no + 1] + array_map(fn($c) => (string)($cells[$c] ?? ''), $map['field_cols']);
+                }
                 $series[$key]['rows']++;
                 $read++;
                 $rowOk = true;
@@ -287,13 +325,18 @@ final class HouseholdImportService
             // breit: eine Zeile ganz ohne Werte ist kein Fehler (an diesem Tag nichts abgelesen)
             if ($rowBad || (!$rowOk && !($rowEmpty && $map['form'] === 'wide'))) $error($no, $raw);
         }
+        $onlyToday = false;
         foreach ($series as $key => &$s) {
             ksort($s['acc']['days']);
             $s['map'] = $maps[$key] ?? $this->mapFor($map, $assign[$key] ?? null);
+            $had = $s['acc']['days'] !== [];
+            $s['acc']['days'] = SeriesImportService::reachedDays($s['acc'], $s['map'], $tz, $today);   // v3.15.0 (B-12)
+            // v3.15.0 (P4b-F7) — eine Reihe, die nur aus dem noch nicht erreichten Tag bestand (Werte von heute)
+            if ($had && $s['acc']['days'] === []) $onlyToday = true;
         }
         unset($s);
         return ['series' => array_filter($series, fn($s) => $s['acc']['days'] !== [] || $s['not_countable']['total'] > 0),
-                'skipped' => $skipped, 'errors' => $errors, 'read' => $read, 'not_countable' => $nc];
+                'skipped' => $skipped, 'errors' => $errors, 'read' => $read, 'not_countable' => $nc, 'only_today' => $onlyToday];
     }
 
     /**
@@ -397,9 +440,13 @@ final class HouseholdImportService
                 if ($anchor === null) { $p['status'] = 'anchor_missing'; $plan[] = $p; continue; }
             }
             $p['rows'] = SeriesImportService::readingRows($days, $m, $anchor);
+            // v3.15.0 (P6, E27) — die Merker der Datei an die Stände ihres Tages; unlesbare Merker verwerfen die Zeile
+            $fieldBad = [];
+            if (($m['field_cols'] ?? null) !== null) [$p['rows'], $fieldBad] = $this->withFields($p['rows'], $s['fields']);
             // v3.14.0 — eine Regel für Vorschau und Übernehmen: weiter nur mit den Zeilen, die das Speichern annimmt. Der
             // Zeitraum ist der dieser Stände; ohne eine gültige Zeile entsteht kein Zähler (`empty`).
             [$p['rows'], $p['invalid']] = $this->validRows($p['rows']);
+            $p['invalid'] = array_merge($fieldBad, $p['invalid']);
             $p['from'] = $p['rows'] === [] ? null : (string)$p['rows'][0]['date'];
             $p['to'] = $p['rows'] === [] ? null : (string)$p['rows'][count($p['rows']) - 1]['date'];
             if ($p['rows'] === []) { $p['status'] = 'empty'; $plan[] = $p; continue; }
@@ -429,19 +476,24 @@ final class HouseholdImportService
         return $meter;
     }
 
-    /** Vorschlag für eine Reihe: der Zähler, dessen Kennung für Home Assistant (`external_id`) oder Name sie nennt. */
+    /**
+     * Vorschlag für eine Reihe: der Zähler, dessen Kennung für Home Assistant (`external_id`) oder Name sie nennt.
+     * v3.15.0 (P6) — nach dem Namen nur, wenn genau ein Zähler so heißt. Tragen mehrere den Namen (der Erststart nennt
+     * jeden Hauptzähler gleich), gibt es keinen Vorschlag; bis v3.14 kam der erste in der Reihenfolge der Arten, etwa
+     * Gas für eine Datei mit Strom.
+     */
     private function suggestion(string $key): ?array
     {
-        $byName = null;
+        $byName = [];
         foreach (Utilities::keys() as $u) {
             if (!Utilities::isCumulative($u)) continue;
             foreach ($this->meters->list($u) as $mt) {
                 if (($mt['capture'] ?? 'counter') === 'period') continue;
                 if (($mt['external_id'] ?? null) === $key) return ['utility' => $u, 'meter_id' => (string)$mt['id']];
-                if ($byName === null && mb_strtolower(trim((string)($mt['name'] ?? ''))) === mb_strtolower($key)) $byName = ['utility' => $u, 'meter_id' => (string)$mt['id']];
+                if (mb_strtolower(trim((string)($mt['name'] ?? ''))) === mb_strtolower($key)) $byName[] = ['utility' => $u, 'meter_id' => (string)$mt['id']];
             }
         }
-        return $byName;
+        return count($byName) === 1 ? $byName[0] : null;
     }
 
     // ── Trockenlauf ─────────────────────────────────────────────────────
@@ -467,6 +519,11 @@ final class HouseholdImportService
                 $out = array_merge($out, $j, ['readings' => count($p['rows'])]);
                 foreach (['readings', 'new', 'overwrite', 'same', 'flagged'] as $k) $totals[$k] += $out[$k];
                 if ($p['new']) $totals['meters_new']++;
+            }
+            // v3.15.0 (P6, E27) — mit Merkerspalten: wie viele Stände welchen Merker aus der Datei tragen
+            if (($map['field_cols'] ?? null) !== null) {
+                $out['flags'] = self::flagCounts($p['status'] === 'ok' ? $p['rows'] : [], $map['field_cols']);
+                foreach ($out['flags'] as $f => $n) $totals['flags'][$f] = ($totals['flags'][$f] ?? 0) + $n;
             }
             $series[] = $out;
         }
@@ -504,6 +561,78 @@ final class HouseholdImportService
     }
 
     /**
+     * v3.15.0 (P6, E27) — Merker aus den Spalten der Datei an die Stände ihres Tages, nach den Regeln des CSV-Imports am
+     * Zähler (ReadingImportService): Notiz ohne das Schutz-Apostroph des Exports (Csv::unguard) und höchstens so lang wie
+     * erlaubt, Preis eine Zahl ab 0 (leer = kein Preis), Wahrheitswerte nach Input::bool (ja/nein …), „gemeldet am“ ein
+     * Tag (leer = nicht gemeldet); v3.15.0 (E44) die Uhrzeit `HH:MM` (leer = keine, unlesbar weggelassen). Eine Zeile mit
+     * unlesbarem Merker zählt als `invalid`, mit Zeile der Datei und Grund.
+     * ReadingService::upsertMany speichert die Felder; `is_future` true hält einen vorgemerkten Stand auch nach seinem Tag
+     * aus dem Verbrauch, wie in der Quelle.
+     *
+     * @param list<array<string,mixed>> $rows Stände je Tag (readingRows)
+     * @param array<string, array<string,string|int>> $fields Tag → ['line' => Zeile, Feld => Zelle]
+     * @return array{0: list<array<string,mixed>>, 1: list<string>} Zeilen mit Merkern, Meldungen der verworfenen
+     */
+    private function withFields(array $rows, array $fields): array
+    {
+        $ok = []; $bad = [];
+        $noteMax = TextLimits::of('readings', 'note');
+        foreach ($rows as $row) {
+            $raw = $fields[(string)$row['date']] ?? null;
+            if ($raw === null) { $ok[] = $row; continue; }
+            $line = (int)$raw['line'];
+            $err = null;
+            foreach ($raw as $f => $cell) {
+                if ($f === 'line') continue;
+                $v = trim((string)$cell);
+                if ($f === 'note') {
+                    $note = Csv::unguard((string)$cell);
+                    if (($len = TextLimits::length($note)) > $noteMax) { $err = $this->i18n->t('errors.import.noteTooLong', ['line' => $line, 'max' => $noteMax, 'length' => $len]); break; }
+                    $row['note'] = $note;
+                } elseif ($f === 'price_cents') {
+                    if ($v === '') continue;
+                    $price = ReadingImportService::parseNum($v);
+                    if ($price === null || $price < 0) { $err = $this->i18n->t('errors.import.priceNotNumeric', ['line' => $line, 'value' => mb_substr($v, 0, 40)]); break; }
+                    $row['price_cents'] = $price;
+                } elseif ($f === 'reported_on') {
+                    $iso = $v === '' ? '' : Dates::parseUserDate($v);
+                    if ($iso === null) { $err = $this->i18n->t('errors.import.dateUnrecognized', ['line' => $line, 'value' => mb_substr($v, 0, 40)]); break; }
+                    $row['reported_on'] = $iso;
+                } elseif ($f === 'time_of_day') {
+                    // v3.15.0 (E44) — Uhrzeit des Werts wie beim CSV-Import am Zähler (ReadingImportService::parseClock): leer =
+                    // keine, eine unlesbare lässt die App weg (sie ist ein Zusatz, keine Rechengröße)
+                    $tod = ReadingImportService::parseClock($v);
+                    if ($tod !== null) $row['time_of_day'] = $tod;
+                } else {
+                    $b = Input::bool($v);
+                    if ($b === null) {
+                        $err = $this->i18n->t('errors.import.rowError', ['line' => $line, 'message' => $this->i18n->t('errors.common.boolExpected', ['field' => $f])]);
+                        break;
+                    }
+                    $row[$f] = $b;
+                }
+            }
+            if ($err !== null) { $bad[] = $err; continue; }
+            $ok[] = $row + ['line' => $line];
+        }
+        return [$ok, $bad];
+    }
+
+    /** v3.15.0 (P6, E27) — wie viele Stände einer Reihe welchen Merker aus der Datei tragen (nur die Felder der Zuordnung). */
+    private static function flagCounts(array $rows, array $fieldCols): array
+    {
+        $out = [];
+        foreach (array_keys($fieldCols) as $f) {
+            $out[$f] = count(array_filter($rows, fn($r) => match ($f) {
+                'note', 'reported_on', 'time_of_day' => is_string($r[$f] ?? null) && $r[$f] !== '',
+                'price_cents' => is_int($r[$f] ?? null) || is_float($r[$f] ?? null),
+                default => ($r[$f] ?? null) === true,
+            }));
+        }
+        return $out;
+    }
+
+    /**
      * Rückfragen je Zeile, als wären die früheren Zeilen der Datei schon gespeichert (Risiko 4): voriger Stand aus den
      * gespeicherten und den früheren Zeilen, nächster Stand aus den gespeicherten (spätere Zeilen gibt es noch nicht),
      * typischer Tagesverbrauch aus beiden (ReadingService::typicalPerDay), Gerätetausch dazwischen, bei Heizarten die
@@ -525,15 +654,13 @@ final class HouseholdImportService
         $virtual = [];
         foreach ($rows as $i => $r) {
             $virtual[] = ['id' => 'import-' . $i, 'meter_id' => (string)$meter['id'], 'date' => (string)$r['date'], 'counter' => (float)$r['counter'],
-                          'device_id' => $this->meters->deviceOnDate($meter, (string)$r['date'])['id'] ?? null];
+                          'device_id' => MeterService::deviceFor($meter, (string)$r['date'], $r['counter'])['id'] ?? null];   // v3.15.0 (#111) — wie upsertMany
         }
-        $changed = static function (string $from, string $to) use ($meter): bool {
-            foreach ((array)($meter['devices'] ?? []) as $d) {
-                $on = is_array($d) ? (string)($d['installed_on'] ?? '') : '';
-                if ($on !== '' && $on > $from && $on <= $to) return true;
-            }
-            return false;
-        };
+        // v3.15.0 (P6, E27) — ein vorgemerkter Stand der Datei (`is_future`) ist wie ein gespeicherter kein voriger Stand
+        // und keine Vorgeschichte des Modells; ohne den Merker alles wie bisher
+        $counts = static fn(int $i): bool => ($rows[$i]['is_future'] ?? null) !== true;
+        // v3.15.0 (#111) — Gerätetausch dazwischen nach Tag und Stand wie die Erfassung (MeterService::changesDevice)
+        $changed = static fn(array $a, array $b): bool => MeterService::changesDevice($meter, $a, $b);
 
         // 1. voriger und nächster Stand, typischer Tagesverbrauch (hängen nicht an den Rückfragen)
         $m = count($real);
@@ -548,7 +675,7 @@ final class HouseholdImportService
             while ($after < $m && $real[$after]['date'] === $d) $after++;   // am selben Tag: wird ersetzt
             $prev = $before === [] ? null : $before[count($before) - 1];
             $ctx[$i] = ['prev' => $prev, 'next' => $after < $m ? $real[$after] : null, 'typical' => $this->typicalOf($before, $real, $after)];
-            $before[] = $v;
+            if ($counts($i)) $before[] = $v;
         }
 
         // 2. Erwartung nach dem Wetter: je Jahr der Datei eine Vorgeschichte aus den gespeicherten Ständen (ohne die
@@ -563,12 +690,12 @@ final class HouseholdImportService
             $pairs = [];
             for ($i = $s; $i < $e; $i++) {
                 $prev = $ctx[$i]['prev'];
-                if ($prev !== null && $prev['date'] < $virtual[$i]['date'] && !$changed($prev['date'], $virtual[$i]['date'])) {
+                if ($prev !== null && $prev['date'] < $virtual[$i]['date'] && !$changed($prev, $virtual[$i])) {
                     $pairs[$prev['date'] . '|' . $virtual[$i]['date']] = [$prev['date'], $virtual[$i]['date']];
                 }
             }
             if ($pairs !== []) {
-                $history = array_merge($keep, array_slice($virtual, 0, $s));
+                $history = array_merge($keep, array_values(array_filter(array_slice($virtual, 0, $s), fn($v, $k) => $counts($k), ARRAY_FILTER_USE_BOTH)));
                 usort($history, fn($a, $b) => strcmp((string)$a['date'], (string)$b['date']));
                 $res = $this->checks->expectationsFor($utility, $meter, array_values($pairs), null, $today, $history);
                 foreach ($res as $x) if (!empty($x['basis'])) $expect[$x['from'] . '|' . $x['to']] = $x;
@@ -582,8 +709,8 @@ final class HouseholdImportService
         foreach ($virtual as $i => $v) {
             $d = $v['date'];
             ['prev' => $prev, 'next' => $next, 'typical' => $typical] = $ctx[$i];
-            $swapped = $prev !== null && $changed((string)$prev['date'], $d);
-            $swappedNext = $next !== null && $changed($d, (string)$next['date']);
+            $swapped = $prev !== null && $changed($prev, $v);
+            $swappedNext = $next !== null && $changed($v, $next);
             $exp = $prev !== null && !$swapped ? ($expect[$prev['date'] . '|' . $d] ?? null) : null;
             $issues = ReadingService::plausibilityIssues($v['counter'], $d, $prev, $typical, $swapped, $next, $swappedNext, $exp);
             if ($d > $today) array_unshift($issues, ['type' => 'future']);
@@ -669,7 +796,8 @@ final class HouseholdImportService
                     foreach ($rows as $row) {
                         $old = $byDate[$row['date']] ?? null;
                         if ($old !== null && (float)($old['counter'] ?? 0) === (float)$row['counter']) { $unchanged++; continue; }
-                        if ($old !== null && is_string($old['note'] ?? null) && $old['note'] !== '') $row['note'] = $old['note'];
+                        // v3.15.0 (P6, E27) — eine Notiz aus der Datei (Merkerspalte) gilt; ohne sie bleibt die gespeicherte
+                        if ($old !== null && is_string($old['note'] ?? null) && $old['note'] !== '' && ($row['note'] ?? '') === '') $row['note'] = $old['note'];
                         $write[] = $row;
                     }
                     $rows = $write;

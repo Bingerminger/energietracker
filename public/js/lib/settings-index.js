@@ -11,7 +11,7 @@
 // =====================================================================
 
 import { t, tp, hasTranslation } from './i18n.js';
-import { viewLevel, atLeast } from './levels.js';
+import { viewLevel, atLeast, isTechView, techShown } from './levels.js';
 import { docUrl } from './docs.js';
 
 const set = (p) => ({ href: p === 'general' ? '#/settings' : `#/settings/${p}`, gate: `settings:${p}`, area: 'nav.settings', title: `settings.page.${p}.title` });
@@ -52,6 +52,8 @@ const WEATHER_PLACE = ['temperatures.location', 'setup.region.weather', 'tempera
 const EXTRA = [
   // Für dich
   { key: 'ui_level', label: 'level.switch', place: 'general', field: 'ui_level', terms: ['settings.level.title', 'settings.level.hint'] },
+  // v3.15.0 (#104) — in derselben Karte wie die Stufe
+  { key: 'ui_tech', label: 'tech.switch', place: 'general', field: 'ui_tech', terms: ['tech.hint', 'settings.level.title'] },
   { key: 'setup', label: 'setup.restart', place: 'general', field: 'setup', also: ['setup_pending', 'setup_persona', 'setup_way', 'setup_source', 'setup_equipment'] },
   { key: 'device_language', label: 'settings.lang.label', place: 'general', field: 'device_language', terms: ['settings.lang.deviceHint', 'settings.lang.personHint'] },
   { key: 'theme', label: 'settings.theme.title', place: 'general', field: 'theme', terms: ['settings.theme.light', 'settings.theme.dark', 'settings.theme.hint'] },
@@ -62,7 +64,7 @@ const EXTRA = [
   { key: 'currency', label: 'settings.region.currency', place: 'region', field: 'currency' },
   { key: 'timezone', label: 'settings.region.timezone', place: 'region', field: 'timezone' },
   // Haushalt
-  { key: 'meters', label: 'household.meters.tab', place: 'household:meters', terms: ['meters.newMeter', 'meters.merge', 'meters.card.sub', 'meters.info.topologyLabel', 'meters.groupsBar.label', 'meters.replace.title', 'meters.heatLimit.title'] },
+  { key: 'meters', label: 'household.meters.tab', place: 'household:meters', terms: ['meters.newMeter', 'meters.merge', 'meters.card.sub', 'meters.info.sub', 'meters.groupsBar.label', 'meters.replace.title', 'meters.heatLimit.title'] },
   { key: 'people', label: 'settings.people.title', place: 'household:people', field: 'people' },
   { key: 'active_utilities', label: 'settings.activeUtils.title', place: 'household:utilities', field: 'active_utilities', terms: ['settings.activeUtils.hint'] },
   { key: 'concept', label: 'concept.title', place: 'household:utilities', field: 'concept', terms: ['concept.entry.text'] },
@@ -143,21 +145,22 @@ const text = (k) => { try { return has(k) ? t(k) : ''; } catch { return ''; } };
  */
 export function buildIndex(groups) {
   const out = [];
-  const add = ({ key, title, place, field, level, admin = false, login = false, terms = [], also = [], href = null, apiOnly = false }) => {
+  // v3.15.0 (#104) — `tech`: der Eintrag folgt dem Schalter „Technik und Anbindungen“ (Seite in VIEW_TECH oder Gruppe mit `tech`)
+  const add = ({ key, title, place, field, level, tech = false, admin = false, login = false, terms = [], also = [], href = null, apiOnly = false }) => {
     const p = PLACES[place];
     const where = [text(p.area), text(p.title)].join(' › ');
     const target = href ? href() : field ? `${p.href}${p.href.includes('?') ? '&' : '?'}field=${field}` : p.href;
     // v3.13.0 — `settings.search.alias.<key>`: frühere Namen je Sprache (aus v3.12 „HGT-Basistemperatur“ für die
     // Heizgrenze); wer den alten Namen kennt, sucht ihn. Die Liste der alten Namen steht in tests/fixtures/termbase.json
     const hay = [title, where, key, ...also, ...[...terms, `settings.search.alias.${key}`].map(x => (x.startsWith('=') ? x.slice(1) : text(x)))];
-    out.push({ key, title, where, href: target, level: higher(viewLevel(p.gate), level || 'beginner'), admin, login, apiOnly, haystack: normalize(hay.join(' ')) });
+    out.push({ key, title, where, href: target, level: higher(viewLevel(p.gate), level || 'beginner'), tech: tech || isTechView(p.gate), admin, login, apiOnly, haystack: normalize(hay.join(' ')) });
   };
   for (const g of groups) {
     const groupTitle = text(`settings.group.${g.gkey}.title`);
     // Felder der Kachel und die Karte als Ganzes; Mitglieder sehen keine Karten unter „Zugang“
     const admin = g.page === 'access';
     for (const f of g.fields) {
-      add({ key: f.key, title: text(`settings.field.${f.key}.label`), place: g.page, field: f.key, level: g.level, admin,
+      add({ key: f.key, title: text(`settings.field.${f.key}.label`), place: g.page, field: f.key, level: g.level, tech: !!g.tech, admin,
         terms: [`=${groupTitle}`, `settings.field.${f.key}.hint`, `settings.group.${g.gkey}.hint`, `settings.search.terms.${g.gkey}`] });
     }
   }
@@ -178,10 +181,11 @@ const wordHits = (hay, word) => hay.includes(word) || hay.includes(unfold(word))
 /**
  * @param {Array} index
  * @param {string} query
- * @param {{admin?: boolean, login?: boolean, isAllowed?: (level: string) => boolean}} [who]
- * @returns {{shown: Array, more: Array}} `more` liegt über der Stufe („Weitere zeigen“)
+ * @param {{admin?: boolean, login?: boolean, isAllowed?: (level: string) => boolean, isTech?: () => boolean}} [who]
+ *        isTech (v3.15.0, #104) — zeigt die Oberfläche Technik und Anbindungen? (Einträge mit `tech`)
+ * @returns {{shown: Array, more: Array}} `more` liegt über der Stufe bzw. gehört zur ausgeschalteten Technik („Weitere zeigen“)
  */
-export function searchIndex(index, query, { admin = true, login = false, isAllowed = atLeast } = {}) {
+export function searchIndex(index, query, { admin = true, login = false, isAllowed = atLeast, isTech = techShown } = {}) {
   const words = normalize(query).split(' ').filter(Boolean);
   if (!words.length) return { shown: [], more: [] };
   const score = (e) => {
@@ -198,7 +202,8 @@ export function searchIndex(index, query, { admin = true, login = false, isAllow
     .map(e => [score(e), e])
     .sort((a, b) => a[0] - b[0] || a[1].title.localeCompare(b[1].title))
     .map(x => x[1]);
-  return { shown: hits.filter(e => isAllowed(e.level)), more: hits.filter(e => !isAllowed(e.level)) };
+  const ok = (e) => (e.tech ? isTech() : isAllowed(e.level));
+  return { shown: hits.filter(ok), more: hits.filter(e => !ok(e)) };
 }
 
 /** Text über den Treffern, für den Vorleser und alle. */

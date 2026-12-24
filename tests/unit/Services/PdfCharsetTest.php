@@ -41,7 +41,8 @@ final class PdfCharsetTest extends TestCase
     {
         $prefixes = ['report.', 'recommendations.', 'utilityNames.', 'meterNames.', 'countries.', 'format.monthsShort',
             'co2split.',  // v3.1.0 (H4) — Anschreiben zur CO₂-Kostenaufteilung
-            'evReport.']; // v3.1.0 (H6) — Ladestrom-Nachweis
+            'evReport.',  // v3.1.0 (H6) — Ladestrom-Nachweis
+            'werkstatt.', 'glossary.'];  // v3.15.0 (K5) — Bericht der Werkstatt: seine Texte und die Begriffe im Anhang
         $lost = [];
         foreach (glob(self::root() . '/public/locales/*.json') ?: [] as $file) {
             if (basename($file) === 'languages.json') continue;

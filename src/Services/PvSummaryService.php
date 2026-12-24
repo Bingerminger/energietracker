@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace Energietracker\Services;
 
+use Energietracker\Country\Registry;
+
 /**
  * F1005 — PV-Eigenverbrauch und Autarkiequote.
  *
@@ -56,7 +58,15 @@ final class PvSummaryService
      *   has_generation_meter: bool
      * }
      */
-    public function compute(): array
+    public function compute(?string $today = null): array
+    {
+        // v3.15.0 (zr, L-ZR1) — additiv: mit `$today` am Stichtag (consumption->atDate, Lektion 103), ohne wie bisher am Stand
+        // des Aufrufers. ScenarioPv reicht seinen Tag durch; bis zr las die Übersicht dort die echte Uhr.
+        return $this->consumption->atDate($today, fn(): array => $this->computeOn());
+    }
+
+    /** @return array<string,mixed> compute() am Stand der Rechnung */
+    private function computeOn(): array
     {
         $strom      = $this->consumption->forUtility('strom');
         $einspeisung = $this->consumption->forUtility('pv_einspeisung');
@@ -97,8 +107,10 @@ final class PvSummaryService
         // nach der Einstellung pv_assumed_self_consumption_pct (leer = wie bisher)
         $genMeters = array_map(fn($pm) => $pm['meter'] ?? [], $erzeugung['meters'] ?? []);
         $pct = $this->settings?->get('pv_assumed_self_consumption_pct');
-        $plugInPct = is_numeric($pct) && array_filter($genMeters, fn($m) => !empty($m['plug_in'])) && empty($einspeisung['meters'] ?? [])
-            ? (float)$pct : null;
+        // v3.15.0 (F1052, #100) — der Fall „Balkonkraftwerk“: ein Zähler der Erzeugung mit Haken, kein Einspeisezähler
+        $plugInMeters = array_values(array_filter($genMeters, fn($m) => !empty($m['plug_in'])));
+        $plugInCase = $plugInMeters !== [] && empty($einspeisung['meters'] ?? []);
+        $plugInPct = is_numeric($pct) && $plugInCase ? (float)$pct : null;
         // v3.4.0 (F1026) — je Monat Speicher und die Verbraucher Wärmepumpe und
         // Wallbox (Rollen der Stromzähler): Grundlage für den Energiefluss
         $battery = $this->roleKwhByMonth($erzeugung, 'pv_erzeugung', ['battery_charge', 'battery_discharge']);
@@ -278,8 +290,10 @@ final class PvSummaryService
         $payback = $this->payback($genMeters, $monthly);
         $since = $payback['commissioned_on'] ?? null;
         foreach ($genMeters as $m) if (!empty($m['commissioned_on']) && ($since === null || $m['commissioned_on'] < $since)) $since = $m['commissioned_on'];
-        $hints = $since !== null && $since >= '2025-02-25'
-            && (string)($this->settings?->get('country', 'DE') ?? 'DE') === 'DE' ? ['negative_prices'] : [];
+        // v3.15.0 (F1052) — nicht beim Balkonkraftwerk ohne Einspeisezähler: ohne Vergütung fällt bei negativen Preisen nichts weg;
+        // v3.15.0 (N1027) — der Stichtag 25.02.2025 (§ 51 EEG) aus dem Länderkern (De\DeData::NEGATIVE_PRICE_RULE)
+        $hints = !$plugInCase && $since !== null && Registry::for((string)($this->settings?->get('country', 'DE') ?? 'DE'))->charges()->negativePriceRule($since)
+            && Registry::for((string)($this->settings?->get('country', 'DE') ?? 'DE'))->has('negative_price_hint') ? ['negative_prices'] : [];   // v3.15.0 (N1027)
         $interpolation = $this->interpolation(['bezug_kwh' => $strom, 'einspeisung_kwh' => $einspeisung, 'erzeugung_kwh' => $erzeugung], $monthly);
         if ($interpolation !== null) $hints[] = 'interpolated';   // v3.7.0 (#39)
         return [
@@ -292,7 +306,23 @@ final class PvSummaryService
             'hints'                => $hints,
             // v3.7.0 (#39) — null, wenn kein Monat verteilt ist
             'interpolation'        => $interpolation,
-        ];
+        ] + ($plugInCase ? ['plug_in' => self::plugInFacts($plugInMeters, $payback)] : []);
+    }
+
+    /**
+     * v3.15.0 (F1052, #100) — der Fall „Balkonkraftwerk ohne Einspeisezähler“ (additiv, nur in diesem Fall): der Zähler,
+     * an dem der Anschaffungspreis steht bzw. fehlt (Link „Anschaffungspreis eintragen“), und ob er fehlt. Die Zahlen
+     * stehen wie bei jeder PV in `payback`, `yearly` und `self_consumption_assumed_pct`; hier wird nichts gerechnet.
+     *
+     * @param list<array<string,mixed>> $plugInMeters Zähler der Erzeugung mit Haken „Balkonkraftwerk“
+     * @return array{meter_id: string, investment_missing: bool}
+     */
+    private static function plugInFacts(array $plugInMeters, ?array $payback): array
+    {
+        $without = array_values(array_filter($plugInMeters, fn($m) => !is_numeric($m['investment_eur'] ?? null)));
+        $active = array_values(array_filter($without ?: $plugInMeters, fn($m) => ($m['active'] ?? true) !== false));
+        $meter = ($active ?: ($without ?: $plugInMeters))[0];
+        return ['meter_id' => (string)($meter['id'] ?? ''), 'investment_missing' => $payback === null];
     }
 
     /**

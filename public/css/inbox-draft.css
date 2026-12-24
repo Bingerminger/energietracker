@@ -56,10 +56,12 @@
 .draft-choice__opt + .draft-choice__opt { margin-top: var(--sp-2); }
 .draft-choice__opt label { display: inline-flex; gap: var(--sp-2); align-items: baseline; cursor: pointer; font-weight: 600; }
 
-.draft-src { margin: var(--sp-1) 0 0; font-size: var(--fs-sm); }
-.draft-src summary, .draft-exists summary, .draft-docs > summary { cursor: pointer; color: var(--text-2); }
+/* v3.15.0 (Feinschliff fs3, fs-F7) — Belegstelle und vorhandene Angaben im einen Aufklapper der App, Kopf klein und gedämpft */
+.draft-src.fold--flat { margin: var(--sp-1) 0 0; border-top: 0; font-size: var(--fs-sm); }
+.draft-src > .fold__head, .draft-exists > .fold__head { font-size: var(--fs-sm); color: var(--text-2); }
+.draft-src > .fold__head .fold__btn { min-height: 0; padding-block: var(--sp-1); }
 .draft-src ul { list-style: none; margin: var(--sp-1) 0 0; padding: 0; display: grid; gap: var(--sp-1); }
-.draft-exists { margin-top: var(--sp-2); font-size: var(--fs-sm); }
+.draft-exists.fold--flat { margin-top: var(--sp-2); font-size: var(--fs-sm); }
 
 .draft-missing ul, .draft-docs ul, .draft-result ul { margin: var(--sp-2) 0 0; padding-left: var(--sp-5); display: grid; gap: var(--sp-1); }
 .draft-docs { padding: var(--sp-3) var(--sp-4); }

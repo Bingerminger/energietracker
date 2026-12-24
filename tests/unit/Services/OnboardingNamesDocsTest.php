@@ -280,9 +280,12 @@ final class OnboardingNamesDocsTest extends TestCase
                 str_contains($s, self::value($lang, 'onboarding.status.next')) && str_contains($s, self::value($lang, 'nav.todo')));
             self::assertNotEmpty($together, "$lang: „Als Nächstes“ zusammen mit „Zu tun“");
             self::assertDoesNotMatchRegularExpression('/am nächsten Tag|on the next day/iu', $para, "$lang: kein Rückfall am Tag danach");
+            // v3.15.0 (#117, E74 F5) — und danach auch nicht: Der Absatz sagt, dass das Haus „Eingerichtet“ bleibt
+            self::assertMatchesRegularExpression(self::pattern(self::value($lang, 'householdState.ready')), $para, "$lang: bleibt „Eingerichtet“");
             // die Karte „So richtest du ein“ (erzeugt aus lib/onboarding-map.js) sagt es an der Liste „Erste Schritte“ auch
             $map = self::flat(self::read(self::dir($lang) . 'so-richtest-du-ein.md'));
-            $list = substr($map, (int)strpos($map, '### ' . self::value($lang, 'help.setup.title')), 600);
+            // v3.15.0 — in Zeichen geschnitten: Ein Schnitt mitten in einem Zeichen (Bytes) machte den Text für preg /u ungültig
+            $list = mb_substr($map, (int)mb_strpos($map, '### ' . self::value($lang, 'help.setup.title')), 600);
             self::assertMatchesRegularExpression(self::pattern(self::value($lang, 'onboarding.status.waiting')), $list, "$lang: Karte nennt „wartet“");
             $api = self::flat(self::read(($lang === 'en' ? 'docs/en/' : 'docs/') . 'referenz/api.md'));
             foreach (['errors.reading.previousNotEarlier', 'errors.reading.previousInvalid'] as $code) {
@@ -433,7 +436,8 @@ final class OnboardingNamesDocsTest extends TestCase
                 $key = $path === '' ? (string)$k : "$path.$k";
                 if (is_array($v)) { $walk($v, $key, $lang, $re); continue; }
                 if (!is_string($v)) continue;
-                $text = str_replace(['backup_version', 'data/backups/'], '', $v);
+                // v3.15.0 (Paket res) — auch der Name einer gespeicherten Sicherung als Beispiel (`backup_2026-12-21_120000.json`)
+                $text = preg_replace('/backup_\d{4}-\d{2}-\d{2}_\d{6}\.json/', '', str_replace(['backup_version', 'data/backups/'], '', $v));
                 if (preg_match($re, $text)) $hits[] = "$lang: $key „{$v}“";
             }
         };

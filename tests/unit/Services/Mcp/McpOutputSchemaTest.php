@@ -24,7 +24,7 @@ final class McpOutputSchemaTest extends McpReadTestCase
         yield 'unordentlich' => ['messy', self::MESSY_TODAY];
         yield 'vertraege' => ['edge', self::EDGE_TODAY];   // v3.13.0 — Verträge, die nicht glatt laufen
         yield 'schaufenster' => ['demo', self::DEMO_TODAY];
-        foreach (['eigenheim-klassisch', 'eigenheim-modern', 'etw-fernwaerme', 'mieterin'] as $p) yield $p => [$p, self::DEMO_TODAY];
+        foreach (['eigenheim-klassisch', 'eigenheim-modern', 'etw-fernwaerme', 'mieterin', 'wohnung-balkonkraftwerk'] as $p) yield $p => [$p, self::DEMO_TODAY];
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('households')]

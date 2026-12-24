@@ -214,10 +214,72 @@ t('Ein Chart.js-Fehler wirft nicht (nie roh in einen Toast)', !threw && res === 
 // ── Datentabelle ─────────────────────────────────────────────────────
 const html = chart.chartTableHtml({ caption: 'K', columns: ['Monat', 'Wert'], rows: [['<b>Jan</b>', '1'], ['Feb', null]] });
 const box = document.createElement('div'); box.innerHTML = html;
-t('Datentabelle: aufklappbar, Kopf, Zeilen', !!box.querySelector('details.chart-data > summary') && box.querySelectorAll('tbody tr').length === 2
+t('Datentabelle: aufklappbar, Kopf, Zeilen', !!box.querySelector('section.fold[data-fold="chart-data"] .fold__btn') && box.querySelectorAll('tbody tr').length === 2
   && box.querySelectorAll('thead th').length === 2 && !!box.querySelector('caption'));
 t('Datentabelle: escaped und „–“ für leere Werte', !box.querySelector('b') && box.querySelectorAll('tbody tr')[1].lastElementChild.textContent === '–');
 t('Datentabelle: nichts ohne Zeilen', chart.chartTableHtml({ columns: ['x'], rows: [] }) === '');
+// v3.15.0 (Sichtung E84) — derselbe Aufklapper wie „Rechenweg und Hinweise“: flach (Linie darüber), zu, rechts die Zahl der
+// Zeilen, kein Aufklapper des Browsers mehr; zwei Tabellen auf einer Seite haben verschiedene Kennungen
+{
+  const fold = box.querySelector('section.fold');
+  const body = fold?.querySelector('.fold__body');
+  const btn = fold?.querySelector('.fold__btn');
+  t('Datentabelle: Aufklapper der App, flach und zu', fold?.classList.contains('fold--flat') && !fold.classList.contains('fold--open')
+    && body?.hasAttribute('hidden') && btn?.getAttribute('aria-expanded') === 'false' && btn.getAttribute('aria-controls') === body.id && !box.querySelector('details'));
+  t('Datentabelle: rechts die Zahl der Zeilen', /\b2\b/.test(fold?.querySelector('[data-role="fold-count"]')?.textContent || ''),
+    fold?.querySelector('[data-role="fold-count"]')?.textContent);
+  const two = document.createElement('div');
+  two.innerHTML = chart.chartTableHtml({ columns: ['a', 'b'], rows: [['x', '1']] }) + chart.chartTableHtml({ columns: ['a', 'b'], rows: [['y', '2']] });
+  const ids = [...two.querySelectorAll('.fold__head')].map(h => h.id);
+  t('Datentabelle: eindeutige Kennungen', ids.length === 2 && ids[0] !== ids[1], ids.join(' '));
+}
+
+// v3.15.0 (Sichtung E84) — jedes Diagramm über die Chart-Schicht hat eine Tabelle oder steht mit Grund auf dieser Liste.
+// Gesucht wird jedes <canvas> im Quelltext der App; ein neues Diagramm ohne Eintrag macht den Test rot.
+//   table: Platzhalter (data-role) im selben Baustein, den der Zeichner mit chartTableHtml() füllt; true: im selben HTML
+//   reason: warum ohne Tabelle
+{
+  const { readdirSync } = await import('node:fs');
+  const files = [];
+  const walk = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = resolve(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith('.js')) files.push(p); } };
+  walk(ROOT);
+  const REGISTER = {
+    'month-chart': { table: 'month-chart-data' },
+    'stock-chart': { table: 'stock-chart-data' },
+    'pv-flow-chart': { table: true },
+    'balance-chart': { table: true },
+    't-switch-chart': { table: 't-switch-data' },
+    'ch-hdd': { table: 'hdd-data' },
+    'ch-seasonal': { table: 'seasonal-data' },
+    'ch-years': { table: 'years-data' },
+    'temp-chart': { table: 'temp-chart-data' },
+    // v3.15.0 (K3b, E91) — ws-chart-cum und ws-chart-month gehörten zur Werkstatt je Zähler, mit ihr entfallen
+    'fc-chart': { table: 'fc-chart-data' },
+    'dash-chart': { table: 'chart-extra' },
+    'data-spark': { reason: 'kleine Verläufe in den Kacheln der Übersicht; die Zahlen stehen auf der Seite der Art' },
+  };
+  const found = new Map();
+  for (const f of files) {
+    const src = readFileSync(f, 'utf8');
+    for (const m of src.matchAll(/<canvas\b([^>]*)>/g)) {
+      const id = m[1].match(/\bid="([^"$]+)"/)?.[1] || (/\bdata-spark=/.test(m[1]) ? 'data-spark' : null);
+      if (!id) continue;   // components/chart.js nennt <canvas> nur im Kommentar
+      found.set(id, { file: f.slice(ROOT.length + 1), src });
+    }
+  }
+  const missing = [...found.keys()].filter(id => !REGISTER[id]);
+  t('Diagramme: jedes Canvas steht auf der Liste (Tabelle oder Grund)', missing.length === 0, missing.join(', ') || `${found.size} Diagramme`);
+  const stale = Object.keys(REGISTER).filter(id => !found.has(id));
+  t('Diagramme: die Liste nennt nur Diagramme, die es gibt', stale.length === 0, stale.join(', '));
+  const noTable = [...found].filter(([id, { src }]) => {
+    const r = REGISTER[id];
+    if (!r || r.reason) return false;
+    // der Platzhalter als Element im HTML, nicht nur im Selektor des Zeichners
+    return !src.includes('chartTableHtml(') || (typeof r.table === 'string' && !src.includes(`<div data-role="${r.table}"></div>`));
+  }).map(([id, { file }]) => `${id} (${file})`);
+  t('Diagramme: wer eine Tabelle haben soll, füllt sie mit chartTableHtml()', noTable.length === 0, noTable.join(', '));
+  t('Diagramme: Ausnahmen nennen einen Grund', Object.values(REGISTER).every(r => r.table || (r.reason && r.reason.length > 20)));
+}
 
 // v3.10.0 (Skeptiker N4) — Monatsmittel der Kachel „Kosten“ nach gemessenen Monatsanteilen
 {

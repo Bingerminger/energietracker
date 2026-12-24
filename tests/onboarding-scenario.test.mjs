@@ -16,6 +16,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { guardServer } from './server-guard.mjs';   // v3.15.0 — Server endet mit der Suite
 
 const require = createRequire(import.meta.url);
 const { JSDOM } = require('jsdom');
@@ -42,6 +43,7 @@ const port = Number(process.env.ET_ONBOARDING_PORT) || await freePort();
 const proc = spawn('php', ['-S', `127.0.0.1:${port}`, 'router.php'], {
   cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null', ET_WEATHER: 'off' }, stdio: 'ignore',
 });
+guardServer(proc);
 const BASE = `http://127.0.0.1:${port}/`;
 const call = async (method, path, body) => {
   const r = await realFetch(BASE + path.replace(/^\//, ''), {
@@ -355,8 +357,10 @@ try {
   t('„Warnung nach“ 1 Tag, erste Stände von gestern: noch nicht fällig — die Liste wartet, das Haus ist eingerichtet (Tag des Servers)',
     g1.hs?.state === 'ready' && g1.list === 'waiting', JSON.stringify(g1));
   const g2 = await firstOn(2);
-  t('… von vorgestern: fällig — der zweite Stand wieder „Als Nächstes“, das Haus nicht mehr eingerichtet (beide gleich)',
-    g2.hs?.state === 'setup' && g2.list === 'next', JSON.stringify(g2));
+  // v3.15.0 (#117, E74 F5) — umgedreht: Die Liste erinnert wieder (der zweite Stand offen), das Haus bleibt eingerichtet,
+  // weil die übrigen Grundlagen stehen (bis v3.14 fiel es auf „Einrichtung“ zurück)
+  t('… von vorgestern: fällig — der zweite Stand wieder offen in der Liste, das Haus bleibt eingerichtet (beide gleich)',
+    g2.hs?.state === 'ready' && g2.hs?.basics_done === g2.hs?.basics_total && ['next', 'open'].includes(g2.list), JSON.stringify(g2));
 } catch (e) {
   t('Szenario mit dem echten Server', false, e.stack || e.message);
 } finally {

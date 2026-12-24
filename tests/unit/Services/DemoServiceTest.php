@@ -301,12 +301,14 @@ final class DemoServiceTest extends TestCase
     public function testSwitchingHouseholdsLeavesNoRemainsAndKeepsTheLevel(): void
     {
         $svc = $this->service();
-        $this->store->write('settings.json', ['ui_level' => 'beginner', 'setup_pending' => true]);
+        // v3.15.0 (#104) — „Technik und Anbindungen zeigen“ gehört zur Person wie die Stufe und überlebt den Import ebenso
+        $this->store->write('settings.json', ['ui_level' => 'beginner', 'ui_tech' => true, 'setup_pending' => true]);
         $report = $svc->import(false, null, 'mieterin');
         $this->assertSame('mieterin', $report['persona']);
         $this->assertNotEmpty($this->store->read('tenancies.json', []));
         $settings = $this->store->read('settings.json', []);
         $this->assertSame(['beginner', false, 'mieterin'], [$settings['ui_level'] ?? null, $settings['setup_pending'] ?? null, $settings['setup_persona'] ?? null]);
+        $this->assertTrue($settings['ui_tech'] ?? null, 'die eigene Wahl der Technik bleibt');
 
         $svc->import(true);
         $this->assertSame([], $this->store->read('tenancies.json', []), 'kein Mietverhältnis der Mieterin mehr');

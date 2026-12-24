@@ -10,9 +10,9 @@
 //   • alles andere → Fehler „In der Demo wird nichts gespeichert“
 //   • GET ohne gespeicherte Antwort (eigene Was-wäre-wenn-Werte, frei
 //     gewählter Prüfzeitraum) → Fehler „nicht vorberechnet“
-//   • v3.6.0 (F1031) — POST /api/forecast/scenario rechnet nur: Ausgangsfall
-//     und Beispielszenarien je Zähler liegen in `scenarios.json` (je
-//     Haushalt, sprachunabhängig); eigene Reglerwerte → „nur Beispiele“
+//   • v3.6.0 (F1031) — POST-Routen, die nur rechnen: vorgerechnete Antworten in
+//     `scenarios.json` (je Haushalt, sprachunabhängig), seit v3.15.0 die Wege der
+//     Werkstatt in drei Stufen; eine andere Anfrage → „nur Beispiele“
 //   • v3.9.0 (F1032) — POST /api/metering-concept/preview schreibt nichts: die
 //     Vorschau des Assistenten „Messkonzept“ für den Aufbau des Haushalts liegt
 //     in `concepts-<lang>.json` (je Haushalt und Sprache, die Namen sind
@@ -36,7 +36,7 @@ const ROOT = 'demo-api';
 const LANG_KEY = 'et-demo-lang';
 // v3.2.0 (F1018) — gewählter Beispielhaushalt (Einrichtungsassistent)
 const PERSONA_KEY = 'et-demo-persona';
-const PERSONAS = ['mieterin', 'etw-fernwaerme', 'eigenheim-klassisch', 'eigenheim-modern', 'showcase'];
+const PERSONAS = ['mieterin', 'etw-fernwaerme', 'eigenheim-klassisch', 'eigenheim-modern', 'wohnung-balkonkraftwerk', 'showcase'];   // v3.15.0 (F1052)
 // v3.12.0 — die Version, mit der dieser Browser die Demo zuletzt gesehen hat
 const VERSION_KEY = 'et-demo-version';
 /**
@@ -120,8 +120,14 @@ function loadIndex(lang) {
   return indexes.get(key);
 }
 
-/** v3.6.0 (F1031) — POST-Routen, die nur rechnen (Antworten aus scenarios.json). */
-const POST_READS = ['/api/forecast/scenario'];
+/**
+ * v3.6.0 (F1031) — POST-Routen, die nur rechnen (Antworten aus scenarios.json). v3.15.0 (K3b) — für die Werkstatt je Zähler und
+ * die Haushaltsrechnung ist nichts mehr vorgerechnet (beide ohne Oberfläche); sie bleiben hier, damit eine Anfrage „nicht
+ * vorgerechnet“ meldet statt „nichts gespeichert“.
+ */
+const POST_READS = ['/api/forecast/scenario', '/api/forecast/scenario/household'];
+POST_READS.push('/api/forecast/scenario/stages');   // v3.15.0 (K3) — Werkstatt in drei Stufen (vorgerechnet: lib/werkstatt.js demoWalk)
+POST_READS.push('/api/forecast/scenario/stages/uncertainty');   // v3.15.0 (K4) — Wie sicher ist das? (vorgerechnet: dieselben Wege, je Wahl)
 /** v3.9.0 (F1032) — Vorschau des Assistenten „Messkonzept“ (Antworten aus concepts-<lang>.json). */
 const CONCEPT_PREVIEW = '/api/metering-concept/preview';
 const conceptIndexes = new Map();
@@ -211,10 +217,9 @@ export async function demoFreshStart() {
  * v3.12.0 — Hauptfunktion des laufenden Release für die Hinweisleiste (Text `demo.news`).
  * Beim Release mitziehen. Passt die Version nicht mehr, schweigt die Zeile, statt Altes als neu zu nennen.
  */
-// v3.14.0 — Monatswerte nach dem Wetter: Gas in der Sicht „Monate“ mit der Spalte „Abgerechnet“ (der Umzug ist in der
-// Demo gesperrt). Gas haben das Schaufenster und das „Eigenheim mit Gasheizung“; die drei übrigen Haushalte
-// zeigen dort die Seite Gas ohne Zähler.
-export const DEMO_NEWS = { version: '3.14', href: '#/utility/gas?view=months' };
+// v3.15.0 — „Was können wir sparen?“: die Werkstatt in drei Stufen oben auf der Seite Prognose, in der Demo vorgerechnet
+// (POST_READS oben, lib/werkstatt.js demoWalk). Bis 3.14: Gas in der Sicht „Monate“ (`#/utility/gas?view=months`).
+export const DEMO_NEWS = { version: '3.15', href: '#/forecast' };
 
 /** Zeile „Neu in vX.Y“ für diese Version oder null. */
 export function demoNews(version, news = DEMO_NEWS) {

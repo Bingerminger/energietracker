@@ -1,0 +1,65 @@
+{
+  "about": "v3.15.0 (W5) — Vorschlag der KI für die Werkstatt: Eingabe des Werkzeugs (args), Verträge des Hebels (carriers), Auswahl in der Form der Seite (selection) und der Körper, den die Seite nach „Übernehmen“ am Anfang sendet (body). McpWorkshopProposalTest prüft WorkshopProposalTool::selection und ::body, tests/werkstatt-ki.test.mjs prüft withProposal und stagesBody gegen dieselben Zeilen. `example`: die Auswahl des Beispielvorschlags im Schaufenster (lib/werkstatt.js EXAMPLE_PROPOSAL); McpWorkshopProposalTest verlangt, dass sie im Schaufenster einen Betrag und Geld ergibt.",
+  "example": {
+    "saving": { "room": 1, "hot_water": 10, "standby": 30, "dryer": 0, "water": 0, "contract": true, "hybrid": false },
+    "choice": { "heating": "stay", "hybrid_mode": null, "surface_new": null, "roof": false, "plug": false, "pv_kwp": 0, "battery_kwh": 10 },
+    "budget_eur": 30000,
+    "money": { "mode": "own", "own_eur": null, "loan_years": null }
+  },
+  "cases": [
+    {
+      "name": "Hebel, Vertrag, Wärmepumpe, Kredit",
+      "args": { "saving": { "room_delta": -1, "hot_water_pct": 10, "standby_watt": 30, "contract": true }, "choice": { "heating": "heat_pump" }, "budget_eur": 40000, "money": { "mode": "loan", "loan_years": 10 } },
+      "carriers": ["gas", "strom"],
+      "selection": {
+        "saving": { "room": 1, "hot_water": 10, "standby": 30, "dryer": 0, "water": 0, "contract": true, "p14a": true, "hybrid": false },
+        "choice": { "heating": "heat_pump", "hybrid_mode": null, "surface_new": null, "roof": false, "plug": false, "pv_kwp": 0, "battery_kwh": 0 },
+        "budget_eur": 40000,
+        "money": { "mode": "loan", "own_eur": null, "loan_years": 10 }
+      },
+      "body": {
+        "basis": "saved", "weather": { "kind": "normal" },
+        "saving": { "room_delta": -1, "hot_water_pct": 10, "standby_watt": 30, "dryer_loads_week": 0, "water_pct": 0, "tariffs": { "gas": { "kind": "cheapest" }, "strom": { "kind": "cheapest" } }, "p14a": true },
+        "invest": { "heating": "heat_pump" },
+        "costs": {},
+        "money": { "mode": "loan", "loan_years": 10 }
+      }
+    },
+    {
+      "name": "Hybrid so oft wie möglich, Fußbodenheizung, Dach, PV mit Speicher, beides",
+      "args": { "saving": { "room_delta": -1.5, "dryer_loads_week": 3, "water_pct": 20, "hybrid": "cheapest" }, "choice": { "heating": "hybrid", "hybrid_mode": "max", "surface_new": "floor", "roof": true, "pv_kwp": 8, "battery_kwh": 5 }, "budget_eur": 60000, "money": { "mode": "mix", "own_eur": 10000 } },
+      "carriers": ["gas", "strom", "fernwaerme"],
+      "selection": {
+        "saving": { "room": 1.5, "hot_water": 0, "standby": 0, "dryer": 3, "water": 20, "contract": false, "p14a": true, "hybrid": true },
+        "choice": { "heating": "hybrid", "hybrid_mode": "max", "surface_new": "floor", "roof": true, "plug": false, "pv_kwp": 8, "battery_kwh": 5 },
+        "budget_eur": 60000,
+        "money": { "mode": "mix", "own_eur": 10000, "loan_years": null }
+      },
+      "body": {
+        "basis": "saved", "weather": { "kind": "normal" },
+        "saving": { "room_delta": -1.5, "hot_water_pct": 0, "standby_watt": 0, "dryer_loads_week": 3, "water_pct": 20, "tariffs": {}, "hybrid": "cheapest", "p14a": true },
+        "invest": { "heating": "hybrid", "hybrid_mode": "max", "surface_new": "floor", "roof": true, "pv_kwp": 8, "battery_kwh": 5 },
+        "costs": {},
+        "money": { "mode": "mix", "own_eur": 10000 }
+      }
+    },
+    {
+      "name": "nur ein Balkonkraftwerk, ohne Verträge, Geld wie auf der Seite",
+      "args": { "choice": { "heating": "stay", "plug": true } },
+      "carriers": [],
+      "selection": {
+        "saving": { "room": 0, "hot_water": 0, "standby": 0, "dryer": 0, "water": 0, "contract": false, "p14a": true, "hybrid": false },
+        "choice": { "heating": "stay", "hybrid_mode": null, "surface_new": null, "roof": false, "plug": true, "pv_kwp": 0, "battery_kwh": 0 },
+        "budget_eur": null,
+        "money": { "mode": null, "own_eur": null, "loan_years": null }
+      },
+      "body": {
+        "basis": "saved", "weather": { "kind": "normal" },
+        "saving": { "room_delta": 0, "hot_water_pct": 0, "standby_watt": 0, "dryer_loads_week": 0, "water_pct": 0, "tariffs": {}, "p14a": true },
+        "invest": { "heating": "stay", "plug_kwp": 0.8 },
+        "costs": {},
+        "money": { "mode": "own" }
+      }
+    }
+  ]
+}

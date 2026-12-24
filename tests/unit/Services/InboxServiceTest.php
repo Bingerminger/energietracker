@@ -128,7 +128,7 @@ final class InboxServiceTest extends ServiceTestCase
         $p = $this->read('inv', InboxFixture::invoicePages());
         $bill = self::byKind($p['proposals'], 'bill')[0];
         $this->inbox->apply($p['entry']['id'], [$bill['id']]);
-        $this->inbox->delete($p['entry']['id']);
+        $this->inbox->delete($p['entry']['id'], true);   // v3.15.0 (#123) — zugeordnet: nur bestätigt
         $kept = $this->att->get($p['entry']['attachment_id']);
         self::assertSame('bill', $kept['ref']['type'] ?? null);
     }
@@ -144,7 +144,7 @@ final class InboxServiceTest extends ServiceTestCase
         self::assertSame('invoice', $e['type']);
         self::assertSame('local', $e['extraction']['provider']);
         self::assertSame('fake-1', $e['extraction']['model']);
-        self::assertSame(7, $e['extraction']['schema_version'], 'v3.7.0 (treffsicher): 2 Netto und Steuersatz je Preis, 3 Briefdatum, Titel, Stände je Zähler, 4 Beschreibungen (Nummer, Zeiträume, Schätzung); v3.9.0: 5 Wasserpreise, Abschlagstermine, Bestandteile, Zählwerk je Stand; v3.10.0: 6 Rechnungsnummer und Bezug; v3.11.0: 7 Rechte als Kunde (Grundversorgung, Gutschriften, Messentgelt, Bescheid, Abschlag im Preisschreiben)');
+        self::assertSame(8, $e['extraction']['schema_version'], 'v3.7.0 (treffsicher): 2 Netto und Steuersatz je Preis, 3 Briefdatum, Titel, Stände je Zähler, 4 Beschreibungen (Nummer, Zeiträume, Schätzung); v3.9.0: 5 Wasserpreise, Abschlagstermine, Bestandteile, Zählwerk je Stand; v3.10.0: 6 Rechnungsnummer und Bezug; v3.11.0: 7 Rechte als Kunde (Grundversorgung, Gutschriften, Messentgelt, Bescheid, Abschlag im Preisschreiben); v3.15.0: 8 Teilmengen der Rechnung');
         self::assertSame([3], $e['extraction']['text']['dropped'], 'AGB-Seite nicht gesendet');
         self::assertStringNotContainsString('Geltungsbereich', $this->local->lastText);
         self::assertSame('invoice', $this->local->lastSchema['type']);
@@ -611,6 +611,8 @@ final class InboxServiceTest extends ServiceTestCase
     {
         $e = $this->inbox->upload(InboxFixture::pdf('sw'), 'sw.pdf');
         AttachmentService::unlinkRef($this->store, 'inbox', $e['id']);   // Verweis verloren (etwa Rechnung gelöscht)
+        // wie in einem Bestand aus 3.14: gelöst, ohne den Vermerk, woran er hing (v3.15.0)
+        $this->store->write(AttachmentService::INDEX, array_map(fn($a) => array_diff_key($a, ['unlinked_from' => 1, 'unlinked_id' => 1]), $this->att->list()));
         self::assertSame(0, AttachmentService::sweep($this->store, time() + 2 * 86400));
         self::assertNotNull($this->att->get($e['attachment_id']));
     }

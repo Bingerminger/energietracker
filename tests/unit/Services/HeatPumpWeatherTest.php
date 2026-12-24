@@ -297,6 +297,46 @@ final class HeatPumpWeatherTest extends ServiceTestCase
     }
 
     /**
+     * v3.15.0 (L-C1b) — dieselbe Kaskade nach dem Wetter, der Gruppenvertrag vorn mit Preiswechseln mitten im Monat (HT allgemein
+     * 27 → 29 ct ab 12.09.2025, NT 21 → 22,5 ct ab 20.11.2025): Jedes Zählwerk rechnet seinen Anteil zu dem Preis, den die Gruppe
+     * für es an diesem Tag hat, und je Monat ist die Gruppe die Summe ihrer Zählwerke plus Grundpreis, auf den Cent. Bis dahin
+     * blieben die Zählwerke beim letzten Preis (HT 27, NT 21 ct).
+     */
+    public function testATwoRateGroupAfterTheWeatherFollowsThePricesOfItsContract(): void
+    {
+        $nt = fn(int $t) => in_array((int)date('n', $t), [11, 12, 1, 2, 3], true) ? 0.3 : 0.5;
+        $this->meters([
+            [['id' => 'z1_ht', 'role' => 'heat_pump', 'meter_group_id' => 'g1'], fn(int $t) => (1 - $nt($t)) * self::wp($t) + 0.7 * 3.0],
+            [['id' => 'z1_nt', 'role' => 'heat_pump', 'meter_group_id' => 'g1'], fn(int $t) => $nt($t) * self::wp($t) + 0.3 * 3.0],
+            [['id' => 'z2_ht', 'parent_meter_id' => 'z1_ht', 'meter_group_id' => 'g2'], fn(int $t) => 0.7 * 3.0],
+            [['id' => 'z2_nt', 'parent_meter_id' => 'z1_nt', 'meter_group_id' => 'g2'], fn(int $t) => 0.3 * 3.0],
+        ], self::firsts('2023-01-01', self::TODAY));
+        $this->store->write('strom/meter_groups.json', [['id' => 'g1', 'name' => 'Vorn', 'created_at' => '2023-01-01'], ['id' => 'g2', 'name' => 'Haushalt', 'created_at' => '2023-01-01']]);
+        $this->contracts->create('strom', ['meter_group_id' => 'g1', 'provider' => 'Testversorger', 'tariff_name' => 'HT/NT', 'start' => '2023-01-01',
+            'working_prices' => [['from' => '2023-01-01', 'ct_per_kwh' => 27.0], ['from' => '2025-09-12', 'ct_per_kwh' => 29.0]],
+            'working_prices_by_meter' => ['z1_nt' => [['from' => '2023-01-01', 'ct_per_kwh' => 21.0], ['from' => '2025-11-20', 'ct_per_kwh' => 22.5]]],
+            'base_prices' => [['from' => '2023-01-01', 'eur_per_month' => 10.0]]]);
+        $this->contracts->create('strom', ['meter_group_id' => 'g2', 'provider' => 'Testversorger', 'tariff_name' => 'HT/NT', 'start' => '2023-01-01',
+            'working_prices' => [['from' => '2023-01-01', 'ct_per_kwh' => 33.0]],
+            'working_prices_by_meter' => ['z2_nt' => [['from' => '2023-01-01', 'ct_per_kwh' => 26.0]]],
+            'base_prices' => [['from' => '2023-01-01', 'eur_per_month' => 10.0]]]);
+        $fc = $this->forecast()->forMeter('strom', $this->meters->target('strom', 'g1'), ['today' => self::TODAY]);
+        self::assertTrue($fc['heat_pump_weather']['on'], 'die Gruppe rechnet nach dem Wetter (registerShares)');
+        $ht = $this->forecast()->forMeter('strom', $this->meters->get('strom', 'z1_ht'), ['today' => self::TODAY]);
+        $ntFc = $this->forecast()->forMeter('strom', $this->meters->get('strom', 'z1_nt'), ['today' => self::TODAY]);
+        foreach (array_slice($fc['forecast'], 0, 12) as $r) {
+            $ym = $r['ym'];
+            $sum = self::row($ht, $ym)['cost_estimated'] + self::row($ntFc, $ym)['cost_estimated'];
+            self::assertEqualsWithDelta(round($sum + round($r['fixed_eur'], 2), 2), $r['cost_estimated'], 0.001, "$ym: Gruppe = HT + NT + Grundpreis");
+        }
+        self::assertEqualsWithDelta((11 * 27.0 + 19 * 29.0) / 30, self::row($ht, '2025-09')['working_price_ct'], 1e-4, 'HT im September nach Tagen');
+        self::assertEqualsWithDelta((19 * 21.0 + 11 * 22.5) / 30, self::row($ntFc, '2025-11')['working_price_ct'], 1e-4, 'NT im November nach Tagen');
+        self::assertEqualsWithDelta(22.5, self::row($ntFc, '2026-01')['working_price_ct'], 1e-4);
+        self::assertEqualsWithDelta(self::row($ntFc, '2026-01')['billed_kwh'] * 0.225, self::row($ntFc, '2026-01')['cost_estimated'], 0.006,
+            'NT im Januar: sein Anteil zu 22,5 ct');
+    }
+
+    /**
      * E2 — Ein Zählwerk unter dem Mindestmaß (NT nur im Dezember und Januar über seinem Haushalt: fünf Punkte), die Gruppe
      * besteht es: Das Zählwerk nimmt trotzdem seinen Anteil am Modell der Gruppe, sonst wäre die Gruppe die Summe der
      * Anteile und das Zählwerk nach dem alten Weg (Gruppe ≠ HT + NT).

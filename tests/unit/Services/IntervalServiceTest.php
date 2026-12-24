@@ -209,6 +209,8 @@ final class IntervalServiceTest extends ServiceTestCase
         $weeks = [$this->at('2025-01-27 00:00') * 1000, $this->at('2025-02-03 00:00') * 1000, $this->at('2025-03-03 00:00') * 1000];
         $fetch = function (string $url) use ($weeks, &$fetched): string {
             if (str_ends_with($url, 'index_quarterhour.json')) return json_encode(['timestamps' => $weeks]);
+            // v3.15.0 (b4c) — gezählt werden die Pakete von SMARD; die Lücken des Monats fragen danach einmal Energy-Charts
+            if (!str_contains($url, 'smard.de')) return '{}';
             $fetched[] = $url;
             if (str_contains($url, (string)$weeks[0])) {
                 return json_encode(['series' => [[$this->at('2025-01-31 23:45') * 1000, 50.0], [$this->at('2025-02-01 00:00') * 1000, 100.0]]]);

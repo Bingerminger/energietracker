@@ -75,8 +75,9 @@ final class DossierServiceTest extends ServiceTestCase
         $items = $this->dossier->forMeter('gas', 'm_gas_default');
         self::assertSame(['inbox', 'photo', 'bill'], array_column(array_filter($items, fn($i) => $i['kind'] !== 'receipt'), 'kind'));
         $inbox = array_values(array_filter($items, fn($i) => $i['kind'] === 'inbox'))[0];
-        self::assertSame(['2025-12-31', 'invoice', 'Abrechnung 2025.pdf', $billId, $e['attachment_id']],
-            [$inbox['date'], $inbox['type'], $inbox['title'], $inbox['bill_id'], $inbox['attachment_id']]);
+        // v3.15.0 (#124) — lesbarer Name, der Dateiname daneben
+        self::assertSame(['2025-12-31', 'invoice', 'Rechnung · Stadtwerke Musterstadt GmbH · 31.12.2025', 'Abrechnung 2025.pdf', $billId, $e['attachment_id']],
+            [$inbox['date'], $inbox['type'], $inbox['title'], $inbox['file_name'], $inbox['bill_id'], $inbox['attachment_id']]);
         self::assertCount(1, array_filter($items, fn($i) => ($i['bill_id'] ?? null) === $billId), 'Rechnung aus dem Posteingang nicht doppelt');
         $bill = array_values(array_filter($items, fn($i) => $i['kind'] === 'bill'))[0];
         self::assertSame(['2024-12-31', -20.0, null], [$bill['date'], $bill['result_eur'], $bill['attachment_id']]);

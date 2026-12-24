@@ -136,8 +136,9 @@ final class FieldRulesEntryPointsTest extends ServiceTestCase
             }
         }
         // Ausnahmen mit Grund: Argumente einer Vorlage der KI (Prompts, kein Schreibweg); Anzeigeschalter in der Adresse
-        // von Lesewegen (GET: Bericht, PDF, Monate, Empfehlungen, Flexibilität, Rechte) schreiben nichts
-        $allowed = '/^(Prompts\.php|ReportController\.php|RightsController\.php|RecommendationController\.php|Co2Controller\.php|FlexibilityController\.php|ConsumptionController\.php|EvChargingController\.php):/';
+        // von Lesewegen (GET: Bericht, PDF, Monate, Empfehlungen, Flexibilität, Rechte) schreiben nichts; v3.15.0 (K5) der Bericht der
+        // Werkstatt (POST, liest nur) mit `inline=1` wie der Jahresbericht
+        $allowed = '/^(Prompts\.php|ReportController\.php|RightsController\.php|RecommendationController\.php|Co2Controller\.php|FlexibilityController\.php|ConsumptionController\.php|EvChargingController\.php|WorkshopReportController\.php):/';
         self::assertSame([], array_values(array_filter($hits, fn($h) => !preg_match($allowed, $h))), 'eigene Lesart für Wahrheitswerte');
     }
 }

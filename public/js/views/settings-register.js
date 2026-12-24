@@ -8,7 +8,7 @@
 import { t, tp } from '../lib/i18n.js';
 import { escapeHtml as esc } from '../lib/format.js';
 import { icon } from '../lib/icons.js';
-import { atLeast, viewLevel } from '../lib/levels.js';
+import { viewAllowed } from '../lib/levels.js';
 import { buildIndex, searchIndex, countText } from '../lib/settings-index.js';
 import { GROUPS } from './settings-fields.js';
 
@@ -42,7 +42,8 @@ function topics(settings, defaultUpdates) {
 
 export function renderRegister({ settings, defaultUpdates, cards }) {
   const rows = topics(settings, defaultUpdates);
-  const visible = rows.filter(x => atLeast(viewLevel(x.gate)));
+  // v3.15.0 (#104) — Zugang und System nach dem Schalter „Technik und Anbindungen“, die übrigen nach der Stufe
+  const visible = rows.filter(x => viewAllowed(x.gate));
   const hidden = rows.length - visible.length;
   return `
     <div class="such" role="search" data-role="settings-search">

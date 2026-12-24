@@ -8,7 +8,7 @@ where each release stands. You can suggest your own ideas any time under
 *Auf Deutsch:* [roadmap.md](roadmap.md). For contributors: the [planning page](roadmap-planung.md) with
 every open item and the rules, earlier concepts in the [archive](roadmap-archiv.md) (both in German).
 
-**As of:** 9 Dec 2026 · **Current version:** v3.14.0
+**As of:** 24 Dec 2026 · **Current version:** v3.15.0
 
 ---
 
@@ -17,10 +17,9 @@ every open item and the rules, earlier concepts in the [archive](roadmap-archiv.
 The order is set; dates are announced per release. A release has one theme and comes out when it is
 done and tested, usually after two to four weeks.
 
-| Version | Theme | What it is about |
-|---|---|---|
-| **v3.15.0** | **Prices and costs** | Price changes in the middle of a billing year are split the way suppliers do it (gas by degree days), in time for the first bills across 1 January 2027. Prices and the standing charge for the Home Assistant energy dashboard. Plus plug-in solar as a case of its own, gas meters for hot water only and PHP 8.6. Under the hood, the German rules move into a country module of their own, with unchanged figures: the base for more countries. |
-| **v3.16.0** | **Understandable for everyone** | Long texts in the app as clear as the new help, technical settings separate from the usage level, the grid operator’s credit in the inbox. |
+| Version | Theme | For you | Under the hood |
+|---|---|---|---|
+| **v3.16.0** | **Understandable for everyone** | Long texts in the app as clear as the new help, the costs from Home Assistant as a statistic of their own, templates for moving in from common apps. | The consumption calculation moves into smaller building blocks, with unchanged figures: the base for a new attempt at the forecast by the weather. |
 
 ---
 
@@ -36,10 +35,8 @@ done and tested, usually after two to four weeks.
 - **Heat pump and PV forecast by the weather:** in a preliminary study on the test household, no building block met
   its threshold set in advance, not even with a curved heating curve (#38). The notes in the app remain; a new attempt
   has no release yet.
-- **Ideas without a date:** deadlines and advance payments as a calendar and “To do” as a to-do list in Home
-  Assistant, checking a switching offer against your own consumption, “Is a
-  dynamic tariff worth it?” with your own quarter hours, recalculating § 14a module 1 or 2, more countries in
-  Europe. You decide what comes first: give the ideas on the
+- **Ideas without a date:** checking a switching offer against your own consumption, more countries in Europe.
+  You decide what comes first: give the ideas on the
   [board](https://github.com/users/Bingerminger/projects/1/views/3) under “Accepted” a 👍, and post new ideas under
   [Discussions → Ideas](https://github.com/Bingerminger/energietracker/discussions/categories/ideas).
 - **Every year:** CO₂ price and the flat-rate electricity price, as soon as they are published.
@@ -68,6 +65,7 @@ done and tested, usually after two to four weeks.
 
 | Version | Date | Theme |
 |---|---|---|
+| v3.15.0 | 24 Dec 2026 | **What can we save?** **For you:** the workshop works in three stages with your own data: what you pay today, what works without spending money and what solar, a battery, a heat pump or insulation brings, with a PDF report; assigning documents and finding them again in the archive (#123, #124); is a dynamic tariff worth it (#88) and module 1, 2 or 3 under § 14a (#89); prices in the middle of the year split the way suppliers do it; prices for the Home Assistant energy dashboard (#84), plus calendar, tasks and diagnostics (#83, #86); plug-in solar as a case of its own (#100); the grid operator’s credit in the inbox (#82, experimental); the advance payment plan for feed-in (#128). **Under the hood:** the German rules in a country module of their own, PHP 8.6. |
 | v3.14.0 | 8 Dec 2026 | A new start, moving from other apps, months by the weather: start empty, look at a sample household and leave it again, start over with a backup first, meters only for the chosen utilities and a "First steps" list (#94), meters and readings from the Home Assistant history or a spreadsheet, monthly values by degree days and sun, a note when a reading from Home Assistant stays the same (#69), long histories faster, a balance that stays put at the end of a contract, the basic supply with two weeks' notice |
 | v3.13.0 | 17 Nov 2026 | Battery, wall box and peak/off-peak in the forecast: feed-in by the sun, a new battery and a new wall box in the forecast, peak and off-peak as one contract (#40), the check at entry knows the season (#65), the integration from the Marketplace (formerly HACS) |
 | v3.12.0 | 10 Nov 2026 | Energietracker for your AI: MCP with the origin of every figure, proposals instead of writes, the HACS integration, a new interface, the balance of meter groups (#58) |

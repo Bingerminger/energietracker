@@ -7,6 +7,7 @@ use Energietracker\Config\Utilities;
 use Energietracker\Services\BillService;
 use Energietracker\Services\ContractService;
 use Energietracker\Services\ConversionFactorService;
+use Energietracker\Services\FeedInPayoutService;
 use Energietracker\Services\I18nService;
 use Energietracker\Services\MeterService;
 use Energietracker\Services\ReadingService;
@@ -36,7 +37,15 @@ final class Applier
     // Preiszeilen der Wasser-Bestandteile wie die übrigen Preise
     private const ORDER = ['meter_ids', 'contract_create', 'contract_start', 'contract_ids', 'contract_supply_kind', 'contract_price', 'contract_base_price',
         'contract_water_price',
-        'contract_advance', 'contract_end', 'meter_change', 'reading', 'bill', 'bill_book', 'gas_factor', 'reminder'];
+        'contract_advance', 'contract_end', 'meter_change', 'reading', 'bill', 'bill_book', 'feed_in_payout', 'gas_factor', 'reminder'];
+
+    /** v3.15.0 (#82) — Auszahlungen der Einspeisung aus der Gutschrift des Netzbetreibers. */
+    private ?FeedInPayoutService $feedInPayouts = null;
+
+    public function attachFeedInPayouts(FeedInPayoutService $payouts): void
+    {
+        $this->feedInPayouts = $payouts;
+    }
 
     public function __construct(
         private MeterService $meters,
@@ -90,6 +99,7 @@ final class Applier
                         in_array($type, ['price_change', 'advance_change'], true) ? $att : ''),
                     'meter_ids' => $this->meterPatch($u, (string)$d['meter_id'], ['malo_id' => $d['malo_id']]),
                     'meter_change' => $this->meterChange($u, $d),
+                    'feed_in_payout' => $this->feedInPayout($d, $entry),
                     'gas_factor' => $this->gasFactor($d),
                     'reminder' => $this->reminder($d, $note),
                     // eine Art, die diese Version nicht kennt: Die Vorschau stammt von woanders
@@ -188,6 +198,8 @@ final class Applier
             $out['items'] = [...$kept, ...$d['items']];
         }
         if (isset($d['notice'])) $out['notice'] = $d['notice'];
+        // v3.15.0 (E15) — Teilmengen laut Dokument ersetzen die erfassten (eine Korrektur ohne sie nimmt sie zurück)
+        if (isset($d['quantity_parts']) || ($correction && !empty($old['quantity_parts']))) $out['quantity_parts'] = $d['quantity_parts'] ?? null;
         if (!$correction && empty($old['issued_on']) && isset($d['issued_on'])) $out['issued_on'] = $d['issued_on'];
         // v3.11.0 (integration) — Rechnungsnummer: die der geltenden Fassung (eine Korrektur trägt ihre eigene,
         // Briefe beziehen sich auf sie); sonst ergänzt sie eine fehlende
@@ -264,6 +276,19 @@ final class Applier
     {
         $this->meters->replaceDevice($u, (string)$d['meter_id'], array_diff_key($d, ['meter_id' => 1]));
         return ['type' => 'meter', 'utility' => $u, 'id' => (string)$d['meter_id']];
+    }
+
+    /**
+     * v3.15.0 (#82) — Auszahlung der Einspeisung, derselbe Weg wie „Auszahlung erfassen“ an der Saldo-Karte:
+     * positiv Geld an den Haushalt, negativ eine Rückforderung. Die Notiz nennt das Dokument.
+     */
+    private function feedInPayout(array $d, array $entry): array
+    {
+        if ($this->feedInPayouts === null) throw new LocalizedException('errors.inbox.proposalStale', [], 'feed-in payouts not attached');
+        $note = $this->i18n->t(($d['part'] ?? '') === 'advances' ? 'inbox.applied.feedInAdvances' : 'inbox.applied.note', ['name' => (string)($entry['name'] ?? '')]);
+        $p = $this->feedInPayouts->create(array_intersect_key($d, array_flip(['meter_id', 'date', 'amount', 'period_from', 'period_until']))
+            + ['note' => mb_substr($note, 0, FeedInPayoutService::NOTE_MAX), 'source' => 'inbox']);
+        return ['type' => 'feed_in_payout', 'utility' => FeedInPayoutService::UTILITY, 'id' => (string)$p['id']];
     }
 
     /** Gas-Umrechnung als neuer Stichtag der Liste (dieselbe Prüfung wie die Einstellungen). */

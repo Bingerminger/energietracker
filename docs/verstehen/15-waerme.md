@@ -138,6 +138,15 @@ CSV-Monatsübersicht, Jahresbericht.
   Modells. Der gemessene Saldo („Saldo am …“) enthält sie nicht. Endet ein
   Zeitraum am 31. März und beginnt der nächste am 1. April, ist das keine Lücke.
   <!-- /doc-claim -->
+  <!-- doc-claim: plan-advances-tile (PeriodPlanAdvancesTest) -->
+  *(v3.15.0)* **Für einen ganzen Monat ohne Zeitraum nach dem ersten Zeitraum
+  zählt die Kachel „Abschläge“ die Abschläge** nach dem Plan des Vertrags mit,
+  bis heute, in früheren Jahren und wenn die Saldo-Karte im Vorjahr beginnt. Die
+  Kosten dieser Monate kennt die Kachel nicht. Darum steht statt des Saldos „Für n
+  Monate fehlt der Verbrauch“, beginnt die Karte im Vorjahr „siehe Saldo-Karte“.
+  Ein Jahr ganz ohne Zeitraum bekommt seinen Jahresknopf; Verbrauch, Kosten und
+  CO₂ zeigen dort „—“.
+  <!-- /doc-claim -->
 - **Keine Überschneidung.** Zwei Zeiträume desselben Zählers dürfen sich nicht
   überschneiden; der zweite wird abgewiesen.
 - **Gas:** Ein Zeitraum kann in kWh (Verbrauch) oder in m³ (Zählereinheit)

@@ -943,6 +943,9 @@ nur die gemessenen Monate.
 `projected_end_balance > 5`, `refund` (Guthaben) bei `< -5`, sonst
 `balanced`. Bei PV-Einspeisung ist die Achse umgedreht: `payout`, `reclaim`,
 `balanced`. Die Oberfläche übersetzt den Schlüssel (`utility.verdict.*`).
+*(v3.15.0)* Mit `advance_missing: true` (kein Abschlag eingetragen) ist die Zahl
+kein Saldo, sondern Kosten: Karte und KI urteilen nicht, `/api/summary` meldet
+dann `verdict: null`.
 Bis v1.9.x standen hier deutsche Wörter — v2.0.0 hat das **ohne Ankündigung**
 geändert; genau deshalb gibt es seit v2.6.0 die
 [Stabilitätszusage](api.md#stabilitätszusage-v260).
@@ -1396,8 +1399,8 @@ curl 'http://nas.local:8080/api.php/api/utility/gas/meters/m_gas_main/forecast?c
 
 Die Antwort trägt zusätzlich `co2_scenario` (`eur_t`, `from`,
 `delta_ct_per_kwh`, `delta_cost_12m_eur`) und je Prognosemonat ab 2027
-`co2_delta_eur`. Bei 150 statt 60 €/t sind das für Gas
-(150 − 60) × 0,18139 / 10 × 1,19 = 1,94 ct je kWh mehr. Die Prognose selbst
+`co2_delta_eur`. Bei 150 statt 65 €/t (Preis 2027) sind das für Gas
+(150 − 65) × 0,18139 / 10 × 1,19 = 1,83 ct je kWh mehr. Die Prognose selbst
 ändert sich nicht.
 
 ---
@@ -1457,7 +1460,8 @@ Regeln und Formel: [API-Referenz → Börsenstrompreise](api.md#börsenstromprei
 
 ### Von SMARD laden — `POST /api/market-prices/sync-smard`
 
-Der einzige Abruf dieser Art, nur auf Anfrage:
+Nur auf Anfrage; *(v3.15.0)* antwortet SMARD nicht oder fehlen Monate, holt derselbe Aufruf sie von Energy-Charts
+(`energy_charts_months` in der Antwort):
 
 ```bash
 curl -X POST 'http://nas.local:8080/api.php/api/market-prices/sync-smard'

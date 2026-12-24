@@ -707,8 +707,16 @@ async function homeAssistant(name, dienst, base, { schluessel = null } = {}) {
     if (soll.ab11) {
         const n = soll.neu;
         check(`${name}: Sensoren der Integration 1.1.0 (Tank, Prognose der Gruppe, Auszahlungen) aus /api/summary`,
-            n.tank >= 4 && n.gruppenPrognose >= 2 && n.auszahlungen >= 3 && einheitenGeprueft === n.tank + n.gruppenPrognose + n.auszahlungen,
-            `Tank ${n.tank}, Gruppe ${n.gruppenPrognose}, Auszahlungen ${n.auszahlungen}, Einheiten ${einheitenGeprueft}`);
+            n.tank >= 4 && n.gruppenPrognose >= 2 && n.auszahlungen >= 3
+                && einheitenGeprueft === n.tank + n.gruppenPrognose + n.auszahlungen + n.preise,
+            `Tank ${n.tank}, Gruppe ${n.gruppenPrognose}, Auszahlungen ${n.auszahlungen}, Preise ${n.preise}, Einheiten ${einheitenGeprueft}`);
+    }
+    // v3.15.0 (Integration 1.3.0): Preise für das Energie-Dashboard (#84), zwei Kalender und zwei Aufgabenlisten (#83, #86)
+    if (soll.ab13) {
+        const uids = new Set(reg.sensoren.map((x) => String(x.unique_id ?? '').slice(`${summary?.instance_id}_`.length)));
+        const listen = ['calendar_deadlines', 'calendar_payments', 'todo_list', 'notices'].filter((k) => uids.has(k));
+        check(`${name}: Integration 1.3.0: Preis-Sensoren und Kalender und Aufgabenlisten aus /api/summary`,
+            soll.neu.preise >= 3 && listen.length === 4, `Preise ${soll.neu.preise}, Kalender und Listen ${listen.length} von 4`);
     }
     const fehlerLog = logZeilen(dienst, /(ERROR|Traceback).*energietracker|custom_components\/energietracker/i, 4);
     check(`${name}: keine Fehler der Integration im Protokoll`, fehlerLog.length === 0, fehlerLog.join(' | ').slice(0, 300));

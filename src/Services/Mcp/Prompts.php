@@ -30,6 +30,8 @@ class Prompts
         'yearly_report'   => ['year' => false, 'billing_period' => false],
         'bill_review'     => ['document_id' => false, 'bill_id' => false, 'utility' => false],
         'deadlines_check' => ['days' => false],
+        // v3.15.0 (W5, E61) — der Werkstatt in drei Stufen eine Auswahl vorschlagen (propose_workshop_scenario)
+        'workshop_proposal' => [],
     ];
 
     /** Fristen im Monatsbericht: so viele Tage voraus (Konzept §3.6) */
@@ -86,6 +88,9 @@ class Prompts
             'yearly_report'   => $this->yearly($a, $ctx),
             'bill_review'     => $this->billReview($a, $ctx),
             'deadlines_check' => $this->deadlines($a, $ctx),
+            // Ablauf, Regeln der Werkstatt (nie Förderung, Beträge nur aus der Antwort, Anrede „ihr“); mit Lese-Schlüssel nur zeigen
+            'workshop_proposal' => $this->t('mcp.prompts.workshop_proposal.text', $ctx) . ' '
+                . $this->t('mcp.prompts.workshop_proposal.' . ($ctx->allows(Tool::WRITE) ? 'propose' : 'readOnly'), $ctx),
         };
         return [
             'description' => $this->t("mcp.prompts.$name.description", $ctx),

@@ -367,6 +367,8 @@ const PERSONA = {
   'etw-fernwaerme': () => shapes.block(5, 8, 20, 28, { rows: 3, cols: 2 }) + shapes.heat(29, 34, 0.7) + shapes.ground(3, 37, 36),
   'eigenheim-klassisch': () => shapes.house(5, 7, 30, 29, { chimney: true }) + shapes.ground(3, 37, 36),
   'eigenheim-modern': () => shapes.house(5, 9, 30, 27) + shapes.sun(31, 7, 3.5) + shapes.ground(3, 37, 36),
+  // v3.15.0 (F1052) — Wohnhaus mit einem Modul am Balkon und Sonne
+  'wohnung-balkonkraftwerk': () => shapes.block(7, 8, 20, 28, { rows: 3, cols: 2 }) + shapes.panel(24, 24, 9) + shapes.sun(32, 8, 3.5) + shapes.ground(3, 37, 36),
   showcase: () => shapes.magnifier(17, 17, 9),
 };
 

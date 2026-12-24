@@ -98,6 +98,12 @@ einrichten“** auf der Zählerseite von Strom.
 **Verbindungen** stehen nicht im Assistenten, sondern als Punkte der Liste, jeder mit seiner Voraussetzung: „Personen
 und Zugänge“ und „Benachrichtigungen an Home Assistant“ (Erfahren), „evcc anbinden“ (Experte).
 
+**Technik und Anbindungen** *(v3.15.0)*: Die Punkte „Home Assistant verbinden und Zähler zuordnen“, „KI verbinden“,
+„evcc anbinden“, „Benachrichtigungen an Home Assistant“ und „Personen und Zugänge“ folgen dem Schalter **„Technik und
+Anbindungen zeigen“**: Ist er an, stehen sie offen in der Gruppe deiner Stufe, mit dem Hinweis, wohin sie gehören;
+ist er aus, bleiben sie in ihrer Gruppe. Gezählt werden sie wie bisher
+([Nutzungsstufen § 4](../referenz/stufen.md#4-technik-und-anbindungen-v3150)).
+
 **Nach dem Einspielen einer Sicherung** zeigt die Liste Verwaltern zuerst **„Wieder in Betrieb“**: was eine Sicherung
 bewusst nicht mitbringt. **„Verbindungen prüfen“** erscheint nur, wenn eine Verbindung mit eigener Seite unter
 „Verbindungen“ eingerichtet ist: „Auslesen der Post“, „evcc“ oder „Benachrichtigungen“. **Schon das Öffnen** der Seite
@@ -114,7 +120,8 @@ zählen für den Hauszustand.
 ist**: Die Grundlagen stehen ab dem ersten Tag und bleiben stehen. Fällig ist sie, sobald seit dem Stand mehr Tage
 vergangen sind als unter „Warnung nach“ (Vorgabe 45). Der Punkt nennt diesen Tag und bietet eine eigene Erinnerung unter
 „Termine“ an. **Ab diesem Tag** erinnert „Zu tun“ an die Ablesung („Zählerstand ablesen“), und der zweite Stand steht
-wieder „Als Nächstes“ in der Liste. **Verbrauch sofort** bringt das freiwillige Feld **„Stand von der letzten
+wieder „Als Nächstes“ in der Liste. *(v3.15.0)* **Er zählt weiter, sobald die übrigen Grundlagen stehen:** Das Haus
+bleibt „Eingerichtet“ und fällt nicht auf „Einrichtung n von m“ zurück. **Verbrauch sofort** bringt das freiwillige Feld **„Stand von der letzten
 Rechnung“** auf „Zählerstände“: Es steht an jedem Zähler ohne Stand, sein Datum muss vor dem neuen Stand liegen, und
 beide werden zusammen gespeichert.
 
@@ -145,7 +152,7 @@ Beispielhaushalt.
 
 Sobald zwei Stände und ein Vertrag da sind:
 
-- **Übersicht:** als Einsteiger drei Antworten (Bekomme ich Geld zurück? Mehr oder weniger als im Vorjahr? Was ist zu
+- **Übersicht:** als Einsteiger drei Antworten (Reicht mein Abschlag? Mehr oder weniger als im Vorjahr? Was ist zu
   tun?), ab „Erfahren“ dazu Kacheln je Verbrauchsart.
 - **Seite je Verbrauchsart:** Monatstabelle mit Verbrauch, Kosten und Saldo, die Vertrags- und Saldo-Karte mit der
   erwarteten Abrechnung.
@@ -170,7 +177,7 @@ Sobald zwei Stände und ein Vertrag da sind:
 Einstellungen → **Daten und Sicherung** → Sicherung und Wiederherstellung → **Sicherung herunterladen**: ein
 vollständiger, portabler Stand (Format 3.0). Im Docker-Betrieb liegen deine Daten ohnehin im eingebundenen
 `data/`-Ordner. Vor Neu anfangen, dem Beispielhaushalt und dem Löschen eines Zählers samt Daten legt die App
-selbst einen Snapshot an ([Sicherung zurückholen](tutorial-neu-anfangen.md#5-sicherung-zurückholen)).
+selbst eine Sicherung an ([Sicherung zurückholen](tutorial-neu-anfangen.md#5-sicherung-zurückholen)).
 
 ---
 

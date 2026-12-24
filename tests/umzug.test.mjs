@@ -63,11 +63,25 @@ const preview = {
 };
 const calls = [];
 const replies = {};   // v3.14.0 — andere Antworten für einen späteren Lauf des Dialogs
+// v3.15.0 (Paket P6) — Erkennung am Kopf: Antwort in der Form von POST /api/household/import-format
+const OWN = { id: 'own-readings-csv1-12', name: 'Ablesungen aus dem Energietracker (CSV-Format 1)',
+  mapping: { delimiter: ';', skip_rows: 1, form: 'long', date_col: 3, time_col: null, meter_col: 1, value_col: 4, value_kind: 'counter', interval_stamp: 'start',
+             field_cols: { price_cents: 5, note: 6, is_estimated: 7, is_future: 8, is_billing_only: 9, reported_on: 10, is_verified: 11 } },
+  evidence: { from: '3.13.0', until: null, checked: '2026-12-09' } };
+const formatCalls = [];
 global.fetch = async (url, opts = {}) => {
   const u = String(url);
   const m = u.match(/public\/locales\/([a-z]+)\.json$/);
   if (m) return new Response(readFileSync(resolve(ROOT, 'public', 'locales', `${m[1]}.json`), 'utf8'), { status: 200 });
   const ok = (data) => new Response(JSON.stringify({ success: true, data }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  if (u.includes('/api/household/import-format')) {
+    const body = JSON.parse(opts.body || '{}');
+    formatCalls.push({ url: u, method: opts.method, body });
+    // eine langsame Antwort für die eigene Datei (die Antwort kommt, wenn schon eine andere Datei gewählt ist)
+    if (replies.slow && String(body.csv || '').startsWith('Zaehler-ID;')) await new Promise(r => setTimeout(r, replies.slow));
+    if ('format' in replies) return ok({ format: replies.format });
+    return ok({ format: String(body.csv || '').startsWith('Zaehler-ID;') ? OWN : null });
+  }
   if (u.includes('/api/utilities')) return ok(UTILITIES);
   if (/\/api\/settings$/.test(u)) return ok(SETTINGS);
   const mm = u.match(/\/api\/utility\/([a-z_]+)\/meters$/);
@@ -115,6 +129,10 @@ file.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
 await tick();
 t('Dateiname und Kopf der Datei', document.querySelector('[data-role="move-name"]')?.textContent === 'history.csv'
   && document.querySelector('[data-role="move-head"]')?.textContent.startsWith('entity_id,state,last_changed'));
+// v3.15.0 (Paket P6) — die Erkennung fragt bei jeder Datei, auch mit der Voreinstellung; ohne Treffer bleibt alles
+t('Erkennung am Kopf: der Anfang der Datei, ohne Treffer bleibt die Herkunft', formatCalls.length === 1 && formatCalls[0].method === 'POST'
+  && formatCalls[0].body.csv === H.formatHead(csv) && document.querySelector('input[name="move-preset"]:checked')?.value === 'home_assistant'
+  && document.querySelector('[data-role="move-format"]').textContent === '' && calls.length === 0);
 document.querySelector('[data-act="check"]').click();
 await tick();
 t('„Datei prüfen“: Trockenlauf mit der Voreinstellung', calls.length === 1 && calls[0].url.includes('dry_run=1')
@@ -172,6 +190,8 @@ t('breit: die Spalten der Zähler aus der Kopfzeile', [...document.querySelector
 [...document.querySelectorAll('[data-act="check"]')].at(-1).click();
 await tick();
 t('Zuordnung im Körper', JSON.stringify(calls.at(-1).body.mapping) === JSON.stringify({ form: 'wide', skip_rows: 1, date_col: 0, time_col: null, value_kind: 'counter', value_cols: [1, 2] }) && !calls.at(-1).body.preset);
+t('keine Vorlage: der Hinweis, die Spalten selbst zuzuordnen', [...document.querySelectorAll('[data-role="move-format"]')].at(-1).textContent.trim()
+  === 'Die Datei passt zu keiner Vorlage. Ordne die Spalten selbst zu.');
 
 // v3.14.0 — eine Reihe ohne gültige Zeile (Status `empty`): Die Vorschau sagt, dass daraus nichts wird, beim neuen
 // Zähler, dass er nicht angelegt wird. Antworten in der Form des Servers, Werte erfunden.
@@ -206,6 +226,124 @@ t('ohne gültige Zeile kein Block mit Ständen', !/Kaputt · 0 Stände|Gasuhr ·
 t('die übrigen Stände bleiben übernehmbar', [...document.querySelectorAll('[data-act="import"]')].at(-1).textContent === '2 Stände übernehmen'
   && [...document.querySelectorAll('[data-act="import"]')].at(-1).disabled === false);
 t('der Grund steht in den Meldungen', flat3.includes('Ungültiger Zählerstand „-3.5“'));
+
+// v3.15.0 (Paket P6, E14) — Erkennung am Kopf: Die eigene Datei wählt „Andere App oder Tabelle“, belegt die Zuordnung
+// vor und sagt „Erkannt“; Felder ohne Bedienelement gehen mit, jede Spalte bleibt änderbar.
+console.log('Erkennung am Kopf');
+t('Bausteine: Anfang der Datei', H.formatHead(Array.from({ length: 500 }, (_, i) => `z${i}`).join('\r\n')).split('\n').length === H.FORMAT_HEAD_LINES
+  && H.formatHead('a\r\nb\rc') === 'a\nb\nc');
+t('Bausteine: Zuordnung über der Vorlage, Spalten nur aus dem Dialog',
+  JSON.stringify(H.mergedMapping(OWN.mapping, { form: 'long', skip_rows: 2 })) === JSON.stringify({ delimiter: ';', skip_rows: 2, form: 'long', date_col: 3, time_col: null,
+    value_kind: 'counter', interval_stamp: 'start', field_cols: OWN.mapping.field_cols }) && JSON.stringify(H.mergedMapping(null, { form: 'long' })) === JSON.stringify({ form: 'long' }));
+t('Bausteine: ein anderer Aufbau nimmt die Merkerspalten nicht mit', !('field_cols' in H.mergedMapping(OWN.mapping, { form: 'wide' })));
+t('Bausteine: Merker der Vorschau in fester Reihenfolge, null ausgelassen',
+  H.flagsLine({ note: 2, is_future: 1, price_cents: 0, is_estimated: 3 }) === 'Merker aus der Datei: Zukünftig (1), Geschätzt (3), Notiz (2).'
+  && H.flagsLine({ note: 0 }) === '' && H.flagsLine(undefined) === '' && Object.keys(H.FLAG_LABELS).length === 8, H.flagsLine({ note: 2, is_future: 1, is_estimated: 3 }));
+// v3.15.0 (E44) — die Uhrzeit des Werts als achter Merker, zuletzt
+t('Bausteine: Uhrzeit als Merker der Vorschau', H.flagsLine({ note: 1, time_of_day: 4 }) === 'Merker aus der Datei: Notiz (1), Uhrzeit (4).', H.flagsLine({ note: 1, time_of_day: 4 }));
+[...document.querySelectorAll('[data-act="cancel"]')].at(-1).click();
+await tick();
+H.openHouseholdImport();
+await tick();
+const own = 'Zaehler-ID;Zaehler;Geraet-ID;Datum;Zaehlerstand;Preis (ct);Notiz;Geschaetzt;Zukunft;Nur-Abrechnung;Gemeldet-am;Bestaetigt\r\n'
+  + 'm_strom_default;Hauptzähler;d1;2025-01-01;1000;;;nein;nein;nein;;nein\r\nm_strom_default;Hauptzähler;d1;2025-02-01;1310,5;;"Zeile eins\r\nZeile zwei; mit Semikolon";ja;nein;nein;;nein\r\n';
+const f4 = [...document.querySelectorAll('[data-role="move-file"]')].at(-1);
+Object.defineProperty(f4, 'files', { value: [{ name: 'energietracker-strom-ablesungen.csv', text: async () => own }], configurable: true });
+const before4 = formatCalls.length;
+f4.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+await tick();
+const box4 = [...document.querySelectorAll('.modal, [role="dialog"]')].at(-1);
+const q4 = (s) => [...document.querySelectorAll(s)].at(-1);
+t('erkannt: eine Anfrage mit dem Anfang der Datei', formatCalls.length === before4 + 1 && formatCalls.at(-1).body.csv === H.formatHead(own));
+t('erkannt: „Andere App oder Tabelle“ gewählt, Zuordnung sichtbar', [...box4.querySelectorAll('input[name="move-preset"]')].find(x => x.checked)?.value === ''
+  && q4('[data-role="move-mapping"]').hidden === false);
+const note4 = q4('[data-role="move-format"]');
+t('erkannt: „Erkannt: …“ mit dem Namen der Vorlage', note4.querySelector('strong')?.textContent === 'Erkannt:'
+  && note4.textContent.includes('Ablesungen aus dem Energietracker (CSV-Format 1)') && note4.textContent.includes('ändere sie'), note4.textContent);
+t('erkannt: Aufbau, Kopfzeilen, Art des Werts vorbelegt', q4('#move-form').value === 'long' && q4('#move-skip').value === '1' && q4('#move-kind').value === 'counter');
+t('erkannt: Spalten vorbelegt (Datum, Zähler, Stand), ohne Uhrzeit', q4('#move-date').value === '3' && q4('#move-meter').value === '1' && q4('#move-value').value === '4'
+  && q4('#move-time').value === '');
+t('erkannt: die Spalten heißen wie der Kopf der Datei', q4('#move-meter').selectedOptions[0]?.textContent === '2: Zaehler' && q4('#move-value').selectedOptions[0]?.textContent === '5: Zaehlerstand');
+const n4 = calls.length;
+[...document.querySelectorAll('[data-act="check"]')].at(-1).click();
+await tick();
+t('„Datei prüfen“: die Zuordnung samt Trennzeichen, Stempel und Merkerspalten der Vorlage', calls.length === n4 + 1 && !calls.at(-1).body.preset
+  && JSON.stringify(calls.at(-1).body.mapping) === JSON.stringify({ delimiter: ';', skip_rows: 1, form: 'long', date_col: 3, time_col: null, value_kind: 'counter',
+    interval_stamp: 'start', field_cols: OWN.mapping.field_cols, meter_col: 1, value_col: 4 }), JSON.stringify(calls.at(-1).body.mapping));
+// E27 — die Vorschau nennt die Merker aus der Datei je Zähler (Antwort in der Form des Servers, Werte erfunden)
+replies.preview = { ...preview, series: [{ ...preview.series[0], flags: { price_cents: 1, note: 2, is_estimated: 0, is_future: 1, is_billing_only: 1, reported_on: 0, is_verified: 0 } },
+  preview.series[1]] };
+[...document.querySelectorAll('[data-act="preview"]')].at(-1).click();
+await tick();
+t('Vorschau: Merker aus der Datei je Zähler', q4('[data-role="move-flags"]')?.textContent === 'Merker aus der Datei: Zukünftig (1), Nur Abrechnung (1), Preis (1), Notiz (2).',
+  q4('[data-role="move-flags"]')?.textContent);
+delete replies.preview;
+const meterSel = q4('#move-meter');
+meterSel.value = '0';
+meterSel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+[...document.querySelectorAll('[data-act="check"]')].at(-1).click();
+await tick();
+t('jede Spalte änderbar: Zählerspalte „Zaehler-ID“', calls.at(-1).body.mapping.meter_col === 0 && calls.at(-1).body.mapping.delimiter === ';');
+// Herkunft zurück auf Home Assistant: dann gilt die Voreinstellung, der Hinweis verschwindet nicht
+const ha4 = [...box4.querySelectorAll('input[name="move-preset"]')].find(x => x.value === 'home_assistant');
+ha4.checked = true;
+ha4.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+[...document.querySelectorAll('[data-act="check"]')].at(-1).click();
+await tick();
+t('Herkunft gewechselt: die Voreinstellung ohne Zuordnung', calls.at(-1).body.preset === 'home_assistant' && !calls.at(-1).body.mapping);
+
+// eine Vorlage mit Vorspann und Leerzeile: Die Kopfzeile ist die letzte übersprungene Zeile der Datei, wie beim Server
+[...document.querySelectorAll('[data-act="cancel"]')].at(-1).click();
+await tick();
+replies.format = { id: 'test', name: 'Testvorlage', mapping: { delimiter: ';', skip_rows: 4, form: 'wide', date_col: 0, time_col: 1, value_cols: [2], value_kind: 'counter', interval_stamp: 'start' } };
+H.openHouseholdImport();
+await tick();
+const f5 = [...document.querySelectorAll('[data-role="move-file"]')].at(-1);
+Object.defineProperty(f5, 'files', { value: [{ name: 'keller.csv', text: async () => 'Keller;09.12.2026;\n\n;;\nDatum;Zeit;Zählerstand\n01.03.2026;07:05;1001\n' }], configurable: true });
+f5.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+await tick();
+t('Vorspann mit Leerzeile: Spalten aus der Kopfzeile, Spalte des Stands gewählt',
+  [...document.querySelectorAll('input[name="move-col"]')].slice(-2).map(x => `${x.parentElement.textContent.trim()}=${x.checked}`).join('|') === '2: Zeit=false|3: Zählerstand=true'
+  && q4('#move-time').value === '1' && q4('#move-form').value === 'wide' && q4('#move-skip').value === '4');
+// die nächste Datei passt zu keiner Vorlage: Herkunft und Aufbau wie vor der Vorbelegung, kein „Erkannt“
+replies.format = null;
+const f6 = [...document.querySelectorAll('[data-role="move-file"]')].at(-1);
+Object.defineProperty(f6, 'files', { value: [{ name: 'tabelle.csv', text: async () => 'Datum;Strom;Wasser\n01.03.2026;1000,5;50,1\n' }], configurable: true });
+f6.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+await tick();
+const box6 = [...document.querySelectorAll('.modal, [role="dialog"]')].at(-1);
+t('nächste Datei ohne Vorlage: Kopfzeilen, Uhrzeit und Herkunft wie vorher', q4('#move-skip').value === '1' && q4('#move-time').value === ''
+  && [...box6.querySelectorAll('input[name="move-preset"]')].find(x => x.checked)?.value === 'home_assistant'
+  && q4('[data-role="move-format"]').textContent === '' && q4('[data-role="move-mapping"]').hidden === true);
+t('nächste Datei ohne Vorlage: Spalten aus ihrer Kopfzeile', [...document.querySelectorAll('input[name="move-col"]')].slice(-2)
+  .map(x => x.parentElement.textContent.trim()).join('|') === '2: Strom|3: Wasser');
+delete replies.format;
+
+// eine späte Antwort für eine Datei, die schon ersetzt ist, gilt nicht
+[...document.querySelectorAll('[data-act="cancel"]')].at(-1).click();
+await tick();
+H.openHouseholdImport();
+await tick();
+replies.slow = 60;
+const gen7 = [...[...document.querySelectorAll('.modal, [role="dialog"]')].at(-1).querySelectorAll('input[name="move-preset"]')].find(x => x.value === '');
+gen7.checked = true;
+gen7.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+const f7 = [...document.querySelectorAll('[data-role="move-file"]')].at(-1);
+Object.defineProperty(f7, 'files', { value: [{ name: 'eigene.csv', text: async () => own }], configurable: true });
+f7.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+await tick(2);
+t('während der Erkennung: Spalten schon gefüllt, kein Hinweis', q4('#move-date').options.length > 0 && q4('[data-role="move-format"]').textContent === '');
+Object.defineProperty(f7, 'files', { value: [{ name: 'tabelle.csv', text: async () => 'Datum;Strom\n01.03.2026;1000,5\n' }], configurable: true });
+f7.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+await tick();
+await new Promise(r => setTimeout(r, 90));
+await tick();
+const box7 = [...document.querySelectorAll('.modal, [role="dialog"]')].at(-1);
+t('späte Antwort der ersten Datei: die zweite bleibt ohne Vorlage', !q4('[data-role="move-format"]').textContent.includes('Erkannt')
+  && q4('[data-role="move-format"]').textContent.includes('passt zu keiner Vorlage')
+  && [...box7.querySelectorAll('input[name="move-preset"]')].find(x => x.checked)?.value === '' && q4('#move-form').value === 'wide'
+  && q4('#move-date').value === '0');
+delete replies.slow;
 
 console.log('Einstiege');
 const SD = await import(`${JS}/views/settings-data.js`);

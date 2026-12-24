@@ -19,6 +19,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { guardServer } from './server-guard.mjs';   // v3.15.0 — Server endet mit der Suite
 
 const require = createRequire(import.meta.url);
 const pw = require('playwright');
@@ -43,6 +44,7 @@ const port = Number(process.env.ET_SICHT_PORT) || await freePort();
 const proc = spawn('php', ['-S', `127.0.0.1:${port}`, 'router.php'], {
   cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null', ET_AUTH: 'off', ET_WEATHER: 'off' }, stdio: 'ignore',   // v3.14.0 (E6): der Auto-Abgleich fragte bis hier Open-Meteo
 });
+guardServer(proc);
 const BASE = `http://127.0.0.1:${port}/`;
 for (let i = 0; i < 40; i++) {
   const up = await fetch(`${BASE}api.php/api/health`).then(r => r.status < 500).catch(() => false);
@@ -53,9 +55,10 @@ for (let i = 0; i < 40; i++) {
 const browser = await pw.chromium.launch();
 
 /** Neue Seite mit Stufe und Sprache der Installation. */
-async function open({ width = 1440, level = 'expert', language = 'de', theme = 'light' } = {}) {
+async function open({ width = 1440, level = 'expert', language = 'de', theme = 'light', touch = null } = {}) {
   const mobile = width < 500;
-  const ctx = await browser.newContext({ viewport: { width, height: mobile ? 844 : 900 }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1, locale: 'de-DE', colorScheme: theme, serviceWorkers: 'block' });
+  // v3.15.0 (Feinschliff fs3) — `touch`: Finger auch breit (iPad, pointer: coarse); sonst nur am Handy
+  const ctx = await browser.newContext({ viewport: { width, height: mobile ? 844 : 900 }, isMobile: mobile, hasTouch: touch ?? mobile, deviceScaleFactor: 1, locale: 'de-DE', colorScheme: theme, serviceWorkers: 'block' });
   const page = await ctx.newPage();
   await page.goto(BASE, { waitUntil: 'domcontentloaded' });
   await page.evaluate(async ({ level, language }) => {
@@ -134,6 +137,7 @@ try {
       await go(page, r);
       const res = await page.evaluate(() => {
         document.querySelectorAll('#view details').forEach(d => { d.open = true; });
+        document.querySelectorAll('#view .fold:not(.fold--open) > .fold__head .fold__btn').forEach(b => b.click());   // v3.15.0 (Feinschliff F3)
         const out = { n: 0, bad: [], sw: document.documentElement.scrollWidth, w: document.documentElement.clientWidth };
         const FELD = '#view input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=color]), #view select, #view textarea';
         for (const f of document.querySelectorAll(FELD)) {
@@ -339,7 +343,41 @@ try {
     await page.waitForTimeout(150);
     const leer = await page.evaluate(() => [...document.querySelectorAll('.modal [aria-describedby]')].flatMap(e => e.getAttribute('aria-describedby').split(/\s+/)).filter(x => !document.getElementById(x)));
     ok('Zählertausch ohne letzten Stand: kein Verweis ins Leere', !!id && leer.length === 0, `${id} ${leer.join()}`);
-    await page.click('.modal [data-act="cancel"]');
+    // v3.15.0 (Feinschliff, #111) — „Letzte Ablesung“ im Tauschdialog ist der letzte Stand vor dem Tauschtag und folgt dem Datum
+    {
+      await page.click('.modal [data-act="cancel"]').catch(() => {});
+      const rs = (await page.evaluate(async (h) => (await (await fetch('api.php/api/utility/gas/readings?meter_id=m_gas_main', { headers: h })).json()).data, H))
+        .filter(r => !r.is_future && r.date).map(r => r.date).sort();
+      const de = (d) => d.split('-').reverse().join('.');
+      const mid = rs[Math.floor(rs.length / 2)];
+      await page.evaluate((d) => { location.hash = `#/household/meters?art=gas&replace=m_gas_main&date=${d}`; }, mid);
+      await page.waitForSelector('.modal #replace-form', { timeout: 8000 });
+      await page.waitForTimeout(150);
+      const hint = async () => page.evaluate(() => { const h = document.querySelector('.modal [data-role="swap-last-before"]'); return h ? { text: h.textContent, hidden: h.hidden } : null; });
+      const vorMitte = rs.filter(d => d < mid).pop();
+      const h1 = await hint();
+      ok('Zählertausch: „Letzte Ablesung“ ist der Stand vor dem Tauschtag, nicht der jüngste', rs.length >= 4 && !!h1 && h1.text.includes(de(vorMitte)) && !h1.text.includes(de(rs[rs.length - 1])), `${mid}: ${JSON.stringify(h1)}`);
+      await page.fill('.modal #replace-form [name="date"]', rs[0]);
+      await page.dispatchEvent('.modal #replace-form [name="date"]', 'change');
+      const h2 = await hint();
+      ok('Zählertausch: am Tag der ersten Ablesung kein Stand davor, kein Hinweis', !!h2 && h2.hidden, JSON.stringify(h2));
+      const after = new Date(Date.parse(rs[rs.length - 1]) + 86400000).toISOString().slice(0, 10);
+      await page.fill('.modal #replace-form [name="date"]', after);
+      await page.dispatchEvent('.modal #replace-form [name="date"]', 'change');
+      const h3 = await hint();
+      ok('Zählertausch: nach der letzten Ablesung ist sie der Hinweis', !!h3 && !h3.hidden && h3.text.includes(de(rs[rs.length - 1])), JSON.stringify(h3));
+      // v3.15.0 (Feinschliff fs3, Lücke aus fs) — auch die Rückfrage „kleiner als der letzte Stand“ nimmt den Stand vor dem gewählten Tag
+      await page.fill('.modal #replace-form [name="date"]', mid);
+      await page.dispatchEvent('.modal #replace-form [name="date"]', 'change');
+      await page.fill('.modal #replace-form [name="old_final_counter"]', '0,5');
+      await page.click('.modal [data-act="save"]');
+      await page.waitForFunction(() => document.querySelectorAll('.modal').length >= 2, null, { timeout: 5000 }).catch(() => {});
+      const ask = await page.evaluate(() => [...document.querySelectorAll('.modal')].at(-1)?.textContent.replace(/\s+/g, ' ') || '');
+      ok('Zählertausch: Rückfrage „kleiner als der letzte Stand“ folgt dem Datum', ask.includes(de(vorMitte)) && !ask.includes(de(rs[rs.length - 1])), ask.slice(0, 200));
+      await page.keyboard.press('Escape').catch(() => {});
+      await page.waitForTimeout(150);
+    }
+    await page.click('.modal [data-act="cancel"]', { timeout: 3000 }).catch(() => {});
     await page.evaluate(async ([m, h]) => { await fetch(`api.php/api/utility/gas/meters/${m}`, { method: 'DELETE', headers: h }); }, [id, H]);
     await ctx.close();
   }
@@ -380,6 +418,7 @@ try {
     await go(page, '/household/utilities');
     const tab = await page.evaluate(() => {
       document.querySelectorAll('#view details').forEach(d => { d.open = true; });
+      document.querySelectorAll('#view .fold:not(.fold--open) > .fold__head .fold__btn').forEach(b => b.click());   // v3.15.0 (Feinschliff F3)
       const t = [...document.querySelectorAll('#view .settings-field table')].find(x => x.getBoundingClientRect().width > 1);
       const f = t?.closest('.settings-field');
       return t ? { w: t.parentElement.getBoundingClientRect().width, f: f.getBoundingClientRect().width, wrap: t.parentElement.scrollWidth - t.parentElement.clientWidth } : null;
@@ -476,6 +515,7 @@ try {
     const ueberdeckt = (page) => page.evaluate(() => {
       const vis = (el) => { const b = el.getBoundingClientRect(); const s = getComputedStyle(el); return b.width > 1 && b.height > 1 && s.display !== 'none' && s.visibility !== 'hidden'; };
       document.querySelectorAll('#view details').forEach(d => { d.open = true; });
+      document.querySelectorAll('#view .fold:not(.fold--open) > .fold__head .fold__btn').forEach(b => b.click());   // v3.15.0 (Feinschliff F3)
       const felder = [...document.querySelectorAll('#view input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]), #view select, #view textarea')].filter(vis);
       const knoepfe = [...document.querySelectorAll('#view .btn, #view button')].filter(vis);
       const out = [];
@@ -520,6 +560,232 @@ try {
     }
     ok('S13: die Knöpfe der Benachrichtigungen gesehen („Neue ID“, „Löschen“ an Webhook und Token)', ['han-new-id', 'han-clear-webhook', 'han-clear-token'].every(x => gesehen.has(x)), [...gesehen].join(', '));
     ok('S13: Felder gefunden', felder > 200, String(felder));
+  }
+
+  // ── S14 (v3.15.0, W2a; seit K3b, E91): die Seite Prognose ohne Werkstatt je Zähler ─────────────────────────
+  // Bis zum Abbau prüfte S14 Antwort, Beispiele und „Zurücksetzen“ der Werkstatt je Zähler am Telefon. Jetzt: oben die drei
+  // Stufen, darunter „Je Zähler“ mit der Prognose im Detail, im Kopf die Anleitung; kein Querscrollen, nichts von der alten Seite.
+  for (const [width, theme] of [[390, 'light'], [390, 'dark'], [1440, 'light']]) {
+    const { ctx, page } = await open({ width, theme });
+    await go(page, '/forecast');
+    await page.waitForSelector('#ws-stages .wk-stair', { timeout: 30000 }).catch(() => {});
+    const res = await page.evaluate(() => {
+      const r = (el) => el?.getBoundingClientRect();
+      const stairs = r(document.querySelector('#ws-stages [data-role="wk-stairs"]'));
+      const head = r(document.querySelector('.ws-permeter')), classic = r(document.querySelector('#fc-classic'));
+      return {
+        w: document.documentElement.clientWidth, sw: document.documentElement.scrollWidth,
+        stairs: document.querySelectorAll('#ws-stages .wk-stair[data-stage]').length, stairsTop: Math.round(stairs?.top ?? -1),
+        headTop: Math.round(head?.top ?? -1), classicTop: Math.round(classic?.top ?? -1),
+        guide: !!document.querySelector('.section-head [data-role="fc-guide"]'),
+        old: !!document.querySelector('[data-role="ws-old"], #ws-form, #ws-decision, #ws-presets, [data-act="permeter"]'),
+      };
+    });
+    const tag = `S14 Prognose ${width} px ${theme}`;
+    ok(`${tag}: drei Stufen oben, darunter „Je Zähler“ und die Prognose im Detail`, res.stairs === 3 && res.stairsTop >= 0 && res.headTop > res.stairsTop && res.classicTop > res.headTop,
+      JSON.stringify(res));
+    ok(`${tag}: Anleitung im Kopf, nichts von der Werkstatt je Zähler`, res.guide && !res.old, JSON.stringify(res));
+    ok(`${tag}: kein Querscrollen der Seite`, res.sw <= res.w + 1, `${res.sw} > ${res.w}`);
+    // v3.15.0 (Lead, L-K3h) — klebende Treppe: Der Abstand über ihr deckt den Inhalt ab (tbild: beim Scrollen schien Text durch)
+    const gap = await page.evaluate(async () => {
+      const st = document.querySelector('#ws-stages [data-role="wk-stairs"]');
+      if (!st) return { hit: 'keine Treppe' };
+      const y = st.getBoundingClientRect().top + window.scrollY;
+      window.scrollTo(0, y + 500); (document.scrollingElement || document.documentElement).scrollTop = y + 500;
+      await new Promise(r => setTimeout(r, 400));
+      const r = st.getBoundingClientRect(), top = parseFloat(getComputedStyle(st).top) || 0;
+      const el = document.elementFromPoint(r.left + r.width / 2, r.top - 2);
+      return { top: Math.round(r.top), stickyTop: Math.round(top), stuck: Math.abs(r.top - top) < 2,
+        hit: el === st || st.contains(el) ? 'stairs' : (el ? `${el.tagName}.${String(el.className).slice(0, 40)}` : 'none') };
+    });
+    ok(`${tag}: klebende Treppe, der Abstand darüber deckt den Inhalt ab`, gap.stuck && gap.hit === 'stairs', JSON.stringify(gap));
+    await ctx.close();
+  }
+
+  // ── S15 (v3.15.0, wkf, E108): Werkstatt, Formulare im Raster ──────────────────────────────────────────────────
+  // Ein Raster je Block statt je Zeile: Stufe 1 (Experte) alle Felder an einer Kante; jedes Zahlenfeld einer Hebelkarte rechts in
+  // seiner Karte; „Preis von Hand“ in festen Spalten, auch ohne Angebot; in einer Reihe von „Preise und Werte“ die Felder auf einer
+  // Linie; „Alle Kombinationen“ zu beim ersten Aufruf, die Zahl rechts; am Handy kein Querscrollen. Gemessen wird an den Feldern,
+  // nicht an Klassen des Rasters (so fällt der alte Aufbau durch).
+  for (const width of [1280, 390]) {
+    const { ctx, page } = await open({ width });
+    const tag = `S15 Werkstatt ${width} px`;
+    const idle = () => page.waitForFunction(() => document.querySelector('#ws-stages [data-role="wk-stage"]')?.getAttribute('aria-busy') === 'false'
+      && document.querySelector('#ws-stages [data-role="wk-progress"]')?.hidden !== false, null, { timeout: 60000 }).catch(() => {});
+    const stage = async (n) => { await page.evaluate((n) => document.querySelector(`#ws-stages .wk-stair[data-stage="${n}"]`)?.click(), n); await page.waitForTimeout(400); await idle(); };
+    const over = () => page.evaluate(() => ({ w: document.documentElement.clientWidth, sw: document.documentElement.scrollWidth }));
+    // Abstand: eine Überschrift, die auf Inhalt folgt, klebt nicht daran (mindestens 20 px; vorher „Maßnahme anlegen“ / „Preis von Hand“)
+    const tight = () => page.evaluate(() => [...document.querySelectorAll('#ws-stages .wk-h4, #ws-stages .wk-p14a')].filter(h => h.offsetParent && h.previousElementSibling?.offsetParent)
+      .map(h => ({ h: h.textContent.trim().slice(0, 30), gap: Math.round(h.getBoundingClientRect().top - h.previousElementSibling.getBoundingClientRect().bottom) })).filter(x => x.gap < 20));
+    await go(page, '/forecast');
+    await page.waitForSelector('#ws-stages .wk-stair[data-stage]', { timeout: 30000 }).catch(() => {});
+    await idle();
+    // Stufe 1: Wetter, Modell, Kurve und die Leistung der vorhandenen Wärmepumpe
+    const s1 = await page.evaluate(() => {
+      const els = [...document.querySelectorAll('#ws-stages .wk-deeper select, #ws-stages .wk-deeper input.num')].filter(e => e.offsetParent);
+      const rows = els.map(e => { const l = document.querySelector(`label[for="${e.id}"]`) || e.closest('label')?.querySelector('span'); return { left: Math.round(e.getBoundingClientRect().left), label: l ? Math.round(l.getBoundingClientRect().bottom) : null, top: Math.round(e.getBoundingClientRect().top) }; });
+      return { n: els.length, lefts: [...new Set(rows.map(r => r.left))], above: rows.every(r => r.label != null && r.label <= r.top + 1) };
+    });
+    ok(`${tag}: Stufe 1 (Experte), alle Felder an einer Kante`, s1.n >= 3 && s1.lefts.length === 1, JSON.stringify(s1));
+    if (width < 500) ok(`${tag}: Stufe 1, Beschriftung über dem Feld`, s1.above, JSON.stringify(s1));
+    ok(`${tag}: Stufe 1 ohne Querscrollen`, (await over()).sw <= (await over()).w + 1, JSON.stringify(await over()));
+    // Stufe 2: Hebelkarten und „Preis von Hand“ (die Angebote kommen nach)
+    await stage(2);
+    await page.waitForSelector('#ws-stages select[data-pick="offer"]', { timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(300);
+    const s2 = await page.evaluate(() => {
+      const box = (el) => el?.getBoundingClientRect();
+      const levers = [...document.querySelectorAll('#ws-stages .wk-lever')].flatMap(card => {
+        const c = box(card), pad = parseFloat(getComputedStyle(card).paddingRight) || 0;
+        // rechte Kante des Felds samt Einheit: das letzte sichtbare Kind von `.wk-input` (die Hülle selbst kann die ganze Breite haben)
+        const end = (i) => [...(i.closest('.wk-input')?.children || [i])].filter(x => x.offsetParent).pop() || i;
+        return [...card.querySelectorAll('input.num')].filter(i => i.offsetParent).map(i => ({ key: card.dataset.leverCard || 'fuel', gap: Math.round(c.right - pad - box(end(i)).right) }));
+      });
+      const rows = [...document.querySelectorAll('#ws-stages [data-price]')].map(p => ({ u: p.dataset.price, offer: box(p.querySelector('select[data-pick="offer"]'))?.left ?? null,
+        work: box(p.querySelector('[data-p="working_price_ct"]'))?.left, base: box(p.querySelector('[data-p="base_eur_month"]'))?.left,
+        name: box(p.querySelector('.wk-price__name, :scope > span'))?.top, wTop: box(p.querySelector('[data-p="working_price_ct"]'))?.top, bTop: box(p.querySelector('[data-p="base_eur_month"]'))?.top }));
+      return { levers, rows };
+    });
+    ok(`${tag}: Stufe 2, jedes Zahlenfeld rechts in seiner Hebelkarte`, s2.levers.length >= 4 && s2.levers.every(l => Math.abs(l.gap) <= 2) && s2.levers.some(l => l.key === 'dryer' || l.key === 'hp_jaz' || l.key === 'fuel'),
+      JSON.stringify(s2.levers.filter(l => Math.abs(l.gap) > 2)));
+    const one = (xs) => new Set(xs.filter(x => x != null).map(Math.round)).size === 1;
+    ok(`${tag}: „Preis von Hand“ mit und ohne Angebot`, s2.rows.length >= 2 && s2.rows.some(r => r.offer == null) && s2.rows.some(r => r.offer != null), JSON.stringify(s2.rows));
+    if (width >= 500) ok(`${tag}: „Preis von Hand“, die Spalten fluchten`, one(s2.rows.map(r => r.work)) && one(s2.rows.map(r => r.base)) && one(s2.rows.map(r => r.offer))
+      && s2.rows.every(r => r.offer == null || r.offer < r.work), JSON.stringify(s2.rows));
+    else ok(`${tag}: „Preis von Hand“, je Art ein Block in fester Reihenfolge`, s2.rows.every(r => r.name < r.wTop && r.wTop < r.bTop), JSON.stringify(s2.rows));
+    ok(`${tag}: Stufe 2 ohne Querscrollen`, (await over()).sw <= (await over()).w + 1, JSON.stringify(await over()));
+    const t2 = await tight();
+    ok(`${tag}: Stufe 2, Überschriften mit Abstand nach oben`, t2.length === 0, JSON.stringify(t2));
+    // Stufe 3: „Preise und Werte“ offen, je Reihe die Felder auf einer Linie; „Alle Kombinationen“ zu, die Zahl rechts
+    await stage(3);
+    await page.waitForSelector('#ws-stages .wk-pick', { timeout: 60000 }).catch(() => {});
+    await idle();
+    await page.evaluate(() => { const b = document.querySelector('#ws-stages #wk-values .fold__btn'); if (b?.getAttribute('aria-expanded') === 'false') b.click(); });
+    await page.waitForTimeout(300);
+    const s3 = await page.evaluate(() => {
+      const out = [];
+      for (const grid of document.querySelectorAll('#ws-stages .wk-values')) {
+        const byRow = new Map();
+        for (const v of [...grid.children].filter(v => v.offsetParent && v.querySelector('input'))) {
+          const top = Math.round(v.getBoundingClientRect().top);
+          byRow.set(top, [...(byRow.get(top) || []), Math.round(v.querySelector('input').getBoundingClientRect().top)]);
+        }
+        out.push(...[...byRow.values()].filter(r => r.length > 1));
+      }
+      const fold = document.querySelector('#ws-stages section.fold[aria-labelledby="wk-combos-fold"]');
+      const head = fold?.querySelector('.fold__btn')?.getBoundingClientRect(), cnt = fold?.querySelector('.fold__count');
+      return { rows: out.length, bad: out.filter(r => new Set(r).size > 1), fold: !!fold, expanded: fold?.querySelector('.fold__btn')?.getAttribute('aria-expanded'),
+        hidden: !!fold?.querySelector('.fold__body')?.hasAttribute('hidden'), count: cnt?.textContent.trim() || '', gap: head && cnt ? Math.round(head.right - cnt.getBoundingClientRect().right) : null };
+    });
+    if (width >= 500) ok(`${tag}: „Preise und Werte“, in jeder Reihe die Felder auf einer Linie`, s3.rows >= 3 && s3.bad.length === 0, JSON.stringify(s3));
+    ok(`${tag}: „Alle Kombinationen“ zu beim ersten Aufruf, rechts die Zahl`, s3.fold && s3.expanded === 'false' && s3.hidden && /^\d+ Kombinationen?$/.test(s3.count) && s3.gap != null && s3.gap <= 24,
+      JSON.stringify(s3));
+    ok(`${tag}: Stufe 3 ohne Querscrollen`, (await over()).sw <= (await over()).w + 1, JSON.stringify(await over()));
+    const t3 = await tight();
+    ok(`${tag}: Stufe 3, Überschriften mit Abstand nach oben („Annahmen der Rechnung“, „§ 14a“)`, t3.length === 0, JSON.stringify(t3));
+    await ctx.close();
+  }
+
+  // S15 am iPad quer (1180 px mit Finger): Zahlenfelder der Werkstatt mit mindestens 16 px Schrift, sonst vergrößert Safari beim
+  // Antippen (die Regel der Werkstatt überstimmte die der Komponenten; webkit-check fand 15 px)
+  {
+    const { ctx, page } = await open({ width: 1180, touch: true });
+    await go(page, '/forecast');
+    await page.waitForSelector('#ws-stages .wk-stair[data-stage]', { timeout: 30000 }).catch(() => {});
+    await page.waitForFunction(() => document.querySelector('#ws-stages [data-role="wk-stage"]')?.getAttribute('aria-busy') === 'false', null, { timeout: 60000 }).catch(() => {});
+    const res = await page.evaluate(() => [...document.querySelectorAll('#ws-stages .wk-input input')].filter(i => i.offsetParent).map(i => parseFloat(getComputedStyle(i).fontSize)));
+    ok('S15 Werkstatt 1180 px mit Finger: Zahlenfelder ab 16 px Schrift', res.length >= 1 && res.every(x => x >= 16), JSON.stringify(res));
+    await ctx.close();
+  }
+
+  // ── v3.15.0 (Feinschliff F1, E76 R5): aktiver Reiter sichtbar bei 390 px, Zeichen, dass der Streifen weitergeht ──
+  {
+    const { ctx, page } = await open({ width: 390 });
+    const STRIP = `(() => {
+      const strips = [...document.querySelectorAll('#view .section-tabs, #view .sichten')].filter(s => s.offsetParent);
+      return strips.map(s => {
+        const a = s.querySelector('.active, [aria-current="page"], [aria-pressed="true"]');
+        const sr = s.getBoundingClientRect(); const ar = a?.getBoundingClientRect();
+        return { cls: s.className, over: s.scrollWidth > s.clientWidth + 1, left: s.scrollLeft, max: s.scrollWidth - s.clientWidth,
+          active: a ? a.textContent.trim().replace(/\\s+/g, ' ') : null,
+          inside: !!ar && ar.left >= sr.left - 1 && ar.right <= sr.right + 1,
+          mask: getComputedStyle(s).webkitMaskImage || getComputedStyle(s).maskImage || 'none',
+          start: s.classList.contains('tabs-more-start'), end: s.classList.contains('tabs-more-end') };
+      });
+    })()`;
+    let ueberlauf = 0;
+    for (const r of ['/settings/system', '/settings/data', '/report', '/flexibility', '/bill-check', '/utility/strom?view=readings', '/household/utilities']) {
+      await go(page, r);
+      const res = await page.evaluate(STRIP);
+      const sx = await page.evaluate(() => window.scrollX);
+      ok(`F1 ${r} (390 px): Reiterleiste da, ein aktiver Reiter`, res.length >= 1 && res.every(s => s.active), JSON.stringify(res));
+      for (const s of res) {
+        if (s.over) ueberlauf++;
+        ok(`F1 ${r} (390 px): „${s.active}“ ganz im Streifen`, s.inside, JSON.stringify(s));
+        ok(`F1 ${r} (390 px): Verlauf, wo es weitergeht`, !s.over || ((s.left > 1) === s.start && (s.left < s.max - 1) === s.end && (s.start || s.end) && s.mask !== 'none'), JSON.stringify(s));
+      }
+      ok(`F1 ${r} (390 px): die Seite selbst rollt nicht quer`, sx === 0, String(sx));
+    }
+    ok('F1: Streifen, die überlaufen, gefunden', ueberlauf >= 4, String(ueberlauf));
+    // Wischen zum Ende: Verlauf nur noch vorn
+    await go(page, '/settings');
+    const end = await page.evaluate(() => { const s = [...document.querySelectorAll('#view .section-tabs')].find(x => x.offsetParent); s.scrollLeft = s.scrollWidth; return new Promise(r => setTimeout(() => r({ start: s.classList.contains('tabs-more-start'), end: s.classList.contains('tabs-more-end') }), 200)); });
+    ok('F1 nach dem Wischen ans Ende: Verlauf nur am Anfang', end.start && !end.end, JSON.stringify(end));
+    await ctx.close();
+  }
+  // ── v3.15.0 (Feinschliff F2, A5-04): das Symbol steht nicht allein über einem langen Kartentitel ──
+  for (const width of [390, 1024]) {
+    const { ctx, page } = await open({ width });
+    let titel = 0;
+    for (const r of ['/dashboard', '/utility/strom?view=balance', '/utility/gas?view=balance', '/contracts', '/figures', '/settings/data']) {
+      await go(page, r);
+      const res = await page.evaluate(() => {
+        const out = []; let n = 0;
+        for (const h of document.querySelectorAll('#view .card__title')) {
+          const svg = h.firstElementChild;
+          if (!svg || svg.tagName.toLowerCase() !== 'svg' || !h.offsetParent) continue;
+          if (h.querySelector(':scope > .btn, :scope > button:not(.info-btn), :scope > .card__title-action, :scope > .seg, :scope > select, :scope > a')) continue;
+          const text = [...h.childNodes].find(x => x.nodeType === 3 && x.textContent.trim());
+          if (!text) continue;
+          const rg = document.createRange(); rg.selectNodeContents(text);
+          const first = rg.getClientRects()[0]; const s = svg.getBoundingClientRect();
+          if (!first) continue;
+          n++;
+          if (first.top >= s.bottom - 1 || first.left < s.right - 1) out.push(`${h.textContent.trim().slice(0, 40)}: Text ab ${Math.round(first.top)}/${Math.round(first.left)}, Symbol bis ${Math.round(s.bottom)}/${Math.round(s.right)}`);
+        }
+        return { n, out };
+      });
+      titel += res.n;
+      ok(`F2 ${r} (${width} px): erste Titelzeile neben dem Symbol`, res.out.length === 0, res.out.slice(0, 4).join(' | '));
+    }
+    ok(`F2 (${width} px): Titel mit Symbol gefunden`, titel >= 8, String(titel));
+    await ctx.close();
+  }
+
+  // breit mit Maus: die Reiter brechen um, kein Verlauf
+  {
+    const { ctx, page } = await open({ width: 1280 });
+    await go(page, '/settings/system');
+    const res = await page.evaluate(() => { const s = document.querySelector('#view .section-tabs'); return { over: s.scrollWidth > s.clientWidth + 1, cls: s.className }; });
+    ok('F1 breit (1280 px): Reiter ohne Wischen, kein Verlauf', !res.over && !/tabs-more/.test(res.cls), JSON.stringify(res));
+    await ctx.close();
+  }
+  // v3.15.0 (Feinschliff fs3, fs-F1) — iPad (1024 px mit Finger, pointer: coarse): die Reiter in einer Zeile, der aktive im Streifen
+  {
+    const { ctx, page } = await open({ width: 1024, touch: true });
+    const coarse = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+    for (const r of ['/settings/system', '/flexibility', '/utility/strom?view=readings']) {
+      await go(page, r);
+      const res = await page.evaluate(() => [...document.querySelectorAll('#view .section-tabs, #view .sichten')].filter(s => s.offsetParent).map(s => {
+        const tabs = [...s.children].filter(c => c.offsetParent);
+        const a = s.querySelector('.active, [aria-current="page"], [aria-pressed="true"]');
+        const sr = s.getBoundingClientRect(); const ar = a?.getBoundingClientRect();
+        return { rows: new Set(tabs.map(x => Math.round(x.getBoundingClientRect().top))).size, inside: !!ar && ar.left >= sr.left - 1 && ar.right <= sr.right + 1 };
+      }));
+      ok(`F1 iPad ${r} (1024 px, Finger): Reiter in einer Zeile, der aktive im Streifen`, coarse && res.length >= 1 && res.every(s => s.rows === 1 && s.inside),
+        JSON.stringify({ coarse, res }));
+    }
+    await ctx.close();
   }
 } finally {
   await browser.close();

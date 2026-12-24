@@ -37,6 +37,10 @@ final class Utilities
             'co2_setting'     => 'co2_gas',
             'default_meter_name' => 'Hauptzähler',
             'allow_multiple_meters' => true,
+            // v3.15.0 (#102) — heating: Heizgas (Standard, rechnet mit Heizgradtagen); hot_water: nur Warmwasser oder
+            // Kochen, folgt nicht dem Wetter (keine Witterungsbereinigung, Verteilung und Prognose ohne Heizgradtage).
+            // Zählt in Summen wie jeder Gaszähler. Die eine Frage dazu: isHeatingMeter()
+            'meter_roles'     => ['heating', 'hot_water'],
         ],
         'strom' => [
             'key'             => 'strom',
@@ -57,6 +61,9 @@ final class Utilities
             // heat_pump = Wärmepumpe (Alias des älteren Felds heat_source),
             // ev_charger = Wallbox
             'meter_roles'     => ['household', 'heat_pump', 'ev_charger'],
+            // v3.15.0 (B-13) — Rollen, deren Stand zu Recht tagelang steht: ohne Hinweis „Stand aus Home Assistant
+            // steht“ (Vorgabe; der Schalter am Zähler, `stale_alert`, weicht davon ab). Eine Wallbox lädt nicht jeden Tag.
+            'stale_alert_off_roles' => ['ev_charger'],
         ],
         'wasser' => [
             'key'             => 'wasser',
@@ -76,6 +83,8 @@ final class Utilities
             // v3.1.0 (H3, B9/CALC-28) — warm: Warmwasserzähler (Wärme nach
             // HeizkostenV § 9 als Rechenwert), garden: Gartenwasser
             'meter_roles'     => ['cold', 'warm', 'garden'],
+            // v3.15.0 (B-13) — Gartenwasser steht außerhalb der Saison zu Recht
+            'stale_alert_off_roles' => ['garden'],
             // v3.4.0 (F1025) — der Versorger ist gesetzt: kein Tarifwechsel
             'switchable'      => false,
         ],
@@ -159,6 +168,9 @@ final class Utilities
             'default_meter_name' => 'Einspeisezähler',
             'allow_multiple_meters' => true,
             'accounting_kind' => 'feed_in',
+            // v3.15.0 (B-13) — keine Rollen: Die Vorgabe gilt für die ganze Art. Mit Speicher steht die Einspeisung im
+            // Winter oft tagelang; ein ausgefallener Wechselrichter fällt am Erzeugungszähler auf (Rolle generation)
+            'stale_alert' => false,
         ],
 
         // ── v1.7.0 — F1005 PV-Erzeugung: kumulativer kWh-Zähler am
@@ -185,6 +197,8 @@ final class Utilities
             'has_contracts'   => false,
             // v3.1.0 (H3, B9) — Speicher: Ladung/Entladung als eigene Zähler
             'meter_roles'     => ['generation', 'battery_charge', 'battery_discharge'],
+            // v3.15.0 (B-13) — ein Speicher lädt bzw. entlädt im Winter oft tagelang nicht; generation bleibt überwacht
+            'stale_alert_off_roles' => ['battery_charge', 'battery_discharge'],
         ],
 
         // ── v3.1.0 (H3, B8) — Heizwärme: was in der Wohnung ankommt, nicht der
@@ -274,9 +288,11 @@ final class Utilities
      * monatlichen Abschlägen und Saldo-Abrechnung hat (Gas, Strom,
      * Fernwärme). Wasser hat ein abweichendes 3-Komponenten-Modell,
      * Lieferungs-Utilities (Heizöl/Pellets) haben keine Abschlags-
-     * Saldierung. PV-Einspeisung hat zwar Verträge, aber kein
-     * Abschlagsmodell (Verteilnetzbetreiber überweist nach Erzeugung,
-     * nicht nach Plan). PV-Erzeugung hat gar keine Verträge.
+     * Saldierung. PV-Einspeisung hat Verträge, aber keinen
+     * Standardvertrag (Vergütung statt Kosten); ihren Abschlagsplan des
+     * Netzbetreibers (§ 26 Abs. 1 EEG) speichert und zählt sie seit v3.15.0
+     * trotzdem (#128), ohne Gruppenvertrag, Wechsel und Abschlags-Rat.
+     * PV-Erzeugung hat gar keine Verträge.
      *
      * v3.5.0 (GitHub #34) — nicht mehr der Scope der Sonderzahlungen (das ist
      * {@see hasSpecialPayments()}), sondern der Standardvertrag: Saldo nach
@@ -301,7 +317,7 @@ final class Utilities
      * Bis v3.4 deckte sich der Scope mit hasAdvancePaymentContracts() und
      * schloss Wasser aus, obwohl die Wasserabrechnung genauso mit einer Nach-
      * oder Rückzahlung endet. Nicht: Heizöl/Pellets (Lieferungen, kein
-     * Abschlagsplan), PV-Einspeisung (Vergütung nach Erzeugung), PV-Erzeugung
+     * Abschlagsplan), PV-Einspeisung (Vergütung statt Kosten), PV-Erzeugung
      * und Heizwärme (keine Verträge). Single source of truth für den
      * F1003-Scope; umfasst hasAdvancePaymentContracts().
      */
@@ -368,6 +384,18 @@ final class Utilities
         return array_values((array)(self::get($key)['meter_roles'] ?? []));
     }
 
+    /**
+     * v3.15.0 (#102) — Folgt der Verbrauch dieses Zählers der Heizung (Heizgradtage)? Arten mit Heizbezug
+     * (`hgt_relevant`), außer einem Gaszähler mit der Rolle `hot_water` (nur Warmwasser oder Kochen). Die eine Stelle für
+     * Heizmodell, Witterungsbereinigung, Heizgrenze, Verteilung nach dem Wetter, Prüfung der Zwischenablesung und
+     * Prognose; für die Mengenaufteilung bei Preisänderungen (F1045) die Weiche „Gradtagzahlen oder linear nach Tagen“.
+     * Gruppen tragen keine Rolle (Standard: Heizung).
+     */
+    public static function isHeatingMeter(string $key, array $meter): bool
+    {
+        return self::isHgtRelevant($key) && self::roleOf($key, $meter) !== 'hot_water';
+    }
+
     /** v3.1.0 — Rolle eines Zählers (fehlt = Standard; strom: heat_source = heat_pump). */
     public static function roleOf(string $key, array $meter): ?string
     {
@@ -376,6 +404,19 @@ final class Utilities
         $role = $meter['role'] ?? null;
         if ($key === 'strom' && $role === null && !empty($meter['heat_source'])) return 'heat_pump';
         return in_array($role, $roles, true) ? $role : $roles[0];
+    }
+
+    /**
+     * v3.15.0 (B-13) — Vorgabe des Hinweises „Stand aus Home Assistant steht“ für eine Rolle (null = Standardrolle bzw.
+     * Art ohne Rollen): aus, wenn die Art ihn ganz abschaltet (`stale_alert` false: Einspeisung) oder die Rolle zu Recht
+     * steht (`stale_alert_off_roles`: Wallbox, Gartenwasser, Speicher laden und entladen); sonst an. Den Schalter am
+     * Zähler (`stale_alert`) liest StandingReadingService::watches.
+     */
+    public static function staleAlertDefault(string $key, ?string $role): bool
+    {
+        $def = self::get($key);
+        if (($def['stale_alert'] ?? true) === false) return false;
+        return !in_array($role, (array)($def['stale_alert_off_roles'] ?? []), true);
     }
 
     /**

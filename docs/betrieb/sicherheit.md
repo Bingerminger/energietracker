@@ -151,6 +151,7 @@ ist nur sein Hash.
 | Berechtigung | darf |
 |---|---|
 | Lesen (`read`) | nur abrufen (`GET`) — z. B. für die REST-Sensoren in Home Assistant (`/api/summary`) oder eine Auswertung |
+| Lesen und abhaken (`read_todo`, seit v3.15.0) | abrufen wie „Lesen“, dazu nur einen Punkt aus „Zu tun“ abhaken (`POST /api/todo/done`) — für die [Aufgabenliste der Integration in Home Assistant](../anleitungen/home-assistant.md#kalender-und-aufgabenlisten-v3150-integration-130); jede andere schreibende Route `403` |
 | Verwalten (`admin`) | alles, auch ändern und löschen — z. B. für ein Sicherungsskript, das auch einspielt |
 | Kalender (`calendar`, seit v3.1.0) | nur das Kalender-Abo `GET /api/calendar.ics`, und nur als `?token=…` im Link |
 | nur Posteingang (`inbox`, seit v3.7.0) | nur ein PDF in den Posteingang legen (`POST /api/inbox`) — für den [Kurzbefehl](../anleitungen/posteingang.md#per-kurzbefehl-vom-iphone-oder-ipad) und die [E-Mail über Home Assistant](../anleitungen/posteingang.md#per-e-mail-über-home-assistant); jede andere Route `401` |
@@ -385,7 +386,7 @@ Einstellungen ändern darf — mit eingeschalteter Anmeldung nur Angemeldete und
 [Texterkennung im Heimnetz](../anleitungen/texterkennung.md).
 
 **Verbindungen nach außen** *(v3.4.0)*: Wetter (Open-Meteo),
-Börsenpreise (SMARD) und — nur eingeschaltet, einmal am Tag — der Hinweis auf
+Börsenpreise (SMARD, *v3.15.0* als Ausweichquelle Energy-Charts) und — nur eingeschaltet, einmal am Tag — der Hinweis auf
 neue Versionen (GitHub, *v3.6.0*) nur über HTTPS, auch nach einer Weiterleitung, und
 höchstens zwei Weiterleitungen; Texterkennung und evcc im Heimnetz ohne
 Weiterleitung; das Auslesen in der Cloud (nur eingeschaltet, *v3.7.0*) nur über
@@ -644,11 +645,13 @@ Anmeldung brachten ein NAS an die Speichergrenze.
 | Route | Höchstens |
 |---|---|
 | ohne Anmeldung erreichbar: `POST /api/ingest`, `POST /api/session` | 1 MB |
-| Sicherung einspielen, Belege, Posteingang (`POST /api/inbox`, *v3.7.0*), CSV- und Zeitreihen-Importe (`…/import-csv`, `…/import-series`, `…/import-evcc`) | 256 MB |
+| Belege, Posteingang (`POST /api/inbox`, *v3.7.0*), CSV- und Zeitreihen-Importe (`…/import-csv`, `…/import-series`, `…/import-evcc`) | 256 MB |
+| Sicherung einspielen (`POST /api/backup/import`) *(v3.15.0, bis dahin 256 MB)* | 1 GB |
 | alle anderen | 8 MB |
 
 Darüber antwortet die App mit `413`. Im Docker-Image setzt nginx dieselben
-Grenzen (`client_max_body_size` 8 MB, 256 MB nur für diese Routen). Mit
+Grenzen (`client_max_body_size` 8 MB, 256 MB bzw. 1 GB nur für diese Routen). *(v3.15.0)* Die App liest die
+Belege einer Sicherung Datei für Datei, der Speicher wächst nicht mit ihnen. Mit
 **Apache** gehört die Entsprechung in die Server- oder VirtualHost-
 Konfiguration — `LimitRequestBody` ist in `.htaccess` nur mit
 `AllowOverride All` erlaubt und würde sonst jede Anfrage mit `500`
@@ -656,8 +659,11 @@ beantworten:
 
 ```apache
 LimitRequestBody 8388608
-<LocationMatch "/api(\.php/api)?/(backup/import|attachments|inbox|.+/import-(csv|series|evcc))$">
+<LocationMatch "/api(\.php/api)?/(attachments|inbox|.+/import-(csv|series|evcc))$">
     LimitRequestBody 268435456
+</LocationMatch>
+<LocationMatch "/api(\.php/api)?/backup/import$">
+    LimitRequestBody 1073741824
 </LocationMatch>
 ```
 

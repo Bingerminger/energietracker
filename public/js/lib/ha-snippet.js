@@ -100,6 +100,8 @@ export function haRestCommandYaml(baseUrl) {
     '        "meter": "{{ meter }}",',
     '        "value": {{ states(sensor_entity) | float }},',
     `        "date": "{{ now().strftime('%Y-%m-%d') }}",`,
+    // v3.15.0 (B-12, E24) — der Stand um Mitternacht: der Push am nächsten an 0 Uhr wird der Stand des Tags, der dann beginnt
+    '        "day": "midnight",',
     // v3.3.0 (F1021) — mit Zeitstempel: Verbrauch je Viertelstunde, wenn öfter gesendet wird
     '        "timestamp": "{{ now().isoformat() }}"',
     '      }',
@@ -257,7 +259,8 @@ export function haAutomationYaml(entries) {
     `alias: ${q(t('settings.ha.yaml.automationAlias'))}`,
     'triggers:',
     '  - trigger: time',
-    '    at: "23:55:00"',
+    // v3.15.0 (E24) — um 0:00 mit dem Datum von heute: der Stand zu Beginn des Tags, wie die Abrechnung (bis 3.14 23:55)
+    '    at: "00:00:00"',
     'actions:',
     `  # ${t('settings.ha.yaml.hasValueComment')}`,
   ];

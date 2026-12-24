@@ -12,8 +12,8 @@
 
 ## Voraussetzungen
 
-- PHP ≥ 8.4 (seit v3.13.0, 8.3 in v3.12, 8.2 von v3.1.0 bis v3.11.0; die CI prüft 8.4 und 8.5, das
-  Docker-Image bringt seit v3.4.0 8.5 mit; CLI ist für die Entwicklung ausreichend). Ubuntu 24.04 und
+- PHP ≥ 8.4 (seit v3.13.0, 8.3 in v3.12, 8.2 von v3.1.0 bis v3.11.0; die CI prüft 8.4 bis 8.6, das
+  Docker-Image bringt seit v3.15.0 8.6 mit; CLI ist für die Entwicklung ausreichend) mit `mbstring`. Ubuntu 24.04 und
   RHEL/AlmaLinux/Rocky Linux 10 bringen 8.3 mit: PHP 8.4 unter Ubuntu 24.04 aus dem PPA `ondrej/php`,
   unter RHEL 10 und den Nachbauten ab 10.2 aus AppStream (Paket `php8.4`) oder aus dem Remi-Repository,
   sonst Docker ([Webserver](docs/betrieb/webserver.md#apache))
@@ -33,7 +33,7 @@ cd energietracker
 energietracker/
 ├── api.php
 ├── index.php
-├── VERSION                ← 3.14.0
+├── VERSION                ← 3.15.0
 ├── public/                ← CSS + JS
 ├── src/                   ← PHP-Backend
 ├── data/                  ← muss schreibbar sein
@@ -149,7 +149,7 @@ Vorlagen für Synology, Unraid, CasaOS/ZimaOS und Umbrel (die drei letzten unter
 
 Am einfachsten in der App: im Assistenten (Station „Ansehen oder einrichten“) oder auf der leeren Übersicht
 **„Beispielhaushalt ansehen“** und einen der fünf Beispielhaushalte wählen.
-**Deine Daten bleiben unberührt:** Vorher legt die App einen Snapshot des
+**Deine Daten bleiben unberührt:** Vorher legt die App eine Sicherung des
 jetzigen Stands an, und **„Verlassen“** führt zurück
 ([Neu anfangen](docs/einstieg/tutorial-neu-anfangen.md)). Das Repository
 enthält das Schaufenster auch als Sicherungsdatei:

@@ -9,13 +9,15 @@
 // Verbrauchsarten sofort (`et:settingschange`, Review FE-12).
 // =====================================================================
 
-import { activeUtilities, invalidateUtilities } from '../state.js';
+import { activeUtilities, invalidateUtilities, getSettings } from '../state.js';
 import { api, appScope } from '../api.js';
 import { t, tp } from './i18n.js';
 import { escapeHtml as esc } from './format.js';
 import { sidebarModel } from './nav-model.js';
 import { openCount } from './inbox.js';   // v3.7.0
+import { inboxShown } from './levels.js';   // v3.15.0 (#104)
 import { icon, artIcon } from './icons.js';
+import { DEMO } from './demo-mode.js';   // v3.15.0 (C2) — die Demo fragt einzeln (ihr Abzug kennt jede Einzelroute)
 
 let lastRoute = null;
 // v3.1.0 (H2) — outbox: offline erfasste Stände, die noch nicht beim Server sind
@@ -50,6 +52,10 @@ export async function buildSidebar() {
     return;
   }
 
+  // v3.15.0 (#104) — `inbox_hidden` braucht die Einstellungen im Zwischenspeicher (sidebarModel liest sie synchron)
+  await getSettings().catch(() => {});
+  // v3.15.0 (#124) — bei ausgeblendetem Posteingang steht „Dokumente“ im Menü, wenn es welche gibt
+  const documentsExist = inboxShown() || ((await api.documentsCount().catch(() => null))?.count ?? 0) > 0;
   // v3.12.0 — Alltag und Einrichtung; Verbrauch ist darin eine Untergruppe
   const groupHtml = (item) => {
     if (!item.children) return itemHtml(item);
@@ -59,7 +65,7 @@ export async function buildSidebar() {
         ${item.children.map(groupHtml).join('')}
       </div>`;
   };
-  nav.innerHTML = sidebarModel(utilities).map(groupHtml).join('');
+  nav.innerHTML = sidebarModel(utilities, { documentsExist }).map(groupHtml).join('');
   applyBadges();
   if (lastRoute) markActive(lastRoute);
   window.dispatchEvent(new CustomEvent('et:nav-built', { detail: { utilities } }));
@@ -89,8 +95,15 @@ window.addEventListener('et:route', (e) => {
 window.addEventListener('et:levelchange', () => { buildSidebar().catch(() => {}); });
 
 // v2.11.0 (FE-12) — Verbrauchsarten an- oder abgewählt: Leiste neu aufbauen.
+// v3.15.0 (#104) — ebenso Posteingang aus- oder eingeblendet (Menüpunkt und Zahl)
 window.addEventListener('et:settingschange', (e) => {
-  if (!e.detail?.keys?.includes('active_utilities')) return;
+  const keys = e.detail?.keys || [];
+  if (keys.includes('inbox_hidden')) {
+    if (!inboxShown()) badgeCounts.inbox = 0;
+    buildSidebar().then(() => refreshSidebarBadges()).catch(() => {});
+    return;
+  }
+  if (!keys.includes('active_utilities')) return;
   invalidateUtilities();
   buildSidebar().catch(() => {});
 });
@@ -139,27 +152,78 @@ window.addEventListener('et:contracts-changed', () => { badgeCounts.contractsPas
 window.addEventListener('et:outbox', (e) => { badgeCounts.outbox = Number(e.detail) || 0; applyBadges(); });
 
 /**
+ * v3.15.0 (C2, Discussion #99) — die Teile der Sammelanfrage (GET /api/dashboard?parts=…), aus denen die Seitenleiste
+ * zählt. Bis v3.14 fragte sie sechs- bis achtmal einzeln (Agenda, Empfehlungen, Post zweimal, Rechte, Termine, für
+ * Verwalter Vorschläge und Stand der KI), auf einem kleinen Gerät gleichzeitig mit der Seite.
+ */
+export const BADGE_PARTS = ['agenda', 'recommendations', 'inbox', 'rights', 'reminders'];
+
+let badgeSeq = 0;
+// v3.15.0 (C2) — Start auf der Startseite: Deren Sammelanfrage bringt die Teile mit (`et:dashboard-parts`), die Leiste wartet
+let waitForDashboard = false;
+
+/**
  * v2.2.0 — Zähler an „Zu tun“ nachreichen.
  *
  * Die Zahlen kosten je einen API-Aufruf und dürfen den ersten Inhalt nicht
  * aufhalten. v2.11.0: ein Badge am Bereich, je eins an den Tabs; Ansichten
  * melden Änderungen über `et:badges-refresh`. v3.12.0 (M2): dieselbe Zahl wie der
  * Filter „Alle“ der Seite, also auch Post und KI-Vorschläge (nur für Verwalter).
+ *
+ * v3.15.0 (C2) — eine Anfrage: die Teile der Sammelanfrage (`bundle`, sonst GET /api/dashboard?parts=…). Fehlt ein Teil
+ * oder die ganze Sammelanfrage (Demo im Browser, Fehler), fragt die Leiste diesen Teil einzeln wie bis v3.14 (partOr).
+ * Die Vorschläge der KI fragt sie für Verwalter weiter selbst: Die Sammelanfrage bringt nichts, was nur Verwalter sehen.
+ * @param {object|null} [bundle] `parts` einer Sammelanfrage, die schon da ist (Startseite)
  */
-export async function refreshSidebarBadges() {
-  const { loadOffen, offenCount } = await import('../views/todo.js');
-  const [offen, rem, inbox] = await appScope(() => Promise.all([
-    loadOffen(),
-    api.reminders().catch(() => null),
-    api.inbox().catch(() => null),   // v3.7.0
-  ]));
+export async function refreshSidebarBadges(bundle = null) {
+  const seq = ++badgeSeq;
+  waitForDashboard = false;
+  const [{ loadOffen, offenCount }, { partOr }] = await Promise.all([import('../views/todo.js'), import('../views/dashboard.js')]);
+  // v3.15.0 (#104) — Posteingang ausgeblendet: keine Abfrage, keine Zahl (auch nicht an „Mehr“)
+  const inboxOn = inboxShown(await getSettings().catch(() => null) || undefined);
+  const wanted = inboxOn ? BADGE_PARTS : BADGE_PARTS.filter(p => p !== 'inbox');
+  const parts = bundle || (DEMO ? null
+    : await appScope(() => api.dashboard([], { parts: wanted })).then(d => d?.parts || null, () => null));
+  if (seq !== badgeSeq) return;
+  const [offen, rem, inbox] = await appScope(() => {
+    // Post einmal: für „Zu tun“ und die eigene Zahl am Posteingang (bis v3.14 zweimal gefragt)
+    const post = inboxOn ? partOr(parts, 'inbox', () => api.inbox()) : Promise.resolve({ entries: [] });
+    return Promise.all([
+      loadOffen({ status: false, from: {
+        agenda: () => partOr(parts, 'agenda', () => api.agenda(90)),
+        recommendations: () => partOr(parts, 'recommendations', () => api.recommendations()),
+        inbox: () => post,
+        rights: () => partOr(parts, 'rights', () => api.rights()),
+      } }),
+      partOr(parts, 'reminders', () => api.reminders()).catch(() => null),
+      post.catch(() => null),   // v3.7.0
+    ]);
+  });
+  if (seq !== badgeSeq) return;
   const due = Array.isArray(rem) ? rem.filter(r => ['due', 'overdue'].includes(r.status)) : [];
   badgeCounts.reminders = due.length;
   badgeCounts.remindersAlert = due.length > 0;
   badgeCounts.open = offenCount(offen);
-  badgeCounts.inbox = openCount(inbox?.entries);
+  badgeCounts.inbox = inboxOn ? openCount(inbox?.entries) : 0;
   applyBadges();
 }
+
+/**
+ * v3.15.0 (C2) — Zahlen beim Start der App. Auf der Startseite wartet die Leiste auf deren Sammelanfrage
+ * (`et:dashboard-parts`, keine eigene Anfrage); verlässt man die Seite vorher, oder bringt die Startseite keine Teile,
+ * fragt sie selbst. Sonst gleich.
+ */
+export function startSidebarBadges() {
+  if (!DEMO && lastRoute?.view === 'dashboard') { waitForDashboard = true; return; }
+  refreshSidebarBadges().catch(() => {});
+}
+window.addEventListener('et:dashboard-parts', (e) => {
+  if (!waitForDashboard) return;
+  refreshSidebarBadges(e.detail || null).catch(() => {});
+});
+window.addEventListener('et:route', (e) => {
+  if (waitForDashboard && e.detail?.view !== 'dashboard') refreshSidebarBadges().catch(() => {});
+});
 // v3.7.0 — der Posteingang meldet seine Zahl selbst (nach Ablegen, Auslesen, Übernehmen)
-window.addEventListener('et:inbox', (e) => { badgeCounts.inbox = Number(e.detail) || 0; applyBadges(); });
+window.addEventListener('et:inbox', (e) => { badgeCounts.inbox = inboxShown() ? Number(e.detail) || 0 : 0; applyBadges(); });
 window.addEventListener('et:badges-refresh', () => { refreshSidebarBadges().catch(() => {}); });

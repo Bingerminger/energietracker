@@ -36,8 +36,8 @@ Diese Anleitung beschreibt die Schnittstelle, die der Energietracker selbst mitb
 
 1. **API-Token** im Energietracker erzeugen (einmalig) → schützt den Push.
 2. Jedem Zähler einen **Alias** geben (z. B. `stromzaehler_haus`).
-3. In HA ein **REST-Command** + eine **Automatisierung** anlegen, die abends
-   die Zählerstände sendet.
+3. In HA ein **REST-Command** + eine **Automatisierung** anlegen, die um
+   Mitternacht die Zählerstände sendet.
 4. Optional (seit v3.1.0): **Werte zurück** — REST-Sensoren zeigen Saldo,
    Prognose und Tage seit der letzten Ablesung in Home Assistant
    ([Schritt 5](#schritt-5--werte-zurück-nach-home-assistant)).
@@ -148,8 +148,8 @@ richtigen Namen ein. Weil die Anmeldung an ist, braucht der Push einen
 
 **Umzug von einer Docker-Installation.** In der alten Installation unter
 Einstellungen → Daten und Sicherung → Sicherung und Wiederherstellung die Sicherung
-herunterladen, in der App an derselben Stelle einspielen (über Ingress bis
-256 MB, die App streamt Uploads). Personen, Token und Schlüssel gehören nicht
+herunterladen, in der App an derselben Stelle einspielen (*v3.15.0:* bis 1 GB,
+auch über den Ingress; bis v3.14 höchstens 256 MB). Personen, Token und Schlüssel gehören nicht
 zur Sicherung: Token und Lese-Schlüssel in der App neu erzeugen und die Adresse
 im `rest_command` und in den Sensoren anpassen. Die App darf nicht älter sein
 als die Installation, aus der die Sicherung stammt.
@@ -253,6 +253,7 @@ rest_command:
         "meter": "{{ meter }}",
         "value": {{ states(sensor_entity) | float }},
         "date": "{{ now().strftime('%Y-%m-%d') }}",
+        "day": "midnight",
         "timestamp": "{{ now().isoformat() }}"
       }
 ```
@@ -286,10 +287,10 @@ energietracker_auth: "Bearer et_dein_kopierter_token"
 
 ```yaml
 alias: "Energie: Zählerstände an Energietracker senden"
-description: "Sendet abends die Tageszählerstände zur Vertrags- & Kostenpflege"
+description: "Sendet um Mitternacht die Zählerstände zur Vertrags- & Kostenpflege"
 triggers:
   - trigger: time
-    at: "23:55:00"
+    at: "00:00:00"
 actions:
   # Nur senden, wenn der Sensor einen Wert hat. Nach einem Neustart steht er kurz auf „unavailable“.
   - if:
@@ -313,8 +314,20 @@ actions:
 mode: single
 ```
 
+> **Um 0:00 mit dem Datum von heute** *(v3.15.0)*: Der Energietracker liest den
+> Stand eines Tags als Stand zu **Beginn** des Tags, wie die Abrechnung. Der Push um
+> Mitternacht ist genau dieser Stand; mit `"day": "midnight"` wählt der Energietracker
+> außerdem den Push, der Mitternacht am nächsten liegt (Fenster 22:00 bis 02:00,
+> [API-Referenz](../referenz/api.md#stand-um-mitternacht-day-midnight-v3150)).
+> **Bitte umstellen, wenn du die Vorlage vor v3.15.0 übernommen hast:** Uhrzeit von
+> 23:55 auf 00:00 und im REST-Command hinter der `date`-Zeile die Zeile
+> `"day": "midnight",` einfügen. Mit 23:55 lag der Stand vom Ende eines Tags auf diesem Tag; jeder
+> Monat bekam so den Ersten des Folgemonats. Ältere Stände bleiben, wie sie sind; am
+> Tag der Umstellung verteilt der Energietracker den Verbrauch über zwei Tage, es geht
+> nichts verloren.
+
 > **Die Bedingung gehört dazu.** Ist ein Sensor gerade nicht verfügbar
-> (HA-Neustart, Funkaussetzer um 23:55), lässt die Automatisierung diesen Zähler
+> (HA-Neustart, Funkaussetzer um Mitternacht), lässt die Automatisierung diesen Zähler
 > für heute aus — die übrigen laufen weiter. Ein ausgelassener Tag kostet nichts:
 > Der Energietracker verteilt den Verbrauch zwischen zwei Ablesungen ohnehin
 > linear. Eine falsche Ablesung dagegen verfälscht alles, bis jemand sie findet.
@@ -322,7 +335,9 @@ mode: single
 
 > **Idempotent:** Ein erneuter Push am selben Tag (z. B. manueller Test +
 > Automatik) erzeugt **kein** Duplikat — der Energietracker aktualisiert den
-> bestehenden Tageswert (Upsert pro Zähler & Datum).
+> bestehenden Tageswert (Upsert pro Zähler & Datum). Mit `"day": "midnight"` zählt
+> nur ein Push zwischen 22:00 und 02:00 als Stand eines Tags; ein Test am Nachmittag
+> füttert nur die Viertelstunden (`"status": "outside_window"`).
 
 > **Beispielhaushalt geladen?** *(v3.14.0)* Dann nimmt der Energietracker den
 > Stand mit `202` und `"status": "held"` an und stellt ihn für dein eigenes Haus
@@ -363,9 +378,12 @@ mode: single
 - **Nur Stromzähler** (und die Speicherzähler unter PV-Erzeugung) gehören
   hinein: Nur sie wertet die Seite Flexibilität aus. Am meisten sagen eigene
   Zähler für Wärmepumpe und Wallbox.
-- Jeder Push aktualisiert wie bisher den Stand des Tages
-  (`"status":"updated"`). Die Antwort nennt zusätzlich `intervals`, die Zahl der
-  Viertelstunden, die der Stand berührt hat.
+- *(v3.15.0)* Mit `"day": "midnight"` aus Schritt 3 wird nur der Push am nächsten
+  an Mitternacht der Stand des Tags (meist der um 00:00); die übrigen füttern nur die
+  Viertelstunden (`"status":"kept"` bzw. `"outside_window"`). Ohne die Zeile
+  aktualisiert wie bis v3.14 jeder Push den Stand des Tages, der letzte um 23:45
+  gewinnt. Die Antwort nennt zusätzlich `intervals`, die Zahl der Viertelstunden,
+  die der Stand berührt hat.
 - **Nichts verteilt** wird beim ersten Stand mit Zeitstempel, bei einem Stand,
   der nicht neuer oder kleiner ist als der vorige, und nach einer Lücke von
   mehr als sechs Stunden — der Stand gilt dann als neuer Anfang. Der tägliche
@@ -441,7 +459,11 @@ rest:
   zwischengespeichert werden.
 - **Saldo** hat das Vorzeichen der API: positiv = Nachzahlung, negativ =
   Guthaben (bei der PV-Einspeisung: positiv = Auszahlung). Die Einheit `EUR`
-  steht für die Währung deiner Einstellungen.
+  steht für die Währung deiner Einstellungen. *(v3.15.0)* Bei der Einspeisung
+  mit Abschlagsplan am Vertrag ist der Saldo der offene Betrag (Vergütung minus
+  Abschläge des Netzbetreibers), nicht mehr der ganze Anspruch; positiv kommt
+  bei der Abrechnung etwas dazu, negativ fordert der Netzbetreiber zurück
+  ([PV, Abschnitt 13a](../verstehen/12-pv.md#13a-abschlagsplan-des-netzbetreibers-v3150)).
 - *(v3.10.0)* **Erwartet bei Abrechnung als Attribute:** Der Saldo-Sensor trägt
   zwei Attribute aus dem Vertrag seines Zählers. `projected_end_balance` ist
   der erwartete Saldo des laufenden Vertrags zur nächsten Abrechnung, wie
@@ -863,8 +885,8 @@ Mit Home Assistant 2026.3 bis 2026.10 heißt der Weg noch HACS, ebenfalls über 
 
 Danach **Einstellungen → Geräte & Dienste → Integration hinzufügen →
 Energietracker**: die Adresse, unter der du den Energietracker öffnest, und nur bei eingeschalteter Anmeldung
-einen Lese-Schlüssel (Bereich „Lesen“, wie in Schritt 5). Bei der App in Home Assistant steht die Adresse unter
-Verbindungen → Home Assistant.
+einen Schlüssel (Bereich „Lesen“, wie in Schritt 5; *(v3.15.0)* „Lesen und abhaken“, wenn du Punkte aus „Zu tun“ in
+Home Assistant abhaken willst). Bei der App in Home Assistant steht die Adresse unter Verbindungen → Home Assistant.
 
 **Was du bekommst:**
 
@@ -892,6 +914,106 @@ Sensoren ersetzt, steht im Kopf der Datei.
 
 Die Vorlagen aus Schritt 5 und der Sensor „Zu tun“ bleiben gültig, etwa für Werte, die die Integration nicht
 anlegt (Tage bis zum Stichtag, PV-Kennzahlen).
+
+### Kosten im Energie-Dashboard *(v3.15.0, Integration 1.3.0)*
+
+Das Energie-Dashboard von Home Assistant rechnet Kosten selbst: die Menge aus deinem Energiesensor mal den Preis, der
+im Moment der Änderung gilt. **Die Preise kommen aus deinen Verträgen im Energietracker**, du pflegst sie nicht
+doppelt. Mit dem Energietracker 3.15.0 bekommt jeder Zähler mit Vertrag in der Integration 1.3.0 dazu:
+
+<!-- doc-claim: dashboard-prices -->
+- **Arbeitspreis** in `EUR/kWh` (Strom, Gas, Fernwärme) bzw. `EUR/m³` (Wasser: Trinkwasser plus Abwasser). An einem
+  Zählwerk mit Gruppenvertrag (HT/NT) der Preis dieses Zählwerks. Bei der Einspeisung heißt er **Einspeisevergütung**.
+- **Arbeitspreis je m³** nur bei Gas: Arbeitspreis mal Gasfaktor (Zustandszahl × Brennwert) des Tags.
+- **Grundpreis je Tag** in `EUR/day`: der Grundpreis des Monats geteilt durch seine Tage, wie der Energietracker
+  tagesgenau rechnet, mit Leistungs- und Messpreis und abzüglich der Reduzierung nach § 14a Modul 1. Bei einem
+  Gruppenvertrag einmal am Gerät der Gruppe. Mit § 14a Modul 1 kann der **Grundpreis je Tag negativ** sein (die
+  Reduzierung ist größer als der Grundpreis); der Sensor zeigt ihn so.
+- Die Preise **wechseln genau um Mitternacht**, auch mitten im Monat; der Grundpreis einige Sekunden davor, weil Home
+  Assistant ihn zu Beginn des Tags bucht.
+<!-- /doc-claim -->
+
+**So richtest du es ein:** Einstellungen → Dashboards → **Energie**. An der Quelle (Strom aus dem Netz, Gas, Wasser)
+**„Entität mit aktuellem Preis verwenden“** wählen und den Preis-Sensor des Zählers.
+
+- **Gas:** Home Assistant verlangt seit 2026.11, dass die Einheit des Preises zum Gaszähler passt. Zählt dein
+  Gaszähler in m³, nimm **Arbeitspreis je m³**; zählt er in kWh, den **Arbeitspreis**. Sonst rechnet Home Assistant
+  keine Kosten und meldet die Einheit.
+- **Einspeisung:** bei der Rückgabe ins Netz die **Einspeisevergütung**.
+- **HT und NT:** je Zählwerk ein Netzbezug mit dem Preis seines Zählwerks.
+- <!-- doc-claim: garden-price -->**Gartenwasser** *(v3.15.0)*: Der Arbeitspreis des Hauptzählers enthält das Abwasser.
+  Ein **Gartenzähler**, den der Vertrag des Hauptzählers vom Abwasser abzieht, bekommt als Arbeitspreis **nur den
+  Trinkwasserpreis** aus diesem Vertrag, ohne Abwasser und ohne Grundpreis. Trägst du ihn als eigene Wasserquelle ein,
+  nimm für das Haus einen Sensor **„Hauptzähler minus Garten“** (eine Vorlage in Home Assistant) mit dem Arbeitspreis
+  des Hauptzählers; sonst zählt Home Assistant das Gartenwasser doppelt. Die Teile stehen als Attribute
+  `drinking_water_price` und `wastewater_price` am Preis des Hauptzählers.<!-- /doc-claim -->
+- **Grundpreis:** in die festen Kosten des Energie-Dashboards,
+  **ab der Home-Assistant-Version mit Grundpreis-Funktion** (erwartet mit 2027.1). Ältere Versionen zeigen den Sensor, rechnen ihn aber nicht.
+
+**Grenzen:**
+
+- Home Assistant rechnet **ab der Einrichtung** und ändert frühere Kosten nie. Trägst du eine Preiserhöhung zum 01.01.
+  erst am 15.01. ein, bleiben die Tage dazwischen in Home Assistant beim alten Preis; im Energietracker nicht.
+- **Preise innerhalb eines Tags** (zeitvariables Netzentgelt nach § 14a Modul 3) sind nicht dabei, ebenso keine
+  Gutschriften der Direktvermarktung und kein Preis je Ablesung.
+- Energietracker und Home Assistant brauchen **dieselbe Zeitzone** (sonst wechselt der Preis zur falschen Stunde) und
+  **dieselbe Währung**: Home Assistant prüft die Währung eines Preises nicht. Weicht sie ab, bleiben die Preise nicht
+  verfügbar, und unter Einstellungen → Reparaturen steht ein Hinweis.
+- Fehlt an einem Tag der Arbeitspreis, ist der Sensor unbekannt; Home Assistant rechnet die Menge dann mit dem
+  nächsten bekannten Preis.
+
+Die Werte stehen auch in `/api/summary` unter `price` ([API-Referenz](../referenz/api.md#preise-für-das-energie-dashboard-v3150)).
+
+### Kalender und Aufgabenlisten *(v3.15.0, Integration 1.3.0)*
+
+<!-- doc-claim: ha-calendar-todo -->
+Mit dem Energietracker 3.15.0 legt die Integration am Gerät „Energietracker“ dazu an:
+
+- **Kalender „Fristen und Termine“:** Termine, Kündigungsstichtage, Vertragsenden, Preisgarantien und weitere Fristen
+  mit eigenem Datum, 365 Tage voraus, dazu Überfälliges. Dieselben Einträge wie das [Kalender-Abo](kalender.md), aber
+  ohne die Hinweise, die immer auf „heute“ stehen; die stehen in der Aufgabenliste. Erledigtes bleibt mit „✓“ stehen.
+- **Kalender „Abschläge“:** jeder Abschlag deiner Verträge für Gas, Strom, Wasser und Fernwärme, mit Betrag. Rechnet
+  der Energietracker die Abschläge **tagesanteilig** (Standard), kennt er keinen Tag der Abbuchung. Dann steht der
+  Abschlag am **Fälligkeitstag** aus Haushalt → Verbrauchsarten → Abschläge zählen (Vorgabe der 1.) und ist als
+  „angenommen“ gekennzeichnet. An der Rechnung des Energietrackers ändert das nichts.
+- **Aufgabenliste „Zu tun“:** die fälligen Punkte, die du auch in der App abhakst.
+  **Abhaken in Home Assistant hakt im Energietracker ab**, mit Eintrag im Verlauf (ohne Anmeldung als „Home Assistant“,
+  mit Anmeldung unter dem Namen des Schlüssels). Die Beschreibung am Punkt sagt, was
+  der Haken heißt: meist „erledigt“,
+  bei manchen Punkten eine Entscheidung, etwa „Du liest am Preiswechsel nicht ab“. Den Kündigungsstichtag hakt Home
+  Assistant nur als erledigt ab; ob du gekündigt hast, trägst du in der App ein. **Rückgängig** geht in der App unter
+  Zu tun → Verlauf.
+- **Aufgabenliste „Hinweise“:** fällige Punkte, die sich aus den Daten erledigen, etwa eine fällige Ablesung. Ohne
+  Kästchen; sie verschwinden, sobald du abliest oder die Rechnung erfasst.
+
+**Schlüssel:** Ist im Energietracker die Anmeldung eingeschaltet, braucht das Abhaken einen Schlüssel mit Bereich
+**„Lesen und abhaken“** (Verbindungen → Schlüssel → API-Schlüssel für Skripte). Er liest wie „Lesen“ und darf sonst
+nichts ändern. Mit einem Schlüssel „Lesen“ bleibt der Punkt offen, und unter Einstellungen → Reparaturen steht, wie du
+den Schlüssel tauschst: Einstellungen → Geräte & Dienste → Energietracker → ⋮ → **Neu konfigurieren**.
+<!-- /doc-claim -->
+
+Die Daten kommen aus `GET /api/calendar` und `GET /api/todo`, das Abhaken geht an `POST /api/todo/done`
+([API-Referenz](../referenz/api.md#get-apicalendar-v3150)).
+
+### Diagnose und Reparaturen *(Integration 1.3.0)*
+
+<!-- doc-claim: ha-diagnostics -->
+**Diagnose herunterladen** (Einstellungen → Geräte & Dienste → Energietracker → ⋮) liefert eine Datei für die
+Fehlersuche: die Versionen von Home Assistant, Integration und Energietracker, den letzten Abruf und Fehler, die
+Entitäten und den Aufbau der Antworten des Energietrackers. **Ohne Schlüssel und ohne deine Daten:** Der Schlüssel steht
+nur als „gesetzt“ darin, die Adresse nur als Art (etwa lokal oder Domain). Texte, Kennungen, Tage und Beträge stehen nur
+als Platzhalter wie `<text>` oder `<number>`. Zu sehen bleiben Zählungen, Einheiten, Währung, Arten und Versionsnummern.
+So kannst du die Datei an ein Issue hängen.
+
+**Reparaturen** (Einstellungen → Reparaturen):
+
+- **Schlüssel ungültig** (Anmeldung eingeschaltet, Schlüssel widerrufen): Home Assistant meldet selbst, dass die
+  Anmeldung abgelaufen ist, und fragt nach einem neuen Schlüssel.
+- **Energietracker zu alt:** unter 3.9.0 für die ganze Integration; unter 3.15.0 für Kalender und Aufgabenlisten, die
+  Sensoren laufen weiter.
+- **Schlüssel darf nur lesen:** beim Abhaken mit einem Schlüssel „Lesen“, mit der Anleitung zum Tausch.
+- **Andere Währung:** siehe [Kosten im Energie-Dashboard](#kosten-im-energie-dashboard-v3150-integration-130).
+<!-- /doc-claim -->
 
 ---
 
@@ -952,7 +1074,7 @@ für Fernwärme, PV-Anlage mit Einspeisezähler. HA hat all diese Sensoren berei
 alias: "Energie: Eigenheim → Energietracker"
 triggers:
   - trigger: time
-    at: "23:55:00"
+    at: "00:00:00"
 actions:
   - if: [{ condition: template, value_template: "{{ has_value('sensor.netz_bezug_total_kwh') }}" }]
     then:
@@ -994,7 +1116,7 @@ Impuls-Sensor.
 alias: "Energie: Wohnung → Energietracker"
 triggers:
   - trigger: time
-    at: "23:55:00"
+    at: "00:00:00"
 actions:
   - if: [{ condition: template, value_template: "{{ has_value('sensor.strom_total_kwh') }}" }]
     then:
@@ -1041,7 +1163,7 @@ in kWh.
 alias: "Energie: Wärmepumpe → Energietracker"
 triggers:
   - trigger: time
-    at: "23:55:00"
+    at: "00:00:00"
 actions:
   - if: [{ condition: template, value_template: "{{ has_value('sensor.waermepumpe_strom_total_kwh') }}" }]
     then:
@@ -1054,8 +1176,74 @@ actions:
 mode: single
 ```
 
-Beide Stände kommen am selben Abend an; die Karte „Wärmepumpe {Jahr}“ zählt
+Beide Stände kommen in derselben Minute an; die Karte „Wärmepumpe {Jahr}“ zählt
 nur Monate, in denen beide Zähler Werte haben.
+
+---
+
+## Balkonkraftwerk mit Messsteckdose *(v3.15.0)*
+
+**Situation:** Ein Balkonkraftwerk steckt an einer Messsteckdose, die Home
+Assistant ausliest. Ihr Energiesensor (kWh, steigt) ist der Zählerstand der
+**PV-Erzeugung**. Einen Einspeisezähler gibt es nicht.
+
+**Im Energietracker:** ein Zähler unter **PV-Erzeugung** mit dem Haken
+**„Balkonkraftwerk“**, Alias etwa `pv_balkon`. Dazu unter Haushalt →
+Verbrauchsarten → Photovoltaik **„Eigenverbrauch angenommen“** und im
+Zählerdialog **„Anschaffungspreis (brutto)“** mit „In Betrieb seit“. Dann zeigen
+Übersicht und Ansicht PV-Erzeugung Ersparnis und Amortisation
+([PV §8](../verstehen/12-pv.md#ersparnis-und-amortisation-vorn-v3150)).
+
+**Schicken** wie in [Schritt 4](#schritt-4--automatisierung-täglicher-push), mit
+`utility: "pv_erzeugung"`, `meter: "pv_balkon"` und als `sensor_entity` dem
+Sensor aus dem nächsten Absatz.
+
+### Rücksetzer: einen Helfer dazwischen
+
+Manche Messsteckdosen setzen ihren Energiezähler nach einem Stromausfall oder
+einem Neustart auf 0. Der Energietracker nimmt dann jeden kleineren Stand an,
+markiert ihn aber als **Verdacht** und lässt ihn aus der Rechnung, bis du ihn
+klärst ([Fallende Werte](#fallende-werte-seit-v260)). Damit es nicht so weit
+kommt, schick nicht den Sensor der Steckdose, sondern einen Helfer, der nur
+steigt:
+
+1. In Home Assistant unter Einstellungen → Geräte & Dienste → Helfer →
+   „Helfer erstellen“ den Helfer **Verbrauchszähler** anlegen (englisch
+   *Utility Meter*).
+2. Als Eingangssensor den Energiesensor der Steckdose wählen. Beim Zyklus
+   *No cycle* wählen (kein Zyklus): Der Helfer soll nie von sich aus auf 0
+   gehen.
+3. *Net consumption* ausgeschaltet lassen (Vorgabe): Dann zählt ein Rückgang
+   der Quelle nicht, der Helfer steigt nur und zählt nach dem Rücksetzer weiter.
+   *Periodically resetting* eingeschaltet lassen (Vorgabe): Die Option ist für
+   Quellen gedacht, die beim Neustart auf 0 gehen.
+4. Den Sensor des Helfers in der Automatisierung schicken.
+
+Die Namen stehen hier wie in der englischen Oberfläche; in der deutschen können
+sie anders lauten. So beschreiben es die Doku von Home Assistant zum Helfer
+*Utility Meter* und sein Quelltext (Stand Dezember 2026). Was die Steckdose zwischen dem letzten
+Wert und dem Neustart gezählt hat, kennt auch der Helfer nicht.
+
+**Kam der Rücksetzer doch an** (etwa vor dem Helfer): Die Ansicht der
+PV-Erzeugung nennt die Stände ab dem Neustart, sie tragen „PRÜFEN“.
+
+1. Am Zähler **„Zählertausch“** am Tag des ersten kleinen Stands erfassen:
+   alter Endstand = letzter Stand davor, neuer Anfangsstand = 0.
+2. Danach die markierten Stände bestätigen („Stand bestätigen“). Der Tausch
+   allein hebt die Markierung nicht auf.
+
+Dann rechnet die App mit allen Ständen; es fehlt nur, was die Steckdose vor dem
+Neustart nicht mehr geschickt hat. Ein Test spielt das mit einer erfundenen
+Steckdose durch. Rücksetzer erkennt die App in 3.15 nicht selbst.
+
+### Speicher und alter Zähler
+
+- **Speicher am Balkonkraftwerk:** Die Steckdose misst, was hinter dem Speicher
+  in die Wohnung geht. Das ist die richtige Größe für den Eigenverbrauch;
+  eigene Zähler für Laden und Entladen brauchst du nicht. Der Anteil ist mit
+  Speicher meist höher.
+- **Zähler ohne Rücklaufsperre:** Läuft er rückwärts, trag bei „Eigenverbrauch
+  angenommen“ 100 % ein ([PV §8](../verstehen/12-pv.md#zähler-ohne-rücklaufsperre)).
 
 ---
 
@@ -1164,7 +1352,7 @@ die Seitenleiste von Home Assistant), gilt seit v3.1.0 das Folgende. Die
 | Symptom (HA-Log) | Ursache & Lösung |
 |------------------|------------------|
 | `401` | Token gesetzt, aber Header fehlt/falsch. `!secret` wirkt nur als **ganzer** Wert: `Authorization: !secret energietracker_auth`, und in der `secrets.yaml` steht `"Bearer et_…"`. Ein `"Bearer !secret …"` schickt den Text wörtlich. Sonst Token ggf. neu erzeugen. Seit v2.6.0 auch: Anmeldung eingeschaltet, aber noch kein Token erzeugt. |
-| Wert kommt an, zählt aber nicht | Er ist kleiner als der vorige Stand und deshalb **als Verdacht markiert** (seit v2.6.0; Antwort `"suspect": true`). In der Ansicht der Verbrauchsart steht ein Hinweis, der Stand trägt „PRÜFEN" — bestätigen („Stand bestätigen“ in der Zeile), korrigieren oder einen Zählertausch erfassen. |
+| Wert kommt an, zählt aber nicht | Er ist kleiner als der vorige Stand und deshalb **als Verdacht markiert** (seit v2.6.0; Antwort `"suspect": true`). In der Ansicht der Verbrauchsart steht ein Hinweis, der Stand trägt „PRÜFEN" — bestätigen („Stand bestätigen“ in der Zeile), korrigieren oder einen Zählertausch erfassen und die Stände danach bestätigen (*v3.15.0*, der Tausch allein hebt die Markierung nicht auf; [Messsteckdose](#rücksetzer-einen-helfer-dazwischen)). |
 | `400 Kein Zähler für „…" gefunden` | Alias/ID stimmt nicht mit dem Zähler überein. In den Einstellungen den Alias prüfen. |
 | `400 … arbeitet mit Lieferungen` | Heizöl/Pellets werden nicht per Ingest unterstützt. |
 | `400 Zählerstand … keine Zahl` | Der HA-Sensor liefert `unknown`/`unavailable`. Den Push dann **auslassen**, nie durch 0 ersetzen: Bedingung `has_value(…)` wie in Schritt 4. `| float(0)` tauscht den sichtbaren Fehler gegen eine stille Falschbuchung. |
@@ -1247,6 +1435,18 @@ bekannten Stand. Die Erinnerung „Zählerstand ablesen“
 - **Abhaken:** Steht der Zähler wirklich (Urlaub, Gas im Sommer, PV im Schnee),
   markiere den Hinweis als erledigt. Er gilt dann für diese Lücke. Zählt der
   Zähler wieder und steht danach erneut, kommt er wieder.
+- **Nicht für Zähler, die zu Recht stehen** *(v3.15.0)*: Bei **Einspeisung**,
+  **Speicher** (Ladung und Entladung), **Wallbox** und **Gartenwasser** kommt
+  der Hinweis von vornherein nicht, ebenso der Hinweis nach der Lücke. Diese
+  Zähler stehen oft tagelang, etwa die Einspeisung mit Speicher im Winter. Der
+  **Erzeugungszähler** der PV bleibt überwacht: Fällt der Wechselrichter aus,
+  fällt es dort auf.
+- **Je Zähler umschalten** *(v3.15.0)*: Haushalt → Zähler → Bearbeiten,
+  **„Hinweis bei stehendem Stand“** (mit „Technik und Anbindungen zeigen“; die Schwelle unten
+  bleibt ab Stufe Erfahren; die Vorgabe nach Rolle gilt immer). Ein Haken holt den Hinweis zurück, etwa
+  für eine Wallbox, die jeden Tag lädt. Ohne Haken schweigt er für diesen
+  Zähler, etwa in einer Zweitwohnung. Über die API heißt das Feld
+  `stale_alert` ([Referenz](../referenz/api.md#zähler-stale_alert-v3150-additiv)).
 - **Einstellen:** Einstellungen → Anzeige und Erinnerungen, „Home Assistant:
   Hinweis nach … Tagen ohne Änderung“ (Stufe Erfahren). **0 schaltet ihn aus.**
 - **Nur Stände über den Ingest** (`source: ingest`, auch aus Node-RED oder
@@ -1267,11 +1467,20 @@ Zählt der Zähler nach so einer Lücke wieder, steht unter „Zu tun“ etwa
 
 - **Knopf „Stehende Stände entfernen“:** am Hinweis und über der Liste der
   Ablesungen des Zählers. Zuerst zeigt die App die Stände, die sie löschen
-  würde (Tag und Stand). **Erst auf deinen Klick löscht sie.**
+  würde (Tag und Stand, *(v3.15.0)* dazu Notiz und ob geprüft). **Erst auf
+  deinen Klick löscht sie.**
 - **Was gelöscht wird:** nur die stehenden Stände aus Home Assistant
   (`source: ingest`) nach dem Tag der letzten Änderung. Dieser Stand und der
   neue Stand bleiben. Von Hand, per CSV, aus dem Posteingang oder von der KI
   eingetragene Stände löscht die App nie.
+- **Was du bearbeitet hast, bleibt** *(v3.15.0, #113)*: Jeder Handgriff an
+  einem Stand aus Home Assistant macht ihn zu deinem Stand: Stand, Datum oder
+  Notiz ändern, „Foto hinzufügen“, „geschätzt“, „an den Versorger gemeldet“,
+  „Nur für die Abrechnung“ oder „Stand ist richtig“. Die App löscht ihn nicht.
+  Hast du den letzten Stand vor dem neuen mit „Stand ist richtig“ bestätigt,
+  gilt der Stillstand als bestätigt: kein Hinweis, nichts zu entfernen. Jeder
+  andere Handgriff, etwa eine Notiz wie „Sensor defekt“, ändert daran nichts.
+  Bis v3.14 löschte die App auch solche Stände.
 - **Danach** verteilt die App den Verbrauch über die ganze Lücke: gleichmäßig,
   bei Gas, Wärme und PV über ein Monatsende nach dem Wetter. Im Beispiel
   landen 5 der 8 Tage im September und 3 im Oktober. Viertelstunden aus
@@ -1283,7 +1492,9 @@ Zählt der Zähler nach so einer Lücke wieder, steht unter „Zu tun“ etwa
   als erledigt; die Stände bleiben. Hast du schon „Stand steht“ für diese
   Lücke als erledigt markiert, kommt der Hinweis gar nicht.
 - **Wann er kommt:** nach jeder Lücke, für die „Stand steht“ fällig war,
-  also mit derselben Einstellung (**0 schaltet beide aus**). Unter „Zu tun“
+  also mit derselben Einstellung (**0 schaltet beide aus**) und nur für Zähler
+  mit „Hinweis bei stehendem Stand“ *(v3.15.0)*. Die Liste über den
+  Ablesungen zeigt die Lücken jedes Zählers. Unter „Zu tun“
   steht er bis 120 Tage nach dem Tag, an dem der Zähler wieder zählte; über
   der Liste der Ablesungen bleiben alle Lücken, die nicht erledigt sind.
 

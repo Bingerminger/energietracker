@@ -23,9 +23,9 @@ immer — oder der **Abruf** direkt bei evcc im Heimnetz.
 
 - evcc mit mindestens einem Ladepunkt.
 - Im Energietracker einen **Strom-Zähler mit der Rolle „Wallbox“** (§ 2).
-- Die Stufe **„Erfahren“** oder höher: Erst dann zeigt die Ansicht der
-  Wallbox die Karte „Ladevorgänge aus evcc“. Die Adresse für den Abruf steht
-  unter Verbindungen → evcc (Stufe „Experte“).
+- Den Schalter **„Technik und Anbindungen zeigen“** *(v3.15.0; an ab der Stufe „Erfahren“, wenn du nichts
+  anderes wählst)*: Erst dann zeigt die Ansicht der Wallbox die Karte „Ladevorgänge aus evcc“ und das Menü
+  Verbindungen → evcc mit der Adresse für den Abruf ([Nutzungsstufen § 4](../referenz/stufen.md#4-technik-und-anbindungen-v3150)).
 - Mit [Benutzern im Haushalt](benutzer.md): Die Adresse von evcc trägt nur
   ein, wer die Installation verwaltet. Übernehmen dürfen alle.
 

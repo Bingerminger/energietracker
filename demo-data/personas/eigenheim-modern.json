@@ -7693,6 +7693,7 @@
         "wohnflaeche_m2": 150,
         "gebaeudetyp": "efh",
         "wasser_personen_anzahl": 4,
+        "baujahr": 2016,
         "warmwasser_energietraeger": "strom",
         "setup_persona": "eigenheim-modern"
     },

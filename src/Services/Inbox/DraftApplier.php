@@ -315,6 +315,8 @@ final class DraftApplier
             $ids = array_values(array_unique([...(array)($old['attachment_ids'] ?? []), ...(array)($it['attachments'] ?? [])]));
             if ($ids !== (array)($old['attachment_ids'] ?? [])) $patch['attachment_ids'] = $ids;
             if (isset($vals['kind'])) $patch['kind'] = $vals['kind'];
+            // v3.15.0 (E43) — Teilmengen der Rechnung (HouseholdDraft): ergänzt bzw. bestätigt ersetzt
+            if (isset($vals['quantity_parts'])) $patch['quantity_parts'] = $vals['quantity_parts'];
             if ($patch !== []) $this->bills->update($u, (string)$billId, $patch);
         } else {
             $kind = $vals['kind'] ?? null;
@@ -325,7 +327,9 @@ final class DraftApplier
                 // v3.11.0 (F1035, Paket rechnung, B5) — Rechnungsdatum aus dem Dokument (HouseholdDraft)
                 + (isset($it['issued_on']) ? ['issued_on' => (string)$it['issued_on']] : [])
                 // v3.11.0 (integration) — Rechnungsnummer der jüngsten Fassung (HouseholdDraft)
-                + (isset($it['invoice_number']) ? ['invoice_number' => (string)$it['invoice_number']] : []));
+                + (isset($it['invoice_number']) ? ['invoice_number' => (string)$it['invoice_number']] : [])
+                // v3.15.0 (E43) — Teilmengen der Rechnung (HouseholdDraft, wie der Vorschlag „Rechnung“)
+                + (isset($vals['quantity_parts']) ? ['quantity_parts' => $vals['quantity_parts']] : []));
             $billId = (string)$b['id'];
         }
         $booked = false;

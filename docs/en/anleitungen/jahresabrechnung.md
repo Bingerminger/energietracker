@@ -220,6 +220,7 @@ and recording.
 | Advance payments made | 1,800.00 |
 | Additional payment / credit | leave empty: the app calculates amount − advances = −145.00. **Positive = additional payment**, negative = credit |
 | Estimated according to the bill | *(v3.11.0)* tick “Start reading” or “Final reading” if the bill marks the reading as estimated. Also enter the estimated final reading as a reading marked “estimated” on the last day of the period; the inbox does both itself |
+| Partial quantities on the bill | *(v3.15.0)* if the bill shows the consumption in several “unit price” lines with their own period, for example before and after a price change: per line from, to, quantity in kWh, price, amount, net/gross and VAT rate, as printed. **For water** each line starts with its **section** (drinking water or waste water), the quantity in m³ and the price in ct per m³ as in the contract. If they do not add up to the quantity on the bill (for water the drinking water lines), the app asks before saving. The inbox and the draft “Household from documents” enter them themselves |
 | Other items | levies, fees, credits with description and amount (credit negative) — the app does not recalculate them but adds them to its own total. Since v3.11.0 with kind (levy, fee, credit, metering, other), net/gross and VAT rate. A credit the contract already deducts as a dated bonus does not count twice |
 | Fee assessment | *(v3.11.0, water only)* if the bill is an assessment by an authority or municipality with instructions on legal remedies: tick it, the assessment date, “Served on” only with a certificate of service, the remedy named in the instructions (objection or court action) and the file reference |
 | Emissions (kg CO₂), CO₂ cost on the bill | gas only: the bill’s CO₂ details, the amount as stated there (including VAT, CO2KostAufG § 3(3)). They take precedence over the standard factor ([CO₂ price](../verstehen/16-co2-preis.md)) and, for tenants, set the deadline for the refund ([Share CO₂ costs](co2-aufteilung.md)) |
@@ -251,6 +252,50 @@ before the first) counts as a boundary reading, as on the bill, not as an
 estimate, and a change of calorific value that the gas conversion knows just
 as the bill splits it is no reason. Recalculated means: consumption cost +
 fixed costs − bonus + other items; the classification does not change it.
+
+**Partial quantities *(v3.15.0)*.** If the price changes within the period, the
+supplier splits the consumption between the old and the new price. Which method
+and which meter reading it uses is often not on the bill; it may for example use
+a reading you reported shortly after the change. If you entered the partial
+quantities, “Check a bill” calculates **with them**:
+
+- one row per partial quantity with the quantity on the bill, the price on the
+  bill and in the contract, the amount on the bill and recalculated (quantity on
+  the bill × price of your contract); net only counts with a VAT rate;
+- **“Your readings suggest”** next to it: the estimate from your own readings
+  over the days of the partial quantity, the same split as in the balance;
+- below, the sum of the partial quantities against your measurement over the
+  whole period.
+
+The app then calculates the consumption cost with the partial quantities, the
+quantity stays your measurement. If the price in one part differs from the
+contract, or quantity × price does not give the amount, this appears **as a
+reason** below the comparison and the row is marked. The verdict follows **the
+total** as without partial quantities (1 % or 2 €).
+If the partial quantities do not cover the period without gaps, the app still
+shows them but calculates without them. Balance, billing year and forecast
+keep estimating from your readings.
+
+**Partial quantities for water *(v3.15.0)*.** If the price changes within the
+period, the bill of a water supplier shows the quantity **per section** in
+several lines, for example two lines each for drinking water and waste water,
+split on the day of the price change. For contracts under the AVBWasserV the
+consumption is then split **pro rata by time**, and seasonal fluctuations are to
+be taken into account appropriately on the basis of experience
+(§ 24(2) AVBWasserV); often an estimated reading stands there. Enter each line
+with its section. “Check a bill” then checks the price of each line against the
+price of **that section** in your contract on the days of the line, and
+calculates the consumption cost with the quantities on the bill once **every
+section** your contract charges has its lines. If a section is missing, a reason
+says so and the app calculates without partial quantities. Rainwater is charged
+by area, standing and provision charges by calendar days; they are not part of
+the partial quantities. A fee assessment without such lines stays as it was.
+
+**“Your readings suggest”** splits water by days, as the app also does in the
+monthly view; a price applies from the day the contract names, also in the
+middle of a month. The lines of the bill may differ if the supplier weights by
+season. Monthly figures, balance and billing year stay with your readings; the
+partial quantities only apply in “Check a bill”.
 
 **Advance payments made *(v3.14.0)*.** The app counts the advance payments from
 the plan of the contract **from the start of the period**, like the standing

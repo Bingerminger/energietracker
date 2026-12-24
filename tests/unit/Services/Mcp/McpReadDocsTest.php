@@ -14,7 +14,7 @@ use Energietracker\Services\Mcp\Tools;
 final class McpReadDocsTest extends McpTestCase
 {
     private const GROUPS = [Tools\MeterTools::class, Tools\ReadTools::class, Tools\ContractTools::class,
-        Tools\ConsumptionTools::class, Tools\ScenarioTool::class, Tools\BillTools::class];
+        Tools\ConsumptionTools::class, Tools\DynamicTariffTool::class, Tools\ScenarioTool::class, Tools\WorkshopStagesTool::class, Tools\BillTools::class];
 
     /** @return array<string,string> Werkzeug → Zeile der Tabelle */
     private static function table(string $file, string $heading): array

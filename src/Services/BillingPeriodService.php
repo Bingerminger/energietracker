@@ -578,6 +578,19 @@ final class BillingPeriodService
             // Monatszeilen der Periode. Ganz ohne Preis bleibt es `price_missing`.
             $missingDays = $this->priceMissingDays($utility, array_merge($meters, $money), $p['from'], $toExcl, $caps);
             if (!$p['price_missing'] && $missingDays !== []) $p['price_missing_days'] = (int)array_sum($missingDays);
+            // v3.15.0 (b4c, #88, E86, additiv, nur wenn gesetzt) — Preise je Monat: die gezählten Monate der Periode, die mit dem
+            // Preis eines früheren rechnen ({ym, from, running?}, wie an den Monatszeilen), für die Kachel der Übersicht
+            if ($p['as_of'] !== null) {
+                $carried = [];
+                foreach ($monthly as $rows) foreach ($rows as $r) {
+                    $ym = (string)($r['ym'] ?? '');
+                    if (isset($r['price_carried']) && $ym >= substr($p['from'], 0, 7) && $ym <= substr((string)$p['as_of'], 0, 7)) {
+                        $carried[$ym] ??= ['ym' => $ym] + (array)$r['price_carried'];
+                    }
+                }
+                ksort($carried);
+                if ($carried !== []) $p['price_carried_months'] = array_values($carried);
+            }
             $p['balance'] = round($p['cost'] - $p['advances'] - $sp['extra_advances'], 2);
             // v3.11.0 (D, #54) — „angenommen“: Abschnitte, in denen ein Vertrag nur durch Fortschreibung
             // über sein Ende rechnet, während ein anderer laut Eintrag diese Zeit beansprucht (additiv)
@@ -1066,6 +1079,15 @@ final class BillingPeriodService
      * eines Monats mit zwei Verträgen je Vertrag nach seinen Tagen
      * (ConsumptionService::advanceBetween, wie „Rechnung prüfen“).
      *
+     * v3.15.0 (#92, Paket a12b) — für die Monate der Periode (months(), `$this->heatRows`) dazu `heat_adjusted`
+     * (witterungsbereinigt nach dem Heizmodell) aus denselben
+     * Monatszeilen, keine zweite Rechnung (Lektion 128). Je Zähler die gemessene Menge der Spanne (die Messung, auch bei der
+     * Rest-Abrechnung) plus die Bereinigung seiner Monatszeilen (`heat_adjusted` − Monatswert): ganz, wenn die Spanne alle
+     * Tage der Zeile enthält, sonst nach ihren Tagen in der Spanne (Stichtag mitten im Monat). Ein ganzer Monat trägt so
+     * die Bereinigung der Monatszeile, ein Teilmonat seine gemessene Menge mit dem Anteil der Bereinigung; beide Teile
+     * eines Monats ergeben zusammen den Wert der Zeile. Null, wenn eine Zeile der Spanne keinen bereinigten Wert hat (vor
+     * einer Zäsur, ohne Temperaturen). Ohne Wetterbezug der Art kein Feld.
+     *
      * @param array<string,string> $starts Vertragsbeginn je ID
      * @param array<string,string>|null $caps v3.13.0 — Summe der Art: Ende (ausschließlich) je Zähler nach seinem Ziel (targetBounds)
      * @return array<string,mixed>
@@ -1080,9 +1102,14 @@ final class BillingPeriodService
         // v3.9.0 (F1032, Skeptiker M9) — neben der Menge der Verträge die Messung (bei der
         // Rest-Abrechnung am Elternzähler verschieden): Verbrauch = Messung, abgerechnet = Rest
         if ($qk === 'kwh') $t['measured_kwh'] = 0.0;
+        $heat = $this->heatRows && Utilities::isHgtRelevant($utility);
+        if ($heat) $t['heat_adjusted'] = null;
         if ($toExcl <= $from) return $t;
         $moneyIds = array_map(fn($m) => (string)($m['id'] ?? ''), $this->money);
         $periodEnd = $toExcl;
+        // v3.15.0 (#92) — Feld der Monatszeilen, das die Bereinigung trägt (wie ConsumptionService::applyHeatModel)
+        $hv = (Utilities::get($utility)['consumption_unit'] ?? 'kWh') === 'kWh' ? 'kwh' : 'm3';
+        $adj = 0.0; $adjRows = 0; $adjNull = false;
         foreach (array_merge($meters, $this->money) as $m) {
             // v3.13.0 — Summe der Art: dieser Zähler nur bis zum Ende seines Ziels
             $toExcl = $caps !== null ? min($periodEnd, $caps[(string)($m['id'] ?? '')] ?? $from) : $periodEnd;
@@ -1103,6 +1130,7 @@ final class BillingPeriodService
             $t['gaps'] += (int)($bt['gaps'] ?? 0);
             $t['price_missing'] = $t['price_missing'] || !empty($bt['price_missing']);
             $covered = [];   // v3.14.0 (Paket D2, Bau-5) — Monate mit Monatszeile
+            $meterAdjRows = 0;
             foreach ($monthly[(string)$m['id']] ?? [] as $row) {
                 $covered[(string)($row['ym'] ?? '')] = true;
                 $ms = (string)($row['ym'] ?? '') . '-01';
@@ -1110,9 +1138,33 @@ final class BillingPeriodService
                 $me = date('Y-m-d', (int)strtotime("$ms +1 month"));
                 $a = max($ms, $from); $b = min($me, $toExcl);
                 if ($a >= $b) continue;
-                $share = self::days($a, $b) / (int)date('t', (int)strtotime($ms));
                 $t['advances'] += ConsumptionService::advanceBetween($row, $from, $toExcl, $starts);
-                if (!$moneyOnly) $t['co2_kg'] += (float)($row['co2_kg'] ?? 0) * $share;
+                // v3.15.0 (Paket a12b) — CO₂: Die Zeile trägt das CO₂ ihrer gemessenen Tage (Menge × Faktor). Liegen alle in
+                // der Spanne, zählt es ganz, sonst nach dem Anteil ihrer Menge in der Spanne (co2Share). Bis dahin teilte das
+                // Abrechnungsjahr es noch einmal nach den Tagen des Kalendermonats: Am ersten und letzten Monat der Ablesungen
+                // fehlte so ein Teil (erste Ablesung am 17.03.: 15/31 von 51,6 kg), und ein am Stichtag geteilter Monat folgte
+                // den Tagen statt der Menge.
+                $rowDays = (int)($row['days'] ?? 0);
+                if (!$moneyOnly) {
+                    $share = $rowDays <= 0 || self::days($a, $b) >= $rowDays ? 1.0
+                        : $this->co2Share($utility, $m, [$ms, $me], [$a, $b], [$from, $toExcl, $bt], $rowDays);
+                    $t['co2_kg'] += (float)($row['co2_kg'] ?? 0) * $share;
+                }
+                // v3.15.0 (#92) — die Bereinigung der Zeile, nach ihren Tagen in der Spanne (alle Tage der Zeile: ganz)
+                if ($heat && !$moneyOnly) {
+                    $meterAdjRows++;
+                    if (($row['heat_adjusted'] ?? null) === null) { $adjNull = true; continue; }
+                    $part = $rowDays > 0 ? min(1.0, self::days($a, $b) / $rowDays) : 1.0;
+                    $adj += ((float)$row['heat_adjusted'] - (float)($row[$hv] ?? 0)) * $part;
+                }
+            }
+            if ($heat && !$moneyOnly) {
+                // die gemessene Menge der Spanne (Messung, nicht die Menge der Verträge bei der Rest-Abrechnung)
+                $q = (float)($hv === 'kwh' ? ($bt['measured_kwh'] ?? $bt['kwh'] ?? 0) : ($bt['m3'] ?? 0));
+                // Menge ohne Monatszeile: ihre Bereinigung ist unbekannt
+                if ($meterAdjRows === 0 && abs($q) > 0.0005) $adjNull = true;
+                $adj += $q;
+                $adjRows += $meterAdjRows;
             }
             // v3.14.0 (Paket D2, Bau-5) — Monate der Spanne ohne Monatszeile (etwa vor der ersten Ablesung in einer Rechnung, die
             // früher beginnt) zählen die Abschläge aus dem Plan, wie „Rechnung prüfen“ (BillService::planAdvances): über dieselben
@@ -1124,7 +1176,29 @@ final class BillingPeriodService
         if ($qk === 'kwh') $t['measured_kwh'] = round($t['measured_kwh'], 1);
         if ($utility === 'gas') $t['m3'] = round($t['m3'], 2);
         $t['co2_kg'] = round($t['co2_kg'], 1);
+        if ($heat) $t['heat_adjusted'] = $adjNull || $adjRows === 0 ? null : round($adj, 1);
         return $t;
+    }
+
+    /**
+     * v3.15.0 (Paket a12b) — Anteil des CO₂ einer Monatszeile, von deren Tagen nur ein Teil in der Spanne liegt: die Menge
+     * des Zählers in [a, b) an seiner Menge im Monat [ms, me), beide aus billBreakdown wie die Menge des Abrechnungsjahrs
+     * (die Messung, auch bei der Rest-Abrechnung). Ist [a, b) die ganze Spanne von sums(), liegt ihre Menge schon vor (`$bt`).
+     * Ohne Menge im Monat nach den Tagen der Zeile.
+     *
+     * @param array{0:string,1:string} $month [ms, me)
+     * @param array{0:string,1:string} $part  [a, b)
+     * @param array{0:string,1:string,2:array<string,mixed>} $span [from, toExcl, billBreakdown-Summen der Spanne]
+     */
+    private function co2Share(string $utility, array $meter, array $month, array $part, array $span, int $rowDays): float
+    {
+        $qk = $utility === 'wasser' ? 'm3' : 'kwh';
+        $q = fn(array $x): float => (float)($qk === 'kwh' ? ($x['measured_kwh'] ?? $x['kwh'] ?? 0) : ($x['m3'] ?? 0));
+        $of = fn(string $a, string $b): float => $q($this->consumption->billBreakdown($utility, $meter, $a, $b)['totals'] ?? []);
+        $inPart = $part[0] === $span[0] && $part[1] === $span[1] ? $q($span[2]) : $of($part[0], $part[1]);
+        $inMonth = $of($month[0], $month[1]);
+        if ($inMonth <= 0.0) return min(1.0, self::days($part[0], $part[1]) / max(1, $rowDays));
+        return max(0.0, min(1.0, $inPart / $inMonth));
     }
 
     /**
@@ -1147,11 +1221,35 @@ final class BillingPeriodService
      * Verbrauchsansicht (`kwh`/`m3`, `cost`, `kwh_cost`, `base_price_eur`,
      * `advance_eur`, `co2_kg`, `days`).
      *
+     * v3.15.0 (#92, Paket a12b) — dazu `heat_adjusted` bei Arten mit Wetterbezug (sums() mit `$this->heatRows`).
+     *
      * @return list<array<string,mixed>>
      */
     private function months(string $utility, array $meters, array $monthly, string $from, string $toExcl, array $starts = [], ?array $caps = null,
         array $missingDays = []): array
     {
+        $this->heatRows = true;
+        try {
+            return $this->monthRows($utility, $meters, $monthly, $from, $toExcl, $starts, $caps, $missingDays);
+        } finally {
+            $this->heatRows = false;
+        }
+    }
+
+    /** @var bool v3.15.0 (#92, Paket a12b) — sums() rechnet `heat_adjusted` mit: nur für die Monate der Periode (months()) */
+    private bool $heatRows = false;
+
+    /**
+     * Die Zeilen von months().
+     *
+     * @return list<array<string,mixed>>
+     */
+    private function monthRows(string $utility, array $meters, array $monthly, string $from, string $toExcl, array $starts, ?array $caps,
+        array $missingDays): array
+    {
+        // v3.15.0 (#88, E86) — Preise je Monat: woher der Preis eines Monats kommt, wie an `monthly[]` (additiv)
+        $carried = [];
+        foreach ($monthly as $rows) foreach ($rows as $r) if (isset($r['price_carried'])) $carried[(string)$r['ym']] ??= $r['price_carried'];
         $out = [];
         for ($p = $from; $p < $toExcl;) {
             $next = min($toExcl, date('Y-m-01', (int)strtotime(substr($p, 0, 7) . '-01 +1 month')));
@@ -1164,8 +1262,12 @@ final class BillingPeriodService
             if ($utility === 'wasser') $row['m3'] = $s['m3'];
             else { $row['kwh'] = $s['kwh']; $row['measured_kwh'] = $s['measured_kwh']; }
             if ($utility === 'gas') $row['m3'] = $s['m3'];
+            // v3.15.0 (#92, additiv) — witterungsbereinigt wie die Monatszeilen; damit gilt der Umschalter „Gemessen |
+            // Witterungsbereinigt“ auch im Abrechnungsjahr. Nur bei Arten mit Wetterbezug (sonst fehlt das Feld wie dort)
+            if (array_key_exists('heat_adjusted', $s)) $row['heat_adjusted'] = $s['heat_adjusted'];
             // v3.14.0 (Paket D4b, W2-31, additiv, nur wenn größer 0) — Tage ohne Arbeitspreis im Teil dieses Monats (priceMissingDays)
             if (($missingDays[$ym] ?? 0) > 0) $row['price_missing_days'] = (int)$missingDays[$ym];
+            if (isset($carried[$ym])) $row['price_carried'] = $carried[$ym];
             $out[] = $row;
             $p = $next;
         }

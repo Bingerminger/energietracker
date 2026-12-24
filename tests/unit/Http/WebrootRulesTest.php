@@ -139,16 +139,23 @@ final class WebrootRulesTest extends TestCase
         // (Farm v3.13.0: mit dem Ziel „api.php“ ohne Pfad gaben 9 MB an /api/backup/import 413).
         $ws = (string)file_get_contents(self::root() . '/docs/betrieb/webserver.md');
         self::assertSame(1, preg_match('#<LocationMatch "([^"]+)">\s*LimitRequestBody 268435456#', $ws, $loc), 'LocationMatch der Doku');
+        // v3.15.0 (Paket res, L-RES) — eine Sicherung einspielen bis 1 GB, nur diese Route (App::BACKUP_BODY_ROUTE)
+        self::assertSame(1, preg_match('#<LocationMatch "([^"]+)">\s*LimitRequestBody 1073741824#', $ws, $locBackup), 'LocationMatch der Sicherung');
         $src = (string)file_get_contents(self::root() . '/src/bootstrap.php');
         preg_match_all('/\$r->(post|patch|put)\(\'([^\']+)\'/', $src, $routes);
         $large = 0;
+        $backup = 0;
         foreach (array_unique($routes[2]) as $route) {
             $path = preg_replace('/\{[a-zA-Z_]+\}/', 'x1', $route);
             $app = (bool)preg_match(\Energietracker\App::LARGE_BODY_ROUTES, $path);
             $large += (int)$app;
             self::assertSame($app, (bool)preg_match('#' . $loc[1] . '#', $target($path)), "$path: Apache am Ziel und App uneinig über die Körpergröße");
+            $isBackup = (bool)preg_match(\Energietracker\App::BACKUP_BODY_ROUTE, $path);
+            $backup += (int)$isBackup;
+            self::assertSame($isBackup, (bool)preg_match('#' . $locBackup[1] . '#', $target($path)), "$path: 1 GB nur für die Sicherung");
         }
         self::assertGreaterThanOrEqual(8, $large);
+        self::assertSame(1, $backup, 'genau eine Route mit 1 GB');
 
         // Was PHP nach dem Umschreiben sieht (Apache: REQUEST_URI wie gesendet, SCRIPT_NAME das Ziel)
         $saved = $_SERVER;
@@ -180,18 +187,45 @@ final class WebrootRulesTest extends TestCase
         self::assertSame(1, preg_match('#location ~ (\^/api\(\\\\\.php/api\)\?/\S+) \{\s*client_max_body_size 256m;#', $conf, $m),
             'Location für große Körper fehlt');
         $nginx = '#' . $m[1] . '#';
+        // v3.15.0 (Paket res, L-RES) — eine Sicherung einspielen bis 1 GB: eigene Location, nur diese Route
+        self::assertSame(1, preg_match('#location ~ (\^/api\(\\\\\.php/api\)\?/\S+) \{\s*client_max_body_size 1024m;#', $conf, $mb),
+            'Location der Sicherung fehlt');
+        self::assertSame(2, preg_match_all('/client_max_body_size (256|1024)m;/', $conf), 'nur diese zwei großen Locations');
+        $nginxBackup = '#' . $mb[1] . '#';
         $src = (string)file_get_contents(self::root() . '/src/bootstrap.php');
         preg_match_all('/\$r->(post|patch|put)\(\'([^\']+)\'/', $src, $routes);
         $large = 0;
+        $backup = 0;
         foreach (array_unique($routes[2]) as $route) {
             $path = preg_replace('/\{[a-zA-Z_]+\}/', 'x1', $route);
             $app = (bool)preg_match(\Energietracker\App::LARGE_BODY_ROUTES, $path);
+            $isBackup = (bool)preg_match(\Energietracker\App::BACKUP_BODY_ROUTE, $path);
             $large += (int)$app;
+            $backup += (int)$isBackup;
             foreach ([$path, '/api.php' . $path] as $uri) {
                 self::assertSame($app, (bool)preg_match($nginx, $uri), "$uri: nginx und App uneinig über die Körpergröße");
+                self::assertSame($isBackup, (bool)preg_match($nginxBackup, $uri), "$uri: 1 GB nur für die Sicherung");
             }
+            // die App selbst: 1 GB nur für die Sicherung, 256 MB für die übrigen großen
+            $saved = $_SERVER;
+            try {
+                $_SERVER = ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => $path];
+                $limit = \Energietracker\App::bodyLimit(new \Energietracker\Http\Request());
+            } finally {
+                $_SERVER = $saved;
+            }
+            if ($isBackup) self::assertSame(\Energietracker\App::BODY_BACKUP, $limit, $path);
+            elseif ($app) self::assertSame(\Energietracker\App::BODY_LARGE, $limit, $path);
+            else self::assertLessThan(\Energietracker\App::BODY_LARGE, $limit, $path);
         }
-        self::assertGreaterThanOrEqual(8, $large, 'Backup-Import, Belege und die Importe');
+        self::assertGreaterThanOrEqual(8, $large, 'Belege und die Importe');
+        self::assertSame(1, $backup, 'Backup-Import');
+        // … und PHP im Image: post_max_size so groß wie die App für die Sicherung, Dateien in Formularen wie die übrigen großen
+        $ini = (string)file_get_contents(self::root() . '/docker/php.ini');
+        self::assertSame(1, preg_match('/^post_max_size = (\S+)$/m', $ini, $pm), 'php.ini ohne post_max_size');
+        self::assertSame(\Energietracker\App::BODY_BACKUP, \Energietracker\Http\UploadBody::iniBytes($pm[1]), 'php.ini post_max_size');
+        self::assertSame(1, preg_match('/^upload_max_filesize = (\S+)$/m', $ini, $um), 'php.ini ohne upload_max_filesize');
+        self::assertSame(\Energietracker\App::BODY_LARGE, \Energietracker\Http\UploadBody::iniBytes($um[1]), 'php.ini upload_max_filesize');
     }
 
     /** Im Docker-Image fehlt, was .dockerignore ausschließt; den Rest muss nginx sperren. */

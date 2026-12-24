@@ -48,7 +48,7 @@ known limitation in the [changelog](CHANGELOG.en.md).
 
 ## Setting up
 
-PHP 8.4 or newer is enough to run it (the CI checks 8.4 and 8.5), without
+PHP 8.4 or newer is enough to run it (the CI checks 8.4 to 8.6), without
 Composer, without a build step:
 
 ```bash
@@ -67,7 +67,7 @@ composer install                                   # only for PHPUnit (dev)
 vendor/bin/phpunit --no-coverage                   # service layer
 composer test:parallel                             # the same, one process per core
 
-npm install --no-save jsdom                        # for the browser tests
+npm ci --prefix tests                              # jsdom and Playwright, pinned like the CI
 cp -R demo-data /tmp/etdata
 ET_DATA_DIR=/tmp/etdata php -S 127.0.0.1:8899 router.php &
 node tests/frontend-api-shape.test.js              # API formats

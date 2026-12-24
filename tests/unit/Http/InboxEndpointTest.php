@@ -68,7 +68,13 @@ final class InboxEndpointTest extends HttpServerTestCase
         self::assertSame(200, $file['status']);
         self::assertSame('application/pdf', $file['headers']['content-type']);
 
-        self::assertTrue($this->json('DELETE', "/api/inbox/$id")['deleted']);
+        // v3.15.0 (#123) — dem Zähler zugeordnet: erst die Liste, dann mit Bestätigung
+        $r = $this->request('DELETE', "/api/inbox/$id");
+        $b = json_decode($r['body'], true);
+        self::assertSame([409, 'errors.inbox.linked'], [$r['status'], $b['code']]);
+        self::assertSame([['meter', 'gas', 'm_gas_default', false]], array_map(fn($l) => [$l['type'], $l['utility'], $l['id'], $l['keeps_file']], $b['detail']['links']));
+        self::assertSame(200, $this->request('GET', '/api/attachments/' . $a['body']['data']['attachment_id'])['status'], 'noch da');
+        self::assertTrue($this->json('DELETE', "/api/inbox/$id?confirm=1")['deleted']);
         self::assertSame(404, $this->request('GET', '/api/attachments/' . $a['body']['data']['attachment_id'])['status'], 'das PDF ist mit weg');
     }
 

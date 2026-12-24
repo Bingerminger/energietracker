@@ -33,16 +33,16 @@ final class ReadingFromLastBillTest extends HttpServerTestCase
         return (string)$this->json('GET', '/api/utility/strom/meters')[0]['id'];
     }
 
-    private static function day(int $offset): string
+    private function day(int $offset): string
     {
-        return date('Y-m-d', strtotime("$offset days"));
+        return $this->appToday($offset);
     }
 
     public function testTheReadingFromTheLastBillComesWithTheFirstAndGivesConsumptionOnTheFirstDay(): void
     {
         $id = $this->newHouse();
-        $today = self::day(0);
-        $bill = self::day(-365);
+        $today = $this->day(0);
+        $bill = $this->day(-365);
         $r = $this->post('/api/utility/strom/readings', ['meter_id' => $id, 'date' => $today, 'counter' => 12345,
             'previous' => ['date' => $bill, 'counter' => '9845']]);
         self::assertSame(201, $r['status'], json_encode($r['body']));
@@ -55,7 +55,7 @@ final class ReadingFromLastBillTest extends HttpServerTestCase
         self::assertGreaterThan(1, count($months));
         self::assertEqualsWithDelta(2500.0, array_sum(array_map(fn(array $m): float => (float)$m['kwh'], $months)), 0.5);
         // ohne `previous`: ein Stand wie bisher
-        $other = $this->post('/api/utility/strom/readings', ['meter_id' => $id, 'date' => self::day(-30), 'counter' => 12000]);
+        $other = $this->post('/api/utility/strom/readings', ['meter_id' => $id, 'date' => $this->day(-30), 'counter' => 12000]);
         self::assertSame(201, $other['status']);
         self::assertArrayNotHasKey('previous', $other['body']['data']);
     }
@@ -63,22 +63,22 @@ final class ReadingFromLastBillTest extends HttpServerTestCase
     public function testTheEarlierReadingMustBeEarlierAndNothingIsWrittenOtherwise(): void
     {
         $id = $this->newHouse();
-        $today = self::day(0);
+        $today = $this->day(0);
         $installed = $this->json('GET', '/api/utility/strom/meters')[0]['devices'][0]['installed_on'];
         // derselbe Tag und ein späterer Tag (Stand vom Tag −10, „früherer“ vom Tag −5)
-        foreach ([[$today, $today], [self::day(-10), self::day(-10)], [self::day(-10), self::day(-5)]] as [$mainDate, $prevDate]) {
+        foreach ([[$today, $today], [$this->day(-10), $this->day(-10)], [$this->day(-10), $this->day(-5)]] as [$mainDate, $prevDate]) {
             $r = $this->post('/api/utility/strom/readings', ['meter_id' => $id, 'date' => $mainDate, 'counter' => 500,
                 'previous' => ['date' => $prevDate, 'counter' => 400]]);
             self::assertSame([400, 'errors.reading.previousNotEarlier'], [$r['status'], $r['body']['code'] ?? null], "$prevDate vor $mainDate");
             self::assertStringContainsString($mainDate, (string)($r['body']['error'] ?? ''), 'die Meldung nennt den Tag des Stands');
         }
         // ohne Datum, ohne Stand, kein Objekt
-        foreach ([['counter' => 400], ['date' => self::day(-40)], ['date' => self::day(-40), 'counter' => ''], 'gestern'] as $bad) {
+        foreach ([['counter' => 400], ['date' => $this->day(-40)], ['date' => $this->day(-40), 'counter' => ''], 'gestern'] as $bad) {
             $r = $this->post('/api/utility/strom/readings', ['meter_id' => $id, 'date' => $today, 'counter' => 500, 'previous' => $bad]);
             self::assertSame(400, $r['status'], json_encode($bad));
         }
         // ein ungültiger früherer Stand (Text, Datum außerhalb des Bereichs): wie bei jedem Stand abgelehnt
-        foreach ([['date' => self::day(-40), 'counter' => 'abc'], ['date' => '0001-01-01', 'counter' => 300]] as $bad) {
+        foreach ([['date' => $this->day(-40), 'counter' => 'abc'], ['date' => '0001-01-01', 'counter' => 300]] as $bad) {
             $r = $this->post('/api/utility/strom/readings', ['meter_id' => $id, 'date' => $today, 'counter' => 500, 'previous' => $bad]);
             self::assertSame(400, $r['status'], json_encode($bad));
         }
@@ -89,8 +89,8 @@ final class ReadingFromLastBillTest extends HttpServerTestCase
     public function testASecondSendWithTheSameClientRefAddsNoSecondEarlierReading(): void
     {
         $id = $this->newHouse();
-        $body = ['meter_id' => $id, 'date' => self::day(0), 'counter' => 2000, 'client_ref' => 'erfassung-0001-abcd',
-            'previous' => ['date' => self::day(-200), 'counter' => 1500]];
+        $body = ['meter_id' => $id, 'date' => $this->day(0), 'counter' => 2000, 'client_ref' => 'erfassung-0001-abcd',
+            'previous' => ['date' => $this->day(-200), 'counter' => 1500]];
         self::assertSame(201, $this->post('/api/utility/strom/readings', $body)['status']);
         $again = $this->post('/api/utility/strom/readings', $body);
         self::assertSame(200, $again['status']);

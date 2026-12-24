@@ -304,8 +304,11 @@ export function saldoTon(b) {
   const r = Array.isArray(b.uncertain?.projected_range) ? b.uncertain.projected_range.map(Number) : [Number(b.projected_end_balance), Number(b.projected_end_balance)];
   const lo = Math.min(...r), hi = Math.max(...r);
   if (!Number.isFinite(lo) || !Number.isFinite(hi)) return '';
+  // v3.15.0 (#128, E99 F5) — Einspeisung mit Abschlagsplan (`feed_in`): positiv kommt etwas nach (gut), negativ fordert der
+  // Netzbetreiber zurück (Prognose: ruhig), wie die Saldo-Karte
+  if (b.feed_in) return lo >= 1 ? 'ton-ok' : hi <= -1 ? 'ton-info' : '';
   if (hi <= -1) return 'ton-ok';
-  if (lo >= 1) return 'ton-fehler';
+  if (lo >= 1) return 'ton-info';   // v3.15.0 (E79) — zur Abrechnung erwartet: Prognose, ruhig statt Rot
   return '';
 }
 

@@ -49,8 +49,13 @@ t('meterGlyph(): Selbst Eingetragenes bleibt, maskiert', meterGlyph({ icon: '�
 // ── Masken der Töne: dieselben Zeichnungen wie die Quelle ────────────
 const tokens = read('public/css/tokens.css');
 for (const tone of ['info', 'erfolg', 'achtung', 'fehler', 'neutral']) {
-  const body = encodeURIComponent(ICONS[tone].replace(/class="f"/g, "fill='#000' fill-opacity='.16' stroke='none'").replace(/"/g, "'"));
-  t(`Maske ${tone} entspricht lib/icons.js`, tokens.includes(`--mask-${tone}: url("data:image/svg+xml,`) && tokens.includes(body));
+  // v3.15.0 (Feinschliff F3, E76 R5) — die neutrale Infobox zeigt ein ruhiges „i“ (`hinweis`), nicht den Ersatz `neutral`
+  const glyph = tone === 'neutral' ? 'hinweis' : tone;
+  const body = encodeURIComponent(ICONS[glyph].replace(/class="f"/g, "fill='#000' fill-opacity='.16' stroke='none'").replace(/"/g, "'"));
+  // v3.15.0 (Feinschliff F3) — die Maske dieses Tons selbst, ganz: Das „i“ von `hinweis` steckt auch in der Maske von
+  // `info`, eine Suche in der ganzen Datei fände es dort
+  const own = tokens.match(new RegExp(`--mask-${tone}: url\\("data:image/svg\\+xml,([^"]*)"\\)`))?.[1] || '';
+  t(`Maske ${tone} entspricht lib/icons.js`, own.split("stroke-linejoin%3D'round'%3E")[1] === `${body}%3C%2Fsvg%3E`, own.slice(-160));
 }
 
 // ── SSOT: `glyph` additiv, `icon` unverändert ────────────────────────

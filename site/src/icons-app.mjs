@@ -72,6 +72,9 @@ export const ICONS = {
   fehler: '<path class="f" d="M8.5 3.5h7l5 5v7l-5 5h-7l-5-5v-7z"/><path d="M8.5 3.5h7l5 5v7l-5 5h-7l-5-5v-7zM12 8v5M12 16.2h.01"/>',
   erfolg: '<circle class="f" cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="8.5"/><path d="M8 12.5l2.8 2.8L16.2 9.5"/>',
   neutral: '<circle cx="12" cy="12" r="8.5"/><path d="M8 12h8"/>',
+  // v3.15.0 (Feinschliff F3, E76 R5) — Zeichen der neutralen Infobox: ein ruhiges „i“ ohne Fläche (bis dahin der Kreis mit
+  // Minus von `neutral`, der wie „Entfernen“ wirkte). `neutral` bleibt Ersatz für unbekannte Symbole.
+  hinweis: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8h.01"/>',
   idee: '<path class="f" d="M12 3.5a6 6 0 0 0-3.5 10.9V17h7v-2.6A6 6 0 0 0 12 3.5z"/><path d="M12 3.5a6 6 0 0 0-3.5 10.9V17h7v-2.6A6 6 0 0 0 12 3.5zM9.5 20.5h5"/>',
   neu: '<path d="M12 3.5l1.8 5.2 5.2 1.8-5.2 1.8L12 17.5l-1.8-5.2L5 10.5l5.2-1.8zM18.5 16v4M16.5 18h4"/>',
   tasse: '<path class="f" d="M5 9.5h11.5V15a4.5 4.5 0 0 1-4.5 4.5H9.5A4.5 4.5 0 0 1 5 15z"/><path d="M5 9.5h11.5V15a4.5 4.5 0 0 1-4.5 4.5H9.5A4.5 4.5 0 0 1 5 15zM16.5 11h1.5a2.5 2.5 0 0 1 0 5h-1.5M8.5 3.5v3M12.5 3.5v3"/>',
@@ -104,6 +107,12 @@ export const ICONS = {
   waage: '<path d="M12 3.5v17M7.5 20.5h9M5 7h14M5 7l-3 7a3.5 3.5 0 0 0 6 0zM19 7l-3 7a3.5 3.5 0 0 0 6 0z"/>',
   bild: '<rect class="f" x="3.5" y="5" width="17" height="14" rx="2"/><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 16l5-5 4 4 2.5-2.5 5.5 5.5M15.5 9.5h.01"/>',
   buch: '<path class="f" d="M12 6.5C10 5 7 4.5 3.5 4.5v14c3.5 0 6.5.5 8.5 2z"/><path d="M12 6.5C10 5 7 4.5 3.5 4.5v14c3.5 0 6.5.5 8.5 2 2-1.5 5-2 8.5-2v-14C17 4.5 14 5 12 6.5zM12 6.5v14"/>',
+  // v3.15.0 (W2b) — Kacheln „Was überlegst du?“
+  waermepumpe: '<rect class="f" x="3.5" y="5.5" width="17" height="13" rx="2"/><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><circle cx="9.5" cy="12" r="4"/><path d="M9.5 8v8M5.5 12h8M16.5 9.5H18M16.5 12H18M16.5 14.5H18M6.5 18.5v2M17.5 18.5v2"/>',
+  solardach: '<path class="f" d="M7 6h13l-3 8H4z"/><path d="M7 6h13l-3 8H4zM11.3 6l-3 8M15.7 6l-3 8M5.5 10h13M6.5 14v6.5M14.5 14v6.5M3.5 20.5h17"/>',
+  speicher: '<rect class="f" x="5.5" y="5.5" width="13" height="15" rx="2"/><rect x="5.5" y="5.5" width="13" height="15" rx="2"/><path d="M9 5.5v-2h6v2M13 8.5 10 13h4l-3 4.5"/>',
+  daemmen: '<path class="f" d="M6 11.5 12 6.5l6 5v9H6z"/><path d="M6 11.5 12 6.5l6 5v9H6zM2.5 10.5 12 3l9.5 7.5M9 14.5c1-1 2 1 3 0s2 1 3 0M9 17.5c1-1 2 1 3 0s2 1 3 0"/>',
+  schneeflocke: '<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5"/>',
   sonne: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
   mond: '<path class="f" d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>',
   stadt: '<path d="M4 20.5V9l6-3v14.5M10 20.5V4h10v16.5M2.5 20.5h19M13.5 8h3M13.5 12h3M13.5 16h3M6.5 12h1M6.5 16h1"/>',

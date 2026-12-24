@@ -56,7 +56,8 @@ In the preview of a document tap **“Read”**. Three steps, shown on the page:
    the inbox; enter those by hand.
 2. **Recognise the type** — bill, contract confirmation, price change,
    cancellation, start of supply, meter swap, meter reading request, advance
-   payment change; payment reminder, withdrawal and other are only recognised
+   payment change, *(v3.15.0)* credit from the grid operator for electricity fed
+   in (experimental); payment reminder, withdrawal and other are only recognised
    and filed.
 3. **Read the fields** — exactly the fields of that type, each with its value,
    the **verbatim quote** and the page.
@@ -129,7 +130,10 @@ the bill as items.
   only from the parts that stand there). If the rate is not in the quote, it also counts from the same text
   line when the model names exactly that rate, from a tax column (header
   “USt %” above the row, the number without “%”) or from the one VAT line of
-  the bill; if the bill shows two rates, the app does not convert.
+  the bill; if the bill shows two rates, the app does not convert. *(v3.15.0)*
+  If the head of the price table says “netto” but the model says gross (or the
+  other way round), the flag stays and the price does not go into a contract
+  from the bill. Only reading the document again checks this.
 - **Same price, different VAT rate** *(v3.7.0)*: if the net price is the same
   as in the contract and only the VAT rate differs (say the confirmation
   “brutto inkl. 7 % USt”, the bill net with 19 %), that is no new tariff
@@ -282,6 +286,7 @@ checks as manual entry. What there is:
 | Meter swap | meter swap with final and initial reading (all to check) |
 | Meter reading request | “Report meter reading” reminder at the meter, with the person responsible |
 | Advance payment change | new advance payment from the key date; *(v3.9.0)* in the rhythm of the current advance payment (every two or three months stays so) |
+| Feed-in credit statement *(v3.15.0, experimental)* | payout or repayment due and the advance payments already received as a [feed-in payout](../verstehen/12-pv.md#13-recording-payouts-v3130), never ticked in advance ([Credit from the grid operator](#credit-from-the-grid-operator-v3150)) |
 
 **Reminders from documents** hang at the assigned meter and go to the person
 responsible: if the contract has one, they are on the reminder; otherwise the
@@ -320,7 +325,13 @@ for water too, and ticks it in advance. It takes over:
   (“… no advance payment entered …”); if you still paid in that time, you
   enter the amount there. The app does not continue the old advance payment by
   guesswork, because the bill names neither an amount nor due dates after the
-  period. So the billing year,
+  period. **Which total counts** *(v3.15.0)*: if the single amounts do not match
+  the stated total, the app takes the total only when the bill adds up with it
+  (total amount minus advance payments = result). If it does not add up or the
+  total is uncertain, the app enters **no** row and says so below the proposal;
+  you then add the advance payments to the contract yourself. If you confirmed
+  or corrected **every** advance payment, your list counts, even if the bill does
+  not add up. This also applies to documents that were read earlier. So the billing year,
   the annual report and “Check bill” count the same amount paid as the bill,
 - the **new advance payment plan** with its rhythm (see below).
 
@@ -329,7 +340,7 @@ The bill then belongs to the new contract, and
 creates the contract, then the bill, then books the result. If you untick the contract, booking is locked
 (“Only together with the contract from this bill.”); you can still enter the
 bill. After taking over, the document is assigned to the new contract
-(“Recorded when taking over.”).
+(“Assigned by the app.”).
 
 If a contract already applies in the period, the app overwrites nothing:
 
@@ -413,6 +424,54 @@ per year with a range, and what one year at the new prices costs. Both use the
 same quantity as the tariff comparison; after taking over, the tariff comparison
 arrives at the same amounts.
 
+### Credit from the grid operator *(v3.15.0)*
+
+**Experimental:** the recognition is built from public sample statements and has
+not been checked against real documents yet. With qwen3.8 the inbox reads two
+rebuilt samples completely and correctly. Compare amount and period with the
+letter. No proposal is ticked in advance.
+
+The inbox reads the period, the energy fed in, the total, VAT, the advance
+payments already received and the result. From these it makes up to two proposals
+at the PV feed-in meter, even if the electricity meter has the same number:
+
+- **The result:** a payout to you or a repayment due.
+- **The advance payments already received** for the feed-in, if the statement
+  adds up. What you already recorded by hand for the period is deducted.
+
+If you take over both, the balance card shows exactly what the statement settles
+for the period as “Payouts”.
+
+> **Example (made up).** 2,500 kWh at 7.94 ct make €198.50. The grid operator
+> deducts €14.28 for metering and has already paid €160.00 in advance: it
+> transfers the remaining **€24.22**. After taking over, the card shows €184.22
+> as paid out. €14.28 stay outstanding, the charge for metering.
+
+**Good to know:**
+
+- **The printed minus does not say who pays.** Some grid operators print money
+  paid to you with a minus. The app reads the direction from the arithmetic
+  (total against advance payments) or from the word, such as “Guthaben” (credit)
+  or “Forderung” (amount due). If neither is clear, for example a
+  “Korrekturgutschrift” (corrected credit) with a minus, there is no proposal
+  until you choose the result.
+- **With VAT**, the amount that arrives in your account counts. If your feed-in
+  rate is entered in the app without VAT, the balance card counts the tax as
+  received too much: with €198.50 and 19% that is €37.72. With the rate including
+  VAT it adds up. Without VAT (small business, zero rate), nothing is missing.
+- **A deduction for metering** is shown at the proposal if the statement lists it
+  in a block of its own and adds up with it. If it is already included in the
+  total, the app cannot recognise it for certain and does not mention it. In both
+  cases it stays on the balance card as a difference.
+- **If the letter names no payment date**, the app enters the date of the letter.
+  The period decides which billing year it counts for.
+- **Not taken over:** meter readings, the new advance payment plan and the
+  feed-in rate.
+- **“Household from documents”** leaves the statement in the inbox. Create the
+  feed-in meter first.
+- **Through the AI interface** the statement can only be read; you take it over
+  in the app.
+
 ---
 
 ## What does this mean for you?
@@ -428,6 +487,7 @@ nothing is guessed that the app does not already know.
 | Price change | extra or lower cost **per year**: difference in unit price × expected consumption of the next twelve months (the same forecast as in the [tariff comparison](../referenz/ansichten.md)) + difference in standing charge × 12. The old price comes from the letter, otherwise from the contract on the day before. *(v3.11.0)* Also the range depending on weather and consumption (from the annual band of the forecast), what one year at the new prices costs and how much that is per month, and, visible in the card, your rights: deadline of the special right to terminate, announcement, tax change ([Price change: your rights](#price-change-your-rights-v3110)). Without a legal deadline (another country, district heating) the deadline of the special right to terminate, if the letter names it. | If a saved offer saves money according to the switching decision: **“Switching saves about …: compare tariffs”**; otherwise “Take over the new prices” |
 | Bill | before taking over, the additional payment or credit according to the bill; **after taking over, “Check bill” runs by itself**: “matches your data”, “is … higher/lower than your own calculation” or *(v3.7.0)* “the contract lacks prices” with the sections without a price, plus the reasons (for example an estimated reading at the boundary) | “Take over and check”, afterwards “Check bill” when it differs, without prices “Add prices to the contract” |
 | Advance payment change | new advance payment against the advance payment that brings the current billing period to zero (advance payment as planned + expected final balance ÷ months until the bill): **fits**, **too high** or **too low** by about … a month. “Fits” means the rest at the end would stay below €50 or one advance payment — the same threshold as in the [annual report](jahresbericht-lesen.md). *(v3.9.0)* With a rhythm the instalments until the bill count instead of the months, and the verdict applies per due date. | “Take over the advance payment” |
+| Feed-in credit statement *(v3.15.0)* | what the grid operator pays you or asks back, for which period; below it payment, energy and advance payments already received | “Check the proposals” leads to the proposals but takes nothing over; if the direction is unclear, “Check the details” |
 | Cancellation | end of supply; without a follow-up contract “there is no follow-up contract yet” and the reminder from the proposals | “Find a follow-up contract” (tariff comparison) |
 | Meter reading request | deadline and who is responsible; if there is already a reading taken at most 30 days before the deadline, it is done | “Enter reading” — straight to the meter |
 | Meter swap | date, final reading, new meter and initial reading | “Record meter swap” opens the dialog with all values prefilled |
@@ -458,9 +518,19 @@ dialog leaves the document free as well. “To the preview” leads back, ✕ cl
 it.
 
 **File without taking over** removes a document from the open ones without
-changing anything; “Back to the inbox” brings it back. **Delete** removes the
-document; if it is already attached to a bill or contract as a receipt, it
-stays there.
+changing any values; “Back to the inbox” brings it back. *(v3.15.0)* The app
+keeps the assignment it shows: afterwards the document is in the
+[file](#file-per-contract-and-meter) of the contract and the meter, even if you
+took nothing over. **“Confirm assignment”** makes the prefilled choice yours
+without selecting it again. If there is nothing to take over because
+**everything is already in the contract**, the app says so and the button reads
+**“File with the contract”**.
+
+**Delete** *(v3.15.0)*: a document attached to nothing goes with one click. If it
+is assigned to a contract or meter, or a bill or reading came from it, **the app
+shows what it is attached to and asks**. After your yes the PDF is gone for good.
+Only where it says “PDF stays” it remains: as a receipt on a bill or contract. Up
+to v3.14 an assigned document disappeared from the file without this question.
 
 ---
 
@@ -673,6 +743,28 @@ action `imap.fetch_part` are described in the
 (looked up on 21 Oct 2026). *(v3.9.0)* This way has not been tested in a
 running Home Assistant yet; Energietracker’s side is tested
 ([Home Assistant → Supplier mail by email](home-assistant.md#supplier-mail-by-email)).
+
+---
+
+<a id="inbox-documents"></a>
+
+## All documents *(v3.15.0)*
+
+The **inbox** shows what is still open. **Documents** lists **all** of them: mail taken over or filed, PDFs on bills,
+contracts and service charge statements, receipts of notices marked as done. Each document appears once and names every
+place it is linked to.
+
+- **Readable name:** type, supplier and date, such as “Contract confirmation · Musterstrom · 16/12/2026”. Under **Details**
+  you can give it your own. The file name is shown next to it and is used for downloads.
+- **Search and filter** by type, utility, contract (ended ones too), meter, supplier and year. The filter is part of the
+  address: “All documents” in the file leads straight to that contract or meter.
+- **Photos of meter readings** are hidden at first, a tick shows them.
+- **In several places:** under **Details** you also file a document with a contract, a meter or a bill, or unlink it there.
+  The file itself stays.
+- **Not linked:** whatever is attached to nothing, with the reason, such as “was attached to a deleted bill”. **Nothing
+  disappears on its own:** a PDF whose bill you delete stays here until you delete it.
+
+If the inbox is hidden, “Documents” stays in the menu as soon as there are any.
 
 ---
 
@@ -907,6 +999,40 @@ The settings in detail:
   the home network nor to the cloud. Only what is in the document goes out.
 
 More: [Security → Inbox](../betrieb/sicherheit.md#inbox-v370).
+
+---
+
+## Hiding the inbox *(v3.15.0)*
+
+If you don’t put supplier mail into the app, hide the inbox:
+**Settings → Display and reminders → Inbox → “Hide inbox”**. It applies to
+the whole household; whoever manages the installation can change it. The empty
+inbox shows the way there.
+
+**What disappears:**
+
+- the menu item (sidebar and “More” on the iPhone) with its number,
+- “File supplier mail” in the Add sheet,
+- the “Mail” rows and filter in “To do”,
+- the “File your first bill” step in “First steps”,
+- the section with shortcut and folder under Connections → Reading mail and
+  photos,
+- the “New document” notification to Home Assistant (it pauses).
+
+**What stays:**
+
+- all documents, the file per contract and meter and the reading (also for
+  photos of meter readings),
+- the `/api/inbox` interface (read and file), the watched folder and the
+  shortcut,
+- an AI using the [interface](ki-assistent.md) gets the answer “hidden” for
+  documents instead of an error.
+
+A link to the inbox still opens it, with “The inbox is hidden …” and
+**“Show again”** above it. Shown again, everything is as before; the next
+notification then also names the documents that arrived in the meantime. If
+someone picks the way via documents in the setup assistant, the setup shows
+the inbox again.
 
 ---
 

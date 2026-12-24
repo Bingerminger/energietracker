@@ -23,6 +23,8 @@ final class AttachmentController
         private AttachmentService $attachments,
         private OcrService $ocr,
         private I18nService $i18n,
+        /** @var (\Closure(): array<string,int>)|null v3.15.0 (Paket res) — Größe einer Sicherung und Grenze fürs Hochladen */
+        private ?\Closure $backupLimits = null,
     ) {}
 
     /**
@@ -45,7 +47,11 @@ final class AttachmentController
 
     public function index(Request $req): never
     {
-        Response::json(['attachments' => $this->attachments->list(), 'usage' => $this->attachments->usage()]);
+        // v3.15.0 (Paket res) — `backup`: geschätzte Größe einer Sicherung und die Grenze fürs Hochladen, soweit die App sie
+        // kennt (Karte „Sicherung und Wiederherstellung“ warnt vorher)
+        $out = ['attachments' => $this->attachments->list(), 'usage' => $this->attachments->usage()];
+        if ($this->backupLimits !== null) $out['backup'] = ($this->backupLimits)();
+        Response::json($out);
     }
 
     public function create(Request $req): never
@@ -101,7 +107,8 @@ final class AttachmentController
 
     public function destroy(Request $req): never
     {
-        $this->attachments->delete((string)$req->param('id'));
+        // v3.15.0 (#123) — hängt der Beleg an mehreren Stellen, nur mit `?confirm=1`; sonst 409 mit der Liste
+        $this->attachments->delete((string)$req->param('id'), $req->flag('confirm'));
         Response::json(['deleted' => true]);
     }
 }

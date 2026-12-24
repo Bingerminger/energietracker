@@ -246,7 +246,8 @@ ${figur('einstieg:stages', EI.stufenAlt, null, { cls: 'bild--breit' })}
       return `<figure class="folie${f.handy ? ' folie--handy' : ''}" id="folie-${f.id}" role="tabpanel" aria-labelledby="reiter-${f.id}" aria-roledescription="${E(X.UI.folieRolle)}"${dc(f.alt)}>`
         + `<div class="folie__medium">${medium}</div>`
         + `<figcaption class="folie__text"><span class="folie__zahl">${esc(stand(i))}</span><b class="folie__frage">${E(f.frage)}</b>`
-        + `<span${dc(f.text)}>${R(f.text)}</span> <a class="folie__demo" href="${esc(X.demo(lang, f.persona, f.route))}"${dc(L.demo)}>${E(L.demo)}</a></figcaption></figure>`;
+        // v3.15.0 (kf) — `route` darf je Sprache verschieden sein (Funktion der Sprache, wie `href`)
+        + `<span${dc(f.text)}>${R(f.text)}</span> <a class="folie__demo" href="${esc(X.demo(lang, f.persona, href(f.route)))}"${dc(L.demo)}>${E(L.demo)}</a></figcaption></figure>`;
     }).join('')}</div>
 <div class="slider__steuerung" hidden><button type="button" class="knopf knopf--klein" data-zurueck aria-label="${E(X.UI.zurueck)}">${ico('links')}</button><span class="slider__stand unsichtbar" aria-live="polite" data-stand="${E(X.UI.folie)}">${esc(stand(0))}</span><button type="button" class="knopf knopf--klein" data-weiter aria-label="${E(X.UI.weiter)}">${ico('rechts')}</button></div>
 </div>

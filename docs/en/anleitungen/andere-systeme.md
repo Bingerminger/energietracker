@@ -68,7 +68,7 @@ Easiest with the **JavaScript adapter** (from version 7.9 with `httpPost`).
 Create a script under “Scripts”:
 
 ```js
-// Energietracker: send meter readings daily at 23:55 (javascript adapter ≥ 7.9)
+// Energietracker: send meter readings daily at 0:00, the reading at the start of the day (javascript adapter ≥ 7.9)
 const ET_URL   = 'http://192.168.178.10:8080/api.php/api/ingest';
 const ET_TOKEN = 'et_…';   // Energietracker → Settings → Integrations → Generate token
 const METERS = [
@@ -76,7 +76,7 @@ const METERS = [
   { utility: 'gas',   meter: 'gas_haus',   state: '0_userdata.0.gaszaehler_m3' },
 ];
 
-schedule('55 23 * * *', () => {
+schedule('0 0 * * *', () => {
   const date = formatDate(new Date(), 'YYYY-MM-DD');
   for (const m of METERS) {
     const s = getState(m.state);
@@ -103,7 +103,10 @@ schedule('55 23 * * *', () => {
 
 - Replace the data points under `state` with yours — it has to be the absolute
   meter reading.
-- **Blockly:** blocks “schedule” (cron `55 23 * * *`), “get value of object ID”
+- **At 0:00 with today’s date** *(v3.15.0)*: Energietracker reads the reading of a day as the reading at the start
+  of the day, as the bill does. Up to v3.15.0 this said 23:55; the reading from the end of a day then landed on that
+  day. Switching loses nothing.
+- **Blockly:** blocks “schedule” (cron `0 0 * * *`), “get value of object ID”
   and “if” (is a number); the call itself goes into a “function” block with the
   `httpPost` from above. There is no reliable standard block for a POST with a
   token.
@@ -119,7 +122,7 @@ schedule('55 23 * * *', () => {
 
 Four nodes: **inject → function → http request → function**.
 
-1. **inject:** “repeat” at a specific time, daily at 23:55.
+1. **inject:** “repeat” at a specific time, daily at 00:00 (the reading at the start of the day, since v3.15.0).
 2. **function** “meter readings → batch” — builds one batch for all meters:
 
    ```js
@@ -186,7 +189,7 @@ val String ET_AUTH = "Bearer et_…"
 
 rule "Energietracker: send electricity meter reading"
 when
-    Time cron "0 55 23 * * ?"
+    Time cron "0 0 0 * * ?"
 then
     if (!(Stromzaehler_Total.state instanceof Number)) {   // NULL/UNDEF: do not send, never 0
         logWarn("energietracker", "Stromzaehler_Total has no valid value – skipped")

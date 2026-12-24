@@ -23,7 +23,7 @@ anything off.
 | a **meter reading**, if it was due (last reading longer ago than set) | “Read the meter” |
 | since v3.5.0 a **new period** on a meter with consumption per period, if it was due — like a reading; a CSV import records once, with the newest period | “Read the meter” |
 | a **delivery** of heating oil or pellets, if the stock was low before | “Plan a delivery” |
-| a **service-charge statement** for the period that has ended (tenants) | “Service-charge statement due” |
+| a **service-charge statement** for the period that has ended (tenants) | “Service-charge statement due” *(since v3.15.0 only with the country Germany, like the note itself)* |
 | since v3.5.0 a **supplier’s bill** covering a billing period that has ended ([section 9](#9-bill-expected-v350)) | “Bill expected” |
 | since v3.9.0 **“Reading is correct”**, **“Only for the bill”** or a **corrected reading** ([section 11](#11-check-a-reading-v390)) | “Check the reading of …”, “Consumption before and after … does not add up” |
 | since v3.9.0 **deleting** a reading entered twice | “Reading of … entered twice” |
@@ -143,7 +143,7 @@ their name shows with **“(deleted)”** *(v3.6.0)*. Rights:
 unlimited). Older entries drop out with the next entry.
 
 **Clearing:** in the same window — all entries done before a day, or all of
-them without a date. Deleted is deleted; a snapshot under Settings → Data and backup gives
+them without a date. Deleted is deleted; a stored backup under Settings → Data and backup gives
 you a way back.
 
 **Names in the backup.** The history is part of the backup (pot `activity`).

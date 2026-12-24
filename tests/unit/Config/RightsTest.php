@@ -40,8 +40,9 @@ final class RightsTest extends TestCase
         }
         // jede Zeile des Prüfberichts (Konzept §12, 58 Zeilen; v3.11.0 Skeptiker H3: Nr. 59; Nachprüfung NP1: Nr. 60, 61)
         // hat ihre Regel — und keine Regel ohne Zeile
+        // v3.15.0 (N4, E48): Rechtsgrundlagen Nr. 62, § 130 Abs. 1 Satz 1 BGB; (N4-F5, E63): Nr. 63, § 193 BGB
         ksort($rows);
-        self::assertSame(range(1, 61), array_keys($rows));
+        self::assertSame(range(1, 63), array_keys($rows));
     }
 
     public function testOnlyGermanyHasRulesForNow(): void

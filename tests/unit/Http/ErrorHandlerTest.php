@@ -84,4 +84,26 @@ final class ErrorHandlerTest extends TestCase
         self::assertSame(['Eigener Text', 'errors.x'], [$q['error'], $q['code']]);
         self::assertArrayNotHasKey('error_id', $q);
     }
+
+    /**
+     * v3.15.0 — scheitert die Übersetzung (sie liest Einstellungen, die an derselben beschädigten Datei scheitern), der
+     * Rückfall ohne Daten; scheitert auch er, die Meldung der Ausnahme. Die Antwort bleibt 503 mit Code, auch der
+     * verdeckte Weg (fataler Fehler) bekommt seinen Text. Bis dahin fiel die zweite Ausnahme im Handler.
+     */
+    public function testAFailingTranslatorFallsBackInsteadOfThrowing(): void
+    {
+        $dies = function (): string { throw new \Energietracker\Storage\StorageCorruptedException('kaputt: inbox.json', 'corrupted', 'inbox.json'); };
+        ErrorHandler::attachTranslator($dies, fn(string $key, array $params): string => "Rückfall:$key:" . ($params['file'] ?? $params['id'] ?? ''));
+        $e = new \Energietracker\Storage\StorageCorruptedException('Datei ist beschädigt: inbox.json', 'corrupted', 'inbox.json');
+        $d = ErrorHandler::describe($e, 'err_00000007');
+        self::assertSame([503, 'Rückfall:errors.storage.corrupted:inbox.json', 'errors.storage.corrupted'], [$d['status'], $d['payload']['error'], $d['payload']['code']]);
+        $l = ErrorHandler::describe(new LocalizedException('errors.settings.valueInvalid', ['key' => 'k'], 'roh'), 'err_00000008');
+        self::assertSame('Rückfall:errors.settings.valueInvalid:', $l['payload']['error']);
+        self::assertSame('Rückfall:errors.http.internal:err_00000009', ErrorHandler::payload(500, 'roh', [], 'err_00000009')['error']);
+        // beide scheitern: die Meldung der Ausnahme, verdeckt nur, was ohnehin verdeckt wird
+        ErrorHandler::attachTranslator($dies, $dies);
+        $both = ErrorHandler::describe($e, 'err_00000010');
+        self::assertSame([503, 'Datei ist beschädigt: inbox.json', 'errors.storage.corrupted'], [$both['status'], $both['payload']['error'], $both['payload']['code']]);
+        self::assertSame('Internal error (err_00000011)', ErrorHandler::payload(500, 'roh', [], 'err_00000011')['error']);
+    }
 }

@@ -28,6 +28,9 @@ use Energietracker\Services\RightsService;
  *               Rechte als Kunde“ zu dieser Rechnung (v3.11.0, mit Fußzeile
  *               „Hinweis, keine Rechtsberatung“).
  *
+ * v3.15.0 (E15) — beide lesend auch die Teilmengen der Rechnung (`quantity_parts`), check_bill je Teil geprüft;
+ * vorgeschlagen werden sie wie bisher nur über den Posteingang (Vorschlag „Rechnung“).
+ *
  * Beide nennen die Rechnungsnummer nur mit `mcp_share_identifiers`, und auch dann nur
  * unter `untrusted` (sie kommt oft aus dem Dokument); das Aktenzeichen eines Bescheids nie.
  */
@@ -74,6 +77,8 @@ final class BillTools extends ToolGroup
                 'invoice'     => $this->invoice($u, (array)($b['invoice'] ?? [])),
                 'booked'      => !empty($b['special_payment_id']),
             ] + $this->stated($u, $b, $share) + [
+                // v3.15.0 (E15) — Teilmengen laut Rechnung (eingetragen), nur wenn es welche gibt
+                'quantity_parts' => $this->partsEntered($u, (array)($b['quantity_parts'] ?? [])),
                 'untrusted'   => Sanitize::untrusted(['note' => is_string($b['note'] ?? null) ? $this->householdMask()->quote($b['note']) : null,
                     'invoice_number' => $share ? self::invoiceNumber($b) : null]),
             ]);
@@ -167,7 +172,18 @@ final class BillTools extends ToolGroup
             'amount'       => self::maybe($d['eur'] ?? null, fn($v) => Num::money($v, $cur, $deltaBasis, ['derived' => true])),
             'amount_pct'   => self::maybe($d['eur_pct'] ?? null, fn($v) => Num::of($v, '%', $deltaBasis, ['derived' => true, 'decimals' => 2])),
         ]);
+        // v3.15.0 (F1045) — lesend: wie die App die Ableseabstände im Zeitraum geteilt hat (nur Zeilen mit Kennzeichen), und der
+        // Grund „Preis ändert sich“ mit dem Text, der sagt, was angewandt ist
+        $splits = [];
+        foreach ((array)($c['rows'] ?? []) as $row) {
+            if (!is_string($row['split'] ?? null)) continue;
+            $splits[] = self::compact(['from' => (string)$row['from'], 'until' => (string)$row['to_inclusive'], 'method' => $row['split'],
+                'reason' => is_string($row['split_reason'] ?? null) ? $row['split_reason'] : null]);
+        }
+        $byDegreeDays = in_array('degree_days', array_column($splits, 'method'), true);
         $reasons = array_map(fn(string $k): array => ['code' => $k, 'text' => $i18n->t("billCheck.reason.$k")], (array)$c['reasons']);
+        if ($byDegreeDays) foreach ($reasons as &$x) if ($x['code'] === 'price_change_inside') $x['text'] = $i18n->t('billCheck.reason.price_change_inside_split');
+        unset($x);
         $rights = [];
         foreach ($this->rightsFor((string)$c['bill_id'], $ctx->today) as $f) $rights[] = $f;
 
@@ -201,9 +217,88 @@ final class BillTools extends ToolGroup
                 'invoice' => Num::of((float)$m['invoice']['kwh_per_m3'], 'kWh/m³', 'entered', ['decimals' => 4]),
                 'list'    => Num::of((float)$m['list']['kwh_per_m3'], 'kWh/m³', 'entered', ['decimals' => 4]),
             ], (array)($c['factor_mismatches'] ?? [])),
+            'quantity_split'    => $splits !== [] ? $splits : null,   // v3.15.0 (F1045), additiv
             'rights'            => $rights,
+            // v3.15.0 (E15) — je Teilmenge der Rechnung: Preis gegen den Vertrag, Rechenprobe, nachgerechnet, Schätzung
+            'quantity_parts'    => $this->partsChecked($u, $c, $qtyBasis, $priceBasis),
             'untrusted'         => Sanitize::untrusted(['invoice_number' => $share ? self::invoiceNumber($raw) : null]),
         ] + $this->stated($u, $raw, $share)) + ['reasons' => []];
+    }
+
+    /**
+     * v3.15.0 (E15) — Teilmengen laut Rechnung, wie eingetragen (von Hand oder aus dem Posteingang): Zeitraum, Menge,
+     * Preis und Betrag wie gedruckt, netto oder brutto und Satz.
+     *
+     * @param list<mixed> $parts
+     * @return list<array<string,mixed>>
+     */
+    private function partsEntered(string $u, array $parts): array
+    {
+        $cur = $this->currency();
+        $out = [];
+        // v3.15.0 (E41) — Wasser: je Sparte (`section`), Menge in m³ und Preis in ct je m³
+        [$qk, $pk] = $u === 'wasser' ? ['m3', 'ct_per_m3'] : ['kwh', 'ct_per_kwh'];
+        foreach ($parts as $p) {
+            if (!is_array($p) || !is_string($p['from'] ?? null) || !is_string($p['to'] ?? null) || !is_numeric($p[$qk] ?? null)) continue;
+            $out[] = self::compact([
+                'section'  => $u === 'wasser' && is_string($p['section'] ?? null) ? $p['section'] : null,
+                'from'     => $p['from'], 'to' => $p['to'],
+                'quantity' => Num::of((float)$p[$qk], self::consumptionUnit($u), 'entered'),
+                'price'    => self::maybe($p[$pk] ?? null, fn($v) => Num::of($v, $this->priceUnit($u), 'entered', ['decimals' => 4])),
+                'amount'   => self::maybe($p['amount_eur'] ?? null, fn($v) => Num::money($v, $cur, 'entered')),
+                'basis'    => in_array($p['basis'] ?? null, BillService::PRICE_BASES, true) ? $p['basis'] : null,
+                'vat_pct'  => self::maybe($p['vat_pct'] ?? null, fn($v) => Num::of($v, '%', 'entered', ['decimals' => 2])),
+            ]);
+        }
+        return $out;
+    }
+
+    /**
+     * v3.15.0 (E15) — „Rechnung prüfen“ je Teilmenge (BillService::partsCheck): laut Rechnung (eingetragen), Preis des
+     * Vertrags (bei einem Preiswechsel im Teil das Mittel, abgeleitet), nachgerechnet (Menge der Rechnung × Preis des
+     * Vertrags), was die eigenen Stände über die Tage des Teils sagen (verteilt zwischen Ablesungen), die Prüfungen
+     * und die Summe gegen die eigene Messung. Null ohne Teilmengen.
+     *
+     * @param array<string,mixed> $c Ergebnis von BillService::compare
+     * @return array<string,mixed>|null
+     */
+    private function partsChecked(string $u, array $c, string $qtyBasis, string $priceBasis): ?array
+    {
+        $q = $c['quantity_parts'] ?? null;
+        if (!is_array($q)) return null;
+        $cur = $this->currency();
+        $unit = self::consumptionUnit($u);
+        $parts = [];
+        foreach ((array)($q['parts'] ?? []) as $p) {
+            $mixed = !empty($p['contract_ct_mixed']);
+            $parts[] = self::compact([
+                'from' => (string)$p['from'], 'to' => (string)$p['to'], 'days' => (int)$p['days'],
+                'invoice' => $this->partsEntered($u, [$p])[0] ?? null,
+                'gross_price' => $p['basis'] === 'net' ? self::maybe($p['gross_ct'] ?? null, fn($v) => Num::of($v, $this->priceUnit($u), 'entered', ['derived' => true, 'decimals' => 4])) : null,
+                'contract_price' => self::maybe($p['contract_ct'] ?? null, fn($v) => Num::of($v, $this->priceUnit($u), $priceBasis, ['decimals' => 4] + ($mixed ? ['derived' => true] : []))),
+                'contract_price_mixed' => $mixed,
+                'recalculated' => self::maybe($p['ours_amount_eur'] ?? null, fn($v) => Num::money($v, $cur, $priceBasis, ['derived' => true])),
+                'estimate' => self::maybe($p['estimate_kwh'] ?? $p['estimate_m3'] ?? null, fn($v) => Num::of($v, $unit, 'distributed', ['derived' => true])),
+                'price_ok' => is_bool($p['price_ok'] ?? null) ? $p['price_ok'] : null,
+                'amount_ok' => is_bool($p['amount_ok'] ?? null) ? $p['amount_ok'] : null,
+            ]);
+        }
+        return self::compact([
+            'covers' => (bool)$q['covers'], 'used' => (bool)$q['used'],
+            // v3.15.0 (E41) — Wasser: die Summe der Teile Trinkwasser (0 m³ ohne solche), die fehlenden Sparten
+            'missing_sections' => $u === 'wasser' ? array_values((array)($q['missing_sections'] ?? [])) : null,
+            'sum' => Num::of((float)($q['sum_kwh'] ?? $q['sum_m3'] ?? 0.0), $unit, 'entered', ['derived' => true]),
+            'measured' => self::maybe($q['ours_kwh'] ?? $q['ours_m3'] ?? null, fn($v) => Num::of($v, $unit, $qtyBasis, ['derived' => true])),
+            'parts' => $parts,
+        ]);
+    }
+
+    private static function partSchema(): array
+    {
+        $num = Num::schema();
+        return self::obj(['from' => self::date(), 'to' => self::date(), 'quantity' => $num, 'price' => $num, 'amount' => $num,
+            'basis' => self::str(BillService::PRICE_BASES), 'vat_pct' => $num,
+            'section' => self::str(BillService::WATER_PART_SECTIONS)], ['from', 'to', 'quantity']);   // v3.15.0 (E41) — Wasser je Sparte
     }
 
     /**
@@ -256,6 +351,7 @@ final class BillTools extends ToolGroup
                 'period_from' => self::date(), 'period_to' => self::date(), 'issued_on' => self::date(), 'received_on' => self::date(),
                 'invoice' => self::invoiceSchema(), 'booked' => self::bool(), 'untrusted' => self::untrustedSchema('note', 'invoice_number'),
                 'reading_estimated' => self::obj(['start' => self::bool(), 'end' => self::bool()], ['start', 'end']), 'estimated_end_reading' => Num::schema(),
+                'quantity_parts' => self::arr(self::partSchema()),   // v3.15.0 (E15)
             ], ['id', 'period_from', 'period_to', 'booked']), self::MAX_BILLS),
             'truncated' => self::bool(),
         ], ['utility', 'currency', 'bills']);
@@ -286,8 +382,17 @@ final class BillTools extends ToolGroup
             'price_missing_at' => self::arr(self::obj(['from' => self::date(), 'to' => self::date(), 'contract_id' => self::str(),
                 'meter_id' => self::str(), 'untrusted' => self::untrustedSchema('provider')], ['from', 'to'])),
             'factor_mismatches' => self::arr(self::obj(['from' => self::date(), 'invoice' => $num, 'list' => $num], ['from', 'invoice', 'list'])),
+            // v3.15.0 (F1045) — Teile eines Ableseabstands: nach Gradtagzahlen oder (Rückfall ohne Temperaturen) nach Tagen
+            'quantity_split' => self::arr(self::obj(['from' => self::date(), 'until' => self::date(), 'method' => self::str(['degree_days', 'days']),
+                'reason' => self::str(['no_temperatures'])], ['from', 'until', 'method'])),
             'rights' => self::rightsSchema(),
             'reading_estimated' => self::obj(['start' => self::bool(), 'end' => self::bool()], ['start', 'end']), 'estimated_end_reading' => $num,
+            // v3.15.0 (E15) — Teilmengen der Rechnung, je Teil geprüft
+            'quantity_parts' => self::obj(['covers' => self::bool(), 'used' => self::bool(), 'sum' => $num, 'measured' => $num,
+                'missing_sections' => self::arr(self::str(BillService::WATER_PART_SECTIONS)),   // v3.15.0 (E41)
+                'parts' => self::arr(self::obj(['from' => self::date(), 'to' => self::date(), 'days' => self::int(1), 'invoice' => self::partSchema(),
+                    'gross_price' => $num, 'contract_price' => $num, 'contract_price_mixed' => self::bool(), 'recalculated' => $num, 'estimate' => $num,
+                    'price_ok' => self::bool(), 'amount_ok' => self::bool()], ['from', 'to', 'invoice']))], ['covers', 'used', 'sum', 'parts']),
             'untrusted' => self::untrustedSchema('invoice_number'),
         ], ['bill_id', 'utility', 'period_from', 'period_to', 'reasons']);
     }

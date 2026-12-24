@@ -29,6 +29,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { guardServer } from './server-guard.mjs';   // v3.15.0 — Server endet mit der Suite
 
 const require = createRequire(import.meta.url);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -193,6 +194,7 @@ const port = Number(process.env.ET_LISTS_PORT) || await freePort();
 const proc = spawn('php', ['-S', `127.0.0.1:${port}`, 'router.php'], {
   cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null', ET_WEATHER: 'off' }, stdio: 'ignore',   // v3.14.0 (E6): ohne Open-Meteo
 });
+guardServer(proc);
 const BASE = `http://127.0.0.1:${port}/`;
 const nativeFetch = globalThis.fetch;
 const call = async (method, path, body) => {
@@ -339,10 +341,12 @@ try {
     !!wpOpen && cards.find(c => c.id === wpOpen)?.group === 'current', `${wpOpen}: ${cards.find(c => c.id === wpOpen)?.group}`);
   t('Kosten → Verträge: Angebot (Schattenvertrag) am Ende, mit Verweis auf den Tarifvergleich',
     cards.at(-1)?.group === 'shadow' && !!view().querySelector('[data-phase-group="shadow"] a[href="#/tariffs"]'), cards.at(-1)?.id);
-  const pastBox = view().querySelector('details[data-phase-group="past"]');
+  // v3.15.0 (Feinschliff fs3, fs-F7) — der eine Aufklapper der App statt <details>
+  const pastFold = view().querySelector('section.fold[data-phase-group="past"]');
+  const pastOpen = pastFold?.classList.contains('fold--open');
   const nPast = cards.filter(c => c.group === 'past').length;
-  t('Kosten → Verträge: „Beendet“ ab drei Einträgen eingeklappt', !!pastBox && pastBox.open === (nPast < 3)
-    && /Beendet \(\d+\)/.test(text(pastBox.querySelector('summary'))), `${nPast} beendet, offen=${pastBox?.open}`);
+  t('Kosten → Verträge: „Beendet“ ab drei Einträgen eingeklappt', !!pastFold && pastOpen === (nPast < 3)
+    && /Beendet \(\d+\)/.test(text(pastFold.querySelector('.fold__title'))), `${nPast} beendet, offen=${pastOpen}`);
   t('Kosten → Verträge: weiterlaufender Vertrag heißt „Verlängert“', cards.find(c => c.id === renewedC.id)?.label === 'Verlängert'
     && cards.find(c => c.id === oldC.id)?.label === 'Beendet', `${cards.find(c => c.id === renewedC.id)?.label}`);
   const curCard = view().querySelector(`.contract-card[data-contract-id="${wpOpen}"]`);
@@ -479,9 +483,10 @@ try {
     lastRow.endsWith(new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }).format(new Date(checkPeriod.until))), lastRow);
   t('… ein Zeitraum, „bis einschließlich“', /einschließlich/.test(text(view().querySelector('label[for="bc-until"]'))) && !view().querySelector('#bi-from, #bi-to'));
   t('… Zustand in der Adresse', w.location.hash.includes(`from=${checkPeriod.from}`) && w.location.hash.includes(`until=${checkPeriod.until}`), w.location.hash);
-  const capture = view().querySelector('details[data-role="bills"]');
+  // v3.15.0 (Feinschliff fs3, fs-F7) — im einen Aufklapper der App statt <details>
+  const capture = view().querySelector('[data-role="bills"]');
   t('„Rechnung des Versorgers erfassen (optional)“ eingeklappt unter dem Ergebnis, mit Formular',
-    !!capture && !capture.open && /erfassen \(optional\)/.test(text(capture.querySelector('summary'))) && !!capture.querySelector('#bi-form')
+    !!capture && !capture.querySelector('.fold--open') && /erfassen \(optional\)/.test(text(capture.querySelector('.fold__title'))) && !!capture.querySelector('#bi-form')
       && (capture.compareDocumentPosition(view().querySelector('#bc-result')) & w.Node.DOCUMENT_POSITION_PRECEDING) !== 0
       && text(capture.querySelector('[data-role="bill-period"]')).includes(new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }).format(new Date(checkPeriod.until))));
   // anderer Zeitraum (von beiden Zählern abgedeckt), dann Zähler wechseln: Zeitraum bleibt, neu gerechnet

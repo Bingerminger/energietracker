@@ -94,6 +94,10 @@ final class DryRunWithoutWriteAccessTest extends HttpServerTestCase
             json_decode($m['body'], true)['data']['totals']['readings'] ?? null], $m['body']);
         $m = $this->request('POST', '/api/household/import-csv', $h, $move);
         self::assertSame([503, 'errors.storage.notWritable'], [$m['status'], json_decode($m['body'], true)['code'] ?? null], $m['body']);
+        // v3.15.0 (Paket P6) — das Format der Datei erkennen liest nur, wie der Trockenlauf
+        $fm = $this->request('POST', '/api/household/import-format', $h, json_encode(['csv' => "Datum;Strom\n01.02.2025;2310,5\n"]));
+        $fd = json_decode($fm['body'], true)['data'] ?? [];
+        self::assertSame([200, true, null], [$fm['status'], is_array($fd) && array_key_exists('format', $fd), $fd['format'] ?? null], $fm['body']);
 
         // wirklich einspielen bleibt 503 mit Meldung, ebenso „nein“; Unlesbares ist 400 wie mit Schreibrecht
         foreach (['', '?dry_run=nein', '?dry_run=0'] as $q) {

@@ -29,7 +29,7 @@ final class StandingReadingsEndpointTest extends HttpServerTestCase
 
     private function day(int $n): string
     {
-        return date('Y-m-d', (int)strtotime("$n days"));
+        return $this->appToday($n);
     }
 
     /** Strom aus Home Assistant: zählt bis vor 12 Tagen, steht bis vor 4 Tagen, zählt wieder ab vor 3 Tagen. */
@@ -62,7 +62,8 @@ final class StandingReadingsEndpointTest extends HttpServerTestCase
         $gap = $list['gaps'][0];
         self::assertSame([$this->day(-12), $this->day(-4), $this->day(-3), 8, false], [$gap['changed_on'], $gap['last_standing'], $gap['resumed_on'],
             $gap['days_unchanged'], $gap['dismissed']]);
-        self::assertSame(['id', 'date', 'counter'], array_keys($gap['readings'][0]));
+        // v3.15.0 (#113) — dazu Notiz und „Stand ist richtig“ für den Dialog (additiv)
+        self::assertSame(['id', 'date', 'counter', 'note', 'is_verified'], array_keys($gap['readings'][0]));
         self::assertCount(8, $gap['readings']);
 
         $events = array_values(array_filter($this->json('GET', '/api/agenda?days=30')['events'], fn($e) => $e['kind'] === 'reading_catchup'));

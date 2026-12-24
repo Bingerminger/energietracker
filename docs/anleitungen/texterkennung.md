@@ -248,8 +248,12 @@ JSON mit Wert und Selbsteinschätzung. Technisch:
   Zeitlimits dort ebenfalls über 300 Sekunden einstellen
   ([Webserver](../betrieb/webserver.md)).
 - **Nur mit Verbindung.** Ohne Netz gibt es keinen Vorschlag.
-- **Fotos nur in „Zählerstände“.** Die Ablesetabelle einer Verbrauchsart zeigt
-  ein Foto und entfernt es, nimmt aber keines auf.
+- **Nachträglich nur eine Gegenprobe.** Seit v3.15.0 nimmt auch die
+  Ablesetabelle einer Verbrauchsart ein Foto für einen gespeicherten Stand auf
+  (**„Foto hinzufügen“**). Dort vergleicht die Texterkennung nur mit dem
+  gespeicherten Stand und übernimmt nichts; korrigiert wird über **„Foto
+  speichern und Stand bearbeiten“**
+  ([Ansichten](../referenz/ansichten.md)).
 
 ---
 

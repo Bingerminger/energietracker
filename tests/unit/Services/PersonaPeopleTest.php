@@ -22,7 +22,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
  */
 final class PersonaPeopleTest extends ServiceTestCase
 {
-    private const PERSONAS = ['mieterin', 'etw-fernwaerme', 'eigenheim-klassisch', 'eigenheim-modern'];
+    private const PERSONAS = ['mieterin', 'etw-fernwaerme', 'eigenheim-klassisch', 'eigenheim-modern', 'wohnung-balkonkraftwerk'];   // v3.15.0 (F1052)
     private const TODAY = '2026-10-19';
 
     /** @return array<string,array{0:string}> die vier Haushalte und das Schaufenster */

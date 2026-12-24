@@ -48,7 +48,7 @@ every write path and the backup import under the rule of their kind:
 
 `{utility}` is one of: `gas`, `strom`, `wasser`, `fernwaerme`, `heizoel`,
 `pellets`, `pv_einspeisung`, `pv_erzeugung` and, since v3.1.0, `waerme`
-(heat). As of: **220 routes**, v3.14.0 —
+(heat). As of: **234 routes**, v3.15.0 —
 `ReleaseConsistencyTest` checks that every registered route appears in the
 table below (German and English).
 
@@ -60,13 +60,13 @@ table below (German and English).
 
 | Code | When |
 |------|------|
-| `400` | Invalid input. Since v2.5.3 on every write path: a date that is not a calendar date (`2026-02-30`, text), or an amount/meter reading that is not a number. Up to v2.5.2 both were stored. Since v2.6.0 also query parameters outside their range (forecast, annual report, temperature sync). *(v3.1.0)* A receipt with the wrong content, too large, or storage full (`errors.attachment.*`) — also an upload above PHP's `post_max_size`, then with that limit in the message (`errors.attachment.size`); text recognition not set up or not in the home network (`errors.ocr.off`, `errors.ocr.notLocal`); a meter reading on a meter with consumption per period (`errors.reading.periodMeter`), overlapping periods (`errors.period.overlap`), errors in the tenancy (`errors.tenancy.*`); an invalid year for the CO₂ price (`errors.co2.yearInvalid`), errors in a supplier bill (`errors.bill.periodInvalid`, `…amountInvalid`, `…noResult`, `…noContract`), a bill check for a utility without one (`errors.billCheck.unsupportedUtility`), an invalid market or metering location ID (`errors.meter.maloInvalid`, `…meloInvalid`), a capacity charge without a connected load (`errors.contract.capacityMissing`), deleting a meter that still has periods or bills (`errors.meter.hasPeriods`, `…hasBills`); a group contract on an unsuitable group or with prices for non-members (`errors.contract.targetInvalid`), a member with its own contract in the same period (`errors.contract.groupMemberOverlap`), deleting a group with contracts (`errors.meter.groupHasContracts`), a dynamic tariff as a real contract or outside electricity (`errors.contract.dynamicShadowOnly`), an unknown price model (`errors.contract.priceModelInvalid`), monthly prices without a readable line or for water and feed-in (`errors.contract.priceImportEmpty`, `…priceImportUnsupported`), wholesale prices without values (`errors.marketPrices.noRows`), a charging record without a paying contract, without a flat rate or with invalid parameters (`errors.evReport.*`), an invalid heat pump year (`errors.heatPump.yearInvalid`), a link to an electricity meter without the heat pump role (`errors.meter.heatPumpLinkInvalid`), an invalid PV value on the meter (`errors.meter.valueInvalid`), a time series with an unsuitable mapping or without a starting reading (`errors.import.mappingInvalid`, `…anchorMissing`) — all v3.1.0. *(v3.2.0)* An unknown example household (`errors.demo.personaUnknown`); a person’s name empty or too long, an unknown role, deleting your own person (`errors.users.nameInvalid`, `…roleInvalid`, `…notSelf`), own settings without a signed-in person, the password of a person from the proxy (`errors.users.noUser`, `…proxyNoPassword`); evcc not set up or not in the home network, no finished charging sessions, a CSV without the required columns, an unknown choice for the meter readings, meter readings of several charging points (`errors.evcc.off`, `…notLocal`, `…noSessions`, `…columns`, `…countersInvalid`, `…loadpointNeeded`). *(v3.3.0)* Invalid time windows for § 14a module 3 on an electricity contract (`errors.contract.gridTouInvalid`), an ingest timestamp without a time zone or in a form other than ISO 8601 (`errors.ingest.timestampFormat`), a year outside 2018–2100 for flexibility and for fetching quarter-hour prices (`errors.flexibility.yearInvalid`). *(v3.4.0)* A host list that does not contain the name of the request (`errors.settings.hostNotListed`); a self-chosen device ID outside letters, digits, `_` and `-` (`errors.meter.idInvalid`); a backup with identifiers made of control characters, quotes, angle brackets or backslash (problem `unsafe_id:<field>` in `detail.problems`). *(v3.4.0, F1024)* A done date that is not a calendar day or lies in the future (`errors.activity.dateInvalid`), a note over 500 characters (`errors.activity.noteInvalid`, since v3.14.0 `errors.common.tooLong`), an unknown receipt (`errors.attachment.notFound`). *(v3.5.0, F1027)* Day film: a date that is not a calendar day or lies outside 2000–2100 (`errors.energyFlow.dateInvalid`), an invalid month (`errors.energyFlow.monthInvalid`). *(v3.12.0)* **Input checked in one place:** a list or an object where text or a number belongs (`errors.common.textExpected`, up to v3.11 often `500`), text where an object belongs (`errors.common.objectExpected`), a true/false value that is neither yes nor no (`errors.common.boolExpected`, so far `"nein"` counted as true), a delivery quantity or amount that is not a number (`errors.common.numberExpected`); **a date outside the years 1900 to 2100** in a reading, meter, meter swap, contract, reminder, delivery, period, bill, tenancy, metering concept and temperature (`errors.common.dateOutOfRange`; in the metering concept `errors.concept.field`, for baseline events and tank levels their own codes; so far a reading in the year 0001 brought down the overview, “To do” and the agenda), a date with a trailing line break (so far accepted); a price per reading that is not a number of 0 or more (`errors.reading.priceInvalid`; **“12,5” is now 12.5**, so far silently 12), a meter reading above 10¹²; a body announced as JSON that is not JSON (`errors.http.bodyInvalid`, so far treated as empty); at the ingest a batch whose `readings` is not a list (`errors.ingest.bodyInvalid`, so far `errors.ingest.unknownUtility`); `PATCH` of a reading or a contract to a meter that does not exist in this utility (`errors.common.meterNotFound`, so far `200`). **The same check on the remaining routes:** a list of entries (prices, advances, bonuses, special payments, bill items) given as text, a number or an object (`errors.common.listExpected`, so far `500` or silently empty); true/false values on a contract (`is_shadow`, `auto_renews`), a reading (`is_suspect`, `is_billing_only`, `is_verified`), meter, reminder, delivery, tenancy statement, bill and settings follow **one** rule (yes/no, true/false, 1/0, on/off; `null` and empty mean no); numbers within sensible limits (settings `errors.settings.valueInvalid`, contract amounts up to 10 million, prices, standing charges and advances from 0 `errors.contract.amountOutOfRange`, deliveries, periods, temperatures); whole numbers without decimals (notice period, reminder months, digits of the register; so far “1.5” silently became 1 and 10³⁰⁸ gave `500`); a contract end that is neither empty nor a date (`[]`, `0`, `false`; so far stored despite `500`); a bill with an unknown contract (`errors.contract.notFound`) or an unknown kind, a reminder with an unknown recurrence (`errors.common.valueInvalid`), a reading import without a recognised line (`errors.import.noRows`, so far `200` with “0 imported”); at the ingest a value that is present but not a number (`errors.reading.counterInvalid`, so far `errors.ingest.valueMissing`). A backup with such values is not imported; `detail.problems` names pot, row and field (`date_range:<field>`, `bool:<field>`, `list:<field>`, `amount:<field>`, `number:<field>`, `setting:<key>`, `counter`). *(v3.13.0)* **Free text above its maximum length** (note, name, provider, tariff, title …, list in [data model, maximum lengths](datenmodell.md#maximum-lengths-for-free-text-v3130)): `errors.common.tooLong` with `field`, `max` and `length`; nothing is ever cut (so far bills, tenancies, periods, the inbox, tank levels and baseline events cut silently). The exception is the file name of a receipt or an inbox document, which is not input into a field: above 120 characters the app shortens the stem and keeps the extension. A value above the limit from an older version stays readable; the message comes when a request sends it. The CSV import names the line (`errors.import.noteTooLong`, also in a dry run), since v3.14.0 a backup counts the entry under `outdated` and restores it as saved (up to v3.13 a problem `too_long:<field>` with `field` and `max` in `detail.problems`). *(v3.13.0)* **One rule per field for write paths, backup and stored data:** a number outside its limits on a tank (size, stock, price of the initial stock, also when changed), the initial reading of a meter (up to 10¹² like any meter reading) and the comparison value of a period (`errors.common.numberOutOfRange` with `field`, `value`, `min`, `max`); a negative amount of a delivery; gas calorific sections outside 1900 to 2100 (`errors.common.dateOutOfRange`); “hide until” of a recommendation that is not a day; a list or an object inside an entry (baseline event, tank level, bill item, fixed costs, group); `PATCH` of a contract with an empty meter (`errors.common.meterNotFound`). Switches in the address (`?dry_run=`, `?allow_without_snapshot=`, `?anonymize_activity=`) read the same rule as truth values in the body: yes/no, true/false, 1/0, on/off; any other value is `errors.common.boolExpected` (so far only `1` counted, `?dry_run=true` really imported). |
+| `400` | Invalid input. Since v2.5.3 on every write path: a date that is not a calendar date (`2026-02-30`, text), or an amount/meter reading that is not a number. Up to v2.5.2 both were stored. Since v2.6.0 also query parameters outside their range (forecast, annual report, temperature sync). *(v3.1.0)* A receipt with the wrong content, too large, or storage full (`errors.attachment.*`) — also an upload above PHP's `post_max_size`, then with that limit in the message (`errors.attachment.size`; under `php -S` from PHP 8.6 on the server's `413` instead, see there); text recognition not set up or not in the home network (`errors.ocr.off`, `errors.ocr.notLocal`); a meter reading on a meter with consumption per period (`errors.reading.periodMeter`), overlapping periods (`errors.period.overlap`), errors in the tenancy (`errors.tenancy.*`); an invalid year for the CO₂ price (`errors.co2.yearInvalid`), errors in a supplier bill (`errors.bill.periodInvalid`, `…amountInvalid`, `…noResult`, `…noContract`), a bill check for a utility without one (`errors.billCheck.unsupportedUtility`), an invalid market or metering location ID (`errors.meter.maloInvalid`, `…meloInvalid`), a capacity charge without a connected load (`errors.contract.capacityMissing`), deleting a meter that still has periods or bills (`errors.meter.hasPeriods`, `…hasBills`); a group contract on an unsuitable group or with prices for non-members (`errors.contract.targetInvalid`), a member with its own contract in the same period (`errors.contract.groupMemberOverlap`), deleting a group with contracts (`errors.meter.groupHasContracts`), a dynamic tariff as a real contract or outside electricity (`errors.contract.dynamicShadowOnly`), an unknown price model (`errors.contract.priceModelInvalid`), monthly prices without a readable line or for water and feed-in (`errors.contract.priceImportEmpty`, `…priceImportUnsupported`), wholesale prices without values (`errors.marketPrices.noRows`), a charging record without a paying contract, without a flat rate or with invalid parameters (`errors.evReport.*`), an invalid heat pump year (`errors.heatPump.yearInvalid`), a link to an electricity meter without the heat pump role (`errors.meter.heatPumpLinkInvalid`), an invalid PV value on the meter (`errors.meter.valueInvalid`), a time series with an unsuitable mapping or without a starting reading (`errors.import.mappingInvalid`, `…anchorMissing`) — all v3.1.0. *(v3.2.0)* An unknown example household (`errors.demo.personaUnknown`); a person’s name empty or too long, an unknown role, deleting your own person (`errors.users.nameInvalid`, `…roleInvalid`, `…notSelf`), own settings without a signed-in person, the password of a person from the proxy (`errors.users.noUser`, `…proxyNoPassword`); evcc not set up or not in the home network, no finished charging sessions, a CSV without the required columns, an unknown choice for the meter readings, meter readings of several charging points (`errors.evcc.off`, `…notLocal`, `…noSessions`, `…columns`, `…countersInvalid`, `…loadpointNeeded`). *(v3.3.0)* Invalid time windows for § 14a module 3 on an electricity contract (`errors.contract.gridTouInvalid`), an ingest timestamp without a time zone or in a form other than ISO 8601 (`errors.ingest.timestampFormat`), a year outside 2018–2100 for flexibility and for fetching quarter-hour prices (`errors.flexibility.yearInvalid`). *(v3.4.0)* A host list that does not contain the name of the request (`errors.settings.hostNotListed`); a self-chosen device ID outside letters, digits, `_` and `-` (`errors.meter.idInvalid`); a backup with identifiers made of control characters, quotes, angle brackets or backslash (problem `unsafe_id:<field>` in `detail.problems`). *(v3.4.0, F1024)* A done date that is not a calendar day or lies in the future (`errors.activity.dateInvalid`), a note over 500 characters (`errors.activity.noteInvalid`, since v3.14.0 `errors.common.tooLong`), an unknown receipt (`errors.attachment.notFound`). *(v3.5.0, F1027)* Day film: a date that is not a calendar day or lies outside 2000–2100 (`errors.energyFlow.dateInvalid`), an invalid month (`errors.energyFlow.monthInvalid`). *(v3.12.0)* **Input checked in one place:** a list or an object where text or a number belongs (`errors.common.textExpected`, up to v3.11 often `500`), text where an object belongs (`errors.common.objectExpected`), a true/false value that is neither yes nor no (`errors.common.boolExpected`, so far `"nein"` counted as true), a delivery quantity or amount that is not a number (`errors.common.numberExpected`); **a date outside the years 1900 to 2100** in a reading, meter, meter swap, contract, reminder, delivery, period, bill, tenancy, metering concept and temperature (`errors.common.dateOutOfRange`; in the metering concept `errors.concept.field`, for baseline events and tank levels their own codes; so far a reading in the year 0001 brought down the overview, “To do” and the agenda), a date with a trailing line break (so far accepted); a price per reading that is not a number of 0 or more (`errors.reading.priceInvalid`; **“12,5” is now 12.5**, so far silently 12), a meter reading above 10¹²; a body announced as JSON that is not JSON (`errors.http.bodyInvalid`, so far treated as empty); at the ingest a batch whose `readings` is not a list (`errors.ingest.bodyInvalid`, so far `errors.ingest.unknownUtility`); `PATCH` of a reading or a contract to a meter that does not exist in this utility (`errors.common.meterNotFound`, so far `200`). **The same check on the remaining routes:** a list of entries (prices, advances, bonuses, special payments, bill items) given as text, a number or an object (`errors.common.listExpected`, so far `500` or silently empty); true/false values on a contract (`is_shadow`, `auto_renews`), a reading (`is_suspect`, `is_billing_only`, `is_verified`), meter, reminder, delivery, tenancy statement, bill and settings follow **one** rule (yes/no, true/false, 1/0, on/off; `null` and empty mean no); numbers within sensible limits (settings `errors.settings.valueInvalid`, contract amounts up to 10 million, prices, standing charges and advances from 0 `errors.contract.amountOutOfRange`, deliveries, periods, temperatures); whole numbers without decimals (notice period, reminder months, digits of the register; so far “1.5” silently became 1 and 10³⁰⁸ gave `500`); a contract end that is neither empty nor a date (`[]`, `0`, `false`; so far stored despite `500`); a bill with an unknown contract (`errors.contract.notFound`) or an unknown kind, a reminder with an unknown recurrence (`errors.common.valueInvalid`), a reading import without a recognised line (`errors.import.noRows`, so far `200` with “0 imported”); at the ingest a value that is present but not a number (`errors.reading.counterInvalid`, so far `errors.ingest.valueMissing`). A backup with such values is not imported; `detail.problems` names pot, row and field (`date_range:<field>`, `bool:<field>`, `list:<field>`, `amount:<field>`, `number:<field>`, `setting:<key>`, `counter`). *(v3.13.0)* **Free text above its maximum length** (note, name, provider, tariff, title …, list in [data model, maximum lengths](datenmodell.md#maximum-lengths-for-free-text-v3130)): `errors.common.tooLong` with `field`, `max` and `length`; nothing is ever cut (so far bills, tenancies, periods, the inbox, tank levels and baseline events cut silently). The exception is the file name of a receipt or an inbox document, which is not input into a field: above 120 characters the app shortens the stem and keeps the extension. A value above the limit from an older version stays readable; the message comes when a request sends it. The CSV import names the line (`errors.import.noteTooLong`, also in a dry run), since v3.14.0 a backup counts the entry under `outdated` and restores it as saved (up to v3.13 a problem `too_long:<field>` with `field` and `max` in `detail.problems`). *(v3.13.0)* **One rule per field for write paths, backup and stored data:** a number outside its limits on a tank (size, stock, price of the initial stock, also when changed), the initial reading of a meter (up to 10¹² like any meter reading) and the comparison value of a period (`errors.common.numberOutOfRange` with `field`, `value`, `min`, `max`); a negative amount of a delivery; gas calorific sections outside 1900 to 2100 (`errors.common.dateOutOfRange`); “hide until” of a recommendation that is not a day; a list or an object inside an entry (baseline event, tank level, bill item, fixed costs, group); `PATCH` of a contract with an empty meter (`errors.common.meterNotFound`). Switches in the address (`?dry_run=`, `?allow_without_snapshot=`, `?anonymize_activity=`) read the same rule as truth values in the body: yes/no, true/false, 1/0, on/off; any other value is `errors.common.boolExpected` (so far only `1` counted, `?dry_run=true` really imported). |
 | `401` | `/api/ingest` with a token set but a missing or wrong bearer header. *(v2.6.0)* With sign-in switched on: any non-public route without a session or API key (`errors.auth.required`); wrong password, since v3.2.0 also an unknown name (`errors.auth.wrongPassword`). *(v3.1.0)* A calendar key on any route other than `/api/calendar.ics`, a `read` or `admin` key as `?token=` in the calendar link. |
-| `403` | *(v2.5.3)* Writing request (`POST`/`PUT`/`PATCH`/`DELETE`) from the browser of a **foreign** website — checked via `Sec-Fetch-Site`, falling back to `Origin` against `Host`. Requests without these headers (Home Assistant, curl, scripts) are not affected. *(v2.6.0)* Writing request with a read-only key (`errors.auth.readOnlyKey`). *(v3.2.0)* A member on a route for admins only (`errors.auth.adminOnly`) — [People in the household](#people-in-the-household-v320). |
+| `403` | *(v2.5.3)* Writing request (`POST`/`PUT`/`PATCH`/`DELETE`) from the browser of a **foreign** website — checked via `Sec-Fetch-Site`, falling back to `Origin` against `Host`. Requests without these headers (Home Assistant, curl, scripts) are not affected. *(v2.6.0)* Writing request with a read-only key (`errors.auth.readOnlyKey`), *(v3.15.0)* likewise with a key `read_todo` on every route except `POST /api/todo/done`. *(v3.2.0)* A member on a route for admins only (`errors.auth.adminOnly`) — [People in the household](#people-in-the-household-v320). |
 | `404` | Unknown route or unknown record. Since v2.6.0 consistently also for records addressed in the URL (up to v2.5.3 partly 400). *(v3.1.0)* Also an unknown period (`errors.period.notFound`), tenancy (`errors.tenancy.notFound`), statement (`errors.tenancy.statementNotFound`) or supplier bill (`errors.bill.notFound`). *(v3.2.0)* An unknown person (`errors.users.notFound`). *(v3.3.0)* An unknown quarter-hour series (`errors.intervals.notFound`). *(v3.4.0)* A page or image of the documentation outside the allowlist (`errors.docs.notFound`; for an old path with `detail.moved_to`); a history entry (`errors.activity.notFound`) or an agenda event (`errors.activity.eventNotFound`) that does not exist (any more). *(v3.12.0)* `DELETE` of an unknown meter (`errors.meter.notFound`) or of a day without a temperature (`errors.temperature.notFound`); so far `200` with `deleted: true`. |
 | `405` | *(v2.6.0)* Known path, wrong method — with an `Allow` header. `HEAD` is answered like `GET`, `OPTIONS` with `204` and `Allow`. Up to v2.5.3: `404`. |
 | `409` | *(v2.6.0)* The safety snapshot before an import/restore failed (`errors.backup.snapshotFailed`) — possible anyway with `?allow_without_snapshot=1`. Password or sign-in mode are fixed by the environment. *(v3.2.0)* A person’s name is taken (`errors.users.nameTaken`), the last admin would become a member or be deleted (`errors.users.lastAdmin`), the first admin’s password is fixed by the environment (`errors.auth.passwordFixed`). *(v3.4.0)* Ticking off with an `occurrence` that no longer applies — for example after a changed contract end (`errors.activity.occurrenceChanged`). |
-| `413` | *(v3.4.0)* Body larger than allowed (`errors.http.tooLarge`) — checked against `Content-Length` before reading: routes reachable without sign-in (`POST /api/ingest`, `POST /api/session`) 1 MB, backup import, receipts, filing into the inbox (`POST /api/inbox`) and the imports (`…/import-csv`, `…/import-series`, `…/import-evcc`) 256 MB, all others 8 MB. With sign-in switched on, a request without a session comes back as `401` before that. |
+| `413` | *(v3.4.0)* Body larger than allowed (`errors.http.tooLarge`) — checked against `Content-Length` before reading: routes reachable without sign-in (`POST /api/ingest`, `POST /api/session`) 1 MB, receipts, filing into the inbox (`POST /api/inbox`) and the imports (`…/import-csv`, `…/import-series`, `…/import-evcc`) 256 MB, *(v3.15.0)* backup import (`POST /api/backup/import`) 1 GB (256 MB before), all others 8 MB. A backup above `post_max_size` is answered with `413` and `errors.backup.uploadTooLarge` *(v3.15.0)*. With sign-in switched on, a request without a session comes back as `401` before that. *(v3.15.0)* From PHP 8.6 on, the built-in development server (`php -S`) answers a body above `post_max_size` itself with `413` (a page of its own in HTML, without the JSON envelope and `code`) before the app sees it ([receipts, size](#receipts-and-text-recognition-v310)). |
 | `421` | *(v2.6.0)* Host name not in `ET_ALLOWED_HOSTS` (only when set; IP addresses and `localhost` are always allowed). *(v3.4.0)* Likewise for the setting `allowed_hosts`; both lists apply. |
 | `422` | *(v3.1.0)* PDF annual report, CO₂ letter or charging record in a language the built-in PDF fonts cannot set (`errors.report.pdfUnsupportedLanguage`) — the print view can. *(v3.4.0)* `POST /api/agenda/done` for a kind that only the data clears — “read the meter”, “service-charge statement due”, end of the price guarantee (`errors.activity.notManual`). |
 | `429` | *(v2.6.0)* Sign-in locked for 5 minutes after five failures within 15 minutes (`errors.auth.locked`). *(v3.4.0)* The lock applies per device (client address; behind a proxy from `ET_TRUSTED_PROXIES` the one from `X-Forwarded-For`), after ten failures per name, after a hundred for everyone. |
@@ -129,7 +129,7 @@ every route:
 | Way | For | Passed as |
 |---|---|---|
 | Session | the browser | cookie `et_session` (HttpOnly, SameSite=Strict, 30 days; since v3.4.0 sliding: a session older than one day gets a new cookie with the full duration when used) after `POST /api/session` |
-| API key | scripts, other programs, Home Assistant | `Authorization: Bearer etk_…`; scope `read` (`GET` only) or `admin` |
+| API key | scripts, other programs, Home Assistant | `Authorization: Bearer etk_…`; scope `read` (`GET` only), *(v3.15.0)* `read_todo` (“Read and tick off”: like `read`, plus only `POST /api/todo/done`) or `admin` |
 | Calendar key *(v3.1.0)* | calendar apps | API key with scope `calendar`, **only** as `?token=etk_…` and **only** for `GET /api/calendar.ics` |
 | Inbox key *(v3.7.0)* | shortcut “Share → Energietracker”, Home Assistant (email) | API key with scope `inbox`, as `Authorization: Bearer etk_…`, **only** for `POST /api/inbox` (any other route `401`) |
 | AI key *(v3.12.0)* | AI assistants via MCP (for example VS Code, Cursor, LM Studio, Open WebUI) | API key with scope `mcp` (read) or `mcp_write` (read and propose), as `Authorization: Bearer etk_…`, **only** for `POST /api/mcp`; `mcp_write` also for `POST /api/inbox` (filing an original). Any other route `401`. At `/api/mcp` it is **always required**, even without sign-in and in proxy mode; sessions and other keys do not count there |
@@ -166,9 +166,9 @@ promise about what may change. Three classes:
 
 | Class | Scope | Promise |
 |---|---|---|
-| **A — interfaces for other systems** | `POST /api/ingest` (also as a batch), `GET /api/health`, `GET /api/summary` (`summary_version: 1`, v3.1.0), `GET /api/todo` (`todo_version: 1`, v3.9.0), `GET /api/calendar.ics` (shape and UIDs, v3.1.0), backup format 3.0 (`/api/backup/export`, `/api/backup/import`), CSV exports in format 1 and the CSV imports ([CSV formats](#csv-formats-v310)), master data (`meters`, `readings`, `contracts`, `deliveries`, `reminders`, `settings`, `temperatures`; since v3.1.0 `periods` including `periods.csv` and the period import, `tenancies` and `statements`), uploading and fetching receipts (`POST /api/attachments`, `GET /api/attachments/{id}`, v3.1.0), error envelope with `code` | Additive changes only. Renaming or removing only with a **major version**, announced at least one minor version earlier in the CHANGELOG under "Deprecated". Old field names stay valid as aliases. |
+| **A — interfaces for other systems** | `POST /api/ingest` (also as a batch), `GET /api/health`, `GET /api/summary` (`summary_version: 1`, v3.1.0), `GET /api/todo` (`todo_version: 1`, v3.9.0), `POST /api/todo/done` (v3.15.0), `GET /api/calendar.ics` (shape and UIDs, v3.1.0), `GET /api/calendar` (`calendar_version: 1`, v3.15.0), backup format 3.0 (`/api/backup/export`, `/api/backup/import`), CSV exports in format 1 and the CSV imports ([CSV formats](#csv-formats-v310)), master data (`meters`, `readings`, `contracts`, `deliveries`, `reminders`, `settings`, `temperatures`; since v3.1.0 `periods` including `periods.csv` and the period import, `tenancies` and `statements`), uploading and fetching receipts (`POST /api/attachments`, `GET /api/attachments/{id}`, v3.1.0), error envelope with `code` | Additive changes only. Renaming or removing only with a **major version**, announced at least one minor version earlier in the CHANGELOG under "Deprecated". Old field names stay valid as aliases. |
 | **B — evaluations** | consumption, balance, forecast, tariff comparison/switch, bill check, efficiency, recommendations, PV/balance, `readings-overview`, `meters-overview` (v3.13.0), `agenda` (v3.1.0), the tenancy budget (`tenancies/{id}/budget`, v3.1.0), CO₂ price and sharing (`co2-costs`, `co2-split`, `reports/co2-split.pdf`, v3.1.0), supplier bills (`bills` including `check` and `book`, v3.1.0), the evaluations of a meter group (`meter-groups/{id}/…`, v3.1.0), the charging record (`reports/ev-charging` as JSON, CSV and PDF, v3.1.0), the seasonal performance factor (`heat-pump`, v3.1.0), the benchmark (`benchmarks/comparison`, v3.1.0), flexibility (`flexibility`, v3.3.0), the day film (`energy-flow/day`, `energy-flow/typical-day`, `energy-flow/days`, v3.5.0) | Documented fields keep their name and meaning; new ones are added. **Values** may change when a calculation is corrected — the CHANGELOG says so. |
-| **C — user interface** | `session` (since v3.4.0 including `session/logout-everywhere`), `auth/token`, `auth/keys`, `backup/snapshots`, `diagnostics`, `demo`, `countries`, the receipt list and deleting (`GET /api/attachments`, `DELETE /api/attachments/{id}`) and `ocr/reading` (v3.1.0), wholesale electricity prices (`market-prices` including import and SMARD download), monthly prices from a file (`contracts/{id}/prices/import-csv`) and time series with a column mapping (`meters/{id}/import-series`, all v3.1.0), the move from another app (`household/import-csv`, v3.14.0), setting up the household and starting over (`household/setup`, `household/reset`, `meters/{id}/dependents`, v3.14.0), people (`users`, `session/me`, v3.2.0), charging sessions from evcc (`import-evcc`, `sync-evcc`, `ev-sessions`, v3.2.0), quarter-hour series (`intervals`) and wholesale prices per quarter hour (`market-prices/sync-smard-intervals`, both v3.3.0), docs in the app (`docs`, `docs/asset`, v3.4.0), history of done notices (`activity`, `agenda/done`, v3.4.0) | Built for the app's own interface; changes are possible but listed in the CHANGELOG. |
+| **C — user interface** | `session` (since v3.4.0 including `session/logout-everywhere`), `auth/token`, `auth/keys`, `backup/snapshots`, `diagnostics`, `demo`, `countries`, the receipt list and deleting (`GET /api/attachments`, `DELETE /api/attachments/{id}`) and `ocr/reading` (v3.1.0), wholesale electricity prices (`market-prices` including import and SMARD download), monthly prices from a file (`contracts/{id}/prices/import-csv`) and time series with a column mapping (`meters/{id}/import-series`, all v3.1.0), the move from another app (`household/import-csv`, v3.14.0; recognising the format `household/import-format`, v3.15.0), setting up the household and starting over (`household/setup`, `household/reset`, `meters/{id}/dependents`, v3.14.0), people (`users`, `session/me`, v3.2.0), charging sessions from evcc (`import-evcc`, `sync-evcc`, `ev-sessions`, v3.2.0), quarter-hour series (`intervals`) and wholesale prices per quarter hour (`market-prices/sync-smard-intervals`, both v3.3.0), docs in the app (`docs`, `docs/asset`, v3.4.0), history of done notices (`activity`, `agenda/done`, v3.4.0) | Built for the app's own interface; changes are possible but listed in the CHANGELOG. |
 
 Reason: v2.0.0 silently switched `verdict` from "Nachzahlung/Erstattung" to keys
 (`surcharge`/`refund`/`balanced`) — without notice. That must not happen again.
@@ -187,7 +187,7 @@ Reason: v2.0.0 silently switched `verdict` from "Nachzahlung/Erstattung" to keys
 | POST | `/api/session/logout-everywhere` | *(v3.4.0)* sign out everywhere: all sessions of the signed-in person end, on every device (including this one); API keys stay; since v3.12.0 with `Clear-Site-Data: "cache"` — [People](#people-in-the-household-v320) |
 | POST | `/api/session/password` | set/change the password `{password, current?}` — switches sign-in on *(v2.6.0)*; since v3.2.0 admins only |
 | DELETE | `/api/session/password` | switch sign-in off `{current}` *(v2.6.0)*; since v3.2.0 admins only |
-| PATCH | `/api/session/me` | *(v3.2.0)* own settings of the signed-in person `{ui_level?, language?}` — [People](#people-in-the-household-v320) |
+| PATCH | `/api/session/me` | *(v3.2.0)* own settings of the signed-in person `{ui_level?, language?, ui_tech?}` (*v3.15.0* `ui_tech`) — [People](#people-in-the-household-v320) |
 | POST | `/api/session/me/password` | *(v3.2.0)* change your own password `{current, password}` |
 | GET | `/api/users` | *(v3.2.0)* people in the household, without password hash — admins only; *(v3.6.0)* with running number `no` and `has_account`, followed by the people without sign-in from the register (`has_account: false`, `source: "none"`) |
 | GET | `/api/people` | *(v3.5.0)* people for the “Responsible” choice: only `[{id, name}]`, sorted by name, for every signed-in role (read keys too); *(v3.6.0)* from the [register of people](#register-of-people-v360), without deleted ones, also without sign-in switched on (up to v3.5 `[]` then) — [Responsible](#responsible-for-reminders-v350). Class C |
@@ -196,10 +196,10 @@ Reason: v2.0.0 silently switched `verdict` from "Nachzahlung/Erstattung" to keys
 | GET | `/api/users/{id}/handover` | *(v3.6.0)* preview for “Delete person”: `{person: {id, name, no}, to: {id, name}\|null, open, done}` — open reminders and to whom, completed history entries — admins only; *(v3.7.0)* plus `meters`, `contracts` (responsibilities that pass over). Class C |
 | DELETE | `/api/users/{id}` | *(v3.2.0)* delete a person; the last admin stays — admins only; since v3.4.0 `?anonymize_activity=1` replaces their name in the history with “former member” (response `activity_anonymized`); *(v3.6.0)* open reminders pass to the person deleting, completed items keep the name with “(deleted)” (response additionally `handed_over`, `handed_over_to`, `kept`) — [Register of people](#register-of-people-v360); *(v3.7.0)* meters and contracts too (`records_handed_over`, `records_kept`) — [Responsible](#responsible-for-meters-and-contracts-v370) |
 | GET | `/api/auth/keys` | API keys (without plaintext) *(v2.6.0)*; since v3.2.0 admins only |
-| POST | `/api/auth/keys` | create a key `{name, scope: read\|admin\|calendar\|inbox\|mcp\|mcp_write}`; plaintext once *(v2.6.0; `calendar` since v3.1.0, `inbox` since v3.7.0, `mcp` and `mcp_write` since v3.12.0)*; since v3.2.0 admins only |
+| POST | `/api/auth/keys` | create a key `{name, scope: read\|admin\|calendar\|inbox\|mcp\|mcp_write\|read_todo}`; plaintext once *(v2.6.0; `calendar` since v3.1.0, `inbox` since v3.7.0, `mcp` and `mcp_write` since v3.12.0, `read_todo` “Read and tick off” since v3.15.0)*; since v3.2.0 admins only |
 | DELETE | `/api/auth/keys/{id}` | revoke a key *(v2.6.0)*; since v3.2.0 admins only |
-| GET | `/api/diagnostics` | system status, write permissions, schema; since v3.4.0 `security` (sign-in mode, proxy header, host lists, `notices`: `proxy_header`, `open_without_hosts` with a suggested `host`); since v3.10.0 `home_tls` (own root certificates: `ca_file` `off`/`ok`/`unreadable`/`invalid`, `ca_file_certs`, `ca_settings_certs`, `system_bundle`, `insecure_local`; no path); since v3.13.0 `php_minimum` (`8.4`) and `php_supported` (`false` below the minimum version: a notice on the diagnostics page; `/api/health` stays unchanged); since v3.13.0 `data_issues`: values from an older version that the write paths reject today, as a list `{pot, index, id, problems, excluded}` (problem kinds as in the backup import; `excluded`: the record drops out of the calculation, otherwise the field counts as not entered); count and kinds also in `GET /api/health`; since v3.14.0 also temperatures per day and, as a notice, a tank capacity of 0 (`tank_capacity`, effect `notice`); since v3.14.0 `memory_peak`: the highest memory peak of a request in the last seven days `{peak_mb, used_mb, limit_mb, day, days}` (`peak_mb` allocated, the way PHP checks the limit; `limit_mb` null without a limit), `null` as long as no request has been measured |
-| GET | `/api/utilities` | list of utilities + configuration; since v2.13.0 each with `has_contracts`, `has_advance_payment_contracts` and `accounting_kind` (`consumption`, `feed_in`, `generation`); since v3.1.0 `meter_roles` for utilities with meter roles and `supports_bill_check` (bill check available: gas, electricity, water, district heating); since v3.5.0 `has_special_payments` (special payments on the contract: gas, electricity, water, district heating — [#34](https://github.com/Bingerminger/energietracker/issues/34)); `has_advance_payment_contracts` stays without water (balance by calendar, group contract) |
+| GET | `/api/diagnostics` | system status, write permissions, schema; since v3.4.0 `security` (sign-in mode, proxy header, host lists, `notices`: `proxy_header`, `open_without_hosts` with a suggested `host`); since v3.10.0 `home_tls` (own root certificates: `ca_file` `off`/`ok`/`unreadable`/`invalid`, `ca_file_certs`, `ca_settings_certs`, `system_bundle`, `insecure_local`; no path); since v3.13.0 `php_minimum` (`8.4`; tested with 8.4 to 8.6) and `php_supported` (`false` below the minimum version: a notice on the diagnostics page; `/api/health` stays unchanged); since v3.13.0 `data_issues`: values from an older version that the write paths reject today, as a list `{pot, index, id, problems, excluded}` (problem kinds as in the backup import; `excluded`: the record drops out of the calculation, otherwise the field counts as not entered); count and kinds also in `GET /api/health`; since v3.14.0 also temperatures per day and, as a notice, a tank capacity of 0 (`tank_capacity`, effect `notice`); since v3.14.0 `memory_peak`: the highest memory peak of a request in the last seven days `{peak_mb, used_mb, limit_mb, day, days}` (`peak_mb` allocated, the way PHP checks the limit; `limit_mb` null without a limit), `null` as long as no request has been measured; *(v3.15.0)* `memory_tight` `{peak_mb, limit_mb, share_pct, warn_pct}` when this peak reaches 75 % of today's limit (a warning on the diagnostics page), otherwise `null` |
+| GET | `/api/utilities` | list of utilities + configuration; since v2.13.0 each with `has_contracts`, `has_advance_payment_contracts` and `accounting_kind` (`consumption`, `feed_in`, `generation`); since v3.1.0 `meter_roles` for utilities with meter roles and `supports_bill_check` (bill check available: gas, electricity, water, district heating); since v3.5.0 `has_special_payments` (special payments on the contract: gas, electricity, water, district heating — [#34](https://github.com/Bingerminger/energietracker/issues/34)); `has_advance_payment_contracts` stays without water (balance by calendar, group contract); since v3.15.0 the default of the note on a reading that stands still: `stale_alert: false` on the utility (PV feed-in) and `stale_alert_off_roles` ([Meters: `stale_alert`](#meters-stale_alert-v3150-additive)) |
 | GET | `/api/manifest` | *(v3.1.0)* web app manifest in one language (`?lang=`, otherwise the device or installation language); reachable without sign-in, contains no data. Class C |
 | GET | `/api/docs` | *(v3.4.0)* one page of the documentation of this release: `?path=` (`README.md`, `en/anleitungen/kalender.md`, `root/CHANGELOG.md`) → `{path, lang, mirror, root_files, markdown}`; only from the allowlist — [Docs in the app](#docs-in-the-app-get-apidocs-v340). Class C |
 | GET | `/api/docs/asset` | *(v3.4.0)* one image of the documentation (`?path=ui/screenshots/…png&v=<version>`), `image/png`, since v3.12.0 also the diagrams of the setup guide (`ui/wegweiser/…svg`), `image/svg+xml`; cached as immutable with the version of this release. Class C |
@@ -234,13 +234,13 @@ Reason: v2.0.0 silently switched `verdict` from "Nachzahlung/Erstattung" to keys
 | GET | `/api/utility/{u}/meter-groups/{id}/tariff-switch` | *(v3.1.0)* switch decision for the group |
 | GET | `/api/utility/{u}/meter-groups/{id}/bill-check` | *(v3.1.0)* bill check of the group: sections per member, fixed costs once |
 | POST | `/api/metering-concept/preview` | *(v3.9.0)* “metering concept” assistant: preview from the layout (`concept`, `device`, `pv`, `battery`, `tou`, `slots`, `contracts`) → `{concept, slots, actions, problems}`; writes nothing, also with a read-only key — [see below](#set-up-a-metering-concept-v390-f1032) |
-| POST | `/api/metering-concept` | *(v3.9.0)* create the same: meters, registers, groups, sub-meters and contracts through the existing services, with a snapshot first (`concept_…`); `201` `{concept, actions, created: {meters, groups, contracts}, snapshot}` |
+| POST | `/api/metering-concept` | *(v3.9.0)* create the same: meters, registers, groups, sub-meters and contracts through the existing services, with a snapshot first (`concept_…`); `201` `{concept, actions, created: {meters, groups, contracts}, snapshot}`. *(v3.15.0)* Admins only (members `403` `errors.auth.adminOnly`); the preview stays open to everyone |
 | GET | `/api/utility/{u}/meter-groups/{id}/billing-periods` | *(v3.6.0)* billing periods of the group (members together) — [Billing periods](#billing-periods-v360) |
 | GET | `/api/utility/{u}/meter-groups/{id}/heat-limit` | *(v3.9.0)* heating limit suggestion of the group, as for a meter |
 | GET | `/api/utility/{u}/readings` | readings |
 | POST | `/api/utility/{u}/readings` | create; since v3.1.0 with `client_ref` (same identifier on the same meter → `200` with `duplicate: true` instead of a second reading) and `attachment_id` (photo) — [see below](#readings-client_ref-attachment_id-v310-additive) |
 | PATCH | `/api/utility/{u}/readings/{id}` | change; since v3.1.0 also `attachment_id` (`null` detaches the photo); moving it to a meter with consumption per period → `400` `errors.reading.periodMeter`; since v3.9.0 `is_verified` and `is_billing_only` — [see below](#readings-is_verified-is_billing_only-v390-additive) |
-| DELETE | `/api/utility/{u}/readings/{id}` | delete (a photo is detached and cleaned up after 24 hours) |
+| DELETE | `/api/utility/{u}/readings/{id}` | delete (a photo is detached; since v3.15.0 it stays under “Documents” as not linked) |
 | POST | `/api/utility/{u}/meters/{id}/readings/import-csv` | CSV bulk import; `?dry_run=1` only reads (preview, v2.12.0); since v3.1.0 headers and date formats of every language — see below |
 | POST | `/api/utility/{u}/meters/{id}/import-series` | *(v3.1.0)* time series from a portal with a column mapping `{csv, mapping}`, condensed into daily values; `?dry_run=1` only reads — [Import time series](#import-time-series-v310); since v3.3.0 values at 15, 30 or 60 minute intervals additionally per quarter hour (`intervals`) |
 | POST | `/api/utility/strom/meters/{id}/import-evcc` | *(v3.2.0)* charging sessions from evcc’s CSV export `{csv, counters?, loadpoint?}`, plus the wallbox meter readings; `?dry_run=1` only reads — [Charging sessions from evcc](#charging-sessions-from-evcc-v320) |
@@ -276,8 +276,14 @@ Reason: v2.0.0 silently switched `verdict` from "Nachzahlung/Erstattung" to keys
 | GET | `/api/utility/{u}/meters/{id}/contract-status` | balance per contract; since v2.5.1 with `special_payments[]` (items, gas/electricity/district heating, since v3.5.0 water too); since v2.8.0 by calendar up to today, since v2.9.0 day-exact with the cancellation deadline, since v3.4.0 with `phase` — see below — and `min_term_end`, `price_guarantee_until`, `auto_renews` ([Explainers](#explainers-energy-flow-and-timeline-v340-additive)) and `successor` ([follow-on contract](#done-with-history-v340)) |
 | GET | `/api/utility/{u}/meters/{id}/forecast` | forecast with uncertainty band, climate normal and warnings (v2.8.0); since v3.1.0 CO₂ price scenario `?co2_scenario_eur_t=&co2_scenario_from=` — see below |
 | POST | `/api/forecast/scenario` | *(v3.6.0)* forecast workshop: calculate a scenario against the baseline (winter, room temperature, measures, tariff, model, budget); writes nothing — [see below](#post-apiforecastscenario--forecast-workshop-v360-f1031-additive) |
-| GET | `/api/utility/{u}/meters/{id}/tariff-comparison` | tariff comparison real vs. shadow (retrospective); since v3.3.0 a dynamic shadow contract uses your own load profile where quarter hours exist (`dynamic_profile_months`) — [dynamic tariff check](#wholesale-electricity-prices-and-dynamic-tariff-check-v310) |
+| POST | `/api/forecast/scenario/household` | *(v3.15.0)* workshop “whole-house calculation”: heating, electricity and PV of the house together in a normal year (heating replacement also for gas, heat pump electricity from your own contract and the PV, purchase cost, payback, sensitivity); writes nothing — [see below](#post-apiforecastscenariohousehold--whole-house-calculation-v3150) |
+| POST | `/api/forecast/scenario/stages` | *(v3.15.0)* workshop in three stages: the house today, after saving, after investing (staircase, heating surfaces and hybrid, PV and battery, money month by month, search within a budget, calculation path); writes nothing — [see below](#post-apiforecastscenariostages--workshop-in-three-stages-v3150) |
+| POST | `/api/forecast/scenario/stages/uncertainty` | *(v3.15.0)* how certain is it? Ranges, “pays off in x of 100 cases”, paid off after, tornado, for the choice and the proposals (Sobol with Owen scrambling); writes nothing — [see below](#post-apiforecastscenariostagesuncertainty--how-certain-is-it-v3150) |
+| POST | `/api/forecast/scenario/stages/report.pdf` | *(v3.15.0)* workshop report as PDF: the same body as `/stages`, plus `detail` (`short` chapters 1 to 5, `full` everything); writes nothing — [see below](#post-apiforecastscenariostagesreportpdf--workshop-report-as-pdf-v3150) |
+| GET | `/api/utility/{u}/meters/{id}/tariff-comparison` | tariff comparison real vs. shadow (retrospective); since v3.3.0 a dynamic shadow contract uses your own load profile where quarter hours exist (`dynamic_profile_months`) — [dynamic tariff check](#wholesale-electricity-prices-and-dynamic-tariff-check-v310); *(v3.15.0)* a month without a wholesale price takes the same month from one of the three previous years (counted in `dynamic_assumed_months`); if there is no price there either, it is listed in `dynamic_missing_months` and not counted (up to v3.14 silently the previous month) |
+| GET | `/api/utility/{u}/meters/{id}/dynamic-tariff-check` | *(v3.15.0)* “Is a dynamic tariff worth it?” (electricity only; any other utility answers `supported: false` without offers): every dynamic offer over the last twelve full months against the billed costs, as a range. `period`, `quarter_hour_from` (country core), `attribution`, `load_months[]` (months for which loading the quarter-hour prices is worthwhile) with `load_for` (`own`: own quarter hours, `shapes`: without them for the two load shapes, otherwise `null`), `metering` (MsbG price caps: `case`, `cap_eur`, `current_cap_eur`, `extra_eur_year`, `one_off_eur`), `offers[]` with `months[]` (`basis` own, month_mean, previous_year, missing, no_real; `resolution` 15 or 60), `counts`, `missing_months`, `profile` (own, own_band, unknown), `profile_band` and `totals` (`delta_eur` = dynamic − bill, positive means dearer; `…_low`/`…_high`). Read only — [Electricity](../verstehen/02-strom.md#dynamic-tariffs-v310) |
 | GET | `/api/utility/{u}/meters/{id}/tariff-switch` | switching decision from the switch date; optional `?switch_date=YYYY-MM-DD` |
+| GET | `/api/para14a` | *(v3.15.0)* § 14a EnWG: module 1 or 2 for a heat pump or wallbox; pre-fill from your own data, inputs as parameters, writes nothing — [see below](#get-apipara14a--module-1-or-2-v3150) |
 | GET | `/api/utility/{u}/meters/{id}/bill-check` | bill verification: sections per reading and calorific-value change or price date, with costs, `?from=&to=` (F1012; up to v3.0 gas only, since v3.1.0 gas, electricity, water, district heating, otherwise 400) — [see below](#get-apiutilityumetersidbill-checkfromto-f1012-v250-all-utilities-since-v310) |
 | GET | `/api/utility/{u}/meters/{id}/billing-periods` | *(v3.6.0)* billing periods of the meter from bills and settlement date, with quantity, cost, advance payments, balance; `?months=1` with a monthly series — [Billing periods](#billing-periods-v360) |
 | GET | `/api/utility/{u}/billing-periods` | *(v3.6.0)* the same for the whole utility (meters without a parent meter, without consumption per period) |
@@ -338,7 +344,10 @@ Reason: v2.0.0 silently switched `verdict` from "Nachzahlung/Erstattung" to keys
 | PATCH | `/api/activity/{id}` | *(v3.4.0)* change the note `{note}` (up to 500 characters) |
 | GET | `/api/calendar.ics` | *(v3.1.0)* the same events as a calendar subscription (iCalendar, 365 days) — [Calendar](#get-apicalendarics-v310); *(v3.7.0)* `?person=<id>` only what is assigned to this person |
 | GET | `/api/summary` | *(v3.1.0)* key figures per meter for Home Assistant and scripts, `?utility=&meter=` — [Summary](#get-apisummary-v310) |
-| GET | `/api/todo` | *(v3.9.0)* the “To do” list for a sensor: `count`, `overdue`, `next`, `items`; *(v3.10.0)* `soon`, `next_upcoming` — [To do](#get-apitodo-v390) |
+| GET | `/api/dashboard` | *(v3.15.0)* the start page in one request (class C, for the app's own interface): `?utilities=gas,strom,…` (unknown utility `400` `errors.common.unknownUtility`), `&billing=1` adds the billing years. Response `{parts: {key: {status, data} or {status, error, code}}}`; each part is the response of its own route (`consumption.<utility>`, `billing_periods.<utility>`, `efficiency`, `strom_saldo`, `pv_summary`, `summary` like `/api/summary` without ETag, `comparison`, `agenda` with 90 days, `recommendations`, `inbox`, `rights`, `reminders`, for delivery utilities `meters.<utility>` and `stock_history.<utility>.<meter>`); an error stays with its part. The single routes remain. `&parts=agenda,inbox,…` selects parts by the name before the dot (unknown `400` `errors.common.valueInvalid`), without `parts` all come; this way the sidebar asks only for its parts |
+| GET | `/api/todo` | *(v3.9.0)* the “To do” list for a sensor: `count`, `overdue`, `next`, `items`; *(v3.10.0)* `soon`, `next_upcoming`; *(v3.15.0)* per item `occurrence`, `can_mark_done`, `done_means`, `done_hint` — [To do](#get-apitodo-v390) |
+| POST | `/api/todo/done` | *(v3.15.0)* tick off one item of “To do” `{uid, occurrence}`, as in the app; key `read_todo` or one with write access — [Ticking off](#post-apitododone-v3150) |
+| GET | `/api/calendar` | *(v3.15.0)* the calendar for Home Assistant as JSON: entries with a date of their own and the advance payments, `?days=` — [Calendar as JSON](#get-apicalendar-v3150) |
 | GET | `/api/homeassistant/notify` | *(v3.9.0)* state of the notifications to Home Assistant, without webhook ID and token — [Notifications](#notifications-to-home-assistant-v390). Class C |
 | PATCH | `/api/homeassistant/notify` | *(v3.9.0)* save and switch on the notifications (admins only) |
 | POST | `/api/homeassistant/notify/test` | *(v3.9.0)* test message to the destination set, `{ok, status, error, target}` (admins only) |
@@ -351,7 +360,7 @@ Reason: v2.0.0 silently switched `verdict` from "Nachzahlung/Erstattung" to keys
 | POST | `/api/inbox` | *(v3.7.0)* file a PDF (raw body, `?name=`, or JSON `{name?, pdf_base64}`, *(v3.13.0)* or as a form like a receipt); `409 errors.inbox.duplicate` for the same checksum; also with an “inbox” key |
 | GET | `/api/inbox/review` | *(v3.7.0)* check list: only the flagged fields |
 | GET | `/api/inbox/draft` | *(v3.7.0)* household from documents: one draft across all read documents (`?documents=` selection) — [Draft](#household-from-documents-v370) |
-| POST | `/api/inbox/draft/apply` | *(v3.7.0)* take over a selection from the draft `{items, confirm?, choose?, documents?}` |
+| POST | `/api/inbox/draft/apply` | *(v3.7.0)* take over a selection from the draft `{items, confirm?, choose?, documents?}`. *(v3.15.0)* Admins only (members `403` `errors.auth.adminOnly`); everyone sees the draft (`GET`) |
 | POST | `/api/inbox/folder` | *(v3.7.0)* read the watched folder `posteingang/` (admins only) — [folder](#folder--post-apiinboxfolder) |
 | POST | `/api/inbox/queue` | *(v3.7.0)* queue documents for reading `{ids?}` |
 | DELETE | `/api/inbox/queue` | *(v3.7.0)* cancel the queue |
@@ -366,6 +375,10 @@ Reason: v2.0.0 silently switched `verdict` from "Nachzahlung/Erstattung" to keys
 | POST | `/api/inbox/{id}/extract` | *(v3.7.0)* read and check the fields `{pages, consent?, fresh?}` |
 | POST | `/api/inbox/{id}/apply` | *(v3.7.0)* take over the ticked proposals `{proposals: [id]}`; afterwards the key message (`gist`), for a bill with its check |
 | POST | `/api/inbox/{id}/remind` | *(v3.7.0)* reminder for a filed document (payment reminder) `{date}` |
+| GET | `/api/documents` | *(v3.15.0)* all documents with names and places; `?count=1` only the number — [documents](#documents--get-apidocuments) |
+| PATCH | `/api/documents/{id}` | *(v3.15.0)* change the name `{label}`, empty = the built one again |
+| POST | `/api/documents/{id}/links/{type}/{u}/{target}` | *(v3.15.0)* attach a document to a contract, meter or bill |
+| DELETE | `/api/documents/{id}/links/{type}/{u}/{target}` | *(v3.15.0)* detach it there, the document stays |
 | GET | `/api/utility/{u}/dossier` | *(v3.7.0)* file of a meter (`?meter_id=`) or contract (`?contract_id=`) — [file](#file--get-apiutilityudossier) |
 | GET | `/api/export/{u}/monthly.csv` | monthly aggregates as CSV; `?format=1` (default) or `?format=local&lang=` *(v3.1.0)* — [CSV formats](#csv-formats-v310); *(v3.6.0)* `?period=billing`: one row per billing period ([Billing periods](#billing-periods-v360)) |
 | GET | `/api/export/{u}/readings.csv` | readings as CSV (cumulative); `format`, `lang` as above |
@@ -377,6 +390,7 @@ Reason: v2.0.0 silently switched `verdict` from "Nachzahlung/Erstattung" to keys
 | POST | `/api/household/setup` | *(v3.14.0)* set up the household: exactly one meter for each chosen utility without one, a tank per delivered utility (capacity and stock, both empty: later), sets `active_utilities` (the choice plus switched-on utilities with meters); idempotent; admins only — [see below](#set-up-the-household-and-start-over-v3140) |
 | POST | `/api/household/reset` | *(v3.14.0)* start over `{mode: empty \| keep_structure, confirm}`: always with a snapshot `pre-reset-…` first, a word to confirm (otherwise `422`); admins only, not a tool of the AI — [see below](#set-up-the-household-and-start-over-v3140) |
 | POST | `/api/household/import-csv` | *(v3.14.0)* move from another app: readings of several meters from one file, added to the household `{csv, preset?, mapping?, series?}`; `?dry_run=1` only reads; a backup `pre-import-…` first; admins only — [see below](#move-from-another-app-v3140) |
+| POST | `/api/household/import-format` | *(v3.15.0)* recognises the format of a file for the move from its head `{csv}` → `{format}`: `null` or `{id, name, mapping, evidence}`; writes nothing, applies nothing; admins only — [see below](#recognising-the-format-v3150) |
 | POST | `/api/backup/snapshot` | place a snapshot |
 | GET | `/api/backup/snapshots` | snapshots: name, size, time, occasion *(v2.6.0)* |
 | GET | `/api/backup/snapshots/{name}` | download a snapshot (file) *(v2.6.0)* |
@@ -565,6 +579,7 @@ spreads an interval across a month boundary by the weather.
 | Field per month | Meaning |
 |---|---|
 | `distributed_by` | `heat` (by degree days) or `sun` (by solar radiation), only on months whose value changes through it; otherwise the field is missing |
+| `billed_by` | *(v3.15.0, F1045)* `degree_days`: the amount the contracts bill in the month (`billed_kwh`) is split by degree days and differs from the split by days after rounding; otherwise the field is missing |
 | `billed_kwh` | there the amount by days the contracts bill (costs, balance, billing year), as with `bridged`; missing for types without contracts (PV generation) |
 
 `interpolated`, `measured_share` and `reading_gap_days` stay the ones of the
@@ -615,7 +630,7 @@ intervals between real readings ([Basics §5](../verstehen/00-overview.md#heatin
 | `monthly[]` | `hdd_top` | *(v3.9.0)* degree days of the month at 18 °C, independent of the heating limit (summer reference) |
 | `GET …/meters/{id}/forecast` | `?hdd_base=` | *(v3.9.0)* heating limit for this forecast (6 to 22 °C) as with `…/consumption`, without storing it on the meter; outside: 400 |
 | `PATCH …/meters/{id}`, meter | `hdd_base_temp` | this meter's own heating limit in °C (6 to 22, only heating types; up to v3.7 only with meter readings, since v3.9.0 also tanks and groups); `null` or empty removes it, then the setting applies |
-| `monthly[]` | `heat_adjusted_basis` | why `heat_adjusted` is what it is: `model`, `summer`, `base_load`, `normal_is_actual` (or `null`) |
+| `monthly[]` | `heat_adjusted_basis` | why `heat_adjusted` is what it is: `model`, `summer`, `base_load`, `normal_is_actual`, *(v3.15.0)* `hot_water` (gas meter for hot water only: not adjusted) (or `null`) |
 | `regressions.*`, `forecast.regression` | `reason` | with `valid: false`: `too_few_points`, `poor_fit`, `degenerate` |
 | `…/contract-status` | `projection_uncertain` | `{reasons: [factor_clamped \| few_measured \| poor_fit \| group_readings_differ], factor, factor_raw, factor_part, factor_limits, fit_ratio, base_load_per_day, projected_range, suggested_range}` or `null`; then `suggested_advance` is `null`. `factor_part`: which factor is clamped (`base`, `heat`, `both`); `base_load_per_day`: `{model, measured}` when the range uses the measured summer base load; `suggested_range` is `null` if both ends would be equal |
 | `…/contract-status` | `projection_factor_base`, `projection_factor_heat` | calibration separately for base load and heating share (0.5–1.5; `projection_factor_heat` `null` without a heating model); since v3.7.0 `projection_factor` is the effective factor |
@@ -623,9 +638,15 @@ intervals between real readings ([Basics §5](../verstehen/00-overview.md#heatin
 | `…/contract-status`, `…/billing-periods` | `price_missing` | contract without a unit price: costs and balance without consumption costs. *(v3.13.0)* Also when the unit price is only entered after the start of the balance or the period; if a price per reading carries all these months, nothing is missing (the same rule as on `monthly[]`). *(v3.14.0)* If it is missing on only part of the days of a month (`price_missing_days` on the month), the month counts with its costs: if only such months lie in the balance, `price_missing` is `false` and the balance has an amount. Contract and period name the days as `price_missing_days`. *(v3.14.0)* With `price_missing`, balance card, overview, contracts overview and “Where does my money go?” say “Price missing” without amount or verdict; until then the contracts overview and the chart named an additional payment without the missing consumption costs |
 | `…/consumption`, `monthly[]`, `monthly_total[]`, groups | `price_missing` | *(v3.13.0, additive, only when true)* in this month a contract without a unit price applies, also when the price is only entered from a later day: `cost` is then just the standing charge, no consumption costs. The interface and the overview show no amount there but “Price missing”. A price per reading carries the month (then the field is absent); feed-in needs no unit price. *(v3.14.0)* Only when the price is missing on **all** days with consumption; a partial month carries `price_missing_days` |
 | `…/consumption`, `monthly[]`, `monthly_total[]`, groups | `price_missing_days` | <!-- doc-claim: price-missing-days --> *(v3.14.0, additive, only when above 0)* **Partial month without a price:** the unit price is missing on n days with consumption, a price applies on the others. `cost` is the cost of the days with a price plus the standing charge, `price_missing` is absent, totals count the month (utility total and group: the most days of one meter). The monthly table, the “Costs” tile, the overview and the yearly report add “Price missing for n days”, the AI `price_missing_days` on month, year, total and yearly report. The days with consumption are counted by the same sections and prices as the costs; days without a contract do not count. If the price is missing on all days with consumption (say a month measured only up to the 5th, price from the 15th), it stays `price_missing` without an amount. Up to v3.13 a month said “Price missing” as soon as its first contract day had no unit price. *(v3.14.0)* Contract status (`contract-status`), billing year with its month rows (`billing-periods`), `/api/summary`, the workshop and forecast months name the days too as `price_missing_days`; while such days lie in the period, the app gives no verdict on balance and advance payments (see the rows below) <!-- /doc-claim --> |
-| `…/contract-status` | `price_missing_days`, `settle_price_missing_days` | <!-- doc-claim: price-missing-days-balance --> *(v3.14.0, additive, only when above 0)* days without a unit price in partial months of this balance: from `balance_from`, only the days on which this contract bills, counted as on `monthly[]` (in a border month only the days in the balance). The balance counts them without consumption costs and is therefore too favourable; `price_missing` stays `false`. If one bill settles several contracts, each row carries `settle_price_missing_days`, the days of all parts (summed). The balance card then shows the amount as a provisional balance without “back payment” or “credit”, without verdict, range and advance advice, next to it “Price missing for n days”. `verdict` stays set as with `price_missing`; the yearly report (“Billing” light), the rights note “advance payment too high” and the AI (`verdict`) give no verdict. *(Addendum W2-50)* Likewise the overview (“Will I get money back?”), the contracts overview and the yearly report (sentence per contract, appendix “Billing years”) show the amount as provisional with “Price missing for n days”, without “back”, colour and range and without advice on the advance payment, not even as a task or note in the yearly report. *(Addendum 2, W2-54)* Likewise the forecast box “Balance at the bill on …, as on the balance card” (provisional, with the days, without colour) and, in the PDF of the yearly report, the balance path without red and green area. Likewise the chart “Where does my money go?” on the utility page and the overview: the result “(provisional)” without a range in words and without a red or green gap in the picture, plus the sentence of the card; the yearly report leaves it out <!-- /doc-claim --> |
+| `…/contract-status` | `price_missing_days`, `settle_price_missing_days` | <!-- doc-claim: price-missing-days-balance --> *(v3.14.0, additive, only when above 0)* days without a unit price in partial months of this balance: from `balance_from`, only the days on which this contract bills, counted as on `monthly[]` (in a border month only the days in the balance). The balance counts them without consumption costs and is therefore too favourable; `price_missing` stays `false`. If one bill settles several contracts, each row carries `settle_price_missing_days`, the days of all parts (summed). The balance card then shows the amount as a provisional balance without “back payment” or “credit”, without verdict, range and advance advice, next to it “Price missing for n days”. `verdict` stays set as with `price_missing`; the yearly report (“Billing” light), the rights note “advance payment too high” and the AI (`verdict`) give no verdict. *(Addendum W2-50)* Likewise the overview (“Is my advance enough?”), the contracts overview and the yearly report (sentence per contract, appendix “Billing years”) show the amount as provisional with “Price missing for n days”, without “back”, colour and range and without advice on the advance payment, not even as a task or note in the yearly report. *(Addendum 2, W2-54)* Likewise the forecast box “Balance at the bill on …, as on the balance card” (provisional, with the days, without colour) and, in the PDF of the yearly report, the balance path without red and green area. Likewise the chart “Where does my money go?” on the utility page and the overview: the result “(provisional)” without a range in words and without a red or green gap in the picture, plus the sentence of the card; the yearly report leaves it out <!-- /doc-claim --> |
 | `…/billing-periods` | `periods[].price_missing_days`, `periods[].months[].price_missing_days` | *(v3.14.0, additive, only when above 0)* days without a unit price in partial months of the counted days of the period (up to `as_of`), in a border month only the days in the period; across several meters per month the most days of one meter. The month rows of the period carry their part. Next to `price_missing: true` the field is absent on the period. While the period contains such days there is no `advance_vs_cost` and no trend arrow in the billing year of the overview |
 | `GET …/meters/{id}/forecast`, `forecast[]` | `price_missing` | *(v3.13.0, additive, only when true)* in this forecast month a contract without a unit price applies: `cost_estimated` is then no consumption cost (*(v3.14.0)* by days as on `monthly[]`: only when the price is missing on all contract days of the month; up to v3.13 the first day of the contract in the month decided) |
+| `…/consumption`, `monthly[]`, `monthly_total[]`, groups; `billing-periods` `periods[].months[]` | `price_carried` | *(v3.15.0, additive, only when set, GitHub #88)* contract with prices per month (`price_model: "monthly"`), this month has no price of its own: `{from, running?}`. `from` (YYYY-MM) is the month whose price applies, `running: true` the current month (its price is usually known only afterwards). The amounts are the same as before. Fixed prices never carry the field |
+| `GET …/meters/{id}/forecast`, `forecast[]` | `price_assumed`, `price_carried` | *(v3.15.0, additive, only when set, GitHub #88)* prices per month: a future month without its own price uses the same calendar month of the latest year with a price (`price_assumed: {from, same_month: true}`), otherwise the last price (`same_month: false`). Months up to today that have not been read yet carry `price_carried` as above. Up to v3.14 the last price applied to all of them without a note. Expected balance, workshop and tariff switch follow the same rule |
+| `…/contract-status` | `price_months` | *(v3.15.0, additive, only when set, GitHub #88)* the months of this balance without their own monthly price: `{carried: [{ym, from, running?}], assumed: [{ym, from, same_month}]}`, `carried` from `balance_from` until today, `assumed` until the bill |
+| `…/bill-check` (`totals`) | `price_months` | *(v3.15.0, additive, only when set, GitHub #88)* the same for the checked period up to today: `{carried: [{ym, from, running?}]}`, over all contracts with prices per month (in a group contract the prices of the register; a group merges those of its members). The costs are the same as before; “Check bill” names the months like the balance card |
+| `…/billing-periods` | `periods[].price_carried_months` | *(v3.15.0, additive, only when set, GitHub #88)* the counted months of the period (up to `as_of`) with a carried-over price, `[{ym, from, running?}]`; the overview tile names them in the billing year |
+| `/api/reports/yearly`, `money` | `forecast.price_assumed` | *(v3.15.0, additive, only when set, GitHub #88)* forecast months with an assumed monthly price (once per month across all utilities); `forecast.text` and, for past months with a carried-over price, `total.sentence` name them, in the PDF as in print |
 | `GET …/meters/{id}/forecast`, `forecast[]` | `price_missing_days` | <!-- doc-claim: forecast-price-missing-days --> *(v3.14.0, additive, only when above 0)* **Partial forecast month:** a price from a day in the middle of a forecast month makes it a partial month instead of `price_missing`: n contract days without a unit price (per register; across a group the most days of one register), a price applies on the others. `cost_estimated` then has an amount; the forecast prices the days without a price as before at the last known unit price of the utility. Likewise `/api/summary` (`forecast_12m.price_missing_days`), the AI (`get_forecast`, `get_overview`) and the expected costs in the yearly report <!-- /doc-claim --> |
 | `POST /api/forecast/scenario` | `billing.price_missing`, `billing.contract_id`, `billing.renewed` | *(v3.13.0, additive)* `price_missing`: a contract of this bill has no unit price, the balances are then just standing charge and advance payments (the same rule as on `contract-status`); `contract_id`: the contract of the advance payment or `null`; `renewed`: this contract runs on without an entry, its prices are assumed |
 | `POST /api/forecast/scenario` | `billing.price_missing_days` | *(v3.14.0, additive, only when above 0)* days without a unit price in partial months of this bill, summed over its contracts (from the contract status `price_missing_days`, without contract status from the period): the balances count them without consumption costs |
@@ -640,7 +661,7 @@ Additive, only for electricity meters and groups that follow the weather ([Elect
 
 | Endpoint | Field | Meaning |
 |---|---|---|
-| `…/forecast` | `heat_pump_weather` | `{kind, on, reason, band}`: `kind` `heat_pump` (own meter), `cascade_rest` (rest of a cascade), `heating_power` (main meter when heating with electricity), `group`; `on` calculates with heating model and climate normal, then `normal_shift` (kelvin by which the normal of the first forecast month is taken warmer after the temperature trend, 0 without a trend); otherwise `reason` `not_validated` (not yet switched on), `no_normal`, `few_measured`, `no_heating`, `no_summer` |
+| `…/forecast` | `heat_pump_weather` | `{kind, on, reason, band}`: `kind` `heat_pump` (own meter), `cascade_rest` (rest of a cascade), `heating_power` (main meter when heating with electricity; *(v3.15.0)* not when an active heat meter with the role “consumption” of a heat utility in use measures the heat, e.g. renting with a central heat pump), `group`; `on` calculates with heating model and climate normal, then `normal_shift` (kelvin by which the normal of the first forecast month is taken warmer after the temperature trend, 0 without a trend); otherwise `reason` `not_validated` (not yet switched on), `no_normal`, `few_measured`, `no_heating`, `no_summer` |
 | `…/forecast` | `warnings[]` | `heat_pump_no_weather {reason}` while `on` is false; `annual.withheld = "heat_pump_band"` when the band is not switched on |
 | `…/contract-status` | `heat_pump_weather` | `{kind, on, reason}` for “Expected at billing” |
 | `POST /api/forecast/scenario` | `warnings[]` | `heat_pump_no_weather {reason}` from the forecast |
@@ -699,7 +720,7 @@ Empty for periods, groups and delivery types.
     "suggested": [ { "id": "r1", "date": "2025-01-01", "counter": 4210.0, "suggested": 4460.0 } ] } ],
   "duplicates": [ { "uid": "reading_duplicate-gas-m_gas_main-2025-03-01", "date": "2025-03-01",
     "counter": 4890.0, "unit": "m³", "keep_id": "r7", "delete_ids": ["r8"] } ],
-  "level_shift": null, "basis": "heat_model", "unit": "m³", "billing_only": [], "skipped": [] }
+  "level_shift": null, "basis": "heat_model", "unit": "m³", "billing_only": [], "skipped": [], "rounded": [] }
 ```
 
 | Field | Meaning |
@@ -709,7 +730,8 @@ Empty for periods, groups and delivery types.
 | `duplicates[]` | the same reading on the same day more than once: `keep_id` (with a photo, otherwise with a note, otherwise the first), `delete_ids` |
 | `level_shift` | note on the baseline date or `null`: `{uid, date, from, direction, factor, days, months, basis}`. `direction: "higher"` means: from `from` to `date` consumption was consistently `factor` times today’s. `basis` here is `heat_model` or `mean_rate` (also when the check uses other years) |
 | `billing_only` | IDs of the readings “only for the bill” (`is_billing_only`) |
-| `skipped[]` | *(v3.12.0)* readings the consumption calculation passes over: `{type, reading_id, date, counter}`, `type` `suspect` (marked as suspect) or `outlier` (a trapped outlier, with `kind`: `spike` too high, `dip` too low). The agenda does not report them as events |
+| `skipped[]` | *(v3.12.0)* readings the consumption calculation passes over: `{type, reading_id, date, counter}`, `type` `suspect` (marked as suspect) or `outlier` (a trapped outlier, with `kind`: `spike` too high, `dip` too low). *(v3.15.0, #111)* Before the first reading of a replacement device its initial reading applies: a reading on the swap day clearly above the final reading of the old device and above the next reading of the new one is a spike (`outlier`, `spike`). The agenda does not report them as events |
+| `rounded[]` | *(v3.15.0, #111, additive)* separately, the readings on the swap day that count and were probably entered rounded, like `swap_rounded` in the warnings of the consumption view: `{type, reading_id, date, counter, kind, swap_counter}`. The agenda does not report them as events |
 
 The agenda reports each finding as an event with `due_now` (and so also in
 [`/api/todo`](#get-apitodo-v390) and to Home Assistant): `reading_check`,
@@ -928,6 +950,7 @@ calculation, or only with reservations:
 | `suspect` | Home Assistant delivered a reading lower than the previous one; awaiting confirmation (`PATCH …/readings/{id}` with `is_suspect: false`) | no |
 | `outlier` | sandwiched outlier of the same device: `kind` = `spike` (upwards) or `dip` (downwards) | no |
 | `decrease` | the reading drops without an identifiable outlier — meter swap or rollover not recorded? | the negative interval is not |
+| `swap_rounded` | *(v3.15.0)* a reading on the swap day slightly above the final reading of the old device (`kind` = `final`) or slightly below the initial reading of the new one (`kind` = `initial`), within the rounding margin; `swap_counter` names the reading of the swap that was probably entered rounded ([data model, Device](datenmodell.md#device-a-device-within-a-meter--meter-swap)) | yes |
 
 Up to v2.5.3 the calculation only discarded the negative interval and counted
 the next one in full from the wrong reading: a single value of 0 turned 190 kWh
@@ -983,6 +1006,14 @@ was due: the last real reading came through the ingest and had not changed for `
 (default 3, `0` = off). **Only unchanged readings from the ingest are deleted** (`source: ingest`) after the day of the
 last change. That reading and the jump stay; readings entered by hand, by CSV, from the inbox or by the AI never go.
 
+<!-- doc-claim: edited-ingest-stays -->*(v3.15.0, GitHub #113)*
+**An edited reading from Home Assistant is your own reading:** every touch by a person counts: value, date, note, price,
+“estimated”, meter, “reported on”, photo, time or suspicion changed ([`edited`](#readings-edited-v3150-additive)), “reading
+is correct” (`is_verified`) or “only for the bill” (`is_billing_only`) set. The action does not delete such a reading. If
+the last reading before the jump is confirmed with “reading is correct”, there is no gap (the standstill is confirmed),
+and `reading_stale` does not report it; any other touch alone does not end the gap. The source stays `ingest`. Up to v3.14 the action only checked the source and deleted
+such readings too.<!-- /doc-claim -->
+
 `GET /api/utility/{u}/meters/{id}/standing-readings` — all gaps of the meter, oldest first:
 
 ```jsonc
@@ -1000,7 +1031,7 @@ last change. That reading and the jump stay; readings entered by hand, by CSV, f
 | `days_unchanged` | days from `changed_on` to the day before the jump, as `reading_stale` on that day |
 | `counter`, `resumed_counter` | the unchanged reading and the reading on the day of the jump |
 | `dismissed` | `reading_stale` or `reading_catchup` is ticked off for this gap (a real standstill); the interface then does not offer the button |
-| `readings` | the readings that would be deleted: `id`, `date`, `counter` |
+| `readings` | the readings that would be deleted: `id`, `date`, `counter`; *(v3.15.0)* for the dialog also `note` (text, empty without a note) and `is_verified` |
 
 Meter with consumption per period: `400` (`errors.reading.periodMeter`); unknown meter: `404`. Read only, also with a
 read key. The demo has no readings from Home Assistant and therefore no gaps.
@@ -1097,6 +1128,60 @@ jumped without new data, on a switch to another supplier already the day after
 the end. Basis: § 40b (1) EnWG (billing in periods that must not exceed one
 year; final bill when supply ends). <!-- /doc-claim -->
 
+<!-- doc-claim: special-payments-billing-year (SpecialPaymentsLikeTheBillingYearTest) -->
+**Special payments as in the billing year *(v3.15.0, [#114](https://github.com/Bingerminger/energietracker/issues/114))*:**
+In the running billing period and in the billing year of its end, a contract
+counts **only additional advance payments up to its end** among the special
+payments, also when it starts with its period or within it. This applies to
+`current_balance`, `projected_end_balance`, `special_payment_net`,
+`special_payments`, `balance_measured.special_net` and `balance_path`.
+Refunds and additional payments never count there; an ended contract is settled
+by the captured and booked final bill (`settled_until`). Up to v3.14 a contract
+that started with its period or within it counted all special payments, also
+those after its end, and the card was off the billing year by them. <!-- /doc-claim -->
+
+<!-- doc-claim: settled-by-hand (SettledByHandNoteTest) -->
+**Settled by hand *(v3.15.0)*:** An ended contract without a booked final bill
+carries `settled_by_hand` when a refund (on a credit) or a back-payment (on an
+amount due) was entered by hand after its end:
+`{date, kind, amount, of, full}` with the day of the last payment, `refund` or
+`surcharge`, the sum of the payments, the amount of the result and `full` when
+both match to the cent. Payments of a captured bill and payments with the other
+sign do not count. The balance stays the result; the card shows “settled on …”
+or “partly settled: … of …” next to it. Otherwise the field is missing
+(additive); the AI reads it in `get_contracts`. <!-- /doc-claim -->
+
+<!-- doc-claim: advance-missing (BalanceOutlookWordsTest) -->
+**No advance, no balance *(v3.15.0, [#122](https://github.com/Bingerminger/energietracker/issues/122))*:**
+A running contract of a utility with advance payments that has no advance above
+€0 entered for its running period (from `balance_from` up to today) carries
+`advance_missing: true`. The numbers stay; they are costs then, neither credit
+nor additional payment (like `price_missing`). The AI reports
+`meaning: no_advance` and no `verdict`, as does `/api/summary` (`verdict: null`). For forecasts (`expected_balance`,
+`settle_balance`) and the running period so far (`balance_today`,
+`balance_measured`) its sentence talks about the advance (“the advance is
+likely not enough, about … short”); “credit” and “additional payment” only
+belong to results. `meaning` stays. <!-- /doc-claim -->
+
+**Advance plan of the feed-in *(v3.15.0, [#128](https://github.com/Bingerminger/energietracker/issues/128))*:**
+A feed-in contract accepts `advance_payments` (the same rows as for
+electricity, `from`, `amount_eur`, optional rhythm); up to v3.14 `POST` and
+`PATCH` silently dropped them. If an advance above €0 applies in the running
+billing year, the current row carries `feed_in_plan: true` (additive, only when
+set), and `current_balance`/`projected_end_balance` are **remuneration minus
+advances** (positive: something follows with the settlement, negative: the grid
+operator asks for money back), `advance_paid` the advances paid up to today: the
+one for a month from the 15th of the following month (section 26 (1) EEG: by the
+15th for the previous month; country core, outside Germany from the first of the
+month), a row with its own dates or rhythm on its date. In the outlook and the
+monthly rows every advance counts for the month it is paid for, like every plan
+under the setting `advance_counting`.
+`suggested_advance`, `advance_ongoing` and `projection_uncertain.suggested_range`
+stay `null` for the feed-in: the grid operator sets the advance. If a row does not start on the
+first of a month, saving answers with `warnings: ["feed_in_advance_mid_month"]`
+(it is saved anyway). Without a plan everything stays as before (the claim, no
+`advance_missing`).
+
 Without a booked bill after the contract start nothing changes. Up to v3.5 the
 balance always started at the contract start; on a contract over several years
 every year without a booked settlement stayed in the balance.
@@ -1136,6 +1221,44 @@ as before. Per contract in addition (additive, only then):
 |---|---|
 | `advance_plan_end` | last named due date of the plan |
 | `advance_assumed_from` | first assumed due date after it |
+
+*(v3.15.0, B-06)* If the plan runs every two or three months, a new advance row without its own `due_dates` takes over the due dates of the row before it when
+saved (in the yearly rhythm from its `from`) and its `every_months`, unless it names another rhythm; saved rows stay.
+*(v3.15.0, F1045)* Agenda kind `price_change_reading`: “take a reading at the price change” on the day of a new working
+price (not the contract start), `ref.price_from`; announced up to the end of the window, due from three days before to
+three days after, done with a reading in these days (`ref.near_from` to `ref.near_until`). *(v3.15.0, st27)*
+`ref.trigger`: `price` (entered price row), `tax` (tax change on the working price, country core, then also
+`ref.tax_change`) or `new_year_price` (open notice `new_year_price`); “price stays the same” ends `tax` and
+`new_year_price`. *(v3.15.0, E40)* Can be ticked off
+(`can_mark_done`, `POST /api/agenda/done`): the history entry carries the reason `activity.reason.notRead`
+(“no reading taken”); the interface offers “I won’t take a reading” for it. A price counts if the contract applies on its
+day as in the contract selection: a running contract (`auto_renews`) keeps applying after its stored end until a successor
+begins; an ended one does not.
+
+<!-- doc-claim: new-year-price (NewYearPriceTest) -->
+*(v3.15.0, C1)* Agenda kind `new_year_price`: **new year without a new price.** If a contract applies on 01 January (by
+the rule of the contract selection) and has no price entry from 01 December of the year before (unit price, standing
+charge, capacity and metering price, prices per member, water per part), the notice is shown in “To do” from 01 December to 31 January,
+in the calendar on 01 January (`ref.year`, `ref.price_from`, `ref.last_price_from`, `ref.until`). Not for offers, feed-in,
+monthly prices and dynamic tariffs, without any price, with a price guarantee beyond 01 January and for a meter out of
+service. Can be ticked off (`can_mark_done`) with the reason `activity.reason.priceUnchanged` (“price stays the same”), for
+the year (occurrence on 01 January); a new price completes it from the data. The same rule adds `new_year_price` to the
+contract list (`GET /api/utility/{u}/contracts` and a single contract) with `year`, `from`, `last_price_from`, `until`,
+`uid` and `occurrence`, only while the notice is open.
+<!-- /doc-claim -->
+
+<!-- doc-claim: tax-change (ElectricityTax2027Test) -->
+*(v3.15.0, st27)* **Tax change on 01 January** (country core, `Charges::taxChanges`, promulgated values only; today the
+electricity tax: 20.50 → 1.00 €/MWh on 01 January 2027, back to 20.50 on 01 January 2028): `new_year_price` then also
+asks with a price guarantee beyond 01 January, and only a price entry from 01 January counts as new. Agenda
+(`ref.tax_change`) and contract list (`new_year_price.tax_change`) carry the change: `tax` (`electricity_tax`), `on`,
+`rate_before`, `rate_after`, `unit` (`EUR/MWh`, net), `direction` (`down`, `up`), `source`, `pass_on` (`null` or
+`{source}`: duty to pass it on with no exception for price guarantees, 2027 `de.enwg.118.55`), plus for display only
+`ct_per_kwh_net`, `vat_pct` and `ct_per_kwh_gross` (rounded to hundredths of a cent). The app does not calculate with the rate.
+The AI tool `get_deadlines` also reads `ref.trigger` and per entry `tax_change` with `tax`, `on`, `direction`, `pass_on`
+and the rates `rate_before`, `rate_after` plus the difference `ct_per_kwh_net`, `ct_per_kwh_gross` as number objects
+(basis `law`, the difference `derived`).
+<!-- /doc-claim -->
 
 Both also appear in `values_on` of the contract list, together with
 `advance_dates_per_year` as above. The agenda reports the end as kind
@@ -1246,8 +1369,10 @@ year is empty, so the year picker stays usable.
 
 **`PATCH /api/settings`:** `billing_cycle_anchor_*` must be a calendar day
 `MM-DD`, otherwise 400 `errors.settings.valueInvalid`.
-`min_temp_days_forecast` and `baujahr` are **deprecated** (without effect,
-dropped with v3.0.0); they are still delivered and accepted. Since v2.13.0 the
+`min_temp_days_forecast` is **deprecated** (without effect,
+dropped no earlier than v4.0.0); it is still delivered and accepted. `baujahr` (a year from
+1000 to 2100 or empty) takes effect again since v3.15.0: the workshop in three stages suggests the
+heating surfaces from it. Since v2.13.0 the
 same applies to `billing_cycle_anchor_heizoel` and `…_pellets`; new is
 `billing_cycle_anchor_pv_einspeisung` (default `01-01`). *(v3.13.0)*
 `advance_counting` is `pro_rata` (default, by the day) or `due_day` (full
@@ -1268,6 +1393,7 @@ only:
 | `metering_prices` | metering charge, dated list `[{from, eur_per_year}]` | like the other price lists |
 | `co2_g_per_kwh` | emission factor of the heat network in g CO₂ per kWh | 0–2000 |
 | `primary_energy_factor` | primary energy factor, only stored and shown | 0–5 |
+| `co2_heat_ets1` | *(v3.15.0)* heat from an EU ETS 1 installation: `yes`, `no`, `unknown`; empty or `null` counts as `unknown`. Chooses the CO₂ price of district heating ([CO₂ price and sharing](#co₂-price-and-sharing-v310)) | one of the three values |
 
 `null` or empty removes a value; a decimal comma is accepted. An invalid value →
 `400` `errors.contract.valueInvalid`, a capacity charge without a connected load
@@ -1292,7 +1418,9 @@ to note. Values: `term_over_24_months` — for electricity and gas the minimum t
 (`min_term_end`) ends more than 24 months after the contract start (§ 309 no. 9
 BGB); *(v3.11.0)* `term_over_10_years` — for district heating more than ten years
 (§ 32 AVBFernwärmeV). Up to v3.10 `term_over_24_months` came for every utility,
-including district heating and water (GitHub #55). The note is
+including district heating and water (GitHub #55). *(v3.15.0)* Both notes cite
+German law and only come when the country (setting `country`) is Germany; up
+to v3.14 they came in every country. The note is
 not stored, the contract is; `GET` does not return it either. The interface
 shows it after saving. *(v3.11.0, GitHub #54)* `contract_conflict`: the saved
 contract contradicts another one; the rows are then in `conflicts`
@@ -1368,6 +1496,18 @@ Differences:
   forecast of a register stays without standing charge and advance payment. The “Forecast” page offers the group before its registers, the
   annual report counts it once, `/api/summary` names it at every register as
   `group_forecast_12m`.
+  <!-- doc-claim: register-price -->*(v3.15.0)* The forecast of a register
+  follows, day by day, the contract that applies to the register (an earlier
+  contract of its own ends where the group contract begins) and prices its
+  energy at the price the group contract has for this register on that day:
+  dated prices day by day, prices per month with `price_carried` or
+  `price_assumed` as for the group. With prices per register, the group is the
+  sum of its registers plus `fixed_eur`, to the cent, in every month that all
+  its registers forecast. Not so with one price for all registers (the group
+  then calculates its own quantity) and on days without a price for the
+  register (no contract day, no unit price): there each uses its own last known
+  price. Up to v3.14 a register without a contract of its own priced every
+  month at its last known price.<!-- /doc-claim -->
 - **Missing member (v3.14.0, additive).** <!-- doc-claim: members-missing -->
   A monthly row of the group carries `members_missing` (list of meter IDs) when a
   member should count in that month and has no row: from its own first month, out
@@ -1436,8 +1576,20 @@ fixed costs per month = standing charge − reduction / 12      example: €120/
 Monthly rows (`…/consumption`) then additionally carry `grid_reduction_eur`;
 `base_price_eur` is the standing charge minus the reduction. The switch
 decision leaves it out — it applies equally to every supplier. Module 2 (a
-meter of its own) needs no field: a sub-meter with its own contract
+meter of its own) is calculated without a field: a meter with its own contract
 ([Electricity](../verstehen/02-strom.md#controllable-consumers-v310)).
+
+**§ 14a EnWG, module 2** *(v3.15.0, additive)* — electricity only:
+`grid_module2: true` marks the contract of a separate metering point with the
+reduced grid unit price (40%, determination BK8-22/010-A, tenor 2). The mark
+changes no cost calculation (the price is in the contract’s unit price); it
+tells the metering charge check that an agreement under § 14a EnWG exists for
+the metering point (cap under § 30(1) no. 4 MsbG), and the AI reads it
+(`get_contracts`, `grid_module`). Only `true` is stored; `false`, `"no"` or
+`null` remove the field, any other text → `400` `errors.common.boolExpected`.
+Module 2 is an alternative to module 1: with an entry in `grid_reduction` on the
+same contract → `400` `errors.contract.module2WithModule1`. For utilities other
+than electricity the field is not stored.
 
 **Price model** — `price_model` on every contract except water:
 
@@ -1445,11 +1597,14 @@ meter of its own) needs no field: a sub-meter with its own contract
 |---|---|
 | missing, `fixed` | prices with effective dates as before; `fixed` is not stored |
 | `monthly` | a real contract with prices per month (e.g. a dynamic tariff as it was billed); set by the monthly price import |
-| `dynamic` | **only an electricity shadow contract** for the dynamic tariff check, with `dynamic: {markup_ct_per_kwh, base_eur_month, vat_pct, weighting}` — otherwise `400` `errors.contract.dynamicShadowOnly` |
+| `dynamic` | **only an electricity shadow contract** for the dynamic tariff check, with `dynamic: {markup_ct_per_kwh, base_eur_month, vat_pct, weighting}`, *(v3.15.0, additive)* `metering_eur_year` (extra cost of the metering system per year, 0 to 1,000, only if given) — otherwise `400` `errors.contract.dynamicShadowOnly` |
 
 An unknown value → `400` `errors.contract.priceModelInvalid`. Within `dynamic`
 the mark-up is 0–100 ct/kWh, the standing charge 0–1000 € per month, VAT
-0–30 % (default 19); `weighting` is always `flat`. How monthly prices come out
+0–30 % (default 19); `weighting` is always `flat`. *(v3.15.0)* The same rule
+applies when restoring a backup: the import rejects values outside it
+(`number:dynamic.<field>`, `object:dynamic`, `value:price_model` in
+`detail.problems`); up to v3.14 even a mark-up below 0 went through. How monthly prices come out
 of it: [Wholesale prices and dynamic tariff check](#wholesale-electricity-prices-and-dynamic-tariff-check-v310).
 
 **Monthly prices from a file** — `POST
@@ -1517,6 +1672,99 @@ contract (not a shadow contract) that applies on the first of the month.
 Module 3 only exists on top of module 1 (`grid_reduction`) and with a smart
 metering system — determination BK8-22/010-A of the Federal Network Agency; as
 of and sources: [Use cases](../anleitungen/anwendungsfaelle.md), section G.
+
+### `GET /api/para14a` — module 1 or 2 *(v3.15.0)*
+
+“§ 14a: module 1 or 2?” under Tariff switch: does a separate metering point
+with module 2 pay off for a heat pump or wallbox instead of the flat reduction
+of module 1? Reads only, saves nothing (`Para14aService`, calculation in the
+country core: `De\DeRules::gridModules`, Germany only). Without parameters:
+pre-fill from your own data and the calculation with it; every parameter
+overrides its value. The same function (`Para14aService::evaluate`, the
+calculation alone via `CountryRules::charges()->gridModules`) is open to other
+parts of the app.
+
+| Parameter | Meaning |
+|---|---|
+| `device_id` | device: electricity meter in service with role `heat_pump` or `ev_charger`; a group of registers with the same role (HT/NT) is one device (its ID); default the first |
+| `year` | year of the calculation: the current or the next; default the next as soon as its levies are in the country core |
+| `kwh` | the device’s grid consumption per year (E) |
+| `ap_ct`, `ap_net` | grid unit price, low voltage, in ct/kWh; `ap_net=1`: entered without VAT |
+| `module1_eur`, `module1_net` | module 1 amount in € per year (price sheet, bill); without a unit price, the price is worked back from it |
+| `own_point` | `1`: the device already has its own metering point; `0`: module 2 would add one |
+| `module3_eur` | savings from module 3 per year (counts with module 1) |
+| `supplier_base_eur_month`, `metering_eur`, `install_eur` | only without an own metering point: standing charge of the second contract per month, metering charge of the second metering point per year, one-off installation |
+| `new_point` | *(v3.15.0, additive)* only without an own metering point and with PV: layout of the new metering point, `cascade` (default, solar stays usable) or `parallel` (next to the household meter, no solar power) |
+| `solar_kwh`, `household_ct`, `feed_in_ct` | *(v3.15.0, additive)* only `parallel`: solar power that used to cover the device (kWh per year), household unit price and feed-in payment (ct/kWh, as on the contract); from these the lost self-consumption |
+
+Numbers from 0, also with a decimal comma; limits `Para14aService::LIMITS`. An
+invalid value, a year outside the range, an unknown device, another layout →
+`400` `errors.para14a.valueInvalid`.
+
+**Pre-fill** (`prefill`, origin per value in `input_source`: `prefill`,
+`input` or `null`):
+
+| Value | from |
+|---|---|
+| `own_point` | the device (register or group) has its own real contract, also one that continues without notice |
+| `module1_eur` | `grid_reduction` on 1 January of the year (today at the earliest): on the device’s contract, else the parent meter’s, else the first electricity contract with a reduction (`from`, `contract_id`) |
+| `kwh` | quantity of the last full calendar year without open days (`year`). *(v3.15.0, additive)* In a cascade the meter minus the meters behind it (`basis: cascade`, otherwise `reason: cascade`); behind the household meter with PV from the quarter hours of device and household meter (from 90% of the year): per quarter hour min(device, import at the household meter), solar covers the household first (BK8-22/010-A margin 117, as a cascade bills Z1 − Z2); the share applies to the annual quantity from the readings (`basis: intervals`, `consumption_kwh`, `grid_kwh`, `solar_kwh`, `coverage`; value: `grid_kwh`, without an own metering point and `parallel` the whole consumption); without quarter hours `reason: pv_behind`, otherwise `no_full_year`. *(v3.15.0, W4)* Estimated heat pump: `basis: estimate` with `low`, `high`; with PV the grid consumption `basis: estimate_grid` (`consumption_kwh`, `grid_kwh`, `solar_kwh`, range from the months), `parallel` all of its electricity |
+| `module3_eur` | savings from [module 3](#valuing-flexibility-v330) in the last full year at the metering point where module 1 applies for the device (its own metering point or the parent meter), only with a real contract with `grid_tou` |
+| `supplier_base_eur_month` | without an own metering point: standing charge of the contract at the parent meter or household |
+| `metering_eur` | without an own metering point: cap at the new metering point with § 14a (§ 30(1) no. 4 MsbG, `rule`) |
+| `solar_kwh` | *(v3.15.0, additive)* the device’s solar power from the quarter hours (`year`) |
+| `household_ct`, `feed_in_ct` | *(v3.15.0, additive)* without an own metering point and with PV: unit price of the contract at the parent meter or household, payment of the first feed-in meter with a contract (`contract_id`) |
+
+**Response** `{supported, reason, today, year, years, devices[], device_id,
+inputs, input_source, prefill, pv, result, sources[]}`, *(v3.15.0, additive)* plus
+`module3_assumed`, `result_assumed`, `dynamic`, and in `inputs` also `pv` and
+`new_point`; without a device or
+outside Germany only `{supported: false, reason: "no_device"|"country",
+devices: []}` (no card). `devices[]`: `{id, name, role, is_group, meter_ids,
+own_point, contract_id, module, parent_meter_id, cascade}` (`module`: 1, 2 or
+`null`, as `grid_module` in `get_contracts`). *(v3.15.0, W4)* A heat pump **without a meter
+of its own** is an estimated device `estimate:<grid connection>` with `estimated: true`
+and `estimate` (`value`, `low`, `high`, with PV `grid`): only if a heat pump is chosen in
+the setup **and** the house heats with its own electricity (“heat comes from:
+electricity”, no heat meter with the role consumption), and only with a measured
+summer month in the last full year. Estimated as the workshop estimates the heating
+share at the grid connection: the extra consumption compared with summer (winter
+lighting is counted in, hot water is missing), lower bound with the base load × 1.5 in
+winter. `sources[]`: citable sources `{key, norm,
+url, checked_on}` with `valid_from` (modules) or `year`, `assumed` (levies).
+
+`result` (all amounts gross, € per year; `null` without grid consumption):
+
+| Field | Meaning |
+|---|---|
+| `status` | `ok`; `need_price` without unit price and amount |
+| `ap_ct`, `ap_source` | grid unit price gross, from the input (`input`) or worked back from the amount (`module1`): (amount − 80) ÷ 750 |
+| `module1_eur`, `module1_source`, `module1_formula_eur` | module 1: amount (`input`) or €80 + 3,750 kWh × unit price × 0.2 (`formula`); `module1_formula_eur` always from the formula |
+| `module3_eur`, `module1_total_eur` | savings from module 3 and module 1 in total |
+| `module2_saving_ct`, `levy_ct`, `levy_applies`, `levy_year`, `levy_assumed` | per kWh less grid fee with module 2 (60% of the unit price) and levies (CHP levy and offshore grid levy gross, only a heat pump with a new metering point of its own) |
+| `extra_cost_eur` | standing charge × 12 + metering charge (new metering point only) |
+| `module2_grid_saving_eur`, `levy_saving_eur`, `module2_total_eur` | module 2 in total = (grid fee + levies) × E − extra costs |
+| `advantage_eur` | module 2 total − module 1 total; above 0: module 2 saves more |
+| `break_even_kwh` | module 2 pays off from this grid consumption (rounded up) |
+| `install_eur`, `payback_years` | installation and years until it has paid for itself (only with an advantage) |
+| `flags` | `without_grid_base_price`, `module1_floor_possible`, `module1_mismatch`, `module1_too_low`, `levy_assumed`; *(v3.15.0, additive)* `self_use_unknown` (next to the household meter without solar power: the loss is missing), `self_use_price_missing` (without the household unit price: no amount) |
+| `year`, `device`, `own_point`, `vat_pct`, `valid_from`, `flat_eur`, `ref_kwh`, `stability`, `module2_share` | input values and values of the determination |
+| `new_point`, `solar_kwh`, `household_ct`, `feed_in_ct`, `self_use_loss_eur` | *(v3.15.0, additive)* layout of the new metering point with PV (`null` with an own metering point or without PV) and, next to the household meter, the lost self-consumption L = solar power × (unit price − feed-in payment); module 2 total = (grid fee + levies) × E − extra costs − L, “pays off from” including L |
+
+*(v3.15.0, additive)* Beside the calculation, read only:
+
+| Field | Meaning |
+|---|---|
+| `module3_assumed` | module 3 by shadow contract: `{value, year, contract_id, label}` of the shadow with `grid_tou` and the latest start at the metering point where module 1 applies for the device; its windows over the whole last full year. Without quarter hours there `value: null, reason: no_intervals`; without such a shadow `null` |
+| `result_assumed` | the same calculation as `result`, with the assumed module 3 instead of the real one (never added); `null` without an amount |
+| `dynamic` | dynamic tariff for the device only (BK8-22/010-A margin 118): `basis: offer` with a contract of its own, a dynamic offer at the metering point and quarter hours (`label`, `months`, `delta_eur`, `delta_eur_low`, `delta_eur_high` as `GET /api/utility/strom/meters/{id}/dynamic-tariff-check`); `basis: profile` with quarter hours (`year`, `priced_kwh`, `own_ct`, `market_ct`, `profile_factor`, `advantage_eur`, `coverage`: exchange share of the grid consumption as in Flexibility); otherwise `basis: null` |
+
+Example (made up): heat pump, 2027, unit price 8.00 ct net = 9.52 ct gross,
+4,500 kWh, new metering point with €8 standing charge and €30 metering charge:
+module 1 €151.40, module 2 257.04 + 85.36 − 126.00 = €216.40, advantage
+€65.00, pays off from 3,646 kWh. With a metering point already in place:
+257.04 − 151.40 = €105.64. Calculation and sources:
+[Electricity](../verstehen/02-strom.md#module-1-or-2-v3150).
 
 ### Contracts: `phase`, `values_on` *(v3.4.0, additive)*
 
@@ -1589,11 +1837,37 @@ averages** in the pot `market_prices.json` (in the backup):
 |---|---|
 | `GET /api/market-prices` | the pot including `attribution` |
 | `POST /api/market-prices/import-csv[?dry_run=1]` | file as body: a SMARD download with hourly or quarter-hour values (header with “Datum von” and the column “Deutschland/Luxemburg [€/MWh]”, decimal comma, “-” for missing) or simply `YYYY-MM;€/MWh`. Averages per month and replaces those months. Response `{months, from, to, rows, skipped}`, in a dry run additionally `would_import` and `preview` |
-| `POST /api/market-prices/sync-smard` | fetches the monthly values of recent years from SMARD (Federal Network Agency). **Only on request**, never in the background — the only download of its kind. Response `{months, from, to}` |
+| `POST /api/market-prices/sync-smard` | fetches the monthly values of recent years from SMARD (Federal Network Agency). **Only on request**, never in the background. Response `{months, from, to}`; *(v3.15.0)* on failure or gaps from Energy-Charts in the same call (below) |
 
 Errors: no values in the file → `400` `errors.marketPrices.noRows`; SMARD
 unreachable or empty → `502` `errors.marketPrices.syncFailed`. Attribution:
 “Bundesnetzagentur | SMARD.de (CC BY 4.0)”.
+
+**Fallback source Energy-Charts** *(v3.15.0)*. If SMARD does not answer (error,
+`429`, pause after `429`) or months of the last 24 full months are still missing
+afterwards, the same call asks `api.energy-charts.info/price` (Fraunhofer ISE,
+bidding zone DE-LU only) for the missing months in **one** request; the request
+only holds the zone, start and end. Energy-Charts publishes the same data from
+SMARD (CC BY 4.0, naming Energy-Charts.info required): protection against a
+failed download, not a second measurement. Only answers with “CC BY 4.0” in the
+licence field and in €/MWh are taken; a month needs prices for at least 90 % of
+its quarter hours. The fallback **only fills gaps**: a month from it carries
+`"source": "energy_charts"` (`{ "avg_ct": 8.0, "source": "energy_charts" }`); if
+SMARD or a file replaces it later, the note goes with the old value. Additive,
+only when set:
+
+| Field | Meaning |
+|---|---|
+| `GET …/market-prices`: `energy_charts_months`, `energy_charts_days` | months and number of days with quarter-hour prices from Energy-Charts; `attribution` then names both sources |
+| `sync-smard`: `energy_charts_months` | number of months from Energy-Charts |
+| `sync-smard`: `unchanged: true` | SMARD does not answer, but no month is missing: no error, nothing written (`months: 0`) |
+| `retry_at` in the pot | per source (`smard`, `energy_charts`), from when it is asked again after `429` (`Retry-After`, at most 24 hours); until then the app does not ask that source |
+
+Further errors of both downloads *(v3.15.0)*: `429` `errors.marketPrices.rateLimited`
+with `detail.retry_at`, `detail.source` and `detail.time` when the source asks for a
+pause and nothing can be fetched without it (the interface waits out a pause of up
+to 2.5 minutes and then asks once more); `403` `errors.marketPrices.off` (as `errors.weather.off`) when
+`ET_MARKET_PRICES=off` locks every request ([Docker](../betrieb/docker.md)).
 
 **Dynamic tariff check.** An electricity shadow contract with
 `price_model: "dynamic"` is translated into monthly prices for the look-back
@@ -1605,10 +1879,11 @@ Example: 3,000 kWh, spot 10 ct, VAT 19 %, mark-up 15 ct, standing charge €10
          → 3,000 × 26.9 ct + 12 × €10 = €807 + €120 = €927 per year
 ```
 
-A month without a market value — in the future — takes the same month of the
-previous year (up to three years back) as an assumption. The candidate’s row
-carries `price_model: "dynamic"` and `dynamic_assumed_months` (number of
-assumed months). If market data is missing entirely, the candidate is dropped
+A month without a market value takes the same month of an earlier year as an
+assumption: a past one up to three years back, a future one *(v3.15.0)* from the
+latest year with a price. The candidate’s row carries `price_model: "dynamic"` and
+`dynamic_assumed_months` (number of assumed months in the comparison; up to v3.14
+all assumed months within today ± 36 months in the tariff switch). If market data is missing entirely, the candidate is dropped
 and the response carries `dynamic_missing_market: true`.
 
 Without quarter hours the check works **without a load profile** with the
@@ -1802,7 +2077,8 @@ package of the year — about 53 requests. Conversion €/MWh ÷ 10 = ct/kWh. Be
 1 October 2025 hours were traded; SMARD then carries the hourly value in all
 four quarter hours. SMARD has quarter-hour values from October 2018. Future
 quarter hours stay empty, existing values are replaced. **Only on request**,
-never in the background; only the request to SMARD goes out, none of your data.
+never in the background; only the requests to SMARD go out (*v3.15.0* on gaps one to
+Energy-Charts), none of your data.
 
 ```json
 { "year": 2025, "slots": 35040, "from": "2025-01-01", "to": "2025-12-31" }
@@ -1811,12 +2087,26 @@ never in the background; only the request to SMARD goes out, none of your data.
 `slots` counts the quarter hours taken over, `from` and `to` are the first and
 last day with a value. Attribution: “Bundesnetzagentur | SMARD.de (CC BY 4.0)”.
 
+*(v3.15.0)* If after SMARD a place stays empty on a **past** day of the period
+(before today), the same call asks Energy-Charts in one request from the first to
+the last such day (see [fallback source](#wholesale-electricity-prices-and-dynamic-tariff-check-v310)).
+Hourly values apply to all four quarter hours. Energy-Charts **only fills empty
+places**; the days are listed at the series index under
+`source_days.energy_charts`, the series’ `source` stays. If SMARD later replaces
+all places of such a day, it leaves the list. Additive in the result:
+`energy_charts_slots` (filled quarter hours) and `retry_at` when Energy-Charts asked
+for a pause and gaps remain. Without a missing past day, a silent SMARD is no
+error (`slots: 0`). `GET /api/flexibility` names the days of the year as
+`prices.energy_charts_days` (additive, only when above 0).
+
 | Status | `code` | When |
 |---|---|---|
 | `400` | `errors.flexibility.yearInvalid` | `year` is not a year from 2018 to 2100 (`flexibility`, `sync-smard-intervals`) |
 | `400` | `errors.flexibility.monthInvalid` | *(v3.5.1)* `month` is not a number from 1 to 12 (`sync-smard-intervals`) |
 | `404` | `errors.intervals.notFound` | `DELETE`: no series with this ID in the index |
-| `502` | `errors.marketPrices.syncQuarterHoursFailed` | `sync-smard-intervals`: SMARD unreachable, a package with an HTTP error or no value for the year — nothing is stored then |
+| `502` | `errors.marketPrices.syncQuarterHoursFailed` | `sync-smard-intervals`: SMARD unreachable, a package with an HTTP error or no value for the year — nothing is stored then. *(v3.15.0)* Only if Energy-Charts returns nothing either |
+| `429` | `errors.marketPrices.rateLimited` | *(v3.15.0)* the source asks for a pause (`detail.retry_at`), and without it there is nothing new |
+| `403` | `errors.marketPrices.off` | *(v3.15.0)* `ET_MARKET_PRICES=off` locks every request |
 
 ### `GET /api/utility/{u}/meters/{id}/forecast` *(extended in v2.8.0)*
 
@@ -1888,7 +2178,9 @@ without a CO₂ scheme `delta_ct_per_kwh` stays `null`.
 Calculates a scenario for a meter or meter group against the baseline (the
 forecast for the next twelve months). **Writes nothing:** no write lock, also
 allowed with a read-only key. POST only because of the nested inputs. Guide
-and method: [What if?](../anleitungen/was-waere-wenn.md)
+and method: [What if?](../anleitungen/was-waere-wenn.md). *(v3.15.0, K3b)* Without a user interface of its own: the
+workshop per meter was dropped; the route calculates for the AI (`run_scenario`) and for a saved scenario in the
+annual report. Where “the workshop” appears below, this calculation is meant.
 
 | Field | Meaning (default) |
 |---|---|
@@ -1988,6 +2280,484 @@ In addition, since v3.6.0 `GET …/forecast` carries per month `heat_share`
 (heating share from the heating model or `null`), `fixed_eur` and `unit_eur`
 (cost of the month = `fixed_eur` + `unit_eur` × quantity) and at the top level
 `heat_model` (`a`, `c`, `n`) and `hdd_base` — additive.
+
+### `POST /api/forecast/scenario/household` — whole-house calculation *(v3.15.0)*
+
+Heating, electricity and PV of the house together. **Writes nothing**; like
+`/api/forecast/scenario` it is allowed with a read-only key. *(v3.15.0, K3b)*
+Without the entry “What are you considering?”: the route calculates for the AI (`run_house_scenario`).
+Errors: 400 `errors.forecast.paramInvalid` with the
+path of the field (`heat.replace.jaz`), 404 `errors.meter.notFound` for an
+unknown meter.
+
+**Request** (every part optional; without parts it is the house today):
+
+| Field | Values | Meaning |
+|---|---|---|
+| `heat.utility`, `heat.meter_id` | `gas`, `heizoel`, `pellets`; meter or group | the heating |
+| `heat.measures[]` | as in the per-meter workshop (`id`, `heat_pct`, `base_pct`, `cost_eur`, `active` …) | insulation and saving; the cost of active measures counts towards the purchase |
+| `heat.replace` | `to: heat_pump`, `jaz` (1 to 8), `efficiency_old` (0.5 to 1), `invest_eur`, `subsidy_eur`, `gas_disconnect` (gas only), `disconnect_eur` | heating replacement; assumptions left empty use the app's example value and are named |
+| `power.meter_id` | electricity meter or group | the house connection; if not given, the one electricity meter without a parent with the household role (several: the group of exactly these meters) |
+| `power.working_price_ct` | 0 to 200 | only where the contract has no unit price |
+| `power.ev_km`, `power.ev_kwh_per_100km` | 0 to 100,000; 5 to 60 | electric car as a new load, evenly per day |
+| `power.ev_charging` | `night` (default), `day`, `even` | *(stage 3)* when the electric car charges: evening and night 6 pm to 6 am, daytime 9 am to 4 pm, or evenly; only matters with quarter hours of the existing PV |
+| `power.supply` | `household`, `p14a_m1`, `p14a_m2` | where the heat pump or wallbox draws its power; only `household` is calculated, the other two answer `valid: false`, `reason_code: supply_pending` (§ 14a comes with a package of its own) |
+| `pv.size_pct`, `pv.self_use_pct`, `pv.feed_in_ct`, `pv.invest_eur` | as in the PV workshop | existing PV: larger, shift, feed-in tariff, purchase cost of the extension |
+| `pv.new` | `yield_kwh` (required, 1 to 1,000,000), `kwp`, `orientation` (`south`, `south_east`, `south_west`, `east_west`, `east`, `west`, `north`, `other`), `self_use_pct_low` and `self_use_pct_high` (both or none, 0 to 100), `feed_in_ct`, `invest_eur`, *(E72)* `smart_meter` (`yes`, `no`, `open`; default `open`) | *(stage 2)* new PV from an offer: annual yield and self-consumption only from the offer, no default; the orientation is for information only. `smart_meter`: smart metering system with control device installed and tested; decides whether the limit of the EEG 2027 applies (see below) |
+| `battery.kwh`, `battery.invest_eur` | 0 to 100 kWh | add a battery |
+| `prices.change_pct_year` | −10 to 20, default 0 | price trend per year for the course |
+| `prices.interest_pct` | 0 to 10, default 3 | *(stage 3)* interest rate for the net present value and the discounted course |
+| `years` | 1 to 30, default 20 | length of the course |
+| `budget_eur` | 0 to 10,000,000 | *(stage 3)* budget across all meters: two proposals from the items with costs (`budget`) |
+
+**Calculation.** A normal year January to December (`basis: normal_year`).
+Heating and house connection come from the forecast as in the per-meter workshop
+(quantity of the balance card, fixed part and price per kWh of the running
+contracts in the next twelve months): **today is, per energy carrier, the same
+figure as the baseline of the per-meter workshop.** Heat = fuel after the
+measures × efficiency; heat pump electricity = heat ÷ performance factor of the
+month (shape from the heating curve and the climate normal, or measured; over the
+year the entered SPF). The new load (heat pump and electric car) runs through the
+PV model: with quarter hours per day by the heating degree days of the normal;
+within the day *(stage 3)* the heating by heating degree hours of a daily
+temperature curve (daily mean of the normal, half range from the low and high of
+the measured day in the PV base year, warmest at 3 pm; evenly without a measured
+day), hot water evenly, the electric car in its charging window
+(`power.ev_charging`); without quarter hours as a range (at the bottom the PV
+covers none of it, at the top at most the month's feed-in, so it covers every
+daily profile); without PV entirely from the grid. After the replacement gas keeps its fixed part unless the
+connection is cancelled; heating oil and pellets drop out entirely. CO₂: fuel as
+in the consumption view, grid import with the year's electricity mix, feed-in
+without credit. **If a price is missing, the amounts stay `null`** (warning), the
+quantities remain.
+
+**New PV (`pv.new`).** Generation per month = annual yield from the offer × the
+month's share of the irradiation of the normal (without irradiation in the normal
+no calculation: `reason_code: pv_new_no_radiation`). Self-consumed = self-consumption
+from the offer × generation, at most the month's demand after everything else, as a
+range (lower and upper value; without them 0 to “as much as the demand takes”,
+warning `pv_new_self_use_bounds`). A battery without existing PV charges once a day
+from the rest at the top. Feed-in counts at the tariff from the offer; in Germany the
+note on § 51 EEG is shown (`pv_new_negative_prices`; the workshop does not calculate
+hours with negative wholesale prices).
+
+<!-- doc-claim: eeg2027-promulgated -->
+**EEG 2027 *(E72)*.** Promulgated in BGBl. 2026 I Nr. 426, applies to systems
+commissioned from 1 January 2027. The household calculation commissions the
+new PV system on the first day of the month after the day of the calculation
+and asks the country core on that day. The feed-in limit (`pv_new.feed_in_cap`,
+§ 9) applies (`applies`) `always` without a smart meter (`no`) or from
+`always_from_kw` to below `always_below_kw`, `none` with a smart meter (`yes`)
+and a known capacity below `always_from_kw` and from `always_below_kw`,
+otherwise `range` (`open`, or `yes` without `kwp`). If it applies, the
+unfavourable edge feeds in at most `share` × the new system's feed-in (the
+worst case: every kWh at full power), the favourable edge loses nothing;
+`curtailed_kwh_max` is what the worst case cuts off per year. The tariff stays
+“as offered” here (`pv.new.feed_in_ct`); the workshop in three stages has the
+country core's suggestion. While the European Commission's approval is missing
+(§ 104), the warning `eeg2027_state_aid` appears (`source: de.eeg.104`,
+`commissioned_on`).
+<!-- /doc-claim -->
+
+**Response:**
+
+- `form: "household"`, `basis`, `as_of`, `valid`; invalid with `reason_code`
+  (`too_few_months` with `carrier`, `supply_pending`, `pv_new_no_radiation`).
+- `pv_new` *(stage 2)*: `yield_kwh`, `kwp`, `orientation`, `months_from`
+  (`radiation_normal`), `month_share` (twelve shares), *(E72)* `feed_in_cap`
+  (`null` for commissioning before 2027 or outside Germany; otherwise `applies`,
+  `share`, `always_from_kw`, `always_below_kw`, `source`, `curtailed_kwh_max`); `null` without new PV. Also per
+  month in `scen` `pv_new_kwh` and `pv_new_self_use_kwh`, in `load` `pv_new_kwh`,
+  `pv_new_self_use_kwh` (with `_low`, `_high`), in `invest.items` `pv_new`, in
+  `sensitivity` `pv_yield` (± 10 %), in `not_included` `negative_price_hours`.
+- `inputs`: the checked request with every default. **The same form as the
+  request:** sent again it gives the same answer. A scenario can thus be saved,
+  passed on as a proposal and loaded into the workshop.
+- `carriers`: `heat` (`utility`, `meter_id`), `power` (`meter_id`), `feed_in`
+  (`null` without PV). The keys of the amounts are utilities (`gas`, `heizoel`,
+  `pellets`, `strom`, `pv_einspeisung`), colours from `/api/utilities`.
+- `pv`: `source` (`intervals`, `months`), `year`, `normal_sun`; `null` without PV.
+- `months[]` (m = 1 to 12): `days`, `base` and `scen` each with
+  `eur_by_carrier`, `kwh_by_carrier`, `co2_kg`; in `scen` also `hp_kwh`,
+  `ev_kwh`, `heat_kwh`, `jaz`, `load_kwh`, `load_from_pv_kwh`,
+  `load_from_grid_kwh`, `pv_to_hp_kwh`; `scen_low`, `scen_high` (only without
+  quarter hours, otherwise `null`); `delta_eur`.
+- `totals`: `base` and `scen` (`eur`, `eur_by_carrier`, `kwh_by_carrier`,
+  `co2_kg`), `delta` (`eur`, `eur_low`, `eur_high`, `eur_by_carrier`, `co2_kg`,
+  `co2_kg_low`, `co2_kg_high`).
+- `load`: `heat_kwh`, `hp_kwh`, `ev_kwh`, `load_kwh`, `from_pv_kwh` (with `_low`,
+  `_high`), `from_grid_kwh`, `jaz_year`.
+- `invest`: `items` (`heat_pump`, `pv`, `battery`, `disconnect`, `measures`),
+  `subsidy_eur`, `total_eur` (`null` when nothing is entered).
+- `payback`: `invest_eur`, `saving_eur_year`, `years`, `years_low`,
+  `years_high`, `never`, `beyond_horizon`, `horizon_years`, `change_pct_year`,
+  `curve[]` (`year` 0 to the horizon, `eur`, `eur_low`, `eur_high`: sum starting
+  at −purchase cost). *(stage 3)* Also `interest_pct`, `npv_eur` (net present
+  value after the horizon: −purchase cost + sum of the saving of year y ÷
+  (1 + rate)^y, with `_low`, `_high`), `years_discounted` (first year in which the
+  discounted sum reaches zero, with `_low`, `_high`) and per year in the course
+  `disc_eur`, `disc_eur_low`, `disc_eur_high`. At 0 % they equal the simple
+  calculation; "paid back" without interest stays. **`saving_eur_year` is the
+  saving from the purchase, not against today:** it counts against the same
+  request without items that cost money, as in `budget`. Free savings, an
+  electric car and an item without an entered price are on both sides; the
+  difference to today is in `totals.delta`. The same holds for each case in
+  `sensitivity` (`payback_years`).
+- `budget` *(stage 3, `null` without `budget_eur`)*: `budget_eur`, `reason_code`
+  (`null`, `no_candidates`, `too_many_candidates` above ten items, `no_price`),
+  `candidates[]` (`kind`: `measure` with `id`, `heat_pump` net of subsidy and
+  including the disconnection, `pv_size`, `pv_new`, `battery`; `cost_eur`,
+  `saving_eur_year` alone), `fixed[]` (items without costs, part of every
+  combination), `evaluated`, `max_saving` and `fastest_payback` (each `chosen[]`,
+  `cost_eur`, `saving_eur_year`, `years`, `years_discounted`, `npv_eur`), `same`.
+  Every combination runs the whole calculation; its saving counts against the
+  request without any candidate (electric car and items without costs stay).
+  `max_saving` saves the most within the budget (on a tie the cheaper one, as in
+  the per-meter workshop), `fastest_payback` has the smallest ratio cost ÷
+  saving. If both are the same combination, `fastest_payback` is `null` and
+  `same` is `true`.
+- `sensitivity[]`: `key` (`power_price` ± 20 %, `fuel_price` ± 20 %, `jaz` ± 0.5,
+  `winter` mild and cold from the climate normal), `unit`, `low` and `high` each
+  with `change`, `delta_eur`, `payback_years`.
+- `assumptions[]`: `key`, `value`, `origin` (`measured`, `entered`, `example`,
+  `country`, `settings`), with `country` also `source`. For example `jaz` and
+  `efficiency_old` (the app's example values when empty), `jaz_field_test` (only
+  in Germany: field test of Fraunhofer ISE, 49 air-source heat pumps, SPF 2.6 to
+  4.9, mean 3.4; a comparison, not a default). *(E72, only after promulgation)*
+  `pv_new_feed_in_cap` (share, `origin: country`, with `source` and `applies`). *(stage 3)* `interest_pct`; with
+  quarter hours `hp_in_day` (`temperature_curve` or `even`, with
+  `warmest_hour`, `days_with_curve`, `heating_days`) and `ev_in_day` (the
+  charging window), without quarter hours `load_in_day: range`.
+- `not_included`: `maintenance`, `chimney_sweep`, `financing`, `tax`,
+  `pv_ageing`, with an electric car `car_fuel`.
+- `warnings[]` (`code`): `interpolated`, `few_measured`, `poor_fit` (each with
+  `carrier`), `no_heat_model`, `no_fuel_price`, `no_power_price`,
+  `no_feed_price`, `power_too_few_months`, `power_meter_missing`,
+  `power_meter_ambiguous`, `other_power_meters` (`count`; a metering point of its
+  own, such as a heat pump with its own contract, is not included),
+  `pv_incomplete`, `pv_range`, `pv_interpolated`, `pv_levers_without_pv`,
+  `subsidy_above_invest`; *(stage 2)* `pv_new_self_use_bounds`,
+  `pv_new_negative_prices` (with `source`), `no_feed_price_new`; *(E72)*
+  `eeg2027_state_aid` (with `source`, `commissioned_on`; only in Germany with a new PV
+  system, until the European Commission's approval under § 104 EEG 2027 is in the
+  country core; before promulgation it was `eeg2027_pending`); *(stage 3)*
+  `pv_new_demand_unknown` (without a forecast of the house connection the demand
+  of the new PV is only the new load), `price_partial` (with `carrier`,
+  `months`: the contract starts mid-month and no price is known before; the
+  month's price per kWh counts the days before at 0, as the per-meter workshop
+  and the balance card do).
+
+**One rule for signs and bounds:** `delta` = scenario − today, negative means
+cheaper. For numbers, `*_low` is always the smaller, `*_high` the larger
+(`eur_low` the cheaper difference, the PV covers the most; `from_pv_kwh_low` the
+smaller quantity from the PV). `years_low` follows from `eur_low` (paid back
+fastest). Likewise in the course (`curve[].eur_low` the smaller sum, since stage
+3) and for the net present value (`npv_eur_low` from the less favourable
+difference, `years_discounted_low` from the more favourable one). **`scen_low` and `scen_high` per month, by contrast, are variants:**
+`scen_low` the one of the cheaper difference (the PV covers the most, so more
+`load_from_pv_kwh`), `scen_high` the one of the less favourable; their fields are
+not ordered by size.
+
+`pv.feed_in_ct` replaces the feed-in tariff in the scenario; if the contract has
+no feed-in tariff, the input also applies to today.
+
+The fixtures `tests/fixtures/scenario-household/answer.json` (request and
+response of a gas house with PV without quarter hours) and `answer-pv-new.json`
+(gas house without PV with heat pump, new PV and battery) have the shape of the
+real response (`ScenarioHouseholdTest`); `tests/scenario-household.test.mjs`
+checks them for the user interface.
+
+### `POST /api/forecast/scenario/stages` — workshop in three stages *(v3.15.0)*
+
+The house **today**, **after saving** and **after investing**, in one
+calculation. **Writes nothing** and is also allowed with a read-only key. Errors:
+400 `errors.forecast.paramInvalid` with the path of the field (`invest.pv_kwp`),
+404 `errors.meter.notFound` for an unknown meter.
+
+**Request** (every part optional; without any part it is the house today):
+
+| Field | Values | Meaning |
+|---|---|---|
+| `basis` | `saved` (default), `today` | what the investment counts against |
+| `model`, `regression` | *(v3.15.0, K1-2)* `standard` (default), `last_year`, `trend`; curve of the heating model as in the per-meter workshop | stage 1: forecast model for all meters |
+| `weather` | `kind`: `normal`, `cold`, `mild`, `year` (with `year`) | winter across all stages |
+| `heat` | `utility` (`gas`, `heizoel`, `pellets`, `fernwaerme`), `meter_id`, `efficiency`, `surface` (`old` 75/65, `large` 55/45, `floor` 35/28), *(K1-2)* `hp_kw` (heat output of the existing heat pump) | the heating; without it the existing one, the heating surfaces from the year of construction |
+| `power.meter_id`, `water.meter_id` | meter | without it the house connection and the water meters |
+| `saving` | `room_delta` (degrees), `hot_water_pct`, `standby_watt`, `dryer_loads_week` with `dryer_kwh_per_load`, `water_pct`, `tariffs` (`gas`, `strom`, `fernwaerme`, same form as `tariff` of the per-meter workshop), `measures[]` (`heat_pct`, `base_pct`, `power_pct`); *(K1-2)* `hybrid` (`current`, `cheapest`: set an existing hybrid heating to the cheapest switch point), `fuel_prices` (`heizoel` € per litre, `pellets` € per kg), `hp_jaz_from` with `hp_jaz_to` (tune the heat pump); *(W4)* `p14a` (`true`: “register under § 14a” for an existing heat pump or wallbox without a module; without such a device it has no effect) | stage 2, costs nothing |
+| `ev` | `km`, `kwh_per_100km`, `charging`, `fuel_saved_eur_year`, `invest_eur` | electric car, counts on both sides of the investment |
+| `p14a` | *(v3.15.0, W4)* `ap_ct` (grid unit price, low voltage, in ct/kWh, gross; with `ap_net: true` net), `module` (`best` default, `module1`, `module2`), `new_point` (`cascade` default, `parallel`), `install_eur` (installation for module 2, one-off) | § 14a EnWG, the same calculation as `GET /api/para14a` |
+| `invest` | `heating` (`stay`, `heat_pump`, `hybrid`, `district`, *(K1-2)* `pellets`), `hybrid_mode` (`cheapest`, `max`), `surface_new` (`large`, `floor`), `jaz`, `roof_heat_pct`, `roof` (`true`: insulate the roof with the suggestion from `values.roof_heat_pct` as long as no share is entered), `pv_kwp`, `pv_yield_per_kwp`, `feed_in_ct`, `battery_kwh`, `plug_kwp`, `district_ct`, `district_base_eur_month`; *(K1-2)* `hp_kw` (heat output of the new heat pump at −12 °C), `smart_meter` (`yes`, `no`, `open`; EEG 2027), `pellet_eur_per_kg`, `pv_kwp_now` (size of the existing PV system: "extend PV" with its yield per kWp) | stage 3, the technology |
+| `costs` | `heat_pump_eur`, `hybrid_eur`, `district_eur`, `surface_eur`, `roof_eur`, `pv_eur_per_kwp`, `battery_eur_per_kwh`, `plug_eur`, `boiler_new_eur`, `disconnect_eur`, `subsidy_eur`, *(K1-2)* `pellets_eur` | purchase, no defaults |
+| `boiler_due` | `true`, `false` | "heating is due anyway": against a new boiler instead of nothing |
+| `money` | `mode` (`own`, `loan`, `mix`), `own_eur`, `loan_interest_pct`, `loan_years`, `power_pct_year`, `fuel_pct_year`, `water_pct_year`, `feed_in_pct_year`, `maintenance_eur_year`, `replacements[]` (`key`, `after_years`, `eur`), `discount_pct`, `years`; *(v3.15.0, co2w)* `co2_scenario_eur_t` (0–1000 €/t), `co2_scenario_from` (2021–2100, whole number) | money; everything beyond savings has a neutral default. Without `co2_scenario_*` the settings `co2_price_scenario_eur_t` / `_from` apply (empty = off); a value here counts for this request only, the workshop writes nothing |
+| `search` | `budget_eur`, `tenant`, `allow` (`heat_pump`, `hybrid`, `district`, `surface`, `pv`, `pv_max_kwp`, `battery`, `roof`, `plug`, *(K1-2)* `pellets`), *(v3.15.0)* `roof_heat_pct` (0 to 80, your own share for “insulate the roof”, only for the search; stage 3 counts the roof only through `invest`) | calculate every allowed combination |
+
+**Calculation.** "Today" is the same figure per meter as the base case of the
+per-meter workshop, also for water and a heat pump with its own meter; meters
+without a price are listed in `uncounted`, *(v3.15.0)* with the meter's name in
+`name` (null without a name). Savings are calculated together, not
+added up. **The investment counts against `stages.reference`,** that is the house
+after saving (and with the electric car), never against today. Flow temperature
+per day from the radiator law, coefficient of performance from Carnot times a
+quality factor, set so that larger radiators (55/45) reach the app's seasonal
+performance factor of 3.0. Hybrid: `cheapest` takes the cheaper source each day,
+`max` uses the heat pump as often as possible; it supplies 55 °C at most, above
+that it preheats and the boiler adds the rest. Sun and battery hour by hour on
+your own quarter-hours, otherwise with two daily shapes (even, double in the
+evening) as a range. What counts is the change against the same grid without the
+change.
+
+*(v3.15.0, K1-2)* **1 degree less** on a heat pump without a weather model (and on
+the house connection when the settings say the house heats with electricity):
+base load from June to August, the rest is heating, which falls with the ratio of
+the normal's heating degree days; range with the heating limit ±1 degree,
+assumption "the coefficient of performance stays the same"
+(`values.room_effect_pct`). The same heating share applies to winter, measures and
+hot water of this meter. *(v3.15.0)* **With a heat model** (gas, heating oil, pellets,
+district heating): a × the difference of the heating degree days, the range likewise
+with the heating limit ±1 degree at the same heat a × HDD (`detail.heat_kwh`).
+**Sub-meters with their own contract** behind the house
+connection count with their money in "today" (`carriers[].behind`, *(v3.15.0)* also
+per stage in `by_carrier[].behind`: page and report give the quantity as "of which"), their quantity
+and CO₂ in the house connection. **Existing hybrid heating:** model against model,
+today the same share of the heat on every day, adjusted to "always the cheaper one"
+with the output from `heat.hp_kw` or the highest measured one (`heating.existing`).
+**Own sun** lowers the switch point: electricity from it costs the feed-in tariff
+you forgo (`heating.chosen.sun_share`). An entered **output** limits the heat pump
+per day; on its own, the immersion heater then heats (warning `heating_rod`). The
+**range of the sun** reaches the daily shape "away during the day" without your own
+quarter-hours (only the bounds, `solar.self_kwh_by_profile`). **EEG 2027**
+*(eeg2)*: the new PV system goes into operation on the first day of the month after
+the day of the calculation; on that day the feed-in limit per hour (`solar.feed_cap`,
+`cut_kwh`) and the tariff apply. `values.feed_in_ct` suggests the fixed tariff
+(`basis: at_commissioning`, `detail`: `commissioned_on`, `kind` `feed_in_tariff`,
+`by_year` with `value_ct`, `deduction_ct`, `ct` per year of payment,
+`degression_steps`, `state_aid`, `sources`); from 20 kWp or commissioning from 2031 it
+stays open (`hint: market_value`). A rate of your own (`invest.feed_in_ct`) comes
+first. The search takes PV from 20 kWp only with a rate of your own, in a flat (`gebaeudetyp` `whg`) PV only with a rate or
+a choice of your own (`invest.pv_kwp`), otherwise reason `no_own_roof`; balcony solar stays. Notice
+`eeg2027_state_aid` while the European Commission's approval (§ 104) is missing.
+**Balcony solar:** modules up to the limit of the
+country core (Germany 2 kWp, § 8 (5a) EEG; above it 400 `invest.plug_kwp`), the
+inverter (800 VA) clips per hour (`solar.inverter_va`, `clipped_kwh`); without a limit
+in the country core `plug_limit_unknown`.
+
+*(v3.15.0, W4)* **§ 14a EnWG** with the same calculation and the same pre-fills as the
+card `GET /api/para14a` (module 1 = €80 + 750 kWh × grid unit price, module 2 =
+(d + u) × grid consumption − standing and metering charges − lost self-consumption):
+- **Grid unit price:** entered (`p14a.ap_ct`), otherwise worked back from the module 1
+  amount on an electricity contract; without either no amount, `missing` `p14a_ap_ct`.
+- **Module 1 applies per market location, however many devices** (BK8-22/010-A tenor 1):
+  if the grid connection already has module 1 or a device before got it, it brings the
+  next one nothing more (`module1_shared`). Order: stage 2, electric car, new heat pump.
+- **Stage 2 “register under § 14a”** (`saving.p14a`): heat pump or wallbox without a
+  module (`p14a.lever_devices`). Behind the household meter module 1; at an existing own
+  metering point the better of modules 1 and 2. Module 2 with a new metering point never
+  counts here (stage 2 costs nothing); it is shown beside it with `module2_more_eur` and
+  `payback_years`. Grid consumption: the workshop’s quantity after the other levers ×
+  the card’s share of grid consumption; without its own carrier the card’s figure.
+- **New wallbox** (`ev`): module 1 in the step `ev`. **New heat pump** (stage 3, own step
+  `p14a_new`): `p14a.module` `best` takes the better one by the amount per year; module 2
+  only counts with an entered installation (`p14a.install_eur`, then an item
+  `money.items[].key` `p14a`), otherwise module 1 with `module2_more_eur`. With PV the
+  heat pump’s grid consumption comes from the workshop’s hourly grid: the same run with
+  and without it, solar covers the household first (`kwh_basis` `workshop_hours`; the
+  electric car per month min(device, draw at the grid connection), an upper bound);
+  `new_point` `parallel`: all of its electricity plus the lost self-consumption. With
+  module 2 a new hybrid “always the cheaper one” switches with the electricity made
+  cheaper by d + u (second pass).
+- Module 3 for a device that gets § 14a here for the first time is not included
+  (`not_included` `p14a_module3`); an assumed one from a shadow contract is on the card.
+  Likewise the dynamic tariff for the device alone (`p14a_dynamic`, BK8-22/010-A para. 118).
+- The calculation path (`steps[].values.p14a`) says where the grid unit price comes
+  from (`ap_source` `input` or `module1` with `ap_contract` and `ap_meter`, contract and meter).
+
+**Answer** (`valid: false` only with `reason_code: no_priced_meter`):
+
+- `stages`: `today`, `saved`, `reference`, `invested`, each with `eur_year` (with
+  `_low`, `_high`), `eur_month` (whole euros), `co2_kg`, `by_carrier[]`, `months[]`.
+  What cannot be calculated is `null` with a `reason_code`, never 0.
+- `stairs[]`: `level` and `step` in a fixed order. Between two `level` entries the
+  steps' `eur_year` add up to the cent to exactly the difference, and their
+  `eur_month` in whole euros to the difference of the `eur_year` ÷ 12, rounded
+  *(v3.15.0; before, the difference of the rounded months: €85.82 a year is €7 a
+  month, even when the stages show €349 and €341)*.
+- `heating`: *(v3.15.0)* **the house today** (stage 1, without the levers of stage 2
+  and without the choice of stage 3): `fuel_kwh`, `room_heat_kwh`, `hot_water_kwh`, the
+  heat load at −12 °C from your consumption (`load_kw`, a suggestion, not a heat load
+  according to DIN EN 12831, the same figure as `values.hp_kw`), `break_even_cop_today`
+  (from this coefficient on a heat pump would be cheaper at today's prices) and
+  `curve[]` (today's heating surfaces at 20 °C). **After saving** come `break_even_cop`,
+  `switch_c` (switch point of a new hybrid heating) and `options[]` (all heatings
+  compared). `null` without a fuel heating.
+- `solar`: `yield_kwh`, `self_kwh` (less grid electricity through PV and battery,
+  with `_low`, `_high`), `feed_kwh`, `autarky_pct`, `profile` (`measured`, `shapes`).
+- `ev`: electricity per year against saved fuel; open without
+  `fuel_saved_eur_year` (`car_fuel_open`).
+- `money`: `items[]`, `net_eur`, `saving_eur_year`, `rate_eur_month`, `paid_month`
+  (the first month from which the sum no longer falls below zero), `paid_years` and
+  `paid_rest_months` (133 months are 11 years and 1 month), `relief_month` (from then
+  on you pay less per month than before), `dearer_months`, `never`,
+  `beyond_horizon`, `plus_eur`, `npv_eur` (only with `discount_pct`), `years[]`. If
+  something is missing: `reason_code` (`costs_open`, `loan_open`, `feed_in_open`,
+  `district_price_open`, `pv_yield_open`, `no_day_temperatures`).
+  *(v3.15.0, co2w, only with a CO₂ price scenario and gas or heating oil in the house)* `money.co2`:
+  `eur_t`, `from`, `reference_eur_year`, `with_eur_year` (surcharge of a full year from the
+  scenario on, without and with the investment, “of which CO₂ price”); `years[]` additionally
+  `co2_reference_eur`, `co2_with_eur` (the part of the surcharge in `reference_eur` and `with_eur`).
+  The surcharge per kWh is the forecast’s (`Co2CostService::scenarioDeltaCtPerKwh`, scenario against
+  the price of the year); it counts per month of the normal year by its calendar month, year p of the
+  period p − 1 years later, from January of the scenario year, without price development. The
+  stages (normal year) stay at today’s prices.
+- *(v3.15.0, co2w, only with a CO₂ price scenario)* `co2_scenario`: `eur_t`, `from`, `origin`
+  (`settings` from the settings, `entered` from the request), `from_origin` (also `default`: 2028 as
+  the app’s default), `ct_per_kwh` per carrier in the first scenario year (like
+  `co2_scenario.delta_ct_per_kwh` of the forecast; empty without gas and heating oil or in a country
+  without a CO₂ price).
+- `search`: `evaluated`, `within_budget`, `excluded[]` with a reason, up to three
+  `proposals[]` (`tags`: `smallest` with savings or `lowest` with a loan, `fastest`,
+  `most`) with `why[]` (the best other choice per group and why it dropped out),
+  `frontier[]` (what each further euro brings) and `points[]` (`net_eur`,
+  `saving_eur_year`, `plus_eur`); *(v3.15.0)* `combos[]` in the same order as
+  `points[]`, for each combination the choice and the month it is paid back, as a list
+  in the order of `combo_keys` (`heating`, `hybrid_mode`, `surface_new`, `roof`,
+  `pv_kwp`, `battery_kwh`, `plug`, `paid_month`). *(v3.15.0, co2w)* With a CO₂ price scenario every
+  proposal carries `co2_scenario_eur_year` (the surcharge with this choice in a full year). *(v3.15.0, k7b)* With
+  more than 400 possible combinations the workshop searches coarse, then fine: solar in steps of 4 kWp, then every
+  size around the combinations of the proposals and their reasons. The proposals including `why[]` are the same as
+  with all combinations; `evaluated`, `within_budget`, `points[]`, `combos[]` and `frontier[]` show only the
+  calculated ones, and `coarse` names `step_kwp` (the step) and `of` (all possible). Without a coarse search
+  `coarse` is missing.
+- `values[]`: every value with its `origin` (`measured`, `house`, `entered`,
+  `source`, `assumption`, `open`, `default` for a default of the app such as
+  the loan term, *(v3.15.0, co2w)* `settings` from the app’s settings), `value` (suggestion) and `used` (the number the calculation
+  uses once the field comes into play, such as the interest only with a loan;
+  for the roof and the electric car `null` as long as nothing is chosen).
+  *(v3.15.0, additive)* `low`, `high` (range, `null` where the source gives none),
+  `source` (key), `source_name` (short readable name of the body, not translated),
+  `source_url`, `as_of` (date of the source, `YYYY-MM-DD` or `YYYY-MM`),
+  `checked_on` (day of retrieval), `source_status` (`W` primary source read, `S`
+  test institute or secondary source), `derived` (number formed from figures of
+  the source, such as the middle of a range), `hint` (code for an open field:
+  where to find the number) and `detail` (size classes, the insulation
+  calculation, missing house data in `ask`). `basis` `comparison_only` stands
+  beside the calculation, not in it. Without a value in the request the money
+  uses the guide values (prices by size, interest with a loan, solar maintenance, battery
+  replacement); `inputs.money.maintenance_eur_year` and `replacements` are then
+  `null`. Guide values exist only in Germany (`De\DeWorkshop`); the grant is never
+  suggested. Sources: [What-if, section 6d](../anleitungen/was-waere-wenn.md#6d-where-the-suggestions-come-from-since-v3150).
+  *(v3.15.0, co2w)* In countries with a CO₂ price `co2_scenario_eur_t` (unit `EUR/t`, suggestion
+  from the settings; without an entry `open` with `detail` `assumed_from` and `assumed_eur_t`: from
+  which year the app continues with which last published price) and `co2_scenario_from` (unit
+  `year`, `default` 2028 or `settings`); `used` is `null` as long as no price applies.
+- `steps[]`: the calculation path, per step the inserted figures as keys and
+  values. `missing[]` names what has to be entered, `not_included` what the
+  calculation does not know. *(v3.15.0, co2w)* With a CO₂ price scenario the step `co2` (`for`
+  `money`) comes before `paid`: `values` `eur_t`, `from`, `lines[]` per year of the period with a
+  surcharge (`year`, `parts[]` with `carrier`, `cal_year`, `months`, `kwh_ref`, `kwh_with`, `ct`,
+  plus `reference_eur`, `with_eur` as in `money.years[]`), `result` `reference_eur_year`,
+  `with_eur_year`.
+- *(v3.15.0, W4, additive)* `p14a`: `year`, `ap_ct`, `ap_origin` (`entered`, `house`,
+  `open`), `module1_contract`, `household` (`meter_id`, `module` today), `module`,
+  `new_point`, `install_eur`, `lever_devices[]` (devices for “register under § 14a”)
+  and per stage `saved`, `reference`, `invested` the devices (`kind` `lever`, `ev`,
+  `heat_pump`; `module`, `amount_eur`, `kwh`, `kwh_basis`, `module1_eur`,
+  `module1_shared`, `module2_eur`, `module2_counted`, `module2_more_eur`,
+  `install_eur`, `payback_years`, `reason_code` `new_point_needed` or `install_open`,
+  `result` like the card). `null` without a device. The amount is its own item
+  `strom_p14a` (role `p14a`, quantity 0) in `stages[].by_carrier` and `carriers`, the
+  calculation paths are under `steps[].values.p14a`; in the search `why[].p14a: true`
+  says that § 14a decided the choice (without the new heat pump’s amount the other one
+  would be better). Values `p14a_ap_ct`, `p14a_install_eur`.
+
+`inputs` is the checked request; sent again it gives the same answer. The fixtures
+`tests/fixtures/scenario-stages/` (gas house, the same with heat pump, electric car
+and loan, rented flat, house with heat pump and quarter-hours, *(co2w)* gas house
+with heat pump and a CO₂ price of 150 €/t from 2028 in `answer-co2`) have the form of
+the real answer (`ScenarioStagesTest`).
+
+### `POST /api/forecast/scenario/stages/uncertainty` — how certain is it? *(v3.15.0)*
+
+How certain the **chosen solution** and the **three proposals** of the search are
+when prices, coefficient of performance, weather and yield turn out differently.
+Always against the house after saving (`stages.reference`), like `/stages`.
+**Writes nothing**, also allowed with a read-only key. Errors as for `/stages`,
+plus 400 with the path in `uncertainty.sd`.
+
+**Request:** the same body as `/stages` (with `search` also the proposals), plus an
+optional `uncertainty.sd` with your own spread per quantity (unit as `dims[].sd`,
+0 switches the quantity off).
+
+**Calculation.** Sobol sampling with Owen scrambling: `n` = 1,024 points, `r` = 8
+independent scramblings, fixed `seed` (two runs are identical, except `ms`). The
+same points for every option. Prices, interest and maintenance go into the money
+calculation of `/stages` point by point; winter, coefficient of performance and
+yield are calculated per option at nodes (−2 to +2 standard deviations in half
+steps), linear in between. **The centre is always the value of the page;** with
+spread 0 every number is exactly the one of the page.
+
+| Quantity (`dims[].key`) | Distribution | Spread from |
+|---|---|---|
+| `fuel_growth` | normal, %/year | price history of natural gas, heating oil, district heating or pellets (Destatis), including CO₂ |
+| `jaz` | lognormal, factor on the coefficient of performance | range of the field test (Fraunhofer ISE) as ± 2 standard deviations, assumption |
+| `pv_yield` | normal, kWh/kWp | the best roof (Fraunhofer ISE) as the top tenth, assumption |
+| `power_growth` | normal, %/year | price history of electricity (Destatis), correlated with the fuels (`corr`) |
+| `maintenance` | lognormal, factor | assumption of the app (30 %) |
+| `interest` | normal, % | range of the Bundesbank, only with a loan |
+| `heat` | normal, % against the normal | climate normal, as the mean over the period |
+
+Prices run as one fixed rate per run. Its spread is calibrated so that the sum of
+the costs over the period spreads like a random path with the yearly spread of the
+price history (for 20 years about 0.26 × yearly spread, for heating oil 0.27 ×).
+
+**Answer:** `n`, `r`, `seed`, `ms` (run time), `horizon_years`, `valid`,
+`reason_code`, `not_included` (climate trend, own CO₂ path from 2028, water price,
+feed-in rate, interactions of the quantities). *(v3.15.0, co2w, only with a CO₂ price
+scenario)* `co2_scenario` (`eur_t`, `from`): every point includes the page’s surcharge as a
+fixed path without spread; the quantity follows the heating demand.
+
+- `dims[]`: `key`, `dist` (`normal`, `lognormal`), `mean` (for `lognormal` the
+  median, `center`), `sd` (for `lognormal` the spread of the logarithm), `unit`,
+  `origin` (form as `values[]` of `/stages`), `active`, `coord` (coordinate of the
+  sample), for `power_growth` `corr`, *(v3.15.0)* for `fuel_growth` `carrier` (the price series
+  of the first heating of the house, for example `fernwaerme`).
+- `variants[]`: `key` (`chosen` the choice of the page, `smallest` smallest purchase
+  or burden, `fastest`, `largest` largest plus), `choice`, `tags` (names of the
+  search), `same_as` (the same proposal under two keys), `reason_code` (not
+  computable: all numbers `null`), `jaz`, `yield_kwh`, and:
+  - `saving_eur`: `p10`, `p25`, `p50`, `p75`, `p90`, `mean` of `money.plus_eur` (the
+    plus after the period, after purchase, instalment, maintenance and
+    replacement), per run and averaged; `err` the largest standard error (spread of
+    the runs ÷ √r), `err_by` per value.
+  - `pays_off`: `share` (share with “paid off” and a plus above zero), `lo`, `hi`
+    (± 1.96 standard errors).
+  - `paid_year`: `p50` and `hist` (share per full year until “paid off”, `beyond`
+    after the period or never).
+  - `month_eur`: `p10`, `p50`, `p90` of the energy costs per month with the
+    investment, averaged over the period (without instalment and maintenance).
+  - `fan[]`: per year (`year` from 0) the percentiles of the accumulated saving.
+- `tornado[]`: each quantity on its own at centre ± 1 standard deviation, `low` and
+  `high` with `at` (value of the quantity) and `saving_eur`, `span_eur`; sorted,
+  for `tornado_for`.
+
+### `POST /api/forecast/scenario/stages/report.pdf` — workshop report as PDF *(v3.15.0)*
+
+The same body as `POST /api/forecast/scenario/stages`, plus `detail`: `short`
+(chapters 1 to 5) or `full` (default: all nine chapters with appendix). Answer:
+`application/pdf`, with `?inline=1` to show it in the browser instead of
+downloading, with `?lang=…` in another language (like the yearly report). The
+server calculates the stages itself (`ScenarioStages`), the report recalculates
+nothing: the amounts of chapters 1, 4 and 5 are those of the `/stages` answer for
+the same body (`WorkshopReportTest`). Writes nothing; also allowed with a
+read-only key.
+
+Chapters: 1 At a glance · 2 Your house today · 3 Save now · 4 Invest ·
+5 Your money · 6 How certain is this? · 7 How we calculated · 8 Assumptions and
+sources · 9 Next steps · appendix (monthly tables, terms).
+
+Errors: `400` (`errors.forecast.paramInvalid`) for an invalid body or `detail`,
+`404` (`errors.meter.notFound`) for an unknown meter, `422`
+(`errors.report.pdfUnsupportedLanguage`) for a language the PDF fonts cannot set.
 
 ### `POST /api/temperatures/sync-open-meteo` *(v2.8.0)*
 
@@ -2112,7 +2882,14 @@ fields (`imported` and `overwritten` are 0, `skipped`, `errors`, possibly
 ```
 
 The interface compares `rows` with the existing readings and shows each row's
-effect (new, replaces, unchanged) and the checks of manual entry. Numbers may
+effect (new, replaces, unchanged) and the checks of manual entry.
+
+*(v3.15.0)* **Stored readings stay protected**, as with the move: what the
+file does not state for a stored reading stays (the note when the row has none
+or the cell is empty; “estimated” when the file has no column for it). If a
+row then changes nothing, the reading stays untouched and counts in
+`unchanged` (import and dry run, additive), not in `overwritten`. Up to v3.14
+the import emptied note and “estimated”, even on unchanged days. Numbers may
 use point, comma, space or apostrophe as thousands separator (`1.395,2`,
 `1 395,2`, `1'395.2`). Without `dry_run` the import stays as it was. Which
 headers and date formats the import understands since v3.1.0:
@@ -2140,7 +2917,7 @@ meter readings, not for heating oil and pellets. JSON body:
 | `time_col` | column with the time, if separate; otherwise omit |
 | `tz` | time zone for stamps without one; default that of the installation |
 | `value_col` | column with the value — required |
-| `value_kind` | `counter` (meter reading: the last value per day) or `consumption` (consumption per interval: sum per day, default) |
+| `value_kind` | `counter` (meter reading: per day the value with the latest stamp, *(v3.15.0)* whatever the order of the lines, up to v3.14 the last line of the day; *(v3.15.0)* in a dense series the reading at midnight, see below) or `consumption` (consumption per interval: sum per day, default) |
 | `unit_factor` | factor on the values, e.g. `0.001` for Wh → kWh (default 1, greater than 0) |
 | `interval_stamp` | `start` (default) or `end` — with `end`, an interval ending at 0:00 belongs to the previous day |
 | `start_counter` | reading at the start of the first day, only for `consumption` on a meter with readings |
@@ -2155,7 +2932,7 @@ day. `24:00` is the end of the day (0:00 of the next day).
 
 | `value_kind` | Meter | Result |
 |---|---|---|
-| `counter` | meter readings | one reading per day with the last value; existing readings on the same day are replaced |
+| `counter` | meter readings | one reading per day with the value of the latest stamp (equally late: the later line); existing readings on the same day are replaced. *(v3.15.0)* **Dense series** (at least 24 values, median gap at most 60 minutes): the reading at midnight, i.e. the latest stamp up to the midnight at the start of the day (a value at 00:00 belongs to the day that begins then); a last day after today is left out as long as the data do not reach its midnight |
 | `consumption` | consumption per period (`capture: "period"`) | one period per day via the period import; overlaps are skipped |
 | `consumption` | meter readings | readings from an anchor — the reading on the first day or `start_counter`; the reading at the end of a day sits on the next day. Without an anchor `400` `errors.import.anchorMissing` |
 | `counter` | consumption per period | `400` `errors.import.mappingInvalid` |
@@ -2176,7 +2953,9 @@ Response:
 up to twenty unreadable lines (`errors.import.seriesRow`). In a dry run `result`
 is omitted; for readings `dry_run: true` is set. With `target: "periods"`,
 `result` is the response of the period import. A mapping with invalid values or
-a file without a single day → `400` `errors.import.mappingInvalid`. Step by
+a file without a single day → `400` `errors.import.mappingInvalid`. *(v3.15.0)* A
+dense series with values from today only (they make up tomorrow’s reading) →
+`400` `errors.import.onlyToday`. Step by
 step: [Time series from portals](../anleitungen/daten-aus-portalen.md).
 
 **Quarter hours *(v3.3.0, additive)*.** If the values come at 15, 30 or 60
@@ -2282,7 +3061,7 @@ people without an account belong to the household and go with it.
 | `settings` | stays | master data of the household: location, building, cut-off days, factors |
 | `reminders` | stays | appointments and maintenance belong to the home |
 | `recommendations_dismissed` | empty | hidden notices about the old values |
-| `attachments` | without values | receipts on contracts and in the inbox stay; those on deleted values (reading, period, bill, statement, history) lose their link and go after 24 hours like any orphaned receipt |
+| `attachments` | without values | receipts on contracts and in the inbox stay; those on deleted values (reading, period, bill, statement, history) lose their link: PDFs stay *(v3.15.0)* under “Documents” as not linked, photos go after 24 hours |
 | `tenancies` | stays | tenancy |
 | `tenancy_statements` | empty | service charge statements are values |
 | `market_prices` | stays | market prices per month, not a value of the household |
@@ -2301,13 +3080,17 @@ people without an account belong to the household and go with it.
 | `periods` | empty | consumption per period |
 | `bills` | empty | supplier bills (the document stays in the inbox) |
 
+**Open proposals of the AI** go with both modes (status `discarded`, `apply_proposal` then reports
+`errors.mcp.proposal.discarded`); the AI’s log stays. *(v3.15.0)* `keep_structure` too: a proposal is a value for the
+old state and would write into the emptied meter when taken over (until v3.14 it stayed valid).
+
 **Delete a meter with its data.** `GET /api/utility/{u}/meters/{id}/dependents` names what hangs on a meter, as a
 count per kind; `DELETE /api/utility/{u}/meters/{id}?with_data=1` deletes it **together with this data**, after a
 snapshot (`pre-delete-…`, reason `delete`; without it `409` `errors.household.snapshotFailed`, nothing deleted). A
 **parent meter with sub-meters stays locked** (`400` `errors.meter.isParent`, the same message as without
 `with_data`): the sub-meters would lose their reference. Without `with_data`, `DELETE` stays as before (`400` as long as
-something hangs on it). Receipts on deleted readings, periods, bills and contracts lose their link and go after 24 hours
-like any orphaned receipt; reminders on the meter stay, as when deleting without data. **Admins only** (`with_data`; a
+something hangs on it). Receipts on deleted readings, periods, bills and contracts lose their link: PDFs stay *(v3.15.0)* under
+“Documents” as not linked, photos go after 24 hours; reminders on the meter stay, as when deleting without data. **Admins only** (`with_data`; a
 member gets `403` `errors.auth.adminOnly` and can still delete a meter without data).
 
 **References from other records go along**, on both ways (with and without `with_data`): a deduction meter or separate
@@ -2351,14 +3134,16 @@ all kinds with meter readings, not for heating oil, pellets and meters with cons
 | `preset` | `home_assistant`: history from Home Assistant (CSV download), fixed columns `entity_id,state,last_changed`, time in UTC, day in the installation's time zone; no `mapping` |
 | `mapping.form` | `long`: one row per reading, `meter_col` names the meter, `value_col` the value. `wide`: one column per meter (`value_cols`), names from the header row |
 | other `mapping` | as for the [time series import](#import-time-series-v310): `delimiter`, `skip_rows`, `date_col`, `time_col`, `tz`, `value_kind` (default here `counter`), `unit_factor`, `interval_stamp` |
+| `mapping.field_cols` | *(v3.15.0)* flags of the reading from columns, as an object field → column (from 0): `note`, `price_cents`, `is_estimated`, `is_future`, `is_billing_only`, `is_verified`, `reported_on`. Long layout with `counter` only, no column twice; otherwise `errors.import.mappingInvalid`. The template of the app’s own readings file pre-fills it ([recognising the format](#recognising-the-format-v3150)) |
 | `series[]` | per series of the file (`key`: value of the meter column or column name): `utility` and `meter_id` (existing meter), `utility` and `name` (new meter, installed on the series' first valid day) or `skip: true`; plus `unit_factor` and for `consumption` `start_counter` |
 
-Condensing per day is the one of the time series import: for readings the last value of the local
-day. A reading on a day that already has one replaces it (like the CSV import); its note stays. The
+Condensing per day is the one of the time series import: for readings the value with the latest stamp of
+the local day (*(v3.15.0)* also in a file with the newest line first; up to v3.14 the last line). A reading on a day that already has one replaces it (like the CSV import); its note stays. The
 same value is not written (`unchanged`); the stored reading keeps its note, “estimated” flag and
-origin. Moved readings carry
-`source: "csv"`; the notices about readings from Home Assistant (`reading_stale`, `reading_catchup`)
-do not apply to them. In the Home Assistant history, states without a number (`unavailable`,
+origin. <!-- doc-claim: moved-readings-source -->Moved readings carry
+`source: "csv"`, *(v3.15.0, GitHub #118)* a replaced reading too (up to v3.14 it kept its origin, such as `ingest`); the
+notices about readings from Home Assistant (`reading_stale`, `reading_catchup`)
+do not apply to them.<!-- /doc-claim --> In the Home Assistant history, states without a number (`unavailable`,
 `unknown`) are left out and counted in `not_countable`; a value at exactly 00:00 local time is the
 reading at the end of the day before.
 
@@ -2389,8 +3174,51 @@ meter_id, name, created, imported, overwritten, unchanged, skipped, errors}], to
 
 Errors: `400` `errors.import.haHeader` (not a history from Home Assistant), `errors.import.mappingInvalid`,
 `errors.import.tooManySeries`, `errors.import.seriesSameMeter`, `errors.import.notCounterMeter`,
-`errors.import.anchorMissing`, `errors.import.noRows`; `404` for an unknown meter. Step by step:
+`errors.import.anchorMissing`, `errors.import.noRows`, *(v3.15.0)* `errors.import.onlyToday` (history from Home
+Assistant with values from today only; they make up tomorrow’s reading); `404` for an unknown meter. Step by step:
 [Move from another app](../anleitungen/umzug.md).
+
+*(v3.15.0)* **Several lines in one cell:** the move reads records, not lines. A quoted cell may span several lines
+(such as a note of the app’s own export); it belongs to its record. Up to v3.14 every following line was an unreadable
+line, and in the long form a series of its own. Line numbers in `errors` and `skip_rows` still count lines of the file.
+
+*(v3.15.0)* **Flags from columns** (`mapping.field_cols`): per day the flags of the row whose reading the day takes
+(latest time) come along, by the rules of the CSV import on the meter: note without the guard apostrophe of the export,
+price a number from 0 (empty: no price), yes/no values, `reported_on` a day (empty: not reported), *(v3.15.0)*
+`time_of_day` a time `HH:MM` (empty: none; one the app cannot read is left out). A row with an
+unreadable flag counts under `invalid` with line and reason in `errors`. `is_future` yes keeps a reading planned even
+when its day has passed (it does not count in the consumption and is no previous reading in the preview). The dry run
+names `flags` per series (field → number of readings with the flag: text not empty, price set, yes) and the same in
+total in `totals.flags`; both only with `field_cols`. The same reading on a day that already has one stays with its
+flags; an empty note in the file keeps the stored one.
+
+*(v3.15.0)* **Suggestion by name:** `suggestion` names a meter whose `external_id` is the key or, by name, only a meter
+that is the only one with this name. Up to v3.14, with several meters of the same name it was the first in the order
+of the utilities (for example gas for a file with electricity).
+
+#### Recognising the format *(v3.15.0)*
+
+`POST /api/household/import-format` with `{csv}` (the head of the file is enough; the app reads at most the first 64
+records) recognises a known format by its head: separator, the lines before the header row (each with a pattern),
+the header row word for word and the first data row (as many cells as the header, the date in the pattern of the
+template and readable as in the move, the value a number). Answer `{format: null}` or:
+
+```json
+{ "format": { "id": "own-readings-csv1-13", "name": "Readings from Energietracker (CSV format 1)",
+              "mapping": { "delimiter": ";", "skip_rows": 1, "form": "long", "date_col": 3, "time_col": null,
+                           "meter_col": 1, "value_col": 4, "value_kind": "counter", "interval_stamp": "start",
+                           "field_cols": { "price_cents": 5, "note": 6, "is_estimated": 7, "is_future": 8,
+                                           "is_billing_only": 9, "reported_on": 10, "is_verified": 11,
+                                           "time_of_day": 12 } },
+              "evidence": { "from": "3.15.0", "until": null, "checked": "2026-12-10" } } }
+```
+
+The route writes nothing and applies nothing: the dialog pre-fills its assignment with `mapping` and sends it with
+the move (`POST /api/household/import-csv`). `name` is in the language of the request. `evidence` names the versions
+from and up to which the template is evidenced by a real export (`until` `null`: up to this version) and the day it was
+checked. The list of formats is in the [guide](../anleitungen/umzug.md#recognised-formats-v3150). Admins only, like
+the move; also without write access to the data folder. Errors: `400` for an empty file
+(`errors.import.emptyCsv` as text) or `csv` that is not text (`errors.common.textExpected`).
 
 ### `GET /api/utility/{u}/meters/{id}/tariff-switch` — forecast quality *(extended in v2.8.0)*
 
@@ -2404,7 +3232,10 @@ vary depending on the winter.
 Two optional fields on a reading — only present when set:
 
 - `source`: `ingest` (Home Assistant) or `csv` (CSV import). Basis of
-  `last_ingest` in `/api/health`.
+  `last_ingest` in `/api/health`. *(v3.15.0, GitHub #118)* If a CSV import or a
+  [move](#move-from-another-app-v3140) replaces the value of a stored reading, it
+  carries `csv` afterwards; up to v3.14 it kept its old origin. The same value does
+  not change it.
 - `is_suspect: true`: the ingest received a falling reading on the same device.
   The reading is stored anyway (201) but only counts after confirmation.
   `PATCH` with `is_suspect: false` confirms it; a corrected `counter` resolves
@@ -2438,7 +3269,7 @@ Two more optional fields, likewise only present when set:
   have `kind: reading_photo`, otherwise `400` `errors.attachment.notFound` or
   `errors.attachment.wrongKind`. `PATCH` with another ID replaces the photo,
   with `null` detaches it. A detached photo — including that of a deleted
-  reading — stays for 24 hours and is then cleaned up.
+  reading — stays *(v3.15.0)* under “Documents” as not linked until someone deletes it.
 
 ```jsonc
 // POST /api/utility/strom/readings
@@ -2479,6 +3310,27 @@ stored only when set (`PATCH` with `false` removes them):
   replacement) the reading stays in the monthly values. Also when creating
   (`POST …/readings`).
 
+### Readings: `time_of_day` *(v3.15.0)*
+
+Optional, stored only when set: the time of the value as `HH:MM` in the installation’s time zone (`00:00` to `23:59`). The
+ingest writes it with the [push at midnight](#reading-at-midnight-day-midnight-v3150); there a time from 22:00 on belongs to
+the evening before `date`. Also when creating and with `PATCH` (empty removes it); anything else is `400`
+`errors.common.valueInvalid`. Changing `counter` or `date` removes it, and so do a CSV import, a move and a push without
+`day` with a different reading. In the backup with the rule `time` (finding `time:time_of_day`). In the CSV export of the
+readings the column `Uhrzeit` *(v3.15.0)*; the CSV import and the move of the app’s own file read it back and then set it
+with a different reading too. The time only chooses between pushes of the same night.
+
+### Readings: `edited` *(v3.15.0, additive)*
+
+Optional, stored only when set, only on readings from Home Assistant (`source: ingest`): `edited: true` means a person
+touched the reading: changed `counter`, `date`, `note`, `price_cents`, `is_estimated`, `meter_id`, `reported_on`,
+`attachment_id` (photo set, replaced or removed), `time_of_day` or `is_suspect` (`PATCH …/readings/{id}` without
+`source`, also through the inbox). A dialog saved without changes and the ingest itself do not set the flag. It stays
+even if Home Assistant sends another value on the same day. Such a reading is your own reading:
+[Removing unchanged readings](#removing-unchanged-readings-v3140) does not delete it, nor one with “reading is correct” (`is_verified`) or
+“only for the bill” (`is_billing_only`); the app reads these two directly, `PATCH` with `false` takes them back. If a CSV import or a move replaces the value, the flag
+goes with the origin. In the backup with the rule `bool` (finding `bool:edited`); not in the CSV, like `source`.
+
 ### Meters: `role`, `capture` *(v3.1.0, additive)*
 
 Two optional fields on a meter, on creation and via `PATCH …/meters/{id}`.
@@ -2490,6 +3342,7 @@ the default. The list per utility is in `GET /api/utilities` under
 
 | Utility | Roles (default first) | Effect |
 |---|---|---|
+| `gas` | `heating`, `hot_water` *(v3.15.0)* | `hot_water`: heating model without a heating part (`heat_adjusted` = measured, `heat_adjusted_basis` `hot_water`), no heating limit suggestion, no heating curve (`regressions` empty), forecast without `heat_model`, workshop `profile.hot_water_only`; counts in totals. Up to v3.14 gas had no roles (`role` was `null`), since then `heating` for every gas meter without one |
 | `strom` | `household`, `heat_pump`, `ev_charger` | `heat_pump` counts as heating energy in the efficiency figure |
 | `wasser` | `cold`, `warm`, `garden` | `warm` gets `dhw_kwh` per month (hot-water heat) |
 | `pv_erzeugung` | `generation`, `battery_charge`, `battery_discharge` | battery charging and discharging as meters of their own |
@@ -2565,6 +3418,33 @@ one meter per register with the same device number (`serial`).
   goes to the meter with that register (code on the meter, otherwise its name);
   a feed-in register on the electricity bill goes to solar feed-in (proposal
   with `utility`). Without a unique assignment these entries make no proposal.
+
+### Meters: `stale_alert` *(v3.15.0, additive)*
+
+Switch “Note when the reading stands still”: does the app report “reading from
+Home Assistant unchanged” (agenda kind `reading_stale`) and the note after the
+gap (`reading_catchup`) for this meter? <!-- doc-claim: stale-alert-roles -->**Without
+the field the role’s default applies: off for PV feed-in, battery
+(`battery_charge`, `battery_discharge`), EV charger (`ev_charger`) and garden
+water (`garden`), on for all others**<!-- /doc-claim -->. The default is part of
+`GET /api/utilities`: `stale_alert: false` on the utility (PV feed-in) and
+`stale_alert_off_roles` (roles that stand still for good reason).
+
+- **Setting it:** on creation and with `PATCH …/meters/{id}`, a truth value by
+  the one rule (`true`/`false`, `ja`/`nein`, `1`/`0`, `on`/`off`); anything
+  unreadable → 400 `errors.common.boolExpected` with the field. `null` or empty
+  removes the switch.
+- **Only a deviation is stored**, measured against the default of the role the
+  meter has after the change: `true` on an EV charger stays, `true` on a
+  household meter is not kept (the default says the same). Without the field in
+  the request a stored switch stays, also when the role changes.
+- **What it does not change:** the list “Remove unchanged readings”
+  (`GET …/standing-readings`) shows the gaps of every meter;
+  `last_change_date` and `days_since_change` in `GET /api/summary` stay. Agenda,
+  the “To do” sensor, `GET /api/todo`, notifications and the AI tool
+  `get_deadlines` follow the switch.
+- Part of the meter in the backup (truth value; a text such as `"false"` is
+  imported as a truth value).
 
 ### Set up a metering concept *(v3.9.0, F1032)*
 
@@ -2649,7 +3529,7 @@ A period in the pot `<utility>/periods.json` (example values):
   between are allowed.
 - `PATCH` changes only the fields sent; the meter stays. Unknown ID → `404`
   `errors.period.notFound`, likewise for `DELETE` (response `{deleted: true}`;
-  a receipt is detached and cleaned up after 24 hours).
+  a receipt is detached and stays *(v3.15.0)* under “Documents” as not linked until someone deletes it).
 - A meter with consumption per period accepts **no readings**: `POST
   …/readings` and the readings import answer `400` `errors.reading.periodMeter`,
   the ingest `400` `errors.ingest.periodMeter` (in a batch as a result row with
@@ -2673,6 +3553,18 @@ began before the earliest period counts its balance from it, as from the first r
 one that ended before it has no balance. **So does a running contract:** if it began before
 the earliest period, its balance (`balance_from`) starts there, as with readings at the
 first reading.
+<!-- /doc-claim -->
+
+<!-- doc-claim: plan-advances (PeriodPlanAdvancesTest) -->
+*(v3.15.0, additive)* **Planned advances per month without a period:** `GET …/meters/{id}/consumption`
+carries `plan_advances` only for a meter with consumption per period (`capture: period`), per month
+`{ym, advance_eur}`. These are the months without a monthly row from the first period up to today (today’s
+month up to and including today), computed from the plan of the contracts as in “Check bill” and in the
+billing year (a contract change within the month by days). Before the first period nothing counts, as with
+readings before the first reading; after today nothing, those instalments are not paid yet. A month without a
+plan is missing (for example after the end of a contract that does not renew), without a gap up to today the
+list is empty. For meters with readings and for groups the key is missing. The interface adds the amounts to
+the “Advances” tile of their year; a year without any period thus gets its year button.
 <!-- /doc-claim -->
 
 <!-- doc-claim: estimated-gaps (EstimatedGapsTest) -->
@@ -2775,7 +3667,7 @@ A list entry without a valid `from` → `400` `errors.tenancy.dateInvalid`;
 anything other than a list of objects → `errors.tenancy.listInvalid`; an amount
 that is not a number or outside its range → `errors.tenancy.amountInvalid`.
 `DELETE` deletes the tenancy **together with its statements**; their receipts
-are detached and cleaned up after 24 hours. Response `{deleted: true}`.
+are detached and stay *(v3.15.0)* under “Documents” as not linked. Response `{deleted: true}`.
 
 **Service charge statement** (`tenancy_statements.json`, example values):
 
@@ -2862,6 +3754,14 @@ paid     = prepayment heating + prepayment operating costs           (× share)
   report asks for the budget of the report year (key date 31 December) with the
   readings of the day it is calculated: the reading on 1 January that closes
   December counts there.
+- **Water unrounded** <!-- doc-claim: tenancy-water-unrounded (TenancyBudgetWaterUnroundedTest) -->
+  *(v3.15.0, [#116](https://github.com/Bingerminger/energietracker/issues/116))*:
+  cold and hot water are calculated with the **unrounded amount** per month from
+  the readings or periods, also in the estimate from the same month last year
+  and from the daily mean. `warm_water_m3` and `cold_water_m3` carry two decimals
+  per month; the monthly consumption rows stay rounded to 0.1 m³. Up to v3.14 the
+  budget (and with it the annual report “renting”) used these rounded rows, about
+  one euro a year off the result from the readings. <!-- /doc-claim -->
 
 ```json
 { "success": true, "data": {
@@ -2977,7 +3877,8 @@ and `wasser_personen_anzahl`.
   (none in an empty home).
 - *(v3.14.0, O6, additive, read-only)* `household_state`: the state of the home
   `{state, basics_done, basics_total, set_up, connections, held, today}` (`today`: the day the server counts with,
-  YYYY-MM-DD in the installation’s time zone; “Second reading” is waiting when the only reading is from that day) — `state` is `new`,
+  YYYY-MM-DD in the installation’s time zone; “Second reading” is waiting until the reading is due and counts meanwhile;
+  *(v3.15.0)* with the other basics in place it counts afterwards too, and `ready` no longer falls back to `setup`) — `state` is `new`,
   `demo`, `setup` (set up, basics open), `ready` or `restored` (marker
   `restore_followup` after a backup, as long as `GET` returns it, i.e. not
   `null`; a loaded example household comes first, as in the list “Back in
@@ -3040,6 +3941,12 @@ the German Environment Agency, since v2.10.0) and `"co2_strom_source": "uba"`.
 
 Terms, portals and sources:
 [country profiles §8](../verstehen/14-laenderprofile.md#8-what-your-bill-calls-it).
+
+**Since v3.15.0** a profile with its own country core (today only `DE`) additionally carries `value_sources`: per country
+value the interface names (`co2_price`, `co2_price_heat`, `ev_flat_rate`, `vat`, `co2_split`, `basic_notice`, `para14a`, `enfg_kwkg`, `enfg_offshore`), `unit`, `next_review` and
+`rows` with `valid_from`, `valid_to`, `value` (null for a table), `utilities` and `sources` (`key`, `norm`, `url`,
+`checked_on`; only norms with retrieved wording); a yearly value not yet published with `pending: true` and `expected_by`.
+The ⓘ next to the value shows value, validity, source and next review from it.
 
 On **first start** (empty data directory) the app picks language and country
 from `Accept-Language` and writes only the values that differ from the
@@ -3126,6 +4033,14 @@ since v3.4.0 self-sufficiency uses the energy flow
   `plug_in`, there is no feed-in meter and the setting
   `pv_assumed_self_consumption_pct` has a value. Self-consumption is then
   generation × share, and the months carry `self_consumption_assumed: true`.
+- *(v3.15.0, F1052)* `plug_in: {meter_id, investment_missing}` — only in the
+  “plug-in solar” case: a generation meter carries `plug_in` and there is no
+  feed-in meter; otherwise the field is missing. `meter_id` is the meter for
+  “Enter the purchase price” (an active device without a price, otherwise the
+  first), `investment_missing` means `payback` is `null`. The figures are in
+  `payback`, `yearly` and `self_consumption_assumed_pct` as for any PV. In this
+  case the note `negative_prices` does not appear (without a feed-in tariff
+  nothing is lost).
 - `hints: ["negative_prices"]` — country Germany and commissioning on or after
   25 Feb 2025: there is no feed-in tariff for periods with a negative wholesale
   price — for systems below 100 kW from the calendar year after a smart
@@ -3368,7 +4283,14 @@ without a quantity carries `gap_reason`: `no_reading` (no enclosing interval)
 or `decrease` (both ends read, the reading falls: meter swap or rollover not
 recorded?); `totals.decreases` counts the decreases, and `warnings` names them
 as the consumption view does (`type: decrease`). `m3` per section is the linear interpolation of the enclosing
-interval — the supplier estimates at the very same places.
+interval — the supplier estimates at the very same places. *(v3.15.0, F1045, changed values)* For heating gas (and a contract
+with `quantity_split: degree_days`) a section that is only part of its reading interval is split by modified degree
+days, and so is the calculated reading (`interpolated`); the row then carries `split: "degree_days"` (additive). If
+temperatures are missing for the interval, it splits by days and carries `split: "days"`,
+`split_reason: "no_temperatures"`. Without a split both fields are missing. The sum of a whole reading interval stays
+([basics](../verstehen/00-overview.md#split-at-a-price-change-since-v3150)). In `GET …/bills/{id}/check` the reason
+`price_change_inside` keeps its name; the AI interface (`check_bill`) lists the split sections as `quantity_split`
+(`from`, `until`, `method`, `reason`).
 
 **Costs *(v3.1.0, additive)*.** Every row also carries the section’s costs,
 calculated with the same building blocks as the monthly rows and the balance
@@ -3475,9 +4397,11 @@ not split it.
 | `periods[].bonus_items` | *(v3.7.0, additive)* the period’s bonuses one by one (`credit_date`, `amount_eur`, `type`, `label`; like `totals.bonus_items` of `bill-check`) |
 | `periods[].advances` | advance payments pro rata per day from the monthly series, as `…/bills/{id}/check`. *(v3.14.0)* months of the span without a monthly row count from the plan, over the same days as standing charge and quantity (up to `as_of`), for example before the first reading in a bill that starts earlier, or in the sum of the utility for a meter read later than the others; up to 3.13 they were missing. “Check a bill” counts the whole period of the bill, the billing year only up to `as_of`: if it ends before the end of the bill, the two differ. Installments with a rhythm and *(v3.13.0)* with “full payment on the due day” every payment in full in the period of its day. *(v3.13.0)* If a contract covers a month only in part (`contract_from`, `contract_until` of the monthly row), its advance payment counts by its days, not once more by the calendar month |
 | `periods[].special` | special payments dated within the period: `extra_advances`, `refunds`, `surcharges` |
+| `periods[].co2_kg`, `periods[].months[].co2_kg` | CO₂ from the month rows. *(v3.15.0)* If all days of a row lie in the period, its CO₂ counts in full, otherwise by the share of its quantity in the period (CO₂ = quantity × factor). Up to v3.14 the period split the CO₂ of a row once more by the days of the calendar month: in the first and last month of the readings part of it was missing (first reading on 17.03.: 25.0 instead of 51.6 kg), and a month split at the settlement date followed the days instead of the quantity |
 | `periods[].balance` | `cost − advances − extra_advances`; positive = additional payment. Refunds and additional payments settle an earlier bill and do not count |
 | `periods[].invoice` | only for `bill`: `amount_eur`, `advances_paid_eur`, `result_eur`, `energy_kwh` or `volume_m3` of the bill |
 | `periods[].months[]` | only with `?months=1`: calendar months, the first and last as partial months (`ym`, `from`, `until`, `days`, quantity, `cost`, `kwh_cost`, `base_price_eur`, `bonus_eur`, `advance_eur`, `co2_kg`) |
+| `periods[].months[].heat_adjusted` | *(v3.15.0, additive, GitHub #92)* only for utilities that depend on the weather (gas, district heating), otherwise the field is absent as on `monthly[]`: weather-adjusted from the same month rows as `…/consumption`. Per meter the measured quantity of the month in the period (with the remainder billing the measurement) plus the adjustment of its month row (`heat_adjusted` − monthly value), in full if the period month contains all days of the row, otherwise by its days. If the settlement date splits a month, both parts together give the adjusted month. `null` if a row has no adjusted value (before a baseline date, without temperatures). No field on the period itself and without `?months=1` ([calculation](../verstehen/00-overview.md#fields-per-month)) |
 | `periods[].assumed` | *(v3.11.0, additive, GitHub #54)* parts of the period that a contract only bills by being continued beyond its end, while another contract of the same target claims them by its entry (`coverage.claimed_by`, [contracts](#contracts-phase-values_on-v340-additive)): `[{contract_id, name, from, until, claimed_by, claimed_name, claimed_until}]`, `from`/`until` inclusive and within the period, `name` “supplier · tariff”, `claimed_until` the entered end of the other one. Empty if nothing is assumed; the calculation stays the same |
 | `periods[].no_contract` | *(v3.12.0, additive)* `true` if no contract bills in the period: a 0 is then not a settled balance. The AI interface gives no amount and no sentence there |
 | `periods[].advance_vs_cost` | *(v3.11.0, additive)* `{factor}` (one decimal) if in a closed period (complete, past, with prices, costs above 0) the advance payments are at least `ContractService::ADVANCE_COST_FACTOR` (2) times the costs, otherwise `null` — data plausibility, not a legal finding |
@@ -3533,6 +4457,7 @@ Pot `<utility>/bills.json` (schema 1.7.0, part of the backup), one entry
 | `received_on`, `reading_estimated`, `notice` | *(v3.11.0, optional)* when the bill arrived, estimated ends `{start, end}`, fee assessment (water only) — [New fields](#new-fields-v3110-additive) |
 | `co2` | optional, meaningful for gas: `{emissions_kg, cost_eur?, stated_factor?}` — emissions and CO₂ amount as on the bill, the amount **including VAT**, as the bill states it (CO2KostAufG § 3(3); read as net up to v3.1), stated factor in kg/kWh. Take precedence over the standard factor for the [CO₂ price](#co₂-price-and-sharing-v310) |
 | `factors` | *(v3.7.0, optional, gas)* correction factor and calorific value as on the bill per section `[{from, to?, zustandszahl, brennwert}]` (correction factor 0.5–1.5, calorific value 5–20 kWh/m³), e.g. from the inbox; the comparison holds them against the [gas conversion](einstellungen.md). Without them the field is missing |
+| `quantity_parts` | *(v3.15.0, optional; gas, electricity, district heating, water)* **Partial quantities on the bill**: if the bill shows the consumption in several “unit price” lines with their own period (for example before and after a price change), one entry per line `{from, to, kwh, ct_per_kwh?, amount_eur?, basis?, vat_pct?}` as printed: `from`/`to` inclusive and within the period of the bill, `kwh` 0 to 10⁸ (required), price in ct/kWh, amount 0 to 10⁷ €, `basis` `net`/`gross` and `vat_pct` 0–30 as for the items (without `basis` the price counts as gross). Stored sorted by `from`; empty removes them (`null`). **Water** per section: `{section, from, to, m3, ct_per_m3?, amount_eur?, basis?, vat_pct?}` with `section` `trinkwasser` or `schmutzwasser` (drinking water or waste water, required; not rainwater, which is charged by area), `m3` 0 to 10⁷ (required), price in ct per m³ as in the water contract; sorted by section and `from`. No date, start after end or outside the period → `400` `errors.bill.periodInvalid`; invalid quantity, price or amount → `errors.bill.amountInvalid`; not a list → `errors.common.listExpected`; missing or unknown section, an invalid `basis`/`vat_pct` → `errors.bill.valueInvalid`. Without them the field is missing |
 | `attachment_ids` | receipts (`kind: bill_pdf`, otherwise `other`); a receipt removed from the list is released, the receipt’s `ref.type` is `bill` |
 | `special_payment_id` | set once the result is booked |
 | `note`, `created_at` | note (at most 2000 characters), time of creation |
@@ -3564,12 +4489,14 @@ the bill check (`period_to` inclusive) and sets both side by side:
 | `ours` | recalculated: quantity (`kwh` or `m3`), `energy_cost`, `fixed_cost`, `bonus`, `items_total` (sum of the other items), `total` = consumption cost + fixed costs − bonus + other items, `advances` (advances in the period per payment plan, pro rata by days; `null` without advances; *(v3.14.0)* from the start of the period like `fixed_cost`, also before the first and after the last reading; an advance payment after the end of the period does not count, even if the bill names it before its date, and is no reason in `reasons`) |
 | `delta` | bill − recalculated: quantity absolute and in % (`kwh_pct` or `m3_pct`), amount in € and % |
 | `verdict` | `ok` if the quantity differs by at most 1 % and the amount by at most 1 % **or** 2 €; *(v3.7.0)* `no_prices` if the quantity matches (or is missing) but the contract lacks a price (or there is no contract) for part of the period, so the amount cannot be recalculated; otherwise `check` (a differing quantity stays `check`). `null` if the bill states neither quantity nor amount |
-| `reasons` | possible reasons: `estimated_reading_at_boundary` (estimated or interpolated reading at an edge of the period; *since v3.7.0* only there, and a reading on the last day or on the day before the first counts as a boundary reading, as on the bill), `price_change_inside`, `factor_change_inside` (gas: the gas conversion changes within the period, the bill does not state its values), *(v3.7.0)* `factor_mismatch` (calorific value or correction factor on the bill differ from the gas conversion), `items_not_modelled` (other items taken over, not recalculated), `price_missing`, `gaps` (sections without readings; not the single day after a boundary reading on the last day), *(v3.12.0)* `decrease` (the meter reading falls within the period; those sections do not count as `gaps`) |
+| `reasons` | possible reasons: `estimated_reading_at_boundary` (estimated or interpolated reading at an edge of the period; *since v3.7.0* only there, and a reading on the last day or on the day before the first counts as a boundary reading, as on the bill), `price_change_inside`, `factor_change_inside` (gas: the gas conversion changes within the period, the bill does not state its values), *(v3.7.0)* `factor_mismatch` (calorific value or correction factor on the bill differ from the gas conversion), `items_not_modelled` (other items taken over, not recalculated), `price_missing`, `gaps` (sections without readings; not the single day after a boundary reading on the last day), *(v3.12.0)* `decrease` (the meter reading falls within the period; those sections do not count as `gaps`); *(v3.15.0)* `quantity_parts` (the partial quantities on the bill carry the unit price cost; `price_change_inside` is then dropped), `parts_incomplete` (the partial quantities do not cover the period, the calculation runs without them), `parts_section_missing` (water: partial quantities are missing for a section the contract charges in the period; the calculation runs without them), `part_price_differs` and `part_amount_differs` (in one part the price differs from the contract, or quantity × price does not give the amount: a reason only, the verdict follows the total, 1 % or 2 €) |
 | `boundaries` | *(v3.7.0)* kind of reading at the edges `{start, end}`: `reading` (reading on the first day or on the day after the last), `reading_adjacent` (on the day before or on the last day), `reading_estimated`, `interpolated` or `null` (no reading before or after); for a group the weakest member |
 | `price_missing_at` | *(v3.7.0)* where the price is missing: `[{from, to, contract_id, provider?, meter_id?}]`, `to` inclusive, `contract_id` `null` without a contract — with every verdict, so also with `check` when the quantity differs (the page then shows the same notice with the jump to the contracts) |
 | `factor_mismatches` | *(v3.7.0, gas)* per day with differing values `{from, invoice: {zustandszahl, brennwert, kwh_per_m3}, list: {…}}`; empty when the gas conversion knows the change as the bill does |
 | `rows` | the sections of the bill check — the classification above does not change them. *(v3.9.0)* If the last reading lies on the last day, it is the closing reading: the one day after it has the quantity 0 and is no gap any more (also in `bill-check` and in the billing year) |
 | `ours.quantity_until` | *(v3.9.0, additive)* if the bill carries `end_reading_on` (your reported reading, which the supplier dates to the end of the period), quantity and working price count up to that day, fixed costs over the whole period |
+| `quantity_parts` | *(v3.15.0, additive, only for a bill with partial quantities)* “Check a bill” per partial quantity: `{covers, used, sum_kwh, invoice_kwh, ours_kwh, parts[]}`. `covers`: the parts cover the period without gaps and without overlap. `used`: then (and if every part has a price in the contract) `ours.energy_cost` uses the quantities on the bill and the prices of the contract, and the own split from the readings stands next to it as `ours.energy_cost_estimate`; `ours.kwh` stays your measurement over the whole period (with `end_reading_on` up to that day). If the bill states no total quantity, `delta` compares with `sum_kwh`. Per part `{from, to, days, kwh, ct_per_kwh, amount_eur, basis, vat_pct}` as printed, `gross_ct`/`gross_amount_eur` (net turned into gross only with a rate, otherwise `null`), `contract_ct` (unit price of the contract; if it changes within the part, the average of the own sections and `contract_ct_mixed: true`), `ours_amount_eur` (= `kwh` × `contract_ct`), `estimate_kwh` (what your readings suggest over the days of the part, the same split as balance and billing year), `price_ok` (gross at most 0.01 ct/kWh away from the contract; `null` without a comparison), `amount_ok` (quantity × price = amount in the basis of the line, to 2 cents plus 0.005 ct per kWh). **Water** per section: `{covers, used, missing_sections, sum_m3, invoice_m3, ours_m3, parts[]}`, per part `section`, `m3`, `ct_per_m3`, `estimate_m3` instead of the fields in kWh, `contract_ct` is the unit price of the section in ct per m³ (per section the price of its first day; if it changes within the part, the average by quantity). `used` only once every section the contract charges in the period has parts (otherwise `missing_sections`) and every section covers the period without gaps; `sum_m3` is the sum of the drinking water parts and stands in for a missing quantity on the bill; `estimate_m3` for waste water follows its basis in the contract. The amount check allows 2 cents plus 0.5 ct per m³ (half a step of a price printed in € per m³ with two decimals) |
+| `ours.energy_cost_estimate` | *(v3.15.0, additive)* only with `quantity_parts.used`: the unit price cost by the own split from the readings (without partial quantities this would be `energy_cost`) |
 
 **Book — `POST …/bills/{id}/book`.** Adds the result (`invoice.result_eur`) as
 a special payment (F1003) in the contract: positive as `nachzahlung_ohne`,
@@ -3639,6 +4566,27 @@ Sign as the feed-in balance: positive = the grid operator still owes, negative
 `verdict` stay the claim without payouts. Without a recorded payout `received`
 is 0 and the card shows the claim as before.
 
+*(v3.15.0, #128)* **With an advance plan** (`feed_in_plan`), `current_balance`
+and `projected_end_balance` already are remuneration minus advances. In the
+months of the plan, the plan counts: a payout with a period counts only with its
+days outside it; one without a period counts as the advance for the previous
+month (section 26 (1) EEG: by the 15th for the previous month) and counts only
+if the plan does not apply on the first of that month (it still falls into the
+billing year of its credit date). The others
+stay in the list and are counted in `payouts.in_plan` (additive, only when
+above 0), so an advance already recorded as a payout does not count twice.
+`payouts.paid_to_date` (additive, only with a plan) is “Already paid out” of the
+card: `advance_paid` plus `received`; `/api/summary` passes it on as
+`contract.payouts_paid_to_date`, the AI as `payouts_paid_to_date`. An advance is
+paid from its pay day: the one for month M on the 15th of month M + 1 (section
+26 (1) EEG, country core `FEED_IN_ADVANCE_PAY_DAY`), a row with its own dates or
+rhythm on its date. Until then it counts in `advance_remaining` and in the
+outlook to the settlement. Without the weather model the remuneration only runs
+up to the last reading; if that is before today, the row carries the additive
+`feed_in_window`: `until` (day of the reading), up to which `current_balance`,
+`advance_paid` and `payouts.open` count, and `advance_paid_today` (the advances
+paid up to today; `paid_to_date` counts these).
+
 **Rights and history.** Admins and members may record, change and delete (as
 with bills), a key with scope `read` may not. Every recorded payout appears in
 the history (`activity`, kind `feed_in_payout`); deleting strikes its entry
@@ -3676,9 +4624,13 @@ of gas, heating oil and district heating (CALC-27). **Shown, not added**:
 | `kwh` | consumption of the calendar year |
 | `factor_kg_per_kwh` | BEHG standard factor — gas 0.18139 (per kWh gross calorific value), heating oil 0.2664 (per kWh net calorific value) —, for district heating the contract’s `co2_g_per_kwh` / 1000, for heat the factor of the energy source (`waerme_energietraeger`, gas or heating oil only); with figures from the bill emissions ÷ consumption |
 | `source` | `bill` (supplier bills whose period ends in the year and carry `co2.emissions_kg` — summed), `contract` (district heating with network factor) or `computed` (consumption × standard factor). In this order; district heating without a network factor, pellets and electricity never appear |
-| `price_eur_t` | applicable price of the year: setting `co2_price_eur_t_years`, otherwise the country profile (DE 2021: 25, 2022: 30, 2023: 30, 2024: 45, 2025: 55, 2026: 60), otherwise the last known value (`price.assumed: true`). For 2027, CO2KostAufG § 4(1) no. 3 sets the average of the auctions from 1 July to 30 November 2026; until it is entered, the API uses the last known value (60) as an assumption |
-| `cost_eur_net` | emissions / 1000 × price; with bills their `co2.cost_eur` ÷ (1 + `vat`) if every one of them carries it — the bill amount includes VAT (CO2KostAufG § 3(3)) |
-| `cost_eur_gross` | net × (1 + `vat`); with bills their `co2.cost_eur` (since v3.2.0; up to v3.1 net × (1 + `vat`), i.e. the tax twice) |
+| `price_eur_t` | applicable price of the year: setting `co2_price_eur_t_years`, otherwise the country profile (DE 2021: 25, 2022: 30, 2023: 30, 2024: 45, 2025: 55, 2026: 60, 2027: 65), otherwise the last known value (`price.assumed: true`, today from 2028). *(v3.15.0)* District heating with `heat_ets1: "yes"`: the price for heat from EU ETS 1 installations (`ets1_price.eur_t`) |
+| `cost_eur_net` | emissions / 1000 × price; with bills their `co2.cost_eur` ÷ (1 + `vat`) — the bill amount includes VAT (CO2KostAufG § 3(3)). *(v3.15.0)* Bills without `co2.cost_eur` contribute emissions / 1000 × price, the others their amount (up to v3.14 the amounts of all were then dropped) |
+| `cost_eur_gross` | net × (1 + `vat`); with bills their `co2.cost_eur` (since v3.2.0; up to v3.1 net × (1 + `vat`), i.e. the tax twice); mixed, the bills’ amounts plus the calculated part × (1 + `vat`) |
+| `estimated_emissions_kg` | *(v3.15.0, only with `source: bill`)* emissions of the bills without `co2.cost_eur` whose amount is calculated |
+| `heat_ets1` | *(v3.15.0, district heating only)* answer `co2_heat_ets1` on the district heating contract of the year: `yes`, `no` or `unknown` (also without an answer) |
+| `ets1_price` | *(v3.15.0, district heating with `yes` or `unknown`, when something is calculated)* `{eur_t, invoice_year, assumed}`: CO₂ price for heat from EU ETS 1 installations under § 3(4) no. 4 b CO2KostAufG for bills from `invoice_year` (issue date, otherwise the day after the period; without a bill the year after the consumption); `assumed`: not published yet, the last value |
+| `range_eur_gross` | *(v3.15.0, district heating with `unknown`)* `[min, max]` gross between the BEHG price and the price for EU ETS 1 heat; `cost_eur_gross` stays the amount with the BEHG price |
 | `ct_per_kwh` | gross per kWh in ct |
 | `vat` | *(v3.2.0)* VAT rate applied to the row: per month 19 %, for `gas` and `fernwaerme` (and heat from gas or district heating) 7 % from 10/2022 to 3/2024 (§ 28(5) and (6) UStG), weighted by consumption for the year, without consumption the average of the twelve months. Gas 2023: `0.07`; heating oil always `0.19`; heat by its energy source (`waerme_energietraeger`) |
 | `approx` | `true` for heat with a calculated value — the heat is counted, not the fuel |
@@ -4001,8 +4953,8 @@ The exports (`/api/export/{u}/monthly.csv`, `…/readings.csv`,
 | `format=local`, optionally `lang=xx` | **Spreadsheet in one language** | Excel, LibreOffice, Numbers |
 
 Any other value for `format` → 400 with `code` `errors.export.formatInvalid`.
-The interface offers both under Settings → Data and backup → Data export ("Spreadsheet in
-the default language — recommended" and "CSV format 1 (stable, for scripts)")
+The interface offers both under Settings → Data and backup → Data export ("Spreadsheet
+(…, recommended)", the spreadsheet in the default language, and "CSV format 1 (stable, for scripts)")
 and remembers the choice in the browser.
 
 #### Format 1
@@ -4010,8 +4962,8 @@ and remembers the choice in the browser.
 <!-- doc-claim: csv-format-1 -->
 As it has been written since v1.1.0; since v3.1.0 `CsvFormatV1Test` pins it
 against the files under `tests/fixtures/csv-format-1/`. **New columns are added
-only at the end** (stability class A: additive only), most recently three on
-`readings.csv` in v3.13.0. Existing columns, their order, separators, number
+only at the end** (stability class A: additive only): three on `readings.csv` in
+v3.13.0, one (`Uhrzeit`) in v3.15.0. Existing columns, their order, separators, number
 and date forms stay byte for byte. Scripts therefore best read a column by its
 name, not by its position. **v3.12.0 reads the new file** (it skips the columns
 it does not know; the three flags are missing afterwards), **and v3.13.0 reads
@@ -4036,7 +4988,7 @@ The headers, verbatim:
 
 | File | Header |
 |---|---|
-| `readings.csv` | `Zaehler-ID;Zaehler;Geraet-ID;Datum;Zaehlerstand;Preis (ct);Notiz;Geschaetzt;Zukunft;Nur-Abrechnung;Gemeldet-am;Bestaetigt` (the last three since v3.13.0) |
+| `readings.csv` | `Zaehler-ID;Zaehler;Geraet-ID;Datum;Zaehlerstand;Preis (ct);Notiz;Geschaetzt;Zukunft;Nur-Abrechnung;Gemeldet-am;Bestaetigt;Uhrzeit` (`Nur-Abrechnung`, `Gemeldet-am`, `Bestaetigt` since v3.13.0, `Uhrzeit` since v3.15.0: `HH:MM` or empty) |
 | `deliveries.csv` | `Tank/Lager-ID;Tank/Lager;Datum;Menge (L);Preis (ct/L);Gesamt (EUR);Lieferant;Notiz;Geplant` — for pellets `kg` instead of `L` |
 | `temperatures.csv` | `Datum;oe Temp (C);Min (C);Max (C)` |
 | `periods.csv` *(v3.1.0)* | `Von;Bis;Wert;Notiz;Zaehler-ID;Zaehler;Einheit;Geschaetzt;Quelle` |
@@ -4118,6 +5070,14 @@ Readings (`…/readings/import-csv`) and temperatures
   values). Up to v3.12 they were missing: a billing-only reading counted as a monthly
   reading again after the round trip. A file without these columns (older export, own
   sheet) leaves the flags of an existing reading as they are.
+  *(v3.15.0)* So does **“future”** (`Zukunft`): a planned reading stays planned even when
+  its day has passed; up to v3.14 it came back as an ordinary reading and counted in the
+  consumption. Without the column or with “nein” the day decides as before (after today:
+  planned).
+  *(v3.15.0)* So does the **time of the value** (`Uhrzeit`, [`time_of_day`](#readings-time_of_day-v3150)) that the push
+  at midnight writes, only from the app’s own export (with the column `Zaehler-ID`; another file with a column “time”
+  stays as before): `HH:MM`, also `H:MM` and with seconds (they are dropped). Empty removes it; a time the app cannot
+  read is left out, the reading still comes. Without the column the earlier rule applies: a different reading removes it.
 
 - **Dates** ISO `YYYY-MM-DD` or day before month with a four-digit year:
   `D.M.YYYY`, `D/M/YYYY`, `D-M-YYYY`, day and month with one or two digits.
@@ -4226,7 +5186,7 @@ up to v3.3. Fields:
 | `utilities[]` | utilities of the report with `color` (SSOT) and `print_color` (darkened for print, ≥ 3:1 on white) |
 | `headline` | `tiles[]` (`key`, `label`, `value`, `value_text`, `pct`, `sub`, `spark` over three years), `lights[]` (`key` cost/consumption/billing/deadlines, `level` ok/warn/alert/none, `word`, `detail`, `as_of_today`), `top_tasks[]` |
 | `tasks[]`, `successes[]`, `infos[]` | per entry `id`, `kind`, `rule`, `priority` (1–3, tasks only), `utility`, `title`, `reason`, `euro` (`value`, `per` year/once/per100, `basis` measured/projected/example, `effect`, `text`, `basis_text`) or `null`, `deadline`, `deadline_text`, `steps[]`, `as_of_today` |
-| `agenda` | `events[]` (`date`, `date_text`, `title`, `kind`, `severity`, `days`, `state`), `timelines[]` per current contract (`points[]`, `sentence`, `explainer`; *v3.14.0* in basic supply `sentence` names the two weeks’ notice and the earliest end, and `explainer` then additionally carries `notice_basis: basic_supply` and `renewed`) |
+| `agenda` | `events[]` (`date`, `date_text`, `title`, `kind`, `severity`, `days`, `state`), `timelines[]` per current contract (`points[]`, `sentence`, `explainer`; *v3.14.0* in basic supply `sentence` names the two weeks’ notice and the earliest end, and `explainer` then additionally carries `notice_basis: basic_supply` and `renewed`; *(v3.15.0)* in basic supply the entry itself carries `basic_supply: true`, otherwise the field is missing, as the 3.14.0 changelog had promised) |
 | `money` | `total` (`cost`, `prev`, `pct`, `price_effect`, `volume_effect`, `sentence` — like the “Costs” tile: utilities with a contract, since v3.6.0 also heating oil and pellets from the deliveries), `by_utility[]`, `revenue[]`, `monthly[]` (with previous year), `bonus_notes[]`, `balances[]` per contract (`projected_end_balance`, `current_advance`, `suggested_advance` — `null` if the suggestion would be ≤ 0 —, `text`, `advance_text`, `path[]`, `explainer`; *(v3.13.0)* `price_missing` or `projection_missing`: no amount, `text` says “price missing” or “no amount yet”; *(v3.14.0, additive)* `price_missing_days`: days without a unit price in the balance, `text` names the amount as provisional and the days, `advance_text`, `uncertain`, `band` and `explainer` are `null`), `forecast` (*(v3.14.0)* with `estimated_cost` and `estimated_meters` when submeters without a forecast of their own count at the daily rate, see [remainder billing](#remainder-billing-at-the-parent-meter-v390-additive)); `null` without costs |
 | `pages[]` | per utility: `value`, `prev_value`, `pct`, `months[]` (with `prev`, `estimated`), `sentence`, `cost` (`basis` contract/deliveries *(v3.6.0: heating oil, pellets)*/tenancy/none, `value`, `text`), `weather`, `efficiency`, `roles`, `water`, `tank`, `sub_meters[]`, `notes[]`, `weather_rows[]` |
 | `topics` | `pv`, `heat_pump`, `ev`, `flexibility`, `tenancy` — each `null` when there is no data |
@@ -4435,16 +5395,16 @@ already due or overdue is added. Sorted by date, then kind.
 |---|---|---|---|
 | `reminder` | date (maintenance, calibration deadline …) | next due date | date due or overdue |
 | `reading_due` | reading due (cumulative meters in service) | last reading + `alert_days_since_reading`; if that has passed or there is no reading: today | last reading older than `alert_days_since_reading` |
-| `reading_stale` *(v3.14.0, GitHub #69)* | reading from Home Assistant stands still: the last real reading of a meter in service (not suspect, not planned) comes through the ingest (`source: ingest`) and has not changed for `alert_days_unchanged_ingest` days (default 3, `0` = off), counted from the last change as of the reference day. Title “{utility}: reading from Home Assistant unchanged since {day} ({meter})”, `params` `{label, meter, date}`, `ref` `{utility, meter_id, changed_on, last_reading, days_unchanged, counter, unit, icon}`, `href` to the utility with the meter. Readings entered by hand, by CSV, from the inbox or by the AI are not checked | today | as soon as it is due; can be ticked off once per gap (`occurrence` = `uid@changed_on`): once done it holds until the next change, a new gap brings it back |
+| `reading_stale` *(v3.14.0, GitHub #69)* | reading from Home Assistant stands still: the last real reading of a meter in service (not suspect, not planned) comes through the ingest (`source: ingest`, *(v3.15.0)* not confirmed with “reading is correct”: no `is_verified`) and has not changed for `alert_days_unchanged_ingest` days (default 3, `0` = off), counted from the last change as of the reference day. Title “{utility}: reading from Home Assistant unchanged since {day} ({meter})”, `params` `{label, meter, date}`, `ref` `{utility, meter_id, changed_on, last_reading, days_unchanged, counter, unit, icon}`, `href` to the utility with the meter. Readings entered by hand, by CSV, from the inbox or by the AI are not checked. *(v3.15.0)* Only for meters with the note: switch [`stale_alert`](#meters-stale_alert-v3150-additive), otherwise the role’s default (not for PV feed-in, battery, EV charger and garden water); the same rule for `reading_catchup` | today | as soon as it is due; can be ticked off once per gap (`occurrence` = `uid@changed_on`): once done it holds until the next change, a new gap brings it back |
 | `reading_catchup` *(v3.14.0, GitHub #69)* | catch-up consumption: the meter counts again after a gap with unchanged readings from the ingest, on the day before the jump `reading_stale` was due ([Removing unchanged readings](#removing-unchanged-readings-v3140)). Per gap, as long as the jump lies at most 120 days back; not if `reading_stale` is ticked off for this gap. Title “{utility}: reading from Home Assistant unchanged from {day} to {day} ({meter})”, `params` `{label, meter, date, until}`, `ref` `{utility, meter_id, changed_on, last_standing, resumed_on, days_unchanged, standing, counter, unit, icon}` (`standing`: number of readings that would be deleted), `uid` `reading_catchup-{u}-{meter}-{changed_on}` | today | as soon as the meter counts again; can be ticked off once per gap (`occurrence` = `uid@changed_on`, a real standstill); done from the data with “Remove unchanged readings” |
 | `cancel_by` | last day to cancel | cancellation deadline of a current or future contract | contract reminder (recommendation R6) active and not dismissed |
 | `term_end` | fixed contract end (not for contracts that keep running) | contract end | like `cancel_by` when the reminder refers to the end |
 | `price_guarantee_end` | end of the price guarantee | `price_guarantee_until` | never |
 | `price_increase` | recorded price increase | day of the increase | *(since v3.1.0)* while the recommendation `r_price_increase` (country DE only) stands and is not hidden — then `severity` `due` and `ref.recommendation_id`; hidden, `upcoming` again. Up to v3.0: never. *(v3.11.0)* If the rights check `special_termination` runs (country DE), its finding (kind `rights`, deadline on the day before the increase) replaces the recommendation; this event then stays `upcoming`. `r_price_increase` only comes with a special right to terminate (`price_increase.termination`) |
 | `tank_reorder` | heating oil/pellets: stock low (recommendation R5) | today | always, as long as the recommendation is not dismissed |
-| `tenancy_statement_due` *(v3.1.0)* | service charge statement for the last completed billing period due (§ 556 (3) BGB) — only as long as no statement for that period has been recorded | end of the period + 12 months | never |
-| `objection_deadline` *(v3.1.0)* | last day to object to a statement | receipt (`received_on`) + 12 months | from 30 days before (`severity` then `due`) |
-| `co2_claim_deadline` *(v3.1.0)* | self-contained heating in a rented home: claim the landlord’s share of the CO₂ costs (CO2KostAufG § 6(2)) — only with `case: self_supplied` and an amount above 0 | `deadline` from `/api/co2-split`: bill date of the gas bill + 12 months | from 30 days before (`severity` then `due`) |
+| `tenancy_statement_due` *(v3.1.0)* | service charge statement for the last completed billing period due (§ 556 (3) BGB) — only as long as no statement for that period has been recorded | end of the period + 12 months; if that day is missing in the month, its last day (§ 188 (3) BGB) *(v3.15.0)*. If the date falls on a Saturday, Sunday or nationwide holiday, it stays, and the event carries `hint` (a sentence in the language of the request, without the norm) and `hint_key` `calendar.hint.statementDueMayMove`; in the calendar subscription a line in `DESCRIPTION` *(v3.15.0)* | never |
+| `objection_deadline` *(v3.1.0)* | last day to object to a statement | receipt (`received_on`) + 12 months; if that day is missing in the month, its last day, not moved on a weekend *(v3.15.0)* | from 30 days before (`severity` then `due`) |
+| `co2_claim_deadline` *(v3.1.0)* | self-contained heating in a rented home: claim the landlord’s share of the CO₂ costs (CO2KostAufG § 6(2)) — only with `case: self_supplied` and an amount above 0 | `deadline` from `/api/co2-split`: bill date of the gas bill + 12 months; if that day is missing in the month, its last day *(v3.15.0)* | from 30 days before (`severity` then `due`) |
 | `bill_expected` *(v3.5.0)* | a billing period of a contract has ended, no supplier’s bill recorded — [Bill expected](#bill-expected-v350) | electricity/gas in DE: end + 42 days (§ 40c(2) EnWG); otherwise the day after the end | always; `severity` `due`, after the statutory deadline `overdue` |
 | `reading_check` *(v3.9.0)* | check a reading (or a block) — [Check intermediate readings](#check-intermediate-readings-v390) | today | always, until “Reading is correct”, “only for the bill” or a corrected reading settles it; cannot be ticked off |
 | `reading_duplicate` *(v3.9.0)* | the same reading entered twice on the same day | today | always, until one is deleted; cannot be ticked off |
@@ -4452,13 +5412,15 @@ already due or overdue is added. Sorted by date, then kind.
 | `rights` *(v3.11.0)* | finding “Your rights as a customer” within the window; the check is in `ref.check` — [Customer rights](#customer-rights-v3110) | without a deadline today; with a deadline (`ref.deadline`) the deadline | without a deadline: as long as the recommendation (category `recht`) stands; with a deadline from 14 days before (`remind_on`); can be ticked off |
 | `contract_conflict` *(v3.11.0, GitHub #54)* | contracts contradict each other, or advance payments are a multiple of the costs (recommendation `r_contract_conflict`); kind in `ref.conflict`, plus `ref.utility`, `meter_id`, `contract_id`, `other_id`, `recommendation_id`; `uid` = ID of the recommendation, `title` = its title, `href` to the contracts (for `advance_vs_cost` to the utility) — [Coverage and conflicts](#contracts-phase-values_on-v340-additive) | today | as long as the recommendation stands (hiding = “Both are right”); done from the data once the entries match; cannot be ticked off |
 | `advance_plan_end` *(v3.14.0)* | an advance payment plan whose dates do not cover a whole year (for example after moving in) ends; afterwards the app assumes the instalments at the pace of the plan (`advance_plan_end` in the contract status). `ref.plan_end`, `ref.assumed_from`, plus `utility`, `meter_id`, `contract_id` | last named due date | after this day; done from the data once the new plan is entered; cannot be ticked off |
+| `climate_normal_sample` *(v3.15.0, GitHub #112)* | The stored climate normal is **exactly** the one of the sample households (every field including the time it was fetched; no similarity), no sample is loaded and the normal applies at the configured location. Title “The climate normal probably comes from the sample household. Please check the location.”, `href` `#/connections/weather` (location), `ref.fetched_on` (day the sample normal was fetched, also the anchor of the occurrence) | today | as soon as due; done from the data with a normal of your own or another location; can be ticked off (if you live where the samples are), per version of the sample normal |
 
 **Period meters *(v3.1.0)*.** For a meter with consumption per period,
 `reading_due` counts from the end of the last period instead of the last
 reading; `ref.last_reading` then carries that date.
 
 **Tenancy *(v3.1.0)*.** The two deadlines of the service charge statement only
-exist with `wohnverhaeltnis: "miete"` and per tenancy
+exist with `wohnverhaeltnis: "miete"`, *(v3.15.0)* only in the country Germany
+(§ 556 (3) BGB; up to v3.14 in every country) and per tenancy
 ([Tenancy](#tenancy-v310)). The billing period follows from `billing_anchor`;
 `tenancy_statement_due` appears when this period lies within the tenancy and no
 statement ending 31 days or less before its end has been recorded — `ref`:
@@ -4664,7 +5626,11 @@ Templates: `special_termination` (termination because of a price change),
 metering charge), `objection` (objection to a fee assessment, only if the
 notice of legal remedies names “Widerspruch”). Invalid input → `400`
 (`errors.letter.fieldInvalid`, `errors.letter.formatInvalid`). In the Pages demo
-only the first draft is precomputed.
+only the first draft is precomputed. *(v3.15.0)* For `special_termination` and
+`termination` the model carries `arrival` (`key`, `norm`, `url`, `checked_on`,
+`status` of the rule on § 130 Abs. 1 Satz 1 BGB): the dialog uses it to say
+that the letter has to arrive by the deadline. Only in a country with this rule
+(Germany), otherwise the field is missing; the letter itself does not change.
 
 #### Letter from the contract, without a finding *(v3.12.0)*
 
@@ -4716,6 +5682,7 @@ an error (`400`), not silently dropped.
 | bill | `items[].kind: metering`, `items[].basis`, `items[].vat_pct` | metering charge; `net` or `gross` as printed; VAT rate 0–30 |
 | bill (water) | `notice` | fee assessment `{public_law, dated_on, served_on, remedy, file_number}`; `remedy` `objection`, `action` or `null`; `dated_on` required with `public_law`; `400` for another utility |
 | contract | `supply_kind` | `basic` (basic supply) or `special` (special contract); missing = not stated (`errors.contract.valueInvalid`) |
+| contract (gas, district heating) | `quantity_split` | *(v3.15.0, F1045)* `degree_days` or `days`: split at a price change; missing or empty = the country's default (`errors.contract.quantitySplitInvalid`, other types: 400) |
 | every price list of a contract | `announced_on`, `vat_pct` per entry | date of the letter announcing the price (a unilateral change, not a staged price); VAT rate the price includes, 0–30 |
 | every price list of a contract | `special_termination_until` per entry | “terminate by …” according to the letter, YYYY-MM-DD; if it lies before the day before the change, it is the deadline of the special termination (both in the text) |
 | meter (electricity) | `metering_device`, `msb_basic` | `conventional`, `mme` (modern metering device) or `imsys` (smart metering system); `true` default metering operator, `false` freely chosen one (`errors.meter.valueInvalid`, also for another utility) |
@@ -4876,14 +5843,48 @@ Per meter:
 | `utility_label` | *(v3.9.0)* name of the utility in the language of the request (without `X-ET-Language` that of the installation), for example “Electricity” |
 | `month_to_date`, `year_to_date` | consumption of the current month and year in `consumption_unit`, `estimated: true` = contains estimated days; `null` without data in the year. *(v3.13.0)* `year_to_date` is the sum of the unrounded daily sections, rounded only at the end (two readings 2,000 kWh apart give 2,000 kWh, not the sum of months rounded to 0.1) |
 | `contract` | current contract (utilities with contracts), otherwise `null`: prices and advance payment, `balance` and `projected_end_balance` with the sign of `contract-status` (positive = additional payment, for feed-in = payout), `verdict`, `period_end`, *(v3.7.0, additive)* `period_last_day`, `cancel_by`, `days_to_cancel`, `price_increase_from`. *(v3.10.0, additive)* `projected_end_balance_total` is always filled: the expected balance of the whole bill as on the balance card, i.e. the sum `settle_balance` if one bill settles several contracts (a tariff change with the same supplier), otherwise the same value as `projected_end_balance`; `projected_end_balance` stays the value of the contract. The Home Assistant template carries both as attributes of the balance sensor. For a contract with a maintained end date `period_end` is that end (inclusive), otherwise the settlement date of the next bill — the **first day of the next period**; it stays that way for existing sensors. `period_last_day` is always the **last day** of the period: the end itself or the day before the settlement date (settlement date 01-09: `period_end` 2027-09-01, `period_last_day` 2027-08-31). Since v3.4.0 `cancel_by` and `days_to_cancel` are `null` when the contract has no dated deadline (renewing, open-ended, cancellable at any time — up to v3.3 it said “today” every day) or a follow-on contract continues without a gap. *(v3.13.0)* Exception: district heating in its extension under § 32 AVBFernwärmeV (`notice_basis: renewal_term`) has a dated deadline; it is given there |
-| `forecast_12m` | forecast of the next twelve months: `value` in `consumption_unit`, `cost` (`null` for generation only), `low`/`high` = annual band; `null` for heating oil/pellets or without a valid forecast. *(v3.13.0, additive, only when true)* `price_missing: true` when a contract without a unit price applies in one of the months: `cost` is then not consumption costs. *(v3.13.0)* On a register billed by a group contract that is the group contract when it has no unit price for this register; the forecast months of the register carry it as `contract_id`. *(v3.14.0, additive, only when above 0)* `price_missing_days`: days without a unit price in partial months of the twelve months (`cost` has an amount there, the days without a price at the last known price) |
+| `forecast_12m` | forecast of the next twelve months: `value` in `consumption_unit`, `cost` (`null` for generation only), `low`/`high` = annual band; `null` for heating oil/pellets or without a valid forecast. *(v3.13.0, additive, only when true)* `price_missing: true` when a contract without a unit price applies in one of the months: `cost` is then not consumption costs. *(v3.13.0)* On a register billed by a group contract that is the group contract when it has no unit price for this register; the forecast months of the register carry it as `contract_id`. *(v3.14.0, additive, only when above 0)* `price_missing_days`: days without a unit price in partial months of the twelve months (`cost` has an amount there, the days without a price at the last known price). *(v3.15.0, additive, only when above 0)* `price_assumed`: months of the twelve that use an assumed price with a contract with prices per month (the same month of the latest year with a price, otherwise the last price) |
+| `contract.price_months` | *(v3.15.0, additive, only when set)* contract with prices per month: the months of the balance without their own monthly price as in the contract status (`carried` until today, the current one with `running`; `assumed` until the bill). The overview names them at the answer “Is my advance enough?” |
 | `contract.price_missing` | *(v3.13.0, additive, only when true)* the current contract has no unit price (or only from a day after the start of the balance): `balance` and the expected balances are just standing charge and advance payments. The overview then says “Price missing” instead of “back”. *(v3.14.0)* If the price is missing on only part of the days of a month, the month counts, and the field is then absent (as on `contract-status`) |
 | `contract.price_missing_days` | *(v3.14.0, additive, only when above 0)* days without a unit price in partial months of the balance (contract status `price_missing_days`; if one bill settles several contracts, those of all parts like `projected_end_balance_total`): `balance` and the expected balances count them without consumption costs and are therefore too favourable. `verdict` stays as with `price_missing` |
 | `contract.projection_missing` | *(v3.13.0, additive, only when set)* `too_few_readings` as on the contract status: no usable measured consumption yet; **`balance`**, `projected_end_balance`, `verdict` and `suggested_advance` are then `null`. `balance` would be standing charge minus advance payments against a consumption of zero since the last reading; the balance card does not show it either, the integration reports “unknown”. On the contract status `current_balance` stays |
 | `tank` | heating oil/pellets: `stock`, `capacity`, `unit`, `percent`, `estimated_from`; otherwise `null` |
 | `group_contract` | *(v3.9.0, additive)* when the meter is billed through the running contract of its group: `group_id`, `name` (of the group) and `contract` in the same shape as above; otherwise `null`. `contract` stays `null` on a member without a contract of its own. Balance and advance payments belong to the group: whoever sums over meters counts them once per `group_id` |
 | `group_forecast_12m` | *(v3.13.0, additive, last key of the entry)* with `group_contract`, the forecast of the group in the same shape as `forecast_12m` plus `group_id`: quantity of the registers together, costs including the standing charge; otherwise `null`. `forecast_12m` of the register stays without standing charge and advance payment. Whoever sums over meters counts `group_forecast_12m` once per `group_id` instead of the registers’ `forecast_12m` |
-| `contract.payouts_received`, `.payouts_open`, `.payouts_open_at_settle` | *(v3.13.0, additive)* feed-in only, otherwise `null`: payouts received in the billing year, outstanding to date (`balance` − received) and outstanding at settlement (`projected_end_balance` − received) — [Feed-in payouts](#feed-in-payouts-v3130). `balance` and `projected_end_balance` stay the claim without payouts |
+| `contract.payouts_received`, `.payouts_open`, `.payouts_open_at_settle` | *(v3.13.0, additive)* feed-in only, otherwise `null`: payouts received in the billing year, outstanding to date (`balance` − received) and outstanding at settlement (`projected_end_balance` − received) — [Feed-in payouts](#feed-in-payouts-v3130). `balance` and `projected_end_balance` stay the claim without payouts. *(v3.15.0, #128, changed)* With an advance plan at the feed-in contract, `balance` and `projected_end_balance` are the outstanding amount (remuneration minus advances), no longer the whole claim; without a plan as before. Plus `contract.payouts_paid_to_date` (additive, only with a plan): “Already paid out” as on the balance card, the advances paid up to today (by the 15th for the previous month) plus `payouts_received` (which only counts payouts outside the plan) |
+| `price` | *(v3.15.0, additive, F1048)* prices of the day for the Home Assistant energy dashboard and the next change, see [Prices for the energy dashboard](#prices-for-the-energy-dashboard-v3150); `null` for utilities without contracts (PV generation, heat) and for heating oil/pellets |
+| `group_contract.price` | *(v3.15.0, additive)* at the group contract the same block for the group’s device: only `base_price_day` (once per group), the unit prices stay with the registers |
+
+#### Prices for the energy dashboard *(v3.15.0)*
+
+Home Assistant calculates costs itself: the quantity from its own energy sensor times the price valid at the moment of the
+change. `price` provides this price per meter or register from the contracts, calculated like the month rows, and the next
+change. The Home Assistant integration turns it into sensors and switches exactly at midnight.
+
+```json
+"price": {
+  "working_price": 0.305, "working_price_m3": null, "gas_factor": null, "base_price_day": 0.4,
+  "drinking_water_price": null, "wastewater_price": null,
+  "contract_id": "c_1a2b3c4d", "assumed": false,
+  "next": { "date": "2027-01-01", "at": "2027-01-01T00:00:00+01:00",
+            "working_price": 0.32, "working_price_m3": null, "gas_factor": null, "base_price_day": 0.4,
+            "drinking_water_price": null, "wastewater_price": null } }
+```
+
+<!-- doc-claim: dashboard-price -->
+| Field | Meaning |
+|---|---|
+| `working_price` | unit price in the main unit of the currency (`currency`) per `consumption_unit`, gross as entered: 30.5 ct/kWh is `0.305`. For the feed-in the tariff paid. On a register of a group contract the price of this register. Water: drinking water plus wastewater when the wastewater follows the quantity of this meter (basis `trinkwasser` or `trinkwasser_minus_abzug`); with a separate wastewater meter drinking water only. *(v3.15.0)* A **deduction meter** (garden, in `abzug_meter_ids` of a contract with basis `trinkwasser_minus_abzug`) without a contract of its own: only the drinking water price from the main meter’s contract of the day, `base_price_day` and `wastewater_price` stay `null`, `contract_id` is the main meter’s contract |
+| `working_price_m3`, `gas_factor` | gas only: unit price per m³ (`working_price` × factor of the day) and the factor z × Hs in kWh/m³; otherwise `null` |
+| `base_price_day` | fixed costs per day: standing charge per month (district heating with capacity and metering price, minus § 14a module 1; water with wastewater and rainwater) divided by the days of the month, as the app calculates day by day. `null` on a register of a group contract, the group carries it once (`group_contract.price`) |
+| `drinking_water_price`, `wastewater_price` | water only: the two parts per m³; on a deduction meter only `drinking_water_price` *(v3.15.0)* |
+| `contract_id`, `assumed` | contract of the day; `assumed: true` when it runs on after its end without notice |
+| `next` | the first day after today (up to 400 days) on which a value changes: new price, contract, factor or a month of a different length (`base_price_day`); `at` is midnight at the start of that day in the installation’s time zone, with offset. Same keys as above; `null` without a change |
+
+Without a contract on the day the values are `null`. Not included: the price per reading as a fallback, the time-variable
+grid fee within the day (§ 14a module 3) and credits from direct marketing. The AI reads the same values in `get_overview`
+(`dashboard_price`).
+<!-- /doc-claim -->
 
 **Access.** Open without sign-in. With sign-in an API key with scope `read` as
 `Authorization: Bearer etk_…` (the ingest token `et_…` does not work here).
@@ -4938,10 +5939,77 @@ combines them in one line). Stability class A with its own version number
 | `soon` | *(v3.10.0)* number of events that are not due yet and become due in the next days: date from today up to today plus `reminder_warn_days_before` (default 14), without what is done. Not counted in `count` |
 | `next_upcoming` | *(v3.10.0)* the next event that is not due yet (date from today, also beyond the lead time, in the calendar up to one year ahead), otherwise `null`; fields as in `items[]`. On the same date by kind, then `uid` |
 | `instance_id` | ID of this installation, as in `/api/summary` |
+| `items[].occurrence` | *(v3.15.0, additive)* the occurrence a tick applies to (`uid@anchor`, as in the agenda); goes back with `POST /api/todo/done` |
+| `items[].can_mark_done` | *(v3.15.0)* whether the item can be ticked off, as in the app |
+| `items[].done_means` | *(v3.15.0)* what ticking off means, otherwise `null` (see [Ticking off](#post-apitododone-v3150)) |
+| `items[].done_hint` | *(v3.15.0)* the same as a sentence, in the language of the request; for items without a tick “Clears itself in the app once the data fit.” |
 
 **Access** as for `/api/summary`: open without sign-in, with sign-in an API key
-with scope `read`. Template:
+with scope `read` (or `read_todo`). Template:
 [Home Assistant → “To do” sensor](../anleitungen/home-assistant.md#to-do-sensor-v390).
+
+### `POST /api/todo/done` *(v3.15.0)*
+
+<!-- doc-claim: todo-done -->
+Tick off one item of “To do”, for the to-do list of the integration in Home Assistant
+([#83](https://github.com/Bingerminger/energietracker/issues/83)). Stability class A. Body `{uid, occurrence}`, both
+from `GET /api/todo`; without `occurrence` `400` `errors.todo.occurrenceMissing`, so that a repeated call never ticks
+off a later occurrence. It works **like ticking off in the app**:
+an entry in the history, undo in the app under To do → History. The item is done **today**, without a note and without a
+receipt; the cancellation deadline is only ticked off as done through the interface, never as “cancelled”.
+
+The kinds that can be ticked off by hand in the app can be ticked off. `done_means` says what ticking off means:
+
+| `done_means` | kinds | ticking off means |
+|---|---|---|
+| `done` | appointment, cancellation deadline, end of contract, price increase, reorder the tank, objection deadline, CO₂ refund, your rights as a customer, *(v3.15.0)* climate normal of the samples (the location is right) | done |
+| `bill_without_entry` | `bill_expected` | the bill arrived, it will not be recorded |
+| `not_read` | `price_change_reading` | no reading is taken at the price change |
+| `standing_ok` | `reading_stale` | the reading is right to stand still, for this gap |
+| `readings_stay` | `reading_catchup` | the readings stay |
+| `not_now` | `level_shift` | not now |
+| `price_unchanged` | `new_year_price` | the price stays the same in the new year |
+
+Answer `201` `{todo_version: 1, uid, occurrence, activity_id, duplicate: false}`; already done `200` with
+`duplicate: true` (an appointment moves to its next day when ticked off; a second call with the old occurrence then
+gets `409`). Errors as when ticking off in the app: `404` `errors.activity.eventNotFound`, `409`
+`errors.activity.occurrenceChanged` (another occurrence by now, for example a new date), `422`
+`errors.activity.notManual` (clears itself from the data), `400` for a list instead of a text.
+
+**Access:** open without sign-in. With sign-in a key with scope `read_todo` (“Read and tick off”) or one with write
+access, or a session. A `read` key gets `403` `errors.auth.readOnlyKey`; the scope `read_todo` opens no other writing
+route (not `POST /api/agenda/done` and not undo either). The history names the key; without sign-in “Home Assistant”
+when the request carries the identifier of Home Assistant (`User-Agent` `HomeAssistant/…`), otherwise nobody.
+<!-- /doc-claim -->
+
+### `GET /api/calendar` *(v3.15.0)*
+
+<!-- doc-claim: calendar-json -->
+The calendar for Home Assistant as JSON ([#83](https://github.com/Bingerminger/energietracker/issues/83)), stability
+class A with `calendar_version` (today `1`); every key is always there. Period as for the subscription: today up to
+`?days=` days ahead (default 365, 0 to 730), plus what is overdue. Texts in the language of the request.
+
+- **`events`** — the entries of the [calendar subscription](#get-apicalendarics-v310) with a **date of their own**, from
+  the same source and with the same UID: appointments, deadlines and key dates, the reading that is not due yet. Hints
+  that always stand on “today” (reading stands still, catch-up consumption, reorder the tank, contracts contradict each
+  other, heating limit, check a reading, duplicate reading, hint at the baseline break, climate normal of the samples, the
+  reading that is due and rights without a deadline) are only in “To do”. Per entry `uid`, `kind`, `date`, `end` (the next day, all-day),
+  `title`, `done` (done entries stay), `description` (responsibility, sentence at the date, otherwise `null`), `href`.
+- **`payments`** — the **advance payments** (`kind: advance_payment`), only here, not in the subscription, not in the
+  agenda and not for the AI. Per contract (group contracts too, no offers) of the utilities with advance payments (gas,
+  electricity, water, district heating; not the feed-in), as long as the contract applies on that day (also when it runs
+  on). The day comes from the plan (rhythm, named dates) or, with “full payment on the due day”, from the setting. With
+  the default “pro rata by day” a monthly plan has no day: then the due day `advance_due_day` applies (default the 1st)
+  and the payment carries `assumed: true`, as do payments the app assumes in the rhythm after a short plan. Per payment
+  `uid` (`advance_payment-<contract>-<day>@<instance>`), `kind`, `date`, `end`, `title` (“Gas: advance payment €100.00
+  (…)”), `done` (always `false`), `description` (why assumed, otherwise `null`), `amount`, `assumed`, `utility`,
+  `contract_id`.
+- `name`, `payments_name` — the names of the two calendars, `days`, `instance_id`, `generated_at`.
+
+**Access** as for `/api/todo`: open without sign-in, with sign-in a key `read` or `read_todo`. The calendar key
+(`calendar`) does not apply here. Energietracker before 3.15.0 answers `404`; the integration then shows a repair “too old
+for calendars and to-do lists”.
+<!-- /doc-claim -->
 
 ### Notifications to Home Assistant *(v3.9.0)*
 
@@ -5121,7 +6189,11 @@ creates the readings again, but not if another reading of the same meter now sit
 instead of text `400` `errors.activity.noteInvalid` (*v3.14.0* “The note must be text.”). Above 500 characters (counted without
 control characters and surrounding white space, also when ticking off with a note)
 *(v3.14.0)* `400` `errors.common.tooLong` with `detail {field: "note", max: 500, length}` like
-every text field; up to v3.13 `errors.activity.noteInvalid` without `detail`.
+every text field; up to v3.13 `errors.activity.noteInvalid` without `detail`. <!-- doc-claim: activity-note-text -->*(v3.15.0)*
+**Text or `null` only:** a number or a true/false value is `400` `errors.activity.noteInvalid`, here as when ticking off
+with a note (`POST /api/agenda/done`, `POST /api/reminders/{id}/done`). Up to v3.14, 5 became the note “5” and `true`
+became “1”; when ticking off a reminder a list was silently dropped. A backup with such a note is not imported (problem
+`note` in `detail.problems`). <!-- /doc-claim -->
 
 **`DELETE /api/activity?before=YYYY-MM-DD`** — removes entries done before that
 day, without `before` all of them; response `{deleted}`. Admins only. Receipts
@@ -5292,7 +6364,7 @@ v3.12 it was lost. A file name is not input into a field, so there is no
 | Check | Rule | Error (`400`) |
 |---|---|---|
 | Content | JPEG, PNG, WebP or PDF — recognised by the first bytes, not by the extension or `Content-Type`. SVG, HTML and everything else is rejected | `errors.attachment.type` |
-| Size | photo at most 3 MB, PDF at most 10 MB. If the upload is larger than PHP's `post_max_size`, PHP does not read it; then also `errors.attachment.size`, with that limit in the message, raw and *(v3.13.0)* as a form. As a form above `upload_max_filesize`, with that limit. The same rule applies in the inbox | `errors.attachment.size` |
+| Size | photo at most 3 MB, PDF at most 10 MB. If the upload is larger than PHP's `post_max_size`, PHP does not read it; then also `errors.attachment.size`, with that limit in the message, raw and *(v3.13.0)* as a form. As a form above `upload_max_filesize`, with that limit. The same rule applies in the inbox. *(v3.15.0)* The exception is PHP's built-in development server (`php -S`): from PHP 8.6 on it answers a body above `post_max_size` itself with `413` and a page of its own in HTML, without the JSON envelope and without `code`; the app does not see the request. Under PHP-FPM (Docker image) and Apache it stays `errors.attachment.size` | `errors.attachment.size` |
 | Storage | all receipts together at most `attachments_max_mb` (default 500 MB) | `errors.attachment.quota` |
 
 Response `201` with the index entry:
@@ -5312,11 +6384,12 @@ in the browser before it uploads.
 `attachment_id` ([see above](#readings-client_ref-attachment_id-v310-additive)),
 `ref.type` then `reading`; for a period `period`, for a service charge statement
 `tenancy_statement`, for a supplier bill `bill` (v3.1.0).
-A receipt without a reference is orphaned: uploaded and never saved, or its
-reading was deleted or the photo detached. After **24 hours** the app cleans it
-up, on the next upload and when the snapshots rotate; until then it can be
-linked again. Files in `data/attachments/` without an index entry also go after
-24 hours.
+A receipt that was uploaded and never saved is orphaned: after **24 hours** the app
+cleans it up, on the next upload and when the snapshots rotate. *(v3.15.0)* What was
+once attached to a record stays after that record is deleted: it is listed under
+“Documents” as not linked (`unlinked_from` names the kind of record) until someone
+deletes it. Up to v3.14 that went after 24 hours as well. Files in
+`data/attachments/` without an index entry also disappear after 24 hours.
 
 **Fetch — `GET /api/attachments/{id}`.** Returns the file itself, no JSON
 envelope: `Content-Type` from the index, `Content-Disposition: inline`,
@@ -5333,12 +6406,20 @@ access to the app. Unknown ID → `404`.
   "attachments": [ { "id": "att_5f0c2a9e81d34b67", "kind": "reading_photo", "mime": "image/jpeg",
       "size": 284113, "sha256": "9c1e…", "created_at": "2026-10-07T08:12:40+02:00",
       "ref": { "type": "reading", "utility": "strom", "id": "20261007-1a2b3c4d" } } ],
-  "usage": { "count": 1, "bytes": 284113, "max_bytes": 524288000 } } }
+  "usage": { "count": 1, "bytes": 284113, "max_bytes": 524288000 },
+  "backup": { "size_bytes": 412000, "upload_max_bytes": 268435456 } } }
 ```
+
+*(v3.15.0)* `backup`: how large a backup of this installation will be (estimated from the files) and how large an
+uploaded backup may be here, as far as PHP knows (the app's 1 GB, or `post_max_size` if smaller). Limits in front of it
+(web server, proxy, Home Assistant ingress) are invisible to the app.
 
 **Delete — `DELETE /api/attachments/{id}`.** Removes the file and the index
 entry right away and takes the reference on the record with it
-(`attachment_id` on the reading); response `{deleted: true}`.
+(`attachment_id` on the reading); response `{deleted: true}`. *(v3.15.0)* A
+receipt attached in more than one place (a bill and a contract, say, or the inbox)
+gives `409 errors.inbox.linked` with the list in `detail.links`; with `?confirm=1`
+it disappears everywhere.
 
 #### `POST /api/ocr/reading`
 
@@ -5448,11 +6529,25 @@ to …”, for the local provider they are `null`.
 **Preview — `GET /api/inbox/{id}`.** `entry` (without the cache),
 `assignment` (saved or pre-filled: `utility`, `meter_id`, `contract_id`),
 `assignment_saved`, `suggested` (`by`: `meter_number`, `market_location`,
-`contract_number`, `utility`, `single_meter`, `date`), `proposals`, `schema`
-(kind per field), `review_all`, `recognize_only`, *(package betrieb)* `gist`,
+`contract_number`, `utility`, `single_meter`, `date`, *(v3.15.0)*
+`document_type`), `proposals`, `schema` (kind per field), `review_all`,
+`recognize_only`, *(v3.15.0)* `experimental: true` (only for
+`feed_in_credit`), *(package betrieb)* `gist`,
 *(v3.7.0)* `duplicates` (`[{id, name, created_at, status}]`:
 documents of the same type with the same period or effective date and the same
 numbers and amounts — in another file; nothing is deleted).
+
+*(v3.15.0, experimental)* **Credit from the grid operator — `type: feed_in_credit`.**
+Proposals of kind `feed_in_payout` (`data`: `meter_id`, `date`, `amount`,
+`period_from`, `period_until`, `part: result|advances`), taken over as a
+[feed-in payout](#feed-in-payouts-v3130) with `source: inbox`; `amount` is
+positive towards the household, negative for a repayment due. Always with
+`check: true` and the reason `experimental`, never `checked`. Notes in `hints`:
+`experimental`, `date_from_document`, `vat_included`,
+`metering_fee_deducted` (amount in `params.metering_fee`),
+`feed_in_advances_unclear`. The field `result_kind` (`payout|reclaim`) carries
+the direction, amounts have no sign; if the direction is not clear, it carries
+`direction_unclear` and there is no proposal for the result.
 
 `by: date` means *since v3.7.0*: the contract **of the same supplier** (name
 without case, punctuation and legal form) on the reference date, for a bill the
@@ -5476,7 +6571,8 @@ missing, the list computes it fresh, *v3.14.0* also after undoing a change in th
 additional payment), `date`, `price_ct`; `tone`: `good`, `warn`, `bad`,
 `neutral`. `action.kind`: `apply` (take over the ticked proposals), `link`
 (`href` in the app), `remind` (create a reminder with `due`, `POST …/remind`),
-`file` (file away). Texts are catalogue keys with raw values (dates ISO,
+`file` (file away), *(v3.15.0)* `review` (only leads there, takes nothing over:
+`target` is `proposals`, `fields` or `assign`). Texts are catalogue keys with raw values (dates ISO,
 amounts as numbers). After taking over, a bill carries `check` (`verdict`,
 `delta_eur`, `reasons`, `bill_id`) from “Check bill”; with `verdict: no_prices`
 the sentence is `inbox.gist.invoice.noPrices`, the details name
@@ -5553,13 +6649,20 @@ same page (“USt %”, “MwSt.-Satz in %”); `from: line` when the bill shows
 exactly one rate in a line of its own (“Umsatzsteuer 19 % auf …”, “zzgl. 19 %
 MwSt.”). If two rates stand there (say 7 % and 19 %), neither counts — which
 price line carries which would be a guess. Otherwise the price stays as printed
-and the flag as before. “Different VAT
+and the flag as before. *(v3.15.0)* If the head of the price table (the first
+line without a digit above the line of the quote, at most 15 lines, same page)
+says net or gross, the entry or field carries `basis_read: net|gross`. If the
+quote itself says nothing and the model says the opposite of the head, the VAT
+counts as not recognised: the price stays flagged and does not go into the
+contract. Without a statement from the model the head alone converts nothing;
+it never overrules an entry the user corrected. Only reading the document again
+reads `basis_read`. “Different VAT
 rate” needs the rate of the contract price: from a document on the contract
 (contract confirmation or price change from the inbox, rate in the quote of
 the price or in the field `vat_pct`) or from the same bill. Balance and
 forecast keep calculating with the contract’s gross prices. Helper fields
 (`basis`, `vat_pct`, `base_price_basis`, `base_price_vat_pct`, `vat_pct` of
-the confirmation) never flag. A reading carries `schema_version` **7**; the
+the confirmation) never flag. A reading carries `schema_version` **8**; the
 cache depends on this version. A document read with an older version keeps its
 reading until you read it again: the app recognises net there from the quote,
 only reading again asks the model for the new fields. Reading again without
@@ -5686,7 +6789,18 @@ are the advance payments made in the period according to the bill (on the
 contract the first row of `advance_payments`, evenly per month or on the dates
 of the payments, then a row with 0 until the new plan). `gap` names this €0 row
 as a note: `from` the day after the period, `to` the day before the first new
-due date, or `null` if the bill names no new advance payment. After taking over, the
+due date, or `null` if the bill names no new advance payment. *(v3.15.0)* Which
+total `paid` carries, the app decides from the values (also for documents read
+earlier): if the single amounts differ from the stated total by more than 5 cents,
+the total only counts when total amount − total = result (to 5 cents); otherwise
+there is no `paid` row, even if the single amounts added up. Without a
+contradiction the stated total counts, without one the sum of the single amounts,
+as long as the bill does not demonstrably fail to add up with it. A total the user
+confirmed always counts, and so do the single amounts if the user confirmed or
+corrected every one of them (`item_edits`); a total read with doubt does not count
+as stated. If the bill
+names advance payments and no row results, the proposal carries the note
+`advances_unclear` in `hints` (no flag). After taking over, the
 document is assigned to the new contract; an assignment that only taking over
 stored carries `auto: true`, and the preview then shows `assignment_applied:
 true` instead of `assignment_saved` (additive). If a contract
@@ -5756,9 +6870,36 @@ confirmation `basic_supply`. `basic_supply`, `credits.label`, `credits.kind`,
 helper fields (never flag), `file_number` is a helper entry. Documents read
 before keep their reading; only reading again asks for the new fields.
 
+*(v3.15.0, `schema_version` 8)* **Partial quantities on the bill.** New list
+field `quantity_parts` on the bill: if it splits the consumption into several
+“unit price” lines (Arbeitspreis) with their own period (for example before and
+after a price change), one item per line `{from, to, kwh, ct, amount, basis,
+vat_pct}` with its own quote; not the energy tax or CO₂ price lines. For
+**water** one item per section and line `{section, from, to, m3, eur_per_m3,
+amount, basis, vat_pct}`: the section (`trinkwasser`, `schmutzwasser`) also from
+the heading above the lines, the price in € per m³ as printed (on the bill in ct
+per m³), the rate per section; taken over only once a section has at least two
+lines, then all lines of both sections; not rainwater, not standing, basic or
+provision charges. The fields are added, the version stays 8. No core field and no mandatory review; the VAT rate is read as for the
+unit prices (quote, tax column, VAT line). The “bill” proposal takes them over
+as `quantity_parts` (see [Supplier bills](#supplier-bills-v310)), with
+`quantity_parts` in `sources`, when there are **at least two** lines and none is
+flagged; a flagged line, one without dates or quantity or one outside the
+period holds all of them back, and the proposal names the open point
+`{field: "quantity_parts", reason: "unsure"}`. Confirming or correcting the line
+(`item_edits`) brings them along. A bill without partial quantities stays as it
+was. A new version of a recorded bill (conflict, correction) brings its partial
+quantities; if the bill is already recorded with the same values (`exists`),
+add them in the form. The draft “Household from documents”
+(`GET /api/inbox/draft`) takes them into the “bill” entry by the same rule
+(field `quantity_parts`, kind `parts`): different partial quantities of two
+versions are a decision, a recorded bill without partial quantities gets them
+added (`update`), one with other partial quantities is a conflict (`conflict`).
+
 **Change — `PATCH /api/inbox/{id}`** with `assignment`, `edits`
 (`{field: value}` confirmed or corrected; `null` takes it back), `type`
-(another type: the reading is discarded), `status` (`filed` file away, `new`
+(another type: the reading is discarded), `status` (`filed` file away, *(v3.15.0)*
+without a stored assignment with the prefilled one, marked `auto: true`; `new`
 back; *(v3.12.0)* `failed` only with `reason: "pdf_unreadable"`: the browser
 could not read the PDF, the entry is then “failed” with the error
 `errors.inbox.pdfUnreadable`; a done or filed document stays) or `note`.
@@ -5952,10 +7093,19 @@ with `error`, `code`), `created` (`meters`, `meter_changes`, `contracts`,
 was taken over in `applied`, assignment set, marks and key message `gist`
 renewed as after `POST /api/inbox/{id}/apply`), probable duplicates `filed`
 when their original is `done`; the list keeps working out `duplicate_of` from
-the content, it is not stored.
+the content, it is not stored. *(v3.15.0)* Duplicates get the assignment of their
+original; `documents` also names `linked` and `unlinked` (documents of the draft with
+and without a place).
 
-**Delete — `DELETE /api/inbox/{id}`.** The entry; the PDF only while it hangs
-at the inbox alone.
+**Delete — `DELETE /api/inbox/{id}`.** The entry and its PDF. *(v3.15.0)* If the
+document is attached anywhere (stored assignment, something taken over from it, a
+receipt on a record), the server answers `409 errors.inbox.linked` and nothing is
+deleted; `detail.links` names every place: `{type, utility?, id, keeps_file, …}`
+with `type` `contract`, `meter`, `bill`, `reading`, `period`, `tenancy_statement`
+or `activity` and details to name it (`provider`, `start`, `end`, `name`,
+`period_from`, `period_to`, `date`, `counter`). With **`?confirm=1`** it deletes
+anyway; the PDF only stays where `keeps_file` is true (the record itself names it
+as a receipt). Up to v3.14 the call deleted an assigned document without asking.
 
 **Reminder — `POST /api/inbox/{id}/remind`** with `{date: "YYYY-MM-DD"}`
 *(package betrieb)*: a reminder for the document (payment reminder: “sort out
@@ -5985,6 +7135,28 @@ receipt store is full — the file stays), for `skipped` `symlink`,
 (`folder.writable: false` in `GET /api/inbox`), it reads nothing in, not in the
 run after a request either: the lists stay empty, the files stay, and only then
 the answer also carries `"blocked": "not_writable"`.
+
+#### Documents — `GET /api/documents`
+
+*(v3.15.0)* All documents of the installation, newest first; the inbox is the view of the open ones. Each appears once in
+`documents`: `{id, attachment_id, inbox_id, title, label, file_name, type, photo, mime, size, added, date, provider,
+utilities, status, links, unlinked_reason}`.
+
+- `title` is the readable name in the language of the request: type, supplier and date of the document, without a reading
+  type and arrival date; a name given by hand (`label`) comes first. The file name is in `file_name`.
+- `links` names every place like `detail.links` when deleting; `taken_over: true` means the record or a value in it came
+  from the document. It cannot be unlinked there (`400 errors.document.takenOver`). Without a place `unlinked_reason` says why: the kind of the
+  deleted record (`bill`, `contract`, …), `detached` (unlinked there) or the state from the household from documents (`duplicate`, `no_utility`,
+  `no_meter`, `meter_choice`, `no_start`, `nothing`).
+- `status`: `open` (waits in the inbox), `filed`, `done` or `null` (never in the inbox).
+- `targets` lists contracts (ended ones too), meters and bills a document can be attached to.
+
+**Name — `PATCH /api/documents/{id}`** with `{label}` (at most 120 characters). **Places —**
+`POST` and `DELETE /api/documents/{id}/links/{type}/{u}/{target}` with `type` `contract`, `bill` or `meter`. Contract and
+bill then name the file themselves as a receipt. The meter is part of the document’s assignment and can only be set while
+there is none (otherwise `400 errors.document.notLinkable`). A detached contract or meter counts as the person’s choice.
+If the target does not exist, `404`. Response: the document as in the list. Deleting goes through the inbox or the
+receipts.
 
 #### File — `GET /api/utility/{u}/dossier`
 
@@ -6185,9 +7357,44 @@ missing.
 For a profile per quarter hour the reading must arrive at least every 15
 minutes — in Home Assistant an automation with `time_pattern` and
 `minutes: "/15"`. Since v3.3.0 the template’s REST command sends `timestamp`
-along; its automation, however, sends once a day (23:55), and nothing is spread
+along; its automation, however, sends once a day (since v3.15.0 at 0:00, before that 23:55), and nothing is spread
 over more than six hours ([Home Assistant](../anleitungen/home-assistant.md)).
 Readings up to six hours apart are spread evenly over their gap.
+
+#### Reading at midnight: `"day": "midnight"` *(v3.15.0)*
+
+The app reads the reading of a day D as the reading at the **start** of D (midnight), as the bill does. Up to 3.14 a push
+at 23:55 with `date` = D put the reading from the end of the day on D; every month thus got the first day of the next.
+With the optional field `day` and the value `"midnight"` the timestamp decides:
+
+<!-- doc-claim: ingest-midnight -->
+- `timestamp` is then required, otherwise `400` `errors.ingest.dayNeedsTimestamp`; a value other than `"midnight"` is `400`
+  `errors.common.valueInvalid`. **`date` does not win** (it may come along so that older versions of the app read the push
+  as before).
+- Only in the **window from 22:00 to before 02:00 local time** (the installation’s time zone) does the value become the
+  reading of a day: from 22:00 on the reading of the next day, up to 01:59 that of its own day. Counted on the clock; on the
+  days the clocks change, 02:00 to 02:59 always lies outside.
+- The push **closest to midnight** wins; on a tie the later one (00:05 against 23:55), within the same minute the new one.
+  The order of arrival does not matter. The reading carries the time of the value as
+  [`time_of_day`](#readings-time_of_day-v3150) (`HH:MM`). A reading without a time (by hand, from a file) gives way to the
+  push as with the upsert per day.
+- Answer as above, plus `time_of_day`. A push in the window that loses: `status` **`kept`** (`200`, `date`, `reading_id`
+  and `counter` of the stored reading). A push **outside** the window creates no reading and only feeds the quarter hours:
+  `status` **`outside_window`** (`200`, `date` and `reading_id` `null`). Suspect check and quarter hours as with every push;
+  the comparison is with the reading before the day, not with the reading of the same day that the push may replace (it may
+  have been measured later). In a batch `kept` and `outside_window` are counted too (additive).
+- A push before midnight creates the reading of the next day; until midnight it is planned (`is_future`), after that it
+  counts. If no closer push comes after midnight, the next push of the same meter removes the flag.
+<!-- /doc-claim -->
+
+```json
+{ "utility": "strom", "meter": "stromzaehler_haus", "value": 12345.6,
+  "timestamp": "2026-12-01T00:00:00+01:00", "date": "2026-12-01", "day": "midnight" }
+```
+
+Without `day` everything stays as before, also for templates from v3.3.0 on with `timestamp`.
+**The history stays as it is:** readings from before carry no time, and the app does not shift them. Since v3.15.0 the app’s template sends at 0:00
+with `date` = today and `"day": "midnight"` ([Home Assistant](../anleitungen/home-assistant.md)).
 
 #### Batch *(v3.1.0)*
 
@@ -6450,7 +7657,7 @@ input does not match the schema) are not protocol errors but a result with
 `{code, message}`, with schema errors also `errors` `[{path, rule, expected}]`.
 Every figure carries its basis as a number object
 `{value, unit, basis, range?, as_of?, parts?, uncertain?, derived?, sign?}`
-with `basis` from `measured`, `entered`, `distributed`, `assumed`, `estimated`;
+with `basis` from `measured`, `entered`, `law` *(v3.15.0: from the law, country core)*, `distributed`, `assumed`, `estimated`;
 text that someone typed in or that a document brought along (names, notes,
 quotes) only appears in the field `untrusted`.
 
@@ -6471,7 +7678,10 @@ to class B of the stability promise. Setup and examples:
 | `get_contracts` | `mcp` | contracts with prices, cancellation date and balance |
 | `get_consumption` | `mcp` | consumption and costs per month, year or billing year |
 | `get_forecast` | `mcp` | forecast per month with range |
+| `get_dynamic_tariff_check` | `mcp` | is a dynamic tariff worth it? *(v3.15.0)* |
 | `run_scenario` | `mcp` | what if, against the base case |
+| `run_house_scenario` | `mcp` | heating, electricity and PV of the house together *(v3.15.0)* |
+| `get_workshop_stages` | `mcp` | workshop in three stages *(v3.15.0)* |
 | `list_readings` | `mcp` | readings of a meter |
 | `list_bills` | `mcp` | recorded bills |
 | `check_bill` | `mcp` | recalculate a bill: verdict, reasons, difference |
@@ -6483,7 +7693,8 @@ to class B of the stability promise. Setup and examples:
 | `read_document` | `mcp_write` | the AI reads a document itself (fields with quote and page, checked against the text) |
 | `propose_reading` | `mcp_write` | propose a reading (writes only the proposal) |
 | `propose_document` | `mcp_write` | propose taking over a document |
-| `apply_proposal` | `mcp_write` | apply a proposal with its ID and summary |
+| `propose_workshop_scenario` | `mcp_write` | propose a selection to the workshop, applied only in the app *(v3.15.0)* |
+| `apply_proposal` | `mcp_write` | take over a proposal with its ID and summary |
 | `cancel_proposal` | `mcp_write` | discard a proposal |
 <!-- /mcp-tools -->
 
@@ -6494,7 +7705,8 @@ nothing: the person confirms in the app, and the proposal is then valid for 24 h
 Every balance (`balance_today`, `balance_measured`, `expected_balance`,
 `settle_balance`, billing year, bill result, *(v3.13.0)* balance at billing in
 `run_scenario`) carries next to `sign` the fields `meaning`
-(`credit`, `back_payment`, `balanced`, `payout`, `reclaim`, `no_price`, *(v3.13.0)* `too_few_readings`) and `text`, a ready
+(`credit`, `back_payment`, `balanced`, `payout`, `reclaim`, `no_price`, *(v3.13.0)* `too_few_readings`, *(v3.15.0)*
+`provisional`: days without a price in the period, an amount without a verdict like the balance card) and `text`, a ready
 sentence in the server’s language (“Credit of €828.01”). An answer with a balance also has
 a second text block in `content`, one line per balance: some programs pass on only
 `content`. Money is `cost` for consumption, `revenue` for feed-in (`accounting_kind:
@@ -6539,6 +7751,7 @@ without an advance payment) comes as `{}`, never as `[]`.
 | `yearly_report` | `year` (YYYY), `billing_period` (`true`/`false`) |
 | `bill_review` | `document_id`, `bill_id`, `utility` |
 | `deadlines_check` | `days` (1 to 366) |
+| `workshop_proposal` | none *(v3.15.0)* |
 <!-- /mcp-prompts -->
 
 `prompts/get` returns a `user` message with steps, outline and rules in the
@@ -6570,17 +7783,20 @@ the same values.
 | Tool | Inputs | Returns | Like |
 |---|---|---|---|
 | `list_meters` | `utility`, `include_inactive` | meters and groups, last reading | `GET /api/utility/{u}/meters` |
-| `get_overview` | `utility`, `meter` | per meter the last reading, year and month up to the last reading, twelve-month forecast, current contract (prices, balance to date, balance at the last reading, expected balance, suggested advance payment), tank; deadlines, suspect readings. *(v3.13.0)* On registers of a group with a group contract `group_forecast_12m` (forecast of the group including the standing charge, once, then `same_as`); for the feed-in with recorded payouts the status carries `payouts_received` (`entered`), `payouts_open`, `payouts_open_at_settle`. *(v3.14.0)* Per meter `last_change_date` and `days_since_change` (last change of the reading, as in `/api/summary`); among the deadlines of `get_deadlines` also `reading_stale`; *(v3.14.0, onboarding)* `demo_household` `{persona, loaded_at, note}` as the first field, only while the example household is loaded (`note`: a sentence for the AI that it is not the person’s household) | `GET /api/summary` |
+| `get_overview` | `utility`, `meter` | per meter the last reading, year and month up to the last reading, twelve-month forecast, current contract (prices, balance to date, balance at the last reading, expected balance, suggested advance payment), tank; deadlines, suspect readings. *(v3.13.0)* On registers of a group with a group contract `group_forecast_12m` (forecast of the group including the standing charge, once, then `same_as`); for the feed-in with recorded payouts the status carries `payouts_received` (`entered`), `payouts_open`, `payouts_open_at_settle`; *(v3.15.0, #128)* with an advance plan the balance is remuneration minus advances, the current advance is under `prices.advance`, there is no `suggested_advance`, and `payouts_in_plan` (payouts in the months of the plan that do not count again; only when above 0). *(v3.14.0)* Per meter `last_change_date` and `days_since_change` (last change of the reading, as in `/api/summary`); among the deadlines of `get_deadlines` also `reading_stale`; *(v3.14.0, onboarding)* `demo_household` `{persona, loaded_at, note}` as the first field, only while the example household is loaded (`note`: a sentence for the AI that it is not the person’s household). *(v3.15.0)* Per meter `dashboard_price` (unit price, for gas also per m³, standing charge per day, `next_change`; as `price` in `/api/summary`, read only); *(v3.15.0, F1052)* `pv_payback` as the last field, only with plug-in solar without a feed-in meter or an entered investment: `plug_in`, `self_consumption` `{source: assumed|measured|missing, assumed_share}`, `investment_missing` (only for plug-in solar without a price), `investment` (`entered`), `commissioned_on`, `benefit_since_commissioning` and `benefit_per_year` (avoided purchase plus feed-in revenue; basis the weakest of price, assumption and interpolated months; per year from the last at most twelve months, with fewer than twelve `estimated` and `uncertain: ["annualised"]`), `break_even` `{month, reached, projected, years}` — the same figures as `GET /api/pv-summary` (`payback`); read-only, no proposal sets price, commissioning or share | `GET /api/summary`, `GET /api/pv-summary` |
 | `get_deadlines` | `days` (1 to 366, 60), `include_done`, `utility` | entries from “To do” with `date_source` (`entered` or `derived`), at most 100 | `GET /api/agenda` |
 | `list_readings` | `utility`, `meter`, `from`, `to`, `limit` (up to 100, 50), `include_planned` | readings with `basis` (`measured` or `estimated`), the most recent | `GET /api/utility/{u}/readings` |
 | `get_insights` | `category` | recommendations, each with `basis: estimated`, figures under `figures`, at most 30 | `GET /api/recommendations` |
 | `get_yearly_report` | `year` (default: previous year), `utilities`, `billing_period` | consumption, costs and CO₂ per utility, months per meter, on request the billing years that end in the year | `GET /api/reports/yearly` |
 | `get_contracts` | `utility`, `meter`, `include_past` | contracts per meter or group with phase, deadlines (`notice_source`, `renewal_term`), successor (`gap_days`, `gap_covered`), prices, status and rights notes; contract and customer number only with `mcp_share_identifiers`, under `untrusted`. *(v3.13.0)* A settled earlier contract (`settled_until`) names in its status only `balance_today` and `expected_balance` at 0.00 (`entered`) with the sentence “Settled: billed with the bill up to …”, no `balance_measured`. *(v3.14.0)* Due dates without a rhythm: `prices.advance_dates_per_year` (instalments per year, unit `dates/year`, like `current_advance_dates_per_year`); the advance then applies per date | `GET /api/utility/{u}/meters/{id}/contract-status` |
 | `get_consumption` | `utility`, `meter`, `granularity` (`month`, `year`, `billing_period`), `from`, `to` (YYYY-MM), `heat_adjusted` | rows with `basis` per row, at most 60 (the most recent), total as a number object | `GET /api/utility/{u}/[meters/{id}/]consumption`, `…/billing-periods` |
-| `get_forecast` | `utility`, `meter`, `months` (1 to 60, 12) | months with band, total, annual value with range, model and quality, warnings; all `estimated`. *(v3.13.0)* A register of a group with a group contract names `priced_by_group` (the group as `meter` returns the costs including standing charge and advance payment); its months are billed by the group contract: costs at the unit price of the register, without one `price_missing` | `GET /api/utility/{u}/meters/{id}/forecast` |
-| `run_scenario` | `utility`, `meter` (instead of `meter_id`), otherwise like the forecast workshop: `winter_pct`, `room_temp_delta`, `saving_pct`, `baseload_pct`, `ev_km`, `jaz_from`, `jaz_to`, `measures`, `tariff`, `budget_eur`, *(v3.12.0)* `price_pct`, `replace`, `pv_size_pct`, `pv_kwp_now`, `battery_kwh`, `self_use_pct`, `feed_in_ct` … | baseline, scenario and difference, months, advance payment, balance at settlement, ranking; all `estimated`. *(v3.12.0)* `profile`: the group’s examples with `arguments` (path, value, `basis: assumed`), measures, levers; `calc`; for deliveries `delivery`, `tank`, `replacement` (assumptions `assumed`), for solar `pv` (measured year `measured`, scenario `estimated` with a `range` without quarter-hours) | `POST /api/forecast/scenario` |
-| `list_bills` | `utility`, `meter` | recorded bills, amounts `entered`, at most 50; `reading_estimated`, `estimated_end_reading` (`estimated`); invoice number only with `mcp_share_identifiers`, under `untrusted` | `GET /api/utility/{u}/bills` |
-| `check_bill` | `utility`, `bill_id` | verdict, reasons with text, the bill against the own calculation, edges with their basis, difference, missing prices, gas factors, findings “Your rights as a customer” (deadline `deadline`; if it moved to the next working day, also `nominal_end`); invoice number as in `list_bills` | `GET /api/utility/{u}/bills/{id}/check` |
+| `get_forecast` | `utility`, `meter`, `months` (1 to 60, 12) | months with band, total, annual value with range, model and quality, warnings; all `estimated`. *(v3.13.0)* A register of a group with a group contract names `priced_by_group` (the group as `meter` returns the costs including standing charge and advance payment); its months are billed by the group contract: costs at the unit price of the register, without one `price_missing`. *(v3.15.0)* `price_from` on a month: contract with prices per month, the price comes from this earlier month (assumption); likewise on the months of `get_consumption`, there with `price_basis: assumed` | `GET /api/utility/{u}/meters/{id}/forecast` |
+| `get_dynamic_tariff_check` | *(v3.15.0)* `meter` (electricity meter) | per saved dynamic offer the bill of the last twelve full months (`bill`), the same months with the offer including the metering system (`with_offer`) and the difference (`difference`, positive: costs more), both `estimated` with a `range`; `result` (`cheaper`, `more_expensive`, `even`, `depends_on_assumptions` when the ends of the range disagree), `assumptions` (every assumption as a sentence as on the card), `months_without_price`, `months_without_bill`; without an offer `reason: no_dynamic_offer`. The name of the offer is under `untrusted` | `GET /api/utility/strom/meters/{id}/dynamic-tariff-check` |
+| `run_scenario` | `utility`, `meter` (instead of `meter_id`), otherwise like `POST /api/forecast/scenario`: `winter_pct`, `room_temp_delta`, `saving_pct`, `baseload_pct`, `ev_km`, `jaz_from`, `jaz_to`, `measures`, `tariff`, `budget_eur`, *(v3.12.0)* `price_pct`, `replace`, `pv_size_pct`, `pv_kwp_now`, `battery_kwh`, `self_use_pct`, `feed_in_ct` … | baseline, scenario and difference, months, advance payment, balance at settlement, ranking; all `estimated`. *(v3.12.0)* `profile`: the group’s examples with `arguments` (path, value, `basis: assumed`), measures, levers; `calc`; for deliveries `delivery`, `tank`, `replacement` (assumptions `assumed`), for solar `pv` (measured year `measured`, scenario `estimated` with a `range` without quarter-hours) | `POST /api/forecast/scenario` |
+| `run_house_scenario` | *(v3.15.0)* `heat` (`utility`, `meter` instead of `meter_id`, `measures`, `replace`), `power` (`meter`, `working_price_ct`, `ev_km`, `ev_kwh_per_100km`, `ev_charging`, `supply`), `pv` (with `new`: new PV from an offer, *(E72)* with `smart_meter`), `battery`, `prices` (with `interest_pct`), `years` (1 to 30, 20), `budget_eur` | house today and after per energy carrier (`carriers`), difference per year with a `range` without quarter-hours, CO₂, new load and how much of it the PV covers, *(eeg2)* `feed_in_cap` (feed-in limit of the new PV system under the EEG 2027: `applies`, `share` `law`, `curtailed_max`, `source`; no field without a limit), purchase cost (`entered`; *(v3.15.0)* `null` without any purchase), payback in years, net present value and discounted year (rate 3 % `assumed` when not given), sensitivity, with a budget two proposals (`budget`, budget and costs `entered`), assumptions with `origin` and `basis` (example values `assumed`); everything `estimated`, every figure a number object | `POST /api/forecast/scenario/household` |
+| `get_workshop_stages` | *(v3.15.0)* like `POST /api/forecast/scenario/stages`: `basis`, `model`, `regression`, `weather`, `heat` (`meter` instead of `meter_id`), `saving` (without own measures; contracts only as `contract: true`, the cheapest offer per contract as on the page; with `p14a` “register under § 14a”), `ev`, `invest`, `p14a` (grid unit price, module of the new heat pump, layout, installation), `costs`, `boiler_due`, `money` (*(co2w)* with `co2_scenario_eur_t`, `co2_scenario_from`), `search` | `stages` (`today`, `saved`, `reference`, `invested`, each `cost_year` with `range`, `cost_month`, `co2_kg`), `steps` (the stairs), `heating` (heating load, switch point, `chosen` with the share of own sun and the immersion heater, `existing_hybrid`), `solar`, `money` (`purchase`, `saving_year`, `paid_after_months`, `plus_at_end`), search `proposals`, `p14a` (grid unit price with `basis`, per device stage, module, `saving_year`, `grid_kwh`), *(co2w, only with a price)* `co2_scenario` (`price` and `from` with `basis`, `origin` `settings` or `entered`, `from_origin`, `surcharge` per fuel in ct/kWh, `reference_year`, `with_year`), `values` (values used with `basis`: measured, entered or assumed; from the settings `entered`), `missing`, `not_included`, `warnings`; everything `estimated` | `POST /api/forecast/scenario/stages` |
+| `list_bills` | `utility`, `meter` | recorded bills, amounts `entered`, at most 50; `reading_estimated`, `estimated_end_reading` (`estimated`); *(v3.15.0)* `quantity_parts` (partial quantities on the bill: `from`, `to`, `quantity`, `price`, `amount` `entered`, `basis`, `vat_pct`; for water also `section`, quantity in m³, price in ct/m³); invoice number only with `mcp_share_identifiers`, under `untrusted` | `GET /api/utility/{u}/bills` |
+| `check_bill` | `utility`, `bill_id` | verdict, reasons with text, the bill against the own calculation, edges with their basis, difference, missing prices, gas factors, findings “Your rights as a customer” (deadline `deadline`; if it moved to the next working day, also `nominal_end`); *(v3.15.0)* `quantity_parts` per part: `invoice` (as in `list_bills`), `gross_price`, `contract_price`, `recalculated` (derived), `estimate` (`distributed`: what your own readings suggest over the days of the part), `price_ok`, `amount_ok`, plus `covers`, `used`, `sum`, `measured`; for water `sum` is the sum of the drinking water parts, plus `missing_sections` (sections without partial quantities); read only, partial quantities are proposed only by the inbox; invoice number as in `list_bills` | `GET /api/utility/{u}/bills/{id}/check` |
 
 Basis per value:
 
@@ -6705,6 +7921,40 @@ of a list the person has decided in the app show up in `get_document` with
 left out. A proposal from a confirmed or corrected entry no longer carries a check
 mark and can be chosen through `propose_document`. The note of `propose_reading`
 has at most 200 characters ([maximum lengths](datenmodell.md#maximum-lengths-for-free-text-v3130)).
+*(v3.15.0)* If the “bill” proposal carries partial quantities (`quantity_parts`), the
+summary names each of them (“partial quantity {from} to {to}: {quantity} × {price} = {amount}”),
+because they decide what “Check a bill” calculates with; there is no proposal kind of their own.
+For water the section comes first (“drinking water partial quantity {from} to {to}: 45 m³ × 200 ct/m³ = {amount}”).
+
+*(v3.15.0)* <!-- doc-claim: mcp-workshop-proposal (McpWorkshopProposalDocsTest) -->
+**Proposal for the workshop** (`propose_workshop_scenario`): the AI sends a selection in the
+form of the page: `saving` (levers from stage 2 as with `get_workshop_stages`, plus `contract`
+for the cheapest offer from “Check a switch”; not given means 0 or off; only `p14a`, “Register under
+§ 14a”, is on when not given, as on the page, and the summary then names it if a device for it is in the house), `choice` (like
+`proposals[].choice`), `budget_eur`, `money` (`mode`, `own_eur` only with `mix`,
+`loan_years`) and `reason`, one sentence on why (foreign text under `untrusted.reason`).
+Limits and steps are those of the page’s sliders (one source:
+`public/js/lib/werkstatt-limits.js`); anything off them is rejected
+(`errors.mcp.workshop.step`, `errors.mcp.workshop.combination`), as is a selection without levers and
+technology (`errors.mcp.workshop.nothing`), a subsidy with a code of its own (`errors.mcp.workshop.subsidy`). The AI does not propose costs, prices, interest or
+weather. The server calculates the selection once with the body the page sends after
+“Take over” and returns `figures` (`today_month`, `month`, `purchase`, `rate_month`,
+`paid_after_months`, all `estimated`), `missing`, `summary` and `message`. The proposal
+is always valid for **24 hours** and is **always confirmed in the app**, in the workshop,
+even with `mcp_apply_in_app` switched off: `apply_proposal` always answers
+`status: "awaiting_confirmation"` for it. `GET /api/mcp/proposals` lists it with
+`kind: "workshop"` and `workshop {selection, figures, as_of}`. Taking it over in the app only
+sets the workshop’s inputs; the data does not change apart from an entry in the history
+(`subject.kind: "workshop"`, action `updated`, without a way back). <!-- /doc-claim -->
+
+*(v3.15.0)* **Inbox hidden** (`inbox_hidden`, [Settings](einstellungen.md#hiding-the-inbox-v3150)):
+`list_documents`, `get_document`, `get_document_schema`, `read_document` and
+`propose_document` stay in the tool list and answer without an error with
+`{"hidden": true, "message": "…"}` (a sentence in the language of the
+request); `list_documents` also with `"documents": []`. Nothing is read or
+written. The resource `energietracker://dokument/{id}.pdf` returns the same
+sentence as text. The output schemas name both forms (`oneOf` over
+`required`). `/api/inbox` itself stays unchanged.
 
 ### `/api/session`, `/api/session/password`, `/api/auth/keys` *(v2.6.0)*
 
@@ -6848,7 +8098,7 @@ in total lock everyone (see above, `429`). Outside mode `password` → `400`
 
 | Route | Body | Response | Errors |
 |---|---|---|---|
-| `PATCH /api/session/me` | `{ui_level?, language?}`; `null` or `""` removes your own value | your own person | `400` `errors.users.noUser` (no person signed in: without sign-in or with an API key); `400` `errors.settings.valueInvalid` (unknown level or language) |
+| `PATCH /api/session/me` | `{ui_level?, language?, ui_tech?}`; `null` or `""` removes your own value; *(v3.15.0)* `ui_tech` a boolean (“Show technology and connections”) | your own person | `400` `errors.users.noUser` (no person signed in: without sign-in or with an API key); `400` `errors.settings.valueInvalid` (unknown level or language, `ui_tech` not a boolean) |
 | `POST /api/session/me/password` | `{current, password}` | `{changed: true}` and a new session cookie | `400` `errors.users.noUser`; `400` `errors.users.proxyNoPassword` (person from the proxy); `401` `errors.auth.wrongPassword` or `429` `errors.auth.locked` (previous password); `400` `errors.auth.passwordTooShort` (fewer than 8 characters); `409` `errors.auth.passwordFixed` (`u_admin` with `ET_ADMIN_PASSWORD_HASH`) |
 | `GET /api/users` | — | list of people, including `u_admin` while it exists | — |
 | `POST /api/users` | `{name, password, role?}`; `role` default `member` | `201` with the person (`source: "password"`) | `400` `errors.users.nameInvalid`, `errors.users.roleInvalid`, `errors.auth.passwordTooShort`; `409` `errors.users.nameTaken` |
@@ -6873,8 +8123,11 @@ current device right away. The other people stay signed in.
 `reason` ∈ `manual` (own snapshot, `backup_…`), `restore` (before import/restore),
 `migration`, `demo`, `v09`, `inbox` (before “take over household from documents”),
 since v3.12.0 `concept` (before the metering concept, `concept_…`), since v3.14.0 `import` (before
-the move from another app, `pre-import-…`), `reset` (before “start over”, `pre-reset-…`), `delete` (before “delete a meter with its data”, `pre-delete-…`) and `auto` (any other prefix). **Retention:** of your own the last ten; automatic
-ones 30 days, keeping at least the three newest per occasion. **Since v3.12.0 no
+the move from another app, `pre-import-…`), `reset` (before “start over”, `pre-reset-…`), `delete` (before “delete a meter with its data”, `pre-delete-…`), since v3.15.0 `own_house` (your own household before a sample household, after things went on empty, `own-house-…`) and `auto` (any other prefix). **Retention:** of your own the last ten; automatic
+ones 30 days, keeping at least the three newest per occasion. *(v3.15.0)* `own_house` stays until someone deletes the
+snapshot: “leave the sample household → empty” and “start over → completely empty” in the sample rename the marker’s
+`pre-demo-…` snapshot when your own household lay underneath (up to v3.14 it aged afterwards like any other).
+**Since v3.12.0 no
 automatic snapshot pushes out one of your own:** up to v3.11 the snapshots before the
 metering concept counted as your own, and after ten runs of the assistant a backup you
 made yourself was deleted. If several are made in the same second, the running number
@@ -6901,13 +8154,15 @@ backup changes nothing and answers `400` with `detail.problems` (at most 50):
   10¹²), `number:<field>` (number outside its limits, such as tank size, tank stock, price per reading, amount of a
   delivery), `amount` or `amount:<list>` (amount in a price or advance list), `bool:<field>` (neither yes nor no),
   `text:<field>` (a list or an object instead of text, v3.13.0), `list:<field>`, `object:<field>`,
-  `value:<day>.<field>` (temperature), `too_long:<field>` (free text above its limit, v3.13.0, up to v3.13 with `field`
+  `time:<field>` (not a time of day HH:MM, such as the time of a reading, v3.15.0), `value:<day>.<field>` (temperature), `too_long:<field>` (free text above its limit, v3.13.0, up to v3.13 with `field`
   and `max`), `personal:<field>` (letter detail not text), `setting:<key>` (a setting `PATCH /api/settings` rejects),
   `recurrence` (rhythm of a reminder). Since v3.14.0 references into nothing and every value the stock reports as well
   are no longer a problem (see below, “Entries without their target” and “Values from older versions”).
-- **History, people, inbox:** `action`, `subject`, `id`, `status`, `assignee_id`, `assignee_former`.
+- **History, people, inbox:** `action`, `subject`, `note` (history note that is not text, v3.15.0), `id`, `status`,
+  `assignee_id`, `assignee_former`.
 - **Receipts** *(v3.1.0)*: `id` and `mime` (index entry in the pot `attachments`), `unknown:<id>`, `sha256:<id>` and
-  `mime:<id>` (file in the pot `attachment_files`, see below), `invalid:<id>` (quarter-hour series).
+  `mime:<id>` (file in the pot `attachment_files`, see below), `size:<id>` (file larger than the app accepts for a
+  receipt: photo 3 MB, PDF 10 MB, v3.15.0), `invalid:<id>` (quarter-hour series).
 
 *(v3.13.0)* What the import accepts it writes the way the write paths store it: a truth value `"false"` as `false`,
 a number `"12,5"` as `12.5`. A backup from the app does not change.
@@ -6962,7 +8217,14 @@ unknown key.
   stays. Meant for a quick backup of the figures: whoever restores such a
   backup has references to photos without a file (`404` when fetching).
 - Export and snapshot are streamed file by file; the export keeps the envelope
-  `{success, data}`.
+  `{success, data}`. *(v3.15.0)* `GET /api/backup/export?download=1` returns the same backup without the envelope as a
+  file to save (`Content-Disposition: attachment`); this is how the interface downloads it.
+- *(v3.15.0)* **Restoring file by file:** uploads and stored backups are read as a stream. The pots go through
+  `json_decode` as before; each receipt is only measured while reading (checksum, size, first bytes) and read again from
+  its place in the file, checked and written only after the snapshot and the marker. Memory no longer grows with the
+  receipts; pots and quarter-hour series are read at once as before. `POST /api/backup/import` accepts up to **1 GB** (all other large routes 256 MB); above `post_max_size` the
+  app answers `413` with `errors.backup.uploadTooLarge` (size, limit, the way via the file on the server). Broken JSON
+  stays `400` `errors.http.bodyInvalid`, also without a JSON content type.
 - The import checks every file **before the first write**: it needs an index
   entry (`unknown:<id>`), its SHA-256 checksum must match (`sha256:<id>`) and
   its content must fit the type in the index (`mime:<id>`). The receipts are
@@ -7029,14 +8291,14 @@ marker; both admins only, answer `{"restore_followup": …}`.
 ### Example households *(v3.2.0)*
 
 Next to the previous demo household with every utility (now the “showcase”,
-`showcase`) there are four example households, one for each persona of the
+`showcase`) there are five example households, one for each persona of the
 setup assistant ([Setup](../einstieg/einrichtung.md)). Class C.
 
 `GET /api/demo/status`:
 
 ```json
 { "available": true, "is_empty": true,
-  "personas": ["mieterin", "etw-fernwaerme", "eigenheim-klassisch", "eigenheim-modern", "showcase"],
+  "personas": ["mieterin", "etw-fernwaerme", "eigenheim-klassisch", "eigenheim-modern", "wohnung-balkonkraftwerk", "showcase"],
   "household": null }
 ```
 
@@ -7050,7 +8312,7 @@ setup assistant ([Setup](../einstieg/einrichtung.md)). Class C.
   meters); a household with only meters, bills or people counted as empty.
 - `personas`: the example households whose file is present; `showcase` is
   always in it.
-- `household` *(v3.14.0)*: the loaded example household `{persona, loaded_at, snapshot, before, snapshot_available, held, backup, own_house}`, otherwise `null` (marker, see below).
+- `household` *(v3.14.0)*: the loaded example household `{persona, loaded_at, snapshot, before, climate_normal, snapshot_available, held, backup, own_house}`, otherwise `null` (marker, see below; `climate_normal` since v3.15.0).
   `backup`: the snapshot of the way back as in `GET /api/backup/snapshots` (`{name, size, created_at, reason}`), `null`
   if it is missing; `own_house`: your own home with data lies under the example and the way back exists (then the
   “Leave” dialog names it for `to: empty`).
@@ -7063,6 +8325,7 @@ setup assistant ([Setup](../einstieg/einrichtung.md)). Class C.
 | `etw-fernwaerme` | owner-occupied flat with district heating (own supply contract) and electricity |
 | `eigenheim-klassisch` | detached house with gas, electricity and water including a garden meter |
 | `eigenheim-modern` | heat pump, PV with battery, wallbox with charging sessions from evcc |
+| `wohnung-balkonkraftwerk` | *(v3.15.0)* rented flat with electricity and plug-in solar without a feed-in meter (generation as daily readings from Home Assistant, purchase price) |
 | `showcase` or empty | the showcase with every utility |
 
 - An unknown persona → `400` `errors.demo.personaUnknown`; if there is data
@@ -7072,19 +8335,25 @@ setup assistant ([Setup](../einstieg/einrichtung.md)). Class C.
   state first (`pre-demo-`; back with `POST /api/demo/leave`). The experience level (`ui_level`) stays; `setup_pending` becomes
   `false`, `setup_persona` the loaded persona.
 - Response: the report of the backup import, plus `demo_import: true` and
-  `persona`; *(v3.14.0)* `snapshot`: the way back (see below). Since v3.14.0
+  `persona`; *(v3.14.0)* `snapshot`: the way back (see below); *(v3.15.0)* `backup`: the backup of this import as in
+  `GET /api/backup/snapshots` (`{name, size, created_at, reason}`, otherwise `null`); the message after loading names
+  it by occasion and time instead of the file name. Since v3.14.0
   the snapshot before loading is named `pre-demo-…` (reason `demo`, its own
   retention), up to v3.13 `pre-restore-…`.
 
 **Marker and leaving** *(v3.14.0)*. A loaded example household is marked:
-`demo_household` `{persona, loaded_at, snapshot, before}` in the settings,
+`demo_household` `{persona, loaded_at, snapshot, before, climate_normal}` in the settings,
 read-only in `GET /api/settings` (otherwise `null`; `PATCH` does not change it,
 `ignored_keys`) and as `household` in `GET /api/demo/status` (plus
 `snapshot_available`). `snapshot` is the state **before the first** example
 household: switching to another example keeps it, and so does *(v3.14.0)*
 `before` `{state, data}`: the state of the home before (`new`, `setup`,
 `ready`, `restored`; `demo` if the way back is itself an example) and whether it
-held data; a marker without this has `null`. While the marker is set,
+held data; a marker without this has `null`.
+*(v3.15.0, #112)* `climate_normal`: whether a climate normal was there before the first example (`true`, `false`;
+`null` for a marker from before v3.15.0). The normal is not a pot of the backup; your own stays unchanged in
+`climate_normal_before_demo.json` until you leave (not a pot either), together with the interim state of the weather
+sync (`weather_sync.json`). While the marker is set,
 retention does not remove this snapshot. Editing the example household leaves
 the marker in place. The AI reads it in `get_overview` (`demo_household`,
 only when loaded).
@@ -7100,7 +8369,12 @@ Without a marker `POST /api/demo/leave` answers `409` `errors.demo.notLoaded`
 (otherwise `empty` would be a “start over” without confirmation); another
 target is `400` `errors.demo.leaveTargetInvalid`. Afterwards the marker is
 gone: the state before the first example carries none (if it was an example
-itself, it carries that example’s marker). Response:
+itself, it carries that example’s marker). *(v3.15.0, #112)* Both ways bring back the climate normal from before the
+first example (if there was none, the example’s goes); “Back to before” also brings back the interim state of the
+weather sync (or none) and thus restores the data folder file by file. *(v3.15.0, #112)* If, without a marker, exactly
+the samples’ normal lies in the data folder and applies at the configured location (for example after leaving before
+v3.15), “To do” shows the hint `climate_normal_sample` (check the location). A
+marker without `climate_normal` leaves the normal as it is. Response:
 
 ```json
 { "left": true, "to": "before", "restored": "pre-demo-2026-11-28_101500.json", "snapshot": "pre-restore-2026-11-28_103000.json",

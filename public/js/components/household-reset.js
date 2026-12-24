@@ -42,8 +42,9 @@ export const RESET_EFFECTS = {
     kept: ['access', 'language', 'level', 'connections', 'snapshots'],
     after: 'afterEmpty',
   },
+  // v3.15.0 (#117) — auch hier gehen die offenen Vorschläge der KI (HouseholdService::resetKeepStructure)
   keep_structure: {
-    gone: ['readings', 'bills', 'intervals', 'activity'],
+    gone: ['readings', 'bills', 'intervals', 'activity', 'aiProposals'],
     kept: ['metersKept', 'contractsKept', 'reminders', 'tenancy', 'people', 'inbox', 'allSettings', 'snapshots'],
     after: 'afterKeep',
   },

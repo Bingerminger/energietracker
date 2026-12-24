@@ -22,7 +22,8 @@
 
 import { intlLocale, escapeHtml } from '../lib/format.js';
 import { themedColor, normalizeHex } from '../lib/utility-theme.js';
-import { t } from '../lib/i18n.js';
+import { t, tp } from '../lib/i18n.js';
+import { foldHtml } from '../lib/blocks.js';
 
 function cssVar(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -242,24 +243,28 @@ export function makeChart(canvas, config, opts = {}) {
   }
 }
 
+let tableSeq = 0;
+
 /**
  * v2.15.0 (Review FE-20) — die Zahlen hinter einem Diagramm als Tabelle zum
  * Aufklappen: für Screenreader und für alle, die einen Wert genau wissen
  * wollen. Werte kommen fertig formatiert; leere werden „–“.
+ * v3.15.0 (Sichtung E84) — derselbe Aufklapper wie „Rechenweg und Hinweise“ (lib/blocks.js foldHtml: Linie darüber,
+ * Pfeil, fette Zeile, rechts die Zahl der Zeilen), zugeklappt; bis dahin ein kleines `<details class="chart-data">`.
+ * Jedes Diagramm über makeChart() hat eine (tests/chart.test.mjs, Liste der Ausnahmen mit Grund).
  *
- * @param {{caption?: string, columns: string[], rows: Array<Array<string|null>>}} spec
+ * @param {{caption?: string, columns: string[], rows: Array<Array<string|null>>, id?: string}} spec
  */
-export function chartTableHtml({ caption = '', columns = [], rows = [] }) {
+export function chartTableHtml({ caption = '', columns = [], rows = [], id = '' }) {
   if (!rows.length) return '';
   const cell = (v, i) => i === 0
     ? `<th scope="row">${escapeHtml(v ?? '')}</th>`
     : `<td class="num">${v?.html ?? escapeHtml(v == null || v === '' ? '–' : v)}</td>`;
-  return `<details class="chart-data">
-      <summary>${escapeHtml(t('chart.dataTable'))}</summary>
+  return foldHtml({ id: id || `chart-data-${++tableSeq}`, level: 3, flat: true, cls: 'chart-table', role: 'chart-data',
+    title: t('chart.dataTable'), count: tp('chart.rows', rows.length), body: `
       <div class="table-wrap"><table class="table table--compact">
         ${caption ? `<caption class="sr-only">${escapeHtml(caption)}</caption>` : ''}
         <thead><tr>${columns.map((c, i) => `<th scope="col"${i ? ' class="num"' : ''}>${escapeHtml(c)}</th>`).join('')}</tr></thead>
         <tbody>${rows.map(r => `<tr>${r.map(cell).join('')}</tr>`).join('')}</tbody>
-      </table></div>
-    </details>`;
+      </table></div>` });
 }

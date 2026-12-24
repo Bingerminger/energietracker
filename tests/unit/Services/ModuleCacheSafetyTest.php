@@ -136,14 +136,48 @@ final class ModuleCacheSafetyTest extends TestCase
         $htaccess = self::read('.htaccess');
         self::assertStringContainsString('no-cache', $htaccess,
             '.htaccess muss Anwendungscode revalidieren lassen (Apache/Synology)');
-        self::assertMatchesRegularExpression('/FilesMatch\s+"\\\\\.\(js/', $htaccess,
+        self::assertMatchesRegularExpression('/FilesMatch\s+"\\\\\.\((css\|)?js/', $htaccess,
             'Die Regel muss auf JavaScript greifen');
 
         $nginx = self::read('docker/nginx.conf');
         self::assertStringContainsString('no-cache', $nginx,
             'Die Docker-Konfiguration braucht dieselbe Zusage wie Apache');
-        self::assertStringContainsString('public/(js|locales)', $nginx,
-            'Module und Kataloge müssen erfasst sein');
+        self::assertStringContainsString('public/(js|css|locales)', $nginx,
+            'Module, Stile und Kataloge müssen erfasst sein (Stile seit v3.15.0, #127)');
+    }
+
+    /**
+     * v3.15.0 (#127, Discussion #125) — Nach einem Update kamen alte Stile zur neuen Oberfläche, und zwar dauerhaft.
+     *
+     * Nachgestellt mit `.claude/release/sw-update-nachstellen.mjs` (Stand 3.14.0 → 3.15 mit Cache-Angaben wie nginx):
+     * Beim ersten Laden half die Selbstheilung, ab dem zweiten kamen die alten Stile zurück. Der neue Worker hatte die
+     * Shell-URLs ohne Version vorab geladen, der Browser lieferte sie aus seinem HTTP-Cache (Stile hatten keine
+     * Cache-Regel, nur Last-Modified), und stale-while-revalidate mit `ignoreSearch` gab sie bei jedem Aufruf aus.
+     * Drei Gegenmaßnahmen, jede für sich prüfbar.
+     */
+    public function testStylesComeFreshAfterAnUpdate(): void
+    {
+        $sw = self::read('sw.js');
+        self::assertStringContainsString("cache.addAll(SHELL_URLS.map(u => new Request(u, { cache: 'reload' })))", $sw,
+            'Das Vorabladen muss am HTTP-Cache des Browsers vorbeigehen, sonst landen alte Stile im neuen Cache');
+        self::assertMatchesRegularExpression("#includes\\('/public/css/'\\)[^;]*\\)\\) \\{\\s*event\\.respondWith\\(networkFirst#", $sw,
+            'Stile müssen wie der Programmcode network-first kommen');
+        $posCss    = strpos($sw, "includes('/public/css/')");
+        $posStatic = strpos($sw, 'isStaticAsset(url)) || !sameOrigin');
+        self::assertNotFalse($posCss);
+        self::assertLessThan($posStatic, $posCss, 'Der Zweig für Stile muss vor stale-while-revalidate stehen');
+
+        $htaccess = self::read('.htaccess');
+        self::assertMatchesRegularExpression('/FilesMatch "\\\\\.\(css\|js\|mjs\|json\)\$">\s*Header set Cache-Control "no-cache, must-revalidate"/', $htaccess,
+            'Apache muss Stile revalidieren lassen');
+
+        $index = self::read('index.php');
+        $posTakeover = strpos($index, "addEventListener('controllerchange'");
+        $posCssLink  = strpos($index, 'rel="stylesheet"');
+        self::assertNotFalse($posTakeover, 'Die Shell lädt einmal neu, wenn ein neuer Worker sie während des Ladens übernimmt');
+        self::assertLessThan($posCssLink, $posTakeover, 'Der Wechsel muss vor dem Laden der Stile beobachtet werden');
+        self::assertStringContainsString("'et-sw-takeover'", $index, 'Sperre gegen wiederholtes Neuladen');
+        self::assertStringContainsString('sw.controller', $index, 'Nur wenn schon ein Worker die Seite hatte');
     }
 
     /**

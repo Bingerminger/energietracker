@@ -24,6 +24,7 @@ import { rich } from '../lib/rich.js';
 export const GROUPS = [
   // ── Allgemein ──
   // v3.2.0 (F1019) — level: ab welcher Nutzungsstufe die Gruppe erscheint
+  // v3.15.0 (#104) — tech: die Gruppe folgt dem Schalter „Technik und Anbindungen“ statt der Stufe (`data-tech`)
   { gkey: 'dashboard', page: 'display', icon: 'home', level: 'advanced', fields: [
     { key: 'dashboard_months',         step: '1' },
     { key: 'forecast_months',          unitKey: 'settings.unit.months', step: '1' },
@@ -41,6 +42,10 @@ export const GROUPS = [
   { gkey: 'thanks', page: 'display', icon: 'tasse', fields: [
     { key: 'support_hint', type: 'bool' },
   ]},
+  // v3.15.0 (#104, W2-92, E75 F4) — Posteingang ausblenden: für die Installation, nur Verwalter (App::ADMIN_SETTINGS)
+  { gkey: 'inbox', page: 'display', icon: 'eingang', fields: [
+    { key: 'inbox_hidden', type: 'bool', admin: true },
+  ]},
   // v3.7.1 — Umgebungsname als Abzeichen neben dem Logo (Test, Haus …); leer = keins
   { gkey: 'environment', page: 'display', icon: 'etikett', fields: [
     { key: 'env_name', type: 'text', maxlength: 12, placeholderKey: 'settings.placeholder.envName' },
@@ -55,6 +60,8 @@ export const GROUPS = [
   // ── Haushalt & Gebäude ──
   { gkey: 'building', page: 'household:building', icon: 'block', fields: [
     { key: 'wohnflaeche_m2', unit: 'm²', step: '1' },
+    // v3.15.0 (K3) — wieder wirksam: die Werkstatt schlägt daraus die Heizflächen vor (ScenarioStages::surfaceFromYear)
+    { key: 'baujahr', step: '1' },
     // v2.10.0 — Klartext statt Kürzel: efh zählt als Ein-/Zweifamilienhaus (GEG § 82)
     { key: 'gebaeudetyp',    type: 'select', options: ['efh', 'rh', 'mfh', 'whg'], optionLabels: 'settings.buildingTypes' },
     // v2.10.0 (CALC-07) — für die energieausweis-nahe Kennzahl
@@ -105,11 +112,13 @@ export const GROUPS = [
     { key: 'billing_cycle_anchor_pv_einspeisung', type: 'datemd', placeholderKey: 'settings.placeholder.dayMonth' },
   ]},
   // v3.13.0 (Paket wechsel) — Abschlag zählen, eine Einstellung für alle Verträge (SettingsService::ADVANCE_COUNTING):
-  // tagesanteilig (Standard) oder ganze Rate am Fälligkeitstag. Tag und Warnung nur bei „ganze Rate“ (`showIf`).
+  // tagesanteilig (Standard) oder ganze Rate am Fälligkeitstag. Die Warnung nur bei „ganze Rate“ (`showIf`).
+  // v3.15.0 (B1, #83, E75) — der Tag immer: Bei „tagesanteilig“ gilt er nur für die Abschläge im Kalender von Home
+  // Assistant (CalendarService::payments, „angenommen“), die Rechnung ändert er dort nicht.
   // Ab Erfahren (Entscheidung des Maintainers 13.11.)
   { gkey: 'advance', page: 'household:utilities', icon: 'geld', info: 'advance', level: 'advanced', fields: [
     { key: 'advance_counting', type: 'select', options: ['pro_rata', 'due_day'], optionLabels: 'settings.advanceCounting' },
-    { key: 'advance_due_day', step: '1', showIf: ['advance_counting', 'due_day'] },
+    { key: 'advance_due_day', step: '1' },
   ], note: { key: 'settings.advanceCounting.warning', showIf: ['advance_counting', 'due_day'] } },
   { gkey: 'physical', page: 'household:utilities', icon: 'kolben', wide: true, level: 'advanced', fields: [
     // v2.5.0 — F1012: datierte Liste (Zustandszahl × Brennwert je Stichtag)
@@ -189,7 +198,8 @@ export const GROUPS = [
     { key: 'co2_price_scenario_from', step: '1' },
   ]},
   // v3.1.0 (Paket H2) — Belege und Texterkennung im Heimnetz (MKT-08)
-  { gkey: 'attachments', page: 'data', icon: 'anhang', wide: true, level: 'expert', fields: [
+  // v3.15.0 (#104, E75 F1) — `tech`: Speicher und Betrieb folgen dem Schalter „Technik und Anbindungen“ (bis v3.14 ab Experte)
+  { gkey: 'attachments', page: 'data', icon: 'anhang', wide: true, tech: true, fields: [
     // v3.13.0 — eine Grenze für den ganzen Haushalt: mit Anmeldung nur Verwalter (ADMIN_SETTINGS)
     { key: 'attachments_max_mb', unit: 'MB', step: '1', admin: true },
   ]},
@@ -241,10 +251,12 @@ function haAutoUpdateCard(g) {
 
 export function renderGroup(g, settings) {
   if (g.haApp === 'autoUpdate' && ingressHost()) return haAutoUpdateCard(g);
+  // v3.15.0 (#104) — Gruppe der Technik: `data-tech` statt einer Stufe
+  const gate = `${g.level ? ` data-min-level="${g.level}"` : ''}${g.tech ? ' data-tech' : ''}`;
   // v3.13.0 — eine Gruppe nur für Verwalter (`admin`): Mitglieder sehen Titel, Hinweis und wer es einrichtet
   if (g.admin && sessionRole() !== 'admin') {
     return `
-    <div class="card settings-card"${g.level ? ` data-min-level="${g.level}"` : ''} data-role="admin-only-group">
+    <div class="card settings-card"${gate} data-role="admin-only-group">
       <h2 class="card__title">${g.icon ? `${icon(g.icon)} ` : ''}${t('settings.group.' + g.gkey + '.title')}</h2>
       <p class="settings-card__hint">${t('settings.group.' + g.gkey + '.hint')}</p>
       <p class="infobox infobox--info" data-role="admin-only">${escapeHtml(t('settings.adminOnlyCard'))}</p>
@@ -260,7 +272,7 @@ export function renderGroup(g, settings) {
   // der Zustand gilt je Gerät)
   // v3.13.0 (Paket wechsel) — `info`: ⓘ zum Glossarbegriff hinter dem Titel
   return `
-    <div class="card settings-card${g.wide ? ' settings-card--wide' : ''}"${g.level ? ` data-min-level="${g.level}"` : ''}${g.collapse ? ` data-collapse="${g.gkey}"` : ''}>
+    <div class="card settings-card${g.wide ? ' settings-card--wide' : ''}"${gate}${g.collapse ? ` data-collapse="${g.gkey}"` : ''}>
       <h2 class="card__title">${g.icon ? `${icon(g.icon)} ` : ''}${t('settings.group.' + g.gkey + '.title')}${g.info ? ` ${info(g.info)}` : ''}</h2>
       <p class="settings-card__hint">${t('settings.group.' + g.gkey + '.hint')}</p>
       ${g.collapse ? disclosureHtml({ storageKey: g.collapse, summary: t('settings.group.' + g.gkey + '.list'), body: fields }) : fields}

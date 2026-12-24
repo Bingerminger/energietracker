@@ -7,6 +7,7 @@ use Energietracker\Config\Utilities;
 use Energietracker\Services\BillService;
 use Energietracker\Services\ContractService;
 use Energietracker\Services\ConversionFactorService;
+use Energietracker\Services\FeedInPayoutService;
 use Energietracker\Services\MeterService;
 use Energietracker\Services\ReadingService;
 use Energietracker\Services\ReminderService;
@@ -72,6 +73,14 @@ final class Proposals
         $this->responsibility = $responsibility;
     }
 
+    /** v3.15.0 (#82) — schon erfasste Auszahlungen der Einspeisung, zum Abgleich der Gutschrift des Netzbetreibers. */
+    private ?FeedInPayoutService $feedInPayouts = null;
+
+    public function attachFeedInPayouts(FeedInPayoutService $payouts): void
+    {
+        $this->feedInPayouts = $payouts;
+    }
+
     /**
      * Wert eines Felds: Korrektur des Nutzers vor der Auslesung.
      *
@@ -109,6 +118,10 @@ final class Proposals
         $u0 = self::value($entry, 'utility');
         $candidates = in_array($u0, InboxSchema::UTILITIES, true) ? [$u0] : [];
         foreach (InboxSchema::UTILITIES as $u) if (!in_array($u, $candidates, true)) $candidates[] = $u;
+        // v3.15.0 (#82) — die Gutschrift des Netzbetreibers gehört immer zur Einspeisung, nie an den Stromzähler
+        // (ein Zweirichtungszähler trägt an beiden dieselbe Nummer)
+        $feedIn = ($entry['type'] ?? '') === FeedInCredit::TYPE;
+        if ($feedIn) $candidates = [FeedInCredit::UTILITY];
         $serials = array_filter([self::value($entry, 'meter_number'), self::value($entry, 'old_meter_number')], 'is_string');
         $malo = is_string(self::value($entry, 'market_location')) ? preg_replace('/\D/', '', (string)self::value($entry, 'market_location')) : '';
         foreach ($candidates as $u) {
@@ -138,6 +151,7 @@ final class Proposals
             }
         }
         if ($utility === null && in_array($u0, InboxSchema::UTILITIES, true)) { $utility = $u0; $by[] = 'utility'; }
+        if ($utility === null && $feedIn) { $utility = FeedInCredit::UTILITY; $by[] = 'document_type'; }
         if ($utility !== null && $meterId === null) {
             $active = array_values(array_filter($this->meters->list($utility), fn($m) => ($m['active'] ?? true) !== false && empty($m['parent_meter_id'])));
             if (count($active) === 1) { $meterId = (string)$active[0]['id']; $by[] = 'single_meter'; }
@@ -552,6 +566,8 @@ final class Proposals
             'meter_change'          => $this->meterChange($ctx),
             'reading_request'       => $this->readingRequest($ctx),
             'advance_change'        => $this->advanceChange($ctx),
+            // v3.15.0 (#82) — nur an einem Zähler der Einspeisung, auch wenn von Hand anders zugeordnet
+            FeedInCredit::TYPE      => $u === FeedInCredit::UTILITY ? (new FeedInCredit($this->feedInPayouts))->proposals($entry, $meter, $this->today()) : [],
             default                 => [],
         };
         $fields = $entry['extraction']['fields'];
@@ -668,6 +684,81 @@ final class Proposals
     }
 
     /**
+     * v3.15.0 (E15) — Teilmengen der Rechnung aus der Auslesung (`quantity_parts`, Auslese-Schema 8), so wie
+     * BillService::quantityParts sie speichert: nur bei Arten, die in kWh abrechnen, nur ab zwei Zeilen (eine Zeile ist
+     * die ganze Menge) und nur, wenn keine Zeile markiert ist — eine fehlende Zeile deckte den Zeitraum nicht. Dann
+     * bleiben alle draußen, und der Vorschlag nennt den offenen Punkt (`unsure`); bestätigt oder korrigiert der Nutzer
+     * die Zeile (Inbox\ItemEdits), kommen sie mit. Netto/brutto mit Satz nur, wenn der Satz gelesen ist
+     * (Evidence::itemTax); sonst die Basis allein, wie sie dasteht (dann vergleicht „Rechnung prüfen“ den Preis nicht).
+     *
+     * @param array<string,mixed> $fields Felder der Auslesung
+     * @return array{0: list<array<string,mixed>>|null, 1: list<array{field: string, reason: string}>}
+     */
+    public static function quantityParts(string $u, array $fields, string $from, string $to): array
+    {
+        $items = array_values(array_filter((array)($fields['quantity_parts']['items'] ?? []), fn($it) => is_array($it) && ($it['status'] ?? '') !== 'discarded'));
+        if ($u === 'wasser') return self::waterQuantityParts($items, $from, $to);   // v3.15.0 (E41) — je Sparte
+        if (count($items) < 2 || (Utilities::get($u)['consumption_unit'] ?? null) !== 'kWh') return [null, []];
+        $out = [];
+        foreach ($items as $it) {
+            $v = (array)($it['value'] ?? []);
+            // markiert, unvollständig oder außerhalb des Zeitraums der Rechnung (das Speichern wiese sie ab): offen
+            if (($it['status'] ?? '') === 'check' || !Dates::isIsoDate($v['from'] ?? null) || !Dates::isIsoDate($v['to'] ?? null) || !is_numeric($v['kwh'] ?? null)
+                || $v['from'] > $v['to'] || $v['from'] < $from || $v['to'] > $to || (float)$v['kwh'] < 0 || (float)$v['kwh'] > 1e8) {
+                return [null, [['field' => 'quantity_parts', 'reason' => 'unsure']]];
+            }
+            $row = ['from' => (string)$v['from'], 'to' => (string)$v['to'], 'kwh' => round((float)$v['kwh'], 4)];
+            // in den Grenzen des Speicherns (BillService::quantityParts), sonst ohne den Wert
+            if (is_numeric($v['ct'] ?? null) && (float)$v['ct'] >= 0 && (float)$v['ct'] <= \Energietracker\Support\FieldRules::PRICE_MAX) $row['ct_per_kwh'] = round((float)$v['ct'], 4);
+            if (is_numeric($v['amount'] ?? null) && (float)$v['amount'] >= 0 && (float)$v['amount'] <= 1e7) $row['amount_eur'] = round((float)$v['amount'], 2);
+            $tax = Evidence::itemTax($it);
+            if ($tax !== null) $row += ['basis' => $tax['net'] ? 'net' : 'gross', 'vat_pct' => round((float)$tax['vat_pct'], 2)];
+            elseif (in_array($v['basis'] ?? null, BillService::PRICE_BASES, true)) $row['basis'] = (string)$v['basis'];
+            $out[] = $row;
+        }
+        usort($out, fn($a, $b) => strcmp($a['from'], $b['from']));
+        return [$out, []];
+    }
+
+    /**
+     * v3.15.0 (E41) — Teilmengen einer Wasserrechnung aus der Auslesung, so wie BillService::waterQuantityParts sie
+     * speichert: nur wenn eine Sparte mindestens zwei Zeilen hat (eine Zeile je Sparte ist keine Aufteilung), dann alle
+     * Zeilen beider Sparten. Eine markierte, unvollständige (ohne Sparte oder Menge in m³) oder außerhalb des Zeitraums
+     * liegende Zeile hält alle zurück (`unsure`), wie bei Gas und Strom. Der Preis steht in € je m³ auf der Rechnung; an
+     * der Rechnung steht er in ct je m³ wie im Wasservertrag. Netto/brutto mit Satz nur, wenn der Satz gelesen ist (der
+     * Satz ist je Sparte verschieden; Evidence::itemTax).
+     *
+     * @param list<array<string,mixed>> $items Einträge der Auslesung (ohne verworfene)
+     * @return array{0: list<array<string,mixed>>|null, 1: list<array{field: string, reason: string}>}
+     */
+    private static function waterQuantityParts(array $items, string $from, string $to): array
+    {
+        $lines = array_count_values(array_filter(array_map(fn($it) => $it['value']['section'] ?? null, $items),
+            fn($s) => in_array($s, BillService::WATER_PART_SECTIONS, true)));
+        if ($lines === [] || max($lines) < 2) return [null, []];
+        $out = [];
+        foreach ($items as $it) {
+            $v = (array)($it['value'] ?? []);
+            $usable = ($it['status'] ?? '') !== 'check' && in_array($v['section'] ?? null, BillService::WATER_PART_SECTIONS, true)
+                && Dates::isIsoDate($v['from'] ?? null) && Dates::isIsoDate($v['to'] ?? null) && $from <= $v['from'] && $v['from'] <= $v['to'] && $v['to'] <= $to
+                && is_numeric($v['m3'] ?? null) && (float)$v['m3'] >= 0 && (float)$v['m3'] <= 1e7;
+            if (!$usable) return [null, [['field' => 'quantity_parts', 'reason' => 'unsure']]];
+            $row = ['section' => (string)$v['section'], 'from' => (string)$v['from'], 'to' => (string)$v['to'], 'm3' => round((float)$v['m3'], 4)];
+            // € je m³ wie gedruckt → ct je m³ (in den Grenzen des Speicherns, sonst ohne den Wert)
+            $ct = is_numeric($v['eur_per_m3'] ?? null) ? round((float)$v['eur_per_m3'] * 100, 4) : null;
+            if ($ct !== null && $ct >= 0 && $ct <= \Energietracker\Support\FieldRules::PRICE_MAX) $row['ct_per_m3'] = $ct;
+            if (is_numeric($v['amount'] ?? null) && (float)$v['amount'] >= 0 && (float)$v['amount'] <= 1e7) $row['amount_eur'] = round((float)$v['amount'], 2);
+            $tax = Evidence::itemTax($it);
+            $row += $tax !== null ? ['basis' => $tax['net'] ? 'net' : 'gross', 'vat_pct' => round((float)$tax['vat_pct'], 2)]
+                : (in_array($v['basis'] ?? null, BillService::PRICE_BASES, true) ? ['basis' => (string)$v['basis']] : []);
+            $out[] = $row;
+        }
+        $rank = array_flip(BillService::WATER_PART_SECTIONS);
+        usort($out, fn($a, $b) => [$rank[$a['section']], $a['from']] <=> [$rank[$b['section']], $b['from']]);
+        return [$out, []];
+    }
+
+    /**
      * v3.11.0 (integration) — Versorgungsart laut Rechnung: Die Rechnung muss nennen, ob Grundversorgung
      * vorliegt (§ 40 Abs. 2 Satz 1 Nr. 13 EnWG, Prüfbericht 6; Hilfsfeld `basic_supply`). Nur Strom und
      * Gas in einem Land mit Regeln, nur sicher gelesen; sonst null.
@@ -738,6 +829,9 @@ final class Proposals
                               'zustandszahl' => (float)$v['z'], 'brennwert' => (float)$v['hs']];
             }
             if ($factors !== []) $data['factors'] = $factors;
+            // v3.15.0 (E15) — Teilmengen der Rechnung (je Zeile „Arbeitspreis“ mit eigenem Zeitraum) für „Rechnung prüfen“
+            [$parts, $partsOpen] = self::quantityParts($u, $fields, $from, $to);
+            if ($parts !== null) $data['quantity_parts'] = $parts;
             // v3.11.0 (F1035, Paket rechnung) — Rechnungsdatum (B5), geschätzte Ränder, Gutschriften,
             // Messentgelt, Gebührenbescheid: was „Deine Rechte als Kunde“ an der Rechnung prüft
             $data += self::rightsFields($u, $e, $fields);
@@ -767,8 +861,9 @@ final class Proposals
             $before = $old !== null && isset($old['invoice']['result_eur']) ? (float)$old['invoice']['result_eur'] : null;
             $bill = self::p('bill', $correction !== null ? 'billCorrection' : 'bill',
                 ['from' => $from, 'to' => $to, 'result' => $inv['result_eur'] ?? null] + ($correction !== null ? ['before' => $before] : []),
-                $data, ['period_from', 'period_to', 'consumption', 'total_amount', 'result_amount', 'result_kind', 'advances_total', 'advances_paid', 'kind'], $status,
-                ['core' => $core, 'open' => self::openPoints($e, ['consumption', 'total_amount'], $withheld)]
+                $data, ['period_from', 'period_to', 'consumption', 'total_amount', 'result_amount', 'result_kind', 'advances_total', 'advances_paid', 'kind',
+                    ...($parts !== null ? ['quantity_parts'] : [])], $status,   // v3.15.0 (E15) — Herkunft der Teilmengen
+                ['core' => $core, 'open' => [...self::openPoints($e, ['consumption', 'total_amount'], $withheld), ...$partsOpen]]
                 + ($correction !== null ? ['replaces' => true, 'correction' => $correction] : []));
             $bill['detail'] = $detail;
             // v3.11.0 (Nachprüfung NP5, additiv) — schon in der Prüfansicht: Der geschätzte Endstand liefe gegen eine
@@ -814,7 +909,7 @@ final class Proposals
             $plan = InvoicePrices::advancePlan($e);
             $advFrom = $plan['from'] ?? self::value($e, 'advance_new_from');
             $assumed = !is_string($advFrom) || $advFrom === '';
-            if ($assumed && is_string($to)) $advFrom = date('Y-m-01', (int)strtotime($to . ' +1 day +1 month'));
+            if ($assumed && is_string($to)) $advFrom = InvoicePrices::assumedAdvanceFrom($to);   // v3.15.0 (N4, Lektion 26)
             if (is_string($advFrom) && $advFrom !== '') {
                 // Der neue Abschlag gehört zum Vertrag, der dann läuft — oft schon der
                 // Folgevertrag, v3.7.0 (treffsicher) aber nur beim selben Versorger
@@ -1125,7 +1220,10 @@ final class Proposals
         // der den ganzen Zeitraum trägt (nicht an einem Vor- oder Folgevertrag aus einer Lücke). Danach bis
         // zum neuen Plan kein Abschlag, den die Rechnung nicht nennt (Zeile mit 0 am Tag nach dem Zeitraum)
         $pFrom = self::value($e, 'period_from'); $pTo = self::value($e, 'period_to');
-        $paid = $from === $pFrom && $to === $pTo && !Utilities::isFeedIn($u) ? InvoicePrices::paidPlan($e, $from, $to) : null;
+        $wholePeriod = $from === $pFrom && $to === $pTo && !Utilities::isFeedIn($u);
+        $paid = $wholePeriod ? InvoicePrices::paidPlan($e, $from, $to) : null;
+        // v3.15.0 (E74 F6, #115) — Abschläge im Dokument, aber keine sichere Summe: keine Zeile, der Vorschlag sagt warum
+        $paidUnclear = $wholePeriod && $paid === null && InvoicePrices::paidTotal($e)['withheld'];
         $newPlan = !$final && $end === null && is_numeric($adv) && is_string($advFrom) && $advFrom >= $from && !Utilities::isFeedIn($u);
         if ($paid !== null) {
             $planRows[] = array_diff_key($paid, ['total' => 1]);
@@ -1161,16 +1259,25 @@ final class Proposals
         $priceFields = $u === 'wasser' ? ['water_prices'] : ['working_prices', 'base_price'];
         $open = self::openPoints($e, array_merge($priceFields, $final || $end !== null ? [] : ['advance_new']), array_values(array_unique($withheld)));
         $offer = !empty($opt['offer']) || $this->contractTouches($u, (string)$m['id'], $from, $to);
-        return self::p('contract_create', $end !== null && !$final ? 'contractSpanFromInvoice' : 'contractFromInvoice',
+        $p = self::p('contract_create', $end !== null && !$final ? 'contractSpanFromInvoice' : 'contractFromInvoice',
             ['provider' => $supplier, 'from' => $from] + ($end !== null ? ['to' => $end] : []) + ['lines' => $lines], $data,
             ['supplier', 'period_from', 'period_to', 'kind', ...$priceFields, 'base_price_period', 'advance_new', 'advance_new_from', 'advance_new_dates', 'contract_number', 'customer_number'],
             $status, ['core' => ['supplier', 'period_from', 'period_to'], 'detail' => $detail, 'open' => $open] + ($offer ? ['optional' => true] : [])
             + ($rhythmConflict ? self::RHYTHM_CONFLICT : []));
+        if ($paidUnclear) $p['hints'] = [...(array)($p['hints'] ?? []), self::PAID_UNCLEAR];
+        return $p;
     }
 
     /** v3.9.0 (F1034) — Rhythmus laut Rechnung passt nicht zu ihren Terminen: zu prüfen, mit Hinweis (nicht vorbelegt). */
     private const RHYTHM_CONFLICT = ['check' => true, 'reasons' => [['field' => 'advance_new_every', 'reasons' => ['rhythm_conflict']]],
         'hints' => [['field' => 'advance_new_every', 'reason' => 'rhythm_conflict']]];
+
+    /**
+     * v3.15.0 (E74 F6, #115) — die gezahlten Abschläge stehen im Dokument, aber Einzelbeträge, Summe und Ergebnis der
+     * Rechnung passen nicht zusammen (InvoicePrices::paidTotal): keine Zeile, ein Hinweis sagt es; keine Marke, denn
+     * vorbelegt ist nichts Zweifelhaftes.
+     */
+    private const PAID_UNCLEAR = ['field' => 'advances_total', 'reason' => 'advances_unclear'];
 
     private function confirmation(array $c): array
     {
@@ -1689,7 +1796,8 @@ final class Proposals
             $more = $flag($it);
             // ein anderer Stand am selben Tag aus den Einzelfeldern oder ein Gerät, das an dem Tag
             // eine andere Nummer trägt: Widerspruch, markiert (ein Stand am falschen Gerät verfälscht den Verbrauch)
-            $dev = in_array($it, $own, true) ? $this->meters->deviceOnDate($m, $day) : null;
+            // v3.15.0 (#111) — das Gerät nach Tag und Stand (der Endstand des alten Zählers am Tauschtag gehört dem alten)
+            $dev = in_array($it, $own, true) ? MeterService::deviceFor($m, $day, $value) : null;
             $otherDevice = $dev !== null && (string)($dev['serial'] ?? '') !== '' && !self::sameId((string)$dev['serial'], (string)$v['meter_number']);
             if (($known !== [] && $same === []) || $otherDevice) $more = ['check' => true, 'core' => [], 'reasons' => [['field' => 'meter_readings', 'reasons' => ['inconsistent']]]];
             // Nachbesserung 4 — „geschätzt“ am Eintrag gilt für seine Stände (das Zitat trennt sie nicht)

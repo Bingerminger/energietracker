@@ -200,7 +200,10 @@ final class ScenarioProfile
             'replace_targets' => $group === 'heat_delivery' ? array_values(array_diff(ScenarioDelivery::TARGETS, [$utility])) : [],
             // Das Wort für den Teil ohne Wetterbezug. Ohne Heizmodell ist das die ganze Menge.
             'base_word'     => ($hasHeatGroup && !$heat) ? 'usage' : $def['base_word'],
-            'no_heat_model' => $hasHeatGroup && !$heat,
+            // v3.15.0 (#102, additiv) — ein Gaszähler nur für Warmwasser heizt nicht: kein „noch kein Heizmodell“, sondern
+            // der Satz, dass Wetter und Heizung hier nicht wirken
+            'no_heat_model' => $hasHeatGroup && !$heat && Utilities::isHeatingMeter($utility, $meter),
+            'hot_water_only' => Utilities::isHgtRelevant($utility) && !Utilities::isHeatingMeter($utility, $meter),
         ];
     }
 

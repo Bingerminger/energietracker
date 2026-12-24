@@ -89,14 +89,14 @@ const april = { from: '2026-04-01', until: '2026-04-30', days: 30, energy_cost: 
 h = card({ ...settle, settle_price_missing_days: undefined, price_missing_days: undefined, estimated_gaps: undefined, settle_gaps: [april] });
 t('der Satz nennt die Lücke des anderen Teils', txt(h, '[data-role="balance-gaps"]') === 'Darin geschätzt: 33,00 € für 01.04.2026 bis 30.04.2026, für diese Tage fehlt ein Zeitraum.',
   txt(h, '[data-role="balance-gaps"]'));
-t('die Zeile „Seit …“ rechnet ohne sie (Verbrauch 205,19 €), die drei Teile gehen auf', /^Bis heute geschätzt: Nachzahlung 256,54 €\. .*Verbrauch 205,19 € \(geschätzt\) und Grundpreis 28,80 €, dagegen Abschläge 225,00 €\.$/
+t('die Zeile „Seit …“ rechnet ohne sie (Verbrauch 205,19 €), die drei Teile gehen auf', /^Bis heute geschätzt: 256,54 € zu wenig gezahlt\. .*Verbrauch 205,19 € \(geschätzt\) und Grundpreis 28,80 €, dagegen Abschläge 225,00 €\.$/
   .test(txt(h, '[data-role="balance-estimate-today"]')) && Math.abs(214.55 + (205.19 + 28.80 - 225.00) + 33 - 256.54) < 0.005, txt(h, '[data-role="balance-estimate-today"]'));
 const own = card({ ...f1, settle_gaps: [april] });
 t('ohne Summe der Abrechnung: nur die Lücken des Vertrags', !own.querySelector('[data-role="balance-gaps"]'));
 
 console.log('Gegenstück: Preis ab 01.01.');
 h = card(plain);
-t('Urteil wie bisher', /Nachzahlung/.test(all(h)) && h.querySelector('.balance-verdict')?.dataset.role !== 'verdict-provisional');
+t('Urteil wie bisher (E79: über den Abschlag)', /Abschlag reicht nicht|fehlen/.test(all(h)) && h.querySelector('.balance-verdict')?.dataset.role !== 'verdict-provisional');
 t('kein Satz zu Tagen ohne Preis', !h.querySelector('[data-role="balance-price-missing-days"]'));
 
 // ── v3.14.0 (Nachtrag W2-50): Übersicht „Bekomme ich Geld zurück?“, Vertragsübersicht, Tonwert der Druckansicht ──
@@ -122,10 +122,10 @@ ul = money(S.settle);
 t('zwei Verträge einer Abrechnung: die Summe (≈ 361 €, nicht B mit 189 €) und 23 Tage', txt(ul, '[data-role="money-provisional"]') === '≈ 361 € (vorläufig)'
   && txt(ul, '[data-role="money-price-missing-days"]') === 'Preis fehlt für 23 Tage', all(ul));
 ul = money(S.plain);
-t('ohne Tage wie bisher: die unsichere Schätzung als Spanne in Worten', /ca\. 235 € Nachzahlung bis ca\. 633 € Nachzahlung \(unsicher\)/.test(all(ul))
+t('ohne Tage wie bisher: die unsichere Schätzung als Spanne in Worten', /ca\. 235 € fehlen bis ca\. 633 € fehlen \(unsicher\)/.test(all(ul))
   && !ul.querySelector('[data-role="money-provisional"], [data-role="money-price-missing-days"]'), all(ul));
 ul = money({ projected_end_balance: 434.07, period_last_day: '2026-12-31' });
-t('ohne Tage, sichere Schätzung: „rund 434 € Nachzahlung“ in Rot', /rund 434 € Nachzahlung/.test(all(ul)) && !!ul.querySelector('.ton-fehler'), all(ul));
+t('ohne Tage, sichere Schätzung: „rund 434 € fehlen“, ruhig statt rot (E79)', /rund 434 € fehlen/.test(all(ul)) && !!ul.querySelector('.ton-info') && !ul.querySelector('.ton-fehler'), all(ul));
 ul = money({ projected_end_balance: -790.12, period_last_day: '2026-12-31', price_missing: true, price_missing_days: 14 });
 t('ganz ohne Preis bleibt „Preis fehlt“ (Tage daneben zählen nicht)', !!ul.querySelector('[data-role="money-price-missing"]') && !ul.querySelector('[data-role="money-provisional"]'));
 
@@ -174,7 +174,7 @@ t('ganz ohne Preis: „Preis fehlt“ statt Kosten und Ergebnis, kein Betrag daf
   && !g.querySelector('.ex-gap--due, .ex-gap--credit, .ex-bar--estimate'), all(g));
 t('… die gezahlten Abschläge bleiben im Bild', txt(g, 'svg').includes(fmtEur(Number(f1.balance_path.slice(-1)[0].paid))), txt(g, 'svg'));
 g = fig(plain);
-t('Gegenstück ohne Tage: Urteil wie bisher', /Nachzahlung/.test(cap(g)) && !cap(g).includes('(vorläufig)'), cap(g));
+t('Gegenstück ohne Tage: Urteil wie bisher (E79: „fehlen“)', /fehlen/.test(cap(g)) && !cap(g).includes('(vorläufig)'), cap(g));
 // die Ansichten-Referenz (DE und EN) beschreibt den Satz so, wie die App ihn schreibt (Lektion 99)
 const doc = (rel) => readFileSync(resolve(ROOT, rel), 'utf8').replace(/\s+/g, ' ');
 t('Referenz der Ansichten: „Das ergibt ≈ … (vorläufig).“ und „Preis fehlt“ bei den Kosten', doc('docs/referenz/ansichten.md').includes('(„Das ergibt ≈ … (vorläufig).“')
@@ -194,7 +194,7 @@ t('… nicht bei der Einspeisung (sie braucht keinen Arbeitspreis)', !feed.query
 
 console.log('Druckansicht: Tonwert des Saldos');
 t('vorläufig ohne Tonwert, sonst nach dem Vorzeichen', P.saldoTon({ projected_end_balance: 389.36, price_missing_days: 14 }) === ''
-  && P.saldoTon({ projected_end_balance: -790, price_missing_days: 14 }) === '' && P.saldoTon({ projected_end_balance: 389.36 }) === 'ton-fehler'
+  && P.saldoTon({ projected_end_balance: -790, price_missing_days: 14 }) === '' && P.saldoTon({ projected_end_balance: 389.36 }) === 'ton-info'
   && P.saldoTon({ projected_end_balance: -790 }) === 'ton-ok');
 
 await initI18n('en');
@@ -204,7 +204,10 @@ t('der Satz auf Englisch', txt(h, 'p[data-role="balance-price-missing-days"]').s
   txt(h, 'p[data-role="balance-price-missing-days"]'));
 t('vorläufig auf Englisch', txt(h, '.balance-verdict__verdict') === 'Provisional', txt(h, '.balance-verdict__verdict'));
 ul = money(S.f1);
-t('Übersicht auf Englisch', /^≈ €389 \(provisional\) · Price missing for 14 days · Enter the unit price in the contract · bill on 31\/12\/2026$/.test(all(ul).trim().replace(/^Gas:\s*/, '')), all(ul));
+// v3.15.0 (Feinschliff fs3) — die Teile der Zeile einzeln; den Mittelpunkt dazwischen setzt das CSS (`.punkt-reihe`)
+const teile = (el) => [...el.querySelectorAll('.punkt-reihe__teile > span')].map(s => s.textContent.replace(/\s+/g, ' ').trim()).join(' · ');
+t('Übersicht auf Englisch', /^≈ €389 \(provisional\) · Price missing for 14 days · Enter the unit price in the contract · bill on 31\/12\/2026$/.test(teile(ul).replace(/^Gas:\s*/, ''))
+  && ul.querySelectorAll('.punkt-reihe__teile > span').length === 4 && !/·/.test(ul.textContent), teile(ul));
 ob = block(f1);
 t('Vertragsübersicht auf Englisch', txt(ob, '[data-role="expected-provisional"]') === 'Expected on 31/12/2026: ≈ €389 (provisional) Price missing for 14 days',
   txt(ob, '[data-role="expected-provisional"]'));

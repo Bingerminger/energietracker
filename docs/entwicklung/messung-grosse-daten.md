@@ -276,8 +276,13 @@ Gradtage-Raster je Zähler und Monat, bei Tanks die Tagesabschnitte des
 Tankbuchs. Eine Regel, die an den großen Haushalten stimmte, unterschätzte das
 bis 2099 fortgeschriebene Schaufenster deutlich; eine zweite mit diesen Teilen
 unterschätzte einen Haushalt außerhalb ihrer Herleitung ebenfalls. Darum gibt
-es den Hinweis nicht; die Doku nennt die Messwerte und das
+es keinen Hinweis aus der Datenmenge; die Doku nennt die Messwerte und das
 Zeichen im Protokoll der App ([Webserver](../betrieb/webserver.md#upload-grenzen-und-php-speicher-v310)).
+*(v3.15.0)* **Gemessen statt geschätzt:** Die Diagnose warnt, sobald die
+höchste gemessene Spitze einer Anfrage der letzten Tage („Speicher je Anfrage“)
+<!-- doc-claim: memory-tight -->75 %<!-- /doc-claim --> der heutigen Grenze
+erreicht; bis 72 % kam oben jede Folge durch, ab 81 % nicht. Eine angehobene
+Grenze beendet die Warnung.
 Die **75 Jahre** des Schaufensters bleiben eine Bekannte Grenze.
 
 ## v3.14.0: Ergebnisse über Anfragen (N1006)
@@ -328,6 +333,38 @@ Kernen); die Zahlen sind nur untereinander vergleichbar. Die Spalte
 - **Was der Cache nicht spart:** Saldo, Abrechnungsjahr und Jahresbericht lesen
   weiter alle Ablesungen und rechnen ihre Grundlage je Anfrage (Rechnung prüfen,
   Abschläge); darum bleibt der Jahresbericht mit Anhang die langsamste Anfrage.
+
+## v3.15.0: Sicherung einspielen Datei für Datei
+
+Bis v3.14 las die App eine Sicherung als ganzen Text, dekodierte sie mit `json_decode` und jeden Beleg noch einmal mit
+`base64_decode`: rund das **Zweieinhalbfache** der Sicherung im Speicher. Seit v3.15.0 liest sie in Stücken zu 1 MiB;
+die Töpfe gehen wie bisher durch `json_decode`, jeder Beleg wird nur gemessen und nach der Prüfung von seiner Stelle in
+der Datei noch einmal gelesen und geschrieben (API-Referenz, „Belege in der Sicherung“). Der Snapshot davor schreibt
+jeden Beleg in Stücken zu 768 KiB.
+
+Gemessen am 21.12.2026 mit dem Schaufenster und erfundenen PDFs zu je 1 MiB, Spitze je Anfrage (belegter Speicher, wie
+PHP die Grenze prüft), dieselbe Installation:
+
+| PDFs (Sicherung) | Weg | v3.14 (Basis) 128 / 512 / 768 MB | v3.15.0, Mac | v3.15.0, Docker-Image, ein Kern |
+|---|---|---|---|---|
+| 50 (70 MB) | hochladen | Abbruch / 173 MB / 173 MB | 6 bis 8 MB | 6 bis 12 MB, 5 bis 9 s |
+| 50 (70 MB) | Datei auf dem Server | Abbruch / 169 MB / 169 MB | 10 MB | 10 bis 16 MB, 1 s |
+| 200 (280 MB) | hochladen | `413` (Grenze 256 MB) | 6 bis 8 MB | 6 bis 12 MB, 6 bis 18 s |
+| 200 (280 MB) | Datei auf dem Server | Abbruch / Abbruch / 671 MB | 10 MB | 10 MB, 3 s |
+| 500 (700 MB) | hochladen | `413` (Grenze 256 MB) | 6 bis 10 MB, 39 bis 48 s (siehe unten) | 6 bis 12 MB, 11 bis 26 s |
+| 500 (700 MB) | Datei auf dem Server | Abbruch bei allen drei | 10 MB, 5 bis 14 s | 16 MB, 8 s |
+
+- Jede Grenze von 128, 512 und 768 MB gab dieselben Zahlen; der Speicher hängt nicht mehr an den Belegen. Töpfe und
+  Viertelstundenreihen gehen wie bisher auf einmal durch `json_decode` (bei vielen Jahren Tageswerten zählt das, oben).
+- „Hochladen“ heißt Trockenlauf und Einspielen; im Image auch mit fehlenden Belegdateien, die der zweite Durchgang aus dem
+  Körper der Anfrage schreibt. „Datei auf dem Server“ ist eine gespeicherte Sicherung (`…/snapshots/{name}/restore`).
+- Mac: `php -S` (PHP 8.6). Uploads von 700 MB, die unter hoher Last des Rechners länger als rund 60 s dauerten, endeten
+  ohne Antwort (curl ohne Statuszeile, kein Eintrag der App); die Ursache ist nicht geklärt. Mit weniger Last kamen
+  Trockenlauf und Einspielen durch (39 und 48 s, Spitze 6 und 10 MB, alle 501 PDFs). Das Docker-Image (nginx und
+  PHP-FPM, `--cpus=1`) nahm jeden Upload an.
+- Die Zeiten im Image enthalten den Upload über das Netz von Docker Desktop; der Rechenanteil ist der kleinere.
+- Der Test `BackupLargeRestoreTest` hält es fest: sechs PDFs zu 9 MiB (Sicherung rund 72 MB) mit `memory_limit = 32M`,
+  hochgeladen und als gespeicherte Sicherung.
 
 ## Was bleibt — und die Schwelle für N1006
 

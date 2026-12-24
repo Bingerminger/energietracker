@@ -19,7 +19,8 @@ final class OutboundHostsTest extends TestCase
         // v3.9.0 (F1033) — Benachrichtigungen an das eigene Home Assistant, nur eingeschaltet
         'NotifyTransport.php' => 'eigenes Home Assistant (Supervisor, Webhook oder Token), nur mit Opt-in',
         'OcrService.php'     => 'eigener Texterkennungsdienst im Heimnetz',
-        'MarketPriceService.php' => 'SMARD (Bundesnetzagentur), nur auf Knopfdruck',   // v3.1.0 (H6)
+        // v3.1.0 (H6); v3.15.0 (b4c) — Ausweichquelle Energy-Charts, nur im selben Knopfdruck, nur bei Ausfall oder Lücken
+        'MarketPriceService.php' => 'SMARD (Bundesnetzagentur), sonst Energy-Charts (Fraunhofer ISE), nur auf Knopfdruck',
         'EvccService.php'    => 'eigenes evcc im Heimnetz, nur auf Knopfdruck',         // v3.2.0 (F1022)
         'UpdateCheckService.php' => 'GitHub (neueste Version), nur eingeschaltet, einmal am Tag', // v3.6.0
         // v3.7.0 (Paket cloud) — Auslesen im Posteingang, nur mit Opt-in: api.anthropic.com
@@ -59,6 +60,11 @@ final class OutboundHostsTest extends TestCase
             'README.md names the notifications to Home Assistant');
         self::assertStringContainsString('SMARD', $de, 'README.de.md nennt den Abruf der Marktpreise');
         self::assertStringContainsString('SMARD', $en, 'README.md names the market price download');
+        // v3.15.0 (b4c) — die Ausweichquelle steht daneben, mit dem, was hinausgeht
+        self::assertStringContainsString('fragt derselbe Knopfdruck Energy-Charts (Fraunhofer ISE)', $flatDe = (string)preg_replace('/\s+/u', ' ', $de));
+        self::assertStringContainsString('Dabei gehen nur Zeitraum und Gebotszone hinaus, nichts von dir', $flatDe);
+        self::assertStringContainsString('the same tap asks Energy-Charts (Fraunhofer ISE)', $flatEn = (string)preg_replace('/\s+/u', ' ', $en));
+        self::assertStringContainsString('Only the period and the bidding zone are sent, nothing of yours', $flatEn);
         self::assertStringContainsString('evcc im', $de, 'README.de.md nennt den Abruf aus evcc');
         self::assertStringContainsString('evcc in your home network', $en, 'README.md names the evcc download');
         self::assertStringContainsString('neue Versionen', $de, 'README.de.md nennt den Hinweis auf neue Versionen');
@@ -98,7 +104,7 @@ final class OutboundHostsTest extends TestCase
         foreach ($cloud as $lang => $word) {
             $cat = json_decode((string)file_get_contents(dirname(__DIR__, 3) . "/public/locales/$lang.json"), true);
             $text = (string)($cat['help']['privacy']['text'] ?? '');
-            foreach (['Open-Meteo', 'evcc', 'SMARD', 'Home Assistant', $word, 'PDF'] as $needle) {
+            foreach (['Open-Meteo', 'evcc', 'SMARD', 'Energy-Charts', 'Home Assistant', $word, 'PDF'] as $needle) {   // v3.15.0 (b4c): Energy-Charts
                 self::assertStringContainsStringIgnoringCase($needle, $text, "$lang: help.privacy.text nennt „{$needle}“ nicht");
             }
         }

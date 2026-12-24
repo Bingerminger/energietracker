@@ -164,7 +164,10 @@ rechnet €/MWh in ct/kWh um. Das dauert einen Moment; danach meldet die App
 etwa „Börsenpreise 2025 geladen: 35.040 Viertelstunden.“
 
 - **Nur auf Knopfdruck**, je Jahr. Hinaus geht nur die Anfrage an SMARD, keine
-  Daten von dir.
+  Daten von dir. *(v3.15.0)* Fehlen danach vergangene Tage, fragt derselbe
+  Knopfdruck Energy-Charts (Fraunhofer ISE) nach **denselben Daten** und füllt nur
+  die Lücken; die Reihe nennt die Tage („SMARD · 3 Tage aus Energy-Charts“), die
+  Seite beide Quellen.
 - **Laufendes Jahr:** Geladen wird, was SMARD bis dahin veröffentlicht hat.
   Später noch einmal laden ergänzt den Rest; vorhandene Werte werden ersetzt.
 - **Vor dem 1. Oktober 2025** liefert SMARD Stundenpreise: Dann steht in allen
@@ -688,7 +691,8 @@ Erzeugung je Viertelstunde entfällt die Seite
 |---|---|
 | Einladung „Was die Seite noch zeigen kann“ | Es fehlen Bausteine (§ 4); jeder Satz sagt, welcher und was er bringt. |
 | „Keine Viertelstunde mit Verbrauch und Börsenpreis.“ | Verbrauch und Preise überschneiden sich nicht — etwa Preise nur bis zu einem Tag, Verbrauch erst danach. Preise noch einmal laden. |
-| „SMARD war nicht erreichbar oder lieferte keine Werte — …“ | SMARD antwortet nicht oder hat für das Jahr nichts (Antwort `502`). Später noch einmal versuchen. Eine Datei mit Viertelstundenpreisen nimmt die App nicht an. |
+| „SMARD war nicht erreichbar oder lieferte keine Werte — …“ | SMARD antwortet nicht oder hat für das Jahr nichts (Antwort `502`). Später noch einmal versuchen. Eine Datei mit Viertelstundenpreisen nimmt die App nicht an. *(v3.15.0)* Heißt jetzt „Weder SMARD noch die Ausweichquelle Energy-Charts lieferten Viertelstundenpreise …“ |
+| „… meldet zu viele Anfragen. Versuch es ab … noch einmal …“ *(v3.15.0)* | Die Quelle bat um eine Pause, die länger ist, als das Laden von selbst wartet. Zur genannten Zeit noch einmal tippen; was schon da ist, bleibt. |
 | „Zeitfenster für Modul 3 ungültig (…): …“ | Beim Speichern des Vertrags: kein Quartal gewählt, eine Zeit nicht im Format HH:MM, „Von“ nicht vor „Bis“ (über Mitternacht: zwei Fenster), ein Preis außerhalb 0 bis 100 ct, kein Standardtarif oder mehr als 24 Fenster. In Klammern steht das Feld, etwa `windows[0]` für das erste Fenster. |
 | „Zeitstempel „…“ nicht lesbar — erwartet ISO 8601 mit Zeitzone, …“ | Ein Push aus Home Assistant mit `timestamp` ohne Zeitzone oder in einem anderen Format (Antwort `400`). Die Vorlage `{{ now().isoformat() }}` passt. |
 | Viertelstunden aus Home Assistant bleiben leer | Die Zeile `"timestamp"` fehlt im REST-Command (Vorlage vor v3.3.0), es läuft nur der tägliche Push, oder einer der Fälle aus § 2 „Nichts verteilt“. |

@@ -181,7 +181,21 @@ export const fmt = {
   // v3.1.0 (Review I18N-20) — geschütztes Leerzeichen: Zahl und Einheit stehen
   // nie in zwei Zeilen.
   unit: (v, unit, digits=0) => v == null || isNaN(v) ? '–' : `${numFmt(digits).format(Number(v))} ${unit}`,
+  // v3.15.0 (Feinschliff fs3, A5-08) — dasselbe als HTML für Kennzahl-Kacheln: die Einheit klein (unitHtml)
+  unitHtml: (v, unit, digits=0) => v == null || isNaN(v) ? '–' : unitHtml(numFmt(digits).format(Number(v)), unit),
 };
+
+/**
+ * v3.15.0 (Feinschliff fs3, A5-08) — Zahl und Einheit in einer Kennzahl-Kachel: die Einheit klein daneben (`kpi__unit`),
+ * überall gleich. Bis dahin stand sie in derselben Reihe einmal in Zahlengröße („1.237 kWh“), daneben klein mit eigenem
+ * Inline-Stil („426 kg“). Geschütztes Leerzeichen wie fmt.unit: Der Text bleibt derselbe, Zahl und Einheit stehen nie in
+ * zwei Zeilen.
+ * @param {string} text  fertig formatierte Zahl (roh, wird escaped)
+ * @param {string} unit  Einheit (roh)
+ */
+export function unitHtml(text, unit) {
+  return unit ? `${escapeHtml(text)}\u00A0<span class="kpi__unit">${escapeHtml(unit)}</span>` : escapeHtml(text);
+}
 
 /**
  * Zeitstempel (ISO mit Uhrzeit) im Format der Oberflächensprache, kurz mit Uhrzeit. v3.14.0 — eine Stelle für die Liste

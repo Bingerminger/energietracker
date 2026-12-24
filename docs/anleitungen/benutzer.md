@@ -37,10 +37,10 @@ Einschalten: Passwort unter Einstellungen → Zugang und Sicherheit → „Anmel
 über `ET_AUTH=proxy` und `ET_TRUSTED_PROXIES`
 ([Sicherheit § 6](../betrieb/sicherheit.md#6-anmeldung-über-einen-vorgeschalteten-proxy)).
 
-Die Seite **Einstellungen → Zugang und Sicherheit** gehört zur Stufe „Experte“. In einer
-niedrigeren Stufe fehlt sie in der Leiste; über die Adresse
-`#/settings/access` öffnet sie trotzdem — mit einem Hinweis und dem Knopf zum
-Umstellen ([Nutzungsstufen](../einstieg/einrichtung.md#3-nutzungsstufen)).
+Die Seite **Einstellungen → Zugang und Sicherheit** gehört zu „Technik und Anbindungen“ *(v3.15.0; bis v3.14
+zur Stufe „Experte“)*. Ist der Schalter „Technik und Anbindungen zeigen“ aus, fehlt sie in der Leiste; über die Adresse
+`#/settings/access` öffnet sie trotzdem — mit einem Hinweis und dem Knopf, der den Schalter
+einschaltet ([Nutzungsstufen § 4](../referenz/stufen.md#4-technik-und-anbindungen-v3150)).
 
 ---
 
@@ -195,23 +195,24 @@ stehen, bis jemand sie neu zuweist; der Dialog sagt es vorher.
 |---|---|---|
 | Zählerstände, Lieferungen, Verträge, Rechnungen, Termine, Temperaturen erfassen und ändern | ✓ | ✓ |
 | alle Daten ansehen, Jahresbericht, CSV-Export, Sicherung herunterladen | ✓ | ✓ |
-| Einstellungen des Haushalts (Wohnfläche, Verbrauchsarten, Heizgrenze, Rechenparameter …) | ✓ | ✓ |
-| eigene Nutzungsstufe, eigene Sprache, eigenes Passwort | ✓ | ✓ |
+| Einstellungen des Haushalts (Wohnfläche, Heizgrenze, Rechenparameter …) | ✓ | ✓ |
+| eigene Nutzungsstufe und eigener Schalter „Technik und Anbindungen zeigen“ *(v3.15.0)*, eigene Sprache, eigenes Passwort | ✓ | ✓ |
 | Hinweise abhaken, Rückgängig, Notiz im Verlauf *(v3.4.0)* | ✓ | ✓ |
 | Verlauf leeren, Aufbewahrung des Verlaufs *(v3.4.0)* | ✓ | — |
 | Personen anlegen, Rollen ändern, Passwörter neu setzen, Personen löschen | ✓ | — |
 | Anmeldung ein- und ausschalten, API-Schlüssel, Home-Assistant-Token | ✓ | — |
-| Sicherung einspielen, Snapshot einspielen oder löschen, Beispielhaushalt laden | ✓ | — |
+| Sicherung einspielen und danach „Wieder in Betrieb“ abschließen *(v3.14.0)*, gespeicherte Sicherung einspielen oder löschen, Beispielhaushalt laden | ✓ | — |
 | Umzug aus einer anderen App (Zähler und Stände aus einer Datei übernehmen) | ✓ | — |
-| Haushalt einrichten (je gewählter Verbrauchsart ein Zähler; die Antworten des Einrichtungsassistenten), neu anfangen, Beispielhaushalt verlassen, Zähler samt Daten löschen *(v3.14.0)* | ✓ | — |
+| Haushalt einrichten (je gewählter Verbrauchsart ein Zähler; die Antworten des Einrichtungsassistenten), neu anfangen, Beispielhaushalt verlassen, Zähler samt Daten löschen *(v3.14.0)*; Verbrauchsarten wählen, Zähler anlegen, auch über „Messkonzept einrichten“ und „Haushalt aus Dokumenten“ (die Vorschau sehen alle) *(v3.15.0)* | ✓ | — |
 | Adressen im Netz: Einbetten, Texterkennung, evcc; erlaubte Hostnamen *(v3.4.0)* | ✓ | — |
 | Auslesen im Posteingang: lokal oder in der Cloud, überwachter Ordner *(v3.7.0)*; Schnittstelle, Modelle und Zeitlimits *(v3.13.0)* | ✓ | — |
 | Benachrichtigungen an Home Assistant: einschalten, Ziel, Testnachricht *(v3.9.0)*; Ereignisse und Uhrzeit *(v3.13.0)* | ✓ | — |
 | Sicherheit im Heimnetz: eigenes Stammzertifikat, Zertifikat nicht prüfen *(v3.10.0)* | ✓ | — |
 | KI-Schnittstelle: einschalten, Kennnummern und Originale freigeben, Übernahme nur in der App bestätigen, Protokoll und offene Vorschläge *(v3.12.0)* | ✓ | — |
 | Vorgabe für alle: Sprache, Land, Währung, Zeitzone *(v3.12.0)* | ✓ | — |
-| Hinweis auf neue Versionen, Standort und automatischer Wetterabgleich *(v3.12.0)* | ✓ | — |
+| Hinweis auf neue Versionen, Standort und automatischer Wetterabgleich *(v3.12.0)*; Wetterabgleich von Hand *(v3.15.0)* | ✓ | — |
 | Speicher für Belege (Obergrenze) *(v3.13.0)* | ✓ | — |
+| Posteingang ausblenden (für den ganzen Haushalt) *(v3.15.0)* | ✓ | — |
 | Angaben für Briefe (Absender, Lieferanschrift) unter Haushalt → Gebäude | ✓ | ✓ (nicht mehr, sobald „Nur Verwalter ändern diese Angaben“ an ist, *v3.13.0*) |
 | der Schalter „Nur Verwalter ändern diese Angaben“ *(v3.13.0)* | ✓ | — |
 
@@ -290,7 +291,7 @@ Wer keine eigene Stufe oder Sprache gewählt hat, sieht die der Installation.
 
 Zugänge, Passwort-Hashes und die eigenen Einstellungen jeder Person stehen in
 `data/auth.json` — wie Passwort, API-Schlüssel und Home-Assistant-Token.
-Diese Datei gehört **nicht** zur Sicherung und nicht zu den Snapshots:
+Diese Datei gehört **nicht** zur Sicherung und nicht zu den gespeicherten Sicherungen:
 
 - Eine Sicherung einspielen ändert keine Zugänge: Wer sich anmelden konnte, kann
   es weiter.

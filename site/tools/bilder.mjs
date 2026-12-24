@@ -34,7 +34,8 @@ const en = (p) => p.replace(`${SHOTS}/`, `${SHOTS}/en/`);
 /**
  * name, Quelle je Sprache (de, sonst en aus docs/ui/screenshots/en/), dunkle Quelle je Sprache
  * (dunkelDe/dunkelEn, falls es eine gibt), Ausschnitt [x, y, b, h] in Pixeln der Aufnahme, Zielbreite.
- * Ausschnitte meiden Sparbeträge der erfundenen Beispiele (Auftrag: keine Sparbeträge).
+ * Ausschnitte meiden Sparbeträge der erfundenen Beispiele (Auftrag: keine Sparbeträge). Seit v3.15.0 (E95) zeigen die
+ * Bilder der Werkstatt Beträge des Beispielhaushalts; der Folientext kennzeichnet sie („Beispielhaushalt, alle Zahlen erfunden.“).
  */
 const JOBS = [
   { name: 'uebersicht', de: `${PROMO}/uebersicht.de.png`, en: `${PROMO}/uebersicht.en.png`,
@@ -45,8 +46,11 @@ const JOBS = [
   { name: 'wechsel', de: `${SHOTS}/tarifvergleich.png`, crop: [220, 48, 1220, 490], dunkel: 'tarifvergleich' },
   { name: 'zutun', de: `${SHOTS}/zu-tun.png`, crop: [220, 48, 1220, 762], dunkel: 'zu-tun' },
   { name: 'analyse', de: `${SHOTS}/analyse.png`, crop: [220, 500, 1220, 762], dunkel: 'analyse' },
-  { name: 'prognose', de: `${SHOTS}/prognose.png`, crop: [624, 836, 792, 664], dunkel: 'prognose' },
-  { name: 'werkstatt', de: `${SHOTS}/prognose.png`, crop: [220, 48, 1220, 762], dunkel: 'prognose' },
+  // v3.15.0 — „Verlauf + Prognose“ aus „Prognose im Detail“; die Diagramme der Werkstatt je Zähler sind entfallen (E91).
+  // Aufnahme `prognose-detail` von tools/build-screenshots.mjs, schon zugeschnitten (hell hier, dunkel unter tools/quellen/dunkel/).
+  { name: 'prognose', de: 'tools/quellen/prognose-detail.de.png', en: 'tools/quellen/prognose-detail.en.png', local: true, dunkel: 'prognose-detail' },
+  // v3.15.0 — Werkstatt in drei Stufen, Stufe 3: Titel, Treppe und „Euer Rahmen“ bis zur letzten Kachel von „Was kommt infrage?“
+  { name: 'werkstatt', de: `${SHOTS}/prognose.png`, crop: [220, 48, 1220, 900], dunkel: 'prognose' },
   { name: 'jahresbericht', de: `${SHOTS}/jahresbericht.png`, crop: [220, 48, 890, 740], dunkel: 'jahresbericht' },
   { name: 'kennzahlen', de: `${SHOTS}/kennzahlen.png`, crop: [220, 48, 1220, 740], dunkel: 'kennzahlen' },
   { name: 'miete', de: 'tools/quellen/miete.de.png', en: 'tools/quellen/miete.en.png', local: true, crop: [220, 48, 1220, 780], dunkel: 'miete' },

@@ -27,11 +27,13 @@ final class DiagnosticsService
      *        Sicherheitshinweise der Anfrage (App::securityStatus)
      * @param ?string $phpVersion v3.13.0 (Paket K1) — Version, die die Diagnose nennt und prüft (Tests; sonst die Laufzeit)
      */
+    /** @param ?string $memoryLimit v3.15.0 (B-64) — `memory_limit`, gegen den die Diagnose prüft (Tests; sonst die Laufzeit) */
     public function __construct(
         private JsonStore $store,
         private SettingsService $settings,
         private ?\Closure $security = null,
         private ?string $phpVersion = null,
+        private ?string $memoryLimit = null,
     ) {}
 
     public function run(): array
@@ -94,6 +96,8 @@ final class DiagnosticsService
         // v3.14.0 (Paket B1, Bau-7) — additiv: höchste gemessene Speicherspitze einer Anfrage der letzten Tage (null: noch
         // keine), eine Zeile ohne Warnung
         $info['memory_peak'] = \Energietracker\Storage\MemoryPeak::highest($rootDir);
+        // v3.15.0 (B-64) — additiv: Warnung, wenn diese Spitze drei Viertel der heutigen Grenze erreicht (sonst null)
+        $info['memory_tight'] = \Energietracker\Storage\MemoryPeak::tight($info['memory_peak'], $this->memoryLimit ?? (string)ini_get('memory_limit'));
 
         return $info;
     }

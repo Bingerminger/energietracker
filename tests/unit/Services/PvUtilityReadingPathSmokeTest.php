@@ -73,8 +73,9 @@ final class PvUtilityReadingPathSmokeTest extends ServiceTestCase
         self::assertFalse(Utilities::isFeedIn('strom'));
         self::assertTrue(Utilities::isGenerationOnly('pv_erzeugung'));
 
-        // hasAdvancePaymentContracts: F1003-Scope darf PV NICHT umfassen
-        // (kein Abschlagsmodell beim Verteilnetzbetreiber).
+        // hasAdvancePaymentContracts: F1003-Scope darf PV NICHT umfassen (kein
+        // Standardvertrag: Gruppenvertrag, Wechsel, Abschlags-Rat). Den Abschlagsplan
+        // des Netzbetreibers speichert die Einspeisung seit v3.15.0 trotzdem (#128).
         self::assertTrue(Utilities::hasAdvancePaymentContracts('strom'));
         self::assertFalse(Utilities::hasAdvancePaymentContracts('pv_einspeisung'));
         self::assertFalse(Utilities::hasAdvancePaymentContracts('pv_erzeugung'));

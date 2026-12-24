@@ -954,12 +954,14 @@ final class ReadingCheckTest extends ServiceTestCase
     /**
      * Saldo und Kosten folgen dem Stand: Mit einem Vertrag (10 ct/kWh, 100 € Abschlag)
      * kostet der Dezember 2024 nach dem Stand 428,0 × 0,10 = 42,80 € Arbeitspreis,
-     * obwohl der Monatswert 1.736 kWh zeigt.
+     * obwohl der Monatswert 1.736 kWh zeigt. v3.15.0 (F1045) — der Vertrag teilt „nach Tagen“ (`quantity_split`), damit die
+     * Handrechnung bleibt; mit der Vorgabe (Gradtagzahlen) bekäme der Dezember einen größeren Teil des Abstands, die Regel
+     * „Kosten nach dem Stand“ ist dieselbe (GasBillDegreeDaysTest).
      */
     public function testContractCostsKeepTheReading(): void
     {
         $meter = $this->gasHousehold(self::storyDates(), self::BLOCK);
-        $this->contracts->create('gas', ['meter_id' => $meter['id'], 'provider' => 'Stadtwerke Musterstadt', 'start' => '2022-10-01',
+        $this->contracts->create('gas', ['meter_id' => $meter['id'], 'provider' => 'Stadtwerke Musterstadt', 'start' => '2022-10-01', 'quantity_split' => 'days',
             'working_prices' => [['from' => '2022-10-01', 'ct_per_kwh' => 10.0]], 'base_prices' => [['from' => '2022-10-01', 'eur_per_month' => 0.0]],
             'advance_payments' => [['from' => '2022-10-01', 'amount_eur' => 100.0]]]);
         $plain = $this->monthOf($meter, '2024-12');

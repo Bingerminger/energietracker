@@ -54,6 +54,22 @@ globalThis.fetch = async (url, init) => {
       r.id && r.severity && r.category && r.title && r.detail);
   }
 
+  // v3.15.0 (B3, E54) — § 14a: Modul 1 oder 2? Felder, die components/para14a-card.js liest
+  const p14 = await j('/api/para14a');
+  check('GET /api/para14a → {supported, devices[]}; mit Gerät years, inputs, input_source, prefill, result, sources',
+    typeof p14.supported === 'boolean' && Array.isArray(p14.devices)
+      && (!p14.supported || (Array.isArray(p14.years) && p14.inputs && p14.input_source && p14.prefill && Array.isArray(p14.sources)
+        && p14.result && ['ok', 'need_price'].includes(p14.result.status)
+        && (p14.result.status !== 'ok' || (Number.isInteger(p14.result.break_even_kwh) && Array.isArray(p14.result.flags))))),
+    `supported=${p14.supported}, status=${p14.result?.status}`);
+  // v3.15.0 (b3b, #89) — Modul 3 per Schattenvertrag (module3_assumed, result_assumed), dynamischer Tarif nur fürs Gerät
+  // (dynamic.basis), Aufbau des neuen Zählpunkts (inputs.new_point, inputs.pv)
+  check('GET /api/para14a (b3b) → module3_assumed, result_assumed, dynamic{basis}, inputs.new_point/pv',
+    !p14.supported || ('module3_assumed' in p14 && 'result_assumed' in p14 && p14.dynamic && [null, 'offer', 'profile'].includes(p14.dynamic.basis)
+      && ['cascade', 'parallel'].includes(p14.inputs.new_point) && typeof p14.inputs.pv === 'boolean'
+      && (p14.result.status !== 'ok' || ('self_use_loss_eur' in p14.result && 'new_point' in p14.result))),
+    `dynamic=${p14.dynamic?.basis}, new_point=${p14.inputs?.new_point}`);
+
   // v3.11.0 (F1035) — Rechte als Kunde: Liste mit Land und Fehlschlägen (die Prüfungen liefern die Fachpakete)
   const rights = await j('/api/rights');
   check('GET /api/rights → {enabled, country, today, findings[], failed[]}',
@@ -138,6 +154,19 @@ globalThis.fetch = async (url, init) => {
   const four = (x) => 'assignee' in x && 'assignee_id' in x && typeof x.assignee_former === 'boolean' && typeof x.assignee_deleted === 'boolean';
   const mStrom = await j('/api/utility/strom/meters');
   const cStrom = await j('/api/utility/strom/contracts');
+  // v3.15.0 (B4, E56) — Lohnt sich ein dynamischer Tarif? Felder, die components/dynamic-tariff-card.js liest
+  if (mStrom[0]) {
+    const dt = await j(`/api/utility/strom/meters/${mStrom[0].id}/dynamic-tariff-check`);
+    const offerOk = (o) => typeof o.contract_id === 'string' && Array.isArray(o.months) && o.counts && Array.isArray(o.missing_months)
+      && Array.isArray(o.no_real_months) && ['own', 'own_band', 'unknown'].includes(o.profile)
+      && (o.totals === null || ['real_eur', 'dynamic_eur', 'dynamic_eur_low', 'dynamic_eur_high', 'metering_eur', 'metering_eur_low',
+        'metering_eur_high', 'one_off_eur', 'delta_eur', 'delta_eur_low', 'delta_eur_high', 'months', 'kwh'].every(k => typeof o.totals[k] === 'number'));
+    check('GET …/strom/meters/{id}/dynamic-tariff-check → supported, period, quarter_hour_from, attribution, load_months[], metering, offers[]',
+      dt.supported === true && dt.period && typeof dt.period.months === 'number' && /^\d{4}-\d{2}-\d{2}$/.test(dt.quarter_hour_from) && /SMARD/.test(dt.attribution)
+        && Array.isArray(dt.load_months) && Array.isArray(dt.offers) && dt.offers.every(offerOk)
+        && (dt.period.months === 0 || (dt.metering && typeof dt.metering.extra_eur_year === 'number')),
+      `${dt.offers?.length} Angebote, ${dt.period?.months} Monate`);
+  }
   check('GET …/meters und …/contracts → assignee, assignee_id, assignee_former, assignee_deleted (v3.7.0)',
     mStrom.every(four) && cStrom.every(four), `${mStrom.length} Zähler, ${cStrom.length} Verträge`);
   check('GET /api/agenda → assignee_source (own | contract | meter | null), GET /api/reminders → assignee_inherited',
@@ -204,7 +233,8 @@ globalThis.fetch = async (url, init) => {
       Array.isArray(box.entries) && Number.isInteger(box.queue?.queued) && typeof box.queue?.counts === 'object'
         && box.provider?.id === 'local' && typeof box.provider.label === 'string' && box.provider.local === true
         && typeof box.provider.available === 'boolean' && typeof box.provider.model === 'string', `${box.entries?.length} Dokumente`);
-    const e0 = box.entries?.[0];
+    // v3.15.0 (kf) — das ausgelesene, offene Beispieldokument; daneben liegen im Schaufenster abgelegte (Dokumente, #124)
+    const e0 = box.entries?.find(e => e.status === 'read') ?? box.entries?.[0];
     check('… Eintrag: id, attachment_id, name, status, type, flags, queued_at, created_at',
       !!e0 && /^inb_[0-9a-f]{12}$/.test(e0.id) && /^att_/.test(e0.attachment_id) && 'flags' in e0 && 'queued_at' in e0 && !!e0.status && 'type' in e0);
     if (e0) {
@@ -798,7 +828,9 @@ globalThis.fetch = async (url, init) => {
     const std = await j(`/api/utility/gas/meters/${gasMeters[0].id}/standing-readings`);
     check('standing-readings(gas): {utility, meter_id, unit, threshold, gaps[]}',
       std && std.utility === 'gas' && std.meter_id === gasMeters[0].id && std.unit === 'm³' && Number.isInteger(std.threshold) && Array.isArray(std.gaps)
-        && std.gaps.every(g => typeof g.changed_on === 'string' && typeof g.resumed_on === 'string' && typeof g.dismissed === 'boolean' && Array.isArray(g.readings)),
+        && std.gaps.every(g => typeof g.changed_on === 'string' && typeof g.resumed_on === 'string' && typeof g.dismissed === 'boolean' && Array.isArray(g.readings)
+          // v3.15.0 (#113) — je Stand Notiz und „Stand ist richtig“ für den Dialog (mit Lücken geprüft in StandingReadingsEndpointTest)
+          && g.readings.every(r => typeof r.note === 'string' && typeof r.is_verified === 'boolean')),
       JSON.stringify(std)?.slice(0, 200));
     const ghl = await j(`/api/utility/gas/meters/${gasMeters[0].id}/consumption?heat_limit=1`);
     check('consumption(gas)?heat_limit=1: {current, best, suggest, grid[]} oder null',

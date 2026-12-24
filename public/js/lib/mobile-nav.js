@@ -16,6 +16,7 @@
 import { t } from './i18n.js';
 import { escapeHtml as esc } from './format.js';
 import { tabbarModel, NAV_SIDEBAR_QUERY } from './nav-model.js';
+import { inboxShown } from './levels.js';   // v3.15.0 (#104)
 import { openModal } from '../components/modal.js';
 import { activeUtilities } from '../state.js';
 import { icon, artIcon } from './icons.js';
@@ -139,8 +140,8 @@ export async function openCaptureSheet() {
     ]),
     // v3.9.0 — mit Satz darunter wie die Einträge daneben
     entry('#/todo/dates?add=1', icon('merker', { size: 22 }), t('nav.sheet.reminder'), t('nav.sheet.reminderHint')),
-    // v3.7.0 — Versorgerpost ablegen (am iPad aus der Dateien-App)
-    entry('#/inbox', icon('eingang', { size: 22 }), t('nav.sheet.inbox'), t('nav.sheet.inboxHint')),
+    // v3.7.0 — Versorgerpost ablegen (am iPad aus der Dateien-App); v3.15.0 (#104) — nicht bei ausgeblendetem Posteingang
+    ...(inboxShown() ? [entry('#/inbox', icon('eingang', { size: 22 }), t('nav.sheet.inbox'), t('nav.sheet.inboxHint'))] : []),
   ];
   openModal({
     title: t('nav.sheet.title'),

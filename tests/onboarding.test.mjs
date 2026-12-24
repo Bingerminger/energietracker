@@ -73,6 +73,15 @@ t('aktive Arten: wie geliefert in der Reihenfolge der Arten, leer = keine, ohne 
     return b.done !== c.expect.done || b.total !== c.expect.total || b.complete !== c.expect.complete;
   }).map(c => c.name);
   t(`Grundlagen wie der Server: ${fx.cases.length} Fälle (tests/fixtures/onboarding-basics.json)`, fx.cases.length >= 8 && bad.length === 0, bad.join(' | '));
+  // v3.15.0 (#117) — Fälle mit `secondReading: open`: Der Punkt bleibt in der Liste offen (erinnert), auch wenn er zählt;
+  // `settled` genau dann, wenn die Grundlagen damit fertig sind
+  const open2 = fx.cases.filter(c => c.secondReading === 'open');
+  const off2 = open2.filter(c => {
+    const r = S.deriveSteps({ utilities: fx.utilities, ...c }, { level: 'beginner' });
+    const sec = r.items.find(i => i.id === 'secondReading');
+    return !['open', 'next'].includes(sec?.status) || (sec?.settled === true) !== c.expect.complete;
+  }).map(c => c.name);
+  t(`Zweiter Stand fällig: offen in der Liste, zählt nur mit den übrigen Grundlagen (${open2.length} Fälle)`, open2.length >= 6 && off2.length === 0, off2.join(' | '));
   // v3.14.0 (Merge O6+O6b) — „wieder in Betrieb“: die Liste (Verwalter) urteilt wie der Zustand des Hauses (HouseholdService::state)
   const marked = fx.cases.filter(c => 'restored' in c);
   const off = marked.filter(c => S.deriveSteps({ utilities: fx.utilities, ...c }, { level: 'beginner', role: 'admin' }).restore.active !== c.restored).map(c => c.name);
@@ -110,8 +119,15 @@ t('aktive Arten: wie geliefert in der Reihenfolge der Arten, leer = keine, ohne 
     JSON.stringify(item(r2, 'secondReading')));
   const r45 = S.deriveSteps(day1({ today: '2027-01-17' }), { level: 'beginner' });
   const r46 = S.deriveSteps(day1({ today: '2027-01-18' }), { level: 'beginner' });
-  t('45 Tage danach wartet er noch, ab dem Tag der Meldung in „Zu tun“ (46) ist er wieder als Nächstes', item(r45, 'secondReading')?.status === 'waiting'
-    && r45.basics.complete && item(r46, 'secondReading')?.status === 'next' && !r46.basics.complete);
+  // v3.15.0 (#117, E74 F5) — ab Tag 46 wieder als Nächstes (die Liste erinnert), die Grundlagen bleiben aber fertig
+  // (eingerichtet bleibt eingerichtet; bis v3.14 6 von 7 und der Kopf-Hinweis „Einrichtung 6 von 7“)
+  t('45 Tage danach wartet er noch, ab dem Tag der Meldung in „Zu tun“ (46) ist er wieder als Nächstes und zählt (7 von 7)', item(r45, 'secondReading')?.status === 'waiting'
+    && r45.basics.complete && item(r46, 'secondReading')?.status === 'next' && item(r46, 'secondReading')?.settled === true
+    && r46.basics.complete && r46.basics.done === 7 && r46.groups.find(g => g.id === 'basics')?.done === 7, JSON.stringify(r46.basics));
+  // … nur, wenn die übrigen Grundlagen stehen: ohne Vertrag zählt der fällige zweite Stand nicht
+  const r46n = S.deriveSteps({ ...day1({ today: '2027-01-18' }), contracts: { strom: { count: 1 }, wasser: { count: 0 } } }, { level: 'beginner' });
+  t('… ohne Vertrag für Wasser zählt der fällige zweite Stand nicht (5 von 7)', !item(r46n, 'secondReading')?.settled
+    && r46n.basics.done === 5 && !r46n.basics.complete, JSON.stringify(r46n.basics));
   // zwei Zähler, je ein Stand: die Liste nennt den Tag, an dem der erste von beiden fällig wird
   const two = S.deriveSteps({ ...facts({ active: ['strom'], meters: { strom: [{ id: 's1' }, { id: 's2' }] },
     readings: { s1: { count: 1, last: '2026-12-03' }, s2: { count: 1, last: '2026-11-20' } }, contracts: { strom: { count: 1 } } }), today: '2026-12-03' },
@@ -193,6 +209,23 @@ t('aktive Arten: wie geliefert in der Reihenfolge der Arten, leer = keine, ohne 
     item(S.deriveSteps(balcony(), { level: 'expert' }), 'concept')?.status === 'optional' && !item(S.deriveSteps(balcony(), { level: 'expert' }), 'concept')?.recommended
     && item(S.deriveSteps(balcony({ meters: { strom: [{ id: 's1' }], pv_erzeugung: [{ id: 'g1', plug_in: true }, { id: 'b1', role: 'battery_charge' }] } }), { level: 'expert' }), 'concept')?.recommended === true
     && item(S.deriveSteps(balcony({ meters: { strom: [{ id: 's1' }], pv_erzeugung: [{ id: 'g1' }] } }), { level: 'expert' }), 'concept')?.recommended === true);
+  // v3.15.0 (F1052, #100, L5) — danach „Anschaffungspreis eintragen“: dieselbe Bedingung, empfohlen, Verwaltung, erledigt mit
+  // einem Preis (> 0) an einem Balkonkraftwerk; der Link öffnet den Zählerdialog des Geräts ohne Preis
+  const inv = item(beg, 'investment');
+  const ids = beg.items.map(i => i.id);
+  t('Balkonkraftwerk: „Anschaffungspreis eintragen“ direkt nach „Eigenverbrauch annehmen“, empfohlen, offen, Sprung in den Zählerdialog',
+    inv?.group === 'advanced' && inv.recommended === true && inv.admin === true && ['open', 'next'].includes(inv.status)
+    && ids.indexOf('investment') === ids.indexOf('selfConsumption') + 1
+    && inv.href === '#/household/meters?art=pv_erzeugung&edit=g1', JSON.stringify(inv));
+  const two = { strom: [{ id: 's1' }], pv_erzeugung: [{ id: 'g1', plug_in: true, investment_eur: 480 }, { id: 'g2', plug_in: true }] };
+  t('… mit Preis erledigt; der Link nennt das Gerät ohne Preis; 0 € zählt nicht; nur Verwalter; ohne Haken oder mit Einspeisung kein Punkt',
+    item(S.deriveSteps(balcony({ meters: { strom: [{ id: 's1' }], pv_erzeugung: [{ id: 'g1', plug_in: true, investment_eur: 480 }] } }), { level: 'advanced' }), 'investment')?.status === 'done'
+    && item(S.deriveSteps(balcony({ meters: two }), { level: 'advanced' }), 'investment')?.href === '#/household/meters?art=pv_erzeugung&edit=g2'
+    && item(S.deriveSteps(balcony({ meters: { strom: [{ id: 's1' }], pv_erzeugung: [{ id: 'g1', plug_in: true, investment_eur: 0 }] } }), { level: 'advanced' }), 'investment')?.status !== 'done'
+    && !item(S.deriveSteps(balcony(), { level: 'beginner', role: 'member' }), 'investment')
+    && !item(S.deriveSteps(balcony({ meters: { strom: [{ id: 's1' }], pv_erzeugung: [{ id: 'g1' }] } }), { level: 'expert' }), 'investment')
+    && !item(S.deriveSteps(balcony({ meters: { strom: [{ id: 's1' }], pv_erzeugung: [{ id: 'g1', plug_in: true }], pv_einspeisung: [{ id: 'e1' }] } }), { level: 'expert' }), 'investment'));
+  t('… zählt nicht zu den Grundlagen', beg.basics.total === 5);
   const fx = JSON.parse(readFileSync(resolve(ROOT, 'tests/fixtures/onboarding-basics.json'), 'utf8'));
   const shared = fx.cases.find(c => (c.meters?.pv_erzeugung || []).some(m => m.plug_in));
   t('gemeinsamer Fall (Server zählt dieselbe Zahl): Balkonkraftwerk mit offenem Punkt, Grundlagen fertig', !!shared
@@ -315,6 +348,16 @@ t('aktive Arten: wie geliefert in der Reihenfolge der Arten, leer = keine, ohne 
     && !S.conceptRecommended({ utilities: ['strom', 'wasser'], persona: 'mieterin' }));
   const src = readFileSync(join(ROOT, 'public/js/lib/onboarding-steps.js'), 'utf8');
   t('die Liste ruft die Regel (keine zweite Fassung)', /const recommended = conceptRecommended\(/.test(src) && !/settings\.setup_persona === 'eigenheim-modern'/.test(src));
+  // v3.15.0 (B-49) — „Heizwärme kommt aus: Strom“ zur Miete: dieselbe Fixture wie HeatFromOwnPowerTest (PHP)
+  const fx = JSON.parse(readFileSync(join(ROOT, 'tests/fixtures/heat-from-own-power.json'), 'utf8'));
+  const wrong = fx.cases.filter(c => S.heatsWithOwnPower(c.settings, c.heat_meters) !== c.own_power
+    || S.equipmentOf({ settings: c.settings, meters: { waerme: c.heat_meters } }).includes('heat_pump') !== c.own_power);
+  t('Heizen mit eigenem Strom: jeder Fall der gemeinsamen Fixture wie am Server', wrong.length === 0, wrong.map(c => c.name).join(' | '));
+  const tenant = (meters) => S.deriveSteps(facts({ active: ['strom', 'waerme'], meters: { strom: [{ id: 's1' }], waerme: meters },
+    settings: { wohnverhaeltnis: 'miete', setup_persona: 'mieterin', waerme_energietraeger: 'strom', active_utilities: ['strom', 'waerme'] } }), { level: 'expert' });
+  t('Miete, Heizwärme gemessen, Quelle Strom: Messkonzept nicht empfohlen', !item(tenant([{ id: 'w1' }]), 'concept')?.recommended,
+    JSON.stringify(item(tenant([{ id: 'w1' }]), 'concept')));
+  t('Miete, Quelle Strom ohne Heizwärme-Zähler: empfohlen (eigene Wärmepumpe)', item(tenant([]), 'concept')?.recommended);
 }
 
 // U8 — Home Assistant
@@ -374,6 +417,28 @@ t('aktive Arten: wie geliefert in der Reihenfolge der Arten, leer = keine, ohne 
   t('Standort auf der Vorgabe des Landes: offen', item(admin, 'location').status === 'open');
 }
 
+// v3.15.0 (#104, E75 F7) — Technik und Anbindungen: Die Punkte der Technik folgen dem Schalter, nicht der Stufe (an = offen
+// in der Gruppe der eigenen Stufe, aus = in ihrer Gruppe); gezählt wird unverändert. Ausgeblendeter Posteingang (W2-92):
+// kein Punkt „Erste Rechnung ablegen“.
+{
+  const f = facts({ active: ['strom'], meters: { strom: [{ id: 's1' }] }, settings: {} });
+  const shown = (res, id) => (item(res, id)?.shownIn || item(res, id)?.group);
+  const begOn = S.deriveSteps(f, { level: 'beginner', tech: true });
+  const begOff = S.deriveSteps(f, { level: 'beginner', tech: false });
+  t('Technik-Punkte gekennzeichnet (Home Assistant, KI, evcc, Benachrichtigungen, Personen mit Zugang)',
+    S.TECH_STEPS.join() === 'homeAssistant,ai,evcc,notifications,people' && ['homeAssistant', 'ai'].every(id => item(begOn, id)?.tech === true));
+  t('Einsteiger mit Technik: Home Assistant und KI offen in „Grundlagen“', shown(begOn, 'homeAssistant') === 'basics' && shown(begOn, 'ai') === 'basics',
+    `${shown(begOn, 'homeAssistant')} ${shown(begOn, 'ai')}`);
+  t('Einsteiger ohne Technik: in ihrer Gruppe (Experte, zugeklappt)', shown(begOff, 'homeAssistant') === 'expert' && shown(begOff, 'ai') === 'expert');
+  t('… gezählt wird gleich (Grundlagen und Gruppen)', JSON.stringify(begOn.basics) === JSON.stringify(begOff.basics)
+    && begOn.groups.map(g => `${g.id}:${g.done}/${g.total}`).join() === begOff.groups.map(g => `${g.id}:${g.done}/${g.total}`).join());
+  t('ohne Angabe: Vorgabe aus der Stufe (Einsteiger aus, Erfahren an)', shown(S.deriveSteps(f, { level: 'beginner' }), 'ai') === 'expert'
+    && shown(S.deriveSteps(f, { level: 'advanced' }), 'ai') === 'advanced');
+  t('Posteingang eingeblendet: „Erste Rechnung ablegen“ in der Liste', !!item(begOn, 'inboxFirst'));
+  const hidden = S.deriveSteps(facts({ active: ['strom'], meters: { strom: [{ id: 's1' }] }, settings: { inbox_hidden: true } }), { level: 'beginner' });
+  t('Posteingang ausgeblendet: kein „Erste Rechnung ablegen“, Auslesen bleibt (auch für Fotos)', !item(hidden, 'inboxFirst') && !!item(hidden, 'inboxSetup'));
+}
+
 // ── Teil B: DOM mit erfundenen Antworten ─────────────────────────────
 console.log('Teil B — Liste, Banner, Dialoge');
 const dom = new JSDOM(`<!DOCTYPE html><html><head></head><body>
@@ -413,6 +478,7 @@ global.fetch = dom.window.fetch = async (url, opts = {}) => {
   if (/\/api\/auth\/token$/.test(u) && replies.auth) return json(replies.auth);   // v3.14.0 — Stand von Home Assistant
   if (u.includes('/api/demo/leave')) return replies.leave ? replies.leave() : json({ left: true, to: 'before', snapshot: 'pre-restore-1.json', restored: 'pre-demo-x.json' });
   if (u.includes('/api/household/reset')) return replies.reset ? replies.reset() : json({ mode: 'empty', snapshot: 'pre-reset-1.json', setup_pending: true });
+  if (u.includes('/api/demo/import') && replies.import) return replies.import();   // v3.15.0 (#119)
   if (method === 'DELETE' && /\/meters\/s1/.test(u)) return json({ deleted: true, snapshot: 'pre-delete-1.json', removed: { readings: 12, contracts: 1 } });
   if (/\/strom\/contracts$/.test(u)) return json(replies.strom || [{ id: 'c_angebot', is_shadow: true, advance_payments: [{ from: '2026-01-01', amount_eur: 50 }] }]);   // nur ein Angebot
   if (/\/contracts$/.test(u)) return json([]);
@@ -440,8 +506,10 @@ const text = (el) => (el?.textContent || '').replace(/\s+/g, ' ').trim();
   O.wireSteps(view);
   const basics = view.querySelector('[data-group="basics"]');
   t('Liste: Grundlagen als offene Gruppe mit „Du bist hier“', basics?.tagName === 'SECTION' && !!basics.querySelector('[data-role="here"]'));
-  t('Liste: Erfahren und Experte zugeklappt (Einsteiger)', view.querySelector('details[data-group="advanced"]') && !view.querySelector('details[data-group="advanced"]').open
-    && view.querySelector('details[data-group="expert"]'));
+  // v3.15.0 (Feinschliff fs3, fs-F7) — im einen Aufklapper der App, Kopf mit Name und Fortschritt wie bisher
+  const shut = (id) => view.querySelector(`section.fold[data-group="${id}"]:not(.fold--open)`);
+  t('Liste: Erfahren und Experte zugeklappt (Einsteiger), Aufklapper der App', !!shut('advanced') && !!shut('expert') && !view.querySelector('details')
+    && !!shut('advanced').querySelector('h3.onb-group__title .fold__btn .onb-group__name'));
   t('Liste: Fortschritt der Gruppe', text(basics.querySelector('.onb-group__count')) === '2 von 7');
   const next = view.querySelector('[data-status="next"]');
   t('Liste: genau ein Punkt „Als Nächstes“ mit sichtbarem Etikett', view.querySelectorAll('[data-status="next"]').length === 1 && text(next.querySelector('.onb-tag--next')) === 'Als Nächstes');
@@ -481,7 +549,9 @@ const text = (el) => (el?.textContent || '').replace(/\s+/g, ' ').trim();
   const w = view.querySelector('[data-step="secondReading"]');
   t('Liste: „Zweiter Stand“ mit Etikett „wartet“ (Vorleser ebenso), sagt, was von selbst kommt und ab wann „Zu tun“ erinnert',
     w?.dataset.status === 'waiting' && text(w.querySelector('.onb-tag--waiting')) === 'wartet' && w.querySelector('.sr-only')?.textContent === 'wartet'
-    && text(w).includes('Bis dahin zählt der Punkt schon; ab dem 18.01.2027 erinnert „Zu tun“ daran, dann ist er wieder offen')
+    // v3.15.0 (#117) — danach bleibt das Haus eingerichtet, wenn die übrigen Grundlagen stehen (bis v3.14: „dann ist er
+    // wieder offen“); der Satz stimmt so auch, solange etwa ein Vertrag fehlt
+    && text(w).includes('Bis dahin zählt der Punkt schon; ab dem 18.01.2027 erinnert „Zu tun“ daran. Stehen dann die übrigen Grundlagen, bleibt das Haus eingerichtet.')
     && text(w).includes('Stand von deiner letzten Rechnung'), text(w));
   t('… bietet eine eigene Erinnerung an (Termine); nichts „als Nächstes“ in den Grundlagen',
     w?.querySelector('[data-act="onb-remind"]')?.getAttribute('href') === '#/todo/dates' && !view.querySelector('[data-group="basics"] [data-status="next"]'));
@@ -497,6 +567,15 @@ const text = (el) => (el?.textContent || '').replace(/\s+/g, ' ').trim();
   const bar = document.getElementById('household-demo-bar');
   t('Banner: „Beispielhaushalt „Zur Miete“ · nicht deine Daten“ mit Verlassen (Knopf mit Grafik)', text(bar).includes('Beispielhaushalt „Zur Miete“') && text(bar).includes('nicht deine Daten')
     && text(bar.querySelector('[data-act="demo-leave"]')) === 'Verlassen' && !!bar.querySelector('[data-act="demo-leave"] svg'));
+  // v3.15.0 (Feinschliff fs3) — am Handy eine Reihe: das Wort „Verlassen“ nur für Vorleser, die Grafik bleibt
+  {
+    const css = readFileSync(resolve(ROOT, 'public/css/components.css'), 'utf8').replace(/\s+/g, ' ');
+    const phone = css.slice(css.indexOf('@media (max-width: 599.98px) { .demo-bar {'));
+    t('Banner am Handy: eine Reihe, „Verlassen“ als Grafik, Text bricht um statt gekürzt zu werden',
+      text(bar.querySelector('[data-act="demo-leave"] .demo-bar__label')) === 'Verlassen'
+      && /\.demo-bar--household \{ flex-wrap: nowrap; \}/.test(phone) && /\.demo-bar--household \.demo-bar__label \{ position: absolute;[^}]*clip-path: inset\(50%\)/.test(phone)
+      && !/\.demo-bar--household[^{]*\{[^}]*text-overflow: ellipsis/.test(phone));
+  }
   // v3.14.0 (Merge O7+O7b) — dieselbe Grafik wie „Beispielhaushalt verlassen“ in der Liste, im Dialog und in der Karte des Hauszustands
   t('Banner: „Verlassen“ mit der Grafik der Handlung (lib/onboarding-map.js ACTION_ICONS.leave)', !!bar.querySelector('[data-act="demo-leave"] use[href="#i-tuer"]'),
     bar.querySelector('[data-act="demo-leave"] use')?.getAttribute('href'));
@@ -910,6 +989,13 @@ const text = (el) => (el?.textContent || '').replace(/\s+/g, ' ').trim();
     li?.closest('[data-group]')?.dataset.group === 'basics' && text(li).includes(tr('onboarding.recommended'))
     && !!li.querySelector('[data-role="belongs-to"]') && !!li.querySelector('[data-info-toggle]')
     && li.querySelector('a')?.getAttribute('href') === '#/household/utilities?field=pv_assumed_self_consumption_pct', li?.outerHTML.slice(0, 300));
+  // v3.15.0 (F1052) — „Anschaffungspreis eintragen“: Titel und Satz aus dem Katalog, in der Liste mit Link in den Zählerdialog
+  const ti = O.itemTexts(res.items.find(i => i.id === 'investment'), U);
+  t('„Anschaffungspreis eintragen“: Titel und Satz ohne offene Platzhalter', ti.title === 'Anschaffungspreis eintragen'
+    && ti.text.includes('wann es sich bezahlt gemacht hat') && !/[{}]/.test(ti.text), ti.text);
+  const lii = view.querySelector('[data-step="investment"]');
+  t('… in der Liste: empfohlen, Link in den Zählerdialog', !!lii && text(lii).includes(tr('onboarding.recommended'))
+    && lii.querySelector('a')?.getAttribute('href') === '#/household/meters?art=pv_erzeugung&edit=g1', lii?.outerHTML.slice(0, 300));
   view.innerHTML = '';
 }
 
@@ -941,6 +1027,23 @@ const text = (el) => (el?.textContent || '').replace(/\s+/g, ' ').trim();
     for (const k of ['demoConfirmMsg', 'demoLoadedSnap']) if (!b[k].toLowerCase().includes(word.toLowerCase()) || old.test(b[k])) bad.push(`${l} ${k}: ${b[k]}`);
   }
   t('… in allen sieben Sprachen: Frage und Meldung mit dem Wort für die Sicherung, ohne „Snapshot“', bad.length === 0, bad.join(' | '));
+  // v3.15.0 (#119) — die Meldung nach dem Laden nennt die Sicherung davor mit Anlass und Zeitpunkt (`backup` der Antwort,
+  // wie „Daten und Sicherung“ sie listet), nicht mit dem Dateinamen; ohne `backup` (älterer Server) die kurze Meldung
+  const file = 'pre-demo-2026-12-15_103000.json';
+  replies.demoStatus = { ...saved, is_empty: true };
+  replies.import = () => json({ demo_import: true, persona: 'mieterin', snapshot: file, auto_snapshot_before_restore: file,
+    backup: { name: file, size: 1200, created_at: '2026-12-15T10:30:00+01:00', reason: 'demo' } });
+  dom.window.sessionStorage.removeItem('et-flash');
+  await D.loadDemo({ persona: 'mieterin' });
+  const flash = JSON.parse(dom.window.sessionStorage.getItem('et-flash') || 'null')?.message || '';
+  t('Meldung nach dem Laden: Sicherung davor mit Anlass und Zeitpunkt, ohne Dateinamen',
+    flash.startsWith('Beispielhaushalt geladen. Sicherung davor: „vor Beispielhaushalt“ vom 15.12.') && flash.includes('10:30') && !flash.includes(file), flash);
+  replies.import = () => json({ demo_import: true, persona: 'mieterin', auto_snapshot_before_restore: file });
+  await D.loadDemo({ persona: 'mieterin' });
+  const short = JSON.parse(dom.window.sessionStorage.getItem('et-flash') || 'null')?.message || '';
+  t('… ohne Angabe zur Sicherung die kurze Meldung (nie der Dateiname)', short === tr('settings.backup.demoLoaded'), short);
+  replies.import = null;
+  replies.demoStatus = saved;
 }
 
 // Rollen beim Laden, Beispielhaushalt ansehen (Bruchstelle 13), „Bereit für mehr?“ auf der Übersicht
@@ -1090,6 +1193,18 @@ const text = (el) => (el?.textContent || '').replace(/\s+/g, ' ').trim();
   await RE.render(view, [], {});
   await tick(40);
   t('Zählerstände nur mit Lieferarten: kein Knopf zum Zähler, der Weg zu den Lieferungen', !view.querySelector('[data-role="readings-empty-cta"]') && !!view.querySelector('[data-role="to-deliveries"]'));
+  // v3.15.0 (Sichtung E84) — der Satz für sich, darunter je Art ein kleiner Knopf mit Symbol und kurzem Namen; der ganze
+  // Weg steht im aria-label (bis dahin lange Knöpfe im Satz, die einzeln in die nächste Zeile rutschten)
+  replies.settings = { ...replies.settings, active_utilities: ['heizoel', 'pellets', 'wasser'] };
+  state.invalidateSettings?.();
+  await RE.render(view, [], {});
+  await tick(40);
+  const hint = view.querySelector('[data-role="delivery-hint"]');
+  const btns = [...(hint?.querySelectorAll('[data-role="to-deliveries"]') || [])];
+  t('Zählerstände: Satz für sich, darunter die Arten nebeneinander', !!hint && hint.firstElementChild?.tagName === 'P' && !hint.firstElementChild.querySelector('a')
+    && btns.length === 2 && btns.every(b => b.parentElement?.classList.contains('delivery-hint__arten')), hint?.innerHTML.replace(/\s+/g, ' ').slice(0, 200));
+  t('Zählerstände: Knöpfe mit Symbol und kurzem Namen, der Weg im aria-label', btns.map(b => text(b)).join('|') === 'Heizöl|Holzpellets'
+    && btns.every(b => b.querySelector('svg') && /^Zu den Lieferungen: /.test(b.getAttribute('aria-label') || '')), btns.map(b => `${text(b)} / ${b.getAttribute('aria-label')}`).join(' · '));
 }
 
 
@@ -1303,6 +1418,40 @@ console.log('O7 — Pfadleiste, Empfohlenes, Neu einrichten, ⓘ, Grafiken');
   m?.querySelector('[data-act="keep"]')?.click();
   await p3;
   replies.dependents = parentDeps;
+}
+
+// v3.15.0 (Feinschliff F4, E76 R5) — Karte „Erste Schritte“ auf der Übersicht: Fortschritt und nächster Schritt sichtbar,
+// die ganze Liste im einen Aufklapper, beim ersten Aufruf zu
+{
+  const Card = await import(JS('components/onboarding-card.js'));
+  levels.setSession(null);
+  localStorage.removeItem('et.fold.onboarding-card');
+  const res = await O.loadSteps({ full: true });
+  const box = document.createElement('div');
+  box.innerHTML = Card.foldedStepsHtml(res);
+  const fold = box.querySelector('.fold.onb-card__all');
+  const next = box.querySelector('[data-role="onb-next-step"]');
+  t('Erste Schritte: der nächste Schritt sichtbar, als einziger Knopf, vor der Liste', !!res.next && !!next && next.querySelectorAll('li').length === 1
+    && next.querySelector('li')?.dataset.status === 'next' && box.querySelectorAll('.onb-next').length === 1 && !!next.querySelector('.onb-next')
+    && box.querySelectorAll('[data-status="next"]').length === 1
+    && next.compareDocumentPosition(fold) === 4, text(next));
+  t('Erste Schritte: alle Schritte im Aufklapper, beim ersten Aufruf zu, gemerkt je Gerät', !!fold && !fold.classList.contains('fold--open')
+    && fold.querySelector(':scope > .fold__body').hidden && fold.dataset.foldKey === 'et.fold.onboarding-card'
+    && fold.querySelectorAll('.setup-list li').length >= 3 && text(fold.querySelector('.fold__title')) === tr('onboarding.allSteps'));
+  localStorage.setItem('et.fold.onboarding-card', '1');
+  box.innerHTML = Card.foldedStepsHtml(res);
+  t('Erste Schritte: offen gemerkt bleibt offen', box.querySelector('.fold.onb-card__all')?.classList.contains('fold--open'));
+  localStorage.removeItem('et.fold.onboarding-card');
+  // v3.15.0 (Feinschliff F6, A5-25) — die ganze Liste nach den Grundlagen fragt Zähler, Ablesungen und Verträge nicht noch einmal
+  const basics = await O.loadSteps({ full: false });
+  calls.length = 0;
+  const full = await O.loadSteps({ full: true, base: basics });
+  const again = calls.filter(c => /\/api\/(meters-overview|readings-overview|utility\/[a-z_]+\/contracts)(\?|$)/.test(c.url)).map(c => c.url);
+  t('Übersicht: ganze Liste nach den Grundlagen ohne zweite Abfrage von Zählern, Ablesungen und Verträgen', again.length === 0
+    && JSON.stringify(full.facts.meters) === JSON.stringify(basics.facts.meters) && JSON.stringify(full.facts.contracts) === JSON.stringify(basics.facts.contracts), again.join(' '));
+  calls.length = 0;
+  await O.loadSteps({ full: true });
+  t('… ohne Grundlagen fragt sie wie bisher', calls.some(c => /\/api\/meters-overview/.test(c.url)));
 }
 
 console.log(`\nonboarding: ${pass} bestanden, ${fail} fehlgeschlagen`);

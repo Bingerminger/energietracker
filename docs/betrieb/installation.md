@@ -10,7 +10,8 @@ Open-Meteo für den Temperaturabgleich (seit v2.8.0 einmal am Tag automatisch,
 abschaltbar unter *Verbindungen → Wetterdaten → Wetter automatisch füllen*)
 und, nur auf Knopfdruck, die Ortssuche (seit v2.12.0) — dazu, nur wenn du ihn
 einträgst, ein eigener Texterkennungsdienst im Heimnetz, und, nur auf
-Knopfdruck, der Abruf der Börsenstrompreise von SMARD (beides seit v3.1.0). Es
+Knopfdruck, der Abruf der Börsenstrompreise von SMARD (beides seit v3.1.0;
+seit v3.15.0 bei Ausfall oder Lücken im selben Knopfdruck von Energy-Charts). Es
 genügt ein PHP-fähiger Webserver und ein Browser.
 
 ---
@@ -19,16 +20,16 @@ genügt ein PHP-fähiger Webserver und ein Browser.
 
 | Komponente | Mindestens | Empfohlen | Zweck |
 |---|---|---|---|
-| PHP | 8.4 | 8.5 | Backend-Laufzeit; die CI prüft 8.4 und 8.5, das Docker-Image bringt seit v3.4.0 8.5 mit (Mindestversion 8.4 seit v3.13.0, 8.3 in v3.12, 8.2 von v3.1.0 bis v3.11.0, vorher 8.4) |
-| PHP-Erweiterungen | `json`, `mbstring` *(optional)* | dito | JSON-Speicher; `iconv` für PDF-Umlaute; `curl` für die Texterkennung (v3.1.0) |
+| PHP | 8.4 | 8.6 | Backend-Laufzeit; die CI prüft 8.4 bis 8.6, das Docker-Image bringt seit v3.15.0 8.6 mit (v3.4.0 bis v3.14 8.5; Mindestversion 8.4 seit v3.13.0, 8.3 in v3.12, 8.2 von v3.1.0 bis v3.11.0, vorher 8.4) |
+| PHP-Erweiterungen | `mbstring`, `ctype`, `filter`, `iconv` | dazu `curl`, `openssl`, `posix` | `mbstring` für Texte (bis v3.14 stand hier „optional“, die App braucht es aber); `iconv` für den PDF-Bericht; `curl` für Abrufe übers Netz (Wetterdaten, Börsenstrompreise, Texterkennung, Home Assistant, evcc); `openssl` prüft eigene Zertifikate, `posix` nennt bei fehlenden Schreibrechten Benutzer und Gruppe; `json` ist seit PHP 8 fest eingebaut. Das Docker-Image prüft sie beim Bau (v3.15.0) |
 | Webserver | PHP built-in server | Apache/nginx | Auslieferung |
 | Browser | aktueller Chromium/Firefox/Safari | dito | SPA-Frontend (ES-Module) |
 
 Es werden **keine** PHP-Pakete via Composer benötigt. Der PDF-Bericht
 wird von einem eigenen, eingebauten PDF-Writer erzeugt — kein mPDF,
-kein `gd`. `iconv` (Teil der meisten PHP-Distributionen) wird für die
-korrekte Umlaut-Darstellung im PDF genutzt; fehlt es, bleibt der Bericht
-funktionsfähig, Umlaute werden dann vereinfacht.
+kein `gd`. `iconv` (Teil der meisten PHP-Distributionen) braucht der Bericht
+für Umlaute, Titel und Lesezeichen im PDF; ohne `iconv` bricht er ab (bis
+v3.14 stand hier, er bleibe dann funktionsfähig).
 
 Bestandsdaten kommen als CSV über die App herein (§6). Python braucht der
 Energietracker nicht, auch nicht im Docker-Image (seit v3.10.0).
@@ -65,8 +66,9 @@ pm.max_children = 2
 ```
 
 Was dein Haushalt je Anfrage wirklich braucht, zeigt **Einstellungen →
-System → „Speicher je Anfrage“** (ab Stufe Experte). Liegt der Wert nah an
-`memory_limit`, setz die Grenze höher oder gib dem Gerät mehr Speicher.
+System → „Speicher je Anfrage“** (mit „Technik und Anbindungen zeigen“). Liegt der Wert nah an
+`memory_limit`, setz die Grenze höher oder gib dem Gerät mehr Speicher. *(v3.15.0)*
+Ab 75 % der Grenze zeigt die Diagnose dort eine Warnung.
 
 ---
 
@@ -172,8 +174,8 @@ Es gibt drei sich ergänzende Mechanismen:
    eine einzelne JSON-Datei im Format `3.0`, die *alle* Verbrauchsarten,
    Zähler, Verträge, Lieferungen, Temperaturen und Einstellungen enthält und
    sich wieder einspielen lässt. Das ist das maßgebliche Sicherungsformat.
-2. **Snapshot**: legt eine Kopie im Datenverzeichnis unter
-   `data/backups/` ab — nützlich vor riskanten Aktionen. Automatisch
+2. **Sicherung speichern** *(v3.15.0; bis v3.14 „Snapshot speichern“)*: legt eine Kopie im Datenverzeichnis unter
+   `data/backups/` ab („Gespeicherte Sicherungen“) — nützlich vor riskanten Aktionen. Automatisch
    entsteht einer vor jedem Einspielen einer Sicherung (`pre-restore-…`) und seit
    **v2.5.3** vor jeder Schema-Migration beim Update
    (`pre-migration-<alte Version>_…`). Bis v2.5.2 behauptete diese Stelle

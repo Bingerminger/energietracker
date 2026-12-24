@@ -15,10 +15,12 @@ export const AREAS = {
   reminder: 'reminders',
   cancel_by: 'contracts', term_end: 'contracts', price_increase: 'contracts', price_guarantee_end: 'contracts', contract: 'contracts',
   bill_expected: 'contracts',   // v3.5.0 (F1029) — Abrechnung erwartet
+  new_year_price: 'contracts',  // v3.15.0 (C1) — neues Jahr ohne neuen Preis: „Preis bleibt gleich“
   rights: 'contracts',          // v3.11.0 (F1035) — Rechte als Kunde (Rechnung, Vertrag)
   reading_due: 'readings',
   reading_stale: 'readings',     // v3.14.0 (#69) — Stand aus Home Assistant steht, abgehakt
   reading_catchup: 'readings',   // v3.14.0 (#69, E11) — Nachholverbrauch: abgehakt oder stehende Stände entfernt
+  price_change_reading: 'readings',   // v3.15.0 (E40) — Stand am Preiswechsel: „Ich lese nicht ab“
   tank_reorder: 'tank',
   tenancy_statement_due: 'tenancy', objection_deadline: 'tenancy', co2_claim_deadline: 'tenancy',
   tenancy_statement: 'tenancy',  // v3.5.0 — Nebenkostenabrechnung geändert
@@ -27,6 +29,8 @@ export const AREAS = {
   reading: 'readings',           // v3.12.0 (F1037) — Ablesung von einer KI vorgeschlagen und übernommen
   feed_in_payout: 'contracts',   // v3.13.0 (Paket vertrag) — Auszahlung der Einspeisung erfasst
   household_import: 'readings',  // v3.14.0 (Paket B3) — Umzug aus einer anderen App (Zähler und Stände)
+  climate_normal_sample: 'recommendations',   // v3.15.0 (#112, E78) — Klimanormal der Beispiele: Standort geprüft
+  workshop: 'recommendations',   // v3.15.0 (W5) — Vorschlag der KI für die Werkstatt übernommen
 };
 export const AREA_KEYS = ['reminders', 'contracts', 'readings', 'tank', 'tenancy', 'recommendations'];
 

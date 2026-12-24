@@ -9,6 +9,7 @@ use Energietracker\Services\Mcp\Num;
 use Energietracker\Services\Mcp\Provenance;
 use Energietracker\Services\Mcp\Tool;
 use Energietracker\Services\Mcp\ToolGroup;
+use Energietracker\Services\ScenarioHousehold;
 use Energietracker\Services\ScenarioService;
 
 /**
@@ -72,7 +73,221 @@ final class ScenarioTool extends ToolGroup
             'self_use_pct'     => $pct(-50, 50),
             'feed_in_ct'       => $pct(0, 100),
         ], ['utility', 'meter']), fn(array $a, McpContext $c): array => $this->scenario($a, $c), self::outputSchema(),
-            ['readOnlyHint' => true, 'idempotentHint' => true])];
+            ['readOnlyHint' => true, 'idempotentHint' => true]), $this->householdTool()];
+    }
+
+    /**
+     * v3.15.0 (W1, E58/E59, E11: lesend) — `run_house_scenario`: Heizung, Strom und PV des Hauses zusammen wie
+     * `POST /api/forecast/scenario/household` (ScenarioHousehold::compute, schreibt nichts). Die Zähler dürfen auch
+     * Gruppe oder Alias sein (`heat.meter`, `power.meter`). Alles in der Antwort ist geschätzt; die Annahmen stehen mit
+     * Herkunft dabei, `inputs` ist die geprüfte Anfrage (dieselbe Form wie die Werkstatt).
+     */
+    private function householdTool(): Tool
+    {
+        $n = fn(float $min, float $max): array => ['type' => 'number', 'minimum' => $min, 'maximum' => $max];
+        $measure = self::obj(['id' => ['type' => 'string', 'pattern' => '^[A-Za-z0-9_-]{1,40}$'], 'kind' => ['type' => 'string', 'pattern' => '^[a-z_]{1,30}$'],
+            'label' => ['type' => 'string', 'maxLength' => 80], 'heat_pct' => $n(0, 90), 'base_pct' => $n(0, 90), 'cost_eur' => $n(0, 10000000),
+            'active' => ['type' => 'boolean']], ['id']);
+        return new Tool('run_house_scenario', Tool::READ, self::obj([
+            'heat'    => self::obj([
+                'utility'  => self::utilityArg(ScenarioHousehold::HEAT_UTILITIES),
+                'meter'    => self::meterArg(),
+                'measures' => ['type' => 'array', 'maxItems' => ScenarioService::MAX_MEASURES, 'items' => $measure],
+                'replace'  => self::obj(['to' => self::str(ScenarioHousehold::TARGETS), 'jaz' => $n(1, 8), 'efficiency_old' => $n(0.5, 1),
+                    'invest_eur' => $n(0, 10000000), 'subsidy_eur' => $n(0, 10000000), 'gas_disconnect' => self::bool(), 'disconnect_eur' => $n(0, 100000)], ['to']),
+            ], ['utility', 'meter']),
+            'power'   => self::obj(['meter' => self::meterArg(), 'working_price_ct' => $n(0, 200), 'ev_km' => $n(0, 100000), 'ev_kwh_per_100km' => $n(5, 60),
+                'ev_charging' => self::str(array_keys(ScenarioHousehold::EV_CHARGING)), 'supply' => self::str(ScenarioHousehold::SUPPLIES)]),
+            'pv'      => self::obj(['size_pct' => $n(0, 300), 'self_use_pct' => $n(-50, 50), 'feed_in_ct' => $n(0, 100), 'invest_eur' => $n(0, 10000000),
+                // Stufe 2 — neue PV aus einem Angebot
+                'new' => self::obj(['yield_kwh' => $n(1, 1000000), 'kwp' => $n(0.1, 1000), 'orientation' => self::str(ScenarioHousehold::ORIENTATIONS),
+                    'self_use_pct_low' => $n(0, 100), 'self_use_pct_high' => $n(0, 100), 'feed_in_ct' => $n(0, 100), 'invest_eur' => $n(0, 10000000),
+                    // E72 — Smart Meter mit Steuerung (EEG 2027, § 9: ohne ihn die Grenze der Einspeisung; Hinweis eeg2027_state_aid bis § 104)
+                    'smart_meter' => self::str(ScenarioHousehold::SMART_METER)],
+                    ['yield_kwh'])]),
+            'battery' => self::obj(['kwh' => $n(0, 100), 'invest_eur' => $n(0, 10000000)]),
+            'prices'  => self::obj(['change_pct_year' => $n(-10, 20), 'interest_pct' => $n(0, ScenarioHousehold::INTEREST_MAX)]),
+            'years'   => ['type' => 'integer', 'minimum' => 1, 'maximum' => ScenarioHousehold::YEARS_MAX, 'default' => ScenarioHousehold::YEARS],
+            // Stufe 3 (S3-F3) — Budget über alle Zähler
+            'budget_eur' => $n(0, 10000000),
+        ]), fn(array $a, McpContext $c): array => $this->household($a, $c), self::householdOutputSchema(), ['readOnlyHint' => true, 'idempotentHint' => true]);
+    }
+
+    /** Herkunft der Haushaltsrechnung im Vokabular der Schnittstelle (Provenance::BASES). */
+    private const ORIGIN_BASIS = ['measured' => 'measured', 'entered' => 'entered', 'example' => 'assumed', 'country' => 'assumed', 'settings' => 'entered'];
+
+    /** @return array<string,mixed> */
+    private function household(array $args, McpContext $ctx): array
+    {
+        $this->textLocale = $ctx->locale;
+        $in = $args;
+        if (isset($in['heat']) && is_array($in['heat'])) {
+            $in['heat']['meter_id'] = (string)$this->target((string)$in['heat']['utility'], (string)$in['heat']['meter'])['id'];
+            unset($in['heat']['meter']);
+        }
+        if (isset($in['power']['meter'])) {
+            $in['power']['meter_id'] = (string)$this->target('strom', (string)$in['power']['meter'])['id'];
+            unset($in['power']['meter']);
+        }
+        $r = $this->services->get(ScenarioHousehold::class)->compute($in, $ctx->today);
+        $cur = $this->currency();
+        $head = ['form' => ScenarioHousehold::FORM, 'currency' => $cur];
+        if (empty($r['valid'])) return $head + ['valid' => false, 'reason' => (string)($r['reason_code'] ?? '')];
+        $eur = fn(?float $v, array $o = []): ?array => $v === null ? null : Num::money($v, $cur, 'estimated', $o);
+        $kwh = fn(?float $v, array $o = []): ?array => $v === null ? null : Num::of($v, 'kWh', 'estimated', $o);
+        $kg = fn(?float $v, array $o = []): ?array => $v === null ? null : Num::of($v, 'kg', 'estimated', ['decimals' => 1] + $o);
+        $rg = static fn(?float $lo, ?float $hi): array => $lo !== null && $hi !== null && abs($hi - $lo) > 0.005 ? ['range' => [min($lo, $hi), max($lo, $hi)]] : [];
+        $t = $r['totals'];
+        $d = $t['delta'];
+        $carriers = [];
+        foreach ($t['base']['eur_by_carrier'] as $u => $_) {
+            $carriers[] = self::compact([
+                'utility'       => (string)$u,
+                'base_cost'     => $eur($t['base']['eur_by_carrier'][$u]),
+                'scen_cost'     => $eur($t['scen']['eur_by_carrier'][$u]),
+                'delta_cost'    => $eur($d['eur_by_carrier'][$u] ?? null, ['derived' => true]),
+                'base_quantity' => $kwh($t['base']['kwh_by_carrier'][$u]),
+                'scen_quantity' => $kwh($t['scen']['kwh_by_carrier'][$u]),
+            ]);
+        }
+        $l = $r['load'];
+        $p = $r['payback'];
+        $minor = self::minorUnit($cur);
+        $years = fn(?int $y, array $o = []): ?array => $y === null ? null : Num::of($y, 'years', 'estimated', ['decimals' => 0, 'derived' => true] + $o);
+        // Annahmen: Zahlen mit Einheit und Herkunft (Beispielwerte `assumed`), der Feldtest als Mittel mit Spanne
+        $units = ['efficiency_old' => '%', 'jaz' => 'factor', 'fuel_co2_kg_per_kwh' => 'kg/kWh', 'power_price_ct' => "$minor/kWh",
+                  'power_co2_kg_per_kwh' => 'kg/kWh', 'feed_in_ct' => "$minor/kWh", 'battery_efficiency' => '%', 'battery_c_rate' => '1/h',
+                  'price_change_pct_year' => '%', 'years' => 'years', 'pv_new_yield_kwh' => 'kWh', 'pv_new_feed_in_ct' => "$minor/kWh",
+                  'interest_pct' => '%'];
+        $assumption = function (array $a) use ($units): array {
+            $basis = self::ORIGIN_BASIS[(string)$a['origin']] ?? 'assumed';
+            // ein Preis aus einem Vertrag, der ohne Eintrag weiterläuft, ist angenommen (schwächste Eingabe)
+            if (in_array('contract_assumed', (array)($a['from'] ?? []), true)) $basis = 'assumed';
+            $v = $a['value'];
+            $key = (string)$a['key'];
+            if (is_array($v) && isset($v['mean'], $v['min'], $v['max'])) {
+                $value = Num::of((float)$v['mean'], 'factor', $basis, ['decimals' => 1, 'range' => [(float)$v['min'], (float)$v['max']]]);
+            } elseif (is_array($v) && isset($v['low'], $v['high'])) {
+                // eine Spanne (Eigenverbrauch der neuen PV): die Mitte mit den Grenzen
+                $value = Num::of(((float)$v['low'] + (float)$v['high']) / 2, '%', $basis, ['decimals' => 1, 'range' => [(float)$v['low'], (float)$v['high']]]);
+            } elseif (is_int($v) || is_float($v)) {
+                $pct = ($units[$key] ?? '') === '%' && in_array($key, ['efficiency_old', 'battery_efficiency'], true);
+                $value = Num::of($pct ? (float)$v * 100 : $v, $units[$key] ?? 'factor', $basis, ['decimals' => 2]);
+            } else {
+                $value = is_scalar($v) ? $v : null;
+            }
+            return self::compact(['key' => $key, 'value' => $value, 'origin' => (string)$a['origin'], 'basis' => $basis,
+                                  'source' => isset($a['source']) ? (string)$a['source'] : null]);
+        };
+        // ohne Budget kein Teil `budget`
+        return array_filter($head + [
+            'valid'    => true,
+            'basis'    => (string)$r['basis'],
+            'totals'   => self::compact([
+                'base'     => self::compact(['cost' => $eur($t['base']['eur']), 'co2_kg' => $kg($t['base']['co2_kg'])]),
+                'scenario' => self::compact(['cost' => $eur($t['scen']['eur']), 'co2_kg' => $kg($t['scen']['co2_kg'])]),
+                'delta'    => self::compact([
+                    'cost'   => $eur($d['eur'], ['derived' => true] + $rg($d['eur_low'], $d['eur_high'])),
+                    'co2_kg' => $kg($d['co2_kg'], ['derived' => true] + $rg($d['co2_kg_low'], $d['co2_kg_high'])),
+                ]),
+            ]),
+            'carriers' => $carriers,
+            'load'     => self::compact([
+                'heat'      => $kwh($l['heat_kwh']), 'heat_pump' => $kwh($l['hp_kwh']), 'ev' => $kwh($l['ev_kwh']),
+                'from_pv'   => $kwh($l['from_pv_kwh'], $rg($l['from_pv_kwh_low'], $l['from_pv_kwh_high'])),
+                'jaz_year'  => $l['jaz_year'] !== null ? Num::of((float)$l['jaz_year'], 'factor', 'assumed', ['decimals' => 2]) : null,
+                // Stufe 2 — neue PV: Erzeugung laut Angebot (eingetragen), selbst genutzt geschätzt mit Spanne
+                'pv_new'    => $r['pv_new'] !== null ? Num::of((float)$l['pv_new_kwh'], 'kWh', 'entered') : null,
+                'pv_new_self_use' => $r['pv_new'] !== null ? $kwh($l['pv_new_self_use_kwh'], $rg($l['pv_new_self_use_kwh_low'], $l['pv_new_self_use_kwh_high'])) : null,
+            ]),
+            // v3.15.0 (eeg2, Paket eeg F9) — Grenze der Einspeisung der neuen PV (EEG 2027, § 9): ob sie gilt, Anteil, im schlimmsten
+            // Fall abgeschnitten im Jahr; ohne Grenze (vor 2027, anderes Land) fehlt das Feld
+            'feed_in_cap' => ($c = $r['pv_new']['feed_in_cap'] ?? null) === null ? null : self::compact([
+                'applies' => (string)$c['applies'], 'share' => Num::of((float)$c['share'], 'factor', 'law', ['decimals' => 2]),
+                'curtailed_max' => Num::of((float)$c['curtailed_kwh_max'], 'kWh', 'estimated', ['decimals' => 0]), 'source' => (string)$c['source']]),
+            'invest'   => $r['invest']['total_eur'] !== null ? Num::money((float)$r['invest']['total_eur'], $cur, 'entered') : null,
+            // bezahlt gemacht: Jahre mit Spanne (schnellste bis langsamste), sofern beide Grenzen im Verlauf liegen
+            'payback'  => self::compact([
+                'years' => $years($p['years'], $p['years_low'] !== null && $p['years_high'] !== null && $p['years_low'] !== $p['years_high']
+                    ? ['range' => [(float)$p['years_low'], (float)$p['years_high']]] : []),
+                'fastest' => $years($p['years_low']), 'never' => $p['never'], 'beyond_horizon' => $p['beyond_horizon'],
+                'horizon' => Num::of((int)$p['horizon_years'], 'years', 'entered', ['decimals' => 0]),
+                'price_change' => Num::of((float)$p['change_pct_year'], '%', 'entered', ['decimals' => 1]),
+                // Stufe 3 (S3-F2) — Zins (die Vorgabe 3 % ist angenommen), Kapitalwert nach dem Horizont und das abgezinste Jahr
+                'interest' => Num::of((float)$p['interest_pct'], '%', (float)$p['interest_pct'] == ScenarioHousehold::INTEREST_PCT ? 'assumed' : 'entered', ['decimals' => 1]),
+                'npv' => $eur($p['npv_eur'], ['derived' => true] + $rg($p['npv_eur_low'], $p['npv_eur_high'])),
+                'years_discounted' => $years($p['years_discounted'], $p['years_discounted_low'] !== null && $p['years_discounted_high'] !== null
+                    && $p['years_discounted_low'] !== $p['years_discounted_high'] ? ['range' => [(float)$p['years_discounted_low'], (float)$p['years_discounted_high']]] : []),
+            ]),
+            'budget' => $this->householdBudget($r['budget'] ?? null, $cur, $eur, $years),
+            'sensitivity' => array_map(fn(array $s): array => self::compact([
+                'key' => (string)$s['key'],
+                'low_change' => Num::of((float)$s['low']['change'], (string)$s['unit'], 'assumed', ['decimals' => 1]),
+                'high_change' => Num::of((float)$s['high']['change'], (string)$s['unit'], 'assumed', ['decimals' => 1]),
+                'low_delta' => $eur($s['low']['delta_eur'], ['derived' => true]), 'high_delta' => $eur($s['high']['delta_eur'], ['derived' => true]),
+                'low_years' => $years($s['low']['payback_years']), 'high_years' => $years($s['high']['payback_years']),
+            ]), (array)$r['sensitivity']),
+            'assumptions' => array_map($assumption, (array)$r['assumptions']),
+            'not_included' => array_values(array_map('strval', (array)$r['not_included'])),
+            'warnings' => array_values(array_unique(array_map(fn($w) => (string)($w['code'] ?? ''), (array)$r['warnings']))),
+        ], fn($v, $k) => !in_array($k, ['budget', 'feed_in_cap'], true) || $v !== null, ARRAY_FILTER_USE_BOTH);
+    }
+
+    /**
+     * Stufe 3 (S3-F3) — Vorschläge unter dem Budget: Budget und Kosten trägt die Person ein, Ersparnis und Kapitalwert
+     * sind geschätzt. Gewählte Posten als `kind` bzw. `measure:<id>`.
+     *
+     * @return array<string,mixed>|null
+     */
+    private function householdBudget(?array $b, string $cur, callable $eur, callable $years): ?array
+    {
+        if ($b === null) return null;
+        $key = static fn(array $c): string => $c['id'] !== null ? $c['kind'] . ':' . $c['id'] : (string)$c['kind'];
+        $prop = static fn(?array $x): ?array => $x === null ? null : self::compact([
+            'chosen' => array_map($key, $x['chosen']), 'cost' => Num::money((float)$x['cost_eur'], $cur, 'entered'),
+            'saving' => $eur($x['saving_eur_year'], ['derived' => true]), 'years' => $years($x['years']), 'npv' => $eur($x['npv_eur'], ['derived' => true]),
+        ]);
+        return self::compact([
+            'limit' => Num::money((float)$b['budget_eur'], $cur, 'entered'),
+            'reason' => $b['reason_code'],
+            'candidates' => array_map(static fn(array $c): array => self::compact(['kind' => (string)$c['kind'], 'id' => $c['id'],
+                'cost' => Num::money((float)$c['cost_eur'], $cur, 'entered'), 'saving' => $eur($c['saving_eur_year'], ['derived' => true])]), $b['candidates']),
+            'max_saving' => $prop($b['max_saving']),
+            'fastest_payback' => $prop($b['fastest_payback']),
+            'same' => (bool)$b['same'],
+        ]);
+    }
+
+    private static function householdOutputSchema(): array
+    {
+        $num = Num::schema();
+        $side = self::obj(['cost' => $num, 'co2_kg' => $num]);
+        return self::obj([
+            'form' => self::str([ScenarioHousehold::FORM]), 'currency' => self::str(), 'valid' => self::bool(), 'reason' => self::str(),
+            'basis' => self::str(['normal_year']),
+            'totals' => self::obj(['base' => $side, 'scenario' => $side, 'delta' => $side]),
+            'carriers' => self::arr(self::obj(['utility' => self::str(), 'base_cost' => $num, 'scen_cost' => $num, 'delta_cost' => $num,
+                'base_quantity' => $num, 'scen_quantity' => $num], ['utility'])),
+            'load' => self::obj(['heat' => $num, 'heat_pump' => $num, 'ev' => $num, 'from_pv' => $num, 'jaz_year' => $num, 'pv_new' => $num, 'pv_new_self_use' => $num]),
+            // v3.15.0 (eeg2) — Grenze der Einspeisung der neuen PV (EEG 2027)
+            'feed_in_cap' => self::obj(['applies' => self::str(['always', 'range', 'none']), 'share' => $num, 'curtailed_max' => $num, 'source' => self::str()],
+                ['applies', 'share', 'curtailed_max']),
+            // v3.15.0 (eeg, F6) — ohne jede Anschaffung `null` (bis dahin verletzte die Antwort hier ihr Schema)
+            'invest' => ['type' => ['object', 'null'], 'description' => 'null = no purchase cost entered'] + $num,
+            'payback' => self::obj(['years' => $num, 'fastest' => $num, 'never' => self::bool(), 'beyond_horizon' => self::bool(),
+                'horizon' => $num, 'price_change' => $num, 'interest' => $num, 'npv' => $num, 'years_discounted' => $num]),
+            'budget' => self::obj(['limit' => $num, 'reason' => self::str(), 'same' => self::bool(),
+                'candidates' => self::arr(self::obj(['kind' => self::str(), 'id' => self::str(), 'cost' => $num, 'saving' => $num], ['kind'])),
+                'max_saving' => self::obj(['chosen' => self::arr(self::str()), 'cost' => $num, 'saving' => $num, 'years' => $num, 'npv' => $num]),
+                'fastest_payback' => self::obj(['chosen' => self::arr(self::str()), 'cost' => $num, 'saving' => $num, 'years' => $num, 'npv' => $num])]),
+            'sensitivity' => self::arr(self::obj(['key' => self::str(['power_price', 'fuel_price', 'jaz', 'pv_yield', 'winter']), 'low_change' => $num,
+                'high_change' => $num, 'low_delta' => $num, 'high_delta' => $num, 'low_years' => $num, 'high_years' => $num], ['key'])),
+            'assumptions' => self::arr(self::obj(['key' => self::str(), 'value' => ['type' => ['object', 'string', 'boolean']],
+                'origin' => self::str(ScenarioHousehold::ORIGINS), 'basis' => self::str(\Energietracker\Services\Mcp\Provenance::BASES),
+                'source' => self::str()], ['key', 'origin', 'basis'])),
+            'not_included' => self::arr(self::str()),
+            'warnings' => self::arr(self::str()),
+        ], ['form', 'valid']);
     }
 
     /** @return array<string,mixed> */
@@ -157,7 +372,9 @@ final class ScenarioTool extends ToolGroup
             // v3.13.0 — der Saldo zur Abrechnung in Worten wie jeder andere Saldo (withMeaning): `meaning` und `text`
             // neben `sign`; ohne Arbeitspreis sind es nur die Abschläge (`no_price`)
             $noPrice = !empty($b['price_missing']);
-            $opts = ['sign' => $sign] + ($noPrice ? ['uncertain' => ['price_missing']] : []);
+            // v3.15.0 (B-03) — Tage ohne Preis in der Periode: vorläufig wie der Vertragsstatus (ReadSupport, `price_missing_days`)
+            $partial = !$noPrice && (int)($b['price_missing_days'] ?? 0) > 0;
+            $opts = ['sign' => $sign] + ($noPrice ? ['uncertain' => ['price_missing']] : ($partial ? ['uncertain' => ['price_missing_days']] : []));
             $balance = fn(string $k): ?array => is_numeric($b[$k] ?? null) ? $this->withMeaning($eur((float)$b[$k], $opts), $u, $noPrice) : null;
             $out['billing'] = self::compact([
                 'until'            => is_string($b['until'] ?? null) ? $b['until'] : null,

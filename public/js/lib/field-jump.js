@@ -19,10 +19,11 @@ import { escapeHtml } from './format.js';
 const FOCUSABLE = 'input, select, textarea, button, a[href], [tabindex]';
 const NAME = /^[a-z0-9_-]+$/;
 
-/** Die Karte (und was sie umgibt) trotz Stufe zeigen. */
+/** Die Karte (und was sie umgibt) trotz Stufe zeigen; v3.15.0 (#104) ebenso trotz ausgeschalteter Technik (`data-tech`). */
 export function revealAboveLevel(el) {
-  for (let n = el?.closest?.('[data-min-level]'); n; n = n.parentElement?.closest('[data-min-level]')) {
+  for (let n = el?.closest?.('[data-min-level], [data-tech]'); n; n = n.parentElement?.closest('[data-min-level], [data-tech]')) {
     n.removeAttribute('data-min-level');
+    n.removeAttribute('data-tech');
   }
 }
 

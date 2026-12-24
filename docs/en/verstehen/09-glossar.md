@@ -27,7 +27,7 @@ v3.1.0 the app shows it in the help and at every ⓘ.
 | **Heat** | v3.1.0: the utility for the heat that arrives in the home (heat meter or consumption information), not for the fuel. In kWh, without supplier contracts ([Heat](15-waerme.md)). |
 | **Meter role** | v3.1.0: what a meter measures within its utility — for example hot water instead of cold water, heat pump instead of household (`role`). If missing, the first role of the utility applies. |
 | **Prepayment (service charges)** | v3.1.0: What a tenant pays the landlord every month for heating and operating costs. The service charge statement compares it with the actual costs. |
-| **Service charge statement** | v3.1.0: The landlord’s annual statement. In Germany it must arrive within twelve months of the end of the billing period; objections are possible up to twelve months after receipt (BGB § 556). Both deadlines appear in the calendar ([As a tenant](../anleitungen/mieter.md)). |
+| **Service charge statement** | v3.1.0: The landlord’s annual statement. In Germany it must arrive within twelve months of the end of the billing period; objections are possible up to twelve months after receipt (BGB § 556). If the end of the deadline for the statement falls on a Saturday, Sunday or nationwide holiday, the app keeps that day and says at the deadline that the widely held view is that the next working day applies; the courts have not finally settled this ([Legal basis](../referenz/rechtsgrundlagen.md) no. 63) *(v3.15.0)*. Both deadlines appear in the calendar ([As a tenant](../anleitungen/mieter.md)). |
 | **Hot-water heat** | v3.1.0: The heat used by a hot-water meter, calculated under HeizkostenV § 9: 2.5 kWh per m³ and degree above 10 °C. 1 m³ at 60 °C is 125 kWh. A calculated value, not a measurement. |
 | **HDD (heating degree days)** | A measure of "heating demand due to cold" per day/month. |
 | **Heating limit temperature** | The outdoor temperature above which heating starts (`hdd_base_temp`, default 15 °C). |
@@ -84,11 +84,11 @@ v3.1.0 the app shows it in the help and at every ⓘ.
 | **Energy arbitration board** | v3.11.0: The Schlichtungsstelle Energie is the place to turn to in a dispute with your electricity or gas supplier. First you complain to the supplier; it answers within four weeks and, if it refuses, points to the arbitration board (§ 111a EnWG). The app names it in the footer of every note on electricity and gas. |
 | **Group contract** | v3.1.0: a contract for a meter group instead of a meter — e.g. peak and off-peak of a dual-rate meter with a unit price of their own per register. Standing charge, advance payments and bonuses count once ([Meter topology](13-meter-topologie.md#group-contract-v310)). |
 | **§ 14a EnWG (controllable consumers)** | v3.1.0: The grid operator may throttle heat pumps, wallboxes, air conditioners and storage above 4.2 kW that went into operation from 1 Jan 2024 during bottlenecks – to at least 4.2 kW, not to zero; in return the grid fee drops. Module 1: a fixed amount per year. Module 2: a separate meter with 40% of the grid unit price. Module 3: time-variable grid fees on top of module 1 ([Electricity](02-strom.md#controllable-consumers-v310)). |
-| **Dynamic tariff** | v3.1.0: An electricity tariff whose unit price follows the wholesale price (§ 41a EnWG). It is billed per quarter hour with a smart metering system. The app estimates it with the monthly wholesale average plus a mark-up — an approximation, not a substitute for the bill ([Electricity](02-strom.md#dynamic-tariffs-v310)). |
+| **Dynamic tariff** | v3.1.0: An electricity tariff whose unit price follows the wholesale price (§ 41a EnWG). It is billed per quarter hour with a smart metering system. The app uses your consumption per quarter hour where it has it, otherwise the monthly wholesale average, plus a mark-up in both cases — an approximation, not a substitute for the bill. Since v3.15.0 the card “Is a dynamic tariff worth it?” answers the question as a range ([Electricity](02-strom.md#dynamic-tariffs-v310)). |
 | **Seasonal performance factor (SPF)** | v3.1.0: How much heat a heat pump makes from one kWh of electricity, measured over a year: heat ÷ electricity. Needs a heat meter on the heat pump. In a field test, air/water units reached about 3.4, brine/water 4.3 ([Heat](15-waerme.md#7-seasonal-performance-factor-of-the-heat-pump-v310)). |
 | **Flat electricity rate** | v3.1.0: a flat price per kWh with which an employer in Germany can reimburse the electricity used to charge a company car at home (BMF letter of 11 Nov 2025, para. 30; 2026: 34 ct/kWh, 2027: 32 ct/kWh; each from the Destatis electricity price for the first half of the previous year) — an alternative to the contract price ([Charging record](../anleitungen/ladestrom-nachweis.md)). |
 | **AI interface (MCP)** | v3.12.0: through the Model Context Protocol an AI assistant queries Energietracker and proposes changes that only take effect after your consent. Off by default, always with a key of its own ([Connect an AI assistant](../anleitungen/ki-assistent.md)). |
-| **Basis of a figure** | v3.12.0: where a figure comes from: measured, entered, distributed, assumed or estimated (from strong to weak). A sum carries the weakest basis of its parts ([Where a figure comes from](18-herkunft.md)). |
+| **Basis of a figure** | v3.12.0: where a figure comes from: measured, entered, law *(v3.15.0)*, distributed, assumed or estimated (from strong to weak). A sum carries the weakest basis of its parts ([Where a figure comes from](18-herkunft.md)). |
 
 ---
 
@@ -306,7 +306,7 @@ years   = investment / benefit of the last 12 months          €800 / €160/a 
 | `co2_heizoel` / `co2_pellets` / `co2_fernwaerme` | 266 / 36 / 280 (BAFA) | g/kWh |
 | `co2_wasser` | 350 *(no source)* | g/m³ |
 | `warmwasser_temp_c` | 60 (v3.1.0) | °C |
-| `co2_price_eur_t_years` | `{}` = country profile (DE 2025: 55, 2026: 60) (v3.1.0) | €/t |
+| `co2_price_eur_t_years` | `{}` = country profile (DE 2025: 55, 2026: 60, 2027: 65) (v3.1.0) | €/t |
 | `co2_price_scenario_eur_t` / `co2_price_scenario_from` | empty / 2028 (v3.1.0) | €/t / year |
 
 ---

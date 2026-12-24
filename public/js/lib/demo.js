@@ -1,13 +1,14 @@
 // =====================================================================
 // v2.13.0 (Review UI-32) — Demo-Daten laden, von den Einstellungen und
-// von der leeren Übersicht aus. Vor dem Import legt der Server immer einen
-// Sicherheits-Snapshot an; über Einstellungen → Daten führt er zurück.
+// von der leeren Übersicht aus. Vor dem Import legt der Server immer eine
+// Sicherung an; über Einstellungen → Daten führt sie zurück.
 // =====================================================================
 import { api } from '../api.js';
 import { t } from './i18n.js';
 import { confirmModal } from '../components/modal.js';
 import { toastErr, toastAfterReload } from '../components/toast.js';
 import { ACTION_ICONS } from './onboarding-map.js';   // v3.14.0 — dieselbe Grafik je Handlung wie im übrigen Einstieg
+import { backupRef } from '../components/demo-leave.js';   // v3.15.0 (#119) — eine Sicherung mit Anlass und Zeitpunkt
 
 /**
  * Lädt die Demo-Daten und startet die App neu (Seitenleiste, Sprache und
@@ -39,10 +40,11 @@ export async function loadDemo({ beforeReload, beforeImport, persona = null } = 
   }
   await beforeImport?.();
   const report = await api.importDemo(!status.is_empty, persona);
-  const snap = report?.auto_snapshot_before_restore;
+  // v3.15.0 (#119) — die Sicherung davor mit Anlass und Zeitpunkt (`backup`, wie „Daten und Sicherung“ sie listet), nicht
+  // mit dem Dateinamen; ohne sie (älterer Server) die kurze Meldung
   beforeReload?.();
-  toastAfterReload(typeof snap === 'string'
-    ? t('settings.backup.demoLoadedSnap', { snap })
+  toastAfterReload(report?.backup?.reason
+    ? t('settings.backup.demoLoadedSnap', { snap: backupRef(report.backup) })
     : t('settings.backup.demoLoaded'));
   location.reload();
   return true;

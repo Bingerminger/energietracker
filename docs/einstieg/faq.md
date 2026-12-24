@@ -48,7 +48,7 @@ App bewusst nicht — [Texterkennung im Heimnetz](../anleitungen/texterkennung.m
 
 Ja: **„Beispielhaushalt ansehen“** im Assistenten (Station „Ansehen oder
 einrichten“, vorgewählt ist der Haushalt, der zu deinen Antworten passt), auf
-der leeren Übersicht oder in der Hilfe, dann einen der fünf Beispielhaushalte
+der leeren Übersicht oder in der Hilfe, dann einen der sechs Beispielhaushalte
 wählen. **Deine Daten bleiben
 unberührt:** Vorher sichert die App den jetzigen Stand. Solange er geladen ist,
 sagt eine Leiste auf jeder Seite „nicht deine Daten“; **„Verlassen“** führt
@@ -161,7 +161,8 @@ Verbrauchsansicht von Gas, Heizöl, Fernwärme und Heizwärme die Karte
 und für das Jahr. Bei 10.000 kWh Gas waren das 2025 rund 119 € mit
 Umsatzsteuer. Das ist kein Aufschlag, sondern ein Teil dessen, was du schon
 zahlst. Was ein höherer Preis kosten würde, rechnet die Prognose mit dem Feld
-„CO₂-Preis ab 2028“ aus. Zur Miete trägt der Vermieter je nach Gebäude einen
+„CO₂-Preis ab 2028“ aus; seit v3.15.0 rechnet auch die Werkstatt damit, etwa ob
+sich eine Wärmepumpe statt Gas früher bezahlt macht. Zur Miete trägt der Vermieter je nach Gebäude einen
 Teil ([CO₂-Kosten teilen](../anleitungen/co2-aufteilung.md)). Mehr:
 [CO₂-Preis im Brennstoff](../verstehen/16-co2-preis.md).
 
@@ -182,7 +183,8 @@ am Tag davor. Für Fernwärme gilt dieses Recht nicht, und eine reine Änderung
 der Umsatzsteuer gibt im Sondervertrag keins (§ 41 Abs. 6 EnWG). Beim Speichern
 eines Strom- oder Gasvertrags weist sie darauf hin, wenn die Mindestlaufzeit
 länger als 24 Monate ist (§ 309 Nr. 9 BGB), bei Fernwärme erst über zehn
-Jahren (§ 32 AVBFernwärmeV). Das sind Hinweise, keine Rechtsberatung.
+Jahren (§ 32 AVBFernwärmeV); seit v3.15.0 nur mit dem Land Deutschland. Das sind
+Hinweise, keine Rechtsberatung.
 
 ### Lohnt sich ein dynamischer Stromtarif?
 
@@ -319,7 +321,7 @@ Die Druckansicht des Jahresberichts folgt der Sprache des Geräts.
 
 Als JSON-Dateien im Datenverzeichnis (`data/`, im Docker-Container `/data`).
 Eine vollständige Sicherung lädt Einstellungen → Daten und Sicherung → **Sicherung
-herunterladen**; vor jedem Einspielen legt die App selbst einen Snapshot an.
+herunterladen**; vor jedem Einspielen legt die App selbst eine Sicherung an.
 
 ### Welche Daten verlassen meinen Server?
 
@@ -329,7 +331,12 @@ die Ortssuche, wenn du sie benutzt. Dazu, nur wenn du ihn einträgst, die Fotos
 an deinen eigenen Texterkennungsdienst — und der muss im Heimnetz stehen
 ([Texterkennung](../anleitungen/texterkennung.md)) — und, seit v3.1.0 nur auf
 Knopfdruck („Von SMARD laden“), der Abruf der Börsenstrompreise von SMARD, der
-Plattform der Bundesnetzagentur; dabei geht nichts von dir mit. Keine Konten,
+Plattform der Bundesnetzagentur, und seit v3.15.0 bei Ausfall oder Lücken im
+selben Knopfdruck von Energy-Charts (Fraunhofer ISE, dieselben Daten); dabei
+gehen nur Zeitraum und Gebotszone hinaus, nichts von dir. Wie bei jedem Abruf
+im Netz sieht der Anbieter dabei die Adresse deines Servers. Nach ihren
+Datenschutzerklärungen (Stand Dezember 2026) speichert SMARD sie anonymisiert,
+Energy-Charts löscht seine Protokolle nach 30 Tagen. Keine Konten,
 keine Telemetrie, keine Werbung.
 
 Zwei weitere Wege sind aus, bis jemand sie einschaltet, der die Installation

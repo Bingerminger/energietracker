@@ -30,6 +30,7 @@ was du einmal einstellst. Das Menü ist in jeder Nutzungsstufe gleich.
 | Zu tun *(v3.12.0)* | Offen (Fristen, Empfehlungen, Rechte-Hinweise, Post, Vorschläge der KI) · Termine · Verlauf (mit den Zugriffen der KI) |
 | Zählerstände | alle Zähler in einem Durchgang |
 | Posteingang *(v3.7.0)* | Versorgerpost ablegen, auslesen und übernehmen; Kernaussage je Dokument („Was heißt das für dich?“), Prüfliste; Akte unter jedem Vertrag und Zähler — [Anleitung](../anleitungen/posteingang.md) |
+| Dokumente *(v3.15.0)* | Alle Dokumente mit lesbarem Namen, Suche und Filtern; woran jedes hängt, umbenennen, zuordnen, lösen — [Anleitung](../anleitungen/posteingang.md#alle-dokumente-v3150) |
 | Verbrauch | eine Seite je aktive Verbrauchsart, seit v3.12.0 in Sichten: Überblick · Saldo und Vertrag · Monate · Ablesungen |
 | Kosten & Verträge | Verträge & Abschläge · Frühere Verträge (v3.12.0) · Wechsel prüfen · Rechnung prüfen · Mietverhältnis (v3.1.0, nur „zur Miete“) |
 | Auswertungen | Kennzahlen (v3.12.0) · Analyse · Prognose · Flexibilität (v3.3.0) · Jahresbericht |
@@ -77,11 +78,22 @@ Kündigungsfrist. Ohne Anmeldung gilt die Stufe für die Installation
 merkt sie sich der Browser. Eine bestehende Installation steht nach dem
 Update auf „Experte“.
 
+**Technik und Anbindungen (v3.15.0):** Die Stufe sagt, wie viel
+Energie-Fachliches du siehst, nicht wie technisch du bist. Home Assistant,
+KI-Assistenten, Schlüssel, evcc, Sicherheit im Heimnetz, Zugang und System
+blendet ein eigener Schalter ein: **„Technik und Anbindungen zeigen“** in
+Einstellungen → Übersicht, Karte „Nutzungsstufe und Einrichtung“, und im
+Einrichtungsassistenten im Schritt „Stufe“. Er gilt wie die Stufe für die
+Person bzw. die Installation (`ui_tech`). Ohne eigene Wahl folgt er der
+Stufe: aus bei „Einsteiger“, an ab „Erfahren“. Bis v3.14 hingen Home
+Assistant und KI an „Erfahren“, der Rest an „Experte“.
+
 | ab Stufe | Seiten | Teile von Seiten |
 |---|---|---|
-| Einsteiger | Übersicht (eigene Ansicht, §1), Zu tun mit Terminen und Verlauf (v3.12.0), Zählerstände, Posteingang (v3.7.0), Verbrauch je Art, Verträge & Abschläge, Frühere Verträge (v3.12.0), Prognose-Werkstatt (v3.6.0, drei Regler), Flexibilität (v3.6.0: Ergebnis, Handlungssätze, typischer Tag), Jahresbericht, Hilfe; Haushalt mit allen vier Seiten (v3.12.0); Verbindungen → Post und Fotos auslesen, Kalender; Einstellungen → Übersicht, Region und Sprache, Anzeige und Erinnerungen, Daten und Sicherung | seit v3.7.0 im Vertragsdialog die Kündigungsfrist und bei Fernwärme Leistungspreis, Messpreis und Anschlussleistung |
-| Erfahren | Auswertungen → Kennzahlen (v3.12.0), Wechsel prüfen, Rechnung prüfen, Mietverhältnis, Analyse; Verbindungen → Home Assistant, Wetterdaten, KI-Assistenten | die Übersicht mit allen Kennzahlen und, seit v3.7.0, dem Abschnitt „Schaubilder“; in der Flexibilität (v3.6.0) die Woche, die besten Zeitfenster, „Sonnenstrom selbst nutzen“ und „Dein Hebel“; in der Prognose-Werkstatt Raumtemperatur, Grundlast, Prognosemodell, Maßnahmen, seit v3.7.0 E-Auto und JAZ, Rangliste, Monatskurve, Saldo und CO₂; in der Verbrauchsansicht die CO₂-Kachel, „Gemessen“/„Witterungsbereinigt“, die Monatstabelle, der Energiefluss der PV, „Rechnung prüfen“ und „Ladevorgänge aus evcc“ (§3), seit v3.7.0 Ladestrom-Nachweis, Wärmepumpe sowie Speicher und Amortisation der PV; im Vertragsdialog Preisgarantie, Kündigungsweise, Mindestlaufzeit, „Verlängert sich ohne Kündigung“, Boni und Sonderzahlungen; im Zählerdialog seit v3.7.0 PV-Anlage und Stromzähler der Wärmepumpe; im Mietverhältnis seit v3.7.0 „CO₂-Kosten teilen“; in den Einstellungen Anzeige, Erinnerungen, Eigene Vergleichswerte, Wasser-Referenzwerte, Physikalische Konstanten, Energieträger (Lieferung) und seit v3.7.0 Photovoltaik |
-| Experte | Einstellungen → Zugang und Sicherheit, Rechnen, System; Verbindungen → Schlüssel, evcc, Sicherheit im Heimnetz | in der Flexibilität die Nachrechnung je Zähler, Speicher, Modul 3 und die Viertelstundenreihen (bis v3.5.0 war die ganze Seite Experten vorbehalten); in der Verbrauchsansicht Warmwasser-Wärme und CO₂-Preis im Brennstoff; in der Analyse Zäsur und „Wirkung der Maßnahme“; in der Prognose Modell und CO₂-Preis-Szenario, in der Werkstatt Heizkurve, Budget mit Optimierung, Modellvergleich, Band und CSV; unter Wechsel prüfen der dynamische Tarif und „Börsenstrompreise“; in der Vertragsliste die Zählungen je Vertrag (v3.4.0); im Vertragsdialog die Kennwerte der Fernwärme, reduziertes Netzentgelt (§ 14a), zeitvariables Netzentgelt (§ 14a Modul 3, v3.3.0), Arbeitspreis je Zähler einer Gruppe, Gutschriften des Direktvermarkters und „Monatspreise importieren“; im Zählerdialog Gruppe, Analyse-Zäsuren und „Zeitreihe importieren“; in den Einstellungen CO₂-Emissionsfaktoren |
+| Einsteiger | Übersicht (eigene Ansicht, §1), Zu tun mit Terminen und Verlauf (v3.12.0), Zählerstände, Posteingang (v3.7.0), Dokumente (v3.15.0), Verbrauch je Art, Verträge & Abschläge, Frühere Verträge (v3.12.0), Prognose-Werkstatt (v3.6.0, seit v3.15.0 in drei Stufen und in jeder Stufe ganz), Flexibilität (v3.6.0: Ergebnis, Handlungssätze, typischer Tag), Jahresbericht, Hilfe; Haushalt mit allen vier Seiten (v3.12.0); Verbindungen → Post und Fotos auslesen, Kalender; Einstellungen → Übersicht, Region und Sprache, Anzeige und Erinnerungen, Daten und Sicherung | seit v3.7.0 im Vertragsdialog die Kündigungsfrist und bei Fernwärme Leistungspreis, Messpreis und Anschlussleistung |
+| Erfahren | Auswertungen → Kennzahlen (v3.12.0), Wechsel prüfen, Rechnung prüfen, Mietverhältnis, Analyse; Verbindungen → Wetterdaten | die Übersicht mit allen Kennzahlen und, seit v3.7.0, dem Abschnitt „Schaubilder“; in der Flexibilität (v3.6.0) die Woche, die besten Zeitfenster, „Sonnenstrom selbst nutzen“ und „Dein Hebel“; unter Wechsel prüfen seit v3.15.0 die Karte „Lohnt sich ein dynamischer Tarif?“; in der Verbrauchsansicht die CO₂-Kachel, „Gemessen“/„Witterungsbereinigt“, die Monatstabelle, der Energiefluss der PV, „Rechnung prüfen“, seit v3.7.0 Ladestrom-Nachweis, Wärmepumpe sowie Speicher und Amortisation der PV; im Vertragsdialog Preisgarantie, Kündigungsweise, Mindestlaufzeit, „Verlängert sich ohne Kündigung“, Boni und Sonderzahlungen; im Zählerdialog seit v3.7.0 PV-Anlage und Stromzähler der Wärmepumpe; im Mietverhältnis seit v3.7.0 „CO₂-Kosten teilen“; in den Einstellungen Anzeige, Erinnerungen, Eigene Vergleichswerte, Wasser-Referenzwerte, Physikalische Konstanten, Energieträger (Lieferung) und seit v3.7.0 Photovoltaik |
+| Experte | Einstellungen → Rechnen | in der Flexibilität die Nachrechnung je Zähler, Speicher, Modul 3 und die Viertelstundenreihen (bis v3.5.0 war die ganze Seite Experten vorbehalten); in der Verbrauchsansicht Warmwasser-Wärme und CO₂-Preis im Brennstoff; in der Analyse Zäsur und „Wirkung der Maßnahme“; in der Prognose im Detail Modell und CO₂-Preis-Szenario, in der Werkstatt die Ansicht „Experte“ vorgewählt (seit v3.15.0, in jeder Stufe umschaltbar); unter Wechsel prüfen „Börsenstrompreise“ (das Häkchen „Dynamischer Tarif“ und die Karte „Lohnt sich ein dynamischer Tarif?“ seit v3.15.0 schon ab „Erfahren“); in der Vertragsliste die Zählungen je Vertrag (v3.4.0); im Vertragsdialog die Kennwerte der Fernwärme, reduziertes Netzentgelt (§ 14a), zeitvariables Netzentgelt (§ 14a Modul 3, v3.3.0), Arbeitspreis je Zähler einer Gruppe, Gutschriften des Direktvermarkters und „Monatspreise importieren“; im Zählerdialog Gruppe, Analyse-Zäsuren und „Zeitreihe importieren“; in den Einstellungen CO₂-Emissionsfaktoren |
+| Technik und Anbindungen | Einstellungen → Zugang und Sicherheit, System; Verbindungen → Home Assistant, KI-Assistenten, Schlüssel, evcc, Sicherheit im Heimnetz | an der Wallbox „Ladevorgänge aus evcc“ (§3); im Zählerdialog „Hinweis bei stehendem Stand“; unter Daten und Sicherung die Belege (Speichergrenze) |
 
 Jede Funktion einzeln, nach Aufgaben geordnet und gegen den Code geprüft:
 [Was kann ich auf welcher Stufe?](stufen.md)
@@ -92,7 +104,9 @@ Jahresbericht. Ein Link, ein Lesezeichen oder eine alte Adresse öffnet eine
 ausgeblendete Seite trotzdem. Darüber steht dann der Hinweis „Diese Seite
 gehört zur Stufe „Erfahren“. Sie ist trotzdem offen.“ mit **„Auf „Erfahren“
 umstellen“** und ✕ — so etwa, wenn ein Einsteiger einer Empfehlung zu
-„Wechsel prüfen“ folgt. Einzelheiten:
+„Wechsel prüfen“ folgt. Eine Seite der Technik öffnet bei ausgeschaltetem
+Schalter ebenso, mit „Diese Seite gehört zu „Technik und Anbindungen“. Sie ist
+trotzdem offen.“ und **„Technik und Anbindungen zeigen“** (v3.15.0). Einzelheiten:
 [Einrichten und Nutzungsstufen](../einstieg/einrichtung.md#3-nutzungsstufen).
 
 ![Navigation am Mac](../ui/screenshots/navigation-mac.png)
@@ -327,7 +341,7 @@ Analyse-Zäsur vor: **„Zäsur hier setzen“** (Dialog mit vorbelegtem Tag) od
 **Ohne Daten (v2.13.0, seit v3.14.0 neu gefasst)** steht statt leerer Kacheln
 ein Willkommen: was der Energietracker tut, die Liste **„Erste Schritte“** mit
 ihren Gruppen und dem Knopf **„Als Nächstes: …“** zum nächsten Punkt, für
-Verwalter dazu **„Beispielhaushalt ansehen“** (die Wahl aus fünf
+Verwalter dazu **„Beispielhaushalt ansehen“** (die Wahl aus sechs
 Beispielhaushalten; deine Daten bleiben unberührt, „Verlassen“ führt zurück).
 Mit Daten steht die Liste als Karte „Erste Schritte“ oben auf der Übersicht,
 bis die Grundlagen stehen, mit **„Ausblenden“** je Gerät
@@ -433,6 +447,16 @@ Stufe das Willkommen.
   Mietverhältnis: „Ja, voraussichtlich rund … zurück.“ oder „Knapp —
   voraussichtlich rund … Nachzahlung.“, dann mit „Passende Vorauszahlung: …
   im Monat.“
+- **„Hat sich das Balkonkraftwerk bezahlt gemacht?“** *(v3.15.0)* — nur mit
+  einem Zähler der PV-Erzeugung mit Haken „Balkonkraftwerk“ und ohne
+  Einspeisezähler, in jeder Stufe: „… gespart seit Inbetriebnahme“ und „Zurück
+  seit …“ bzw. „Zurück voraussichtlich …“, darunter „Eigenverbrauch angenommen
+  mit … %“. Ohne Anschaffungspreis die Ersparnis des Jahres und **„Anschaffungspreis
+  eintragen“** (öffnet den Zählerdialog), ohne Anteil der Satz „Für die Ersparnis
+  fehlt …“ mit **„Eigenverbrauch annehmen“**; die Links sieht nur die Verwaltung.
+  „Ersparnis je Monat“ führt zur Ansicht PV-Erzeugung. Dieselben Zahlen wie dort
+  (`GET /api/pv-summary`, Teil der Sammelanfrage). *(v3.15.0)* Dieselbe Zahl steht als
+  zweiter Wert in der Kachel „PV-Erzeugung“ ([PV §Balkonkraftwerk](../verstehen/12-pv.md)).
 - **„Was ist zu tun?“** — die ersten vier Einträge aus „Zu tun“, je mit
   „›“; sonst „Gerade nichts. Gut so.“
 
@@ -731,6 +755,24 @@ Vergleich zeigt, ob gespart wurde — nicht, ob der Winter mild war. Die
 Monatstabelle führt dafür die Spalte „bereinigt“, der Tooltip nennt einen
 Zählertausch im Monat.
 
+**Vergleichsjahr (v3.15.0):** <!-- doc-claim: compare-year (CompareYearPhotoDocsTest) -->Ab der Stufe Erfahren steht
+über dem Diagramm **„Vergleich mit“**. Vorgewählt ist das Vorjahr, im Abrechnungsjahr die Vorperiode. Wählbar ist jedes
+andere Jahr mit Monatswerten, auch ein späteres. Die Wahl ist ein **festes Jahr**: Wer 2019 wählt, sieht jedes gezeigte
+Jahr gegen 2019; ist das gezeigte Jahr selbst 2019, gilt dort das Vorjahr. Sie gilt gemessen und witterungsbereinigt
+und bleibt, solange der Browser-Tab offen ist, auch nach dem Neuladen. Hat das Vergleichsjahr in den gezeigten Monaten
+keine witterungsbereinigten Werte, sagt es ein Satz unter dem Diagramm. Das ist etwa **vor einer Zäsur** so: Wer eine
+Änderung an der Heizung als Zäsur einträgt, vergleicht bereinigt nur Jahre ab der Zäsur, gemessen jedes Jahr. Im
+Abrechnungsjahr gilt die Wahl ebenso, gemessen und witterungsbereinigt.<!-- /doc-claim -->
+
+**Abrechnungsjahr witterungsbereinigt (v3.15.0, GitHub #92):** <!-- doc-claim: billing-adjusted (BillingYearAdjustedDocsTest) -->Auch
+im Abrechnungsjahr schalten Gas und Fernwärme zwischen *Gemessen* und *Witterungsbereinigt* um, und die Monatstabelle
+führt die Spalte „bereinigt“. **Der bereinigte Wert kommt aus derselben Rechnung wie im Kalenderjahr** (Heizmodell,
+Normaljahr am Standort). Teilt der Stichtag einen Monat, bekommt jeder Teil seine gemessene Menge und von der
+Bereinigung des Monats den Anteil seiner Tage. **Beide Teile ergeben zusammen den bereinigten Monat**
+([Rechenweg](../verstehen/00-overview.md#felder-je-monat)). Gemessen ist dabei die Menge des Abrechnungsjahrs, nicht die
+nach dem Wetter verteilte des Kalenderjahrs. Bei seltenen Ablesungen weicht ein Monat deshalb vom Kalenderjahr ab,
+gemessen wie bereinigt.<!-- /doc-claim -->
+
 **Saldo-Karte (v2.8.0):** rechnet nach Kalender bis heute — „Verbraucht
 (Stand heute)" zerlegt sich in Arbeitspreis und Grundpreis (abzüglich Boni),
 darunter steht, bis wann gemessen und ab wann geschätzt ist. „Abschlag
@@ -812,8 +854,11 @@ mit Verbrauch je Zeitraum nennt die Kachel im laufenden Jahr Beginn und Abschlä
 der Karte, wenn die Karte in diesem Jahr beginnt: alle Abschläge vom Beginn des
 Saldos bis zum Tag nach dem letzten Zeitraum, auch für Monate davor und dazwischen
 ohne Zeitraum (bis dahin zählte sie nur Monate mit Zeitraum); den Saldo nennt dann
-die Karte. In früheren Jahren und wenn die Karte schon in einem früheren Jahr
-beginnt, zählt die Kachel weiter nur Monate mit Zeitraum. Das Monatsmittel der Kachel
+die Karte. *(v3.15.0)* In früheren Jahren und wenn die Karte schon in einem früheren
+Jahr beginnt, zählt die Kachel die Abschläge der Monate ohne Zeitraum nach dem ersten
+Zeitraum bis heute nach dem Plan des Vertrags mit (`plan_advances`); statt des Saldos steht dann
+„Saldo: Für n Monate fehlt der Verbrauch.“ bzw. „siehe Saldo-Karte“. Ein Jahr ganz ohne Zeitraum
+hat seinen Jahresknopf; Verbrauch, Kosten und CO₂ zeigen dort „—“. Das Monatsmittel der Kachel
 „Kosten“ zählt einen angebrochenen Monat nach seinen Tagen und fehlt unter vier
 Wochen. Die Breite einer sicheren
 Schätzung steht seit v3.10.0 auch bei Strom und Wasser („Je nach Schätzung …“)
@@ -928,7 +973,15 @@ auseinanderliegen
 **Foto zum Stand (v3.1.0):** Trägt ein Stand ein Foto, zeigt die
 Ablesetabelle ein kleines Vorschaubild. Ein Klick öffnet die Großansicht mit
 „In neuem Tab öffnen“ und „Foto entfernen“ — Entfernen löst das Foto vom Stand;
-die Datei wird nach 24 Stunden aufgeräumt.
+es bleibt *(v3.15.0)* unter „Dokumente“ ohne Bezug, bis du es dort löschst.
+
+**Foto nachträglich (v3.15.0):** <!-- doc-claim: photo-later (CompareYearPhotoDocsTest) -->Ein Stand ohne Foto, etwa
+aus dem CSV-Import, hat in der Ablesetabelle den Knopf **„Foto hinzufügen“** (Kamera); vorgemerkte Stände in der Zukunft
+haben ihn nicht. Er öffnet einen Dialog: Foto aufnehmen oder aus der Galerie wählen, dann **„Foto speichern“**.
+Gespeichert wird nur das Foto; Stand, Notiz und „geschätzt“ bleiben, wie sie sind. Ist eine Texterkennung eingetragen,
+liest sie das Foto zur **Gegenprobe**: Bei weniger als einer Einheit Abstand steht „Das passt zum gespeicherten Stand.“
+da, sonst beide Zahlen und der Knopf **„Foto speichern und Stand bearbeiten“**, der in den bekannten Dialog führt. Den
+Stand ändert die Gegenprobe nie.<!-- /doc-claim -->
 
 **Zeiträume statt Ablesungen (v3.1.0):** Bei einem Zähler mit „Verbrauch je
 Zeitraum“ steht statt der Ablesetabelle die Karte **„Zeiträume“** (seit v3.4.0
@@ -1015,7 +1068,7 @@ oder welcher Monat widersprüchlich ist; die gemessene Einspeisung kappt er nich
 mehr ([PV](../verstehen/12-pv.md)).
 
 **Ladevorgänge aus evcc (v3.2.0):** Bei einem Stromzähler mit der Rolle
-„Wallbox“ folgt ab der Stufe „Erfahren“ die Karte **„Ladevorgänge aus evcc
+„Wallbox“ folgt mit „Technik und Anbindungen zeigen“ *(v3.15.0; bis v3.14 ab der Stufe „Erfahren“)* die Karte **„Ladevorgänge aus evcc
 {Jahr}“** für das gewählte Jahr. Ein Satz erklärt, dass evcc die Wallbox
 steuert und die App nachrechnet. Mit Ladevorgängen steht dort „… Ladevorgänge,
 … kWh, davon … aus der Sonne“, wenn evcc Preise liefert mit „· laut evcc …“,
@@ -1095,45 +1148,39 @@ und je Jahr, mit dem Satz „Ohne Heizkurve: verglichen werden dieselben
 Kalendermonate vor und nach der Zäsur (… Monate), hochgerechnet auf ein Jahr.
 Das Wetter ist nicht bereinigt.“
 
+**Jahresvergleich witterungsbereinigt (v3.15.0, GitHub #92):** <!-- doc-claim: years-adjusted (BillingYearAdjustedDocsTest) -->Bei
+Zählern, die heizen, schaltet der Jahresvergleich ab der Stufe Erfahren zwischen *Gemessen* und *Witterungsbereinigt*
+um. **Bereinigt zeigt er dieselben Werte wie die Spalte „bereinigt“ der Monatstabelle**, im Abrechnungsjahr die der
+Perioden. Die Tabelle darunter mit den Unterschieden je Monat folgt der Wahl. Jahre ohne witterungsbereinigte Werte,
+etwa **vor einer Zäsur**, fehlen dann; ein Satz unter dem Diagramm nennt sie. Ein Gaszähler nur für Warmwasser hat den
+Umschalter nicht, bereinigt wäre dort gleich gemessen. Die Wahl gilt je Art, solange die Seite offen ist.<!-- /doc-claim -->
+
 ![Analyse](../ui/screenshots/analyse.png)
 
 ---
 
 ## 6. Prognose
 
-### Prognose-Werkstatt (v3.6.0)
+### Prognose-Werkstatt (v3.6.0, seit v3.15.0 in drei Stufen)
 
-Oben auf der Seite steht seit v3.6.0 die **Prognose-Werkstatt** — „Was wäre
-wenn? Probier es aus“. Links die Regler (am Telefon oben), rechts die
-**Ergebniskarte** mit einer großen Zahl („Ein kalter Winter kostet dich 214 €
-mehr im Jahr.“), darunter Kennzahlen, die Kurve **Kosten kumuliert**
-(Ausgangsfall gestrichelt, Szenario in der Farbe der Verbrauchsart) und — ab
-Erfahren — **Monat für Monat** und die Rangliste **„Was bringt am meisten?“**.
-Jede Änderung rechnet sofort neu (entprellt); gerechnet wird auf dem Server,
-die Seite rechnet nichts nach. Über den Reglern stehen **Beispielszenarien**
-zum Anklicken: Kalter Winter, Dach gedämmt, Günstigstes Angebot, 10 % sparen
-(je nachdem, was zum Zähler passt).
+Oben auf der Seite steht die **Werkstatt in drei Stufen** „Was können wir sparen?“: **Heute**, **Sofort sparen**,
+**Investieren**, als Treppe mit dem Betrag im Monat je Stufe. Darüber die Schalter **Winter**, **Wohnen** und
+**Ansicht** (Einfach, Experte); die Werkstatt steht in jeder Stufe der App. Gerechnet wird auf dem Server, die Seite
+rechnet nichts nach; der **Bericht als PDF** trägt dieselben Zahlen. Im Kopf der Seite führt **Anleitung** zu
+[Was wäre wenn? Die Prognose-Werkstatt](../anleitungen/was-waere-wenn.md) mit Rechenweg und Grenzen.
 
-| Stufe | Regler | Ergebnis |
-|---|---|---|
-| Einsteiger | Winter (Heizgradtage ± %), Sparen (%), Tarif (laufender Vertrag, Angebot, günstigstes Angebot) | Ergebniskarte; Kosten im Jahr, Verbrauch im Jahr, empfohlener Abschlag; Kosten kumuliert |
-| Erfahren | dazu Raumtemperatur (± °C), Grundlast (± %), Prognosemodell (witterungsbereinigt, wie im Vorjahr, Trend), Maßnahmen mit % Heizung, % Grundlast und Kosten, eigener Preis; seit v3.7.0 E-Auto (km, kWh/100 km) und Wärmepumpe (JAZ heute → Szenario), wenn der Haushalt sie hat | dazu Saldo zur nächsten Abrechnung, CO₂, Monat für Monat, Rangliste mit Amortisation |
-| Experte | dazu Heizkurve (Regressionsmodell), Budget | dazu Prognosemodelle im Vergleich, Band, beste Kombination unter dem Budget, CSV |
-
-Szenarien lassen sich benennen, **je Gerät speichern** (im Browser) und
-vergleichen. **Ergebnis als Bild speichern** legt die Karte als PNG ab,
-**Drucken oder als PDF** öffnet die Druckansicht `#/forecast/print` mit
-Annahmen, Ausgangsfall gegen Szenario, Kurven, Monatstabelle und Rangliste
-auf A4. Nichts davon verlässt das Gerät ohne Klick. Die Übersicht lädt mit
-der Karte **„Was wäre wenn?“** in die Werkstatt ein. Rechenweg und Grenzen:
-[Was wäre wenn? Die Prognose-Werkstatt](../anleitungen/was-waere-wenn.md).
-In der öffentlichen Demo sind Ausgangsfall und Beispielszenarien
-vorgerechnet; eigene Reglerwerte rechnet erst die eigene Installation.
+Bis v3.15.0 stand darunter die **Werkstatt je Zähler** (Regler, Beispielszenarien, Speichern und Vergleichen, Bild,
+CSV, Rangliste, Optimierung) mit dem Einstieg „Was überlegst du?“. Beide sind mit v3.15.0 entfallen, jeder Hebel hat
+in den drei Stufen einen Platz. Gespeicherte Szenarien hängt der Jahresbericht weiter an.
+Alte Adressen führen weiter: `#/forecast/print` auf die Seite Prognose, `?preset=cold_winter` und `?preset=mild_winter`
+auf den Schalter Winter.
+Die Übersicht lädt mit der Karte **„Was wäre wenn?“** in die Werkstatt ein. In der öffentlichen Demo sind der Start
+und die Wahl der Stufen vorgerechnet; eigene Werte rechnet erst die eigene Installation.
 
 ### Prognose im Detail
 
-Unter der Werkstatt, aufklappbar („Prognose im Detail“, der Zustand bleibt je
-Gerät): die bisherige Ansicht.
+Unter der Werkstatt je Zähler (Kopf „Je Zähler“ mit Art und Zähler), aufklappbar („Prognose im Detail“, der
+Zustand bleibt je Gerät): die bisherige Ansicht.
 
 Modellauswahl (alle fünf), 12-Monats-Prognose als R²-gewichteter Blend
 aus Regression und Saisonprofil, Kostenprognose mit Saldo offener
@@ -1153,13 +1200,13 @@ Horizont sind aus den Einstellungen vorbelegt.
 **CO₂-Preis-Szenario (v3.1.0):** Neben den Was-wäre-wenn-Feldern steht
 **„CO₂-Preis ab 2028 (€/t)“** mit ⓘ — leer = aus, vorbelegt aus Einstellungen
 → Experte → „CO₂-Preis“. Mit einem Wert schreibt die Seite unter die Prognose
-etwa „Mit 150 €/t CO₂ ab 2028: +1,94 ct/kWh, in den nächsten 12 Monaten …
+etwa „Mit 150 €/t CO₂ ab 2028: +1,83 ct/kWh, in den nächsten 12 Monaten …
 mehr (mit Umsatzsteuer).“ Die Prognose selbst ändert sich nicht. Das Startjahr
 kommt aus „Szenario ab Jahr“ derselben Einstellungen; erreicht die Prognose es
 nicht, fehlt die Zeile. Für Gas, Heizöl und Heizwärme mit Gas oder Heizöl als
 Energieträger ([CO₂-Preis im Brennstoff](../verstehen/16-co2-preis.md#6-wo-du-ihn-siehst)).
 
-![Prognose-Werkstatt mit dem Beispiel „Kalter Winter“](../ui/screenshots/prognose.png)
+![Prognose-Werkstatt in drei Stufen](../ui/screenshots/prognose.png)
 
 ### Flexibilität bewerten (v3.3.0, unter Auswertungen)
 
@@ -1557,7 +1604,7 @@ und Kündigungsfrist. Als Startdatum ist der errechnete Wechseltermin
 vorbelegt.
 
 **Dynamischer Tarif (v3.1.0, Strom):** Das Angebotsformular hat das Häkchen
-**„Dynamischer Tarif (Börsenpreis je Monat)“**. Mit ihm entfällt der
+**„Dynamischer Tarif (Börsenpreis)“** (bis v3.14 „… je Monat“; seit v3.15.0 ab „Erfahren“, mit dem Feld „Messsystem: Mehrkosten je Jahr“). Mit ihm entfällt der
 Arbeitspreis; stattdessen stehen dort „Aufschlag je kWh“ (mit dem Hinweis,
 was dazugehört) und „Umsatzsteuer auf den Börsenpreis (%)“, vorbelegt mit 19.
 In Rangliste und Rückblick steht unter einem solchen Angebot „Börsenpreis als
@@ -1571,6 +1618,18 @@ Abdeckung); unter dem Angebot steht dann statt des Satzes zum Monatsmittel
 „Börsenpreis mit deinem Lastgang je Viertelstunde in {N} Monaten, sonst
 Monatsmittel.“ Die Rangliste der Wechselentscheidung bleibt beim Monatsmittel
 ([Flexibilität](#flexibilität-bewerten-v330-unter-auswertungen)).
+
+**„Lohnt sich ein dynamischer Tarif?“ (v3.15.0, Strom, ab „Erfahren“):** Die
+Karte legt jedes dynamische Angebot auf die letzten zwölf vollen Monate und
+vergleicht mit der Rechnung derselben Monate, als Spanne mit den Annahmen
+darunter. „Börsenpreise laden“ holt Monatsmittel und Viertelstundenpreise, nur
+auf Knopfdruck ([Strom → Dynamische Tarife](../verstehen/02-strom.md#dynamische-tarife-v310)).
+
+**„§ 14a: Modul 1 oder 2?“ (v3.15.0, Strom):** Hat ein Stromzähler die Rolle
+„Wärmepumpe (Heizstrom)“ oder „Wallbox“ und ist das Land Deutschland, rechnet
+die Karte nach, ob ein eigener Zählpunkt mit Modul 2 mehr spart als die
+Pauschale nach Modul 1. Eingaben werden nicht gespeichert
+([Strom → Modul 1 oder 2?](../verstehen/02-strom.md#modul-1-oder-2-v3150)).
 
 **Börsenstrompreise (v3.1.0, Strom):** Die Karte **„Börsenstrompreise“** mit ⓘ
 nennt den Bereich der vorhandenen Monatsmittel („Monatsmittel vorhanden: … bis
@@ -1856,23 +1915,23 @@ Bereiche, die Einstellungen haben sieben Seiten. Die Stufe je Seite prüft ein T
 |---|---|---|
 | Einstellungen → Übersicht | Suche, „Für dich“: Nutzungsstufe und Einrichtung, eigene Sprache, Darstellung, mit Anmeldung „Mein Konto“; korrigierte Standardwerte | Einsteiger |
 | Einstellungen → Region und Sprache | Vorgabe der Sprache, Land, Währung, Zeitzone | Einsteiger |
-| Einstellungen → Anzeige und Erinnerungen | Hinweis auf neue Versionen, Unterstützen, Umgebung; Anzeige (Monate, Prognosehorizont, Warnung nach Tagen ohne Ablesung), Vertragserinnerungen | Einsteiger; die Gruppen „Anzeige“ und „Erinnerungen“ ab Erfahren |
-| Einstellungen → Daten und Sicherung | *(v3.14.0)* „Umzug aus einer anderen App“: Zähler und Stände aus einer Datei übernehmen, mit Vorschau und Sicherung davor, nur für Verwalter und nicht in der Demo ([Umzug aus einer anderen App](../anleitungen/umzug.md)); CSV-Export (Tabelle in der Standardsprache oder Format 1), Sicherung und Wiederherstellung mit Snapshots, Beispieldaten, Belege (Speichergrenze); Verweis zum Jahresbericht | Einsteiger; Umzug auf jeder Stufe, nur Verwalter; Belege ab Experte |
-| Einstellungen → Zugang und Sicherheit | „Sicherheits-Check“ (liefert der Webserver `data/` aus?, Proxy-Kopfzeile, offener Betrieb ohne Hostliste), Anmeldung mit „Überall abmelden“, „Benutzer und Rechte“, Einbetten, „Hostnamen“ | Experte |
+| Einstellungen → Anzeige und Erinnerungen | Hinweis auf neue Versionen, Unterstützen, *(v3.15.0)* „Posteingang ausblenden“ (nur Verwalter, gilt für den Haushalt), Umgebung; Anzeige (Monate, Prognosehorizont, Warnung nach Tagen ohne Ablesung), Vertragserinnerungen | Einsteiger; die Gruppen „Anzeige“ und „Erinnerungen“ ab Erfahren |
+| Einstellungen → Daten und Sicherung | *(v3.14.0)* „Umzug aus einer anderen App“: Zähler und Stände aus einer Datei übernehmen, mit Vorschau und Sicherung davor, nur für Verwalter und nicht in der Demo ([Umzug aus einer anderen App](../anleitungen/umzug.md)); CSV-Export (Tabelle in der Standardsprache oder Format 1), Sicherung und Wiederherstellung mit gespeicherten Sicherungen, Beispieldaten, Belege (Speichergrenze); Verweis zum Jahresbericht | Einsteiger; Umzug auf jeder Stufe, nur Verwalter; Belege mit „Technik und Anbindungen“ |
+| Einstellungen → Zugang und Sicherheit | „Sicherheits-Check“ (liefert der Webserver `data/` aus?, Proxy-Kopfzeile, offener Betrieb ohne Hostliste), Anmeldung mit „Überall abmelden“, „Benutzer und Rechte“, Einbetten, „Hostnamen“ | Technik und Anbindungen |
 | Einstellungen → Rechnen | mit Warnung: Regression, Prognosemodell, Anomalie- und Empfehlungsschwellen, CO₂-Faktoren (seit v3.1.0 mit „CO₂ vermieden durch PV“), CO₂-Preis, korrigierte Standardwerte | Experte |
-| Einstellungen → System | Version, Lizenz, „Energietracker unterstützen“, System-Diagnose | Experte |
+| Einstellungen → System | Version, Lizenz, „Energietracker unterstützen“, System-Diagnose | Technik und Anbindungen |
 | Haushalt → Zähler | alle Zähler an einem Ort, Filter je Art (§12) | Einsteiger |
 | Haushalt → Personen | „Personen im Haushalt“: Namen für „Zuständig“ anlegen, umbenennen und löschen, auch ohne Anmeldung ([Benutzer im Haushalt](../anleitungen/benutzer.md#personen-im-haushalt-v390)) | Einsteiger |
 | Haushalt → Gebäude | Wohnfläche, Gebäudetyp, beheizter Keller, Warmwasser; „Angaben für Briefe“; „Wohnen und Warmwasser“; „Eigene Vergleichswerte“ (für die Einordnung); Wasser-Referenzwerte mit der Zahl der Personen im Haushalt | Einsteiger; „Eigene Vergleichswerte“ und „Wasser-Referenzwerte“ ab Erfahren |
 | Haushalt → Verbrauchsarten | aktive Verbrauchsarten (seit v3.1.0 auch Heizwärme), „Messkonzept“ (Assistent, unten), alle Abrechnungsstichtage in einer Karte, „Abschläge zählen“ (unten), Physikalische Konstanten (Gasfaktoren, Heizgrenze), Heizwerte und Tankwarnung, eigene Werte der Flexibilität, „Photovoltaik“ (angenommener Eigenverbrauch eines Balkonkraftwerks) | Einsteiger; Abschläge zählen, Physikalische Konstanten, Heizwerte, Flexibilität und Photovoltaik ab Erfahren |
 | Verbindungen → Post und Fotos auslesen | Karte „Auslesen“ (Lokal \| Cloud), Texterkennung der Zählerfotos, Eingangskanäle | Einsteiger |
-| Verbindungen → Home Assistant | Token, Zähler zuordnen, „Benachrichtigungen an Home Assistant“, Vorlagen | Erfahren |
+| Verbindungen → Home Assistant | Token, Zähler zuordnen, „Benachrichtigungen an Home Assistant“, Vorlagen | Technik und Anbindungen |
 | Verbindungen → Wetterdaten | §10 | Erfahren |
-| Verbindungen → evcc | „evcc im Heimnetz“ | Experte |
+| Verbindungen → evcc | „evcc im Heimnetz“ | Technik und Anbindungen |
 | Verbindungen → Kalender | Kalender-Abo | Einsteiger |
-| Verbindungen → KI-Assistenten | „KI-Assistenten (MCP)“, nur Verwalter (unten) | Erfahren |
-| Verbindungen → Schlüssel | API-Schlüssel für Skripte, nur Verwalter | Experte |
-| Verbindungen → Sicherheit im Heimnetz | „Verbindungen im Heimnetz“: eigenes Stammzertifikat, „nicht prüfen“ | Experte |
+| Verbindungen → KI-Assistenten | „KI-Assistenten (MCP)“, nur Verwalter (unten) | Technik und Anbindungen |
+| Verbindungen → Schlüssel | API-Schlüssel für Skripte, nur Verwalter | Technik und Anbindungen |
+| Verbindungen → Sicherheit im Heimnetz | „Verbindungen im Heimnetz“: eigenes Stammzertifikat, „nicht prüfen“ | Technik und Anbindungen |
 
 Gespeichert wird je Seite über eine Leiste unten („Verwerfen" · „Speichern"),
 die erst bei einer Änderung erscheint. Wer die Seite mit ungespeicherten
@@ -1937,18 +1996,21 @@ startet die App neu, damit Seitenleiste, Sprache und Zwischenspeicher zum
 neuen Stand passen.
 
 **Nutzungsstufe und Einrichtung (v3.2.0, Seite Übersicht):** Die Karte
-„Nutzungsstufe und Einrichtung“ steht ganz oben. Der Hinweis sagt „Bestimmt, was die Oberfläche zeigt —
-gerechnet wird in jeder Stufe alles.“ und für wen die Stufe gilt: „Gilt für
-alle Geräte dieser Installation.“ bzw. mit Anmeldung „Gilt für dich (…) auf
+„Nutzungsstufe und Einrichtung“ steht ganz oben. Der Hinweis sagt „Bestimmt, wie viel Energie-Fachliches die
+Oberfläche zeigt, nicht wie technisch du bist. Gerechnet wird in jeder Stufe alles.“ und für wen die Stufe gilt:
+„Gilt für alle Geräte dieser Installation.“ bzw. mit Anmeldung „Gilt für dich (…) auf
 allen Geräten.“ Darunter die Auswahl „Nutzungsstufe“ — dieselbe wie in der
 Kopfleiste, sie speichert sofort („Stufe gespeichert.“) — und je Stufe eine
-Zeile, was man auf ihr tun kann (seit v3.7.0): Einsteiger „Sehen, was du
+Zeile, was man auf ihr tun kann (seit v3.7.0, Wortlaut seit v3.15.0): Einsteiger „Sehen, was du
 verbrauchst, was es kostet und ob der Abschlag reicht. Stände erfassen,
-Versorgerpost auslesen lassen, Termine erledigen.“, Erfahren „Dazu vergleichen
+Post vom Versorger auslesen lassen, Termine erledigen.“, Erfahren „Dazu vergleichen
 und prüfen: Tarife und Wechsel, Rechnungen, Analysen mit Wetter, Zähler-Aufbau,
-Mietverhältnis, Home Assistant.“, Experte „Alles sehen und anbinden:
-Viertelstunden und Nachrechnung je Zähler, Rechenparameter, Zugriff,
-API-Schlüssel, System.“ Die Knöpfe **„Neu einrichten“** (§16; deine Werte bleiben),
+Mietverhältnis.“, Experte „Alles Fachliche: Viertelstunden und Nachrechnung je
+Zähler, Rechenparameter, CO₂-Faktoren, Sonderfälle von Tarif und Netzentgelt.“
+*(v3.15.0)* Darunter der Schalter **„Technik und Anbindungen zeigen“** mit „Home Assistant,
+KI-Assistenten, Schlüssel, evcc, Zugang und System. Gilt unabhängig von der Stufe.“ und
+„Ohne eigene Wahl folgt der Schalter der Stufe: aus bei „Einsteiger“, an ab „Erfahren“.“
+([Nutzungsstufen § 4](stufen.md#4-technik-und-anbindungen-v3150)). Die Knöpfe **„Neu einrichten“** (§16; deine Werte bleiben),
 **„Anleitung“** ([Einrichten und Nutzungsstufen](../einstieg/einrichtung.md))
 und seit v3.7.0 **„Was kann ich auf welcher Stufe?“**
 ([Funktionstabelle](stufen.md)) schließen die Karte ab.
@@ -2002,8 +2064,8 @@ dürfen, etwa ein Home-Assistant-Dashboard. Die **Home-Assistant-Anbindung
 kopieren: REST-Command, Eintrag für die `secrets.yaml` und (seit v2.5.3) eine
 Automatisierung aus den Aliasen, die vor jedem Push `has_value` prüft. Der
 REST-Command schickt seit v3.3.0 zusätzlich
-`"timestamp": "{{ now().isoformat() }}"`. Die Automatisierung sendet
-weiterhin einmal am Tag (23:55); wer Verbrauch je Viertelstunde will, stellt
+`"timestamp": "{{ now().isoformat() }}"`, seit v3.15.0 dazu `"day": "midnight"`. Die Automatisierung sendet
+einmal am Tag, seit v3.15.0 um 0:00 (bis dahin 23:55); wer Verbrauch je Viertelstunde will, stellt
 ihren Auslöser auf alle 15 Minuten um (`time_pattern`, `minutes: "/15"`). Seit
 v3.1.0 folgt **„Schritt 5 · Werte zurück nach Home Assistant“**: REST-Sensoren
 für die `configuration.yaml`, die `GET /api/summary` einmal je Stunde abfragen —
@@ -2022,7 +2084,7 @@ Zahlenfelder und Abrechnungsstichtage werden vor dem Speichern geprüft;
 Fehler stehen rot am Feld.
 
 **Datenexport (CSV, v3.1.0):** Über den Knöpfen steht die Wahl des Formats:
-„Tabelle in der Standardsprache (…, empfohlen)“ öffnet sich mit Spaltennamen,
+„Tabelle (…, empfohlen)“, die Tabelle in der Standardsprache, öffnet sich mit Spaltennamen,
 Dezimalzeichen und Datum der Standardsprache direkt in Excel oder
 LibreOffice; „CSV-Format 1 (stabil, für Skripte)“ bleibt, wie es seit
 Version 1.1 ist. Der Browser merkt sich die Wahl; beide lassen sich wieder
@@ -2031,12 +2093,13 @@ je Verbrauchsart und die Temperaturreihe
 ([CSV-Formate](api.md#csv-formate-v310)).
 
 **Sicherung und Wiederherstellung (v2.6.0):** Knöpfe **„Sicherung herunterladen“**,
-**„Snapshot speichern“** und, nur für Verwalter, **„Sicherung einspielen …“** und
+**„Sicherung speichern“** (auf dem Server; *(v3.15.0)* bis v3.14 „Snapshot speichern“) und, nur für Verwalter,
+**„Sicherung einspielen …“** und
 **„Beispielhaushalt ansehen“** (öffnet die Wahl des Beispielhaushalts).
 *(v3.14.0)* **Mitglieder** sehen statt der beiden den Satz, wer es kann: „Eine
-Sicherung einspielen, einen Snapshot zurückholen oder löschen und den
+Sicherung einspielen, eine gespeicherte Sicherung zurückholen oder löschen und den
 Beispielhaushalt ansehen kann, wer die Installation verwaltet. Die Sicherung
-herunterladen und einen Snapshot speichern kannst du selbst.“ Eine Sicherung
+herunterladen und eine Sicherung speichern kannst du selbst.“ Eine Sicherung
 wird vor dem Einspielen vollständig geprüft und als
 Vorschau „Sicherung einspielen?“ gezeigt (was eingespielt wird, was mangels Inhalt unverändert bleibt);
 eine fehlerhafte Sicherung ändert nichts und nennt die Fundstellen. *(v3.14.0)* **Einträge ohne Zähler oder
@@ -2045,13 +2108,13 @@ Vorschau nennt sie in einem Hinweis je Verbrauchsart und Art des Eintrags („He
 werden sie unverändert, und danach nennt sie die Seite „System“ unter „System-Diagnose“. Ebenso **Werte nach älteren
 Regeln** (etwa ein Stand im Jahr 0150 oder eine Notiz als Objekt): Ein zweiter Hinweis nennt sie je Verbrauchsart und
 Art des Eintrags („Strom – Ablesungen: 1“, „Einstellungen: 1“); sie werden wie gesichert übernommen. Bis v3.13 wies die
-App eine solche Sicherung ab, auch ihre eigene. Ein Snapshot geht denselben Weg, ohne Vorschau. *(v3.14.0)* Nach dem
+App eine solche Sicherung ab, auch ihre eigene. Eine gespeicherte Sicherung geht denselben Weg, ohne Vorschau. *(v3.14.0)* Nach dem
 Einspielen zeigt die Liste „Erste Schritte“ Verwaltern zuerst **„Wieder in Betrieb“** (Zugänge, Token, Verbindungen;
 [Erste Schritte](../einstieg/erste-schritte.md)). „Verbindungen prüfen“ hakt sich ab, sobald ein Verwalter die Seite
 „Verbindungen“ oder eine ihrer Unterseiten öffnet; der Wetter-Ort kommt unverändert mit und löst keinen Punkt aus. Darunter die
-**gespeicherten Snapshots** mit Zeitpunkt, Anlass und Größe — **„Herunterladen“**,
+**„Gespeicherte Sicherungen“** mit Zeitpunkt, Anlass und Größe — **„Herunterladen“**,
 **„Einspielen …“** (vorher sichert die App den jetzigen Stand) oder **„Löschen“**.
-Scheitert der Sicherungs-Snapshot, fragt die App, ob trotzdem eingespielt
+Scheitert die Sicherung des Stands davor, fragt die App, ob trotzdem eingespielt
 werden soll. Seit v3.1.0 steht über den Knöpfen, sobald es Belege gibt, die
 Zeile „Belege in der Sicherung: 12 Dateien, 3,4 MB von 500 MB.“; ab
 80 % der Grenze in Warnfarbe mit „Der Speicher für Belege ist fast voll.“
@@ -2086,14 +2149,14 @@ OpenRouter, Google Gemini, eigene Adresse), Schlüssel (nie angezeigt, nur
 „Eingeschaltet“. Eigene Taste „Speichern“; Umschalter und Cloud-Felder ändern nur
 Verwalter ([Posteingang](../anleitungen/posteingang.md#auslesen-einrichten)).
 
-**evcc im Heimnetz (v3.2.0; seit v3.12.0 unter Verbindungen → evcc, ab Experte):** Das Feld **„Adresse von evcc“**
+**evcc im Heimnetz (v3.2.0; seit v3.12.0 unter Verbindungen → evcc, seit v3.15.0 mit „Technik und Anbindungen zeigen“):** Das Feld **„Adresse von evcc“**
 (`evcc_endpoint`) nimmt die Adresse, unter der evcc im Browser läuft, etwa
 `http://192.168.178.30:7070` oder `http://evcc.local:7070`; nur Adressen im
 eigenen Netz. Leer bleibt der Abruf aus — die CSV-Datei aus evcc geht immer.
 Mit Adresse zeigt die Karte „Ladevorgänge aus evcc“ den Knopf „Von evcc
 abrufen“ (§3, [Ladevorgänge aus evcc](../anleitungen/evcc.md)).
 
-**Verbindungen im Heimnetz (v3.10.0; seit v3.12.0 unter Verbindungen → Sicherheit im Heimnetz, ab Experte):**
+**Verbindungen im Heimnetz (v3.10.0; seit v3.12.0 unter Verbindungen → Sicherheit im Heimnetz, seit v3.15.0 mit „Technik und Anbindungen zeigen“):**
 Für Home Assistant, Texterkennung, das
 Auslesen im Heimnetz und evcc über `https://` mit selbst ausgestellten
 Zertifikaten. **„Eigenes Stammzertifikat (PEM)“** ist ein Textfeld für den
@@ -2165,7 +2228,7 @@ Hinweis, dass eigene Zugänge erst mit der Anmeldung entstehen, und den Knopf
 Die Seite Zugang und Sicherheit zeigt einem **Mitglied** nur „Den Zugriff verwaltet, wer
 die Installation verwaltet. Dein eigenes Passwort änderst du unter
 Einstellungen → Für dich.“ Was nur Verwalter dürfen — Personen,
-API-Schlüssel und Anmeldung, Sicherung oder Snapshot einspielen, Beispieldaten
+API-Schlüssel und Anmeldung, eine Sicherung oder gespeicherte Sicherung einspielen, Beispieldaten
 laden, die Adressen für Einbetten, Texterkennung und evcc, seit v3.9.0 die
 Benachrichtigungen an Home Assistant —, lehnt der Server
 für Mitglieder mit „Das darf nur, wer die Installation verwaltet.“ ab
@@ -2496,6 +2559,8 @@ länger als 24 Monate. Bei Strom und Gas lässt das Gesetz in Verbraucherverträ
 mit vorformulierten Bedingungen keine längere Erstlaufzeit zu (§ 309 Nr. 9
 BGB).“ Bei Fernwärme kommt ein Hinweis erst über zehn Jahren (§ 32
 AVBFernwärmeV), bei Wasser keiner. Gespeichert wird der Vertrag trotzdem.
+*(v3.15.0)* Beide Hinweise nennen deutsches Recht und kommen nur mit dem Land
+Deutschland.
 
 **Versorgungsart und Herkunft eines Preises (v3.11.0):** Der Vertragsdialog
 fragt bei Strom und Gas „Versorgungsart“ (Grundversorgung, Sondervertrag oder
@@ -2575,7 +2640,7 @@ wechseln je Netzbetreiber. Fünf Schritte, „Schritt 2 von 5“ in der Fußleis
    die Liste der Schritte. Ein Hinweis nennt mit Datum, ab wann der Vertrag des
    Elternzählers nur noch den Rest rechnet, auch rückwirkend, wenn der neue
    Vertrag schon begonnen hat, und ob ein Vertrag vor dem Einbau beginnt.
-   „Anlegen“ sichert vorher den Stand als Snapshot.
+   „Anlegen“ legt vorher eine Sicherung des Stands an.
 
 Die Schaltbilder sind Strichzeichnungen in den Farben der Verbrauchsarten, hell
 wie dunkel; ein Bildschirmleser liest ihren Namen („Schaltbild: Kaskade“).
@@ -2885,7 +2950,11 @@ zur Übersicht.
 | „Eigenes Haus“ | `eigenheim-klassisch` | Erfahren |
 | „Eigenes Haus“ mit Wärmepumpe, PV, Speicher oder E-Auto | `eigenheim-modern` | Erfahren (mit Wärmepumpe, PV und Speicher der Hinweis auf „Experte“) |
 
-**Beispielhaushalt ansehen** — zwei Schritte: **„Beispielhaushalt“** (fünf
+*(v3.15.0)* Mit **„Balkonkraftwerk“** zur Miete oder in der Eigentumswohnung schlägt
+der Assistent zum Ansehen **„Wohnung mit Balkonkraftwerk“** vor, gleich welche
+Heizung; `setup_persona` bleibt die Wohnform.
+
+**Beispielhaushalt ansehen** — zwei Schritte: **„Beispielhaushalt“** (sechs
 Karten mit Zeichnung, jede nennt die Arten des Haushalts; „Der
 Beispielhaushalt bringt seine Arten mit“) und **„Stufe“** (der Vorschlag des
 Haushalts). Der Knopf heißt **„Beispielhaushalt ansehen“**. Sind schon Daten
@@ -2896,6 +2965,7 @@ den Haushalt, ein Abbruch speichert nichts.
 |---|---|---|
 | „Zur Miete“ (`mieterin`) | Strom, Wasser, Heizwärme | Einsteiger |
 | „Eigentumswohnung mit Fernwärme“ (`etw-fernwaerme`) | Strom, Fernwärme | Einsteiger |
+| „Wohnung mit Balkonkraftwerk“ (`wohnung-balkonkraftwerk`) *(v3.15.0)* | Strom, PV-Erzeugung | Einsteiger |
 | „Eigenheim mit Gasheizung“ (`eigenheim-klassisch`) | Gas, Strom, Wasser | Erfahren |
 | „Eigenheim mit Wärmepumpe und PV“ (`eigenheim-modern`) | Strom, PV-Einspeisung, PV-Erzeugung, Heizwärme | Erfahren |
 | „Schaufenster“ (`showcase`) | alle außer Heizwärme | Experte |

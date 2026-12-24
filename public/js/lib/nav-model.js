@@ -18,7 +18,8 @@
 
 import { t } from './i18n.js';
 // v3.2.0 (F1019) — Seiten über der Nutzungsstufe stehen nicht in Navigation und Tabs
-import { viewAllowed } from './levels.js';
+// v3.15.0 (#104) — Seiten der Technik nach dem Schalter (viewAllowed), der Posteingang nach `inbox_hidden`
+import { viewAllowed, inboxShown } from './levels.js';
 
 // ── v3.5.0 (N1023) — eine Schwelle für Seitenleiste und Tab-Leiste ─────
 // Bis v3.4 kam die Seitenleiste ab 801 px — das iPad hochkant (744–834 px)
@@ -121,7 +122,7 @@ function allSectionPages(section, { utilities = [], tenant = false } = {}) {
  *
  * @param {Array<{key: string, label: string}>} utilities  aktive Verbrauchsarten
  */
-export function sidebarModel(utilities) {
+export function sidebarModel(utilities, { documentsExist = true } = {}) {
   const daily = [
     { key: 'dashboard', section: 'overview', href: '#/dashboard', icon: 'home', label: t('nav.dashboard') },
     { key: 'todo', section: 'todo', href: '#/todo', icon: 'aufgaben', label: t('nav.todo'), badge: 'hints' },
@@ -129,6 +130,8 @@ export function sidebarModel(utilities) {
     // v3.7.0 — Posteingang für Versorgerpost, in jeder Stufe: Ablegen und „Von Hand
     // erfassen“ gehen ohne KI, und das Auslesen nimmt gerade Einsteigern die Formulare ab
     { key: 'inbox', section: 'inbox', href: '#/inbox', icon: 'eingang', label: t('nav.inbox'), badge: 'inbox' },
+    // v3.15.0 (#124) — alle Dokumente; die Zahl am Menü zählt nur offene und steht am Posteingang
+    { key: 'documents', section: 'documents', href: '#/documents', icon: 'dokumente', label: t('nav.documents') },
     {
       key: 'consumption', section: 'consumption', group: t('nav.group.consumption'),
       children: utilities.length ? utilities.map(u => ({
@@ -141,8 +144,11 @@ export function sidebarModel(utilities) {
     // v3.2.0 — Einsteiger sahen hier nur den Jahresbericht; v3.6.0 (F1031) — zuerst die Prognose-Werkstatt
     { key: 'analysis', section: 'analysis', href: sectionPages('analysis')[0]?.href || '#/report', icon: 'saeulen', label: t('nav.group.analysis') },
   ];
+  // v3.15.0 (#104, W2-92) — Posteingang ausblendbar für die Installation (`inbox_hidden`, lib/levels.js inboxShown)
+  // v3.15.0 (#124, E86) — „Dokumente“ bleiben dann sichtbar, wenn es welche gibt (documentsExist, lib/sidebar.js)
+  const shownDaily = daily.filter(item => (item.key !== 'inbox' || inboxShown()) && (item.key !== 'documents' || inboxShown() || documentsExist));
   return [
-    { key: 'daily', group: t('nav.group.daily'), children: daily },
+    { key: 'daily', group: t('nav.group.daily'), children: shownDaily },
     { key: 'setup', group: t('nav.group.setup'), children: [
       { key: 'household', section: 'household', href: '#/household', icon: 'block', label: t('nav.household') },
       { key: 'connections', section: 'connections', href: '#/connections', icon: 'stecker', label: t('nav.connections') },

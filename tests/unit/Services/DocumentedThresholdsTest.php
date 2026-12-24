@@ -209,9 +209,10 @@ final class DocumentedThresholdsTest extends TestCase
         // v3.12.0 (Härtung) — neunundzwanzig mit Hinweis auf neue Versionen, Standort und Wetterabgleich
         // v3.13.0 — dreißig mit `letters_admin_only`; (K2d) achtunddreißig mit den übrigen Einstellungen der Texterkennung,
         // des Auslesens und der Benachrichtigung; neununddreißig mit dem Speicher für Belege (`attachments_max_mb`)
-        // v3.14.0 — vierundvierzig mit den Antworten der Einrichtung (`setup_*`)
-        $num = ['de' => [14 => 'Vierzehn', 15 => 'Fünfzehn', 16 => 'Sechzehn', 19 => 'Neunzehn', 20 => 'Zwanzig', 24 => 'Vierundzwanzig', 29 => 'Neunundzwanzig', 30 => 'Dreißig', 38 => 'Achtunddreißig', 39 => 'Neununddreißig', 44 => 'Vierundvierzig'],
-                'en' => [14 => 'Fourteen', 15 => 'Fifteen', 16 => 'Sixteen', 19 => 'Nineteen', 20 => 'Twenty', 24 => 'Twenty-four', 29 => 'Twenty-nine', 30 => 'Thirty', 38 => 'Thirty-eight', 39 => 'Thirty-nine', 44 => 'Forty-four']];
+        // v3.14.0 — vierundvierzig mit den Antworten der Einrichtung (`setup_*`); v3.15.0 (B-59) fünfundvierzig mit `active_utilities`
+        // v3.15.0 (#104, W2-92) — sechsundvierzig mit `inbox_hidden`
+        $num = ['de' => [14 => 'Vierzehn', 15 => 'Fünfzehn', 16 => 'Sechzehn', 19 => 'Neunzehn', 20 => 'Zwanzig', 24 => 'Vierundzwanzig', 29 => 'Neunundzwanzig', 30 => 'Dreißig', 38 => 'Achtunddreißig', 39 => 'Neununddreißig', 44 => 'Vierundvierzig', 45 => 'Fünfundvierzig', 46 => 'Sechsundvierzig'],
+                'en' => [14 => 'Fourteen', 15 => 'Fifteen', 16 => 'Sixteen', 19 => 'Nineteen', 20 => 'Twenty', 24 => 'Twenty-four', 29 => 'Twenty-nine', 30 => 'Thirty', 38 => 'Thirty-eight', 39 => 'Thirty-nine', 44 => 'Forty-four', 45 => 'Forty-five', 46 => 'Forty-six']];
         foreach (['de' => 'docs/referenz/einstellungen.md', 'en' => 'docs/en/referenz/einstellungen.md'] as $lang => $rel) {
             $d = self::flat($rel);
             $start = (int)strpos($d, $num[$lang][$n] ?? "($n)");

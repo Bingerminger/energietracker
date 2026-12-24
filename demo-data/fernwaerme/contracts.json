@@ -25,6 +25,10 @@
       {
         "from": "2023-01-01",
         "eur_per_month": 28.0
+      },
+      {
+        "from": "2027-01-01",
+        "eur_per_month": 28.0
       }
     ],
     "advance_payments": [

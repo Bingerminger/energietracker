@@ -17,6 +17,9 @@ use PHPUnit\Framework\Attributes\CoversClass;
  *   01.03.–31.03.: 31 Tage × 2 m³ = 62 m³ = 620 kWh × 8,0 ct = 49,60 €
  *   01.04.–30.04.: 30 Tage × 2 m³ = 60 m³ = 600 kWh × 9,0 ct = 54,00 €, Stand am 01.04. 1.062 m³ (Ersatzwert)
  *   Arbeitspreis 103,60 €, Grundpreis 2 × 10 = 20,00 €, zusammen 123,60 € (die Summe wie bisher)
+ *
+ * v3.15.0 (F1045) — Der Haushalt hat keine Temperaturen: Die App teilt dann nach Tagen und sagt es an der Zeile
+ * (`split: days`, `split_reason: no_temperatures`). Mit Temperaturen teilt Heizgas nach Gradtagzahlen (GasBillDegreeDaysTest).
  */
 #[CoversClass(ConsumptionService::class)]
 final class GasBillPriceChangeTest extends ServiceTestCase
@@ -58,6 +61,8 @@ final class GasBillPriceChangeTest extends ServiceTestCase
         self::assertSame(54.0, $rows[1]['energy_cost']);
         self::assertSame(1062.0, $rows[1]['counter_from'], 'von Hand: 1.000 + 31 × 2');
         self::assertSame('interpolated', $rows[1]['counter_from_kind']);
+        self::assertSame('days', $rows[1]['split'] ?? null, 'Rückfall ohne Temperaturen, gekennzeichnet');
+        self::assertSame('no_temperatures', $rows[1]['split_reason'] ?? null);
     }
 
     public function testEveryRowAddsUpForTheReader(): void

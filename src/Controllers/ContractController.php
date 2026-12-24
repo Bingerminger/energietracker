@@ -25,7 +25,14 @@ final class ContractController
         private I18nService $i18n,
         private ?ResponsibilityService $responsibility = null,
         private ?\Energietracker\Services\LetterService $letters = null,   // v3.12.0 — `letters` an der Vertragskarte
+        private ?\Energietracker\Services\NewYearPrice $newYearPrice = null,   // v3.15.0 (C1) — `new_year_price` an der Karte
     ) {}
+
+    /** v3.15.0 (C1) — je Vertrag additiv `new_year_price`, nur wo der Hinweis offen ist (eine Regel mit „Zu tun“). */
+    private function withNewYearPrice(string $utility, array $list, array $all): array
+    {
+        return $this->newYearPrice?->decorate($utility, $list, $all) ?? $list;
+    }
 
     /** v3.12.0 — je Vertrag additiv `letters`: die Briefe, die seine Karte ohne Befund anbietet. */
     private function withLetters(string $utility, array $list): array
@@ -57,6 +64,7 @@ final class ContractController
         $all = $meterId === null ? $list : $this->contracts->list($utility);
         $out = $this->contracts->withConflicts($utility, $this->contracts->withPhase($list, $all));   // v3.11.0 (D, #54)
         $out = $this->withLetters($utility, $out);
+        $out = $this->withNewYearPrice($utility, $out, $all);
         Response::json($this->responsibility?->decorateAll($out) ?? $out);
     }
 
@@ -65,7 +73,8 @@ final class ContractController
         $utility = (string)$req->param('utility');
         $c = $this->contracts->get($utility, $req->param('id'));
         if (!$c) Response::error($this->i18n->t('errors.contract.notFound'), 404);
-        Response::json($this->out($this->withLetters($utility, $this->contracts->withPhase([$c], $this->contracts->list($utility)))[0]));
+        $all = $this->contracts->list($utility);
+        Response::json($this->out($this->withNewYearPrice($utility, $this->withLetters($utility, $this->contracts->withPhase([$c], $all)), $all)[0]));
     }
 
     public function create(Request $req): never

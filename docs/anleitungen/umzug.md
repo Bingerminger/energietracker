@@ -47,8 +47,11 @@ Langzeitstatistik, sobald dein Zeitraum vor die aufgehobenen Zustände reicht.
 - Die Spalten sind fest: `entity_id,state,last_changed`. **Eine Reihe je `entity_id`.**
 - Die Zeit steht in UTC. Die App rechnet sie in den **Tag deiner Zeitzone** um. Am Tag der
   Zeitumstellung im Herbst hat dieser Tag 25 Stunden.
-- **Je Tag zählt der letzte Stand.** Ein Stand genau um 00:00 gehört zum Vortag. Das passt zu Home
-  Assistant: Die Automatisierung aus der [Anleitung](home-assistant.md) schickt den Stand um 23:55.
+- <!-- doc-claim: ha-history-midnight -->**Je Tag zählt der Stand um 0 Uhr** *(v3.15.0)*: der späteste Stand bis zur
+  Mitternacht zu Beginn des Tags. Ein Stand genau um 00:00 gehört zu dem Tag, der dann beginnt. So liest auch die
+  Abrechnung einen Zählerstand. Werte von heute bilden den Stand von morgen; er kommt erst, wenn seine Mitternacht vorbei
+  ist. **Enthält die Datei nur Werte von heute, sagt die App das.** Bis v3.14 lag der Stand vom Ende eines Tags auf
+  diesem Tag, also einen Tag zu früh; schon übernommene Stände bleiben, wie sie sind.<!-- /doc-claim -->
 - **Die erste Zeile** ist der Stand, der zu Beginn deines Zeitraums galt. Sie zählt wie jeder andere
   Stand zu diesem Zeitpunkt.
 - **Zustände ohne Zahl** (`unavailable`, `unknown`) lässt die App aus. Die Vorschau nennt, wie viele.
@@ -67,6 +70,49 @@ Du ordnest die Spalten zu: Kopfzeilen, Datum, Uhrzeit (falls getrennt), Zähler 
 Zähler. Werte als **Zählerstände** oder als **Verbrauch je Intervall** (dann mit Startwert). Datum,
 Uhrzeit und Zahlen liest die App wie beim [Zeitreihen-Import](daten-aus-portalen.md): Dezimalkomma oder
 -punkt, `TT.MM.JJJJ`, `JJJJ-MM-TT` und ISO 8601.
+
+<!-- doc-claim: latest-clock-per-day -->**Mehrere Stände an einem Tag** *(v3.15.0)*: Es zählt der Stand mit der
+**spätesten Uhrzeit** (von 07:10 und 22:40 also 22:40), egal wie die Datei sortiert ist, auch mit der neuesten Zeile
+zuerst. Zwei Stände ohne Uhrzeit am selben Tag sind gleich spät; dann zählt die spätere Zeile. Bis v3.14 zählte immer
+die letzte Zeile der Datei.<!-- /doc-claim -->
+
+### Erkannte Formate *(v3.15.0)*
+
+Nach der Wahl der Datei prüft die App ihren **Kopf**: Trennzeichen, die Zeilen vor der Kopfzeile, die Kopfzeile selbst
+und das Datum in der ersten Zeile. Passt die Datei zu einem bekannten Format, wählt die App „Andere App oder Tabelle“
+und sagt **„Erkannt: …“**.
+
+- Die Spalten sind dann **schon zugeordnet**. Du siehst die Zuordnung und kannst jede Spalte ändern.
+- Die App übernimmt nichts von selbst: **„Datei prüfen“ und die Vorschau bleiben.**
+- Passt die Datei zu keinem Format, steht dort: „Die Datei passt zu keiner Vorlage. Ordne die Spalten selbst zu.“
+- Ein Format kommt erst dazu, wenn eine **echte Exportdatei** dieses Formats vorliegt, je Sprache bzw. Region.
+
+<!-- doc-claim: import-formats -->
+| Format | Kopfzeile | belegt |
+|---|---|---|
+| Ablesungen aus dem Energietracker (CSV-Format 1) | `Zaehler-ID;Zaehler;Geraet-ID;Datum;Zaehlerstand;Preis (ct);Notiz;Geschaetzt;Zukunft` | Version 1.1.0 bis 3.12.0, Stand 09.12.2026 |
+| Ablesungen aus dem Energietracker (CSV-Format 1) | `Zaehler-ID;Zaehler;Geraet-ID;Datum;Zaehlerstand;Preis (ct);Notiz;Geschaetzt;Zukunft;Nur-Abrechnung;Gemeldet-am;Bestaetigt` | Version 3.13.0 bis 3.14.0, Stand 10.12.2026 |
+| Ablesungen aus dem Energietracker (CSV-Format 1) | `Zaehler-ID;Zaehler;Geraet-ID;Datum;Zaehlerstand;Preis (ct);Notiz;Geschaetzt;Zukunft;Nur-Abrechnung;Gemeldet-am;Bestaetigt;Uhrzeit` | ab Version 3.15.0, Stand 10.12.2026 |
+<!-- /doc-claim -->
+
+**Ablesungen aus dem Energietracker** sind die Datei, die eine andere Installation unter
+Einstellungen → Daten und Sicherung als „CSV-Format 1“ herausgibt: eine Datei je Verbrauchsart, eine Zeile je Stand.
+
+- Der Umzug nimmt den **Zähler aus der Spalte „Zaehler“** (dem Namen), das Datum aus „Datum“ und den Stand aus
+  „Zaehlerstand“. Tragen zwei Zähler der Datei denselben Namen, wähle als Zählerspalte „Zaehler-ID“.
+- <!-- doc-claim: move-flags -->**Alle Merker kommen mit:** Notiz, Preis, „geschätzt“, „Nur für die Abrechnung“, „Stand
+  ist richtig“, „gemeldet am“, „Zukunft“ und *(v3.15.0)* die **Uhrzeit** des Werts, die der Push um Mitternacht
+  schreibt. Der umgezogene Stand zählt in Summen, Saldo und Prüfungen wie in der
+  Quelle. Ein **vorgemerkter Stand** (Spalte „Zukunft“ = ja) bleibt vorgemerkt, auch wenn sein Tag schon vorbei ist,
+  und zählt nicht im Verbrauch. Die Vorschau nennt je Zähler, wie viele Stände welchen Merker tragen, etwa „Merker aus
+  der Datei: Zukünftig (1), Nur Abrechnung (1), Geschätzt (2), Geprüft (1), Gemeldet am (1), Preis (3), Notiz (2),
+  Uhrzeit (4).“ Eine Zeile mit einem unlesbaren Merker (etwa ein Preis, der keine Zahl ist) übernimmt die App nicht und
+  nennt den Grund; eine Uhrzeit, die sie nicht lesen kann, lässt sie weg.<!-- /doc-claim -->
+- Gibt es im Ziel am selben Tag schon **denselben Stand**, bleibt er, wie er ist, auch mit seinen Merkern. Ein anderer
+  Stand ersetzt ihn mit den Merkern aus der Datei; eine leere Notiz der Datei lässt die gespeicherte stehen.
+- **Einen ganzen Haushalt** bringst du mit einer Sicherung in eine andere Installation.
+- Einen **Vorschlag** für das Ziel macht die App nur, wenn genau ein Zähler so heißt wie in der Datei. Die Einrichtung
+  nennt die Zähler für Strom, Gas und Wasser alle „Hauptzähler“; dann wählst du das Ziel selbst.
 
 ## 4. Schritt für Schritt
 
@@ -116,8 +162,9 @@ Einen falschen Stand korrigierst du danach unter **Zählerstände**.
 
 ## 7. Gut zu wissen
 
-- **Herkunft:** Umgezogene Stände tragen die Herkunft wie der CSV-Import. Die Hinweise zu Ständen aus
-  Home Assistant („Stand steht“, Nachholverbrauch) gelten nur für Stände, die Home Assistant schickt.
+- **Herkunft:** Umgezogene Stände tragen die Herkunft wie der CSV-Import, *(v3.15.0, #118)* auch ein Stand, den
+  der Umzug mit einem anderen Wert ersetzt. Ein Stand mit demselben Wert bleibt, wie er war. Die Hinweise zu Ständen
+  aus Home Assistant („Stand steht“, Nachholverbrauch) gelten nur für Stände, die Home Assistant schickt.
 - **Nicht übernommen** werden Heizöl und Pellets (Lieferungen statt Stände) und Zähler mit Verbrauch je
   Zeitraum. Werte je Viertelstunde legt der Umzug nicht an; dafür gibt es den
   [Zeitreihen-Import](daten-aus-portalen.md).

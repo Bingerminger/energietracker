@@ -8,8 +8,8 @@
 // Der Katalog ist die einzige Quelle — die Hilfe-Ansicht listet dieselben
 // Einträge.
 // =====================================================================
-import { t, getLocale } from '../lib/i18n.js';
-import { escapeHtml } from '../lib/format.js';
+import { t, tp, getLocale, getCurrencySymbol, getCurrencyMinor } from '../lib/i18n.js';
+import { escapeHtml, fmt } from '../lib/format.js';
 import { icon } from '../lib/icons.js';
 
 /** Alle Begriffe des Glossars (Schlüssel unter `glossary.`). */
@@ -37,6 +37,8 @@ export const GLOSSARY = [
   'billingYear', 'runningYear',
   // v3.6.0 (F1031) — Prognose-Werkstatt
   'scenario',
+  // v3.15.0 (F1045) — Mengenaufteilung bei Preisänderung
+  'degreeDayNumber',
 ];
 
 export const glossaryTerm = (id) => t(`glossary.${id}.term`);
@@ -46,10 +48,98 @@ export const glossaryText = (id) => t(`glossary.${id}.text`);
 // Landes. Die Begriffe kommen aus dem Länderprofil (GET /api/countries,
 // Config\Countries); app.js und die Einstellungen setzen das Land.
 let bill = { code: null, terms: {}, portal: null };
+// v3.15.0 (C1) — Quelle und Gültigkeit der Länderwerte (`value_sources` am Profil, aus dem Länderkern; nur wo er welche nennt)
+let valueSources = {};
 
 /** @param {object|null} profile Länderprofil aus /api/countries */
 export function setBillContext(profile) {
   bill = { code: profile?.code || null, terms: profile?.bill_terms || {}, portal: profile?.comparison_portal || null };
+  valueSources = profile?.value_sources && typeof profile.value_sources === 'object' ? profile.value_sources : {};
+}
+
+// ── v3.15.0 (C1) — ⓘ an Länderwerten: Wert, Gültigkeit (ab, bis), Quelle (Norm) und nächste Prüfung ──────────
+// Das ⓘ steht nur, wo das Länderprofil den Wert nennt (De\DeRules::valueSources); in einem Land ohne eigenes Modul gibt
+// es keins. Eine Norm erscheint nur, wenn ihr Wortlaut abgerufen ist (der Server schickt nur zitierbare Quellen).
+
+/**
+ * Die Zeilen eines Länderwerts, die im Jahr `year` bzw. am Tag `on` gelten, für die Verbrauchsart `utility` (eine Zeile
+ * mit `utilities` gilt nur für diese Arten); null, wenn das Profil den Wert nicht nennt.
+ * @returns {{unit: string, next_review: ?string, rows: Array<object>}|null}
+ */
+export function countryValueRows(key, { year = null, on = null, utility = null } = {}) {
+  const src = valueSources[key];
+  if (!src || !Array.isArray(src.rows)) return null;
+  const from = year != null ? `${year}-01-01` : on;
+  const to = year != null ? `${year}-12-31` : on;
+  const rows = src.rows.filter(r => (!Array.isArray(r.utilities) || !utility || r.utilities.includes(utility))
+    && (from == null || ((r.valid_from == null || r.valid_from <= to) && (r.valid_to == null || r.valid_to >= from))));
+  return { unit: src.unit, next_review: src.next_review ?? null, rows };
+}
+
+/** Ein Wert in seiner Einheit (META `unit` des Länderkerns). */
+function countryValueText(v, unit) {
+  if (v == null || typeof v === 'object') return '';
+  // v3.15.0 (co2) — Cent, wo der Wert sie hat: der Preis für EU-ETS-1-Wärme (80,63 €/t) wurde mit null Stellen zu „81“
+  if (unit === 'EUR/t') return `${fmt.num(v, Number.isInteger(v) ? 0 : 2)} ${getCurrencySymbol()}/t`;
+  // v3.15.0 (Feinschliff, Vermerk B3 § 2) — so viele Nachkommastellen wie der Wert hat, höchstens drei: Die Umlagen nach
+  // dem EnFG (0,451 ct/kWh) wurden mit null Stellen zu „0“; die Ladestrom-Pauschale (34) bleibt ohne
+  if (unit === 'ct/kWh') return `${fmt.num(v, Math.min(3, (String(v).split('.')[1] || '').length))} ${getCurrencyMinor()}/kWh`;
+  if (unit === '%') return fmt.pct(v / 100, 0);
+  if (unit === 'days') return tp('countryValue.days', v);
+  return fmt.num(v);
+}
+
+/** „gilt für 2026“, „gilt vom … bis …“, „gilt seit …“, „gilt bis …“, „gilt ohne Befristung“. */
+function countryValidity(r) {
+  const a = r.valid_from, b = r.valid_to;
+  if (a && b && a.endsWith('-01-01') && b.endsWith('-12-31') && a.slice(0, 4) === b.slice(0, 4)) return t('countryValue.validYear', { year: a.slice(0, 4) });
+  if (a && b) return t('countryValue.validRange', { from: fmt.date(a), to: fmt.date(b) });
+  if (a) return t('countryValue.validFrom', { from: fmt.date(a) });
+  if (b) return t('countryValue.validUntil', { to: fmt.date(b) });
+  return t('countryValue.validOpen');
+}
+
+/**
+ * Inhalt des ⓘ zu einem Länderwert (HTML, alles escaped): je geltende Zeile Wert und Gültigkeit; ein noch nicht
+ * veröffentlichter oder fehlender Jahreswert als Satz; die zitierbaren Quellen mit Verweis und Abrufdatum; die nächste
+ * Prüfung; „Hinweis, keine Rechtsberatung.“ Leer, wenn das Profil den Wert nicht nennt. Exportiert für die Tests.
+ */
+export function countryValueHtml(key, { year = null, on = null, utility = null } = {}) {
+  const r = countryValueRows(key, { year, on, utility });
+  if (!r) return '';
+  const lines = [];
+  const sources = new Map();
+  for (const row of r.rows) {
+    for (const s of row.sources || []) if (s?.norm) sources.set(s.key || s.norm, s);
+    if (row.pending) {
+      lines.push(escapeHtml(t('countryValue.pending', { year: String(row.valid_from).slice(0, 4), date: fmt.date(row.expected_by) })));
+      continue;
+    }
+    const value = countryValueText(row.value, r.unit);
+    lines.push(`${value ? `<strong>${escapeHtml(value)}</strong> · ` : ''}${escapeHtml(countryValidity(row))}`);
+  }
+  if (!r.rows.length && year != null) lines.push(escapeHtml(t('countryValue.missing', { year })));
+  const src = [...sources.values()].map(s => {
+    const norm = s.url ? `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer" data-role="country-value-norm">${escapeHtml(s.norm)}</a>` : escapeHtml(s.norm);
+    return s.checked_on ? `${norm} (${escapeHtml(t('countryValue.checkedOn', { date: fmt.date(s.checked_on) }))})` : norm;
+  });
+  return `<div data-role="country-value" data-key="${escapeHtml(key)}">${lines.map(l => `<p class="info-pop__text">${l}</p>`).join('')}</div>`
+    + (src.length ? `<p class="info-pop__bill" data-role="country-value-source">${escapeHtml(t('countryValue.source'))} ${src.join(', ')}</p>` : '')
+    + (r.next_review ? `<p class="info-pop__bill" data-role="country-value-review">${escapeHtml(t('countryValue.nextReview', { date: fmt.date(r.next_review) }))}</p>` : '')
+    + `<p class="info-pop__bill">${escapeHtml(t('rights.notAdvice'))}</p>`;
+}
+
+/**
+ * ⓘ-Knopf zu einem Länderwert (CO₂-Preis, Steuern, Pauschalen, Fristen) neben der Stelle, die ihn nennt. `term` ist die
+ * Überschrift der Erklärung. Leer, wenn das Länderprofil den Wert nicht nennt (jedes Land außer Deutschland). Nicht in
+ * Links oder Knöpfe setzen.
+ */
+export function countryInfo(key, { term = '', year = null, on = null, utility = null } = {}) {
+  if (!countryValueRows(key, { year, on, utility })) return '';
+  const label = t('countryValue.explain', { term });
+  const data = [['year', year], ['on', on], ['utility', utility]].filter(([, v]) => v != null && v !== '')
+    .map(([k, v]) => ` data-cv-${k}="${escapeHtml(String(v))}"`).join('');
+  return `<button type="button" class="info-btn" data-country-value="${escapeHtml(key)}" data-info-term="${escapeHtml(term)}"${data} aria-expanded="false" aria-label="${escapeHtml(label)}">${icon('info', { size: 16 })}</button>`;
 }
 
 /** Wortlaut auf der Rechnung zu einer Glossar-ID oder null. Schweiz: je Sprache. */
@@ -116,6 +206,9 @@ function show(btn) {
   const id = btn.dataset.glossary;
   const term = id ? glossaryTerm(id) : (btn.dataset.infoTerm || '');
   const text = id ? glossaryText(id) : (btn.dataset.infoText || '');
+  // v3.15.0 (C1) — Länderwert: Wert, Gültigkeit, Quelle, nächste Prüfung statt eines Satzes
+  const cv = btn.dataset.countryValue;
+  const year = btn.dataset.cvYear != null ? Number(btn.dataset.cvYear) : null;
   close();
   const pop = document.createElement('div');
   pop.className = 'info-pop';
@@ -124,7 +217,8 @@ function show(btn) {
   pop.setAttribute('aria-label', term);
   pop.innerHTML = `
     <strong class="info-pop__term">${escapeHtml(term)}</strong>
-    <p class="info-pop__text">${escapeHtml(text)}</p>
+    ${cv ? countryValueHtml(cv, { year, on: btn.dataset.cvOn || null, utility: btn.dataset.cvUtility || null })
+      : `<p class="info-pop__text">${escapeHtml(text)}</p>`}
     ${id && billLine(id) ? `<p class="info-pop__bill">${escapeHtml(billLine(id))}</p>` : ''}
     ${id ? `<a class="info-pop__more" href="#/help?term=${encodeURIComponent(id)}">${escapeHtml(t('help.moreInGlossary'))}</a>` : ''}
     <button type="button" class="info-pop__close" aria-label="${escapeHtml(t('common.close'))}"><span aria-hidden="true">×</span></button>`;

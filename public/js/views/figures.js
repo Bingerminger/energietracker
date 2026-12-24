@@ -12,8 +12,8 @@ import { getUtilities, getSettings } from '../state.js';
 import { escapeHtml } from '../lib/format.js';
 import { t } from '../lib/i18n.js';
 import { rich } from '../lib/rich.js';
-import { icon } from '../lib/icons.js';
 import { emptyHtml } from '../lib/empty.js';
+import { foldHtml, wireFolds } from '../lib/blocks.js';   // v3.15.0 (a4) — der eine Aufklapper
 import { comparisonCardHtml, efficiencyCardHtml, loadExplainers, loadTanks, pickYearRow, stromSaldoHtml, tanksCardHtml } from './dashboard.js';
 
 export async function render(container) {
@@ -46,11 +46,13 @@ export async function render(container) {
     ${effCard ? `<div class="raster kennzahl-raster kennzahl-raster--eff" data-spalten="1">${effCard}</div>` : ''}
     ${pair.length ? `<div class="raster kennzahl-raster" data-spalten="${pair.length}" data-zellen="breit">${pair.join('')}</div>` : ''}
     ${stromSaldoHtml(saldoYear, pvYear)}
+    <!-- v3.15.0 (a4, E49) — die Schaubilder erklären: ein Abschnitt zum Aufklappen, beim ersten Aufruf zu, gemerkt je Gerät -->
     <section class="card dash-explainers kennzahl-schaubilder" aria-labelledby="dash-ex-title">
-      <h2 class="card__title" id="dash-ex-title">${icon('schaubild')} ${escapeHtml(t('dashboard.explainers.title'))}</h2>
-      <div class="explainer-grid" data-role="explainers"><div class="loading">${escapeHtml(t('common.loading'))}</div></div>
+      ${foldHtml({ id: 'dash-ex-title', level: 2, flat: true, key: 'et.fold.figures-explainers', title: t('dashboard.explainers.title'),
+        role: 'explainers', body: `<div class="explainer-grid" data-role="explainers"><div class="loading">${escapeHtml(t('common.loading'))}</div></div>` })}
     </section>
     <div data-role="figures-empty"></div>`;
+  wireFolds(container);   // v3.15.0 (a4)
   const box = container.querySelector('[data-role="explainers"]');
   await loadExplainers(utilities, box).catch(() => { box.closest('section')?.remove(); });
   // Noch nichts zum Zeigen: sagen, warum, statt einer leeren Seite

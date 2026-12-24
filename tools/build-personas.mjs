@@ -15,6 +15,9 @@
                           Vertragswechsel und Terminen
      eigenheim-modern     Wärmepumpe mit eigenem Tarif, PV mit Speicher,
                           Wallbox, dynamischer Schattenvertrag
+     wohnung-balkonkraftwerk  v3.15.0 (F1052) — Wohnung zur Miete mit
+                          Balkonkraftwerk ohne Einspeisezähler, Erzeugung als
+                          Tagesstände aus Home Assistant, Anschaffungspreis
 
    Erzeugt statt von Hand gepflegt: Die Werte folgen aus einem Tagesmodell —
    Heizen nach Heizgradtagen der Demo-Temperaturen (gleicher Ort; seit v3.14.0
@@ -26,6 +29,7 @@
 
      node tools/build-personas.mjs           # schreibt demo-data/personas/<id>.json
      node tools/build-personas.mjs --check   # vergleicht nur, Exit 1 bei Abweichung
+     node tools/build-personas.mjs --variante <name> <ausgabe.json>   # v3.15.0 — Variante für „gleich“ (s. VARIANTEN)
 
    Demohaus (W2-106, D1) — dazu demo-data/demohaus/: der Haushalt des
    Demohauses (Grundlage eigenheim-modern, dazu Wasser) in drei Fassungen für
@@ -1015,6 +1019,7 @@ function mieterin() {
       ...BASE_SETTINGS,
       active_utilities: ['strom', 'wasser', 'waerme'],
       wohnverhaeltnis: 'miete', wohnflaeche_m2: 62, gebaeudetyp: 'whg', wasser_personen_anzahl: 1,
+      baujahr: 1972,   // v3.15.0 (K3b, F7) — Werkstatt: Heizfläche aus dem Baujahr
       waerme_energietraeger: 'gas', warmwasser_energietraeger: 'waerme',
       billing_cycle_anchor_strom: '10-01',
       setup_persona: P,
@@ -1151,6 +1156,7 @@ function etwFernwaerme() {
       ...BASE_SETTINGS,
       active_utilities: ['strom', 'fernwaerme'],
       wohnverhaeltnis: 'eigentum', wohnflaeche_m2: 85, gebaeudetyp: 'whg', wasser_personen_anzahl: 2,
+      baujahr: 1994,   // v3.15.0 (K3b, F7)
       warmwasser_energietraeger: 'fernwaerme',
       setup_persona: P,
     },
@@ -1259,8 +1265,10 @@ function eigenheimKlassisch() {
   // immer seit 56 Tagen fällig und fehlt („Abrechnung überfällig“, Frist sechs
   // Wochen); die Jahresabrechnungen davor sind erfasst.
   const kwhGas = gasLinearKwh(gasReadings, factors);
+  // v3.15.0 (F1045) — eine Preiserhöhung zum 15.10.2023, mitten in einem Ableseabstand (abgelesen am Monatsersten): „Rechnung
+  // prüfen“ zeigt den Stand am Preiswechsel nach Gradtagzahlen berechnet, „Zu tun“ hätte ans Ablesen erinnert
   const g1 = contract('c_gas_klassik', mGas.id, 'Stadtwerke Musterstadt', 'Gas Basis 24', '2022-07-01', '2024-06-30', {
-    wp: wp(['2022-07-01', 13.9], ['2023-01-01', 15.2], ['2024-01-01', 11.4]), bp: bp(['2022-07-01', 14.5], ['2024-01-01', 15.9]),
+    wp: wp(['2022-07-01', 13.9], ['2023-01-01', 15.2], ['2023-10-15', 16.1], ['2024-01-01', 11.4]), bp: bp(['2022-07-01', 14.5], ['2024-01-01', 15.9]),
     ap: ap(['2022-07-01', 210], ['2023-03-01', 260]), notice: 3,
   });
   const gs1 = settle(g1, kwhGas, '2023-07-01', '2024-07-01');
@@ -1334,6 +1342,7 @@ function eigenheimKlassisch() {
       gas_conversion_factors: factors,
       active_utilities: ['gas', 'strom', 'wasser'],
       wohnverhaeltnis: 'eigentum', wohnflaeche_m2: 140, gebaeudetyp: 'efh', wasser_personen_anzahl: 4,
+      baujahr: 1965,   // v3.15.0 (K3b, F7) — alte Heizkörper (Vorlauf 70 °C im Modell), Dämmung aus der Physik (K2)
       warmwasser_energietraeger: 'gas',
       billing_cycle_anchor_gas: '07-01',
       setup_persona: P,
@@ -1761,6 +1770,7 @@ function eigenheimModern() {
       ...BASE_SETTINGS,
       active_utilities: ['strom', 'pv_einspeisung', 'pv_erzeugung', 'waerme'],
       wohnverhaeltnis: 'eigentum', wohnflaeche_m2: 150, gebaeudetyp: 'efh', wasser_personen_anzahl: 4,
+      baujahr: 2016,   // v3.15.0 (K3b, F7) — Fußbodenheizung (Vorlauf 35 °C im Modell)
       warmwasser_energietraeger: 'strom',
       setup_persona: P,
     },
@@ -1818,6 +1828,161 @@ function eigenheimModern() {
     tenancy_statements: [],
     summary: { haushalt_bezug: importHh, haushalt_last: household, wallbox: ev, waermepumpe_strom: wpElec, waermepumpe_waerme: wpHeat, pv: gen, einspeisung: feedIn, speicher_laden: charge, speicher_entladen: discharge },
   };
+}
+
+// ═════════════════════════════════════════════════════════════════════════
+// v3.15.0 (F1052, #100) — Wohnung mit Balkonkraftwerk: zwei Personen zur Miete,
+// Heizung über die Nebenkosten (kein eigener Zähler), Strom und ein Balkonkraftwerk
+// ═════════════════════════════════════════════════════════════════════════
+//
+// Eigene Physik je Stunde, ohne Rechnung und Konstanten der App (Lektion 85, gegen den Zirkelschluss):
+//   Erzeugung   aus der Einstrahlung des Tags (RAD) und der Sonnenhöhe je Stunde (sunSin): zwei Module mit zusammen
+//               0,86 kWp steil (60°) am Balkongeländer nach Süden (im Winter verhältnismäßig mehr, im Sommer weniger als
+//               eine flache Fläche), Wolken als träges Rauschen je Stunde, Wechselrichter 800 VA (je Stunde höchstens
+//               0,8 kWh, darüber abgeregelt).
+//   Verbrauch   Grundlast (Kühlschrank, Bereitschaft) und ein Lastgang der Wohnung (HOUSE_HOURLY), werktags tagsüber
+//               weniger (beide außer Haus), Jahreszeit, Abwesenheiten, Rauschen je Tag und Stunde.
+//   Zähler      moderne Messeinrichtung mit Rücklaufsperre: Bezug = Verbrauch − selbst genutzt, je Stunde. Was ins Netz
+//               geht, zählt niemand (kein Einspeisezähler).
+//   Wahrheit    selbst genutzt = je Stunde min(Erzeugung, Verbrauch). Der Anteil über den Zeitraum der Daten ergibt die
+//               Annahme in den Einstellungen (auf 5 % gerundet); die Wahrheit je Monat steht in
+//               tests/fixtures/plug-in-truth/wohnung-balkonkraftwerk.json (PlugInPersonaTest: Annahme nahe der Wahrheit).
+// Die Erzeugung kommt als Tagesstand um 0 Uhr aus Home Assistant (Notiz und Herkunft wie IngestService).
+
+const PLUG_IN_KWP = 0.86, PLUG_IN_MAX_KWH_H = 0.8;
+/** Ertrag einer steilen Fläche (60°) nach Süden gegen die Einstrahlung auf die Waagerechte, mit Verlusten: im Winter mehr. */
+const plugInTilt = (d) => 0.8 * (1 + 0.25 * Math.cos(2 * Math.PI * (doy(d) - 355) / 365.25));
+
+function plugInModel(P, commissioned, away) {
+  const r = (k) => seeded(`${P}|${k}`);
+  const rd = r('verbrauch'), rh = r('lastgang'), rc = r('wolken');
+  const gen = new Map(), load = new Map(), direct = new Map(), grid = new Map();
+  for (const d of days(SIM_START, END_EXCL)) {
+    const dow = new Date(d + 'T12:00:00Z').getUTCDay();
+    const out = dow >= 1 && dow <= 5 && !inRanges(d, away);   // werktags 8 bis 16 Uhr außer Haus
+    const base = inRanges(d, away) ? 0.045 : 0.06;              // Grundlast je Stunde
+    const dayKwh = inRanges(d, away) ? 24 * base : 5.3 * season(d, 0.14) * Math.max(0.55, 1 + 0.12 * gauss(rd));
+    const w = HOUSE_HOURLY.map((x, h) => x * (out && h >= 8 && h <= 16 ? 0.45 : 1) * Math.max(0.3, 1 + 0.3 * gauss(rh)));
+    const ws = w.reduce((a, b) => a + b, 0);
+    const loadH = w.map(x => base + Math.max(0, dayKwh - 24 * base) * x / ws);
+    // Erzeugung je Stunde: Sonnenhöhe in der Mitte der Stunde (Ortszeit), Wolken, Tagessumme aus der Einstrahlung
+    const G = d < commissioned ? 0 : RAD.get(d) * PLUG_IN_KWP * plugInTilt(d);
+    let ar = 0;
+    const sw = HOUSE_HOURLY.map((_, h) => {
+      ar = 0.7 * ar + 0.5 * gauss(rc);
+      const ts = Date.parse(`${d}T${String(h).padStart(2, '0')}:30:00${berlinOffset(d)}`) / 1000 - 450;
+      return Math.max(0, sunSin(ts) - 0.02) ** 1.15 * Math.max(0.1, 1 + 0.35 * ar);
+    });
+    const ss = sw.reduce((a, b) => a + b, 0);
+    const genH = sw.map(x => (ss > 0 ? Math.min(PLUG_IN_MAX_KWH_H, G * x / ss) : 0));
+    const directH = genH.map((g, h) => Math.min(g, loadH[h]));
+    const tot = (a) => a.reduce((s, x) => s + x, 0);
+    gen.set(d, tot(genH)); load.set(d, tot(loadH)); direct.set(d, tot(directH)); grid.set(d, tot(loadH) - tot(directH));
+  }
+  return { gen, load, direct, grid };
+}
+
+const PLUG_IN_COMMISSIONED = '2025-04-01';
+
+function wohnungBalkonkraftwerk() {
+  const P = 'wohnung-balkonkraftwerk';
+  const r = (k) => seeded(`${P}|${k}`);
+  const dates = readingDates(r('dates'));
+  const away = [['2023-08-12', '2023-08-26'], ['2024-07-20', '2024-08-03'], ['2025-08-09', '2025-08-23']];
+  const COMMISSIONED = PLUG_IN_COMMISSIONED;
+  const { gen, load, direct, grid } = plugInModel(P, COMMISSIONED, away);
+  // Annahme in den Einstellungen: der wahre Anteil über den Zeitraum der Daten, auf 5 % gerundet
+  const share = sum(direct, COMMISSIONED, END) / sum(gen, COMMISSIONED, END);
+  const assumedPct = Math.round(share * 100 / 5) * 5;
+
+  const mStrom = meter('m_strom_wohnung', 'Stromzähler Wohnung', '⚡', 'Moderne Messeinrichtung mit Rücklaufsperre im Zählerschrank',
+    device('d_strom_wohnung', 'S-2022-5531', '2022-08-23'),
+    { malo_id: malo('5444555666'), baseline_events: [{ date: COMMISSIONED, label: 'Balkonkraftwerk in Betrieb' }] });
+  const mGen = meter('m_pv_balkon', 'Balkonkraftwerk', '🔆', 'Zwei Module am Balkongeländer, 800 VA; gemessen mit einer Messsteckdose in Home Assistant',
+    device('d_pv_balkon', null, COMMISSIONED),
+    { plug_in: true, investment_eur: 480, commissioned_on: COMMISSIONED, external_id: 'sensor.balkonkraftwerk_energie' });
+
+  const stromReadings = readings('strom_wohnung', mStrom, dates, grid, 31842.6, 1);
+  // Tagesstände um 0 Uhr aus Home Assistant, ab dem Tag der Inbetriebnahme
+  const genReadings = readings('pv_balkon', mGen, [...days(COMMISSIONED, END_EXCL)], gen, 0, 2)
+    .map(x => ({ ...x, note: 'Home Assistant', source: 'ingest' }));
+
+  // Strom: Grundversorger bis Ende 2024, dann ein Online-Tarif, der ohne Kündigung weiterläuft
+  const kwhStrom = linearKwh(stromReadings);
+  const c1 = contract('c_strom_basis', mStrom.id, 'Stadtwerke Musterstadt', 'Strom Basis 24', '2022-08-23', '2024-12-31', {
+    wp: wp(['2022-08-23', 36.9], ['2023-01-01', 41.2], ['2024-01-01', 35.4]), bp: bp(['2022-08-23', 11.2], ['2023-01-01', 12.6]),
+    ap: ap(['2022-08-23', 52], ['2023-01-01', 64], ['2024-01-01', 58]), notice: 1,
+  });
+  const st1 = settle(c1, kwhStrom, '2024-01-01', '2025-01-01');
+  const sp1 = settlementPayment(`${P}|sp|strom-2024`, '2025-01-21', st1, 'Schlussrechnung Strom Basis 24');
+  c1.special_payments.push(sp1);
+  const c2 = contract('c_strom_online', mStrom.id, 'Beispiel-Energie', 'Strom Online 12', '2025-01-01', '2025-12-31', {
+    wp: wp(['2025-01-01', 29.8]), bp: bp(['2025-01-01', 11.9]), ap: ap(['2025-01-01', 56]), notice: 1, renews: true,
+    notes: 'Verlängert sich ohne Kündigung, danach monatlich kündbar',
+  });
+  const st2 = settle(c2, kwhStrom, '2025-01-01', '2026-01-01');
+  const sp2 = settlementPayment(`${P}|sp|strom-2025`, '2026-01-20', st2, 'Jahresabrechnung Strom', ceilTo(st2.cost / 12, 1), '2026-02-01');
+  c2.special_payments.push(sp2);
+  const bills = [
+    supplierBill(`${P}|bill|strom-2024`, mStrom.id, c1, 'final', '2024-01-01', '2025-01-01', '2025-01-21', st1, { sp: sp1 }),
+    supplierBill(`${P}|bill|strom-2025`, mStrom.id, c2, 'annual', '2025-01-01', '2026-01-01', '2026-01-20', st2, { sp: sp2 }),
+  ];
+
+  const NORA = 'Nora', JAN = 'Jan';
+  const remClean = reminder(`${P}|rem|module`, 'Balkonmodule reinigen', 'custom', '2027-04-15', 'yearly', null, '2026-04-18',
+    'Staub und Blütenpollen kosten Ertrag; nur mit Wasser und weicher Bürste', JAN);
+  const remTarif = reminder(`${P}|rem|tarif`, 'Stromtarif vergleichen', 'custom', '2026-11-15', 'yearly', null, '2025-11-15',
+    'Vertrag läuft weiter und ist monatlich kündbar', NORA);
+
+  return {
+    id: P,
+    settings: {
+      ...BASE_SETTINGS,
+      active_utilities: ['strom', 'pv_erzeugung'],
+      wohnverhaeltnis: 'miete', wohnflaeche_m2: 58, gebaeudetyp: 'whg', wasser_personen_anzahl: 2,
+      baujahr: 2004,   // v3.15.0 (K3b, F7)
+      pv_assumed_self_consumption_pct: assumedPct,
+      setup_persona: P,
+    },
+    reminders: [remClean, remTarif],
+    activity: (() => {
+      const log = activityLog(P);
+      log.successor('strom', c1, c2, '2024-11-12', NORA);
+      log.bill('strom', c1, bills[0], true, NORA);
+      log.bill('strom', c2, bills[1], false, NORA);
+      log.reminder(remTarif, '2025-11-15', NORA, { due: '2025-11-15', prev: null, next: '2026-11-15',
+        note: 'Angebote verglichen, der Tarif bleibt' });
+      log.reminder(remClean, '2026-04-18', JAN, { due: '2026-04-15', prev: null, next: '2027-04-15' });
+      return log.entries;
+    })(),
+    utilities: {
+      strom: { meters: [mStrom], readings: stromReadings, contracts: [c1, c2], bills },
+      pv_erzeugung: { meters: [mGen], readings: genReadings },
+    },
+    tenancies: [],
+    tenancy_statements: [],
+    summary: { strom_bezug: grid, verbrauch: load, erzeugung: gen, selbst_genutzt: direct },
+    // nur für die Wahrheit (tests/fixtures/plug-in-truth), nicht im Beispielhaushalt
+    truth: { commissioned: COMMISSIONED, gen, direct, load, assumedPct },
+  };
+}
+
+/** Wahrheit des Balkonkraftwerks je Monat (Erzeugung, selbst genutzt) über den Zeitraum der Daten [Inbetriebnahme, END). */
+function plugInTruthJson(p) {
+  const t = p.truth;
+  const months_ = {};
+  for (const ym of months(t.commissioned, END)) {
+    const a = ym + '-01', b = addMonths(a, 1) < END ? addMonths(a, 1) : END;
+    months_[ym] = { generation_kwh: round(sum(t.gen, a, b), 3), self_consumption_kwh: round(sum(t.direct, a, b), 3) };
+  }
+  const g = sum(t.gen, t.commissioned, END), s = sum(t.direct, t.commissioned, END);
+  return JSON.stringify({
+    _comment: 'v3.15.0 (F1052) — Wahrheit des Beispielhaushalts „Wohnung mit Balkonkraftwerk“ aus dem Stundenmodell von tools/build-personas.mjs (plugInModel), nicht aus der App. Zeitraum [from, until): die Tagesstände der Erzeugung bis zum letzten Tag der Daten.',
+    persona: p.id, from: t.commissioned, until: END,
+    generation_kwh: round(g, 3), self_consumption_kwh: round(s, 3), share_pct: round(s / g * 100, 2),
+    assumed_pct: t.assumedPct, load_kwh: round(sum(t.load, t.commissioned, END), 3),
+    months: months_,
+  }, null, 2) + '\n';
 }
 
 // ═════════════════════════════════════════════════════════════════════════
@@ -2198,6 +2363,7 @@ function demohaus() {
       ...BASE_SETTINGS,
       active_utilities: ['strom', 'wasser', 'pv_einspeisung', 'pv_erzeugung', 'waerme'],
       wohnverhaeltnis: 'eigentum', wohnflaeche_m2: 150, gebaeudetyp: 'efh', wasser_personen_anzahl: 4,
+      baujahr: 2018,   // v3.15.0 (K3b, F7) — Fußbodenheizung (Vorlauf 35 °C im Modell)
       warmwasser_energietraeger: 'strom',
       timezone: 'Europe/Berlin', setup_pending: false,
       // Nachtrag C — im Winter steht die Einspeisung wochenlang (Speicher, wenig Sonne): kein Hinweis „Stand aus Home
@@ -2434,6 +2600,7 @@ const PEOPLE = {
       takes: (e) => e.ref?.utility === 'gas' && e.done_on === '2024-03-20', count: 2 },
   ],
   'eigenheim-modern': [{ name: 'Julia', role: 'admin' }, { name: 'Ben', role: 'member' }],
+  'wohnung-balkonkraftwerk': [{ name: 'Nora', role: 'admin' }, { name: 'Jan', role: 'member' }],   // v3.15.0 (F1052)
   demohaus: [{ name: 'Mara', role: 'admin' }, { name: 'Tom', role: 'member' }],   // Demohaus D1
   showcase: [{ name: 'Paul', role: 'admin' }, { name: 'Anna', role: 'member' }],
 };
@@ -2797,6 +2964,8 @@ const LETTER_SETTINGS = {
   letter_sender_address: 'Musterweg 12\n12345 Musterstadt',
   letter_supply_address: 'Musterweg 12, 12345 Musterstadt',
 };
+/** v3.15.0 (K3b, F7) — Baujahr des Schaufensters: alte Heizkörper wie das Gas-Haus (Werkstatt, Heizfläche aus dem Baujahr). */
+const SHOWCASE_HOUSE = { baujahr: 1978 };
 const LETTER_CONTRACTS = {
   gas:        { c_gas_004: { provider_address: 'Am Windpark 1\n12345 Musterstadt', customer_number: 'K-100471', contract_number: 'V-2026-0815' } },
   strom:      { c_strom_004: { provider_address: 'Ringstraße 8\n12345 Musterstadt', customer_number: 'K-200815', contract_number: 'V-2026-1123' },
@@ -2806,6 +2975,51 @@ const LETTER_CONTRACTS = {
                             notice_period_months: 3 } },
   wasser:     { c_wasser_haupt_2025: { provider_address: 'Brunnenweg 3\n12345 Musterstadt', customer_number: 'K-500321', contract_number: 'V-2025-0031' } },
 };
+
+// ═════════════════════════════════════════════════════════════════════════
+// v3.15.0 (C1, F9) — Preise ab 01.01.2027 im Schaufenster
+// ═════════════════════════════════════════════════════════════════════════
+//
+// Ohne Preis ab dem 01.12. zeigt die App vom 01.12. bis 31.01. „Preis ab 01.01. fehlt“ (NewYearPrice). Im Schaufenster
+// behält genau ein Vertrag den Hinweis: Gas (`c_gas_004`). Fernwärme, Wärmepumpe und Wasser bekommen ab 01.01.2027
+// bestätigte Preise (derselbe Betrag; ein höherer brächte eine Preiserhöhung mit Sonderkündigung). Fernwärme und
+// Wärmepumpe beim Grundpreis, nicht beim Arbeitspreis: Ein neuer Arbeitspreis brächte im Januar „Stand am Preiswechsel
+// ablesen“ in „Zu tun“ (browser-render zählt die Wege zur Erfassung), und die Prognose je Zählwerk eines Gruppenvertrags
+// folgt einem datierten Arbeitspreis der Gruppe nicht, die Gruppe schon (Schwelle „Gruppe − Zählwerke = Grundpreis“,
+// HtNtGroupForecastTest, McpGroupForecastTest). Wasser beim Trinkwasser (keine Erinnerung zum Ablesen). Strom
+// `c_strom_004`: Seine angekündigte Preisänderung liegt in der ausgerichteten Demo immer zwölf Tage voraus
+// (`price_change_days_ahead`, DemoDataAligner). v3.15.0 (st27, L-ST27-1 F9.1) — Seit die Stromsteuer zum 01.01.2027 sinkt,
+// zählt dort erst ein Preis ab dem 01.01. als neu (NewYearPrice); darum ebenfalls ein bestätigter Grundpreis ab 01.01.2027.
+// Je Zeile: Art, Vertrag, Pfad der Preisliste, neuer Eintrag, letzter Eintrag in der Verzeichnisform (Text) und derselbe
+// Text mit dem neuen Eintrag dahinter (Zahlen der Verzeichnisform mit „.0“ wie dort).
+const NEW_YEAR_PRICES = [
+  ['fernwaerme', 'c_fw_001', ['base_prices'], { from: '2027-01-01', eur_per_month: 28 },
+    '        "eur_per_month": 28.0\n      }\n    ],\n',
+    '        "eur_per_month": 28.0\n      },\n      {\n        "from": "2027-01-01",\n        "eur_per_month": 28.0\n      }\n    ],\n'],
+  ['strom', 'c_strom_wp', ['base_prices'], { from: '2027-01-01', eur_per_month: 9.9 },
+    '        "eur_per_month": 9.9\n      }\n    ],\n',
+    '        "eur_per_month": 9.9\n      },\n      {\n        "from": "2027-01-01",\n        "eur_per_month": 9.9\n      }\n    ],\n'],
+  ['strom', 'c_strom_004', ['base_prices'], { from: '2027-01-01', eur_per_month: 11.5 },
+    '        "eur_per_month": 11.5\n      }\n    ],\n',
+    '        "eur_per_month": 11.5\n      },\n      {\n        "from": "2027-01-01",\n        "eur_per_month": 11.5\n      }\n    ],\n'],
+  ['wasser', 'c_wasser_haupt_2025', ['trinkwasser', 'working_prices'], { from: '2027-01-01', ct_per_m3: 265 },
+    '          "ct_per_m3": 265.0\n        }\n      ],\n',
+    '          "ct_per_m3": 265.0\n        },\n        {\n          "from": "2027-01-01",\n          "ct_per_m3": 265.0\n        }\n      ],\n'],
+];
+
+/** @param {(file: string) => string} textOf  Inhalt einer Datei der Verzeichnisform (auch schon geänderte) */
+function newYearPricesShowcase(d, textOf) {
+  const file = (k) => join(ROOT, 'demo-data', k, 'contracts.json');
+  const texts = {};
+  for (const [k, id, path, entry, find, replace] of NEW_YEAR_PRICES) {
+    const c = d.utilities[k].contracts.find(x => x.id === id);
+    if (!c) throw new Error(`Schaufenster: Vertrag ${id} fehlt`);
+    const list = path.reduce((o, p) => o[p], c);
+    if (!list.some(e => e.from === entry.from)) list.push({ ...entry });
+    texts[k] = inDirectoryBlock(texts[k] ?? textOf(file(k)), `"id": "${id}"`, find, replace);
+  }
+  return Object.entries(texts).map(([k, text]) => [file(k), text]);
+}
 
 /** Felder hinter `provider` einfügen (dieselbe Lage wie in der Verzeichnisform). */
 function withAfterProvider(c, fields) {
@@ -2820,7 +3034,7 @@ function withAfterProvider(c, fields) {
 
 /** @param {(file: string) => string} textOf  Inhalt einer Datei der Verzeichnisform (auch schon geänderte) */
 function lettersShowcase(d, textOf) {
-  d.settings = { ...d.settings, ...LETTER_SETTINGS };
+  d.settings = { ...d.settings, ...LETTER_SETTINGS, ...SHOWCASE_HOUSE };
   const out = [];
   for (const [k, byId] of Object.entries(LETTER_CONTRACTS)) {
     const list = d.utilities[k].contracts;
@@ -2841,6 +3055,11 @@ function lettersShowcase(d, textOf) {
   if (!s.includes('"letter_sender_name"')) {
     const body = Object.entries(LETTER_SETTINGS).map(([f, v]) => `  ${JSON.stringify(f)}: ${JSON.stringify(v)}`).join(',\n');
     s = s.replace(/\n\}(\s*)$/, (_, end) => `,\n${body}\n}${end}`);   // Dateiende wie im Original
+  }
+  // v3.15.0 (K3b, F7) — das Baujahr dahinter, in derselben Reihenfolge wie im Backup
+  if (!s.includes('"baujahr"')) {
+    const body = Object.entries(SHOWCASE_HOUSE).map(([f, v]) => `  ${JSON.stringify(f)}: ${JSON.stringify(v)}`).join(',\n');
+    s = s.replace(/\n\}(\s*)$/, (_, end) => `,\n${body}\n}${end}`);
   }
   out.push([sFile, s]);
   return out;
@@ -2931,6 +3150,9 @@ const RESPONSIBLE = {
     links: [['Eichung Stromzähler', 'strom', 'm_strom_haushalt'], ['Eichung Wasserzähler', 'wasser', 'm_wasser_haupt']] },
   'eigenheim-modern': { contract: ['strom', 'c_strom_online', 'Julia'], meter: ['strom', 'm_strom_haushalt', 'Ben'],
     links: [['Eichung Stromzähler', 'strom', 'm_strom_haushalt']] },
+  // v3.15.0 (F1052) — der Strom bei Nora, das Balkonkraftwerk bei Jan (Termin „Balkonmodule reinigen“ am Zähler)
+  'wohnung-balkonkraftwerk': { contract: ['strom', 'c_strom_online', 'Nora'], meter: ['pv_erzeugung', 'm_pv_balkon', 'Jan'],
+    links: [['Balkonmodule reinigen', 'pv_erzeugung', 'm_pv_balkon']] },
   // Schaufenster: die erwartete Jahresabrechnung Strom (demo_align) liegt bei Anna, die Ablesung Gas bei Paul
   showcase: { contract: ['strom', 'c_strom_004', 'Anna'], meter: ['gas', 'm_gas_main', 'Paul'],
     links: [['Eichung Gaszähler', 'gas', 'm_gas_main']] },
@@ -3137,11 +3359,19 @@ function inboxSample() {
 }
 
 /**
+ * v3.15.0 (#128, E99) — Abschlagsplan des Netzbetreibers am Einspeisevertrag des Schaufensters (erfunden): Nach der
+ * Jahresabrechnung 2025 zahlt er ab Januar 2026 monatlich 35 €, jeweils zum 15. für den Vormonat (§ 26 Abs. 1 EEG).
+ */
+const FEED_IN_PLAN = [{ from: '2026-01-01', amount_eur: 35 }];
+
+/**
  * v3.13.0 (Paket vertrag) — Schaufenster: Auszahlungen des Netzbetreibers an der Einspeisung (erfunden). Die
- * Jahresabrechnung 2025 kam im Februar 2026 und zählt mit ihrem Zeitraum für 2025; der Abschlag für das erste
- * Quartal 2026 zählt im laufenden Abrechnungsjahr. So zeigt die Saldo-Karte „Bereits ausgezahlt“ und
- * „Noch offen“, die Liste darunter beide Einträge. Ohne Notiz (der Text bliebe in der Demo unübersetzt).
- * Liefert die Datei der Verzeichnisform.
+ * Jahresabrechnung 2025 kam im Februar 2026 und zählt mit ihrem Zeitraum für 2025. Ohne Notiz (der Text bliebe in der
+ * Demo unübersetzt).
+ * v3.15.0 (#128, E99) — Seit 2026 zahlt der Netzbetreiber Abschläge nach Plan (FEED_IN_PLAN am Vertrag): Die Saldo-Karte
+ * zeigt „Abschlag“, „Noch offen“ und „Erwartet bei Abrechnung“ mit dem Plan. Bis 3.14 stand hier der Abschlag des ersten
+ * Quartals 2026 als Auszahlung; neben dem Plan zählte er nicht noch einmal und entfällt.
+ * Liefert die Dateien der Verzeichnisform (Auszahlungen, Verträge der Einspeisung).
  */
 function payoutsShowcase(d) {
   const meter = 'm_pv_einspeisung_main';
@@ -3149,10 +3379,14 @@ function payoutsShowcase(d) {
   d.feed_in_payouts = [
     { id: id('2025'), meter_id: meter, date: '2026-02-16', amount: 412.8, period_from: '2025-01-01', period_until: '2025-12-31',
       note: '', source: 'manual', created_at: '2026-02-16T18:40:00+01:00' },
-    { id: id('2026-q1'), meter_id: meter, date: '2026-04-15', amount: 60, period_from: '2026-01-01', period_until: '2026-03-31',
-      note: '', source: 'manual', created_at: '2026-04-15T19:05:00+02:00' },
   ];
-  return [[join(ROOT, 'demo-data', 'feed_in_payouts.json'), JSON.stringify(d.feed_in_payouts, null, 4) + '\n']];
+  const eeg = d.utilities.pv_einspeisung.contracts.find(x => x.id === 'c_pv_eeg_2023');
+  if (!eeg) throw new Error('Schaufenster: Vertrag c_pv_eeg_2023 fehlt');
+  eeg.advance_payments = FEED_IN_PLAN.map(r => ({ ...r }));
+  const contracts = join(ROOT, 'demo-data', 'pv_einspeisung', 'contracts.json');
+  const text = inDirectoryBlock(readFileSync(contracts, 'utf8'), '"id": "c_pv_eeg_2023"', '"advance_payments": []',
+    '"advance_payments": ' + JSON.stringify(FEED_IN_PLAN, null, 4).replace(/\n/g, '\n        '));
+  return [[join(ROOT, 'demo-data', 'feed_in_payouts.json'), JSON.stringify(d.feed_in_payouts, null, 4) + '\n'], [contracts, text]];
 }
 
 /**
@@ -3183,11 +3417,156 @@ function inboxShowcase(d) {
     },
     cache: {}, assignment: null, edits: {}, applied: [], error: null,
   }];
+  const filed = filedShowcase(d);   // v3.15.0 (kf, L-KF1) — abgelegte Beispieldokumente für „Dokumente“
   return [
     [join(ROOT, 'demo-data', 'inbox.json'), JSON.stringify(d.inbox, null, 4) + '\n'],
     [join(ROOT, 'demo-data', 'attachments.json'), JSON.stringify(d.attachments, null, 4) + '\n'],
     [join(ROOT, 'demo-data', 'attachments', `${att}.pdf`), pdf],
+    ...filed,
   ];
+}
+
+/**
+ * v3.15.0 (Paket kf, L-KF1, E88 „ein paar Beispieldokumente“) — drei weitere erfundene Dokumente im Schaufenster, damit
+ * „Dokumente“ (#124) mit Suche und Filtern etwas zu zeigen hat: verschiedene Arten, Jahre, Anbieter und Verbrauchsarten.
+ * Alle sind **abgelegt** (von einer Person, `filed_by_person`) und Vertrag und Zähler zugeordnet, wie nach „Am Vertrag
+ * ablegen“: kein offener Eintrag im Posteingang, nichts übernommen, keine Wirkung auf Zahlen, „Zu tun“ oder Fristen.
+ * Was sie sagen, steht schon so in den Verträgen und Rechnungen des Schaufensters (Preis ab 01.07.2026 am Stromvertrag
+ * 2026, Abschlag 72 € am Wasservertrag ab 2025, Rechnung Fernwärme 2025); Anbieter und Nummern sind die erfundenen des
+ * Schaufensters. Die Auslesung ist wie beim Beispiel oben eine Antwort, wie ein Modell sie gäbe, geprüft von der
+ * Belegprüfung des Betriebs (tools/inbox-sample.php), ohne eine einzige Marke. Liefert die PDF-Dateien der Verzeichnisform.
+ */
+function filedShowcase(d) {
+  const q = (v, quote, page = 1) => ({ value: v, quote, page });
+  const docs = [
+    // Gasvertrag 2024: Preis ab 01.04.2024 9,2 statt 8,5 ct/kWh (c_gas_002). Ein Vertrag mit einer Preisänderung im
+    // Jahr, die der DemoDataAligner nicht verschiebt (anders als die angekündigte am Stromvertrag 2026)
+    { key: 'gas-preis-2024', type: 'price_change', name: 'Scan_2024-02-17.pdf', title: 'Preisänderung zum 01.04.2024',
+      at: ['2024-02-17', '09:40'], read: ['2024-02-17', '09:41'], seconds: { classify: 7.8, extract: 41.2 },
+      assignment: { utility: 'gas', meter_id: 'm_gas_main', contract_id: 'c_gas_002' },
+      lines: [
+        { text: 'Stadtwerke Musterstadt · Kundenservice', size: 8 },
+        { text: 'Preisänderung zum 01.04.2024', size: 15, bold: true, gap: 26 },
+        { text: 'Datum: 15.02.2024', gap: 8 },
+        { text: 'Tarif: Naturgas Basis 2024' },
+        { text: 'Sehr geehrte Kundin, sehr geehrter Kunde,', gap: 8 },
+        { text: 'zum 01.04.2024 passen wir den Arbeitspreis für Ihre Erdgaslieferung an.' },
+        { text: 'Arbeitspreis bisher: 8,50 ct/kWh', gap: 8 },
+        { text: 'Arbeitspreis ab 01.04.2024: 9,20 ct/kWh', bold: true },
+        { text: 'Der Grundpreis bleibt unverändert.' },
+        { text: 'Mit freundlichen Grüßen', gap: 8 },
+        { text: 'Ihre Stadtwerke Musterstadt' },
+      ],
+      fields: {
+        utility: q('gas', 'zum 01.04.2024 passen wir den Arbeitspreis für Ihre Erdgaslieferung an.'),
+        supplier: q('Stadtwerke Musterstadt', 'Stadtwerke Musterstadt · Kundenservice'),
+        valid_from: q('01.04.2024', 'Arbeitspreis ab 01.04.2024: 9,20 ct/kWh'),
+        working_price_old: q('8,50', 'Arbeitspreis bisher: 8,50 ct/kWh'),
+        working_price_new: q('9,20', 'Arbeitspreis ab 01.04.2024: 9,20 ct/kWh'),
+        document_date: q('15.02.2024', 'Datum: 15.02.2024'),
+        document_title: q('Preisänderung', 'Preisänderung zum 01.04.2024'),
+      } },
+    { key: 'wasser-abschlag-2025', type: 'advance_change', name: 'Abschlag Wasser.pdf', title: 'Ihr neuer Abschlag ab 01.01.2025',
+      at: ['2024-12-12', '19:05'], read: ['2024-12-12', '19:06'], seconds: { classify: 6.9, extract: 22.4 },
+      assignment: { utility: 'wasser', meter_id: 'm_wasser_haupt', contract_id: 'c_wasser_haupt_2025' },
+      lines: [
+        { text: 'Wasserwerke Musterstadt · Kundenservice', size: 8 },
+        { text: 'Ihr neuer Abschlag ab 01.01.2025', size: 15, bold: true, gap: 26 },
+        { text: 'Datum: 10.12.2024', gap: 8 },
+        { text: 'Kundennummer: K-500321' },
+        { text: 'Vertragsnummer: V-2025-0031' },
+        { text: 'Sehr geehrte Kundin, sehr geehrter Kunde,', gap: 8 },
+        { text: 'ab dem 01.01.2025 gilt für Trinkwasser, Schmutzwasser und Niederschlagswasser:' },
+        { text: 'Neuer Abschlag: 72,00 € monatlich', bold: true, gap: 8 },
+        { text: 'Bisher: 68,00 € monatlich' },
+        { text: 'Fällig jeweils zum 15. des Monats.' },
+        { text: 'Mit freundlichen Grüßen', gap: 8 },
+        { text: 'Ihre Wasserwerke Musterstadt' },
+      ],
+      fields: {
+        utility: q('wasser', 'ab dem 01.01.2025 gilt für Trinkwasser, Schmutzwasser und Niederschlagswasser:'),
+        supplier: q('Wasserwerke Musterstadt', 'Wasserwerke Musterstadt · Kundenservice'),
+        advance_new: q('72,00', 'Neuer Abschlag: 72,00 € monatlich'),
+        valid_from: q('01.01.2025', 'Ihr neuer Abschlag ab 01.01.2025'),
+        contract_number: q('V-2025-0031', 'Vertragsnummer: V-2025-0031'),
+        customer_number: q('K-500321', 'Kundennummer: K-500321'),
+        document_date: q('10.12.2024', 'Datum: 10.12.2024'),
+        document_title: q('Ihr neuer Abschlag', 'Ihr neuer Abschlag ab 01.01.2025'),
+      } },
+    { key: 'fernwaerme-2025', type: 'invoice', name: 'FW-Abrechnung-2025.pdf', title: 'Jahresabrechnung Fernwärme 2025',
+      at: ['2026-02-18', '20:31'], read: ['2026-02-18', '20:33'], seconds: { classify: 8.6, extract: 57.9 },
+      assignment: { utility: 'fernwaerme', meter_id: 'm_fernwaerme_main', contract_id: 'c_fw_001' },
+      lines: [
+        { text: 'Stadtwerke Musterstadt · Fernwärme · Kundenservice', size: 8 },
+        { text: 'Jahresabrechnung Fernwärme 2025', size: 15, bold: true, gap: 26 },
+        { text: 'Rechnungsdatum: 17.02.2026', gap: 8 },
+        { text: 'Kundennummer: K-400123' },
+        { text: 'Vertragsnummer: V-2023-0007' },
+        { text: 'Abrechnungszeitraum: 01.01.2025 bis 31.12.2025', gap: 8 },
+        { text: 'Zählernummer: FW-2020-1123' },
+        { text: 'Verbrauch: 8.621,6 kWh', gap: 8 },
+        { text: 'Arbeitspreis ab 01.01.2025: 11,20 ct/kWh × 8.621,6 kWh = 965,62 €' },
+        { text: 'Grundpreis: 28,00 € pro Monat × 12 Monate = 336,00 €' },
+        { text: 'Rechnungsbetrag brutto: 1.301,62 €', bold: true, gap: 8 },
+        { text: 'Geleistete Abschläge: 1.680,00 €' },
+        { text: 'Ihr Guthaben: 378,38 €', bold: true },
+        { text: 'Das Guthaben überweisen wir in den nächsten Tagen auf Ihr Konto.', gap: 8 },
+      ],
+      fields: {
+        utility: q('fernwaerme', 'Jahresabrechnung Fernwärme 2025'),
+        supplier: q('Stadtwerke Musterstadt', 'Stadtwerke Musterstadt · Fernwärme · Kundenservice'),
+        kind: q('annual', 'Jahresabrechnung Fernwärme 2025'),
+        period_from: q('01.01.2025', 'Abrechnungszeitraum: 01.01.2025 bis 31.12.2025'),
+        period_to: q('31.12.2025', 'Abrechnungszeitraum: 01.01.2025 bis 31.12.2025'),
+        consumption: q('8.621,6', 'Verbrauch: 8.621,6 kWh'),
+        total_amount: q('1.301,62', 'Rechnungsbetrag brutto: 1.301,62 €'),
+        advances_total: q('1.680,00', 'Geleistete Abschläge: 1.680,00 €'),
+        result_kind: q('credit', 'Ihr Guthaben: 378,38 €'),
+        result_amount: q('378,38', 'Ihr Guthaben: 378,38 €'),
+        working_prices: { value: [{ from: '01.01.2025', ct: '11,20', quote: 'Arbeitspreis ab 01.01.2025: 11,20 ct/kWh', page: 1 }], quote: null, page: null },
+        base_price: q('28,00', 'Grundpreis: 28,00 € pro Monat'),
+        base_price_period: q('month', 'Grundpreis: 28,00 € pro Monat'),
+        meter_number: q('FW-2020-1123', 'Zählernummer: FW-2020-1123'),
+        contract_number: q('V-2023-0007', 'Vertragsnummer: V-2023-0007'),
+        customer_number: q('K-400123', 'Kundennummer: K-400123'),
+        document_date: q('17.02.2026', 'Rechnungsdatum: 17.02.2026'),
+      } },
+  ];
+  const files = [];
+  for (const s of docs) {
+    const pdf = simplePdf([s.lines], s.title);
+    const text = [s.lines.map(l => l.text).join('\n')];
+    const checked = JSON.parse(execFileSync('php', [join(ROOT, 'tools', 'inbox-sample.php')],
+      { input: JSON.stringify({ type: s.type, pages: text, fields: s.fields }), encoding: 'utf8' }));
+    // Die Belegprüfung findet jeden Wert in seinem Zitat. Erlaubt sind nur die Marken, die jede solche Auslesung trägt:
+    // „mandatory“ (eine Abschlagsänderung prüft eine Person Feld für Feld, InboxSchema::REVIEW_ALL) und
+    // „price_from_invoice“ (Preise aus einer Rechnung; sie stehen so im Vertrag, wie beim Beispiel oben). Sie zählen nur,
+    // solange ein Dokument offen ist.
+    const allowed = ['mandatory', 'price_from_invoice'];
+    const other = Object.entries(checked.fields).filter(([, f]) => [f, ...(f.items ?? [])]
+      .some(x => x.status === 'check' && (x.reasons ?? []).some(r => !allowed.includes(r))));
+    if (other.length) throw new Error(`Schaufenster: Beispieldokument ${s.key}: Marken an ${other.map(([k, f]) => `${k} (${f.reasons})`).join(', ')}`);
+    const id = 'inb_' + hex(`showcase|documents|${s.key}`, 12);
+    const att = 'att_' + hex(`showcase|documents|${s.key}|pdf`, 16);
+    const at = stamp(...s.at);
+    const sha = createHash('sha256').update(pdf).digest('hex');
+    d.attachments.push({ id: att, kind: 'inbox_pdf', mime: 'application/pdf', size: pdf.length, sha256: sha, created_at: at,
+      ref: { type: 'inbox', id }, original_name: s.name });
+    d.attachment_files[att] = pdf.toString('base64');
+    d.inbox.push({
+      id, attachment_id: att, sha256: sha, size: pdf.length, name: s.name, pages: 1,
+      created_at: at, updated_at: stamp(...s.read),
+      status: 'filed', filed_by_person: true, type: s.type, type_confidence: 0.97,
+      extraction: {
+        provider: 'local', model: 'qwen3.8', schema_version: checked.schema_version, type: s.type, fields: checked.fields, flags: checked.flags,
+        seconds: s.seconds, cached: false, extracted_at: stamp(...s.read),
+        text: { chars: text[0].length, kept: [1], dropped: [], truncated: false },
+      },
+      cache: {}, assignment: s.assignment, edits: {}, applied: [], error: null,
+    });
+    files.push([join(ROOT, 'demo-data', 'attachments', `${att}.pdf`), pdf]);
+  }
+  return files;
 }
 
 // ═════════════════════════════════════════════════════════════════════════
@@ -3283,11 +3662,81 @@ function yearly(s) {
   return out;
 }
 
+/* v3.15.0 (N1027) — Varianten für den Vergleich alt gegen neu („gleich“): Fälle, die kein Beispielhaushalt
+   erreicht, abgeleitet aus den erzeugten Dateien. Keine Beispielhaushalte für Nutzer: Der Einrichtungsassistent
+   und die Demo kennen sie nicht, und nichts davon liegt im Repo. Jede Variante ändert wenige Felder, alles andere
+   bleibt wie im Ausgangshaushalt.
+     node tools/build-personas.mjs --variante <name> <ausgabe.json>
+   grundversorgung  Schaufenster, Strom- und Gasvertrag 2026 in der Grundversorgung (supply_kind basic)
+   messentgelt      Schaufenster, Hauptzähler Strom als intelligentes Messsystem, eine Rechnung 2026 mit Messentgelt
+   pv-2025          Wärmepumpe und PV, die Anlage ging am 01.03.2025 in Betrieb
+   posteingang-abschlaege  Schaufenster, das Beispieldokument ohne Vertrag zugeordnet, Abschläge als ein Eintrag gelesen */
+const VARIANTEN = {
+  grundversorgung: () => {
+    const d = JSON.parse(readFileSync(DEMO_FILE, 'utf8'));
+    for (const [u, id] of [['strom', 'c_strom_004'], ['gas', 'c_gas_004']]) {
+      const c = d.utilities[u].contracts.find(x => x.id === id);
+      if (!c) throw new Error(`Variante grundversorgung: Vertrag ${id} fehlt`);
+      c.supply_kind = 'basic';
+    }
+    return d;
+  },
+  messentgelt: () => {
+    const d = JSON.parse(readFileSync(DEMO_FILE, 'utf8'));
+    const s = d.utilities.strom;
+    const m = s.meters.find(x => x.id === 'm_strom_main');
+    if (!m) throw new Error('Variante messentgelt: Zähler m_strom_main fehlt');
+    m.metering_device = 'imsys';
+    s.bills.push({ id: 'b_variante_messentgelt', meter_id: 'm_strom_main', period_from: '2026-01-01', period_to: '2026-04-30',
+      issued_on: '2026-05-20', kind: 'interim', contract_id: 'c_strom_004',
+      invoice: { energy_kwh: 1100, amount_eur: 420, advances_paid_eur: 480, result_eur: -60 },
+      items: [{ label: 'Messstellenbetrieb', amount_eur: 60, kind: 'metering', basis: 'gross' }],
+      co2: null, note: '', attachment_ids: [], created_at: '2026-05-21T10:00:00+02:00' });
+    return d;
+  },
+  'pv-2025': () => {
+    const d = JSON.parse(readFileSync(join(OUT_DIR, 'eigenheim-modern.json'), 'utf8'));
+    const m = d.utilities.pv_erzeugung.meters.find(x => x.commissioned_on);
+    if (!m) throw new Error('Variante pv-2025: Erzeugungszähler mit Inbetriebnahme fehlt');
+    m.commissioned_on = '2025-03-01';
+    return d;
+  },
+  // v3.15.0 (Paket T4, E74 F6) — die Rechnung im Posteingang ohne Vertrag zugeordnet: So entsteht „Vertrag aus der
+  // Rechnung“ mit den gezahlten Abschlägen. Gelesen als ein Eintrag 125 € („6 × 125,00 €“), die genannte Summe 1.500 €
+  // geht mit der Rechnung auf (951,46 € − 1.500 € = Guthaben 548,54 €): Die Summe gilt, 125 € je Monat.
+  'posteingang-abschlaege': () => {
+    const d = JSON.parse(readFileSync(DEMO_FILE, 'utf8'));
+    const e = (d.inbox ?? []).find(x => x.type === 'invoice');
+    const meter = (d.utilities.gas?.meters ?? []).find(m => (m.devices ?? []).some(v => v.serial === 'G-2024-998'));
+    if (!e || !meter) throw new Error('Variante posteingang-abschlaege: Beispieldokument oder Gaszähler fehlt');
+    const s = inboxSample();
+    s.fields.advances_paid = { value: [{ amount: '125,00', date: null, quote: 'Abschläge Januar bis Juni 2025: 6 × 125,00 €', page: 2 }],
+      quote: null, page: null };
+    const text = s.pages.map(lines => lines.map(l => l.text).join('\n'));
+    const checked = JSON.parse(execFileSync('php', [join(ROOT, 'tools', 'inbox-sample.php')],
+      { input: JSON.stringify({ type: 'invoice', pages: text, fields: s.fields }), encoding: 'utf8' }));
+    e.extraction.fields = checked.fields;
+    e.extraction.flags = checked.flags;
+    e.assignment = { utility: 'gas', meter_id: meter.id, contract_id: null };
+    return d;
+  },
+};
+const VARIANTE = process.argv.indexOf('--variante');
+if (VARIANTE >= 0) {
+  const [name, out] = process.argv.slice(VARIANTE + 1, VARIANTE + 3);
+  if (!VARIANTEN[name] || !out) {
+    console.error(`Aufruf: --variante <${Object.keys(VARIANTEN).join('|')}> <ausgabe.json>`);
+    process.exit(2);
+  }
+  writeFileSync(out, JSON.stringify(VARIANTEN[name](), null, 4) + '\n');
+  process.exit(0);
+}
+
 const translations = readJson('demo-data/translations.json').strings ?? {};
 const missing = new Set();
 let changed = 0;
 if (!CHECK) mkdirSync(OUT_DIR, { recursive: true });
-for (const build of [mieterin, etwFernwaerme, eigenheimKlassisch, eigenheimModern]) {
+for (const build of [mieterin, etwFernwaerme, eigenheimKlassisch, eigenheimModern, wohnungBalkonkraftwerk]) {
   const p = build();
   if (p.id === 'eigenheim-klassisch') abrechnungKlassisch(p);   // v3.6.0 (Paket abrechnung)
   if (p.id === 'eigenheim-klassisch') sonstigeGutschrift(p);   // v3.7.0 (Paket nachzuege)
@@ -3314,6 +3763,19 @@ for (const build of [mieterin, etwFernwaerme, eigenheimKlassisch, eigenheimModer
     const fsame = existsSync(fx) && readFileSync(fx, 'utf8') === fj;
     if (CHECK) {
       if (!fsame) { console.error('✗ tests/fixtures/baseline-strength/cases.json: weicht vom Generator ab'); changed++; }
+    } else if (!fsame) {
+      mkdirSync(dirname(fx), { recursive: true });
+      writeFileSync(fx, fj);
+      changed++;
+    }
+  }
+  // v3.15.0 (F1052) — Wahrheit des Balkonkraftwerks aus dem Stundenmodell (gegen den Zirkelschluss)
+  if (p.truth) {
+    const fx = join(ROOT, 'tests', 'fixtures', 'plug-in-truth', `${p.id}.json`);
+    const fj = plugInTruthJson(p);
+    const fsame = existsSync(fx) && readFileSync(fx, 'utf8') === fj;
+    if (CHECK) {
+      if (!fsame) { console.error(`✗ tests/fixtures/plug-in-truth/${p.id}.json: weicht vom Generator ab`); changed++; }
     } else if (!fsame) {
       mkdirSync(dirname(fx), { recursive: true });
       writeFileSync(fx, fj);
@@ -3348,17 +3810,21 @@ for (const build of [mieterin, etwFernwaerme, eigenheimKlassisch, eigenheimModer
   // v3.12.0 (m4b) — Angaben für Briefe: Absender im Haushalt, Anschrift und Nummern an den laufenden Verträgen
   const textOf4 = (file) => rightsFiles.find(([f]) => f === file)?.[1] ?? textOf3(file);
   const letterFiles = lettersShowcase(d, textOf4);
+  // v3.15.0 (C1, F9) — Preise ab 01.01.2027: nur Gas behält den Hinweis „Preis ab 01.01. fehlt“
+  const textOf5 = (file) => letterFiles.find(([f]) => f === file)?.[1] ?? textOf4(file);
+  const priceFiles = newYearPricesShowcase(d, textOf5);
   const payoutFiles = payoutsShowcase(d);   // v3.13.0 (Paket vertrag) — Auszahlungen der Einspeisung
-  const later = [...sparseFiles, ...conceptFiles, ...rightsFiles, ...letterFiles];
+  const later = [...sparseFiles, ...conceptFiles, ...rightsFiles, ...letterFiles, ...priceFiles];
   const notIn = (...groups) => ([f]) => !groups.some(g => g.some(([s]) => s === f));
   // Backup und Verzeichnisform (cp -R demo-data …) führen dieselben Töpfe (DemoServiceTest)
   const files = [
     ...respFiles.filter(([f]) => !later.some(([s]) => s === f)),   // v3.7.0 — Zuständig in der Verzeichnisform
-    ...inboxFiles.filter(notIn(letterFiles)),
-    ...sparseFiles.filter(notIn(conceptFiles, rightsFiles, letterFiles)),
-    ...conceptFiles.filter(notIn(rightsFiles, letterFiles)),
-    ...rightsFiles.filter(notIn(letterFiles)),
-    ...letterFiles,
+    ...inboxFiles.filter(notIn(letterFiles, priceFiles)),
+    ...sparseFiles.filter(notIn(conceptFiles, rightsFiles, letterFiles, priceFiles)),
+    ...conceptFiles.filter(notIn(rightsFiles, letterFiles, priceFiles)),
+    ...rightsFiles.filter(notIn(letterFiles, priceFiles)),
+    ...letterFiles.filter(notIn(priceFiles)),
+    ...priceFiles,
     ...payoutFiles,
     [DEMO_FILE, showcaseJson(d)],
     [join(ROOT, 'demo-data', 'reminders.json'), JSON.stringify(d.reminders, null, 4) + '\n'],

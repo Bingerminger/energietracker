@@ -103,7 +103,10 @@ hint about the bill instead of the task “Adjust advance payment”. The “Bil
 counts running contracts only; a successor contract that is already entered bills
 later and stays out. A credit that triggers the task “Adjust advance payment” no
 longer reads “Advance payments fit” there, but “Advance payments higher than
-needed”. A range of two credits runs from the smaller to the larger amount, as on
+needed”. *(v3.15.0)* “Advance payment fits” only appears if the expected additional
+payment or credit is at most €5, as on the balance card; above that and below the
+threshold of the task there is a note “Small difference in the advance payment”
+with the sentence of the card. A range of two credits runs from the smaller to the larger amount, as on
 the balance card. The average working price on a utility’s page counts only months
 with a contract or a price of their own.
 

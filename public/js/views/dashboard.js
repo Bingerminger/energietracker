@@ -3,11 +3,12 @@
 // =====================================================================
 
 import { api } from '../api.js';
+import { DEMO } from '../lib/demo-mode.js';   // v3.15.0 (B-64) — die Demo fragt einzeln (ihr Abzug kennt jede Einzelroute)
 import { getUtilities, getSettings, getSettingsSync } from '../state.js';
-import { fmt, escapeHtml, todayIso } from '../lib/format.js';
+import { fmt, escapeHtml, todayIso, unitHtml } from '../lib/format.js';
 import { makeChart, chartColor, withAlpha, tokenColor, chartTableHtml } from '../components/chart.js';
 import { isPartial, daysInMonth, yoyTrend, lastMonths, shiftYm, trendNeedsCheck, periodMonths } from '../lib/chart-data.js';
-import { toastErr, toastUndo } from '../components/toast.js';
+import { toastErr, toastUndo, toastOk } from '../components/toast.js';
 import { t, tp } from '../lib/i18n.js';
 import { heatLimitFacts, heatLimitEffect, heatLimitBeginnerLines, applyHeatLimit, isGroupId, heatLimitLaterUntil } from '../lib/heat-limit.js';   // v3.9.0 (#38)
 // v3.9.0 (ablesung-pruefen) — Zwischenablesung prüfen, doppelt eingetragen, Hinweis auf die Zäsur
@@ -24,10 +25,11 @@ import { periodMode, periodName, pickPeriod, periodsWithData, addDays as addDays
 import { bonusOf, bonusItemsOf, bonusLineText } from '../lib/bonus.js';   // v3.7.0 (#33)
 import { periodModeHtml, wirePeriodMode } from '../components/period-mode.js';
 // v3.2.0 (F1019, F1020) — Einsteiger-Übersicht, Schaubilder, Vorschlag zum Hochstufen
-import { currentLevel, atLeast, nextLevel, saveLevel, isDismissed, dismiss, suggestReasons, markShown } from '../lib/levels.js';
+import { currentLevel, atLeast, nextLevel, saveLevel, isDismissed, dismiss, suggestReasons, markShown, techShown, saveTech, suggestTech, TECH_REASON } from '../lib/levels.js';
+import { sessionRole } from '../lib/levels.js';   // v3.15.0 (F1052) — Links der Antwort zum Balkonkraftwerk nur für die Verwaltung
 import { moneyHtml, energyHtml, weatherHtml, timelineHtml, playExplainers } from '../components/explainer.js';
 // v3.4.0 (F1024) — Hinweise abhaken
-import { markEventDone } from '../components/done-dialog.js';
+import { markEventDone, keepNewYearPrice, newYearTaxLines } from '../components/done-dialog.js';   // v3.15.0 (C1) — „Preis bleibt gleich“; st27 Steuer
 // v3.5.0 (F1028) — Zuständig: Chip und Filter in „Zu tun“
 import { assigneeOf, assigneeNames, chipHtml, filterHtml, bindFilter, filterNoteHtml, matchesAssignee, storedFilter } from '../lib/assignee.js';
 // v3.6.0 — Kachel „Dein Hebel“: die Zahl der Ergebniskarte der Flexibilität
@@ -37,6 +39,7 @@ import { welcomeArt } from '../lib/illustrations.js';   // v3.9.0 (Paket oberfla
 import { icon, artIcon } from '../lib/icons.js';
 import { trendHtml, SAME_BELOW_PCT } from '../components/trend.js';   // v3.12.0 (M4)
 import { rich } from '../lib/rich.js';
+import { foldHtml, partsHtml } from '../lib/blocks.js';   // v3.15.0 (Feinschliff F3) — der eine Aufklapper (Verhalten: Router, wireFolds); fs3: Teile mit ·
 
 // v3.9.0 (Skeptiker R2-5) — der Kasten der Übersicht, damit „Übernehmen“ der Heizgrenze sie ganz neu zeichnet
 let dashRoot = null;
@@ -54,14 +57,23 @@ export async function render(container, _params = [], ctx = {}) {
   // v2.9.0 (CALC-23) — Zeitraum des Verlaufsdiagramms aus den Einstellungen
   const chartSpan = Math.min(36, Math.max(3, Number(settings.dashboard_months) || 12));
 
+  // v3.15.0 (B-64, Discussion #99) — alles in einer Anfrage (GET /api/dashboard). Auf einem Gerät mit einem Kern und
+  // wenigen PHP-Prozessen warteten bis v3.14 rund zehn gleichzeitige Anfragen aufeinander. Jeder Teil ist die Antwort
+  // seiner Einzelroute; ohne Sammelanfrage (Demo im Browser, Server ohne die Route, Fehler) fragt die Seite einzeln.
+  const billingAny = periodMode() === 'billing' && utilities.some(u => u.supports_bill_check);
+  const bundle = DEMO ? null : await api.dashboard(utilities.map(u => u.key), { billing: billingAny }).then(d => d?.parts || null, () => null);
+  // v3.15.0 (C2) — beim Start der App wartet die Seitenleiste auf diese Teile (lib/sidebar.js), statt selbst zu fragen
+  if (!DEMO) window.dispatchEvent(new CustomEvent('et:dashboard-parts', { detail: bundle }));
+  const from = (key, single) => partOr(bundle, key, single);
+
   // Fetch consumption for each active utility + Insights in parallel
   const [datasets, eff, todo, stromSaldo, pvSummary, tanks, summaryRes] = await Promise.all([
     Promise.all(utilities.map(async u => {
       try {
         // v3.6.0 (F1030) — im Abrechnungsjahr dazu die Perioden der Art
         const billingMode = periodMode() === 'billing' && u.supports_bill_check;
-        const [c, bp] = await Promise.all([api.consumption(u.key),
-          billingMode ? api.utilityBillingPeriods(u.key).catch(() => null) : null]);
+        const [c, bp] = await Promise.all([from(`consumption.${u.key}`, () => api.consumption(u.key)),
+          billingMode ? from(`billing_periods.${u.key}`, () => api.utilityBillingPeriods(u.key)).catch(() => null) : null]);
         // v3.6.0 (Paket abrechnung) — Zählergruppen dann ebenfalls je Periode (vom Server)
         const groups = billingMode ? await groupPeriods(u.key, c).catch(() => null) : null;
         return { utility: u, consumption: c, billing: pickPeriod(bp?.periods), groups };
@@ -70,22 +82,22 @@ export async function render(container, _params = [], ctx = {}) {
         return { utility: u, consumption: null, failed: e };   // v3.12.0 — die Antwort zum Trend sagt es
       }
     })),
-    api.efficiency().catch(() => null),
+    from('efficiency', () => api.efficiency()).catch(() => null),
     // v3.1.0 (H1, B5) — „Zu tun" kommt aus der Agenda (dieselbe Quelle wie Kalender und Home Assistant)
     // v3.12.0 — über dieselbe Ladung wie die Seite „Zu tun“ und die Seitenleiste (todo.js loadOffen): „Noch n
     // weitere“ zählt damit dasselbe (auch Empfehlungen, Post, Vorschläge der KI), und ein Ausfall bleibt sichtbar
-    loadTodo(settings),
+    loadTodo(settings, bundle),
     // F1005 (v1.7.0) — Strom-Saldo (Bezug−Einspeisung) + PV-Eigenverbrauch/Autarkie
-    api.stromSaldo().catch(() => null),
-    api.pvSummary().catch(() => null),
-    loadTanks(utilities),   // v2.11.0 (Review FE-26) — parallel und zugleich mit dem Rest
+    from('strom_saldo', () => api.stromSaldo()).catch(() => null),
+    from('pv_summary', () => api.pvSummary()).catch(() => null),
+    loadTanks(utilities, bundle),   // v2.11.0 (Review FE-26) — parallel und zugleich mit dem Rest
     // v3.12.0 (M4) — Antworten und Fuß der Kacheln; ein Fehler bleibt ein Fehler (nicht „Noch kein Vertrag“)
-    api.summary().then(data => ({ data }), error => ({ data: null, error })),
+    from('summary', () => api.summary()).then(data => ({ data }), error => ({ data: null, error })),
   ]);
   const summary = summaryRes.data;
   const summaryError = summaryRes.error || null;
   // v3.1.0 (H8, MKT-11) — Einordnung; eigene Karte, sobald ein Vergleichswert oder ein Link da ist
-  const cmp = await api.comparison().catch(() => null);
+  const cmp = await from('comparison', () => api.comparison()).catch(() => null);
 
   // F1005 — Insight-Karte „Strom-Saldo" nur, wenn der User tatsächlich
   // PV-Einspeisung erfasst. Sonst leere/nullenlange Anzeige bei Nicht-PV-
@@ -104,15 +116,18 @@ export async function render(container, _params = [], ctx = {}) {
 
   // v3.2.0 (F1019) — Einsteiger: drei Antworten statt aller Kennzahlen
   if (hasAnyData && currentLevel() === 'beginner') {
-    return renderBeginner(container, { utilities, datasets, todo, settings, summary, summaryError });
+    return renderBeginner(container, { utilities, datasets, todo, settings, summary, summaryError, pv: pvSummary });
   }
 
   // v2.16.0 — „Energie gesamt“: nur Verbrauch in kWh, ohne PV (Wasser steht in seiner Karte)
   const totalKinds = datasets.filter(d => !isPv(d.utility) && d.utility.consumption_unit === 'kWh'
     && (d.consumption?.monthly_total || []).length);
-  const answers = hasAnyData ? await answersHtml({ utilities, datasets, settings, summary, summaryError, todo }) : '';
+  const answers = hasAnyData ? await answersHtml({ utilities, datasets, settings, summary, summaryError, todo, pv: pvSummary }) : '';
   const withPeriod = utilities.some(u => u.supports_bill_check);
   const billingMode = withPeriod && periodMode() === 'billing';
+  // v3.15.0 (Feinschliff fs3, A5-09) — der Zeitraum, den die Kacheln teilen, einmal über der Reihe
+  const tileWin = sharedTileWindow(datasets.map(artWindowText));
+  const tileSets = datasets.map(d => ({ ...d, sharedWindow: tileWin.shared, sharedOnly: tileWin.own === 0 }));
 
   // v3.12.0 (M4) — Antworten, Kacheln je Art, Zahlen, Energie gesamt. Die ausführlichen Karten
   // (Effizienz, Einordnung, Tanks, Strom-Saldo, Schaubilder) stehen unter Auswertungen › Kennzahlen,
@@ -146,9 +161,10 @@ export async function render(container, _params = [], ctx = {}) {
       <div class="art-bereich__kopf">
         <h2 class="card__title" id="dash-arten-title">${escapeHtml(t(billingMode ? 'dashboard.tiles.titleBilling' : 'dashboard.tiles.title'))}</h2>
         ${withPeriod ? `<div class="period-mode-bar dash-period-mode">${periodModeHtml()}</div>` : ''}
+        ${tilesWindowHtml(tileWin)}
       </div>
       <div class="art-raster" data-spalten="4" data-role="art-tiles">
-        ${datasets.map(d => artTileHtml(d, { summary, tanks, pvYear })).join('')}
+        ${tileSets.map(d => artTileHtml(d, { summary, tanks, pvYear, pv: pvSummary })).join('')}
       </div>
     </section>
 
@@ -199,6 +215,20 @@ export async function render(container, _params = [], ctx = {}) {
   return () => { charts.forEach(c => c?.destroy()); };
 }
 
+/**
+ * v3.15.0 (B-64) — ein Teil der Sammelanfrage (GET /api/dashboard) wie die Antwort seiner Einzelroute: Daten bei Erfolg,
+ * sonst ein Fehler mit Meldung, `status` und `code` wie aus api.js. Fehlt die Sammelanfrage oder der Teil: die Einzelanfrage.
+ * @param {object|null} bundle `parts` der Sammelanfrage
+ * @param {string} key
+ * @param {() => Promise<any>} single
+ */
+export function partOr(bundle, key, single) {
+  const p = bundle?.[key];
+  if (!p || typeof p !== 'object') return single();
+  if (p.status >= 200 && p.status < 300) return Promise.resolve(p.data);
+  return Promise.reject(Object.assign(new Error(p.error || `HTTP ${p.status}`), { status: p.status, code: p.code, detail: p.detail }));
+}
+
 /** Das Jahr, das die Zahlen zeigen: das laufende, sonst das jüngste. */
 export function pickYearRow(yearly) {
   const cy = new Date().getFullYear();
@@ -209,11 +239,12 @@ export function pickYearRow(yearly) {
  * Tanks und Lager für Kachel und Kennzahlen. Alle parallel; bis v2.10 Tank für Tank nacheinander.
  * @returns {Promise<Array<{utility: object, meter: object, stock: number, cap: number, unit: string}>>}
  */
-export async function loadTanks(utilities) {
+export async function loadTanks(utilities, bundle = null) {
   const lists = await Promise.all(utilities.filter(u => u.reading_kind === 'delivery').map(async u => {
     try {
-      const meters = (await api.meters(u.key)).filter(m => (m.active ?? true) !== false);
-      const hist = await Promise.all(meters.map(m => api.stockHistory(u.key, m.id).catch(() => null)));
+      // v3.15.0 (B-64) — aus der Sammelanfrage, sonst einzeln
+      const meters = (await partOr(bundle, `meters.${u.key}`, () => api.meters(u.key))).filter(m => (m.active ?? true) !== false);
+      const hist = await Promise.all(meters.map(m => partOr(bundle, `stock_history.${u.key}.${m.id}`, () => api.stockHistory(u.key, m.id)).catch(() => null)));
       return meters.map((m, i) => ({ u, m, sh: hist[i] })).filter(x => x.sh && x.sh.capacity);
     } catch { return []; }
   }));
@@ -256,7 +287,7 @@ export function efficiencyCardHtml(eff, utilities) {
         `}
         ${eff.area_assumed ? areaAssumedHtml(eff.wohnflaeche_m2) : ''}
         ${eff.certificate ? certificateHtml(eff, utilities) : ''}
-        ${notes ? `<details class="dash-eff__mehr" data-role="eff-notes"><summary>${escapeHtml(t('dashboard.efficiency.notes'))}</summary>${notes}</details>` : ''}
+        ${notes ? foldHtml({ id: 'dash-eff-notes-head', level: 3, title: t('dashboard.efficiency.notes'), body: notes, flat: true, cls: 'dash-eff__mehr', role: 'eff-notes' }) : ''}
       </div>`;
 }
 
@@ -335,7 +366,7 @@ export function numbersHtml({ eff, cmp, saldoYear, pvYear }) {
   const tile = (role, label, value, unit, sub, cls = '') => `<a class="zahl-link" href="#/figures" data-role="number-${role}">
         <div class="kpi">
           <div class="kpi__label">${escapeHtml(label)}</div>
-          <div class="kpi__value${cls ? ` ${cls}` : ''}">${escapeHtml(value)}${unit ? ` <span class="kpi__unit">${escapeHtml(unit)}</span>` : ''}</div>
+          <div class="kpi__value${cls ? ` ${cls}` : ''}">${unitHtml(value, unit)}</div>
           ${sub ? `<div class="kpi__sub">${escapeHtml(sub)}</div>` : ''}
         </div></a>`;
   const out = [];
@@ -416,7 +447,20 @@ export async function leverTileFor(now, summaryOf, opts = {}) {
 export function leverTileHtml(s, { beginner = false } = {}) {
   if (!s?.measured || !(s.eur >= 1)) return '';
   const vat = fmt.pct((s.vat_pct ?? 19) / 100, 0);
-  const cls = beginner ? 'card dash-answer dash-lever' : 'card dash-insight dash-lever';
+  // v3.15.0 (Feinschliff F2, A5-06) — im Zahlen-Raster eine Kennzahl-Kachel wie ihre Nachbarn: Titel, Betrag in der Farbe
+  // für Geld, das du sparen kannst, eine Unterzeile, die ganze Kachel führt zur Flexibilität. Bis dahin stand dort eine
+  // Karte mit Kopf, Knopf und Handlungssatz in 16 px: Die Reihe wurde so hoch wie sie, am Handy brach der Titel in drei
+  // Zeilen. Der Handlungssatz steht auf der Seite Flexibilität („Was du tun kannst“); die Einsteiger-Antwort behält ihn.
+  if (!beginner) {
+    return `<a class="zahl-link dash-lever" href="#/flexibility?year=${Number(s.year)}" data-role="flex-lever">
+        <div class="kpi">
+          <div class="kpi__label">${escapeHtml(t('dashboard.lever.title', { year: s.year }))}</div>
+          <div class="kpi__value ton-ok"><span class="dash-lever__big">${escapeHtml(fmt.eur0(s.eur))}</span></div>
+          <div class="kpi__sub dash-lever__per">${escapeHtml(t(s.real ? 'dashboard.lever.real' : 'dashboard.lever.dynamic', { vat }))}</div>
+          ${s.dynamic_eur != null ? `<div class="kpi__sub dash-lever__upto">${escapeHtml(t('dashboard.lever.upTo', { eur: fmt.eur0(s.dynamic_eur) }))}</div>` : ''}
+        </div></a>`;
+  }
+  const cls = 'card dash-answer dash-lever';
   return `<section class="${cls}" data-role="flex-lever" aria-labelledby="dash-lever-title">
         <div class="card__head">
           <h2 class="card__title" id="dash-lever-title">${icon('stoppuhr')} ${escapeHtml(t('dashboard.lever.title', { year: s.year }))}</h2>
@@ -438,6 +482,39 @@ function whatIfHtml() {
       </div>
       <a class="btn btn--primary" href="#/forecast" data-role="whatif-link">${escapeHtml(t('dashboard.whatIf.button'))}</a>
     </section>`;
+}
+
+/** v3.15.0 (Feinschliff fs3, fs-F6) — kurzer Titel je Fall einer erwarteten Abrechnung (feste Liste, im Test je Sprache geprüft). */
+export const BILL_TODO_KEYS = {
+  expected: 'dashboard.todo.bill.expected', overdue: 'dashboard.todo.bill.overdue',
+  finalExpected: 'dashboard.todo.bill.finalExpected', finalOverdue: 'dashboard.todo.bill.finalOverdue',
+};
+
+/**
+ * v3.15.0 (Feinschliff fs3, A5-10, fs-F6 Empfehlung A) — Zeile „Abrechnung erwartet/überfällig“ in „Zu tun“: ein kurzer Titel
+ * aus `ref` und `params` des Ereignisses („Strom: Abrechnung überfällig“), darunter klein Versorger und Zeitraum, die Frist und
+ * bei Überfälligkeit der Rat, beim Versorger nachzufragen. Bis dahin stand der ganze Satz des Kalenders als Titel, am Handy
+ * fünf bis sieben Zeilen fett. Server, Kalender, Home Assistant und KI behalten den Satz (`title`); fehlen `ref` oder der Name
+ * der Art (älterer Server), bleibt er auch hier. Rein, exportiert für die Tests.
+ * @param {{title: string, ref?: object, params?: object}} e  Ereignis `bill_expected` der Agenda
+ * @returns {{text: string, subLines: string[]}}
+ */
+export function billTodoText(e) {
+  const ref = e?.ref || {};
+  const p = e?.params || {};
+  const deadline = ref.deadline;
+  const deadlineLine = deadline ? t(ref.overdue ? 'dashboard.todo.billOverdueSince' : 'dashboard.todo.billDeadline', { date: fmt.date(deadline) })
+    : t('dashboard.todo.billNoDeadline');
+  const from = ref.period_from || p.from, until = ref.period_until || p.until;
+  if (!p.label || !from || !until) return { text: e?.title || '', subLines: [deadlineLine] };
+  const key = ref.final ? (ref.overdue ? BILL_TODO_KEYS.finalOverdue : BILL_TODO_KEYS.finalExpected)
+    : (ref.overdue ? BILL_TODO_KEYS.overdue : BILL_TODO_KEYS.expected);
+  const period = `${fmt.date(from)} – ${fmt.date(until)}`;
+  return {
+    text: t(key, { label: p.label }),
+    subLines: [p.provider ? t('dashboard.todo.bill.period', { provider: p.provider, period }) : period, deadlineLine,
+      ...(ref.overdue ? [t('dashboard.todo.bill.ask')] : [])],
+  };
 }
 
 /**
@@ -505,10 +582,8 @@ export function buildTodo(events, recs, keep = () => true) {
   // v3.5.0 (F1029) — Abrechnung erwartet bzw. überfällig: Sprung zum Erfassen, abhakbar („kam ohne Erfassung“).
   // Eine gesetzliche Frist gibt es nur für Strom und Gas (§ 40c Abs. 2 EnWG) — sonst sagt die Zeile das
   for (const e of due.filter(x => x.kind === 'bill_expected')) {
-    const deadline = e.ref?.deadline;
-    items.push({ icon: 'beleg', tone: e.severity === 'overdue' ? 'alert' : 'warn', text: e.title,
-      sub: deadline ? t(e.ref?.overdue ? 'dashboard.todo.billOverdueSince' : 'dashboard.todo.billDeadline', { date: fmt.date(deadline) })
-        : t('dashboard.todo.billNoDeadline'),
+    const b = billTodoText(e);
+    items.push({ icon: 'beleg', tone: e.severity === 'overdue' ? 'alert' : 'warn', text: b.text, subLines: b.subLines,
       href: e.href, ev: e, action: t('dashboard.todo.billAction') });
   }
   // v3.11.0 (F1035) — Deine Rechte als Kunde: Titel des Befunds (wie die Empfehlung), mit Frist darunter; abhakbar
@@ -538,7 +613,10 @@ export function buildTodo(events, recs, keep = () => true) {
     items.push({ icon: 'art-fernwaerme', tone: 'warn', text: t('heatLimit.title', { best: fmt.num(Number(r.best), 1) }),
       sub: lines.join(' '), subLines: lines,
       // v3.12.0 (M4) — der Saldo in dieser Zeile in Farbe, wie an der Karte
-      htmlLines: [escapeHtml(lines[0]), ...heatLimitFacts(h, r.unit || 'kWh').map(escapeHtml), ...heatLimitEffect(h, { html: true })],
+      // v3.15.0 (Feinschliff F4, A5-11) — sichtbar Zähler und Wirkung; die Herleitung (Güte vorher und nachher, Grundlast,
+      // Spanne) im einen Aufklapper darunter, wie an Saldo, Prognose und Werkstatt
+      htmlLines: [escapeHtml(lines[0]), ...heatLimitEffect(h, { html: true })],
+      moreHtml: heatLimitFacts(h, r.unit || 'kWh').map(escapeHtml),
       // v3.9.0 (Skeptiker N4) — Einsteiger: kurz, ohne Fachwörter; das Übrige aufklappbar
       short: { text: t('heatLimit.beginner.title', { label: e.params?.label ?? '' }), subLines: heatLimitBeginnerLines(h), htmlLines: heatLimitBeginnerLines(h, { html: true }) },
       // v3.9.0 (Skeptiker R2-5) — steht in „Zu tun“, also nicht noch einmal unter „Top-Empfehlungen“
@@ -580,6 +658,37 @@ export function buildTodo(events, recs, keep = () => true) {
       href: inSight(e.href, 'readings'), action: t('dashboard.todo.readingCheckAction'), ev: e,
       standing: { utility: r.utility, meterId: r.meter_id, changedOn: r.changed_on } });
   }
+  // v3.15.0 (E40) — Stand am Preiswechsel ablesen: Titel vom Server, Sprung zur Erfassung des Zählers und „Ich lese nicht ab“
+  // (ohne Dialog, mit Rückgängig; ein Knopf wie „Nicht jetzt“ beim Hinweis auf die Zäsur, darum kein Haken). Erledigt aus den
+  // Daten mit einem Stand am Vortag, am Tag oder am Tag danach. Bis dahin lieferte der Server die Art (Kalender, Home
+  // Assistant), „Zu tun“ zeigte sie aber nicht
+  for (const e of due.filter(x => x.kind === 'price_change_reading')) {
+    // v3.15.0 (st27, E104, L-ST27-1 F6) — darunter, welcher Stand reicht (`ref.near_from` bis `ref.near_until`), bei einer
+    // Steueränderung zuerst sie; der Titel bleibt (Kalender und Home Assistant wie bisher)
+    const r = e.ref || {};
+    const lines = [...(r.tax_change?.tax === 'electricity_tax' ? [t('dashboard.todo.taxChange.electricityChanges', { date: fmt.date(r.tax_change.on) })] : []),
+      ...(r.near_from && r.near_until ? [t('dashboard.todo.priceChangeReadingSub', { from: fmt.date(r.near_from), until: fmt.date(r.near_until) })] : [])];
+    items.push({ icon: 'klemmbrett', tone: 'warn', text: e.title, sub: lines.join(' '), subLines: lines, href: e.href, ev: e, action: t('dashboard.todo.readingAction'),
+      readingCheck: { kind: 'price_change', utility: e.ref?.utility, meterId: e.ref?.meter_id } });
+  }
+  // v3.15.0 (C1) — neues Jahr ohne neuen Preis (eine Regel mit der Vertragskarte, NewYearPrice): Titel vom Server, darunter,
+  // womit die Prognose weiterrechnet; „Preis eintragen“ führt zu den Verträgen, „Preis bleibt gleich“ hakt das Jahr ab
+  // (ohne Dialog, mit Rückgängig; `keep` trägt das Ereignis, `ev` ohne den Haken). Erledigt aus den Daten, sobald ein neuer
+  // Preis eingetragen ist
+  for (const e of due.filter(x => x.kind === 'new_year_price')) {
+    const last = e.ref?.last_price_from;
+    // v3.15.0 (st27) — Steueränderung zum 01.01. (`ref.tax_change`): ihre Sätze davor (newYearTaxLines); ohne sie wie C1
+    const tax = newYearTaxLines(e.ref?.tax_change, e.ref?.guarantee_until);
+    const lines = [...tax, ...(last ? [t('dashboard.todo.newYearPriceSub', { date: fmt.date(last) })] : [])];
+    items.push({ icon: 'dokument', tone: 'warn', text: e.title, sub: lines.join(' '), ...(tax.length ? { subLines: lines } : {}),
+      href: e.href, ev: { ...e, can_mark_done: false }, keep: e, action: t('dashboard.todo.newYearPriceAction') });
+  }
+
+  // v3.15.0 (#112, E78) — das Klimanormal gleicht genau dem der Beispielhaushalte: Titel vom Server, Sprung zum Standort
+  // (Verbindungen → Wetterdaten); abhakbar, wer wirklich am Ort der Beispiele wohnt
+  for (const e of due.filter(x => x.kind === 'climate_normal_sample')) {
+    items.push({ icon: 'sonne', tone: 'warn', text: e.title, href: e.href, ev: e, action: t('dashboard.todo.locationAction') });
+  }
   // Überfälliges zuerst
   const sorted = items.sort((a, b) => (a.tone === 'alert' ? 0 : 1) - (b.tone === 'alert' ? 0 : 1));
   sorted.source = items.source;
@@ -612,10 +721,15 @@ function todoItemsHtml(items, { go = true, beginner = false } = {}) {
     ${checkable(x) ? `<button type="button" class="btn btn--sm btn--ghost dash-todo__done" data-todo-done="${i}"
       title="${escapeHtml(t('activity.markDone'))}" aria-label="${escapeHtml(t('activity.markDoneNamed', { title: text }))}">${icon('haken')}</button>` : ''}
     ${x.heatLimit ? heatLimitActionsHtml(x, i) : ''}
-    ${short ? `<details class="dash-todo__more" data-role="todo-more"><summary>${escapeHtml(t('heatLimit.beginner.more'))}</summary>
-      <p class="muted small"><strong>${escapeHtml(x.text)}.</strong> ${(x.subLines || []).map(escapeHtml).join(' ')}</p></details>` : ''}
+    ${short || x.moreHtml ? foldHtml({ id: `todo-more-${i}-${beginner ? 'b' : 'e'}`, level: 3, title: t('heatLimit.beginner.more'), flat: true, cls: 'dash-todo__more', role: 'todo-more',
+      // v3.15.0 (Feinschliff F3/F4) — der eine Aufklapper statt <details>; Experten: die Herleitung (A5-11)
+      body: short ? `<p class="muted small"><strong>${escapeHtml(x.text)}.</strong> ${(x.subLines || []).map(escapeHtml).join(' ')}</p>`
+        : `<p class="muted small">${x.moreHtml.join(' ')}</p>` }) : ''}
     ${x.readingCheck ? readingCheckActionsHtml(x, i) : ''}
     ${x.standing ? standingActionsHtml(x, i) : ''}
+    ${x.keep?.can_mark_done ? `<div class="dash-todo__actions" data-role="new-year-price-todo">
+      <button type="button" class="btn btn--sm btn--ghost" data-keep-price="${i}">${escapeHtml(t('dashboard.todo.newYearPriceKeep'))}</button>
+    </div>` : ''}
   </li>`;
   }).join('');
 }
@@ -638,6 +752,12 @@ function readingCheckActionsHtml(x, i) {
     return `<div ${attrs}>
       <button type="button" class="btn btn--sm btn--ghost" data-rc-delete="${i}">${escapeHtml(t('readingCheck.duplicate.delete'))}</button>
     </div>`;
+  }
+  // v3.15.0 (E40) — Stand am Preiswechsel: „Ich lese nicht ab“ (abhaken ohne Dialog); nur, solange der Server es anbietet
+  if (rc.kind === 'price_change') {
+    return x.ev?.can_mark_done ? `<div ${attrs}>
+      <button type="button" class="btn btn--sm btn--ghost" data-rc-skip="${i}">${escapeHtml(t('dashboard.todo.priceChangeSkip'))}</button>
+    </div>` : '';
   }
   return `<div ${attrs}>
       <button type="button" class="btn btn--sm btn--primary" data-rc-baseline="${i}">${escapeHtml(t('levelShift.set'))}</button>
@@ -726,10 +846,17 @@ function excerptTodoHtml(items, beginner = true) {
  * Seitenleiste (todo.js loadOffen). Dazu `total` (die Zahl unter „Alle“, offenCount) und `failed` (der erste
  * Fehler einer Quelle, sonst null). todo.js lädt erst hier, wie in der Seitenleiste (es importiert diese Datei).
  */
-async function loadTodo(settings = getSettingsSync() || {}) {
+async function loadTodo(settings = getSettingsSync() || {}, bundle = null) {
   const { loadOffen, offenCount } = await import('./todo.js');
   // Vorschläge der KI nur, wenn sie in der App bestätigt werden (sonst gibt es keine, und es bleibt beim Abruf ohne Anlass)
-  const d = await loadOffen({ proposals: wantsProposals(settings) });
+  // v3.15.0 (B-64) — Agenda, Empfehlungen, Post und Rechte aus der Sammelanfrage, sonst einzeln
+  const from = bundle ? {
+    agenda: () => partOr(bundle, 'agenda', () => api.agenda(90)),
+    recommendations: () => partOr(bundle, 'recommendations', () => api.recommendations()),
+    inbox: () => partOr(bundle, 'inbox', () => api.inbox()),
+    rights: () => partOr(bundle, 'rights', () => api.rights()),
+  } : null;
+  const d = await loadOffen({ proposals: wantsProposals(settings), from });
   const todo = d.todo;
   todo.total = offenCount(d);
   todo.failed = d.failed ? (d.error || new Error('')) : null;
@@ -833,6 +960,36 @@ export function renderTodoBox(box, items, o = {}) {
   act('data-rc-delete', (rc) => deleteDuplicates({ utility: rc.utility, meterId: rc.meterId, ids: rc.ids, onChange: refresh }));
   act('data-rc-baseline', (rc) => setBaselineAt({ utility: rc.utility, meterId: rc.meterId, date: rc.date, basis: rc.basis, onChange: refresh }));
   act('data-rc-later', (rc, ev) => ev ? dismissLevelShift({ event: ev, onChange: refresh }) : false);
+  // v3.15.0 (E40) — „Ich lese nicht ab“: abgehakt ohne Dialog, mit Rückgängig (wie „Nicht jetzt“ bei der Zäsur)
+  act('data-rc-skip', (rc, ev) => ev ? skipPriceChangeReading({ event: ev, title: ev.title, onChange: refresh }) : false);
+  // v3.15.0 (C1) — „Preis bleibt gleich“: abgehakt ohne Dialog, mit Rückgängig (dieselbe Stelle wie an der Vertragskarte)
+  box.querySelectorAll('[data-keep-price]').forEach(btn => btn.addEventListener('click', async () => {
+    const ev = list[Number(btn.dataset.keepPrice)]?.keep;
+    if (!ev) return;
+    btn.disabled = true;
+    if (!await keepNewYearPrice({ event: ev, onChange: refresh })) btn.disabled = false;
+  }));
+}
+
+/**
+ * v3.15.0 (E40) — „Ich lese nicht ab“ unter „Stand am Preiswechsel ablesen“: abgehakt über POST /api/agenda/done (der Verlauf
+ * nennt den Grund „nicht abgelesen“), ohne Dialog; „Rückgängig“ im Hinweis holt die Zeile zurück. Exportiert für die Tests.
+ * @returns {Promise<boolean>} true, wenn abgehakt
+ */
+export async function skipPriceChangeReading({ event, title = '', onChange = () => {} }) {
+  let res;
+  try {
+    res = await api.agendaDone({ uid: event.uid, occurrence: event.occurrence });
+  } catch (e) { toastErr(e.message); return false; }
+  toastUndo(t('dashboard.todo.priceChangeSkipped'), async () => {
+    try {
+      if (res?.activity_id) await api.undoActivity(res.activity_id);
+      toastOk(t('activity.toast.undone', { title }));
+      await onChange();
+    } catch (e) { toastErr(e.message); }
+  });
+  await onChange();
+  return true;
 }
 
 async function refreshTodo(box) {
@@ -853,11 +1010,54 @@ async function groupPeriods(utilityKey, consumption) {
 }
 
 /**
+ * Der Zeitraum einer Art-Kachel als Satz: im Kalenderjahr die letzten 12 Monate mit Daten (mit angefangenem Monat), im
+ * Abrechnungsjahr die laufende Periode der Art mit Stand. v3.15.0 (Feinschliff fs3, A5-09) aus artTileHtml gelöst, damit die
+ * Übersicht den gemeinsamen Zeitraum einmal über die Reihe stellen kann (sharedTileWindow).
+ * @param {{utility: object, consumption: object, billing?: object|null}} d  ein Eintrag der Kacheln
+ * @returns {string} Text (roh), leer ohne Monate
+ */
+export function artWindowText({ utility, consumption, billing = null }) {
+  const heatOnly = heatPumpOnlyRows(utility, consumption);
+  if (heatOnly) billing = null;
+  const win = lastMonths(heatOnly || consumption?.monthly_total || [], 12);
+  // v3.10.0 (Skeptiker N3) — ohne Namen nur die Daten, sonst stünden sie doppelt da
+  const win2 = billing ? periodWindow(billing, fmt.date) : null;
+  return billing
+    ? t(win2.key, win2.params)
+      + (billing.as_of && billing.as_of < billing.until ? ' · ' + t('billing.period.asOfReading', { date: fmt.date(addDaysIso(billing.as_of, 1)) }) : '')
+    : win ? t('dashboard.card.window', { from: fmt.month(win.from), to: fmt.month(win.to) })
+    + (win.partialLast ? ' · ' + t('dashboard.card.partial', { month: fmt.month(win.to), days: win.lastDays, total: win.lastTotal }) : '') : '';
+}
+
+/**
+ * v3.15.0 (Feinschliff fs3, A5-09) — der Zeitraum, der einmal über der Reihe der Art-Kacheln steht: der, den die meisten
+ * Kacheln teilen, mindestens zwei und mehr als die Hälfte der Kacheln mit Zeitraum. In den Kacheln steht dann nur, was
+ * abweicht. Bis dahin stand „Zeitraum: Dez. 2025 – Nov. 2026 · Nov. 2026: 29 von 30 Tagen“ in jeder Kachel, am Handy je drei
+ * Zeilen. Weicht die Mehrheit ab (im Abrechnungsjahr hat meist jede Art ihre eigene Periode), bleibt alles in den Kacheln:
+ * Der Satz über der Reihe gälte sonst nur für wenige.
+ * @param {string[]} texts  Zeitraum je Kachel (artWindowText)
+ * @returns {{shared: string|null, own: number}} shared: der gemeinsame Satz (oder null), own: Kacheln mit eigenem
+ */
+export function sharedTileWindow(texts) {
+  const count = new Map();
+  for (const s of texts) if (s) count.set(s, (count.get(s) || 0) + 1);
+  const withText = texts.filter(Boolean).length;
+  let shared = null;
+  for (const [s, n] of count) if (n >= 2 && n * 2 > withText) shared = s;
+  return { shared, own: shared === null ? withText : texts.filter(s => s && s !== shared).length };
+}
+
+/** v3.15.0 (Feinschliff fs3, A5-09) — der gemeinsame Zeitraum im Kopf der Reihe (leer ohne). */
+export function tilesWindowHtml({ shared } = {}) {
+  return shared ? `<p class="dash-window art-bereich__zeit" data-role="tiles-window">${escapeHtml(shared)}</p>` : '';
+}
+
+/**
  * v3.12.0 (M4) — Kachel einer Verbrauchsart: feste Plätze für Kopf, Zeitraum, zwei Werte mit Trend,
  * Spur und Fuß. Rechnung wie bis v3.11 (renderUtilityCard); jede Einzelheit der alten Karte steht
  * hier (Liste in umsetzung-m4.md), dazu neu der Fuß mit letzter Ablesung oder Füllstand.
  */
-export function artTileHtml({ utility, consumption, billing = null, groups = null }, { summary = null, tanks = [], pvYear = null } = {}) {
+export function artTileHtml({ utility, consumption, billing = null, groups = null, sharedWindow = null, sharedOnly = false }, { summary = null, tanks = [], pvYear = null, pv = null } = {}) {
   // v3.14.0 — Heizwärme nur aus der Wärmemenge der Wärmepumpe (Rolle `heat_pump_output`): Sie zählt nicht in die Summe der
   // Art (Lektion 88, MeterService::ROLES_OUTSIDE_TOTALS: dieselbe Energie steckt im Strom der Wärmepumpe), die Summe ist
   // leer. Bis v3.14.0 stand dann „0 kWh, kein Vergleich, kein Vertrag hinterlegt“. Jetzt die gemessene Wärme mit dem Grund.
@@ -890,13 +1090,10 @@ export function artTileHtml({ utility, consumption, billing = null, groups = nul
   const trendCost = billing
     ? (billing.price_missing || billing.prev_same_span?.price_missing ? null : sameSpanTrend(billing, spanCost))
     : yoyTrend(costRows, withBonus ? 'cost_without_bonus' : 'cost', { months: 12, minMonths: 6, within });
-  // v3.10.0 (Skeptiker N3) — ohne Namen nur die Daten, sonst stünden sie doppelt da
-  const win2 = billing ? periodWindow(billing, fmt.date) : null;
-  const windowText = billing
-    ? t(win2.key, win2.params)
-      + (billing.as_of && billing.as_of < billing.until ? ' · ' + t('billing.period.asOfReading', { date: fmt.date(addDaysIso(billing.as_of, 1)) }) : '')
-    : win ? t('dashboard.card.window', { from: fmt.month(win.from), to: fmt.month(win.to) })
-    + (win.partialLast ? ' · ' + t('dashboard.card.partial', { month: fmt.month(win.to), days: win.lastDays, total: win.lastTotal }) : '') : '';
+  const windowText = artWindowText({ utility, consumption, billing });
+  // v3.15.0 (Feinschliff fs3, A5-09) — derselbe Zeitraum wie über der Reihe: in der Kachel nicht noch einmal. Der Platz bleibt
+  // leer stehen, solange eine Nachbarin einen eigenen Zeitraum nennt (die Werte stehen dann in allen Kacheln gleich hoch).
+  const ownWindow = windowText !== sharedWindow;
   // v3.13.0 — ein Vertrag ohne Arbeitspreis: „Preis fehlt“ statt eines Betrags (nicht „kein Vertrag“, nicht der Grundpreis)
   const priceMissing = costPriceMissing({ u: utility, rows: last12, billing });
   // v3.14.0 (E22) — Teilmonate ohne Preis zählen mit: „Preis fehlt für n Tage“ unter dem Betrag (12 Monate)
@@ -931,9 +1128,10 @@ export function artTileHtml({ utility, consumption, billing = null, groups = nul
   return `
     <div class="card art-kachel" data-utility="${escapeHtml(utility.key)}">
       <h3 class="art-kachel__titel"><a class="art-kachel__kopf" href="#/utility/${escapeHtml(utility.key)}" aria-label="${escapeHtml(`${utility.label}: ${t('dashboard.card.details')}`)}">${artIcon(utility, { size: 20 })} ${escapeHtml(utility.label)}</a></h3>
-      <p class="dash-window art-kachel__zeit">${escapeHtml(windowText)}</p>
+      ${ownWindow ? `<p class="dash-window art-kachel__zeit">${escapeHtml(windowText)}</p>`
+        : sharedOnly ? '' : '<p class="art-kachel__zeit" aria-hidden="true" data-role="tile-window-shared"></p>'}
       <div class="art-kachel__werte">
-        ${slot(valueKey, escapeHtml(fmt.unit(totalCons, utility.consumption_unit, 0)), trendHtml(trendCons, trendOpts)
+        ${slot(valueKey, fmt.unitHtml(totalCons, utility.consumption_unit, 0), trendHtml(trendCons, trendOpts)
           + (heatOnly ? `<div class="kpi__sub" data-role="tile-heat-pump">${escapeHtml(t('dashboard.tile.heatPumpHeatSub'))}</div>` : ''))}
         ${generation
           // v3.12.0 (M4) — Erzeugung kostet nichts: Wie viel davon im Haus bleibt
@@ -941,13 +1139,14 @@ export function artTileHtml({ utility, consumption, billing = null, groups = nul
           <div class="kpi__label">${escapeHtml(t('dashboard.tile.selfUse', { year: pvYear.year }))}</div>
           <div class="kpi__value">${escapeHtml(fmt.pct(pct, 0))}</div>
           ${pvYear.autarkiequote != null ? `<div class="kpi__sub">${escapeHtml(t('dashboard.tile.autarky', { pct: fmt.pct(pvYear.autarkiequote, 0) }))}</div>` : ''}
-        </div>` : '')
+        </div>` : plugInTileHtml(pv))
           : priceMissing ? slot(costKey, `<span data-role="tile-price-missing">${escapeHtml(t('priceMissing.short'))}</span>`,
             `<div class="kpi__sub"><a href="#/utility/${escapeHtml(encodeURIComponent(utility.key))}/contracts">${escapeHtml(t('priceMissing.add'))}</a></div>`)
           : slot(costKey,
             noContract ? '<span class="kpi__empty" aria-hidden="true">—</span>' : escapeHtml(fmt.eur(totalCost)),
             `${noContract ? '' : trendHtml(missingDays > 0 ? null : trendCost, trendOpts)}
           ${missingDays > 0 ? `<div class="kpi__sub"><a href="#/utility/${escapeHtml(encodeURIComponent(utility.key))}/contracts" data-role="tile-price-missing-days">${escapeHtml(tp('priceMissing.days', missingDays))}</a></div>` : ''}
+          ${noContract ? '' : tileMonthlyPriceHtml(utility, last12, billing)}
           <div class="kpi__sub">${heatOnly ? escapeHtml(t('dashboard.kpi.heatPumpCostSub')) : noContract ? t('dashboard.kpi.noContract') : billing ? escapeHtml(t('billing.dashboard.costSub', { advances: fmt.eur(billing.advances) })) : t(feedIn ? 'dashboard.kpi.revenueSub' : 'dashboard.kpi.costSub')}</div>
           ${bonusText && !noContract ? `<div class="kpi__sub kpi__bonus" data-role="kpi-bonus">${escapeHtml(bonusText)}</div>` : ''}`)}
       </div>
@@ -1058,17 +1257,15 @@ function groupBreakdown(consumption, sumKey, utility, billing = null) {
 
   if (!rows.length) return '';
 
-  return `
-    <details class="dash-groups">
-      <summary class="dash-groups__summary">${t('dashboard.groups.summary', { count: rows.length })}</summary>
+  // v3.15.0 (Feinschliff F3, A5-17) — der eine Aufklapper statt eines rohen <details>
+  return foldHtml({ id: `dash-groups-${utility.key}-head`, level: 3, title: t('dashboard.groups.summary', { count: rows.length }), flat: true, cls: 'dash-groups', body: `
       <ul class="dash-groups__list">
         ${rows.map(g => `
           <li class="dash-groups__item">
             <span class="dash-groups__name">${escapeHtml(g.name)}${g.period ? ` <span class="muted">(${escapeHtml(g.period)})</span>` : ''}</span>
             <span class="dash-groups__val">${fmt.num(g.cons, 0)} ${escapeHtml(utility.consumption_unit)}${g.cost > 0 ? ` · ${fmt.eur(g.cost)}` : ''}</span>
           </li>`).join('')}
-      </ul>
-    </details>`;
+      </ul>` });
 }
 
 /**
@@ -1361,12 +1558,22 @@ export function beginnerMoneyLines(meters, byKey) {
   const perUtility = withContract.reduce((acc, m) => acc.set(m.utility, (acc.get(m.utility) || 0) + 1), new Map());
   return withContract.map(m => {
     const u0 = byKey.get(m.utility);
-    const u = perUtility.get(m.utility) > 1 && m.name ? { ...u0, label: `${u0.label} (${m.name})` } : u0;
+    // v3.15.0 (Feinschliff F2, A5-07) — Zähler mit Mittelpunkt statt Klammer: „Strom · Wärmepumpe (HT/NT)“ statt doppelter Klammer
+    const u = perUtility.get(m.utility) > 1 && m.name ? { ...u0, label: `${u0.label} · ${m.name}` } : u0;
     // v3.13.0 — Vertrag ohne Arbeitspreis: kein „zurück“, sondern „Preis fehlt“ mit Weg zum Vertrag
+    // v3.15.0 (Feinschliff fs3) — Teile mit „·“ nur in derselben Zeile (partsHtml); bis dahin hing der Punkt am Zeilenende
+    const contractsHref = `#/utility/${escapeHtml(encodeURIComponent(m.utility))}/contracts`;
     if (m.contract.price_missing) {
       return `<li class="dash-answer__row">${artIcon(u, { size: 16 })}
-      <span><strong>${escapeHtml(u.label)}:</strong> <span data-role="money-price-missing">${escapeHtml(t('priceMissing.short'))}</span>
-      <span class="small"> · <a href="#/utility/${escapeHtml(encodeURIComponent(m.utility))}/contracts">${escapeHtml(t('priceMissing.add'))}</a></span></span></li>`;
+      ${partsHtml([`<strong>${escapeHtml(u.label)}:</strong> <span data-role="money-price-missing">${escapeHtml(t('priceMissing.short'))}</span>`,
+        `<a class="small" href="${contractsHref}">${escapeHtml(t('priceMissing.add'))}</a>`])}</li>`;
+    }
+    // v3.15.0 (E79, #122) — kein Abschlag für den laufenden Zeitraum: kein „fehlen“ über die ganzen Kosten, sondern der
+    // Hinweis mit Weg zum Vertrag (wie „Preis fehlt“)
+    if (m.contract.advance_missing && !isFeedIn(u0)) {
+      return `<li class="dash-answer__row">${artIcon(u, { size: 16 })}
+      ${partsHtml([`<strong>${escapeHtml(u.label)}:</strong> <span data-role="money-no-advance">${escapeHtml(t('utility.tiles.noAdvanceTitle'))}</span>`,
+        `<a class="small" href="${contractsHref}">${escapeHtml(t('utility.tiles.addAdvance'))}</a>`])}</li>`;
     }
     // v3.13.0 — nur der Anfangsstand: kein Betrag aus einem Verbrauch von null
     if (m.contract.projection_missing) {
@@ -1382,9 +1589,10 @@ export function beginnerMoneyLines(meters, byKey) {
       const amount = Math.abs(Number(ev?.value) || 0);
       const until = m.contract.period_last_day || m.contract.period_end;
       return `<li class="dash-answer__row">${artIcon(u, { size: 16 })}
-      <span><strong>${escapeHtml(u.label)}:</strong> <span data-role="money-provisional">${escapeHtml(t('utility.balance.provisionalAmount', { value: amount >= 1 ? `≈ ${fmt.eur0(amount)}` : fmt.eur(amount) }))}</span>
-      <span class="small"> · <span data-role="money-price-missing-days">${escapeHtml(tp('priceMissing.days', missingDays))}</span> · <a href="#/utility/${escapeHtml(encodeURIComponent(m.utility))}/contracts">${escapeHtml(t('priceMissing.add'))}</a></span>
-      ${until ? `<span class="muted small"> · ${escapeHtml(t('dashboard.beginner.money.until', { date: fmt.date(until) }))}</span>` : ''}</span></li>`;
+      ${partsHtml([`<strong>${escapeHtml(u.label)}:</strong> <span data-role="money-provisional">${escapeHtml(t('utility.balance.provisionalAmount', { value: amount >= 1 ? `≈ ${fmt.eur0(amount)}` : fmt.eur(amount) }))}</span>`,
+        `<span class="small" data-role="money-price-missing-days">${escapeHtml(tp('priceMissing.days', missingDays))}</span>`,
+        `<a class="small" href="${contractsHref}">${escapeHtml(t('priceMissing.add'))}</a>`,
+        until ? `<span class="muted small">${escapeHtml(t('dashboard.beginner.money.until', { date: fmt.date(until) }))}</span>` : ''])}</li>`;
     }
     // v3.10.0 — eine Quelle mit der Saldo-Karte (expectedBalance): Summe einer Abrechnung über
     // mehrere Verträge, Spanne bzw. Breite der Schätzung
@@ -1406,11 +1614,45 @@ export function beginnerMoneyLines(meters, byKey) {
     const band = !unc ? bandText(exp.band) : '';
     // v3.9.0 (L1) — der letzte Tag des Abrechnungszeitraums, wie überall
     const until = m.contract.period_last_day || m.contract.period_end;
+    // v3.15.0 (Feinschliff F2, A5-07) — Zeile 1 Art und Betrag, Zeile 2 klein Spanne und Abrechnungstag (bis dahin in
+    // einer Zeile mit ungleichen Abständen)
+    const subs = [band ? `<span data-role="money-band">${escapeHtml(band)}</span>` : '',
+      until ? `<span>${escapeHtml(t('dashboard.beginner.money.until', { date: fmt.date(until) }))}</span>` : '',
+      ...monthlyPriceSubs(m.contract.price_months)].filter(Boolean);
     return `<li class="dash-answer__row">${artIcon(u, { size: 16 })}
-      <span><strong>${escapeHtml(u.label)}:</strong> <span class="${even || unc ? '' : credit ? 'ton-ok' : 'ton-fehler'}"${unc ? ' data-role="money-uncertain"' : ''}>${unc ? `${uncertainRangeHtml(unc)} (${escapeHtml(t('balanceUncertain.verdict'))})` : escapeHtml(text)}</span>
-      ${band ? `<span class="muted small" data-role="money-band"> · ${escapeHtml(band)}</span>` : ''}
-      ${until ? `<span class="muted small"> · ${escapeHtml(t('dashboard.beginner.money.until', { date: fmt.date(until) }))}</span>` : ''}</span></li>`;
+      <span><strong>${escapeHtml(u.label)}:</strong> <span class="${even || unc ? '' : credit ? 'ton-ok' : 'ton-info'}" data-saldo-kind="outlook"${unc ? ' data-role="money-uncertain"' : ''}>${unc ? `${uncertainRangeHtml(unc)} (${escapeHtml(t('balanceUncertain.verdict'))})` : escapeHtml(text)}</span>
+      ${subs.length ? partsHtml(subs, { cls: 'dash-answer__sub muted small' }) : ''}</span></li>`;
   });
+}
+
+/**
+ * v3.15.0 (b4c, #88, E86) — Preise je Monat am Saldo der Einsteiger-Antwort (`price_months` von `/api/summary`, wie die Saldo-Karte):
+ * vergangene Monate mit übernommenem Preis und künftige mit angenommenem, je als kurzer Zusatz. Der laufende Monat bleibt ungenannt.
+ * @param {{carried?: Array<object>, assumed?: Array<object>}|undefined} pm
+ * @returns {string[]} HTML der Zusätze
+ */
+export function monthlyPriceSubs(pm) {
+  const past = (pm?.carried || []).filter(x => !x.running).length;
+  const ahead = (pm?.assumed || []).length;
+  return [past ? `<span data-role="money-price-carried">${escapeHtml(tp('monthlyPrice.tileCarried', past))}</span>` : '',
+    ahead ? `<span data-role="money-price-assumed">${escapeHtml(tp('monthlyPrice.tileAssumed', ahead))}</span>` : ''].filter(Boolean);
+}
+
+/**
+ * v3.15.0 (b4c, #88, E86) — Preise je Monat an der Kachel einer Art: die Monate des Fensters bzw. der Periode, die mit dem Preis
+ * eines früheren rechnen (Monatszeilen `price_carried` bzw. `price_carried_months` der Periode). Vergangene als Weg zum Vertrag,
+ * der laufende ruhig („Dezember vorläufig mit dem Preis von November“).
+ * @param {{key: string}} utility
+ * @param {Array<object>} rows  Monatszeilen des Fensters (ohne Abrechnungsjahr)
+ * @param {object|null} billing Periode der Übersicht
+ * @returns {string}
+ */
+export function tileMonthlyPriceHtml(utility, rows, billing) {
+  const list = billing ? (billing.price_carried_months || []) : (rows || []).filter(r => r.price_carried).map(r => ({ ym: r.ym, ...r.price_carried }));
+  const past = list.filter(x => !x.running);
+  const now = list.find(x => x.running);
+  return (past.length ? `<div class="kpi__sub"><a href="#/utility/${escapeHtml(encodeURIComponent(utility.key))}/contracts" data-role="tile-price-carried">${escapeHtml(tp('monthlyPrice.tileCarried', past.length))}</a></div>` : '')
+    + (now ? `<div class="kpi__sub muted" data-role="tile-price-running">${escapeHtml(t('monthlyPrice.tileRunning', { month: fmt.month(now.ym), from: fmt.month(now.from) }))}</div>` : '');
 }
 
 /**
@@ -1425,6 +1667,28 @@ export function beginnerTrendNoneKey(monthly) {
   const last = rows.length ? rows[rows.length - 1].ym : null;
   const hasPrevYear = !!last && rows.some(r => r.ym <= shiftYm(last, -12));
   return hasPrevYear ? 'dashboard.beginner.trend.fewMeasured' : 'dashboard.beginner.trend.none';
+}
+
+/**
+ * v3.15.0 (Feinschliff fs3, A5-16) — Zeilen der Antwort „Mehr oder weniger als im Vorjahr?“ für Arten ohne Vergleich: je
+ * Grund eine Zeile. Eine Art allein mit ihrem Satz wie bisher; mehrere mit demselben Grund in einer Zeile („Gas, Strom,
+ * PV-Erzeugung: noch kein Vergleich“), der Grund im ⓘ. Bis dahin stand derselbe Satz je Art untereinander, im unordentlichen
+ * Haushalt dreimal. Rein, exportiert für die Tests.
+ * @param {Array<{u: object, key: string}>} list  Art und Grund (beginnerTrendNoneKey), in der Reihenfolge der Kacheln
+ * @returns {string[]} `<li>` je Grund
+ */
+export function trendNoneLines(list) {
+  const byKey = new Map();
+  for (const x of list || []) byKey.set(x.key, [...(byKey.get(x.key) || []), x.u]);
+  return [...byKey].map(([key, us]) => {
+    if (us.length === 1) {
+      return `<li class="dash-answer__row" data-role="trend-none">${artIcon(us[0], { size: 16 })}
+        <span><strong>${escapeHtml(us[0].label)}:</strong> <span class="muted">${escapeHtml(t(key))}</span></span></li>`;
+    }
+    const names = us.map(u => u.label).join(', ');
+    return `<li class="dash-answer__row" data-role="trend-none" data-count="${us.length}"><span class="dash-answer__icons">${us.map(u => artIcon(u, { size: 16 })).join('')}</span>
+        <span><strong>${escapeHtml(names)}:</strong> <span class="muted">${escapeHtml(t('dashboard.beginner.trend.noneShort'))}</span>\u2060${infoNote(t('dashboard.beginner.trend.title'), t(key))}</span></li>`;
+  });
 }
 
 /**
@@ -1478,18 +1742,20 @@ function failedLineHtml(err, { inline = false } = {}) {
  * Die Antworten der Übersicht, seit v3.12.0 (M4) in allen Stufen: Was ist zu tun, bekomme ich Geld
  * zurück, mehr oder weniger als im Vorjahr; bei Miete dazu: Reicht die Vorauszahlung?
  */
-async function answersHtml({ utilities, datasets, settings, summary, summaryError = null, todo, lever = false }) {
+async function answersHtml({ utilities, datasets, settings, summary, summaryError = null, todo, lever = false, pv = null }) {
   const byKey = new Map(utilities.map(u => [u.key, u]));
   const budget = settings.wohnverhaeltnis === 'miete' ? await tenancyBudget().catch(() => null) : null;
   const moneyLines = beginnerMoneyLines(summary?.meters || [], byKey);
+  // v3.15.0 (Feinschliff fs3, A5-16) — Arten ohne Vergleich je Grund in einer Zeile (trendNoneLines)
+  const noTrend = [];
   const trendLines = datasets.filter(d => (d.consumption?.monthly_total || []).length).map(({ utility: u, consumption }) => {
     const monthly = consumption.monthly_total;
     const key = u.consumption_unit === 'kWh' ? 'kwh' : 'm3';
     const win = lastMonths(monthly, 12);
     const trend = yoyTrend(monthly, key, { months: 12, minMonths: 6, within: win?.rows.map(m => m.ym) });
     if (!trend) {
-      return `<li class="dash-answer__row">${artIcon(u, { size: 16 })}
-        <span><strong>${escapeHtml(u.label)}:</strong> <span class="muted">${escapeHtml(t(beginnerTrendNoneKey(monthly)))}</span></span></li>`;
+      noTrend.push({ u, key: beginnerTrendNoneKey(monthly) });
+      return '';
     }
     // v3.10.0 (Skeptiker M1) — so stark verändert, dass eher eine Ablesung falsch ist
     if (trendNeedsCheck(trend.pct)) {
@@ -1512,23 +1778,97 @@ async function answersHtml({ utilities, datasets, settings, summary, summaryErro
       </section>
       <section class="card dash-answer" aria-labelledby="dash-a-money">
         <h2 class="card__title" id="dash-a-money">${icon('geld')} ${escapeHtml(t('dashboard.beginner.money.title'))}</h2>
+        ${partnerLineHtml('dashboard.beginner.money.sub', 'money-partner')}
         ${summaryError ? failedLineHtml(summaryError)
           : moneyLines.length ? `<ul class="dash-answer__list">${moneyLines.join('')}</ul>`
           : `<p class="muted">${escapeHtml(t('dashboard.beginner.money.none'))} <a href="#/contracts">${escapeHtml(t('dashboard.beginner.money.add'))}</a></p>`}
       </section>
       <section class="card dash-answer" aria-labelledby="dash-a-trend">
         <h2 class="card__title" id="dash-a-trend">${icon('verlaufskurve')} ${escapeHtml(t('dashboard.beginner.trend.title'))}</h2>
-        <ul class="dash-answer__list">${[...trendLines, ...failedTrend].join('')}</ul>
+        <ul class="dash-answer__list">${[...trendLines.filter(Boolean), ...trendNoneLines(noTrend), ...failedTrend].join('')}</ul>
       </section>
       ${budget ? tenancyAnswerHtml(budget) : ''}
+      ${plugInAnswerHtml(pv, { admin: sessionRole() !== 'member' })}
       ${lever ? leverSlotHtml('beginner') : ''}
     </div>`;
 }
 
-async function renderBeginner(container, { utilities, datasets, todo, settings, summary, summaryError = null }) {
+/**
+ * v3.15.0 (E47) — zweiter Wert der Kachel „PV-Erzeugung“ beim Balkonkraftwerk (dort, wo bei PV mit Einspeisezähler
+ * „Eigenverbrauch {Jahr}“ steht): „Gespart“ seit Inbetriebnahme mit der Amortisation darunter, ohne Anschaffungspreis
+ * „Gespart {Jahr}“. Ohne angenommenen Anteil kein Wert (die Antwort-Karte sagt, was fehlt). Zahlen wie die Antwort-Karte aus
+ * `pv_summary` der Sammelanfrage (`payback`, `yearly`), keine weitere Anfrage; die Annahme steht im ⓘ. Leer ohne `plug_in`.
+ * Exportiert für die Tests.
+ * @param {object|null} pv Antwort von GET /api/pv-summary
+ */
+export function plugInTileHtml(pv) {
+  if (!pv?.plug_in) return '';
+  const pct = pv.self_consumption_assumed_pct;
+  if (pct === null || pct === undefined) return '';
+  const p = pv.payback;
+  const y = p ? null : pickYearRow(pv.yearly);
+  if (!p && (!y || y.savings_eur === null || y.savings_eur === undefined)) return '';
+  const label = p ? t('dashboard.tile.plugInSaved') : t('dashboard.tile.plugInSavedYear', { year: y.year });
+  const back = p?.break_even_ym
+    ? `<div class="kpi__sub" data-role="tile-plug-in-back">${escapeHtml(t(p.break_even_projected ? 'dashboard.tile.plugInExpected' : 'dashboard.tile.plugInBack', { month: fmt.month(p.break_even_ym) }))}</div>` : '';
+  return `<div class="kpi art-kachel__wert" data-role="tile-plug-in">
+          <div class="kpi__label">${escapeHtml(label)}${infoNote(label, t('dashboard.plugIn.assumed', { pct: fmt.num(pct, 0) }))}</div>
+          <div class="kpi__value">${escapeHtml(fmt.eur(p ? p.benefit_to_date_eur : y.savings_eur))}</div>
+          ${p ? `<div class="kpi__sub" data-role="tile-plug-in-since">${escapeHtml(t('dashboard.tile.plugInSince'))}</div>` : ''}
+          ${back}
+        </div>`;
+}
+
+/**
+ * v3.15.0 (F1052, #100) — Antwort „Hat sich das Balkonkraftwerk bezahlt gemacht?“, nur mit einem Balkonkraftwerk ohne
+ * Einspeisezähler (`plug_in` aus GET /api/pv-summary), in allen Stufen wie die Antwort zur Miete. Die Zahlen kommen aus
+ * derselben Antwort wie die Ansicht PV-Erzeugung (`payback`, `yearly`); hier wird nichts gerechnet. Ohne angenommenen
+ * Anteil fehlt die Ersparnis (Satz und „Eigenverbrauch annehmen“); ohne Anschaffungspreis steht die Ersparnis des Jahres mit
+ * „Anschaffungspreis eintragen“. Darunter die Herkunft: angenommen mit dem Anteil.
+ * @param {object|null} pv Antwort von GET /api/pv-summary
+ * @param {{admin?: boolean}} [o] Links zum Eintragen nur für die Verwaltung
+ */
+export function plugInAnswerHtml(pv, { admin = true } = {}) {
+  const facts = pv?.plug_in;
+  if (!facts) return '';
+  const pct = pv.self_consumption_assumed_pct;
+  const p = pv.payback;
+  const link = (href, key, role) => admin ? ` <a href="${escapeHtml(href)}" data-role="${role}">${escapeHtml(t(key))}</a>` : '';
+  // v3.15.0 (Feinschliff F2, Sichtung S1) — gezeichnet wie die übrigen Antworten: eine Zeile mit dem Symbol der Art, der
+  // Betrag in der Farbe für Geld, das zurückkommt (`ton-ok`, wie „zu viel gezahlt“), der Rest der Zeile klein; die Annahme
+  // zum Eigenverbrauch im ⓘ. Bis dahin standen Absätze ohne Symbol und Farbe untereinander.
+  // v3.15.0 (Feinschliff fs3) — Wortverbinder (U+2060) davor: Das ⓘ bricht nie allein in die nächste Zeile
+  const assumed = pct === null || pct === undefined ? ''
+    : `\u2060<span data-role="plug-in-assumed">${infoNote(t('dashboard.tile.plugInSaved'), t('dashboard.plugIn.assumed', { pct: fmt.num(pct, 0) }))}</span>`;
+  const tone = (v) => Number(v) > 0 ? 'ton-ok' : '';
+  // v3.15.0 (Feinschliff fs3) — Teile mit „·“ nur in derselben Zeile (partsHtml); bis dahin hing „… ⓘ ·“ am Zeilenende
+  const row = (...parts) => `<li class="dash-answer__row">${artIcon('pv_erzeugung', { size: 16 })}${partsHtml(parts)}</li>`;
+  const rows = [];
+  let after = '';
+  if (pct === null || pct === undefined) {
+    after = `<p data-role="plug-in-share-missing">${escapeHtml(t('dashboard.plugIn.shareMissing'))}${link('#/household/utilities?field=pv_assumed_self_consumption_pct', 'onboarding.item.selfConsumption.title', 'plug-in-add-share')}</p>`;
+  } else if (p) {
+    const back = p.break_even_ym
+      ? `<span class="muted small" data-role="plug-in-back">${escapeHtml(t(p.break_even_projected ? 'dashboard.tile.plugInExpected' : 'dashboard.tile.plugInBack', { month: fmt.month(p.break_even_ym) }))}</span>` : '';
+    rows.push(row(`<span class="${tone(p.benefit_to_date_eur)}" data-role="plug-in-saved">${rich('dashboard.plugIn.saved', { amount: fmt.eur(p.benefit_to_date_eur) })}</span>${assumed}`, back));
+  } else {
+    const y = pickYearRow(pv.yearly);
+    if (y && y.savings_eur !== null && y.savings_eur !== undefined) {
+      rows.push(row(`<span class="${tone(y.savings_eur)}" data-role="plug-in-saved-year">${rich('dashboard.plugIn.savedYear', { amount: fmt.eur(y.savings_eur), year: y.year })}</span>${assumed}`));
+    }
+    after = `<p class="muted small" data-role="plug-in-price-missing">${escapeHtml(t('pv.plugIn.priceMissing'))}${link(`#/household/meters?art=pv_erzeugung&edit=${encodeURIComponent(facts.meter_id || '')}`, 'pv.plugIn.addPrice', 'plug-in-add-price')}</p>`;
+  }
+  return `<section class="card dash-answer" aria-labelledby="dash-a-plugin" data-role="plug-in-answer">
+        <h2 class="card__title" id="dash-a-plugin">${icon('sonne')} ${escapeHtml(t('dashboard.plugIn.title'))}</h2>
+        ${rows.length ? `<ul class="dash-answer__list">${rows.join('')}</ul>` : ''}${after}
+        <p class="dash-answer__fuss"><a class="btn btn--ghost btn--sm" href="#/utility/pv_erzeugung" data-role="plug-in-details">${escapeHtml(t('dashboard.plugIn.details'))}</a></p>
+      </section>`;
+}
+
+async function renderBeginner(container, { utilities, datasets, todo, settings, summary, summaryError = null, pv = null }) {
   const byKey = new Map(utilities.map(u => [u.key, u]));
   const withContract = moneyMeters(summary?.meters || [], byKey);
-  const answers = await answersHtml({ utilities, datasets, settings, summary, summaryError, todo, lever: true });
+  const answers = await answersHtml({ utilities, datasets, settings, summary, summaryError, todo, lever: true, pv });
 
   // Schaubild zur ersten Antwort: der Vertrag mit dem höchsten Abschlag
   const main = [...withContract].sort((a, b) => Math.abs(Number(b.contract.advance_month) || 0) - Math.abs(Number(a.contract.advance_month) || 0))[0];
@@ -1568,12 +1908,22 @@ async function tenancyBudget() {
   return current ? api.tenancyBudget(current.id) : null;
 }
 
+/**
+ * v3.15.0 (Feinschliff fs3, A5-24) — kleine Zeile unter dem Titel einer Antwort: mit wem abgerechnet wird. „Reicht mein
+ * Abschlag?“ (beim Versorger) und „Reicht die Vorauszahlung?“ (bei der Nebenkostenabrechnung) standen nebeneinander, oft mit
+ * Antworten in Gegenrichtung, ohne dass zu sehen war, dass es zwei Abrechnungen sind. Die Titel bleiben (Doku, Projektseite).
+ */
+function partnerLineHtml(key, role) {
+  return `<p class="card__unter" data-role="${role}">${escapeHtml(t(key))}</p>`;
+}
+
 // v3.13.0 — exportiert für tests/saldo-farbe.test.mjs (Mietverhältnis ohne Preise)
 export function tenancyAnswerHtml(b) {
   // v3.13.0 — ohne Preise kennt die App die Kosten nicht: kein „reicht“ aus der ganzen Vorauszahlung, sondern der Hinweis
   if (b?.price_missing) {
     return `<section class="card dash-answer" aria-labelledby="dash-a-rent">
     <h2 class="card__title" id="dash-a-rent">${icon('block')} ${escapeHtml(t('dashboard.beginner.rent.title'))}</h2>
+    ${partnerLineHtml('dashboard.beginner.rent.sub', 'rent-partner')}
     <p data-role="rent-price-missing">${t('tenancy.budget.priceMissing')}</p>
   </section>`;
   }
@@ -1583,7 +1933,8 @@ export function tenancyAnswerHtml(b) {
   const text = t(credit ? 'dashboard.beginner.rent.enough' : 'dashboard.beginner.rent.short', { amount: fmt.eur0(Math.abs(r)) });   // v3.9.0 (L2)
   return `<section class="card dash-answer" aria-labelledby="dash-a-rent">
     <h2 class="card__title" id="dash-a-rent">${icon('block')} ${escapeHtml(t('dashboard.beginner.rent.title'))}</h2>
-    <p class="${credit ? 'ton-ok' : 'ton-fehler'}">${escapeHtml(text)}</p>
+    ${partnerLineHtml('dashboard.beginner.rent.sub', 'rent-partner')}
+    <p class="${credit ? 'ton-ok' : 'ton-info'}" data-saldo-kind="outlook">${escapeHtml(text)}</p>
     ${!credit && b.suggested_prepayment_eur ? `<p class="muted small">${escapeHtml(t('dashboard.beginner.rent.suggest', { amount: fmt.eur(b.suggested_prepayment_eur) }))}</p>` : ''}
   </section>`;
 }
@@ -1633,17 +1984,21 @@ export async function loadExplainers(utilities, box) {
 // Wallbox → Erfahren; Erfahren mit Viertelstunden → Experte. Jeder Anlass
 // erscheint höchstens einmal je Gerät und Stufe.
 
+// v3.15.0 (#104, E75 F7) — Werte von Home Assistant schlagen keine Stufe mehr vor, sondern bei ausgeschalteter Technik
+// den Schalter „Technik und Anbindungen zeigen“ (levels.js suggestTech); höchstens einmal je Gerät und Stufe wie die
+// übrigen Anlässe, und nie zugleich mit dem Vorschlag der Stufe (der geht vor).
 async function levelSuggestion(utilities, summary = null) {
   const next = nextLevel();
-  if (!next) return '';
+  const askTech = !techShown();
+  if (!next && !askTech) return '';
   const level = currentLevel();
   const [data, series] = await Promise.all([
     summary || api.summary().catch(() => null),
     level === 'advanced' ? api.intervals().catch(() => null) : null,
   ]);
-  const reasons = suggestReasons(level, data?.meters || [], { utilities, intervals: (series?.series || []).length });
+  const reasons = next ? suggestReasons(level, data?.meters || [], { utilities, intervals: (series?.series || []).length }) : [];
   const open = reasons.filter(r => !isDismissed(r));
-  if (!open.length) return '';
+  if (!open.length) return techSuggestion(utilities, data);
   markShown(open);
   const name = t('level.' + next);
   return `<div class="infobox infobox--info infobox--zeile level-hint" role="note" data-reasons="${escapeHtml(open.join(' '))}" data-next="${next}">
@@ -1651,6 +2006,20 @@ async function levelSuggestion(utilities, summary = null) {
       <span class="muted small">${open.map(r => escapeHtml(t('level.reason.' + r))).join(' · ')}</span></span>
     <span class="infobox__aktion">
       <button type="button" class="btn btn--sm btn--primary" data-act="raise">${escapeHtml(t('level.hint.switch', { level: name }))}</button>
+      <button type="button" class="btn btn--sm btn--ghost" data-act="dismiss">${escapeHtml(t('level.hint.dismiss'))}</button>
+    </span>
+  </div>`;
+}
+
+/** v3.15.0 (#104) — Vorschlag „Technik und Anbindungen zeigen“ (Anlass: Werte von Home Assistant), sonst ''. */
+export function techSuggestion(utilities, data) {
+  if (!suggestTech(data?.meters || [], { utilities }) || isDismissed(TECH_REASON)) return '';
+  markShown([TECH_REASON]);
+  return `<div class="infobox infobox--info infobox--zeile level-hint" role="note" data-reasons="${TECH_REASON}" data-role="tech-hint">
+    <span>${escapeHtml(t('tech.dataHint'))}
+      <span class="muted small">${escapeHtml(t('level.reason.homeAssistant'))}</span></span>
+    <span class="infobox__aktion">
+      <button type="button" class="btn btn--sm btn--primary" data-act="tech">${escapeHtml(t('tech.switch'))}</button>
       <button type="button" class="btn btn--sm btn--ghost" data-act="dismiss">${escapeHtml(t('level.hint.dismiss'))}</button>
     </span>
   </div>`;
@@ -1671,6 +2040,7 @@ function bindLevelHint(box) {
   const el = box.querySelector('.level-hint');
   if (!el) return;
   el.querySelector('[data-act="raise"]')?.addEventListener('click', () => { saveLevel(el.dataset.next).catch(e => toastErr(e.message)); });
+  el.querySelector('[data-act="tech"]')?.addEventListener('click', () => { saveTech(true).catch(e => toastErr(e.message)); });   // v3.15.0 (#104)
   el.querySelector('[data-act="dismiss"]')?.addEventListener('click', () => {
     (el.dataset.reasons || '').split(' ').filter(Boolean).forEach(dismiss);
     el.remove();

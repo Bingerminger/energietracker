@@ -76,8 +76,14 @@ final class NginxReadTimeoutTest extends TestCase
         preg_match_all('/fastcgi_read_timeout (\d+)s;/', $conf, $t);
         $values = array_map('intval', $t[1]);
         sort($values);
-        self::assertSame([self::DEFAULT_TIMEOUT_S, self::DEFAULT_TIMEOUT_S, InboxController::READ_TIME_LIMIT_S], $values,
-            'große Körper und API 310 s, nur das Auslesen länger');
+        // v3.15.0 (Paket res) — dazu die eigene Location für das Einspielen einer Sicherung (1 GB), ebenfalls 310 s
+        self::assertSame([self::DEFAULT_TIMEOUT_S, self::DEFAULT_TIMEOUT_S, self::DEFAULT_TIMEOUT_S, InboxController::READ_TIME_LIMIT_S], $values,
+            'große Körper, Sicherung und API 310 s, nur das Auslesen länger');
+        $backup = array_values(array_filter(self::locations(), fn($l) => $l['pattern'] === '^/api(\.php/api)?/backup/import$'));
+        self::assertCount(1, $backup, 'Location der Sicherung');
+        self::assertSame(1, preg_match('/fastcgi_read_timeout (\d+)s;/', $backup[0]['body'], $bt));
+        self::assertGreaterThanOrEqual(\Energietracker\Controllers\BackupController::RESTORE_TIME_LIMIT_S, (int)$bt[1],
+            'nginx wartet mindestens so lange, wie PHP beim Einspielen rechnen darf');
         self::assertGreaterThan(300, self::DEFAULT_TIMEOUT_S, 'Texterkennung (ocr_timeout_s) bis 300 s');
         // Die Location für das Auslesen steht vor der allgemeinen API-Regel (nginx nimmt die erste passende)
         $patterns = array_column(self::locations(), 'pattern');

@@ -22,6 +22,7 @@ import { groupContracts, phasePill, yearsOf } from '../lib/contract-order.js';
 import { chipHtml, personSelectHtml, personPayload } from '../lib/assignee.js';
 import { BONUS_TYPES, bonusTypeLabel, bonusDetailLines } from '../lib/bonus.js';   // v3.7.0 (#35)
 import { infoNote } from '../components/info.js';   // v3.7.0 (#35)
+import { keepNewYearPrice, newYearTaxLines } from '../components/done-dialog.js';   // v3.15.0 (C1) — „Preis bleibt gleich“; st27 Steuer
 import { attachmentNames, attachmentLinksHtml, attachmentIdsOf } from '../lib/attachments.js';   // v3.7.0 — Belege am Vertrag
 import { contractLetterButton, bindContractLetters, LETTER_UTILITIES } from '../lib/letter.js';   // v3.12.0 — „Brief schreiben“ an der Karte; m4b Angaben für Briefe
 import { ADVANCE_EVERY, advanceAmountText, isPerDate, shortPlanEvery, zeroAdvanceSpan, zeroAdvanceText } from '../lib/advance-rhythm.js';   // v3.9.0 (F1034) — Abschlag mit Rhythmus; R2-8 Hinweis zur 0-€-Zeile
@@ -29,6 +30,7 @@ import { dossierHtml, wireDossiers } from '../components/dossier.js';   // v3.7.
 import { subContractHint, deductingSubNames } from '../lib/rest-billing.js';   // v3.9.0 (F1032, #40)
 import { icon, artIcon } from '../lib/icons.js';
 import { maxAttr } from '../lib/text-limits.js';   // v3.13.0 (Paket F) — Höchstlängen
+import { foldHtml, revealIn } from '../lib/blocks.js';   // v3.15.0 (Feinschliff fs3, fs-F7) — der eine Aufklapper
 
 // Titel/Labels werden zur Render-Zeit über t() aufgelöst (nicht beim Modul-
 // Laden, da der Sprachkatalog dann ggf. noch nicht steht).
@@ -50,7 +52,10 @@ const FW_GROUPS = [
 ];
 // v3.1.0 (H6, MKT-13) — § 14a EnWG Modul 1: pauschale Reduzierung des Netzentgelts je Jahr (Strom)
 const GRID_GROUP = { key: 'grid_reduction', titleKey: 'contracts.gridReduction.title', dateKey: 'from', amountKey: 'eur_per_year', amountKey_: 'contracts.unit.eurPerYear', level: 'expert' };
-const groupsFor = (u) => (u?.key === 'fernwaerme' ? [...GROUPS, ...FW_GROUPS] : u?.key === 'strom' ? [...GROUPS, GRID_GROUP] : GROUPS);
+// v3.15.0 (#128, E99 F6) — Einspeisung ohne Grundpreis: Der Server verwirft ihn (ContractService::create/update), bis dahin bot
+// die Maske das Feld trotzdem an und der Betrag ging still verloren (Lektion 17)
+export const groupsFor = (u) => (u?.key === 'fernwaerme' ? [...GROUPS, ...FW_GROUPS] : u?.key === 'strom' ? [...GROUPS, GRID_GROUP]
+  : u?.accounting_kind === 'feed_in' ? GROUPS.filter(g => g.key !== 'base_prices') : GROUPS);
 // v3.1.0 (H6, #17) — Arbeitspreis je Zähler eines Gruppenvertrags (HT/NT)
 const memberGroup = (m) => ({ key: `wpm:${m.id}`, title: m.name || m.id, dateKey: 'from', amountKey: 'ct_per_kwh', amountKey_: 'contracts.unit.ctPerKwh' });
 function groupDef(key) {
@@ -212,6 +217,18 @@ async function refresh(container, u) {
     });
   });
 
+  // v3.15.0 (C1) — neues Jahr ohne neuen Preis: „Preis bleibt gleich“ hakt den Hinweis für das Jahr ab (wie unter „Zu tun“)
+  container.querySelectorAll('[data-keep-price]').forEach(b => {
+    b.addEventListener('click', async () => {
+      const c = contracts.find(x => x.id === b.getAttribute('data-keep-price'));
+      const n = c?.new_year_price;
+      if (!n?.uid) return;
+      b.disabled = true;
+      const event = { uid: n.uid, occurrence: n.occurrence, title: t('contracts.card.newYearPrice', { date: fmt.date(n.from) }), ref: { year: n.year } };
+      if (!await keepNewYearPrice({ event, onChange: () => refresh(container, u) })) b.disabled = false;
+    });
+  });
+
   // v3.11.0 (D, #54) — Widerspruch an der Karte: Ende übernehmen oder „Beides stimmt“
   container.querySelectorAll('[data-conflict-fix]').forEach(b => {
     b.addEventListener('click', async () => {
@@ -301,7 +318,7 @@ async function confirmSupersede(contracts, payload, existing) {
 // v2.5.3 (UI-04) — Pflichtangaben, die das Backend nicht verlangt: Ein Vertrag
 // ohne Namen und ohne Arbeitspreis wurde gespeichert, als „aktiv" geführt und
 // kippte Saldo und Prognose. Liefert das erste fehlerhafte Feld oder null.
-function checkContractBasics(form, { workingRows, workingMsg, workingLabel, dateOf, amountOf }) {
+export function checkContractBasics(form, { workingRows, workingMsg, workingLabel, dateOf, amountOf }) {   // v3.15.0 (fs3) exportiert für die Tests
   const provider = form.querySelector('[name="provider"]');
   const tariff   = form.querySelector('[name="tariff_name"]');
   const nameMsg  = form.querySelector('[data-role="name-msg"]');
@@ -335,6 +352,7 @@ function checkContractBasics(form, { workingRows, workingMsg, workingLabel, date
     const first = workingRows[0];
     showFieldError(null, workingMsg, t('contracts.modal.workingPriceRequired', { group: workingLabel }));
     first?.querySelectorAll('input').forEach(i => i.classList.add('invalid'));
+    if (first) revealIn(first);   // v3.15.0 (Feinschliff fs3, fs-F7) — steht die Zeile im zugeklappten Abschnitt: aufklappen
     first?.querySelector('input')?.focus();
     return first || workingMsg;
   }
@@ -347,14 +365,25 @@ function checkContractBasics(form, { workingRows, workingMsg, workingLabel, date
 // Vertrag hieß hier „VERGANGEN“, auf der Seite der Verbrauchsart „VERLÄNGERT“.
 // Angebote (Schattenverträge) rechnen nirgends mit und stehen am Ende.
 
+let pastSeq = 0;
+
+/**
+ * v3.15.0 (Feinschliff fs3, fs-F7) — ein Abschnitt des Wasservertrags (Trinkwasser, Schmutzwasser, Niederschlagswasser,
+ * Abschläge, Boni) im einen Aufklapper der App, mit eigenem Rahmen; bis dahin <details> mit Inline-Stil. Offen wie bisher
+ * (Boni zu). Felder bleiben im Formular, auch zugeklappt; fehlt der Arbeitspreis, klappt checkContractBasics den Abschnitt
+ * auf (revealIn), bevor der Fokus ins Feld geht.
+ */
+function waterSection(id, iconName, title, body, open = true) {
+  return foldHtml({ id: `water-${id}-head`, level: 3, icon: iconName, title, open, cls: 'water-section', role: `water-${id}`, body });
+}
 /** Eine Gruppe der Vertragsliste; „Beendet“ zum Aufklappen. */
 function renderContractGroup(g, meters, u, groups, docNames = new Map()) {
   const cards = g.items.map(c => renderContractCard(c, meters, u, groups, docNames)).join('');
   if (g.group === 'past') {
-    return `<details class="contract-group" data-phase-group="past"${g.collapsed ? '' : ' open'}>
-      <summary class="contract-group__title">${escapeHtml(tp('contracts.phaseGroup.past', g.items.length))}</summary>
-      ${cards}
-    </details>`;
+    // v3.15.0 (Feinschliff fs3, fs-F7) — der eine Aufklapper der App statt <details>; ab drei beendeten zu, wie bisher
+    return foldHtml({ id: `contract-group-past-${++pastSeq}-head`, level: 2, flat: true, cls: 'contract-group',
+      headCls: 'contract-group__title', data: { 'phase-group': 'past' }, open: !g.collapsed,
+      title: tp('contracts.phaseGroup.past', g.items.length), body: cards });
   }
   const intro = g.group === 'shadow'
     ? `<p class="muted small">${escapeHtml(t('contracts.phaseGroup.shadowHint'))} <a href="#/tariffs">${escapeHtml(t('contracts.phaseGroup.toTariffs'))}</a></p>` : '';
@@ -485,6 +514,27 @@ function conflictHtml(c) {
   }).join('');
 }
 
+/**
+ * v3.15.0 (C1) — neues Jahr ohne neuen Preis, aus `new_year_price` des Servers (NewYearPrice, dieselbe Regel wie „Zu tun“):
+ * „Kein Preis ab 01.01.2027 eingetragen.“, womit die Prognose weiterrechnet, „Neuen Preis eintragen“ (der Dialog des
+ * Vertrags) und „Preis bleibt gleich“ (abhaken wie unter „Zu tun“, mit Rückgängig). Exportiert für die Tests.
+ */
+export function newYearPriceHtml(c) {
+  const n = c?.new_year_price;
+  if (!n || c.is_shadow) return '';
+  // v3.15.0 (st27) — Steueränderung zum 01.01.: ihre Sätze als eigener Absatz (dieselben wie „Zu tun“, newYearTaxLines),
+  // hier unter dem Satz zu § 118 Abs. 55 EnWG „Hinweis, keine Rechtsberatung.“ (L-ST27-2 F12)
+  const tax = newYearTaxLines(n.tax_change, n.guarantee_until, { notAdvice: true });
+  return `<div class="infobox infobox--achtung small" data-role="new-year-price" data-year="${escapeHtml(String(n.year ?? ''))}">
+      <p><strong>${escapeHtml(t('contracts.card.newYearPrice', { date: fmt.date(n.from) }))}</strong> ${escapeHtml(t('dashboard.todo.newYearPriceSub', { date: fmt.date(n.last_price_from) }))}</p>${tax.length ? `
+      <p data-role="new-year-tax">${escapeHtml(tax.join(' '))}</p>` : ''}
+      <div class="section-actions">
+        <button type="button" class="btn btn--sm btn--primary" data-edit-contract="${escapeHtml(c.id)}">${escapeHtml(t('contracts.card.newYearPriceAdd'))}</button>
+        <button type="button" class="btn btn--sm btn--ghost" data-keep-price="${escapeHtml(c.id)}">${escapeHtml(t('dashboard.todo.newYearPriceKeep'))}</button>
+      </div>
+    </div>`;
+}
+
 function renderContractCard(c, meters, u, groups = [], docNames = new Map()) {
   const meter = meters.find(m => m.id === c.meter_id);
   const group = c.meter_group_id ? groups.find(g => g.id === c.meter_group_id) : null;
@@ -509,7 +559,8 @@ function renderContractCard(c, meters, u, groups = [], docNames = new Map()) {
   } else {
     summary = [
       tp('contracts.summary.workingPrices', c.working_prices?.length || 0),
-      tp('contracts.summary.basePrices',    c.base_prices?.length || 0),
+      // v3.15.0 (#128, E99 F6) — Einspeisung: kein Grundpreis, auch nicht als „0 Grundpreise“
+      ...(u.accounting_kind === 'feed_in' ? [] : [tp('contracts.summary.basePrices', c.base_prices?.length || 0)]),
       tp('contracts.summary.advances',      c.advance_payments?.length || 0),
       tp('contracts.summary.bonuses',       c.bonuses?.length || 0),
       ...special,
@@ -540,6 +591,7 @@ function renderContractCard(c, meters, u, groups = [], docNames = new Map()) {
       </div>
       ${forLettersHtml(c, u)}
       ${coverageHtml(c)}
+      ${newYearPriceHtml(c)}
       ${conflictHtml(c)}
       ${restHintHtml(c, u, meter, group)}
       ${bonusCardHtml(c)}
@@ -564,7 +616,10 @@ async function openContractModal(u, meters, existing, contracts = [], groups = [
   }
   const people = await api.people().catch(() => []);   // v3.7.0 — Auswahl „Zuständig“
   // v3.14.0 — Land für den Hinweis unter der Kündigungsfrist (Grundversorgung nur mit Rechtsregeln)
-  const country = SUPPLY_KIND_UTILITIES.includes(u?.key) ? ((await getSettings().catch(() => null))?.country || 'DE') : null;
+  // v3.15.0 (F1045) — auch für die Aufteilung bei Preisänderung (Gradtagzahlen kennt nur der deutsche Länderkern)
+  // v3.15.0 (#128) — auch für den Hinweis am Abschlag der Einspeisung (§ 26 Abs. 1 EEG nur in Deutschland)
+  const country = SUPPLY_KIND_UTILITIES.includes(u?.key) || offersQuantitySplit(u) || u?.accounting_kind === 'feed_in'
+    ? ((await getSettings().catch(() => null))?.country || 'DE') : null;
   return new Promise(resolve => {
     const isEdit = !!existing;
     // v2.12.0 (Review UI-16) — die ersten Preiszeilen gelten ab Vertragsbeginn;
@@ -665,6 +720,7 @@ async function openContractModal(u, meters, existing, contracts = [], groups = [
               </select>
               <span class="settings-field__hint">${t('contracts.modal.noticeModeHint')}</span>
             </div>
+            ${quantitySplitHtml(u, initial.quantity_split, country)}
             <div class="field field--s" data-min-level="advanced">
               <label>${t('contracts.modal.minTermEnd')}</label>
               <input class="input" type="date" name="min_term_end"
@@ -681,7 +737,8 @@ async function openContractModal(u, meters, existing, contracts = [], groups = [
           </div>
         </fieldset>
 
-        ${priceGroups.map(g => renderGroupSection(g, initial[g.key] || [])).join('')}
+        ${priceGroups.map(g => renderGroupSection(g.key === 'advance_payments' && feedInAdvanceHint(u, country)
+          ? { ...g, hint: feedInAdvanceHint(u, country) } : g, initial[g.key] || [])).join('')}
         <div data-role="member-prices" data-min-level="expert">${memberPricesHtml(initial.meter_group_id, meters, initial.working_prices_by_meter)}</div>
         ${u?.key === 'fernwaerme' ? `
         <!-- v3.7.0 — die Anschlussleistung für alle (sie trägt den Leistungspreis), die Kennwerte ab Experte -->
@@ -694,10 +751,11 @@ async function openContractModal(u, meters, existing, contracts = [], groups = [
               <input class="input" name="co2_g_per_kwh" type="text" inputmode="decimal" value="${escapeHtml(formatForInput(initial.co2_g_per_kwh))}"></div>
             <div class="field field--m" data-min-level="expert"><label>${t('contracts.fw.primaryEnergy')}</label>
               <input class="input" name="primary_energy_factor" type="text" inputmode="decimal" value="${escapeHtml(formatForInput(initial.primary_energy_factor))}"></div>
+            ${heatEts1Html(initial.co2_heat_ets1)}
           </div>
         </fieldset>` : ''}
 
-        ${u?.key === 'strom' ? renderGroupSection(GRID_GROUP, initial[GRID_GROUP.key] || []) + gridTouHtml(initial.grid_tou) : ''}
+        ${u?.key === 'strom' ? renderGroupSection(GRID_GROUP, initial[GRID_GROUP.key] || []) + gridModule2Html(initial.grid_module2) + gridTouHtml(initial.grid_tou) : ''}
 
         ${renderBonusSection(initial.bonuses || [])}
 
@@ -764,6 +822,8 @@ async function openContractModal(u, meters, existing, contracts = [], groups = [
             // v3.11.0 (Paket vertrag, B2) — Fernwärme: erst über zehn Jahren (§ 32 AVBFernwärmeV)
             if ((saved?.warnings || []).includes('term_over_10_years')) toastErr(t('contracts.hint.termOver10y'));
             if ((saved?.warnings || []).includes('contract_conflict')) toastErr(t('contracts.hint.conflict'));   // v3.11.0 (D, #54)
+            // v3.15.0 (#128, E99 F2c) — Einspeisung: Abschlag ab einem Tag mitten im Monat (gespeichert, nur der Hinweis)
+            if ((saved?.warnings || []).includes('feed_in_advance_mid_month')) toastErr(t('contracts.hint.feedInAdvanceMidMonth'));
             close(true); resolve(true);
           } catch (e) { toastErr(e.message); }
         }));
@@ -865,6 +925,16 @@ function gridTouRow(w = {}) {
   </div>`;
 }
 
+// v3.15.0 (B3, E55) — § 14a Modul 2: Kennung am Vertrag eines eigenen Zählpunkts (Wärmepumpe, Wallbox). Die Prüfung
+// des Messentgelts kennt damit die Grenze für steuerbare Verbrauchseinrichtungen; nicht zusammen mit Modul 1.
+function gridModule2Html(on) {
+  return `<fieldset class="fgroup" data-role="grid-module2" data-min-level="expert">
+    <legend>${escapeHtml(t('contracts.gridModule2.title'))}</legend>
+    <label class="check"><input type="checkbox" name="grid_module2" ${on === true ? 'checked' : ''}> ${escapeHtml(t('contracts.gridModule2.label'))}</label>
+    <p class="fgroup__hint">${escapeHtml(t('contracts.gridModule2.hint'))}</p>
+  </fieldset>`;
+}
+
 function gridTouHtml(tou) {
   return `<fieldset class="fgroup" data-role="grid-tou" data-min-level="expert">
     <legend>${t('contracts.gridTou.title')}</legend>
@@ -924,7 +994,9 @@ function renderGroupSection(g, entries, nested = false) {
         ${entries.map(e => renderEntryRow(g, e, entries)).join('')}
       </div>
       ${g.key === 'working_prices' && perM3Ctx ? gasFactorNoteHtml() + renderPerM3() : ''}
-      ${g.key === 'working_prices' ? `<p class="fgroup__hint" data-role="price-origin-hint" data-min-level="advanced">${escapeHtml(t('contracts.modal.priceOriginHint'))}</p>` : ''}`;
+      ${g.key === 'working_prices' ? `<p class="fgroup__hint" data-role="price-origin-hint" data-min-level="advanced">${escapeHtml(t('contracts.modal.priceOriginHint'))}</p>` : ''}
+      ${g.key === 'advance_payments' && !nested ? `<p class="fgroup__hint" data-role="advance-inherit-hint" data-min-level="advanced">${escapeHtml(t('contracts.modal.advanceInheritHint'))}</p>` : ''}
+      ${g.hint ? `<p class="fgroup__hint" data-role="feed-in-advance-hint">${escapeHtml(g.hint)}</p>` : ''}`;
   return nested
     ? `<div class="entry-group entry-group--nested" role="group" aria-labelledby="${ids}-title" ${attrs}>
         <div class="entry-group__head"><span class="fgroup__title" id="${ids}-title">${title}</span>${add}</div>${inner}
@@ -956,8 +1028,8 @@ function gasFactorNoteHtml() {
 
 function renderPerM3() {
   return `
-    <details class="perm3" data-perm3>
-      <summary>${t('contracts.perM3.toggleTitle')}</summary>
+    <div class="perm3" data-perm3>${/* v3.15.0 (Feinschliff fs3, fs-F7) — der eine Aufklapper der App (Hilfe ohne Pflichtfeld) */ ''}
+    ${foldHtml({ id: 'perm3-head', level: 3, flat: true, role: 'perm3', title: t('contracts.perM3.toggleTitle'), body: `
       <div class="fgrid">
         <div class="field field--s">
           <label for="perm3-price">${t('contracts.perM3.label')}</label>
@@ -971,8 +1043,8 @@ function renderPerM3() {
           <button type="button" class="btn btn--ghost" data-action="perm3-apply" disabled>${t('contracts.perM3.apply')}</button>
         </div>
       </div>
-      <p class="muted perm3__result" data-perm3-result aria-live="polite"></p>
-    </details>`;
+      <p class="muted perm3__result" data-perm3-result aria-live="polite"></p>` })}
+    </div>`;
 }
 
 /**
@@ -1087,6 +1159,56 @@ export function collectLetterFields(form, payload) {
   return payload;
 }
 
+/**
+ * v3.15.0 (F1045) — Arten, deren Vertrag das Verfahren der Mengenaufteilung wählen kann: Zählerstände, Verträge, Verbrauch
+ * nach dem Wetter (Gas, Fernwärme; wie ContractService::offersQuantitySplit).
+ */
+// v3.15.0 (co2) — Fernwärme: Wärme aus einer Anlage im EU-ETS 1 (eigener CO₂-Preis, § 3 Abs. 4 CO2KostAufG). Ohne Angabe
+// „weiß nicht“: Die App rechnet dann mit dem BEHG-Preis und nennt die Spanne (exportiert für tests/co2-ets1.test.mjs)
+export function heatEts1Html(value) {
+  const cur = value === 'yes' || value === 'no' ? value : 'unknown';
+  // ab Experte wie der CO₂-Faktor daneben und die Karte „CO₂-Preis“, die die Angabe nutzt
+  return `<div class="field field--full" data-role="fw-ets1" data-min-level="expert"><label for="fw-co2-ets1">${t('contracts.fw.ets1')}</label>
+              <select class="select" id="fw-co2-ets1" name="co2_heat_ets1">
+                ${['unknown', 'yes', 'no'].map(v => `<option value="${v}" ${cur === v ? 'selected' : ''}>${t('contracts.fw.ets1Option.' + v)}</option>`).join('')}
+              </select>
+              <span class="settings-field__hint">${t('contracts.fw.ets1Hint')}</span></div>`;
+}
+
+/** „weiß nicht“ bleibt leer (null), damit der Vertrag ohne Angabe derselbe bleibt. */
+export function heatEts1Value(form) {
+  const v = form.elements?.namedItem('co2_heat_ets1')?.value || 'unknown';
+  return v === 'yes' || v === 'no' ? v : null;
+}
+
+export function offersQuantitySplit(u) {
+  return !!u && !!u.hgt_relevant && u.reading_kind !== 'delivery' && u.has_contracts !== false;
+}
+
+/** v3.15.0 (F1045) — Auswahl „Aufteilung bei Preisänderung“ (nur mit dem deutschen Länderkern, ab „Erfahren“) */
+/**
+ * v3.15.0 (#128, E99 F2c) — Hinweis an der Abschlagsgruppe der Einspeisung: „Gültig ab“ ist der erste Monat, für den der Betrag
+ * gilt. In Deutschland mit dem Takt aus § 26 Abs. 1 EEG (zum 15. für den Vormonat), sonst ohne Rechtsregel. Leer bei anderen Arten.
+ * @param {object|null|undefined} u  Verbrauchsart
+ * @param {string|null} country
+ * @returns {string}
+ */
+export function feedInAdvanceHint(u, country) {
+  if (u?.accounting_kind !== 'feed_in') return '';
+  return t(country === 'DE' ? 'contracts.modal.feedInAdvanceHint' : 'contracts.modal.feedInAdvanceHintGeneric');
+}
+
+export function quantitySplitHtml(u, value, country) {
+  if (!offersQuantitySplit(u) || country !== 'DE') return '';
+  return `<div class="field field--m" data-min-level="advanced" data-role="quantity-split">
+              <label for="cf-quantity-split">${t('contracts.modal.quantitySplit')}</label>
+              <select class="select" id="cf-quantity-split" name="quantity_split">
+                ${['', 'degree_days', 'days'].map(k => `<option value="${k}"${(value || '') === k ? ' selected' : ''}>${escapeHtml(t('contracts.modal.quantitySplitOption.' + (k || 'auto')))}</option>`).join('')}
+              </select>
+              <span class="settings-field__hint">${t('contracts.modal.quantitySplitHint')}</span>
+            </div>`;
+}
+
 function supplyKindHtml(value) {
   return `<div class="field field--m" data-role="supply-kind">
               <label for="cf-supply-kind">${t('contracts.modal.supplyKind')}</label>
@@ -1199,7 +1321,10 @@ function bindEntryGroupHandlers(modalEl, root = modalEl) {
       const g = groupDef(gKey);
       if (!g) return;
       const wrap = document.createElement('div');
-      wrap.innerHTML = renderEntryRow(g, { [g.dateKey]: '', [g.amountKey]: '' });
+      // v3.15.0 (B-06) — eine neue Abschlagszeile zeigt den Rhythmus der neuesten Zeile vor (sichtbar, änderbar); die Termine
+      // übernimmt der Server, solange niemand einen anderen Rhythmus wählt
+      const prevEvery = gKey === 'advance_payments' ? Number(group.querySelector('.entry-row [data-role="every"]')?.value || 1) : 1;
+      wrap.innerHTML = renderEntryRow(g, { [g.dateKey]: '', [g.amountKey]: '', ...(prevEvery > 1 ? { every_months: prevEvery } : {}) });
       const row = wrap.firstElementChild;
       group.querySelector('.entries').prepend(row);   // v3.4.0 (N1021) — neueste oben
       bindRowHandlers(modalEl, row);
@@ -1562,8 +1687,10 @@ function collectEntries(group, g) {
     if (!amount && (!date || dateEl.dataset.auto === '1')) return;
     const entry = { [g.dateKey]: date, [g.amountKey]: amountValue(amount) };
     // v3.9.0 (F1034) — Rhythmus und genannte Termine des Abschlags (monatlich fehlt beides, wie bisher)
-    const every = Number(row.querySelector('[data-role="every"]')?.value || 1);
-    if (every > 1) entry.every_months = every;
+    const everyEl = row.querySelector('[data-role="every"]');
+    const every = Number(everyEl?.value || 1);
+    // v3.15.0 (B-06) — der Rhythmus immer mit (auch „monatlich“): Eine neue Zeile erbt die Termine des Plans nur ohne Angabe
+    if (everyEl) entry.every_months = every;
     const due = (row.querySelector('[data-role="due"]')?.value || '').split(',').filter(Boolean);
     if (due.length) entry.due_dates = due;
     // v3.11.0 (F1035) — Herkunft des Preises (Posteingang, Paket vertrag) nicht beim Bearbeiten verlieren;
@@ -1606,6 +1733,8 @@ function collectPayload(form, u = null) {
   };
   // v3.11.0 (F1035, Paket vertrag) — Grundversorgung oder Sondervertrag (Strom, Gas); leer = nicht angegeben
   if (form.supply_kind) payload.supply_kind = form.supply_kind.value || null;
+  // v3.15.0 (F1045) — Aufteilung bei Preisänderung; leer = Vorgabe des Lands
+  if (form.quantity_split) payload.quantity_split = form.quantity_split.value || null;
 
   for (const g of groupsFor(u)) {
     payload[g.key] = collectEntries(form.querySelector(`[data-group="${g.key}"]`), g);
@@ -1613,6 +1742,8 @@ function collectPayload(form, u = null) {
   // v3.3.0 (F1021) — § 14a Modul 3
   const tou = collectGridTou(form);
   if (tou !== undefined) payload.grid_tou = tou;
+  // v3.15.0 (B3, E55) — § 14a Modul 2 (nur Strom; „nein“ entfernt die Kennung)
+  if (form.grid_module2) payload.grid_module2 = form.grid_module2.checked;
   // v3.1.0 (H6, #17) — Gruppenvertrag mit Arbeitspreisen je Mitglied
   if (target.startsWith('g:')) {
     payload.meter_group_id = target.slice(2);
@@ -1653,6 +1784,7 @@ function collectPayload(form, u = null) {
       const raw = form[k]?.value.trim() ?? '';
       payload[k] = raw === '' ? null : amountValue(raw);
     }
+    payload.co2_heat_ets1 = heatEts1Value(form);   // v3.15.0 (co2)
   }
   collectLetterFields(form, payload);   // v3.12.0 (m4b)
   return payload;
@@ -1785,18 +1917,12 @@ function waterFormHtml(c, meters, u, people = [], existing = null) {
       </div>
 
       <!-- Trinkwasser -->
-      <details open style="margin-top:var(--sp-4);border:1px solid var(--border-1);border-radius:var(--r-md);padding:12px 14px">
-        <summary style="cursor:pointer;font-weight:600;color:var(--text-1)">${artIcon('wasser', { size: 16 })} ${t('contracts.water.tw')}</summary>
-        <div style="margin-top:12px">
+      ${waterSection('tw', 'art-wasser', t('contracts.water.tw'), `
           ${renderWaterEntryGroup('tw-working', t('contracts.water.twWorking'), c.trinkwasser?.working_prices || [], ['from', 'ct_per_m3'], [t('contracts.water.colDate'), t('contracts.water.colCtM3')])}
-          ${renderWaterEntryGroup('tw-base', t('contracts.water.twBase'), c.trinkwasser?.base_prices || [], ['from', 'eur_per_month'], [t('contracts.water.colDate'), t('contracts.water.colEurMonth')])}
-        </div>
-      </details>
+          ${renderWaterEntryGroup('tw-base', t('contracts.water.twBase'), c.trinkwasser?.base_prices || [], ['from', 'eur_per_month'], [t('contracts.water.colDate'), t('contracts.water.colEurMonth')])}`)}
 
       <!-- Schmutzwasser -->
-      <details open style="margin-top:var(--sp-3);border:1px solid var(--border-1);border-radius:var(--r-md);padding:12px 14px">
-        <summary style="cursor:pointer;font-weight:600;color:var(--text-1)">${icon('hahn', { size: 16 })} ${t('contracts.water.sw')}</summary>
-        <div style="margin-top:12px">
+      ${waterSection('sw', 'hahn', t('contracts.water.sw'), `
           <div class="field">
             <label>${t('contracts.water.basis')}</label>
             <label class="check">
@@ -1828,34 +1954,20 @@ function waterFormHtml(c, meters, u, people = [], existing = null) {
           </fieldset>
           ${renderWaterEntryGroup('sw-working', t('contracts.water.swWorking'), sw.working_prices || [], ['from', 'ct_per_m3'], [t('contracts.water.colDate'), t('contracts.water.colCtM3')])}
           ${/* v3.9.0 (F1034) — Grundpreis auch für Schmutzwasser (Basis- und Bereitstellungspreis) */ ''}
-          ${renderWaterEntryGroup('sw-base', t('contracts.water.swBase'), sw.base_prices || [], ['from', 'eur_per_month'], [t('contracts.water.colDate'), t('contracts.water.colEurMonth')])}
-        </div>
-      </details>
+          ${renderWaterEntryGroup('sw-base', t('contracts.water.swBase'), sw.base_prices || [], ['from', 'eur_per_month'], [t('contracts.water.colDate'), t('contracts.water.colEurMonth')])}`)}
 
       <!-- Niederschlagswasser -->
-      <details open style="margin-top:var(--sp-3);border:1px solid var(--border-1);border-radius:var(--r-md);padding:12px 14px">
-        <summary style="cursor:pointer;font-weight:600;color:var(--text-1)">${icon('regen', { size: 16 })} ${t('contracts.water.nw')}</summary>
-        <div style="margin-top:12px">
-          ${renderWaterEntryGroup('nw-rates', t('contracts.water.nwRates'), c.niederschlagswasser?.rates || [], ['from', 'eur_per_m2_year', 'versiegelte_flaeche_m2'], [t('contracts.water.colDate'), t('contracts.water.colEurM2Year'), t('contracts.water.colSealedM2')])}
-        </div>
-      </details>
+      ${waterSection('nw', 'regen', t('contracts.water.nw'), `
+          ${renderWaterEntryGroup('nw-rates', t('contracts.water.nwRates'), c.niederschlagswasser?.rates || [], ['from', 'eur_per_m2_year', 'versiegelte_flaeche_m2'], [t('contracts.water.colDate'), t('contracts.water.colEurM2Year'), t('contracts.water.colSealedM2')])}`)}
 
       <!-- Abschläge -->
-      <details open style="margin-top:var(--sp-3);border:1px solid var(--border-1);border-radius:var(--r-md);padding:12px 14px">
-        <summary style="cursor:pointer;font-weight:600;color:var(--text-1)">${icon('abschlag', { size: 16 })} ${t('contracts.water.advances')}</summary>
-        <div style="margin-top:12px">
+      ${waterSection('ap', 'abschlag', t('contracts.water.advances'), `
           ${/* v3.9.0 (F1034) — Abschlagsplan mit Rhythmus: Betrag je Termin */ ''}
-          ${renderWaterEntryGroup('ap', t('contracts.water.apPlan'), c.advance_payments || [], ['from', 'amount_eur', 'every_months'], [t('contracts.water.colDate'), t('contracts.water.colEurDue'), t('contracts.advance.every')])}
-        </div>
-      </details>
+          ${renderWaterEntryGroup('ap', t('contracts.water.apPlan'), c.advance_payments || [], ['from', 'amount_eur', 'every_months'], [t('contracts.water.colDate'), t('contracts.water.colEurDue'), t('contracts.advance.every')])}`)}
 
       <!-- Bonuses -->
-      <details style="margin-top:var(--sp-3);border:1px solid var(--border-1);border-radius:var(--r-md);padding:12px 14px">
-        <summary style="cursor:pointer;font-weight:600;color:var(--text-1)">${icon('bonus', { size: 16 })} ${t('contracts.water.bonuses')}</summary>
-        <div style="margin-top:12px">
-          ${renderWaterBonusGroup(c.bonuses || [])}
-        </div>
-      </details>
+      ${waterSection('bonus', 'bonus', t('contracts.water.bonuses'), `
+          ${renderWaterBonusGroup(c.bonuses || [])}`, false)}
 
       <!-- v3.5.0 (GitHub #34) — Sonderzahlungen: derselbe Abschnitt wie im
            Standardvertrag (Raster N1021), nach den Boni -->

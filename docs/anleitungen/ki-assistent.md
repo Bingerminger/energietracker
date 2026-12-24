@@ -16,7 +16,7 @@ Seit **v3.12.0** spricht der Energietracker das **Model Context Protocol
 KI ist dabei die Oberfläche, der Energietracker die Akte dahinter: Er rechnet,
 die KI erzählt. Sie bekommt dieselben Zahlen wie die Ansichten der App, jede
 mit ihrer [Herkunft](../verstehen/18-herkunft.md) (gemessen, eingetragen,
-verteilt, angenommen, geschätzt).
+gesetzlich, verteilt, angenommen, geschätzt).
 
 Die Schnittstelle ist **ab Werk aus**. Ein Verwalter schaltet sie ein und
 legt für jedes KI-Programm einen eigenen Schlüssel an.
@@ -77,7 +77,7 @@ Assistant lässt sich der Grundverbrauch neben deine Zählerstände legen.
 | | Text in einen Chat kopieren | Über MCP |
 |---|---|---|
 | Aktualität | Stand des Kopierens | bei jeder Frage neu aus deinen Daten |
-| Herkunft je Zahl | geht verloren | gemessen, eingetragen, verteilt, angenommen oder geschätzt steht an jeder Zahl |
+| Herkunft je Zahl | geht verloren | gemessen, eingetragen, gesetzlich, verteilt, angenommen oder geschätzt steht an jeder Zahl |
 | Wer rechnet | das Sprachmodell | der Energietracker, die KI erzählt |
 | Ändern | von Hand | nur als Vorschlag, den du bestätigst |
 
@@ -330,6 +330,7 @@ Prompts oder als Befehle, wenn du `/` tippst:
 | `yearly_report` | Jahresbericht wie das PDF der App | `year` (sonst das Vorjahr), `billing_period` (`true`: Abrechnungsjahr) |
 | `bill_review` | Rechnung prüfen: stimmt sie, Gründe, Abweichung in Euro und Menge | `document_id` (Posteingang) oder `bill_id` (erfasst), `utility` |
 | `deadlines_check` | Was steht an: was zu tun ist, bis wann, wer zuständig ist | `days` (1 bis 366, sonst 90) |
+| `workshop_proposal` | Vorschlag für die Werkstatt: aus dem Haus heute und den Hebeln eine passende Auswahl, die du in der App übernimmst *(v3.15.0)* | keine |
 <!-- /mcp-prompts -->
 
 **Ressourcen** sind Lesestoff für die KI (je nach Programm zum Anhängen):
@@ -348,11 +349,16 @@ Prompts oder als Befehle, wenn du `/` tippst:
 <!-- mcp-tools -->
 - **Lesen** (Bereich `mcp`): `get_overview` (Einstieg: wie steht es?),
   `list_meters`, `get_deadlines`, `get_contracts`, `get_consumption`,
-  `get_forecast`, `run_scenario` (was wäre wenn), `list_readings`,
+  `get_forecast`, `get_dynamic_tariff_check` (lohnt sich ein dynamischer
+  Tarif?), `run_scenario` (was wäre wenn), `run_house_scenario`
+  (Heizung, Strom und PV des Hauses zusammen), `get_workshop_stages`
+  (die Werkstatt in drei Stufen: heute, nach dem Sparen, nach der
+  Investition), `list_readings`,
   `list_bills`, `check_bill`, `get_insights`, `get_yearly_report`,
   `list_documents`, `get_document`, `get_document_schema`.
 - **Vorschlagen und übernehmen** (Bereich `mcp_write`): `read_document` (die
   KI liest ein Dokument selbst aus), `propose_reading`, `propose_document`,
+  `propose_workshop_scenario` (der Werkstatt eine Auswahl vorschlagen, *v3.15.0*),
   `apply_proposal`, `cancel_proposal`.
 <!-- /mcp-tools -->
 
@@ -451,6 +457,36 @@ Der Verlauf nennt beides: **KI (Schlüssel „…“), bestätigt von** dir.
    €).* Die Zahlen stehen im Satz, damit du sie vergleichen kannst. Der Anbieter steht
    nur daneben, als Text aus dem Dokument.
 3. Du vergleichst mit der Rechnung und klickst **Übernehmen**, oder **Ablehnen**.
+
+<a id="werkstatt"></a>
+
+### Beispiel: ein Vorschlag für die Werkstatt *(v3.15.0)*
+
+<!-- doc-claim: ki-workshop-proposal (McpWorkshopProposalDocsTest) -->
+Die KI kann der [Werkstatt in drei Stufen](was-waere-wenn.md) eine Auswahl vorschlagen: Hebel aus Stufe 2, Technik
+und Rahmen aus Stufe 3. **Gespeichert wird dabei nichts**, auch nicht mit deiner Zustimmung im
+KI-Programm.
+
+1. Du schreibst: „Was können wir sparen? Schlag mir etwas für die Werkstatt vor.“ Oder du wählst
+   den Prompt `workshop_proposal`.
+2. Die KI liest mit `get_workshop_stages`, was das Haus heute kostet und was die Suche im Budget
+   findet, und ruft dann `propose_workshop_scenario` auf, mit einem Satz, warum.
+3. Sie antwortet sinngemäß: „Vorschlag angelegt: *Werkstatt: Räume kühler: 1 Grad kühler;
+   Wärmepumpe; Budget 40.000 €; Kredit, 10 Jahre. Im Monat 346 € statt heute 365 €. …*
+   Du siehst ihn in der App unter Prognose → Was können wir sparen? → Vorschlag der KI.“
+   Die Beträge sind erfunden; die echten rechnet der Energietracker selbst.
+4. In der Werkstatt steht oben die Karte **Vorschlag der KI** mit dem Satz der KI, der Auswahl und
+   den Beträgen. **Ansehen** stellt den Vorschlag unten in den Vergleich der Varianten, gerechnet
+   mit euren übrigen Eingaben. **Übernehmen** setzt die Eingaben der Werkstatt. **Verwerfen** lehnt
+   ihn ab.
+
+Was die KI nicht vorschlägt: Kosten, Preise, Zins und Wetter, und **nie eine Förderung**. Die
+Grenzen sind die der Regler der Seite. Ein Vorschlag für die Werkstatt wird **immer in der App
+übernommen**, auch wenn der Schalter „Übernahme nur in der App bestätigen“ aus ist, und gilt
+24 Stunden. Der Verlauf hält fest, dass ihr ihn übernommen habt; „Rückgängig“ gibt es dafür
+nicht, weil keine Daten geändert wurden. Im Beispielhaushalt „Schaufenster“ steht ein
+vorbereiteter Vorschlag, als **Beispiel, ohne KI** gekennzeichnet.
+<!-- /doc-claim -->
 
 ### Was immer gilt
 

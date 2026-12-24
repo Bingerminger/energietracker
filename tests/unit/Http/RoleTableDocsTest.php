@@ -39,12 +39,14 @@ final class RoleTableDocsTest extends HttpServerTestCase
         ['de' => 'alle Daten ansehen', 'en' => 'see all data', 'admin' => false, 'keys' => [],
          'routes' => [['GET', '/api/summary'], ['GET', '/api/reports/yearly'], ['GET', '/api/export/strom/readings.csv'], ['GET', '/api/backup/export']]],
         ['de' => 'Einstellungen des Haushalts', 'en' => 'household settings', 'admin' => false,
-         'keys' => ['wohnflaeche_m2' => 123, 'active_utilities' => ['gas', 'strom', 'wasser', 'heizoel'], 'hdd_base_temp' => 14, 'forecast_months' => 6],
+         // v3.15.0 (B-59) — die Verbrauchsarten gehören zum Einrichten (Zeile „Haushalt einrichten“)
+         'keys' => ['wohnflaeche_m2' => 123, 'hdd_base_temp' => 14, 'forecast_months' => 6],
          'routes' => []],
         ['de' => 'eigene Nutzungsstufe', 'en' => 'own experience level', 'admin' => false, 'keys' => [],
          'routes' => [['PATCH', '/api/session/me'], ['POST', '/api/session/me/password']]],
         ['de' => 'Hinweise abhaken', 'en' => 'tick off notices', 'admin' => false, 'keys' => [],
-         'routes' => [['POST', '/api/agenda/done'], ['POST', '/api/activity/a_k7/undo'], ['PATCH', '/api/activity/a_k7']]],
+         // v3.15.0 (B1, #83) — dazu das Abhaken über die Schnittstelle (Aufgabenliste in Home Assistant)
+         'routes' => [['POST', '/api/agenda/done'], ['POST', '/api/activity/a_k7/undo'], ['PATCH', '/api/activity/a_k7'], ['POST', '/api/todo/done']]],
         ['de' => 'Verlauf leeren', 'en' => 'clear the history', 'admin' => true, 'keys' => ['activity_keep_months'],
          'routes' => [['DELETE', '/api/activity']], 'terms' => ['de' => ['Verlauf leeren', 'Aufbewahrung'], 'en' => ['clear the history', 'retention']]],
         ['de' => 'Personen anlegen', 'en' => 'add people', 'admin' => true, 'keys' => [],
@@ -58,19 +60,30 @@ final class RoleTableDocsTest extends HttpServerTestCase
          'routes' => [['POST', '/api/backup/import'], ['POST', '/api/backup/snapshots/k7.json/restore'], ['DELETE', '/api/backup/snapshots/k7.json'], ['POST', '/api/demo/import'],
                       // v3.14.0 (O6b) — die Liste „Wieder in Betrieb“ danach abschließen (Merker)
                       ['POST', '/api/backup/followup'], ['DELETE', '/api/backup/followup']],
-         'terms' => ['de' => ['einspielen', 'Snapshot', 'Beispielhaushalt'], 'en' => ['restore', 'snapshot', 'sample household']]],
+         // v3.15.0 (#121) — die Zeile nennt die Liste mit ihrem Namen (testTheRestoreRowNamesTheList);
+         // v3.15.0 (#119) — „gespeicherte Sicherung“ statt „Snapshot“ (ein Wort je Sprache, wie die Oberfläche)
+         'terms' => ['de' => ['einspielen', 'gespeicherte Sicherung', 'Beispielhaushalt', 'Wieder in Betrieb'], 'en' => ['restore', 'stored backup', 'sample household', 'Back in service']]],
         // v3.14.0 (Paket B3, E10) — Umzug aus einer anderen App, auch der Trockenlauf
         ['de' => 'Umzug aus einer anderen App', 'en' => 'move from another app', 'admin' => true, 'keys' => [],
-         'routes' => [['POST', '/api/household/import-csv'], ['POST', '/api/household/import-csv?dry_run=1']],
+         'routes' => [['POST', '/api/household/import-csv'], ['POST', '/api/household/import-csv?dry_run=1'],
+                      // v3.15.0 (Paket P6) — das Format der Datei erkennen
+                      ['POST', '/api/household/import-format']],
          'terms' => ['de' => ['Umzug', 'anderen App'], 'en' => ['move', 'another app']]],
         // v3.14.0 (Onboarding O1) — Haushalt einrichten: legt Zähler an und setzt die Verbrauchsarten für alle
         // v3.14.0 — mit den Antworten der Einrichtung (`setup_*`); die Verbrauchsarten bleiben beim Mitglied (Zeile oben)
+        // v3.15.0 (B-59, P5-F2) — dazu die Verbrauchsarten wählen und einen Zähler anlegen (Server gleich Oberfläche)
         ['de' => 'Haushalt einrichten', 'en' => 'set up the household', 'admin' => true,
-         'keys' => ['setup_pending', 'setup_persona', 'setup_way', 'setup_source', 'setup_equipment'],
+         'keys' => ['setup_pending', 'setup_persona', 'setup_way', 'setup_source', 'setup_equipment', 'active_utilities'],
          'routes' => [['POST', '/api/household/setup'], ['POST', '/api/household/reset'], ['POST', '/api/demo/leave'],
                       // v3.14.0 — Zähler samt Daten löschen (ohne Daten löschen Mitglieder weiter)
-                      ['DELETE', '/api/utility/strom/meters/m_k7?with_data=1']],
-         'terms' => ['de' => ['Haushalt einrichten', 'neu anfangen', 'Zähler samt Daten löschen'], 'en' => ['set up the household', 'start over', 'delete a meter with its data']]],
+                      ['DELETE', '/api/utility/strom/meters/m_k7?with_data=1'],
+                      ['POST', '/api/utility/strom/meters'],
+                      // v3.15.0 (E29) — die Wege, die mehrere Zähler auf einmal anlegen (ihre Vorschau bleibt offen)
+                      ['POST', '/api/metering-concept'], ['POST', '/api/inbox/draft/apply']],
+         'terms' => ['de' => ['Haushalt einrichten', 'neu anfangen', 'Zähler samt Daten löschen', 'Verbrauchsarten wählen', 'Zähler anlegen',
+                              'Messkonzept einrichten', 'Haushalt aus Dokumenten'],
+                     'en' => ['set up the household', 'start over', 'delete a meter with its data', 'choose the utilities', 'add a meter',
+                              'Set up metering concept', 'Household from documents']]],
         ['de' => 'Adressen im Netz', 'en' => 'addresses in the network', 'admin' => true,
          'keys' => ['frame_ancestors', 'ocr_endpoint', 'evcc_endpoint', 'allowed_hosts'], 'routes' => [],
          'terms' => ['de' => ['Adressen', 'Einbetten', 'Texterkennung', 'evcc', 'Hostnamen'], 'en' => ['addresses', 'embedding', 'text recognition', 'evcc', 'host names']]],
@@ -94,11 +107,17 @@ final class RoleTableDocsTest extends HttpServerTestCase
         ['de' => 'Vorgabe für alle', 'en' => 'the default for everyone', 'admin' => true,
          'keys' => ['language', 'country', 'currency', 'timezone'], 'routes' => [['POST', '/api/settings/country']],
          'terms' => ['de' => ['Vorgabe für alle', 'Land', 'Währung', 'Zeitzone'], 'en' => ['default for everyone', 'country', 'currency', 'time zone']]],
+        // v3.15.0 (B-59) — dazu der Wetterabgleich von Hand (der automatische beim Start bleibt für alle)
         ['de' => 'Hinweis auf neue Versionen', 'en' => 'notice of new versions', 'admin' => true,
-         'keys' => ['update_check', 'location_name', 'latitude', 'longitude', 'weather_auto_fill'], 'routes' => [],
+         'keys' => ['update_check', 'location_name', 'latitude', 'longitude', 'weather_auto_fill'],
+         'routes' => [['POST', '/api/temperatures/sync-open-meteo'], ['POST', '/api/temperatures/sync-open-meteo?reload=1'],
+                      ['POST', '/api/temperatures/sync-open-meteo?auto=1&start=2020-01-01']],
          'terms' => ['de' => ['neue Versionen', 'Standort', 'Wetter'], 'en' => ['new versions', 'location', 'weather']]],
         ['de' => 'Speicher für Belege', 'en' => 'storage for receipts', 'admin' => true, 'keys' => ['attachments_max_mb'], 'routes' => [],
          'terms' => ['de' => ['Speicher', 'Belege'], 'en' => ['storage', 'receipts']]],
+        // v3.15.0 (#104, W2-92) — Posteingang ausblenden gilt für den Haushalt und die KI-Schnittstelle
+        ['de' => 'Posteingang ausblenden', 'en' => 'hiding the inbox', 'admin' => true, 'keys' => ['inbox_hidden'], 'routes' => [],
+         'terms' => ['de' => ['Posteingang ausblenden'], 'en' => ['hiding the inbox']]],
         ['de' => 'Angaben für Briefe', 'en' => 'details for letters', 'admin' => false,
          'keys' => ['letter_sender_name' => 'Familie Muster', 'letter_sender_address' => "Musterweg 1\n12345 Musterstadt",
                     'letter_supply_address' => 'Musterweg 1, 12345 Musterstadt'], 'routes' => []],
@@ -159,6 +178,24 @@ final class RoleTableDocsTest extends HttpServerTestCase
                 self::assertSame($row['admin'], self::adminOnlyRow($table[$i]), self::DOCS[$lang] . ": Häkchen der Zeile „{$table[$i]['label']}“");
                 self::assertNotSame([], [...self::keysOf($row), ...$row['routes']], "Zeile „{$row['de']}“ ohne Beleg");
             }
+        }
+    }
+
+    /**
+     * v3.15.0 (#121) — Wer die Liste „Wieder in Betrieb“ nach dem Einspielen abschließt (POST/DELETE /api/backup/followup),
+     * ist Verwaltung; die Zeile „Sicherung einspielen“ nennt die Liste mit dem Namen aus der Oberfläche
+     * (`onboarding.restore.group.title`, Lektion 113). Bis v3.14 fehlte sie in der Tabelle.
+     */
+    public function testTheRestoreRowNamesTheList(): void
+    {
+        foreach (['de', 'en'] as $lang) {
+            $cat = json_decode((string)file_get_contents(dirname(__DIR__, 3) . "/public/locales/$lang.json"), true, 512, JSON_THROW_ON_ERROR);
+            $name = (string)($cat['onboarding']['restore']['group']['title'] ?? '');
+            self::assertNotSame('', $name, "$lang: Name der Liste fehlt im Katalog");
+            $row = array_values(array_filter(self::table($lang), fn($r) => mb_stripos($r['label'], $lang === 'de' ? 'Sicherung einspielen' : 'restore a backup') !== false));
+            self::assertCount(1, $row, self::DOCS[$lang] . ': Zeile zum Einspielen');
+            self::assertStringContainsString($name, $row[0]['label'], self::DOCS[$lang] . ": die Zeile nennt „{$name}“");
+            self::assertTrue(self::adminOnlyRow($row[0]), 'nur Verwaltung');
         }
     }
 

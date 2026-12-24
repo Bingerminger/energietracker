@@ -128,9 +128,14 @@ next time the assistant asks “Continue at step n?”.
 5. **“Level”** — last, suggested from “My home” and “Data”: Beginner,
    Experienced or Expert, each with a sentence on what it shows
    ([§ 3](#3-experience-levels)). Renting and in an owner-occupied flat
-   “Beginner”, in your own house or with Home Assistant “Experienced”; with heat
+   “Beginner”, in your own house “Experienced”; with heat
    pump, solar and battery “Experienced” with the hint that “Expert” pays off
    later. If the home has meters, the level that is set stays preselected.
+   *(v3.15.0)* Below it sits the switch **“Show technology and connections”**,
+   preset by the level (off for Beginner, on from Experienced); it is only
+   saved if you change it. With the **Home Assistant** way (step “Data”) it is on
+   and saved that way, at every level; up to v3.14 this way suggested
+   “Experienced” instead.
 6. **“Done”** — the summary: household, level, the new meters, a tank for
    later and *(v3.14.0)* “Heat comes from: …” when “Set up” enters the heating
    or the answer to “What produces the heat?” there. Below it the notice of new
@@ -194,7 +199,8 @@ up the home; a member opens **“My settings”** with their own language and le
 
 ## 2. The sample households
 
-Five sample households are available — four for the common cases and
+Six sample households are available — five for the common cases *(since v3.15.0
+also the flat with plug-in solar)* and
 the **showcase**, the previous demo household with almost every utility. All
 of them are invented: names, suppliers and meter numbers are examples. The
 location is Leipzig, the data cover three years and are carried forward to
@@ -281,7 +287,7 @@ utilities the household brings) and **“Level”** (the household’s suggestio
 preselected). The last button is also “View a sample household”.
 
 **Your data stays untouched:** the app first saves the current state as a
-snapshot (“before sample household”) and remembers it. If there is data
+backup (“before sample household”) and remembers it. If there is data
 already, it asks first; cancelling there saves nothing. The sample household
 then takes the place of your meters, readings, contracts, reminders and
 household settings. It brings its own utilities, and afterwards the app shows
@@ -325,7 +331,7 @@ loads and leaves one. Step by step:
 Via the API: `GET /api/demo/status` lists the available sample households
 under `personas`, `POST /api/demo/import` with `{"persona": "mieterin",
 "force": true}` loads one of them (`mieterin`, `etw-fernwaerme`,
-`eigenheim-klassisch`, `eigenheim-modern`, `showcase`). An unknown name ends
+`eigenheim-klassisch`, `eigenheim-modern`, `wohnung-balkonkraftwerk` *(v3.15.0)*, `showcase`). An unknown name ends
 with “There is no sample household “…”.”
 ([API reference](../referenz/api.md)).
 
@@ -335,25 +341,34 @@ with “There is no sample household “…”.”
 ## 3. Experience levels
 
 Three levels: **Beginner**, **Experienced** and **Expert**. They decide
-what you see — not what the app calculates. Since v3.7.0 three sentences
-decide: beginners want to know what they use, what it costs and whether the
-advance payment is enough, and let the app read the supplier’s mail.
-Experienced users compare and check. Experts see and connect everything.
-Anyone with PV, a battery, a heat pump or a wallbox sees their pages at every
-level. Every feature on its own, with three households to choose from:
+how much energy detail you see — not what the app calculates, and not how
+technical you are. Since v3.7.0 three sentences decide: beginners want to know
+what they use, what it costs and whether the advance payment is enough, and
+let the app read the supplier’s mail. Experienced users compare and check.
+Experts want to see all the energy detail and set it themselves. Anyone with
+PV, a battery, a heat pump or a wallbox sees their pages at every level. Every
+feature on its own, with three households to choose from:
 **[What can I do at each level?](../referenz/stufen.md)**
+
+**Technology and connections (v3.15.0):** Home Assistant, AI assistants,
+keys, evcc, home network security, access and system do not depend on the
+level but on the switch **“Show technology and connections”** (Settings →
+Overview, card “Experience level and setup”). Without a choice of your own it
+follows the level: off for Beginner, on from Experienced. If you are good with
+IT but only want to see consumption, readings and costs, stay on Beginner and
+turn the switch on ([§ 4 of the feature table](../referenz/stufen.md#4-technology-and-connections-v3150)).
 
 | Area | Beginner | Experienced | Expert |
 |---|---|---|---|
-| Overview | three answers: Will I get money back? More or less than last year? What needs doing? — with one explainer | plus tiles per utility and figures; the cards and “Explainers” under Analysis › Key figures | as Experienced |
+| Overview | three answers: Is my advance enough? More or less than last year? What needs doing? — with one explainer | plus tiles per utility and figures; the cards and “Explainers” under Analysis › Key figures | as Experienced |
 | Meter readings | record, photo as a receipt | plus CSV import | plus time series from portals |
-| Consumption per utility | monthly trend, balance, explainers — for PV, wallbox and heat pump too | plus previous year, weather-adjusted, table; since v3.7.0 seasonal performance factor, battery and payback, charging record | plus hot water heat and CO₂ price in the fuel |
+| Consumption per utility | monthly trend, balance, explainers — for PV, wallbox and heat pump too | plus previous year (since v3.15.0 a comparison year of your choice), weather-adjusted, table; since v3.7.0 seasonal performance factor, battery and payback, charging record | plus hot water heat and CO₂ price in the fuel |
 | Contracts | unit price, standing charge, advance; since v3.7.0 the notice period and, for district heating, capacity and metering charge | plus price changes, bonuses, how cancellation takes effect, minimum term, special payments | plus groups and peak/off-peak, § 14a, monthly prices, district heating key figures |
 | Tariff switch, check a bill | hidden — the recommendations point to them | yes | plus dynamic tariff check and wholesale prices |
 | Tenancy (when renting) | “Does the prepayment cover it?” on the overview | the whole page, since v3.7.0 with “Sharing CO₂ costs” | as Experienced |
 | Insights | forecast workshop with three sliders, flexibility with its result, annual report | plus analysis, weather data, more levers (since v3.7.0 also electric car and seasonal performance factor) | plus baseline date, models, budget |
 | Meter structure | hidden | sub-meters, roles, since v3.7.0 PV system and heat pump electricity meter | plus groups, baseline dates, time series |
-| Settings and connections | Overview, Region and language, Display and reminders, Data and backup; Household with meters, people, building and utilities; Reading mail and photos, Calendar | plus Weather data, Home Assistant, AI assistants | everything, including Access and security, Calculation, System, Keys, evcc, Home network security |
+| Settings and connections | Overview, Region and language, Display and reminders, Data and backup; Household with meters, people, building and utilities; Reading mail and photos, Calendar | plus Weather data | plus Calculation; Access, System, Home Assistant, AI, Keys, evcc and home network follow the “Show technology and connections” switch |
 
 ### Hiding is not switching off
 
@@ -388,7 +403,7 @@ the public demo the browser remembers it. It is stored as the setting
 Once there is consumption data, the overview at the “Beginner” level shows
 three answers instead of all key figures:
 
-- **“Will I get money back?”** — per contract with advance payments “about …
+- **“Is my advance enough?”** — per contract with advance payments “about …
   back”, “about … additional payment” or “about even”, with the date of the
   bill. Without a contract: “No contract with advance payments yet.” and the
   link “Add contract”.
@@ -411,8 +426,9 @@ next level: “Your household has more than this level shows. “…” shows it
 
 | Level | Reason in the household | Suggestion |
 |---|---|---|
-| Beginner | since v3.7.0 a PV system or a meter with the role battery, heat pump or wallbox; sub-meters, values from Home Assistant (a meter with an alias), several meters for one utility | Experienced |
+| Beginner | since v3.7.0 a PV system or a meter with the role battery, heat pump or wallbox; sub-meters, several meters for one utility | Experienced |
 | Experienced | since v3.7.0 quarter-hour values (up to v3.6 heat pump, battery or wallbox) | Expert |
+| any level, technology off | *(v3.15.0)* values from Home Assistant (a meter with an alias); up to v3.14 a reason for “Experienced” | “Show technology and connections” |
 
 “Switch to “…”” moves up with one click. Since v3.7.0 each reason appears
 **at most once** per device and level: once you have seen it, it does not come

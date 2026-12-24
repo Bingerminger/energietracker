@@ -68,11 +68,11 @@ final class WriteTools extends ToolGroup
     /** Arten einer Übernahme aus dem Posteingang (Inbox\Applier) — Beschriftung `mcp.summary.kind.<art>` */
     public const KINDS = ['reading', 'bill', 'bill_book', 'contract_create', 'contract_start', 'contract_end', 'contract_ids',
         'contract_supply_kind', 'contract_price', 'contract_base_price', 'contract_water_price', 'contract_advance', 'meter_ids',
-        'meter_change', 'gas_factor', 'reminder'];
+        'meter_change', 'feed_in_payout', 'gas_factor', 'reminder'];
     /** Wer bestätigt: die Person in der App (`mcp_apply_in_app`) oder die Nachfrage des KI-Programms */
     public const CONFIRM_IN = ['app', 'client'];
-    /** Arten der Vorschläge der KI (PendingChanges) */
-    public const PROPOSAL_KINDS = ['reading', 'document'];
+    /** Arten der Vorschläge der KI (PendingChanges); v3.15.0 (W5) dazu die Werkstatt (WorkshopProposalTool) */
+    public const PROPOSAL_KINDS = ['reading', 'document', PendingChanges::KIND_WORKSHOP];
 
     public function tools(): array
     {
@@ -101,7 +101,9 @@ final class WriteTools extends ToolGroup
                 ],
                 'required'             => ['document_id'],
                 'additionalProperties' => false,
-            ], fn(array $a, McpContext $ctx): array => $this->proposeDocument($a, $ctx), self::documentProposalSchema(),
+            // v3.15.0 (#104) — Posteingang ausgeblendet: „ausgeblendet“ statt eines Vorschlags (DocumentTools::hiddenAnswer)
+            ], fn(array $a, McpContext $ctx): array => DocumentTools::hiddenAnswer($this->services, $ctx) ?? $this->proposeDocument($a, $ctx),
+                DocumentTools::orHidden(self::documentProposalSchema()),
                 ['readOnlyHint' => true, 'idempotentHint' => false]),
             new Tool('apply_proposal', Tool::WRITE, [
                 'type'       => 'object',
@@ -277,8 +279,13 @@ final class WriteTools extends ToolGroup
      */
     private function confirmation(array $p, McpContext $ctx): array
     {
-        if (!$this->services->get(Config::class)->applyInApp()) return ['confirm_in' => 'client'];
         $i18n = $this->services->get(I18nService::class);
+        // v3.15.0 (W5, Lead F7) — ein Vorschlag der Werkstatt wird immer dort bestätigt, auch mit ausgeschaltetem Schalter
+        if (($p['kind'] ?? null) === PendingChanges::KIND_WORKSHOP) {
+            return ['confirm_in' => 'app', 'message' => $i18n->t('mcp.proposal.confirmInWorkshop', ['path' => WorkshopProposalTool::path($i18n, $ctx->locale)]
+                + WorkshopProposalTool::until($i18n, (string)$p['expires_at']), $ctx->locale)];
+        }
+        if (!$this->services->get(Config::class)->applyInApp()) return ['confirm_in' => 'client'];
         $path = implode(' → ', array_map(fn(string $k) => $i18n->t($k, [], $ctx->locale),
             ['nav.todo', 'todo.filter.ki', 'settings.mcp.apply']));
         $ts = strtotime((string)$p['expires_at']);
@@ -441,6 +448,8 @@ final class WriteTools extends ToolGroup
                 ? $i18n->t('contracts.modal.supplyKindOption.' . $d['supply_kind'], [], $ctx->locale) : null],
             default                => [],
         };
+        // v3.15.0 (E15) — die Teilmengen, die mit der Rechnung übernommen werden
+        if ((string)$p['kind'] === 'bill') array_push($parts, ...$this->quantityPartsText((array)($d['quantity_parts'] ?? []), $ctx));
         $parts = array_values(array_filter($parts, fn($x) => $x !== null && $x !== ''));
         $label = self::kindLabel($i18n, (string)$p['kind'], $ctx->locale);
         return $parts === [] ? $label : $label . ' (' . implode(', ', $parts) . ')';
@@ -509,6 +518,42 @@ final class WriteTools extends ToolGroup
             $f('advances_paid_eur') !== null ? $this->part('advances', ['amount' => $i18n->money((float)$f('advances_paid_eur'))], $ctx) : null,
             $this->resultPart($f('result_eur'), $ctx),
         ];
+    }
+
+    /**
+     * v3.15.0 (E15) — die Teilmengen, die mit der Rechnung übernommen werden (Zeitraum, Menge × Preis = Betrag, wie
+     * gedruckt): Sie legen fest, womit „Rechnung prüfen“ rechnet, also nennt der Satz sie.
+     *
+     * @param list<mixed> $parts
+     * @return list<string>
+     */
+    private function quantityPartsText(array $parts, McpContext $ctx): array
+    {
+        $i18n = $this->services->get(I18nService::class);
+        $out = [];
+        foreach ($parts as $q) {
+            // v3.15.0 (E41) — Wasser: mit der Sparte, Menge in m³ und Preis in ct je m³ („Trinkwasser Teilmenge …“)
+            if (is_array($q) && in_array($q['section'] ?? null, \Energietracker\Services\BillService::WATER_PART_SECTIONS, true) && is_string($q['from'] ?? null)
+                && is_string($q['to'] ?? null) && is_numeric($q['m3'] ?? null)) {
+                $out[] = $this->part('water.' . $q['section'], ['value' => $this->part('quantityPart', [
+                    'from'   => Dates::isIsoDate($q['from']) ? $i18n->date($q['from']) : $q['from'],
+                    'to'     => Dates::isIsoDate($q['to']) ? $i18n->date($q['to']) : $q['to'],
+                    'kwh'    => self::num($i18n, (float)$q['m3']) . ' m³',
+                    'price'  => is_numeric($q['ct_per_m3'] ?? null) ? self::num($i18n, (float)$q['ct_per_m3'], 4) . ' ' . $i18n->currencyParams()['minor'] . '/m³' : '–',
+                    'amount' => is_numeric($q['amount_eur'] ?? null) ? $i18n->money((float)$q['amount_eur']) : '–',
+                ], $ctx)], $ctx);
+                continue;
+            }
+            if (!is_array($q) || !is_string($q['from'] ?? null) || !is_string($q['to'] ?? null) || !is_numeric($q['kwh'] ?? null)) continue;
+            $out[] = $this->part('quantityPart', [
+                'from'   => Dates::isIsoDate($q['from']) ? $i18n->date($q['from']) : $q['from'],
+                'to'     => Dates::isIsoDate($q['to']) ? $i18n->date($q['to']) : $q['to'],
+                'kwh'    => self::num($i18n, (float)$q['kwh']) . ' kWh',
+                'price'  => is_numeric($q['ct_per_kwh'] ?? null) ? self::num($i18n, (float)$q['ct_per_kwh'], 4) . ' ' . $i18n->currencyParams()['minor'] . '/kWh' : '–',
+                'amount' => is_numeric($q['amount_eur'] ?? null) ? $i18n->money((float)$q['amount_eur']) : '–',
+            ], $ctx);
+        }
+        return $out;
     }
 
     /**
@@ -610,8 +655,10 @@ final class WriteTools extends ToolGroup
     {
         $id = (string)$args['proposal_id'];
         $summary = (string)$args['summary'];
-        if ($this->services->get(Config::class)->applyInApp()) {
-            $st = $this->services->get(PendingChanges::class)->status($id, $ctx, $summary);
+        $pending = $this->services->get(PendingChanges::class);
+        // v3.15.0 (W5, Lead F7) — einen Vorschlag der Werkstatt übernimmt nie die KI: immer „wartet auf die Bestätigung in der App“
+        if ($this->services->get(Config::class)->applyInApp() || $pending->kindOf($id, $ctx) === PendingChanges::KIND_WORKSHOP) {
+            $st = $pending->status($id, $ctx, $summary);
             $p = $st['proposal'];
             if ($st['result'] !== null) {
                 return ['proposal_id' => (string)$p['id'], 'kind' => (string)$p['kind'], 'status' => 'applied', 'repeated' => true] + $st['result'];

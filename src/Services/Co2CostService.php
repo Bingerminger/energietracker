@@ -6,6 +6,8 @@ namespace Energietracker\Services;
 use Energietracker\Config\Countries;
 use Energietracker\Config\Rights;
 use Energietracker\Config\Utilities;
+use Energietracker\Country\De\DeData;
+use Energietracker\Country\Registry;
 use Energietracker\Storage\JsonStore;
 use Energietracker\Support\Dates;
 
@@ -26,6 +28,8 @@ use Energietracker\Support\Dates;
  * Fernwärme ohne Angabe des Versorgers erscheint nicht (es gibt keinen
  * Standardfaktor), Pellets und Strom nie (nicht im BEHG). Heizwärme rechnet mit
  * dem Faktor ihres Energieträgers als Näherung (`approx`).
+ * v3.15.0 (co2) — Fernwärme aus Anlagen im EU-ETS 1 (Angabe `co2_heat_ets1` am Vertrag): Preis je Jahr der
+ * Rechnungsstellung (heatEts1Price); ohne Angabe der BEHG-Preis mit Spanne (`range_eur_gross`).
  *
  * Dazu die Stufe nach CO2KostAufG (Anlage zu §§ 5–7): kg CO₂ je m² Wohnfläche
  * und Jahr, auf eine Nachkommastelle gerundet, zehn Stufen; Grundlage der
@@ -35,11 +39,11 @@ use Energietracker\Support\Dates;
  */
 final class Co2CostService
 {
-    /** Obergrenze (exklusiv) in kg CO₂/(m²·a) → Anteil des Vermieters in %. Anlage CO2KostAufG. */
-    public const CO2KOSTAUFG_STAGES = [
-        [12.0, 0], [17.0, 10], [22.0, 20], [27.0, 30], [32.0, 40],
-        [37.0, 50], [42.0, 60], [47.0, 70], [52.0, 80], [INF, 95],
-    ];
+    /**
+     * Obergrenze (exklusiv) in kg CO₂/(m²·a) → Anteil des Vermieters in %. Anlage CO2KostAufG.
+     * v3.15.0 (N1027) — Alias auf den Länderkern (De\DeData::CO2_SPLIT_STAGES); gilt, solange die Liste eine Zeile hat.
+     */
+    public const CO2KOSTAUFG_STAGES = DeData::CO2_SPLIT_STAGES[0]['value'];
 
     /** Verbrauchsarten, die einen CO₂-Preis tragen können. */
     public const UTILITIES = ['gas', 'heizoel', 'fernwaerme', 'waerme'];
@@ -267,30 +271,51 @@ final class Co2CostService
         if ($bill !== null) {
             $emissions = $bill['emissions_kg'];
             $source = 'bill';
+            $billGross = $bill['cost_eur'];
+            $open = $bill['open'];
         } else {
             $factor = $u === 'fernwaerme' ? $this->contractFactor($year) : self::factorFor($this->settings, $u);
             if ($factor === null || $kwh <= 0) return null;
             $emissions = $kwh * $factor;
             if ($u === 'fernwaerme') $source = 'contract';
+            // v3.15.0 (co2) — ohne Rechnung: die Jahresabrechnung kommt im Jahr nach dem Verbrauch (Entscheidung L-CO2)
+            $billGross = 0.0;
+            $open = [['kg' => $emissions, 'invoice_year' => $year + 1]];
         }
         if ($emissions <= 0 || $priceEurT === null) return null;
         // v3.2.0 — Die Rechnung weist den CO₂-Preisbestandteil „zuzüglich einer
         // auf diesen Betrag anfallenden Umsatzsteuer“ aus (CO2KostAufG § 3 Abs. 3),
         // also brutto. Bis v3.1 wurde er als netto gelesen und die Steuer ein
         // zweites Mal aufgeschlagen.
-        if ($bill !== null && isset($bill['cost_eur'])) {
-            $gross = (float)$bill['cost_eur'];
-            $net = $gross / (1 + $vat);
-        } else {
-            $net = $emissions / 1000 * $priceEurT;
-            $gross = $net * (1 + $vat);
+        // v3.15.0 (co2) — Rechnungen mit Betrag zählen mit ihrem Betrag, nur der Rest (`open`: Rechnungen ohne Betrag oder
+        // der gerechnete Verbrauch) wird geschätzt: Emissionen × Preis, dazu die Umsatzsteuer. Bis v3.14 fiel der Betrag
+        // aller Rechnungen eines Jahres weg, sobald einer fehlte. Fernwärme aus Anlagen im EU-ETS 1 (Angabe am Vertrag):
+        // der Preis für Rechnungen des Jahres (§ 3 Abs. 4 Nr. 4 b CO2KostAufG); „weiß nicht“ rechnet wie bisher mit dem
+        // BEHG-Preis und nennt die Spanne bis zum Preis für EU-ETS-1-Wärme.
+        $ets1 = $u === 'fernwaerme' ? $this->heatEts1Flag($year) : null;
+        $behg = fn(array $o): float => $priceEurT;
+        $etsPrice = $open !== [] && $ets1 !== null && $ets1 !== 'no' ? self::heatEts1Price($this->settings, max(array_column($open, 'invoice_year'))) : null;
+        $ets = fn(array $o): float => self::heatEts1Price($this->settings, $o['invoice_year'])['eur_t'] ?? $priceEurT;
+        $estNet = self::estimateNet($open, $ets1 === 'yes' && ($etsPrice['eur_t'] ?? null) !== null ? $ets : $behg);
+        $gross = $billGross + $estNet * (1 + $vat);
+        $net = $billGross / (1 + $vat) + $estNet;
+        $rowPrice = $ets1 === 'yes' && ($etsPrice['eur_t'] ?? null) !== null ? $etsPrice['eur_t'] : $priceEurT;
+        $extra = [];
+        if ($source === 'bill' && $open !== []) $extra['estimated_emissions_kg'] = round(array_sum(array_column($open, 'kg')), 1);
+        if ($ets1 !== null) {
+            $extra['heat_ets1'] = $ets1;
+            if (($etsPrice['eur_t'] ?? null) !== null) $extra['ets1_price'] = $etsPrice;
+            if ($ets1 === 'unknown' && ($etsPrice['eur_t'] ?? null) !== null) {
+                $alt = $billGross + self::estimateNet($open, $ets) * (1 + $vat);
+                $extra['range_eur_gross'] = [round(min($gross, $alt), 2), round(max($gross, $alt), 2)];
+            }
         }
         return [
             'utility'           => $u,
             'kwh'               => round($kwh, 1),
             'factor_kg_per_kwh' => $factor !== null ? round($factor, 5) : ($kwh > 0 ? round($emissions / $kwh, 5) : null),
             'emissions_kg'      => round($emissions, 1),
-            'price_eur_t'       => $priceEurT,
+            'price_eur_t'       => $rowPrice,
             'cost_eur_net'      => round($net, 2),
             'cost_eur_gross'    => round($gross, 2),
             'ct_per_kwh'        => $kwh > 0 ? round($gross / $kwh * 100, 3) : null,
@@ -298,7 +323,78 @@ final class Co2CostService
             'vat'               => round($vat, 4),   // v3.2.0 — angewandte Umsatzsteuer (7 % für Gas/Fernwärme 10/2022–3/2024)
             'approx'            => $u === 'waerme' && $source === 'computed',
             'coverage_days'     => array_sum($days),
-        ];
+        ] + $extra;   // v3.15.0 (co2) — additiv: estimated_emissions_kg, heat_ets1, ets1_price, range_eur_gross
+    }
+
+    /**
+     * v3.15.0 (co2) — Netto-Betrag der Teile ohne Betrag auf der Rechnung: je Preis die Emissionen gesammelt, dann
+     * Emissionen ÷ 1000 × Preis (ein Preis, ein Teil: genau die Rechnung bis v3.14).
+     *
+     * @param list<array{kg: float, invoice_year: int}> $open
+     * @param callable(array{kg: float, invoice_year: int}): float $priceOf
+     */
+    private static function estimateNet(array $open, callable $priceOf): float
+    {
+        $byPrice = [];
+        foreach ($open as $o) {
+            $p = $priceOf($o);
+            $k = sprintf('%.6F', $p);
+            $byPrice[$k] = ['p' => $p, 'kg' => ($byPrice[$k]['kg'] ?? 0.0) + $o['kg']];
+        }
+        $net = 0.0;
+        foreach ($byPrice as $g) $net += $g['kg'] / 1000 * $g['p'];
+        return $net;
+    }
+
+    /**
+     * v3.15.0 (co2) — CO₂-Preis für Wärme aus Anlagen im EU-ETS 1 für Rechnungen eines Jahres (§ 3 Abs. 4 Nr. 4 b
+     * CO2KostAufG; Länderkern Charges::co2HeatEts1PriceYears): der Wert des Jahres, sonst der letzte davor als Annahme;
+     * null ohne früheren Wert oder ohne Regel im Land.
+     *
+     * @return array{eur_t: ?float, invoice_year: int, assumed: bool}
+     */
+    public static function heatEts1Price(SettingsService $settings, int $invoiceYear): array
+    {
+        $years = Registry::current($settings)->charges()->co2HeatEts1PriceYears();
+        if (isset($years[$invoiceYear])) return ['eur_t' => (float)$years[$invoiceYear], 'invoice_year' => $invoiceYear, 'assumed' => false];
+        ksort($years);
+        $best = null;
+        foreach ($years as $y => $p) if ((int)$y < $invoiceYear) $best = (float)$p;
+        return ['eur_t' => $best, 'invoice_year' => $invoiceYear, 'assumed' => $best !== null];
+    }
+
+    /**
+     * v3.15.0 (co2) — Kommt die Fernwärme aus einer Anlage im EU-ETS 1? Angabe `co2_heat_ets1` (yes, no) am Fernwärmevertrag,
+     * der im Jahr gilt; ohne Angabe „unknown“ (Entscheidung L-CO2: viele Netze hängen an solchen Anlagen, ein stilles
+     * Nein wäre die falsche Annahme).
+     */
+    private function heatEts1Flag(int $year): string
+    {
+        foreach ($this->meters->list('fernwaerme') as $meter) {
+            foreach ($this->contracts->list('fernwaerme', (string)$meter['id']) as $c) {
+                if (!empty($c['is_shadow'])) continue;
+                if ((string)($c['start'] ?? '') > "$year-12-31") continue;
+                if (!empty($c['end']) && (string)$c['end'] < "$year-01-01") continue;
+                $v = $c['co2_heat_ets1'] ?? null;
+                if ($v === 'yes' || $v === 'no') return $v;
+            }
+        }
+        return 'unknown';
+    }
+
+    /**
+     * v3.15.0 (co2) — Jahr der Rechnungsstellung einer Rechnung: das Rechnungsdatum, sonst der Tag nach dem Zeitraum (wie
+     * claimDeadline); bei einer Jahresrechnung also das Jahr nach dem Verbrauch.
+     *
+     * @param array<string,mixed> $b
+     */
+    private static function invoiceYearOf(array $b): int
+    {
+        $issued = $b['issued_on'] ?? null;
+        if (is_string($issued) && Dates::isIsoDate($issued)) return (int)substr($issued, 0, 4);
+        $to = (string)($b['period_to'] ?? '');
+        if (Dates::isIsoDate($to)) return (int)(new \DateTimeImmutable($to))->modify('+1 day')->format('Y');
+        return (int)substr($to, 0, 4) + 1;
     }
 
     /**
@@ -310,19 +406,22 @@ final class Co2CostService
     private function fromBills(string $u, int $year, ?array $window = null): ?array
     {
         $bills = \Energietracker\Support\FieldRules::view($this->store, "$u/bills.json", 'bills')[0];   // v3.13.0 (K2d) — Sicht der Rechnung
-        $em = 0.0; $cost = 0.0; $haveCost = true; $found = false;
+        // v3.15.0 (co2) — `open`: Rechnungen ohne CO₂-Betrag (Emissionen und Jahr der Rechnungsstellung); ihr Betrag wird
+        // geschätzt, die Beträge der anderen bleiben (bis v3.14 fielen dann alle weg)
+        $em = 0.0; $cost = 0.0; $found = false; $open = [];
         foreach (is_array($bills) ? $bills : [] as $b) {
             if (!is_array($b) || (int)substr((string)($b['period_to'] ?? ''), 0, 4) !== $year) continue;
             if (!isset($b['co2']['emissions_kg']) || !is_numeric($b['co2']['emissions_kg'])) continue;
             $share = $window === null ? 1.0 : $this->billShare($u, $b, $window);
             if ($share <= 0.0) continue;
             $found = true;
-            $em += (float)$b['co2']['emissions_kg'] * $share;
+            $kg = (float)$b['co2']['emissions_kg'] * $share;
+            $em += $kg;
             if (isset($b['co2']['cost_eur']) && is_numeric($b['co2']['cost_eur'])) $cost += (float)$b['co2']['cost_eur'] * $share;
-            else $haveCost = false;
+            else $open[] = ['kg' => $kg, 'invoice_year' => self::invoiceYearOf($b)];
         }
         if (!$found) return null;
-        return ['emissions_kg' => $em] + ($haveCost ? ['cost_eur' => $cost] : []);
+        return ['emissions_kg' => $em, 'cost_eur' => $cost, 'open' => $open];
     }
 
     /**
@@ -354,6 +453,8 @@ final class Co2CostService
      * Monate, nachdem der Lieferant abgerechnet hat (Rechnungsdatum der
      * Gasrechnung, deren Zeitraum im Jahr endet). Ohne
      * Rechnungsdatum gilt der Tag nach dem Zeitraum. Null ohne Rechnung (H5).
+     * v3.15.0 (N1027) — die Frist aus dem Länderkern (De\DeRules::co2ClaimDue); wie bisher ohne Land: Jeder Aufrufer
+     * steht hinter dem CO₂-Schema (AgendaService über den Fall der Aufteilung, Co2SplitService nur mit Schema).
      */
     public function claimDeadline(int $year): ?string
     {
@@ -364,7 +465,7 @@ final class Co2CostService
             $got = (string)($b['issued_on'] ?? '') ?: date('Y-m-d', (int)strtotime((string)$b['period_to'] . ' +1 day'));
             if ($latest === null || $got > $latest) $latest = $got;
         }
-        return $latest === null ? null : date('Y-m-d', (int)strtotime("$latest +1 year"));
+        return $latest === null ? null : Registry::for(Countries::DEFAULT)->deadlines()->co2ClaimDue($latest);
     }
 
     /** Netz-Emissionsfaktor aus einem Fernwärmevertrag, der im Jahr gilt (CALC-31, H5). */

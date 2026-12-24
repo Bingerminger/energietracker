@@ -60,6 +60,11 @@ Data and backup.
 the app keeps them for your home; the bar at the bottom says how many are waiting. **“Back to before” enters them into
 your home.** With “Start empty” they go like the rest of your own data; the backup made before keeps them.
 
+*(v3.15.0)* **The sample’s climate normal goes too.** Both ways bring back the climate normal from before (or none). If
+it is still there after leaving with an older version and applies to your location, “To do” shows: **“The climate
+normal probably comes from the sample household. Please check the location.”** Enter your place under Connections →
+Weather data; if you really live where the samples are, tick the hint off.
+
 ### 3. Start over
 
 Settings → **Data and backup** → at the very bottom **“Start over …”** (or “Start over” at the bottom of the “Getting
@@ -89,12 +94,15 @@ the void afterwards. Anyone who is not an admin sees what hangs on the meter but
 
 ### 5. Bring a backup back
 
-Each way above saves a snapshot first. Settings → **Data and backup** → “Stored snapshots”: the reason is shown with
+Each way above makes a backup first. Settings → **Data and backup** → “Stored backups”: the reason is shown with
 it (**“before starting over”**, **“before sample household”**, **“before deleting a meter”**). Click **“Restore…”**
 and confirm. Here, too, the app first saves the current state.
 
-**How long?** The app cleans up automatic snapshots after **30 days**, keeping at least three per reason. It keeps the
-state from before a sample household as long as the sample household is loaded. For longer: “Download”.
+**How long?** The app cleans up automatic backups after **30 days**, keeping at least three per reason. It keeps the
+state from before a sample household as long as the sample household is loaded. *(v3.15.0)* If your own household lay
+underneath and things go on **empty** (“Start empty” when leaving or “Completely empty” in the sample), it keeps it
+**permanently** until you delete it (reason **“own household before sample household (kept)”**). For a copy outside
+the app: “Download”.
 
 A backup from another installation goes in at the first station **“Language”** (small, below) or under Data and backup
 with **“Restore a backup”**. Afterwards the list **“Back in service”** leads through what a backup deliberately does

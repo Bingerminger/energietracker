@@ -49,35 +49,42 @@ final class ContractStatusSpecialPaymentsTest extends ServiceTestCase
         return $meter;
     }
 
+    /**
+     * v3.15.0 (#114, E74) — Der Vertrag beginnt mit seiner Abrechnungsperiode (2024): Wie im Abrechnungsjahr zählen und
+     * stehen in der Liste nur die zusätzlichen Abschlagszahlungen. Bis v3.14 zählten hier auch die Rück- und die
+     * Nachzahlung (Netto +65 €), in einem Vertrag, der vor der Periode begann, schon seit v3.9 nicht.
+     */
     public function testStatusCarriesTheIndividualSpecialPaymentsAndTheNet(): void
     {
         $meter = $this->seedGasContract([
             ['date' => '2024-03-15', 'kind' => 'rueckzahlung_ohne', 'amount_eur' => 120.0, 'note' => 'Jahresabrechnung'],
+            ['date' => '2024-11-01', 'kind' => 'abschlagszahlung',  'amount_eur' => 25.0, 'note' => 'freiwillig'],
             ['date' => '2024-09-01', 'kind' => 'nachzahlung_ohne',  'amount_eur' => 30.0],
-            ['date' => '2024-11-01', 'kind' => 'abschlagszahlung',  'amount_eur' => 25.0],
+            ['date' => '2024-05-02', 'kind' => 'abschlagszahlung',  'amount_eur' => 15.0],
         ]);
         $c = $this->consumption->contractStatus('gas', $meter, self::TODAY)['contracts'][0];
 
         self::assertArrayHasKey('special_payments', $c);
-        self::assertCount(3, $c['special_payments']);
+        self::assertCount(2, $c['special_payments'], 'nur die Abschlagszahlungen');
         self::assertSame(['date', 'kind', 'amount_eur', 'note'], array_keys($c['special_payments'][0]),
             'Einzelposten tragen genau die vier Felder für den Tooltip');
-        self::assertSame('2024-03-15', $c['special_payments'][0]['date'], 'nach Datum sortiert');
-        self::assertSame('rueckzahlung_ohne', $c['special_payments'][0]['kind']);
-        self::assertSame('Jahresabrechnung', $c['special_payments'][0]['note']);
-        self::assertEqualsWithDelta(120.0, $c['special_payments'][0]['amount_eur'], 1e-9);
+        self::assertSame(['2024-05-02', '2024-11-01'], array_column($c['special_payments'], 'date'), 'nach Datum sortiert');
+        self::assertSame('abschlagszahlung', $c['special_payments'][1]['kind']);
+        self::assertSame('freiwillig', $c['special_payments'][1]['note']);
+        self::assertEqualsWithDelta(25.0, $c['special_payments'][1]['amount_eur'], 1e-9);
 
-        // Netto aus Kundensicht: 120 erhalten − 30 − 25 gezahlt = +65
-        self::assertEqualsWithDelta(65.0, $c['special_payment_net'], 1e-9);
-        self::assertSame(3, $c['special_payments_count']);
+        // Netto aus Kundensicht: 15 + 25 gezahlt = −40; die Rück- und die Nachzahlung zählen nicht
+        self::assertEqualsWithDelta(-40.0, $c['special_payment_net'], 1e-9);
+        self::assertSame([2, 0.0, 0.0], [$c['special_payments_count'], (float)$c['special_refund_total'], (float)$c['special_surcharge_total']]);
     }
 
     public function testAmountsAreAlwaysPositiveInTheList(): void
     {
         // Die Richtung steckt in `kind`; ein negativ erfasster Betrag darf die
         // Tooltip-Zeile nicht mit doppeltem Vorzeichen versehen.
+        // v3.15.0 (#114) — eine Abschlagszahlung (eine Nachzahlung zählt in der Periode nicht)
         $meter = $this->seedGasContract([
-            ['date' => '2024-06-01', 'kind' => 'nachzahlung_ohne', 'amount_eur' => -40.0],
+            ['date' => '2024-06-01', 'kind' => 'abschlagszahlung', 'amount_eur' => -40.0],
         ]);
         $c = $this->consumption->contractStatus('gas', $meter, self::TODAY)['contracts'][0];
         self::assertEqualsWithDelta(40.0, $c['special_payments'][0]['amount_eur'], 1e-9);

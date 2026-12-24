@@ -38,15 +38,94 @@ final class ContainerHardeningTest extends TestCase
         self::assertStringContainsString('Port 9000 nur intern', $ci, 'CI prüft am laufenden Container');
     }
 
+    /**
+     * v3.15.0 — Image auf PHP 8.6 (#97), die CI prüft 8.4 bis 8.6. Das Basis-Image bringt ab 8.6 kein mbstring mehr mit:
+     * Das Image baut es wie bis 8.5 gegen oniguruma (zur Laufzeit gebraucht) und räumt die Bauwerkzeuge danach weg; dass
+     * der Bau jede Erweiterung der App prüft, hält ImageExtensionsTest. Der Name stammt aus v3.4.0 und bleibt: Ältere
+     * Gegenproben rufen den Test über ihn auf (ein neuer Name ließe sie still grün).
+     */
     public function testImageAndCiRunPhp85(): void
     {
         $docker = self::file('Dockerfile');
         // v3.5.0 (N1024) — gemeinsame Stufe `base` für Standard und „ohne root“
-        self::assertMatchesRegularExpression('/^FROM php:8\.5-fpm-alpine AS base$/m', $docker);
-        self::assertStringContainsString('extension_loaded("Zend OPcache")', $docker, 'OPcache ist in 8.5 eingebaut: nur einschalten, wenn nicht geladen');
+        self::assertMatchesRegularExpression('/^FROM php:8\.6-fpm-alpine AS base$/m', $docker);
+        self::assertStringContainsString('extension_loaded("Zend OPcache")', $docker, 'OPcache ist ab 8.5 eingebaut: nur einschalten, wenn nicht geladen');
+        $base = (string)preg_replace('/^\s*#.*\n/m', '', $docker);
+        self::assertMatchesRegularExpression('/&& apk add --no-cache nginx oniguruma \\\\\n/', $base, 'oniguruma zur Laufzeit');
+        self::assertMatchesRegularExpression('/&& apk add --no-cache --virtual \.mbstring-build \$PHPIZE_DEPS oniguruma-dev \\\\\n\s+&& docker-php-ext-install mbstring \\\\\n\s+&& apk del --no-network \.mbstring-build \\\\\n/',
+            $base, 'mbstring gebaut, Bauwerkzeuge danach entfernt');
         $ci = self::file('.github/workflows/ci.yml');
-        // v3.13.0 — Mindestversion 8.4 (8.3 hing in der CI in einer C-Funktion von PHP)
-        self::assertSame(2, substr_count($ci, 'php: ["8.4", "8.5"]'), 'lint-php und phpunit prüfen 8.4 bis 8.5');
+        // v3.13.0 — Mindestversion 8.4 (8.3 hing in der CI in einer C-Funktion von PHP); v3.15.0 — dazu 8.6
+        self::assertSame(2, substr_count($ci, 'php: ["8.4", "8.5", "8.6"]'), 'lint-php und phpunit prüfen 8.4 bis 8.6');
+        // setup-php führt 8.6 erst ab 2.41.0 als stabil (2.40.0: „nightly“); jede Einrichtung in ci.yml mit derselben Fassung
+        preg_match_all('/uses: shivammathur\/setup-php@([0-9a-f]{40}) # (\d+\.\d+\.\d+)$/m', $ci, $pins, PREG_SET_ORDER);
+        self::assertCount(3, $pins, 'setup-php in test, lint-php und phpunit');
+        foreach ($pins as [, , $version]) {
+            self::assertTrue(version_compare($version, '2.41.0', '>='), "setup-php $version kennt PHP 8.6 nur als nightly");
+        }
+        self::assertCount(1, array_unique(array_column($pins, 1)), 'eine Fassung von setup-php in ci.yml');
+    }
+
+    /**
+     * v3.15.0 — Wo die Doku sagt, welche PHP-Versionen die CI prüft, nennt sie die kleinste und die größte der Matrix
+     * (bis v3.14 ohne Test; „die CI prüft 8.4 und 8.5“ stand in Anleitung, INSTALL und CONTRIBUTING fest).
+     */
+    public function testTheDocsNameTheVersionsTheCiChecks(): void
+    {
+        preg_match_all('/^\s*php: \[([^\]]+)\]/m', self::file('.github/workflows/ci.yml'), $lists);
+        $ci = [];
+        foreach ($lists[1] as $l) foreach (explode(',', $l) as $v) $ci[] = trim($v, " \"");
+        usort($ci, 'version_compare');
+        self::assertNotEmpty($ci, 'Matrix in ci.yml');
+        $range = [$ci[0], $ci[count($ci) - 1]];
+        $claims = [
+            'INSTALL.de.md'                   => '/die CI prüft (\d+\.\d+) bis (\d+\.\d+)/',
+            'INSTALL.md'                      => '/CI tests (\d+\.\d+) to (\d+\.\d+)/',
+            'CONTRIBUTING.de.md'              => '/die CI prüft (\d+\.\d+) bis (\d+\.\d+)/',
+            'CONTRIBUTING.md'                 => '/the CI checks (\d+\.\d+) to (\d+\.\d+)/',
+            'docs/betrieb/installation.md'    => '/die CI prüft (\d+\.\d+) bis (\d+\.\d+)/',
+            'docs/en/betrieb/installation.md' => '/CI tests (\d+\.\d+) to (\d+\.\d+)/',
+            '.github/dependabot.yml'          => '/die CI prüft (\d+\.\d+) bis (\d+\.\d+)/',
+        ];
+        foreach ($claims as $file => $p) {
+            $text = (string)preg_replace('/\s+/u', ' ', self::file($file));
+            self::assertSame(1, preg_match($p, $text, $m), "$file: Stelle $p");
+            self::assertSame($range, [$m[1], $m[2]], "$file nennt {$m[1]} bis {$m[2]}, die CI prüft {$range[0]} bis {$range[1]}");
+            self::assertDoesNotMatchRegularExpression('/(CI prüft|CI tests|CI checks) \d+\.\d+ (und|and) \d+\.\d+/u', $text, "$file: alte Angabe");
+        }
+        foreach (['docs/entwicklung/tests.md' => '/seit v3\.15\.0 dazu (\d+\.\d+) wie im Docker-Image/',
+                  'docs/en/entwicklung/tests.md' => '/since v3\.15\.0 also (\d+\.\d+) as in the Docker image/'] as $file => $p) {
+            self::assertSame(1, preg_match($p, (string)preg_replace('/\s+/u', ' ', self::file($file)), $m), "$file: Stelle $p");
+            self::assertSame($range[1], $m[1], "$file: größte geprüfte Version");
+        }
+    }
+
+    /** v3.15.0 — Die Doku nennt das PHP des Images so, wie das Dockerfile es baut (bis dahin ohne Test). */
+    public function testTheDocsNameThePhpOfTheImage(): void
+    {
+        self::assertSame(1, preg_match('/^FROM php:(\d+\.\d+)-fpm-alpine AS base$/m', self::file('Dockerfile'), $m));
+        $claims = [
+            'docs/betrieb/docker.md'          => ['/was Energietracker braucht \(PHP (\d+\.\d+), nginx/', '/läuft es auf \*\*PHP (\d+\.\d+)\*\*/'],
+            'docs/en/betrieb/docker.md'       => ['/Energietracker needs \(PHP (\d+\.\d+), nginx/', '/runs\s+on \*\*PHP (\d+\.\d+)\*\*/'],
+            'docs/betrieb/webserver.md'       => ['/es bringt PHP (\d+\.\d+) mit/'],
+            'docs/en/betrieb/webserver.md'    => ['/it ships PHP (\d+\.\d+)/'],
+            'docs/einstieg/funktionen.md'     => ['/\*\*Docker\*\* \(amd64 und arm64, mit PHP (\d+\.\d+)\)/'],
+            'docs/en/einstieg/funktionen.md'  => ['/\*\*Docker\*\* \(amd64 and arm64, with PHP (\d+\.\d+)\)/'],
+            'docs/betrieb/installation.md'    => ['/das Docker-Image bringt seit v\d+\.\d+\.\d+ (\d+\.\d+) mit/'],
+            'docs/en/betrieb/installation.md' => ['/the Docker image ships (\d+\.\d+)/'],
+            'INSTALL.de.md'                   => ['/das\s+Docker-Image bringt seit v\d+\.\d+\.\d+ (\d+\.\d+) mit/'],
+            'INSTALL.md'                      => ['/the\s+Docker image ships (\d+\.\d+)/'],
+        ];
+        foreach ($claims as $file => $patterns) {
+            foreach ($patterns as $p) {
+                self::assertSame(1, preg_match($p, self::file($file), $c), "$file: Stelle $p");
+                self::assertSame($m[1], $c[1], "$file nennt PHP {$c[1]}, das Image baut {$m[1]}");
+            }
+        }
+        // die Farm holt das Basis-Image vor dem Bau; seit v3.15.0 liest sie es aus dem Dockerfile (bis v3.14 fest 8.5)
+        $farm = self::file('tools/farm/farm.sh');
+        self::assertStringContainsString("pull_falls_noetig \"\$(sed -n 's/^FROM \\(php:[^ ]*\\) AS base\$/\\1/p' \"\$ROOT/Dockerfile\")\"", $farm);
+        self::assertSame(0, preg_match('/php:\d+\.\d+-fpm-alpine/', $farm), 'tools/farm/farm.sh nennt das Basis-Image fest');
     }
 
     /**

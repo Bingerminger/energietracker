@@ -522,6 +522,50 @@ const docs = await import(JS('lib/docs.js'));
     && !view.querySelector('details, .fold'));
 }
 
+// v3.15.0 (C1) — ⓘ an Länderwerten, ohne Server (Felder wie DeValueSourcesTest; den echten Weg prüft browser-render)
+{
+  const I = await import(JS('components/info.js'));
+  const src = (key, norm) => [{ key, norm, url: `https://example.org/${key}`, checked_on: '2026-12-15' }];
+  const profile = { code: 'DE', value_sources: {
+    co2_price: { unit: 'EUR/t', next_review: '2026-12-17', rows: [
+      { valid_from: '2026-01-01', valid_to: '2026-12-31', value: 60, utilities: null, sources: src('a', '§ A') },
+      { valid_from: '2027-01-01', valid_to: '2027-12-31', value: null, utilities: null, sources: src('b', '§ B'), pending: true, expected_by: '2026-12-17' }] },
+    vat: { unit: '%', next_review: null, rows: [
+      { valid_from: null, valid_to: null, value: 19, utilities: null, sources: src('c', '§ C') },
+      { valid_from: '2022-10-01', valid_to: '2024-03-31', value: 7, utilities: ['gas', 'fernwaerme'], sources: [] }] },
+    ev_flat_rate: { unit: 'ct/kWh', next_review: '2027-09-30', rows: [{ valid_from: '2026-01-01', valid_to: '2026-12-31', value: 34, utilities: null, sources: [] }] },
+    enfg_kwkg: { unit: 'ct/kWh', next_review: '2027-10-26', rows: [{ valid_from: '2027-01-01', valid_to: '2027-12-31', value: 0.451, utilities: null, sources: [] }] },
+    basic_notice: { unit: 'days', next_review: null, rows: [{ valid_from: null, valid_to: null, value: 14, utilities: ['strom', 'gas'], sources: src('d', '§ D') }] },
+  } };
+  const box = (html) => { const d = document.createElement('div'); d.innerHTML = html; return d; };
+  const txt = (html) => box(html).textContent.replace(/\s+/g, ' ').trim();
+  I.setBillContext(profile);
+  let h = I.countryValueHtml('co2_price', { year: 2026 });
+  t('Länderwert 2026: Wert und „gilt für 2026“, Norm mit Verweis und Abruf, nächste Prüfung, kein Rat',
+    /60 €\/t · gilt für 2026/.test(txt(h)) && box(h).querySelector('[data-role="country-value-norm"]')?.getAttribute('href') === 'https://example.org/a'
+    && txt(h).includes('§ A (Wortlaut abgerufen am 15.12.2026)') && txt(h).includes('Nächste Prüfung: 17.12.2026') && txt(h).includes('Hinweis, keine Rechtsberatung.')
+    && !txt(h).includes('§ B'), txt(h));
+  h = I.countryValueHtml('co2_price', { year: 2027 });
+  t('… noch nicht veröffentlichtes Jahr: Satz mit Termin, Quelle der Regel', txt(h).includes('Für 2027 noch nicht veröffentlicht, erwartet bis 17.12.2026.') && txt(h).includes('§ B') && !/60 €/.test(txt(h)), txt(h));
+  t('… Jahr ohne Zeile: „steht noch kein Wert fest“', txt(I.countryValueHtml('co2_price', { year: 2028 })).includes('Für 2028 steht noch kein Wert fest.'));
+  h = I.countryValueHtml('vat', { year: 2023, utility: 'gas' });
+  t('Umsatzsteuer Gas 2023: beide Zeilen, „ohne Befristung“ und „vom … bis …“', /19\s%\s· gilt ohne Befristung/.test(txt(h)) && /7\s%\s· gilt vom 01\.10\.2022 bis 31\.03\.2024/.test(txt(h)), txt(h));
+  t('… Heizöl 2023 und Gas 2025: nur der Regelsatz', !/7\s%/.test(txt(I.countryValueHtml('vat', { year: 2023, utility: 'heizoel' }))) && !/7\s%/.test(txt(I.countryValueHtml('vat', { year: 2025, utility: 'gas' }))));
+  h = I.countryValueHtml('ev_flat_rate', { year: 2026 });
+  t('Pauschale ohne zitierbare Quelle: Wert, Gültigkeit, nächste Prüfung, keine Zeile „Quelle“', /34 ct\/kWh · gilt für 2026/.test(txt(h)) && !box(h).querySelector('[data-role="country-value-source"]') && txt(h).includes('Nächste Prüfung: 30.09.2027'), txt(h));
+  // v3.15.0 (Feinschliff, Vermerk B3 § 2) — ct/kWh mit den Stellen des Werts, höchstens drei (bis dahin wurde 0,451 zu „0“)
+  t('Umlage in ct/kWh mit drei Stellen, ganze Zahl ohne', /0,451 ct\/kWh · gilt für 2027/.test(txt(I.countryValueHtml('enfg_kwkg', { year: 2027 })))
+    && /34 ct\/kWh/.test(txt(h)) && !/34,0/.test(txt(h)), txt(I.countryValueHtml('enfg_kwkg', { year: 2027 })));
+  t('Frist: „14 Tage“ (Mehrzahl aus dem Katalog)', /14 Tage · gilt ohne Befristung/.test(txt(I.countryValueHtml('basic_notice', { on: '2026-12-15', utility: 'strom' }))));
+  const btn = box(I.countryInfo('co2_price', { term: 'CO₂-Preis', year: 2026 })).querySelector('.info-btn');
+  t('Knopf: Schlüssel, Jahr, Überschrift, Beschriftung „Quelle und Gültigkeit: …“', btn?.dataset.countryValue === 'co2_price' && btn.dataset.cvYear === '2026'
+    && btn.dataset.infoTerm === 'CO₂-Preis' && btn.getAttribute('aria-label') === 'Quelle und Gültigkeit: CO₂-Preis');
+  t('Wert, den das Profil nicht nennt: kein Knopf', I.countryInfo('co2_split', { term: 'x', year: 2026 }) === '');
+  I.setBillContext({ code: 'AT' });
+  t('Land ohne Länderwerte: kein Knopf, kein Inhalt', I.countryInfo('co2_price', { term: 'x', year: 2026 }) === '' && I.countryValueHtml('vat', { year: 2026 }) === '');
+  I.setBillContext(null);
+}
+
 // sieben Sprachen: die neuen Texte ohne rohe Schlüssel
 for (const lang of ['en', 'fr', 'it', 'es', 'pt', 'nl']) {
   await initI18n(lang);

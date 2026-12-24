@@ -5,6 +5,7 @@ namespace Energietracker\Services;
 
 use Energietracker\Config\Countries;
 use Energietracker\Config\Utilities;
+use Energietracker\Country\De\DeData;
 
 /**
  * v1.3.0 / v1.4.0 — Effizienz-Benchmark.
@@ -59,14 +60,18 @@ final class BenchmarkService
     /** Mindestabdeckung eines Bezugsjahrs in Tagen, damit es eine Klasse gibt. */
     public const MIN_COVERAGE_DAYS = 360;
 
-    /** Erdgas Brennwert → Heizwert (BAFA-Infoblatt CO₂-Faktoren v3.4, Tabelle 3). */
-    public const GAS_HS_TO_HI = 0.906;
+    /**
+     * Erdgas Brennwert → Heizwert (BAFA-Infoblatt CO₂-Faktoren v3.4, Tabelle 3).
+     * v3.15.0 (N1027) — Alias auf den Länderkern (De\DeData::GAS_HS_TO_HI); gilt, solange die Liste eine Zeile hat.
+     */
+    public const GAS_HS_TO_HI = DeData::GAS_HS_TO_HI[0]['value'];
 
     /**
      * Warmwasser-Zuschlag bei dezentraler Bereitung, kWh/(m²·a) AN, nach
      * § 82 Abs. 2 GEG bis 31.12.2026 (Regel geg2024; ab 2027: CERT_RULES).
+     * v3.15.0 (N1027) — Alias auf die Regel geg2024 im Länderkern.
      */
-    public const DHW_SURCHARGE = 20.0;
+    public const DHW_SURCHARGE = DeData::EFFICIENCY_CERT_RULES['geg2024']['dhw'];
 
     /**
      * v3.5.0 — Regeln der energieausweis-nahen Kennzahl je Rechtsstand des
@@ -99,11 +104,9 @@ final class BenchmarkService
      * gmodg2027 bleiben sie deshalb beim Heizwert und stehen in
      * `fuel_basis_approx` — keine erfundene Zahl.
      * Die Klassengrenzen (Anlage 10) sind in beiden Regeln dieselben.
+     * v3.15.0 (N1027) — Alias auf den Länderkern (De\DeData::EFFICIENCY_CERT_RULES), Form und Reihenfolge wie bisher.
      */
-    public const CERT_RULES = [
-        'geg2024'   => ['from' => null,         'fuel_basis' => 'hi', 'dhw' => self::DHW_SURCHARGE, 'months' => 36],
-        'gmodg2027' => ['from' => '2027-01-01', 'fuel_basis' => 'hs', 'dhw' => 16.0,                'months' => 24],
-    ];
+    public const CERT_RULES = DeData::EFFICIENCY_CERT_RULES;
 
     /**
      * Brennstoffe und die Basis, nach der die App sie zählt: Gas wie die
@@ -175,8 +178,20 @@ final class BenchmarkService
      *   total_kwh: float, kwh_per_m2: float|null, class: string|null,
      *   breakdown: array<string,float>
      * }
+     *
+     * v3.15.0 (zr2, L-ZR2) — `$today` (additiv): der Tag der Rechnung eines Aufrufers mit Stichtag (Jahresbericht,
+     * Empfehlungen). Er bestimmt das Standard-Bezugsjahr und die Regel der energieausweis-nahen Kennzahl, und die
+     * Monatszeilen rechnen an ihm (atDate). Ohne Tag wie bisher: der Tag des Konstruktors, sonst heute. Bis v3.14 las
+     * der Jahresbericht die Regel an der echten Uhr, auch wenn er an einem anderen Tag rechnete.
      */
-    public function efficiency(?int $year = null): array
+    public function efficiency(?int $year = null, ?string $today = null): array
+    {
+        if ($today === null) return $this->efficiencyOn($year, $this->today());
+        return $this->consumption->atDate($today, fn() => $this->efficiencyOn($year, $today));
+    }
+
+    /** @return array<string,mixed> efficiency() am Tag `$today` */
+    private function efficiencyOn(?int $year, string $today): array
     {
         $wohnflaeche = (float)$this->settings->get('wohnflaeche_m2', 100);
         $thresholds  = $this->settings->get('efficiency_class_thresholds', []);
@@ -185,7 +200,7 @@ final class BenchmarkService
         }
 
         if ($year === null) {
-            $year = (int)substr($this->today(), 0, 4) - 1; // letztes abgeschlossenes Jahr
+            $year = (int)substr($today, 0, 4) - 1; // letztes abgeschlossenes Jahr
         }
 
         $country = (string)$this->settings->get('country', Countries::DEFAULT);
@@ -266,7 +281,7 @@ final class BenchmarkService
                 'class'      => $combinedClass,
             ],
             'certificate'    => $wohnflaeche > 0 && $sources !== []
-                ? $this->certificate($sources, $year, $wohnflaeche, $scale, $thresholds) : null,
+                ? $this->certificate($sources, $year, $wohnflaeche, $scale, $thresholds, $today) : null,
             'thresholds'     => $thresholds,
             'scale'          => $scale,
             'scale_note'     => $scale === null
@@ -306,7 +321,7 @@ final class BenchmarkService
      * @param array<string,array{kwh:float,adjusted:float,coverage_days:int,weather_adjusted:bool}> $sources
      * @return array<string,mixed>
      */
-    private function certificate(array $sources, int $year, float $wohnflaeche, ?string $scale, array $thresholds): array
+    private function certificate(array $sources, int $year, float $wohnflaeche, ?string $scale, array $thresholds, string $today): array
     {
         $type = (string)$this->settings->get('gebaeudetyp', 'efh');
         $cellar = (bool)$this->settings->get('beheizter_keller', false);
@@ -347,8 +362,8 @@ final class BenchmarkService
                 'months_in_window'  => self::countInWindow($months, $year, (int)$r['months']),
             ];
         };
-        $now = $calc(self::certRules($this->today()));
-        $next = self::nextCertRules($this->today());
+        $now = $calc(self::certRules($today));   // v3.15.0 (zr2) — am Tag der Rechnung (efficiency)
+        $next = self::nextCertRules($today);
 
         return [
             'area_m2'           => round($area, 1),

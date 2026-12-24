@@ -137,6 +137,75 @@ console.log('Marken, offene Punkte, Rechnung prüfen (treffsicher)');
   t('„prüfen“ mit fehlenden Preisen: Abschnitt und Sprung zu den Verträgen', /data-role="no-prices"/.test(npC)
     && /01\.01\.2025 bis 31\.12\.2025: kein Preis im Vertrag Muster/.test(npC) && /href="#\/utility\/gas\/contracts"/.test(npC), npC.replace(/\s+/g, ' ').slice(0, 160));
   t('„prüfen“ ohne fehlende Preise: kein Hinweis', !/no-prices/.test(BC.compareNotesHtml({ verdict: 'check', price_missing_at: [] }, { key: 'gas' })));
+  // v3.15.0 (E15) — Teilmengen der Rechnung: Rückfrage bei der Summe, Prüfung je Teil, Posteingang
+  const ps = BC.partsSumCheck([{ kwh: 4800 }, { kwh: 7200 }], 12000);
+  t('Teilmengen: Summe gleich der Menge, keine Rückfrage', ps.sum === 12000 && ps.differs === false, JSON.stringify(ps));
+  t('Teilmengen: 12 kWh daneben bei 12.000 kWh (0,1 %) ist Rundung', BC.partsSumCheck([{ kwh: 4806 }, { kwh: 7206 }], 12000).differs === false);
+  t('Teilmengen: 13 kWh daneben fragt nach', BC.partsSumCheck([{ kwh: 4806 }, { kwh: 7207 }], 12000).differs === true);
+  t('Teilmengen: bei kleiner Menge zählt 1 kWh', BC.partsSumCheck([{ kwh: 50 }, { kwh: 50.9 }], 100).differs === false && BC.partsSumCheck([{ kwh: 50 }, { kwh: 51.1 }], 100).differs === true);
+  t('Teilmengen: ohne Menge der Rechnung oder ohne Teile keine Rückfrage', BC.partsSumCheck([{ kwh: 1 }], null).differs === false && BC.partsSumCheck(null, 100).differs === false);
+  const pRow = document.createElement('div');
+  pRow.innerHTML = BC.partRowHtml({ from: '2025-07-01', to: '2025-12-31', kwh: 4800, ct_per_kwh: 8.4034, amount_eur: 403.36, basis: 'net', vat_pct: 19 });
+  const num = (s) => (String(s).trim() === '' ? null : Number(String(s).replace(/\./g, '').replace(',', '.')));
+  const pRead = BC.readPartRow(pRow.firstElementChild, num);
+  t('Teilmenge: Zeile hin und zurück', JSON.stringify(pRead) === JSON.stringify({ from: '2025-07-01', to: '2025-12-31', kwh: 4800, ct_per_kwh: 8.4034, amount_eur: 403.36, vat_pct: 19, basis: 'net' }), JSON.stringify(pRead));
+  const pEmpty = document.createElement('div');
+  pEmpty.innerHTML = BC.partRowHtml();
+  t('Teilmenge: leere Zeile zählt nicht', BC.readPartRow(pEmpty.firstElementChild, num) === null);
+  const part = (o) => ({ from: '2025-07-01', to: '2025-12-31', days: 184, kwh: 4800, ct_per_kwh: 10, amount_eur: 480, basis: 'gross', vat_pct: null, gross_ct: 10, gross_amount_eur: 480,
+    contract_ct: 10, contract_ct_mixed: false, ours_amount_eur: 480, estimate_kwh: 6049.3, price_ok: true, amount_ok: true, ...o });
+  const pc = BC.partsCompareHtml({ quantity_parts: { covers: true, used: true, sum_kwh: 12000, invoice_kwh: 12000, ours_kwh: 12000, parts: [part(),
+    part({ from: '2026-01-01', to: '2026-06-30', kwh: 7200, ct_per_kwh: 12.5, amount_eur: 900, contract_ct: 12, ours_amount_eur: 864, estimate_kwh: 5950.7, price_ok: false })] } });
+  const pcRows = pc.match(/data-role="part-row"/g) || [];
+  t('„Rechnung prüfen“: je Teilmenge eine Zeile', pcRows.length === 2, String(pcRows.length));
+  t('„Rechnung prüfen“: Spalte „Deine Stände sagen“ mit der Schätzung', /Deine Stände sagen \(kWh\)/.test(pc) && />6\.049</.test(pc), pc.replace(/\s+/g, ' ').slice(0, 300));
+  t('„Rechnung prüfen“: abweichender Preis markiert, nur einmal', (pc.match(/data-role="part-differs"/g) || []).length === 1 && /12,50 .*weicht ab/s.test(pc));
+  t('„Rechnung prüfen“: Preise wie auf der Rechnung mit zwei Stellen', />10,00</.test(pc) && />12,00</.test(pc), pc.replace(/\s+/g, ' ').slice(300, 900));
+  t('„Rechnung prüfen“: Summe gegen die eigene Messung', /Summe der Teilmengen: 12\.000 kWh\. Deine Messung über den ganzen Zeitraum: 12\.000 kWh\./.test(pc));
+  t('„Rechnung prüfen“: sagt, womit nachgerechnet wird', /Nachgerechnet wird mit den Mengen der Rechnung und den Preisen deines Vertrags/.test(pc));
+  const pcNet = BC.partsCompareHtml({ quantity_parts: { covers: false, used: false, sum_kwh: 4800, ours_kwh: 12000, parts: [part({ ct_per_kwh: 8.4034, basis: 'net', vat_pct: 19, gross_ct: 10.0000, amount_ok: false })] } });
+  t('„Rechnung prüfen“: netto mit brutto daneben, Rechenprobe markiert, ohne Deckung erklärt', /8,4034 netto, brutto 10,00/.test(pcNet)
+    && /Menge × Preis passt nicht/.test(pcNet) && /decken den Zeitraum nicht lückenlos/.test(pcNet), pcNet.replace(/\s+/g, ' ').slice(0, 400));
+  t('„Rechnung prüfen“ ohne Teilmengen: nichts dazu', BC.partsCompareHtml({ verdict: 'ok' }) === '' && BC.partsCompareHtml({ quantity_parts: { parts: [] } }) === '');
+  const qpItem = I.itemText('quantity_parts', { from: '2025-07-01', to: '2025-12-31', kwh: 4800, ct: 10, amount: 480 });
+  t('Posteingang: Teilmenge als Eintrag', /^01\.07\.2025 bis 31\.12\.2025: 4\.800 kWh × 10 ct\/kWh = 480,00\s€$/.test(qpItem), qpItem);
+  const qpLines = I.proposalLines({ kind: 'bill', data: { items: [], quantity_parts: [
+    { from: '2025-07-01', to: '2025-12-31', kwh: 4800, ct_per_kwh: 10, amount_eur: 480 }, { from: '2026-01-01', to: '2026-06-30', kwh: 7200 }] } });
+  t('Posteingang: „Rechnung erfassen“ nennt die Teilmengen', qpLines.length === 2 && qpLines[1] === '01.01.2026 bis 30.06.2026: 7.200 kWh × – = –', qpLines.join(' | '));
+  t('Posteingang: Rechnung ohne Teilmengen wie bisher', I.proposalLines({ kind: 'bill', data: { items: [] } }).length === 0);
+  // v3.15.0 (E41) — Teilmengen einer Wasserrechnung je Sparte
+  const wps = BC.waterPartsSumCheck([{ section: 'trinkwasser', m3: 45 }, { section: 'trinkwasser', m3: 55 }, { section: 'schmutzwasser', m3: 80 }], 100);
+  t('Wasser: Summe nur Trinkwasser (Schmutzwasser mit Garten kleiner), keine Rückfrage', wps.sum === 100 && wps.differs === false, JSON.stringify(wps));
+  t('Wasser: 0,1 m³ daneben ist Rundung, 0,2 m³ fragt nach', BC.waterPartsSumCheck([{ section: 'trinkwasser', m3: 45 }, { section: 'trinkwasser', m3: 55.1 }], 100).differs === false
+    && BC.waterPartsSumCheck([{ section: 'trinkwasser', m3: 45 }, { section: 'trinkwasser', m3: 55.2 }], 100).differs === true);
+  t('Wasser: ohne Teile Trinkwasser keine Rückfrage', BC.waterPartsSumCheck([{ section: 'schmutzwasser', m3: 10 }], 100).differs === false);
+  const wRow = document.createElement('div');
+  wRow.innerHTML = BC.waterPartRowHtml({ section: 'schmutzwasser', from: '2025-01-01', to: '2025-06-30', m3: 45, ct_per_m3: 252.1, amount_eur: 113.45, basis: 'net', vat_pct: 19 });
+  const wRead = BC.readWaterPartRow(wRow.firstElementChild, num);
+  t('Wasser: Zeile mit Sparte hin und zurück', JSON.stringify(wRead) === JSON.stringify({ section: 'schmutzwasser', from: '2025-01-01', to: '2025-06-30', m3: 45,
+    ct_per_m3: 252.1, amount_eur: 113.45, vat_pct: 19, basis: 'net' }), JSON.stringify(wRead));
+  t('Wasser: Preis in {minor}/m³ wie im Vertrag', /Preis \(ct\/m³\)/.test(wRow.innerHTML) && /Sparte/.test(wRow.innerHTML) && /Menge \(m³\)/.test(wRow.innerHTML));
+  const wEmpty = document.createElement('div');
+  wEmpty.innerHTML = BC.waterPartRowHtml();
+  t('Wasser: leere Zeile zählt nicht (die Sparte ist vorbelegt)', BC.readWaterPartRow(wEmpty.firstElementChild, num) === null);
+  const wpart = (o) => ({ section: 'trinkwasser', from: '2025-01-01', to: '2025-06-30', days: 181, m3: 45, ct_per_m3: 200, amount_eur: 90, basis: 'gross', vat_pct: null,
+    gross_ct: 200, gross_amount_eur: 90, contract_ct: 200, contract_ct_mixed: false, ours_amount_eur: 90, estimate_m3: 49.59, price_ok: true, amount_ok: true, ...o });
+  const wpc = BC.waterPartsCompareHtml({ utility: 'wasser', quantity_parts: { covers: false, used: false, missing_sections: ['schmutzwasser'], sum_m3: 100, ours_m3: 100,
+    parts: [wpart(), wpart({ from: '2025-07-01', to: '2025-12-31', m3: 55, ct_per_m3: 230, contract_ct: 220, estimate_m3: 50.41, price_ok: false })] } });
+  t('Wasser „Rechnung prüfen“: je Teil eine Zeile mit Sparte', (wpc.match(/data-role="part-row"/g) || []).length === 2 && (wpc.match(/<td>Trinkwasser<\/td>/g) || []).length === 2, wpc.replace(/\s+/g, ' ').slice(0, 300));
+  t('Wasser „Rechnung prüfen“: m³ und ct/m³, Schätzung mit 2 Stellen', /m³ laut Rechnung/.test(wpc) && /Preis laut Vertrag \(ct\/m³\)/.test(wpc) && />49,59</.test(wpc) && />200,00</.test(wpc));
+  t('Wasser „Rechnung prüfen“: abweichender Preis markiert, nur einmal', (wpc.match(/data-role="part-differs"/g) || []).length === 1 && /230,00 .*weicht ab/s.test(wpc));
+  t('Wasser „Rechnung prüfen“: Summe Trinkwasser, fehlende Sparte genannt, ohne sie nach Schätzung', /Summe der Teilmengen Trinkwasser: 100,00 m³/.test(wpc)
+    && /Es fehlen die Teilmengen für: Schmutzwasser\./.test(wpc) && /decken nicht jede Sparte lückenlos/.test(wpc), wpc.replace(/\s+/g, ' ').slice(-600));
+  t('Wasser „Rechnung prüfen“ ohne Teilmengen: nichts dazu', BC.waterPartsCompareHtml({ verdict: 'ok' }) === '');
+  const wItem = nb(I.itemText('quantity_parts', { section: 'trinkwasser', from: '2025-01-01', to: '2025-06-30', m3: 45, eur_per_m3: 1.8692, amount: 84.11 }));
+  t('Posteingang: Teilmenge Wasser mit Sparte und Preis wie gedruckt', wItem === 'Trinkwasser 01.01.2025 bis 30.06.2025: 45 m³ × 1,8692 € je m³ = 84,11 €', wItem);
+  const wLines = I.proposalLines({ kind: 'bill', data: { items: [], quantity_parts: [
+    { section: 'schmutzwasser', from: '2025-07-01', to: '2025-12-31', m3: 55, ct_per_m3: 277.31, amount_eur: 152.52 }] } }).map(nb);
+  t('Posteingang: „Rechnung erfassen“ nennt die Teilmenge Wasser mit Sparte', wLines[0] === 'Schmutzwasser 01.07.2025 bis 31.12.2025: 55 m³ × 277,31 ct/m³ = 152,52 €', wLines.join(' | '));
+  const subs = (u) => I.editableSubs('quantity_parts', { from: 'date', to: 'date', kwh: 'number', ct: 'price_ct', amount: 'money', section: 'enum', m3: 'number', eur_per_m3: 'number' }, u).map(([s]) => s).join(',');
+  t('Korrigieren: Teilmenge Wasser ohne kWh, sonst ohne Sparte und m³', subs('wasser') === 'from,to,amount,section,m3,eur_per_m3' && subs('gas') === 'from,to,kwh,ct,amount'
+    && I.editableSubs('water_prices', { section: 'enum', price: 'number' }, 'wasser').length === 2, `${subs('wasser')} | ${subs('gas')}`);
   const oqG = I.gistText({ key: 'inbox.gist.invoice.offQuantityNoPrices', params: { pct: 7.25 } });
   t('Kernaussage nennt Menge und fehlende Preise', oqG === 'Der Verbrauch auf der Abrechnung weicht um 7,3 % von deinen Zählerständen ab. Den Betrag kann die App nicht nachrechnen, weil im Vertrag Preise fehlen.', oqG);
   // Zusammenführung mit „betrieb“: die Kernaussage kennt „keine Preise“, offene Punkte und Doppel
@@ -233,6 +302,17 @@ console.log('Akte (Paket betrieb)');
   t('Eintrag mit Link in die Vorschau und zum Öffnen', /href="#\/inbox\/inb_1"/.test(D.dossierItemHtml({ ...items[0], inbox_id: 'inb_1', attachment_id: 'att_0123456789abcdef' }))
     && /api\/attachments\/att_0123456789abcdef/.test(D.dossierItemHtml({ ...items[0], attachment_id: 'att_0123456789abcdef' })));
   t('Titel wird escaped', !/<img/.test(D.dossierItemHtml({ ...items[2], title: '<img src=x onerror=alert(1)>' })));
+  // v3.15.0 (Feinschliff fs3, fs-F7) — die Akte im einen Aufklapper; geladen wird beim Aufklappen (`fold-toggle` aus setFold)
+  const B = await import(`${JS}/lib/blocks.js`);
+  const box = document.createElement('div');
+  box.innerHTML = D.dossierHtml({ utility: 'gas', meterId: 'm1' });
+  const fold = box.querySelector('div.dossier[data-dossier-meter="m1"] > section.fold');
+  const seen = [];
+  // die Akte hört am Rahmen (div.dossier, wireDossiers): die Meldung muss aufsteigen
+  box.querySelector('div.dossier')?.addEventListener('fold-toggle', (e) => seen.push(e.detail.open));
+  B.setFold(fold, true); B.setFold(fold, true); B.setFold(fold, false);
+  t('Akte: Aufklapper der App (zu), meldet Auf- und Zuklappen je einmal', !!fold && !box.querySelector('details') && seen.join() === 'true,false'
+    && /Akte/.test(fold.querySelector('.fold__title')?.textContent || ''), seen.join());
 }
 
 // v3.9.0 (F1034) — Vertrag aus der Rechnung: Aufschlüsselung je Sparte, Abschlag mit Rhythmus.
@@ -330,8 +410,43 @@ console.log('Vertrag aus der Rechnung (vertrag-aus-rechnung)');
   const MK = await import(`${JS}/lib/inbox-marks.js`);
   const rc = MK.proposalNotes({ hints: [{ field: 'advance_new_every', reason: 'rhythm_conflict' }] }).join(' | ');
   t('Rhythmus gegen Termine: Hinweis unter dem Vorschlag', /^Der Rhythmus laut Rechnung passt nicht zu den genannten Terminen\./.test(rc), rc);
+  // v3.15.0 (E74 F6) — gezahlte Abschläge, die mit der Rechnung nicht aufgehen: keine Zeile, der Grund steht darunter
+  const au = MK.proposalNotes({ hints: [{ field: 'advances_total', reason: 'advances_unclear' }] });
+  t('Abschläge gehen nicht auf: genau ein Hinweis mit Grund', au.length === 1 && /^Gezahlte Abschläge nicht eingetragen: Einzelbeträge, Summe und Ergebnis der Rechnung passen nicht zusammen/.test(au[0]), au.join(' | '));
   const fig = sp(I.gistFigure({ kind: 'money_rate', value: -12, signed: true }));
   t('Kernaussage: Abweichung je Termin, nicht je Monat', fig === '−12,00 € je Termin', fig);
+}
+
+console.log('Gutschrift des Netzbetreibers (v3.15.0, #82)');
+{
+  const MK = await import(`${JS}/lib/inbox-marks.js`);
+  const sp = (s) => String(s).replace(/[  ]/g, ' ');
+  const p = (label, amount, extra = {}) => ({ kind: 'feed_in_payout', label_key: `inbox.proposal.${label}`,
+    params: { amount, date: '2026-10-08', from: '2026-04-15', to: '2026-09-30' }, ...extra });
+  const pay = sp(I.proposalText(p('feedInPayout', 24.22)));
+  t('Auszahlung: Geld an dich, mit Zeitraum und Tag', pay === 'Auszahlung des Netzbetreibers: 24,22 € für 15.04.2026 bis 30.09.2026, gutgeschrieben am 08.10.2026', pay);
+  const back = sp(I.proposalText(p('feedInReclaim', 15.88)));
+  t('Rückforderung heißt so und steht ohne Minus', back.startsWith('Rückforderung des Netzbetreibers: 15,88 €') && !/Nachzahlung|Guthaben/.test(pay + back) && !/auszahlung/i.test(back), back);
+  const fee = sp(MK.proposalNotes(p('feedInPayout', 24.22, { params: { amount: 24.22, metering_fee: 14.28 }, hints: [{ field: 'metering_fee', reason: 'metering_fee_deducted' }] })).join(' | '));
+  t('Abzug für die Messung: Betrag und Folge an der Saldo-Karte', fee.startsWith('Der Netzbetreiber zieht 14,28 € für die Messung ab.') && /Saldo-Karte/.test(fee), fee);
+  const SEM = await import(`${JS}/lib/semantics.js`);
+  const much = SEM.balanceView(-37.72, { accounting_kind: 'feed_in' }, undefined, 'stand');
+  const vat = MK.proposalNotes({ hints: [{ field: 'vat_amount', reason: 'vat_included' }] })[0];
+  t('Umsatzsteuer: der Hinweis nennt die Folge mit dem Wort der Karte', much.credit === false && much.word.includes('zu viel erhalten') && vat.includes('„zu viel erhalten“'), `${much.word} | ${vat}`);
+  const adv = sp(I.proposalText(p('feedInAdvances', 160)));
+  t('Abschläge als eigener Satz', adv === 'Schon gezahlte Abschläge der Vergütung: 160,00 € für 15.04.2026 bis 30.09.2026', adv);
+  const d1 = sp(I.detailText(p('feedInPayout', 24.22, { detail: { date: '2026-10-12', amount: 24.22 } })));
+  const d2 = sp(I.detailText(p('feedInAdvances', 40, { detail: { received: 120 } })));
+  t('Abgleich: dieselbe Auszahlung bzw. was schon erfasst ist', d1 === 'Schon erfasst: 24,22 € am 12.10.2026.' && d2 === 'Für diesen Zeitraum sind schon 120,00 € als Auszahlung erfasst.', `${d1} | ${d2}`);
+  const notes = MK.proposalNotes({ hints: ['experimental', 'date_from_document', 'vat_included', 'feed_in_advances_unclear'].map(reason => ({ field: 'x', reason })) });
+  t('Hinweise: Tag, Umsatzsteuer, Abschläge; „experimentell“ steht einmal an der Karte', notes.length === 3 && /^Das Dokument nennt keinen Zahltag/.test(notes[0])
+    && /^Betrag mit Umsatzsteuer/.test(notes[1]) && /^Schon gezahlte Abschläge nicht vorgeschlagen/.test(notes[2]), notes.join(' | '));
+  const gp = sp(I.gistText({ key: 'inbox.gist.feedIn.payout', params: { amount: 24.22, from: '2026-04-15', to: '2026-09-30' } }));
+  const gf = sp(I.gistFigure({ kind: 'money', value: -15.88, tone: 'warn' }));
+  t('Kernaussage: Satz und Zahl', gp === 'Der Netzbetreiber zahlt dir 24,22 € für 15.04.2026 bis 30.09.2026.' && gf === '-15,88 €', `${gp} | ${gf}`);
+  const m = I.manualTargets('feed_in_credit', { utility: 'pv_einspeisung' });
+  t('Von Hand: zuerst die Saldo-Karte der Einspeisung, bei anderen Arten nicht', m[0].key === 'payout' && m[0].href === '#/utility/pv_einspeisung?view=balance'
+    && I.manualTargets('invoice', { utility: 'strom' }).every(x => x.key !== 'payout'));
 }
 
 console.log('Warteschlange');
@@ -545,6 +660,22 @@ console.log('Felder: Listeneinträge einzeln');
     && items[0].querySelector('[data-item-confirm]')?.dataset.itemField === 'working_prices');
 }
 
+// v3.15.0 (#104, E75 F4) — im leeren Posteingang der Weg zum Ausblenden (nur Verwalter, nur solange eingeblendet)
+console.log('Posteingang ausblenden: der Weg dorthin');
+{
+  const V = await import(`${JS}/views/inbox.js`);
+  const levels = await import(`${JS}/lib/levels.js`);
+  const i18n = await import(`${JS}/lib/i18n.js`);
+  const box = document.createElement('div');
+  levels.setSession(null);
+  box.innerHTML = V.hideWayHtml();
+  t('Verwalter: Satz mit Link zu „Anzeige und Erinnerungen“ und dem Feld', box.querySelector('[data-role="inbox-hide-way"] a')?.getAttribute('href') === '#/settings/display?field=inbox_hidden'
+    && box.textContent.includes(i18n.t('inbox.hideWay')) && box.textContent.includes(i18n.t('settings.page.display.title')), box.textContent);
+  levels.setSession({ mode: 'password', role: 'member', user: { id: 'u1', name: 'M', prefs: {} } });
+  t('Mitglied: kein Weg (ändern nur Verwalter)', V.hideWayHtml() === '');
+  levels.setSession(null);
+}
+
 // v3.13.0 (Paket F) — Zähler unter langen Feldern (lib/text-limits.js): ab 80 % der Grenze, über der Grenze rot
 console.log('Längengrenzen: Zähler am Feld');
 {
@@ -646,7 +777,9 @@ t('Zeitlimit je Schritt: Standard 300 wie in der Doku, unter den 310 s von nginx
 try {
   const lib = await import(pathToFileURL(resolve(vendor, 'pdf.min.js')).href);
   lib.GlobalWorkerOptions.workerSrc = pathToFileURL(resolve(vendor, 'pdf.worker.min.js')).href;
-  const att = readdirSync(resolve(ROOT, 'demo-data/attachments')).find(f => f.endsWith('.pdf'));
+  // v3.15.0 (kf) — das Beispieldokument ist der erste Eintrag des Posteingangs; daneben liegen abgelegte (unten geprüft)
+  const inboxAll = JSON.parse(readFileSync(resolve(ROOT, 'demo-data/inbox.json'), 'utf8'));
+  const att = `${inboxAll[0].attachment_id}.pdf`;
   const doc = await lib.getDocument({ data: new Uint8Array(readFileSync(resolve(ROOT, 'demo-data/attachments', att))), isEvalSupported: false, verbosity: 0 }).promise;
   const pages = await P.textPages(doc);
   t('Beispieldokument: drei Seiten mit Textebene', pages.length === 3 && /Jahresabrechnung Erdgas 2025/.test(pages[0]) && /Ergänzende Bedingungen/.test(pages[2]));
@@ -693,7 +826,119 @@ try {
   t('jede Belegstelle der vorberechneten Auslesung steht in der Textebene von pdf.js', quotes.length > 20 && missing.length === 0, missing.slice(0, 3).join(' | ') || `${quotes.length} Zitate`);
   t('Beispieldokument: 3 Marken, darunter der Zahlendreher beim Verbrauch', entry.extraction.flags === 3
     && entry.extraction.fields.consumption.reasons.includes('value_not_in_quote'));
+  // v3.15.0 (kf) — die abgelegten Beispieldokumente des Schaufensters (tools/build-personas.mjs filedShowcase): jedes PDF
+  // hat eine Textebene, jede Belegstelle ihrer Auslesung steht darin, und keine Marke sagt „Wert nicht im Zitat“
+  const filed = inboxAll.slice(1);
+  t('Schaufenster: drei abgelegte Beispieldokumente mit Zuordnung', filed.length === 3
+    && filed.every(e => e.status === 'filed' && e.assignment?.contract_id && e.assignment?.meter_id), filed.map(e => `${e.name}: ${e.status}`).join(', '));
+  for (const e of filed) {
+    const d = await lib.getDocument({ data: new Uint8Array(readFileSync(resolve(ROOT, 'demo-data/attachments', `${e.attachment_id}.pdf`))), isEvalSupported: false, verbosity: 0 }).promise;
+    const tx = norm((await P.textPages(d)).join(' '));
+    const qs = Object.values(e.extraction.fields).flatMap(f => [f.quote, ...(f.items || []).map(i => i.quote)]).filter(Boolean);
+    const gone = qs.filter(q => !tx.includes(norm(q)));
+    const wrong = Object.entries(e.extraction.fields).filter(([, f]) => (f.reasons || []).includes('value_not_in_quote')).map(([k]) => k);
+    t(`${e.name}: jede Belegstelle steht in der Textebene von pdf.js, kein Wert außerhalb seines Zitats`, qs.length >= 5 && gone.length === 0 && wrong.length === 0,
+      [...gone.slice(0, 2), ...wrong].join(' | ') || `${qs.length} Zitate`);
+  }
 } catch (e) { t('pdf.js in Node', false, e.message); }
+
+// ── v3.15.0 (#123) — Ablegen behält den Bezug, Löschen fragt nach ──
+console.log('\nAblegen und Löschen');
+{
+  const D = await import(`${JS}/components/document-delete.js`);
+  const V = await import(`${JS}/views/inbox.js`);
+  t('Stelle als Text: Vertrag, Rechnung mit Beleg, Ablesung', D.linkText({ type: 'contract', provider: 'Musterstrom', start: '2025-01-01' }) === 'Vertrag: Musterstrom · 01.01.2025 – …'
+    && D.linkText({ type: 'bill', period_from: '2025-01-01', period_to: '2025-12-31', keeps_file: true }) === 'Rechnung: 01.01.2025 – 31.12.2025 (PDF bleibt)'
+    && D.linkText({ type: 'reading', date: '2025-12-31' }) === 'Ablesung: 31.12.2025' && D.linkText({ type: 'meter' }) === 'Zähler: –');
+  document.body.insertAdjacentHTML('beforeend', '<div id="modal-root"></div><div id="toast-root"></div>');
+  const calls = [];
+  const links = [{ type: 'contract', id: 'c1', provider: '<b>Musterstrom</b>', start: '2025-01-01' }];
+  const before = global.fetch;
+  global.fetch = async (url, init) => {
+    if (!String(url).includes('/api/inbox/')) return before(url, init);
+    calls.push(`${init?.method} ${url}`);
+    const linked = String(url).includes('inb_links') && !String(url).includes('confirm=1');
+    return new Response(JSON.stringify(linked ? { success: false, error: 'x', code: 'errors.inbox.linked', detail: { links } } : { success: true, data: { deleted: true } }),
+      { status: linked ? 409 : 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  const tick = async (n = 40) => { for (let i = 0; i < n && !document.querySelector('[data-act="ok"]'); i++) await new Promise(r => setTimeout(r, 5)); };
+  t('ohne Bezug: ein Klick, keine Rückfrage', await D.deleteDocument('inb_frei', 'frei.pdf') === true && calls.length === 1 && !document.querySelector('[data-act="ok"]'), calls.join());
+  calls.length = 0;
+  let run = D.deleteDocument('inb_links', 'akte.pdf');
+  await tick();
+  const box = document.querySelector('[data-role="confirm-items"]');
+  t('mit Bezug: die Liste steht in der Rückfrage, als Text', box?.textContent.includes('Vertrag: <b>Musterstrom</b> · 01.01.2025') && !box.querySelector('b'), box?.innerHTML);
+  t('die Rückfrage sagt, dass das PDF weg ist', /endgültig weg/.test(document.querySelector('[data-role="confirm-detail"]')?.textContent || ''));
+  document.querySelector('[data-act="cancel"]').click();
+  t('abgebrochen: nichts gelöscht', await run === false && calls.length === 1, calls.join());
+  for (let i = 0; i < 100 && document.querySelector('[data-act="ok"]'); i++) await new Promise(r => setTimeout(r, 5));
+  run = D.deleteDocument('inb_links', 'akte.pdf');
+  await tick();
+  [...document.querySelectorAll('[data-act="ok"]')].at(-1).click();
+  t('bestätigt: zweiter Aufruf mit confirm=1', await run === true && /confirm=1$/.test(calls.at(-1)), calls.join());
+  // v3.15.0 (L-DMS F3) — ein offenes Dokument (Posteingang) fragt kurz nach, bevor irgendetwas zum Server geht
+  for (let i = 0; i < 100 && document.querySelector('[data-act="ok"]'); i++) await new Promise(r => setTimeout(r, 5));
+  calls.length = 0;
+  run = D.deleteDocument('inb_frei', 'neu.pdf', { open: true });
+  await tick();
+  const ask = document.querySelector('.modal')?.textContent || '';
+  t('offen: kurze Rückfrage mit Namen, noch kein Aufruf', /„neu\.pdf“ ist noch nicht bearbeitet/.test(ask) && calls.length === 0, ask.replace(/\s+/g, ' ').trim().slice(0, 120));
+  [...document.querySelectorAll('[data-act="cancel"]')].at(-1).click();
+  t('offen, abgebrochen: nichts gelöscht', await run === false && calls.length === 0, calls.join());
+  for (let i = 0; i < 100 && document.querySelector('[data-act="ok"]'); i++) await new Promise(r => setTimeout(r, 5));
+  run = D.deleteDocument('inb_frei', 'neu.pdf', { open: true });
+  await tick();
+  [...document.querySelectorAll('[data-act="ok"]')].at(-1).click();
+  t('offen, bestätigt: ein Aufruf', await run === true && calls.length === 1 && !/confirm=1/.test(calls[0]), calls.join());
+  const listSrc = readFileSync(resolve(JS, 'views/inbox.js'), 'utf8');
+  t('Liste des Posteingangs: das ✕ fragt bei offenen Dokumenten nach', /deleteDocument\(e\.id, [^)]*\{ open: true \}\)/.test(listSrc));
+  global.fetch = before;
+  const ready = { assignment: { contract_id: 'c1' }, proposals: [{ status: 'exists' }] };
+  t('„Am Vertrag ablegen“ nur mit klarem Vertrag und ohne offenen Vorschlag', V.fileWithContract(ready) && !V.fileWithContract({ ...ready, proposals: [{ status: 'exists' }, { status: 'new' }] })
+    && !V.fileWithContract({ ...ready, assignment: { contract_id: null } }));
+  const view = readFileSync(resolve(JS, 'views/inbox.js'), 'utf8');
+  t('Vorbelegung lässt sich bestätigen, solange niemand gewählt hat', /!pv\.assignment_saved \? `<p><button[^`]*id="inbox-assign-confirm"/.test(view) && /#inbox-assign-confirm'\)\?\.addEventListener\('click', \(\) => save\(\{ assignment: as\(\) \}\)\)/.test(view));
+}
+
+// ── v3.15.0 (#124) — „Dokumente“ ──
+console.log('\nDokumente');
+{
+  const L = await import(`${JS}/lib/documents.js`);
+  const V = await import(`${JS}/views/documents.js`);
+  const N = await import(`${JS}/lib/nav-model.js`);
+  const link = (type, id, more = {}) => ({ type, id, utility: 'gas', ...more });
+  const doc = (id, more = {}) => ({ id, title: id, file_name: `${id}.pdf`, type: 'invoice', photo: false, date: '2025-12-31', provider: null, utilities: ['gas'], status: 'filed', links: [], unlinked_reason: null, ...more });
+  const docs = [doc('a', { links: [link('contract', 'c1', { provider: 'Musterstrom', meter_id: 'm1' }), link('meter', 'm1', { name: 'Keller' })], provider: 'Musterstrom' }),
+    doc('b', { type: 'price_change', date: '2024-03-01', links: [link('bill', 'b1', { meter_id: 'm2' })] }),
+    doc('c', { unlinked_reason: 'bill' }), doc('f', { photo: true, type: 'photo', links: [link('reading', 'r1', { meter_id: 'm1' })] }), doc('g', { photo: true, type: 'photo' })];
+  const ids = (f) => L.filterDocuments(docs, f).map(d => d.id).join('');
+  t('Fotos anfangs ausgeblendet, mit Filter da', ids({}) === 'abc' && ids({ photos: '1' }) === 'abcfg', ids({}));
+  t('Filter: Art, Vertrag, Zähler (auch über Vertrag und Rechnung), Jahr, Anbieter', ids({ type: 'price_change' }) === 'b' && ids({ contract: 'c1' }) === 'a' && ids({ meter: 'm2' }) === 'b'
+    && ids({ meter: 'm1', photos: '1' }) === 'af' && ids({ year: '2024' }) === 'b' && ids({ provider: 'Musterstrom' }) === 'a');
+  t('„Ohne Bezug“ zeigt auch Fotos ohne Ablesung', ids({ unlinked: '1' }) === 'cg', ids({ unlinked: '1' }));
+  t('Suche auch im Dateinamen', ids({ q: 'B.PDF' }) === 'b');
+  const hash = L.documentsHash({ contract: 'c 1&x', photos: '1' });
+  t('Filter stehen in der Adresse und kommen zurück', hash === '#/documents?contract=c+1%26x&photos=1'
+    && JSON.stringify(L.filtersFrom(new URLSearchParams(hash.split('?')[1]))) === JSON.stringify({ contract: 'c 1&x', photos: '1' }), hash);
+  const values = L.filterValues(docs, [link('contract', 'c1', { provider: 'Musterstrom', end: '2020-01-01' }), link('contract', 'c9'), link('meter', 'm1', { name: 'Keller' })]);
+  t('Auswahl nur, was vorkommt, auch beendete Verträge', values.contract.map(c => c.id).join() === 'c1' && values.year.join() === '2025,2024' && values.meter.length === 1);
+  t('Zeile: Stellen ohne „PDF bleibt“ (das gehört zur Rückfrage)', V.linksLine(doc('y', { links: [link('bill', 'b1', { period_from: '2025-01-01', period_to: '2025-12-31', keeps_file: true })] })) === 'Rechnung: 01.01.2025 – 31.12.2025');
+  t('Zeile: Grund ohne Bezug', V.linksLine(docs[2]) === 'Ohne Bezug: hing an einer gelöschten Rechnung', V.linksLine(docs[2]));
+  t('Zeile: offenes Dokument, Grund aus dem Haushalt aus Dokumenten', V.linksLine(doc('x', { status: 'open', unlinked_reason: 'no_utility' })) === 'noch nicht zugeordnet: Verbrauchsart nicht erkannt: im Dokument zuordnen',
+    V.linksLine(doc('x', { status: 'open', unlinked_reason: 'no_utility' })));
+  t('Zeile: Namen nie als HTML', !V.rowHtml(doc('<img src=x>')).includes('<img'));
+  const keys = (o) => N.sidebarModel([], o)[0].children.map(c => c.key);
+  t('Menü: Posteingang und Dokumente; die Zahl steht nur am Posteingang', keys({}).join().includes('inbox,documents') && !N.sidebarModel([], {})[0].children.find(c => c.key === 'documents').badge);
+  const S = await import(`${JS}/state.js`);
+  const before = global.fetch;
+  global.fetch = async (url, init) => (String(url).includes('/api/settings') ? new Response(JSON.stringify({ success: true, data: { inbox_hidden: true } }), { status: 200, headers: { 'Content-Type': 'application/json' } }) : before(url, init));
+  S.invalidateSettings();
+  await S.getSettings();
+  t('Posteingang ausgeblendet: „Dokumente“ bleibt, wenn es welche gibt, sonst fehlt beides', !keys({ documentsExist: true }).includes('inbox') && keys({ documentsExist: true }).includes('documents')
+    && !keys({ documentsExist: false }).some(k => ['inbox', 'documents'].includes(k)), keys({ documentsExist: true }).join());
+  global.fetch = before;
+  S.invalidateSettings();
+}
 
 console.log(`\ninbox.test: ${pass} bestanden, ${fail} fehlgeschlagen`);
 process.exit(fail ? 1 : 0);

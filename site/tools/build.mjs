@@ -18,10 +18,12 @@
 //  R9  ein h1 je Seite, Sprache gesetzt, Sprachfassungen verknüpft, Seite „Über“ von jeder Seite erreichbar
 //  R10 Darstellung wie in der App: Umschalter mit Beschriftung, Thema vor dem ersten Zeichnen gesetzt,
 //      dunkle Tokens für System und Wahl gleich, jede dunkle Bildquelle umschaltbar
-//  R11 Bilder-Slider: je Reiter genau ein Bild, verknüpft, jedes mit Frage, Text und Alternativtext
+//  R11 Bilder-Slider: je Reiter genau ein Bild, verknüpft, jedes mit Frage, Text und Alternativtext; seit v3.15.0 führt
+//      der Sprung jeder Folie in eine Ansicht der Demo in der Sprache der Seite
 //  R12 Animationen (v3.13.0): jede ist ein animiertes WebP mit ihrem Rückfallbild (dieselbe Szene, gleiche Maße,
 //      hell und dunkel), gilt nur ohne „Bewegung reduzieren“, lädt erst beim Scrollen; jede Datei unter
-//      assets/img/anim/ ist benutzt und höchstens 1,5 MB groß; kein GIF (Entscheidung 2026-11-16)
+//      assets/img/anim/ ist benutzt und höchstens 1,5 MB groß; kein GIF (Entscheidung 2026-11-16); seit v3.15.0 läuft
+//      jede Animation auf einer Seite höchstens einmal animiert (weitere Stellen zeigen ihr Rückfallbild)
 //  R13 Film (Demohaus): <video> mit Poster, Bedienelementen und Beschreibung, preload="none", ohne Autostart, nur MP4;
 //      bei „Bewegung reduzieren“ nur das Poster mit Link auf die MP4; jede Datei unter assets/film/ ist benutzt, steht
 //      in assets/film/quellen.json (tools/film.mjs pruefen) und ist höchstens 8 MB groß, ein Film 60 bis 90 s lang
@@ -233,6 +235,10 @@ for (const lang of ['de', 'en']) {
   for (const f of html.matchAll(/<figure class="folie[\s\S]*?<\/figure>/g)) {
     if (!/<img\b[^>]*\salt="[^"]+"/.test(f[0]) && !/<video\b/.test(f[0])) bad('R11', `${file}: Bild im Slider ohne Alternativtext`);
     if (!/class="folie__frage"/.test(f[0]) || !/class="folie__demo"/.test(f[0])) bad('R11', `${file}: Bild im Slider ohne Frage oder Sprung in die Demo`);
+    // v3.15.0 (kf) — der Sprung führt in eine Ansicht der Demo in der Sprache der Seite (`route` darf eine Funktion der
+    // Sprache sein; ihr Quelltext im Link wäre kein Weg)
+    const sprung = (f[0].match(/<a class="folie__demo" href="([^"]*)"/) || [])[1] || '';
+    if (!new RegExp(`\\?persona=[a-z-]+&amp;lang=${lang}#/[^\\s()\`$]*$`).test(sprung)) bad('R11', `${file}: Sprung in die Demo ohne Ansicht: ${sprung.slice(0, 100)}`);
   }
 }
 
@@ -245,6 +251,8 @@ const bildListe = JSON.parse(readFileSync(join(ROOT, 'assets/img/quellen.json'),
 const ohneBasis = (u) => u.replace(/^\//, '').replace(BASE.slice(1), '');
 const animGenutzt = new Set();
 for (const [file, html] of Object.entries(pages)) {
+  // v3.15.0 (kf, L-KF2) — ein Film läuft auf einer Seite nur einmal animiert; weitere Stellen zeigen sein Rückfallbild
+  const animiert = new Map();
   for (const m of html.matchAll(/<picture>([\s\S]*?)<\/picture>/g)) {
     const quellen = [...m[1].matchAll(/<source\b([^>]*)>/g)].map(s => ({
       tag: s[1],
@@ -254,6 +262,7 @@ for (const [file, html] of Object.entries(pages)) {
     }));
     const anim = quellen.filter(q => q.src.startsWith('assets/img/anim/'));
     if (!anim.length) continue;
+    for (const s of new Set(anim.map(q => q.src.replace(/^assets\/img\/anim\/(.+?)(-dunkel)?\.(de|en)\.webp$/, '$1')))) animiert.set(s, (animiert.get(s) || 0) + 1);
     const img = ohneBasis((m[1].match(/<img\b[^>]*\ssrc="([^"]+)"/) || [])[1] || '');
     if (!/<img\b[^>]*\sloading="lazy"/.test(m[1])) bad('R12', `${file}: Animation lädt nicht erst beim Scrollen (${anim[0].src})`);
     const ersteStatisch = quellen.findIndex(q => !q.src.startsWith('assets/img/anim/'));
@@ -276,6 +285,9 @@ for (const [file, html] of Object.entries(pages)) {
       else if (!p) bad('R12', `${rueckfall} fehlt in assets/img/quellen.json (node tools/bilder.mjs)`);
       else if (p.breite !== a.breite || p.hoehe !== a.hoehe) bad('R12', `${rueckfall}: ${p.breite} × ${p.hoehe}, die Animation ${a.breite} × ${a.hoehe}`);
     }
+  }
+  for (const [szene, n] of animiert) {
+    if (n > 1) bad('R12', `${file}: Animation „${szene}“ läuft ${n}-mal; ein Film läuft auf einer Seite nur einmal animiert, weitere Stellen zeigen sein Rückfallbild`);
   }
 }
 if (existsSync(ANIM_DIR)) {

@@ -97,10 +97,11 @@ final class Co2CostTest extends ServiceTestCase
         self::assertSame(99.0, $gas['cost_eur_gross']);
         self::assertEqualsWithDelta(99.0 / 1.19, $gas['cost_eur_net'], 0.01);
 
-        $p = Co2CostService::priceForYear($this->settings, 2027);
-        self::assertSame(['eur_t' => 60.0, 'assumed' => true], $p);
-        $this->settings->set(['co2_price_eur_t_years' => ['2027' => '65']]);
-        self::assertSame(['eur_t' => 65.0, 'assumed' => false], Co2CostService::priceForYear($this->settings, 2027));
+        // v3.15.0 (co2) — 2027 ist veröffentlicht (65 €); das erste offene Jahr ist 2028
+        $p = Co2CostService::priceForYear($this->settings, 2028);
+        self::assertSame(['eur_t' => 65.0, 'assumed' => true], $p);
+        $this->settings->set(['co2_price_eur_t_years' => ['2028' => '70']]);
+        self::assertSame(['eur_t' => 70.0, 'assumed' => false], Co2CostService::priceForYear($this->settings, 2028));
     }
 
     /** v3.2.0 — 7 % Umsatzsteuer auf Gas vom 01.10.2022 bis 31.03.2024 (§ 28 UStG), danach wieder 19 %. */

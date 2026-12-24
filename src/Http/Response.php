@@ -44,8 +44,35 @@ final class Response
         };
     }
 
+    /** v3.15.0 (B-64) — wird gerade eine Antwort aufgefangen (capture)? Dann senden json()/error() nicht, sondern werfen. */
+    private static bool $capturing = false;
+
+    /**
+     * v3.15.0 (B-64, Sammelanfrage der Startseite) — eine Route im selben Prozess ausführen und ihre Antwort auffangen,
+     * statt sie zu senden: json() und error() werfen dann CapturedResponse mit Status und Körper, wie sie gesendet würden.
+     * Andere Antwortarten (CSV, Dateien, roh) sind nicht vorgesehen und enden mit einer Ausnahme. Eine Ausnahme der Route
+     * selbst geht unverändert weiter (der Aufrufer bildet sie wie der ErrorHandler ab).
+     *
+     * @param callable():void $fn
+     * @return array{status:int, body:array<string,mixed>}
+     */
+    public static function capture(callable $fn): array
+    {
+        $outer = self::$capturing;
+        self::$capturing = true;
+        try {
+            $fn();
+            throw new \LogicException('route ended without a response');
+        } catch (CapturedResponse $r) {
+            return ['status' => $r->status, 'body' => $r->body];
+        } finally {
+            self::$capturing = $outer;
+        }
+    }
+
     public static function json(mixed $data, int $status = 200): never
     {
+        if (self::$capturing) throw new CapturedResponse($status, ['success' => true, 'data' => $data]);
         // v3.12.0 — eine Zahl, die JSON nicht kennt (INF, NaN), ergab bisher 200 mit leerem
         // Körper. Jetzt ein unerwarteter Fehler wie jeder andere: 500 mit Fehler-ID, Log
         // (ungültiges UTF-8 wird wie in der Fehlerantwort ersetzt statt den ganzen Körper zu verlieren)
@@ -74,6 +101,11 @@ final class Response
      */
     public static function error(string $message, int $status = 400, ?array $detail = null, ?string $code = null, bool $publicDetail = false): never
     {
+        if (self::$capturing) {
+            $payload = ['success' => false, 'error' => $message, 'code' => $code ?? self::codeFor($message, $status)];
+            if ($detail !== null && ($publicDetail || self::debug())) $payload['detail'] = $detail;
+            throw new CapturedResponse($status, $payload);
+        }
         while (ob_get_level() > 0) ob_end_clean();
         if (!headers_sent()) {
             http_response_code($status);
@@ -97,6 +129,7 @@ final class Response
      */
     public static function raw(array|object|null $body, int $status = 200, array $headers = []): never
     {
+        if (self::$capturing) throw new \LogicException('raw response cannot be captured');
         // v3.12.0 — erst kodieren, dann senden: eine nicht kodierbare Zahl ergab sonst den Status ohne Körper
         $json = null;
         if ($body !== null) {
@@ -120,6 +153,7 @@ final class Response
 
     public static function noContent(): never
     {
+        if (self::$capturing) throw new CapturedResponse(204, []);
         while (ob_get_level() > 0) ob_end_clean();
         if (!headers_sent()) http_response_code(204);
         exit;
@@ -132,6 +166,7 @@ final class Response
      */
     public static function csv(string $body, string $filename, int $status = 200): never
     {
+        if (self::$capturing) throw new \LogicException('csv response cannot be captured');
         while (ob_get_level() > 0) ob_end_clean();
         if (!headers_sent()) {
             http_response_code($status);

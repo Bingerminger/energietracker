@@ -253,8 +253,12 @@ final class SubmeterWithoutForecastTest extends McpReadTestCase
      * (`priceMissingDaysIn`: 16 Tage), kein „Preis fehlt“ (`priceMissingIn` leer), die Werkstatt zählt also mit. Ihr Geld
      * sind die Kosten der Tage mit Preis (E22): (365 − 16) Tage × 3 kWh × 25 ct = 261,75 €; der Abzug am Haus bleibt 1.095 kWh
      * (an allen Vertragstagen). Haus 886,50 € + Werkstatt 261,75 € = 1.148,25 €.
+     *
+     * v3.15.0 (B-03, E17) — hieß `testAPartialMonthWithoutPriceCountsOnlyTheDaysWithPrice`: Eine Regel für die Prognose, die
+     * Tage ohne Preis zum letzten bekannten Preis (25 ct) wie beim Zähler selbst; E22 gilt außerhalb der Prognose weiter.
+     * 365 Tage × 3 kWh × 25 ct = 273,75 €, Haus 886,50 € + Werkstatt 273,75 € = 1.160,25 € (⚠ +12,00 €).
      */
-    public function testAPartialMonthWithoutPriceCountsOnlyTheDaysWithPrice(): void
+    public function testAPartialMonthWithoutPriceCountsAtTheLastKnownPrice(): void
     {
         $this->workshop(self::firsts('2025-09-01', '2026-01-01'), null);
         $base = ['meter_id' => 'm_strom_werkstatt', 'provider' => 'Musterwerk', 'tariff_name' => 'Werkstatt', 'auto_renews' => false, 'notes' => '',
@@ -269,8 +273,11 @@ final class SubmeterWithoutForecastTest extends McpReadTestCase
         self::assertSame([], $this->consumption->priceMissingIn('strom', $sub, $rows), 'kein ganzer Monat ohne Preis');
         self::assertSame(['2026-06' => 16], $this->consumption->priceMissingDaysIn('strom', $sub, $rows), 'Juni: 16 Tage ohne Preis');
         $f = $this->expected();
-        self::assertEqualsWithDelta(261.75, (float)($f['estimated_cost'] ?? 0), 0.05, 'nur die Tage mit Preis');
-        self::assertEqualsWithDelta(1148.25, (float)$f['cost'], 0.05, 'Haus 886,50 € + Werkstatt 261,75 €');
+        self::assertEqualsWithDelta(273.75, (float)($f['estimated_cost'] ?? 0), 0.05, 'die Tage ohne Preis zum letzten bekannten Preis');
+        self::assertEqualsWithDelta(1160.25, (float)$f['cost'], 0.05, 'Haus 886,50 € + Werkstatt 273,75 €');
+        // der Jahresbericht sagt es (E17): 16 Tage zum letzten bekannten Preis
+        self::assertSame(16, $f['price_missing_days'] ?? null);
+        self::assertStringContainsString('16 Tage', (string)$f['text']);
     }
 
     /** Eine Rechnung, zwei Abnehmer: Die Rate des Geldes ist die Rate des Abzugs (3 kWh am Tag, ungerundet). */

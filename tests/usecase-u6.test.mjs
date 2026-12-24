@@ -55,7 +55,14 @@ await scenario('U6 aus Dokumenten: Weg Posteingang', async () => {
   t('U6: Hauszustand „Einrichtung 1 von 6“ (Gas und Strom)', app.chip() === 'Einrichtung 1 von 6', app.chip());
   t('U6: unter „Nach Weg“ empfohlen: Auslesen einrichten und erste Rechnung', recommendedWays(app, list) === 'inboxFirst,inboxSetup', recommendedWays(app, list));
   t('U6: Auslesen einrichten führt zu Verbindungen → Auslesen', app.step(list, 'inboxSetup')?.querySelector('a')?.getAttribute('href') === '#/connections/reading');
-  t('U6: Home Assistant bleibt unter Experte (nicht der gewählte Weg)', app.step(list, 'homeAssistant')?.closest('[data-group]')?.dataset.group === 'expert');
+  // v3.15.0 (#104, E75 F7) — Haus → „Erfahren“, ohne eigene Wahl „Technik und Anbindungen“ an: Home Assistant steht
+  // offen in der Gruppe der Stufe, mit dem Hinweis auf seine Gruppe Experte; unter „Nach Weg“ nicht (nicht der gewählte Weg)
+  {
+    const ha = app.step(list, 'homeAssistant');
+    t('U6: Home Assistant nicht unter „Nach Weg“, sondern offen bei „Erfahren“ (gehört zu Experte)',
+      ha?.closest('[data-group]')?.dataset.group === 'advanced' && ha?.dataset.from === 'expert',
+      `${ha?.closest('[data-group]')?.dataset.group} / ${ha?.dataset.from}`);
+  }
 
   // die erste Rechnung in den Posteingang legen (wie über die Ablage)
   await app.go(app.step(list, 'inboxFirst').querySelector('a').getAttribute('href'));

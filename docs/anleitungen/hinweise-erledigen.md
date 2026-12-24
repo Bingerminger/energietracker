@@ -23,7 +23,7 @@ jemand etwas abhakt.
 | eine **Ablesung**, wenn sie fällig war (letzte Ablesung länger her als eingestellt) | „Zählerstand ablesen“ |
 | seit v3.5.0 einen **neuen Zeitraum** bei einem Zähler mit Verbrauch je Zeitraum, wenn er fällig war — wie eine Ablesung, beim CSV-Import einmal mit dem neuesten Zeitraum | „Zählerstand ablesen“ |
 | eine **Lieferung** Heizöl oder Pellets, wenn der Bestand vorher niedrig war | „Lieferung planen“ |
-| eine **Nebenkostenabrechnung** für den abgelaufenen Zeitraum (zur Miete) | „Nebenkostenabrechnung fällig“ |
+| eine **Nebenkostenabrechnung** für den abgelaufenen Zeitraum (zur Miete) | „Nebenkostenabrechnung fällig“ *(seit v3.15.0 nur mit Land Deutschland, wie der Hinweis selbst)* |
 | seit v3.5.0 eine **Versorgerrechnung**, die einen abgelaufenen Abrechnungszeitraum abdeckt ([Abschnitt 9](#9-abrechnung-erwartet-v350)) | „Abrechnung erwartet“ |
 | seit v3.9.0 **„Stand ist richtig“**, **„Nur für die Abrechnung“** oder einen **korrigierten Stand** ([Abschnitt 11](#11-ablesung-prüfen-v390)) | „Ablesung vom … prüfen“, „Verbrauch vor und nach dem … passt nicht zusammen“ |
 | seit v3.9.0 das **Löschen** einer doppelt eingetragenen Ablesung | „Ablesung vom … doppelt eingetragen“ |
@@ -145,8 +145,8 @@ Verlauf → **„Verlauf verwalten“** (nur Verwaltung, Einstellung
 nächsten Eintrag heraus.
 
 **Leeren:** im selben Fenster — alle Einträge, die vor einem Tag erledigt
-wurden, oder ohne Datum alle. Gelöscht ist gelöscht; einen Rückweg bietet ein
-Snapshot unter Einstellungen → Daten und Sicherung.
+wurden, oder ohne Datum alle. Gelöscht ist gelöscht; einen Rückweg bietet eine
+gespeicherte Sicherung unter Einstellungen → Daten und Sicherung.
 
 **Namen in der Sicherung.** Der Verlauf gehört zur Sicherung (Topf `activity`). Die Namen
 stehen darin **als Momentaufnahme** — wer eine Sicherung weitergibt, gibt sie mit.

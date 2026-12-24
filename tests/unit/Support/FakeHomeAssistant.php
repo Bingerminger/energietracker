@@ -28,6 +28,7 @@ final class FakeHomeAssistant
         $fixtures = dirname(__DIR__, 2) . '/fixtures';
         $this->proc = proc_open([PHP_BINARY, '-d', 'display_errors=0', '-S', "127.0.0.1:$port", "$fixtures/fake-ha.php"],
             [0 => ['pipe', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, $fixtures, $env);
+        ServerWatch::add($this->proc);   // v3.15.0 — endet auch bei einem Abbruch
         for ($i = 0; $i < 100; $i++) {
             $fp = @fsockopen('127.0.0.1', $port, $errno, $errstr, 0.1);
             if ($fp) { fclose($fp); return; }

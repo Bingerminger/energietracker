@@ -34,25 +34,35 @@ final class FeedInPayoutServiceTest extends ServiceTestCase
         return $s;
     }
 
-    /** Das Schaufenster ohne seine zwei Auszahlungen (die Tests legen eigene an). */
+    /**
+     * Das Schaufenster ohne seine Auszahlung und ohne seinen Abschlagsplan (die Tests legen eigene Auszahlungen an und prüfen
+     * sie wie seit 3.13 gegen den Anspruch; mit Plan s. FeedInAdvancePlanTest).
+     */
     private function showcaseWithoutPayouts(): void
     {
         $this->importPersona('demo');
         $this->store->write('feed_in_payouts.json', []);
+        $this->contracts->update('pv_einspeisung', 'c_pv_eeg_2023', ['advance_payments' => []]);
     }
 
     /**
-     * Das Schaufenster bringt zwei Auszahlungen mit: die Jahresabrechnung 2025 (412,80 €, Zeitraum 2025, im Februar 2026
-     * gutgeschrieben) und den Abschlag für das erste Quartal 2026 (60 €). Im Abrechnungsjahr 2026 zählen 60 €.
+     * Das Schaufenster bringt die Jahresabrechnung 2025 mit (412,80 €, Zeitraum 2025, im Februar 2026 gutgeschrieben); sie
+     * zählt für 2025. v3.15.0 (#128) — seit 2026 zahlt der Netzbetreiber Abschläge nach Plan (35 € im Monat): Im
+     * Abrechnungsjahr 2026 ist nichts außerhalb des Plans ausgezahlt, offen ist Vergütung minus Abschläge. Bis 3.14 stand dort
+     * der Abschlag für das erste Quartal 2026 als Auszahlung (60 €).
      */
     public function testShowcasePayoutsCountForTheirPeriod(): void
     {
         $this->importPersona('demo');
         $svc = $this->payouts();
-        self::assertCount(2, $svc->list(self::PV));
+        self::assertCount(1, $svc->list(self::PV));
         $row = $this->currentRow();
-        self::assertSame(['received' => 60.0, 'count' => 1], array_intersect_key($row['payouts'], array_flip(['received', 'count'])));
-        self::assertEqualsWithDelta((float)$row['current_balance'] - 60.0, $row['payouts']['open'], 0.005);
+        self::assertTrue($row['feed_in_plan']);
+        // v3.15.0 (#128, L-SK1) — gezahlt ist am 15.06. Januar bis Mai (der für Mai kommt an diesem Tag); bis dahin Januar bis Juni
+        self::assertSame(175.0, (float)$row['advance_paid'], 'Januar bis Mai je 35 €');
+        self::assertSame(['received' => 0.0, 'count' => 0], array_intersect_key($row['payouts'], array_flip(['received', 'count'])));
+        self::assertArrayNotHasKey('in_plan', $row['payouts']);
+        self::assertSame($row['current_balance'], $row['payouts']['open']);
         self::assertSame(['received' => 412.8, 'count' => 1], $svc->receivedIn(self::PV, '2025-01-01', '2025-12-31', self::TODAY));
     }
 

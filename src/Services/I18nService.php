@@ -172,6 +172,35 @@ final class I18nService
     }
 
     /**
+     * v3.15.0 — wie t(), aber ohne Daten: die Sprache der Anfrage (sonst die Vorgabe) und der Katalog, keine
+     * Einstellungen und deshalb keine Währungs-Platzhalter ({cur}, {minor}, {code} bleiben stehen). Rückfall des
+     * Fehlerhandlers (ErrorHandler::attachTranslator): t() liest Sprache und Währung aus den Einstellungen, und die lesen in
+     * einem Haus mit offener Einrichtung die Datentöpfe (Stufe „Einsteiger“ nur ohne Werte). Bei einer beschädigten
+     * Datei starb so die Übersetzung der Fehlermeldung an derselben Datei, die Antwort war 500 mit leerem Körper statt 503.
+     *
+     * @param array<string,scalar|\Energietracker\Support\CatalogText> $params
+     */
+    public function catalogText(string $key, array $params = []): string
+    {
+        $loc = $this->locale ?? self::DEFAULT_LOCALE;
+        $value = $this->lookup($loc, $key) ?? ($loc !== self::DEFAULT_LOCALE ? $this->lookup(self::DEFAULT_LOCALE, $key) : null);
+        if ($value === null) {
+            return $key;
+        }
+        foreach ($params as $k => $v) {
+            if ($v instanceof \Energietracker\Support\CatalogText) $v = $this->catalogText($v->key, $v->params);
+            $value = str_replace('{' . $k . '}', (string)$v, $value);
+        }
+        if (!str_starts_with($key, 'csv')) {
+            $value = self::typography((string)($this->lookup($loc, 'format.typography') ?? 'none'), $value);
+        }
+        if (str_starts_with($key, 'errors.')) {
+            $this->errorKeys[$value] = $key;
+        }
+        return $value;
+    }
+
+    /**
      * v3.1.0 (Review I18N-09) — CLDR-Pluralregeln (Kardinalzahlen) je Sprache,
      * ohne ext-intl. `one`: „i=1" = genau 1 (ganzzahlig), „i=0..1" = ganzzahliger
      * Anteil 0 oder 1 (Französisch: „0 jour", „1,5 jour"). `many` = runde

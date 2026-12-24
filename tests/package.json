@@ -1,0 +1,10 @@
+{
+  "name": "energietracker-tests",
+  "private": true,
+  "description": "Werkzeuge der Node-Testsuiten (nur Tests, nicht Teil der App): JSDOM für die Render-Tests, Playwright für die Layout-Prüfung im Browser. Feste Versionen, die CI installiert sie mit `npm ci --prefix tests`.",
+  "license": "AGPL-3.0-or-later",
+  "devDependencies": {
+    "jsdom": "31.0.1",
+    "playwright": "1.65.2"
+  }
+}

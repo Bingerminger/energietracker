@@ -77,4 +77,52 @@ final class Dates
         $iso = sprintf('%04d-%02d-%02d', $year, $month, $day);
         return self::isIsoDate($iso) ? $iso : null;
     }
+
+    // ── v3.15.0 (N1027) — Kalendertage in UTC: keine Zeitumstellung (Lektion 87/100) ──
+    // Aus Config\Rights hierher (Vorklärung P2, Nr. 52): Fristen des Länderkerns und die Prüfungen rechnen damit;
+    // Rights::daysBetween() und Rights::easterSunday() bleiben als Fassaden.
+
+    /** Ein Kalendertag als Zeitpunkt 00:00 UTC. */
+    public static function utcDay(string $date): \DateTimeImmutable
+    {
+        return new \DateTimeImmutable($date, new \DateTimeZone('UTC'));
+    }
+
+    /** Tag plus `$days` Kalendertage (negativ: davor). */
+    public static function plusDays(string $date, int $days): string
+    {
+        return self::utcDay($date)->modify(($days >= 0 ? '+' : '') . $days . ' days')->format('Y-m-d');
+    }
+
+    /** Monate über den Monatsersten, Tag auf das Monatsende geklemmt (Lektion 26, wie ContractService::addMonthsClamped). */
+    public static function plusMonths(string $date, int $months): string
+    {
+        $d = self::utcDay($date);
+        $target = $d->modify('first day of this month')->modify(($months >= 0 ? '+' : '') . $months . ' months');
+        $day = min((int)$d->format('j'), (int)$target->format('t'));
+        return $target->setDate((int)$target->format('Y'), (int)$target->format('n'), $day)->format('Y-m-d');
+    }
+
+    /** Tage von `$from` bis `$to` (negativ, wenn `$to` davor liegt). */
+    public static function daysBetween(string $from, string $to): int
+    {
+        return (int)self::utcDay($from)->diff(self::utcDay($to))->format('%r%a');
+    }
+
+    /**
+     * Ostersonntag im gregorianischen Kalender (Algorithmus nach Meeus/Jones/Butcher; ohne die
+     * PHP-Erweiterung `calendar`, die nicht jede Installation hat).
+     */
+    public static function easterSunday(int $year): string
+    {
+        $a = $year % 19; $b = intdiv($year, 100); $c = $year % 100;
+        $d = intdiv($b, 4); $e = $b % 4; $f = intdiv($b + 8, 25); $g = intdiv($b - $f + 1, 3);
+        $h = (19 * $a + $b - $d - $g + 15) % 30;
+        $i = intdiv($c, 4); $k = $c % 4;
+        $l = (32 + 2 * $e + 2 * $i - $h - $k) % 7;
+        $m = intdiv($a + 11 * $h + 22 * $l, 451);
+        $month = intdiv($h + $l - 7 * $m + 114, 31);
+        $dayOf = (($h + $l - 7 * $m + 114) % 31) + 1;
+        return sprintf('%04d-%02d-%02d', $year, $month, $dayOf);
+    }
 }

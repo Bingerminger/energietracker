@@ -21,6 +21,8 @@ declare(strict_types=1);
  *   Mehrere Läufe auf einem Rechner, auch aus verschiedenen Arbeitskopien, kommen sich nicht in die Quere.
  * - Immer ohne Coverage. Exit 0 nur, wenn jeder Prozess grün ist und die Zahl stimmt.
  * - Abbruch (SIGTERM, Strg+C): Der Läufer beendet seine Prozesse, jeder Prozess seine Testserver.
+ *   v3.15.0 — Die Sperre des Blocks erbt kein gestarteter Prozess; endet der Läufer hart (SIGKILL), ist der Block frei.
+ *   Geprüft in tests/unit/Support/ParallelRunnerAbortTest.php.
  *
  * Der volle Lauf nacheinander (`vendor/bin/phpunit --no-coverage`) bleibt gültig; die CI nutzt ihn, solange
  * der parallele Lauf dort nicht messbar schneller ist (docs/entwicklung/tests.md, „Tempo“).
@@ -56,14 +58,35 @@ if ($jobs <= 0) $jobs = (int)(getenv('ET_PARALLEL') ?: trim((string)shell_exec('
 $jobs = max(1, min($jobs, MAX_JOBS));
 
 // ── Block für die Ports dieses Laufs (die Sperre hält, bis der Lauf endet)
+// v3.15.0 (N1033) — Die Sperre gehört dem Läufer allein: Die Datei ist mit close-on-exec geöffnet (Modus `e`), die
+// PHPUnit-Prozesse und ihre Testserver erben sie nicht. Bis v3.14.0 hielt jeder gestartete Prozess die Sperre mit;
+// überlebte ein Testserver den Lauf (etwa nach SIGKILL des Läufers), blieb der Block belegt, bis jemand den Server
+// fand. In der Datei steht, wer den Block hält (Prozessnummer, Beginn, Arbeitskopie); sind alle belegt, nennt der
+// Läufer sie.
 $lock = null;
 $block = 0;
+$holders = [];
 for ($k = 0; $k < PORT_BLOCKS; $k++) {
-    $h = fopen(sys_get_temp_dir() . "/et-phpunit-parallel-$k.lock", 'c');
-    if ($h !== false && flock($h, LOCK_EX | LOCK_NB)) { $lock = $h; $block = $k; break; }
+    $path = sys_get_temp_dir() . "/et-phpunit-parallel-$k.lock";
+    $h = fopen($path, 'ce');
+    if ($h !== false && flock($h, LOCK_EX | LOCK_NB)) {
+        ftruncate($h, 0);
+        fwrite($h, sprintf("%d %s %s\n", getmypid(), date('Y-m-d H:i:s'), $root));
+        fflush($h);
+        $lock = $h;
+        $block = $k;
+        break;
+    }
     if ($h !== false) fclose($h);
+    $who = trim((string)@file_get_contents($path));
+    $pid = (int)$who;
+    $gone = $pid > 0 && function_exists('posix_kill') && !posix_kill($pid, 0);
+    $holders[] = "  Block $k: " . ($who === '' || $gone ? 'ein Läufer ohne Angabe (vor v3.15.0)' : $who);
 }
-if ($lock === null) { fwrite(STDERR, 'Schon ' . PORT_BLOCKS . " Läufe gleichzeitig, später noch einmal\n"); exit(2); }
+if ($lock === null) {
+    fwrite(STDERR, 'Schon ' . PORT_BLOCKS . " Läufe gleichzeitig, später noch einmal\n" . implode("\n", $holders) . "\n");
+    exit(2);
+}
 $portBase = PORT_FIRST + $block * MAX_JOBS * PORT_SPAN;
 
 $run = function (array $cmd) use ($root): string {

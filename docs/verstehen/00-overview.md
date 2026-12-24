@@ -114,8 +114,11 @@ andere ausprobierst.
 
 **Nur die Monatswerte ändern sich:** Monatstabelle, Diagramme, Auswertung,
 PV-Übersicht, Werkstatt (Vorjahr, PV-Monate) und die CSV der Monate.
-**Abrechnungsjahr, Saldo, Kosten, Abschlagsvorschlag und Prognose rechnen weiter
-nach Tagen**, wie bis v3.13. Die Menge, mit der die Verträge eines Monats
+**Abrechnungsjahr, Saldo, Kosten und Abschlagsvorschlag folgen nicht dem
+Wetter-Modell**, sondern der Mengenaufteilung wie in der Abrechnung: seit
+v3.15.0 Heizgas nach Gradtagzahlen, sonst nach Tagen (Abschnitt 10,
+[Mengenaufteilung bei Preisänderung](#mengenaufteilung-bei-preisänderung-seit-v3150)).
+Die Prognose rechnet ihre Monate weiter nach Tagen. Die Menge, mit der die Verträge eines Monats
 rechnen, steht als `billed_kwh` daneben; die Monatstabelle zeigt sie in der
 Spalte „Abgerechnet“. Auch der Heizgrenze-Vorschlag rechnet nach Tagen, denn die
 Verteilung setzt die eingestellte Heizgrenze voraus.
@@ -124,7 +127,13 @@ Verteilung setzt die eingestellte Heizgrenze voraus.
 
 - wenn der Abstand in einem Monat liegt (Ablesung am Ersten, tägliche Stände);
 - wenn das Heizmodell weniger als acht Abstände hat oder kein Heizsignal;
-- wenn der PV die Einstrahlung fehlt (mehr als ein Zehntel der Tage eines Abstands).
+- <!-- doc-claim: weather-gaps (WeatherDocsTest) -->bei Gas, Fernwärme und Heizwärme, wenn für
+  **mehr als ein Zehntel der Tage** eines Abstands weder eine Temperatur noch ein Normal vorliegt (das Klimanormal,
+  sonst das Mittel aus der eigenen Temperaturhistorie). Fehlt nur die Temperatur, zählen für den Tag die Gradtage des
+  Normals;
+- bei der PV, wenn für **mehr als ein Zehntel der Tage** eines Abstands die gemessene Einstrahlung fehlt, sie also
+  nicht an mindestens 90 % der Tage gemessen ist. Bis dahin zählen Tage ohne Messung mit dem Normal; fehlt an einem
+  Tag beides, bleibt der Abstand gleichmäßig. <!-- /doc-claim -->
 
 **Grundlast:** Liegt `c` unter der Hälfte des gemessenen Sommers (Abstände mit
 weniger als 0,5 Gradtagen je Tag), nimmt die App die Sommerrate. Sonst häufte eine
@@ -229,7 +238,8 @@ an der Ablesung in der Liste die Marke „AUFFÄLLIG“. Drei Knöpfe, alle mit 
   Abrechnungsjahr, Kosten, Abschläge), aber Monatswerte, Heizmodell und Prognose
   überspringen ihn (`is_billing_only`). Der Verbrauch von der Ablesung davor bis zur
   nächsten wird **nach dem Wetter** verteilt: je Tag `a × HGT + c` aus demselben
-  Heizmodell (bei Arten ohne Heizmodell gleichmäßig). So passt das, wenn der Versorger
+  Heizmodell (bei Arten ohne Heizmodell gleichmäßig, ebenso, wenn für mehr als ein Zehntel
+  der Tage Temperatur und Normal fehlen). So passt das, wenn der Versorger
   mit einem geschätzten oder falschen Stand abgerechnet hat: Seine nächste Rechnung
   gleicht es aus, und bis dahin rechnet der Saldo wie er.
 - **Korrigieren:** öffnet den Bearbeiten-Dialog mit dem Stand, der passen würde.
@@ -512,6 +522,34 @@ dreimal so viel verbraucht hat wie der Oktober.
 diesen Monat: Das „Normal“ ist der Monat selbst) — sonst `model`. Der letzte
 Fall ist bei echten Daten ein Kandidat für „bereinigt = roh in vielen gemessenen
 Monaten“.
+
+**Gaszähler nur für Warmwasser (seit v3.15.0):** Mit der Rolle **„nur
+Warmwasser“** am Zähler (`hot_water`, für Warmwasser oder Kochen) rechnet das
+Heizmodell ohne Heizanteil (`a = 0`, `c` = Menge je Tag). „Bereinigt“ ist dann
+der gemessene Wert (`heat_adjusted_basis` = `hot_water`), es gibt keine
+Heizkurve und keinen Heizgrenze-Vorschlag, Lücken werden gleichmäßig nach Tagen
+verteilt, und Prognose und Werkstatt rechnen ohne Heizgradtage. Der Zähler zählt
+in Summen wie jeder Gaszähler; hängt er als Subzähler am Hauptzähler, bleibt
+dessen Heizmodell, wie es war (der Warmwasseranteil steckt dort in `c`, die
+Bereinigung `a × (HGT_normal − HGT)` ändert er nicht).
+
+**Im Abrechnungsjahr (seit v3.15.0, GitHub #92):** <!-- doc-claim: billing-adjusted-calc (BillingYearAdjustedDocsTest) -->Jeder
+Monat einer Abrechnungsperiode trägt `heat_adjusted` aus **denselben Monatszeilen**, keine zweite Rechnung: die
+gemessene Menge des Monats in der Periode plus die Bereinigung der Monatszeile (`heat_adjusted − Ist`). Enthält der
+Periodenmonat alle Tage der Zeile, zählt die Bereinigung ganz, sonst nach seinen Tagen. **Teilt der Stichtag einen
+Monat, ergeben beide Teile zusammen den bereinigten Monat.** Am letzten Monat bis zur Ablesung hat die Zeile nur die
+Tage bis dahin, die Periode dieselben: Die Bereinigung zählt ganz. Ohne bereinigten Wert der Zeile (vor einer Zäsur,
+ohne Temperaturen) hat auch der Periodenmonat keinen. Erfundenes Beispiel (`BillingYearHeatAdjustedTest`), Stichtag
+15.01., abgelesen auch am 15.01., 0,3 kWh je Gradtag:
+
+```text
+Januar 2025      gemessen 336,5 kWh, Gradtage 605, Normal 511,7
+bereinigt        336,5 + 0,3 × (511,7 − 605) = 308,5 kWh, Bereinigung −28,0
+1.–14. Januar    175,0 − 28,0 × 14/31 = 162,4 kWh   (Periode bis 14.01.2025)
+15.–31. Januar   161,5 − 28,0 × 17/31 = 146,1 kWh   (Periode ab 15.01.2025)
+zusammen         308,5 kWh
+```
+<!-- /doc-claim -->
 
 ### Heizgrenze-Vorschlag *(seit v3.7.0)*
 
@@ -1339,10 +1377,12 @@ Werkstatt    = Summe der Salden der Karten; das Szenario ändert nur die Tage vo
 ```
 
 Ein Datum für alle Ansichten: der **letzte Tag** des Zeitraums (31.12.2026), nicht
-der Folgetag. Ein abgelöster Vertrag endet am Tag vor dem Folgevertrag. In einer
-angeschnittenen Periode zählen von den Sonderzahlungen nur zusätzliche
-Abschlagszahlungen; Rück- und Nachzahlungen gleichen eine frühere Abrechnung
-aus. Bis v3.7 zählte die Karte ohne erfasste Rechnung ab Vertragsbeginn: Im
+der Folgetag. Ein abgelöster Vertrag endet am Tag vor dem Folgevertrag. In der
+Periode zählen von den Sonderzahlungen nur **zusätzliche Abschlagszahlungen bis
+zum Vertragsende**, wie im Abrechnungsjahr; Rück- und Nachzahlungen gleichen
+eine frühere Abrechnung aus und zählen nicht. Seit v3.15.0 gilt das auch für
+einen Vertrag, der mit seiner Periode oder in ihr beginnt; bis v3.14 nur in
+einer angeschnittenen Periode. Bis v3.7 zählte die Karte ohne erfasste Rechnung ab Vertragsbeginn: Im
 unordentlichen Testhaushalt standen so rund 1.163 € Guthaben zum 01.01.2027
 neben 357 € zum 31.12.2026 in der Werkstatt, außerhalb der Spanne der Karte.
 Verträge außerhalb der laufenden Periode (abgerechnet, vergangen) rechnen wie
@@ -1461,7 +1501,7 @@ obwohl fast ein Jahr geschätzt ist. Erfundene Beispiele
   1,28 × 1,1 × √11.111 × 0,10 € = 14,84 € (Untergrenze, bei beiden gleich)
 ```
 Dieselbe Breite (`projection_band`, eine Quelle) zeigen Saldo-Karte,
-Einsteiger-Übersicht („Bekomme ich Geld zurück?“), „Wohin geht mein Geld?“,
+Einsteiger-Übersicht („Reicht mein Abschlag?“), „Wohin geht mein Geld?“,
 Kosten & Verträge und der Jahresbericht („Je nach Wetter und Schätzung zwischen …
 und …“). Bis v3.9 stand das Band nur an der Karte und nur für Heizarten.
 
@@ -1601,6 +1641,106 @@ Wechsel              Sa 05.12.2026   (switch_date = heute + 15 Tage)
 
 > **Hinweis, keine Rechtsberatung.** Ob du in der Grundversorgung bist, steht auf
 > deiner Rechnung. Im Sondervertrag gilt, was im Vertrag steht.
+
+### Mengenaufteilung bei Preisänderung *(seit v3.15.0)*
+
+**Ändert sich der Preis zwischen zwei Ablesungen, teilt die App die Menge des
+Ableseabstands wie die Gasabrechnung: Heizgas nach Gradtagzahlen, sonst nach
+Tagen.** Grundlage ist § 12 Abs. 2 GasGVV und StromGVV (ebenso § 24 Abs. 3
+AVBFernwärmeV, § 24 Abs. 2 AVBWasserV): Der Verbrauch für die neuen Preise wird
+„zeitanteilig berechnet“, jahreszeitliche Schwankungen sind „angemessen zu
+berücksichtigen“. Ein Verfahren schreibt das Gesetz nicht vor. Für Gas nennt die
+technische Regel DVGW G 685 die modifizierten Gradtagzahlen. Das ist ein Hinweis
+zur Rechnung, keine Rechtsberatung.
+
+| Art | Vorgabe |
+|---|---|
+| Gas, Rolle Heizung (Standard) | nach modifizierten Gradtagzahlen (DVGW G 685) |
+| Gas, Rolle „nur Warmwasser“ (Kochen, Warmwasser) | nach Tagen |
+| Strom (auch Wärmepumpe), Wasser | nach Tagen |
+| Fernwärme | nach Tagen, am Vertrag „nach Gradtagzahlen“ wählbar |
+| Heizöl, Pellets, Verbrauch je Zeitraum, Einspeisung | wie bisher |
+
+```text
+Gt,m(Tag)  = (20 − Tagesmittel, wenn das Tagesmittel unter 15 °C liegt, sonst 0) + 2
+Teilmenge  = Menge des Ableseabstands × Σ Gt,m (Teil) / Σ Gt,m (Abstand)
+```
+
+- **Feste Formel, keine Haushaltswerte:** nicht die Heizgrenze deines Zählers,
+  nicht das Heizmodell der App. Das Tagesmittel kommt aus den Temperaturen deines
+  Orts (G 685 nimmt eine Wetterstation, Mittel der Stunden 0 bis 23 Uhr UTC).
+  Fehlt ein Tag, gilt das Klimanormal des Kalendertags; ein fehlender Tag ohne
+  beides bekommt das Mittel der übrigen. Fehlt mehr als ein Zehntel der Tage,
+  teilt die App diesen Abstand nach Tagen und sagt es („nach Tagen aufgeteilt:
+  für diesen Abstand fehlen Temperaturen“, `split_reason: no_temperatures`).
+- **Jeder Schnitt in einem Ableseabstand:** Preis- und Vertragsstichtag,
+  Brennwertstichtag, Grenze des Abrechnungsjahrs, die Menge der Verträge je Monat
+  (`billed_kwh`, `billed_by: degree_days`), Saldo-Fenster, Abzug der Subzähler,
+  die Menge eines Jahres und die CO₂-Aufteilung im Mietzeitraum. **Rückwirkend für
+  alle Jahre.** Die Summe über einen ganzen Ableseabstand bleibt immer gleich.
+- **Nicht geteilt** wird ohne Vertrag im Abstand, an einem Tag ohne Abstand
+  (tägliche Stände) und in einem Abstand ganz im Sommer (alle Tage gleich, also
+  nach Tagen). Die Monatswerte (Spalte „Verbrauch“), Heizmodell, Kalibrierung und
+  Prognosemonate bleiben, wie sie sind.
+- **Ein Stand am Tag des Preiswechsels geht vor** (G 685: Zwischenablesung).
+  „Zu tun“ erinnert daran: „Stand am Preiswechsel ablesen“ (Art
+  `price_change_reading`, im Kalender vorher angekündigt, fällig von drei Tagen
+  davor bis drei Tage danach, erledigt mit einem Stand in dieser Woche um den
+  Tag). Ein Stand nahe am Tag teilt alten und neuen Preis **genauer**, nicht
+  genau: Die Tage zwischen Stand und Preiswechsel teilt die App weiter nach Tagen
+  bzw. Gradtagzahlen. Einen Stand aus der Rechnung trägst du als Stand „nur für
+  die Abrechnung“ ein.
+  <!-- doc-claim: price-change-triggers (ElectricityTax2027Test) -->
+  *(v3.15.0)* **Wann die Erinnerung kommt:** bei einem eingetragenen Arbeitspreis
+  ab dem Tag, bei einer Steueränderung auf den Arbeitspreis (Strom: die
+  Stromsteuer sinkt am 01.01.2027 und steigt am 01.01.2028 wieder) und solange
+  „Neues Jahr ohne neuen Preis“ offen ist. „Preis bleibt gleich“ beendet die
+  beiden letzten, denn ohne Preiswechsel gibt es nichts zu teilen.
+  <!-- /doc-claim -->
+  <!-- doc-claim: price-change-skip (PriceChangeReadingTest) -->
+  *(v3.15.0)* **Liest du nicht ab, wählst du „Ich lese nicht ab“:** Die Zeile
+  verschwindet ohne Dialog, der Verlauf nennt den Grund „nicht abgelesen“, und
+  „Rückgängig“ holt sie zurück. Die App teilt die Menge dann selbst auf.
+  <!-- /doc-claim -->
+- <!-- doc-claim: new-year-price-user (NewYearPriceTest) -->
+  *(v3.15.0)* **Neues Jahr ohne neuen Preis:** Gilt dein Vertrag am 01.01. und
+  hast du seit dem 01.12. keinen Preis eingetragen, zeigen „Zu tun“ (auch auf der
+  Startseite) und die Vertragskarte vom 01.12. bis 31.01. einen Hinweis. Ohne
+  neuen Preis rechnen Saldo und Prognose mit dem letzten Preis weiter.
+  „Neuen Preis eintragen“ öffnet den Vertrag; bleibt der Preis, wählst du „Preis
+  bleibt gleich“ (für dieses Jahr, mit „Rückgängig“). Kein Hinweis bei einer
+  Preisgarantie über den 01.01. hinaus, bei Angeboten, Einspeisung, Monatspreisen
+  und dynamischem Tarif.
+  *(st27)* **Ändert sich zum 01.01. eine Steuer auf den Arbeitspreis**
+  (Stromsteuer 2027, ihre Rückkehr 2028), fragt der Hinweis auch bei einer
+  Preisgarantie, und erst ein Preis ab dem 01.01. zählt als neu. Er nennt die
+  Änderung, für 2027: 1,95 ct/kWh, mit Umsatzsteuer rund 2,32 ct/kWh. Für 2027
+  muss dein Versorger den niedrigeren Satz abrechnen, eine Ausnahme für
+  Preisgarantien sieht das Gesetz nicht vor (§ 118 Abs. 55 EnWG). Oft kommt dazu
+  kein Brief; der neue Preis steht dann auf der nächsten Rechnung.
+  <!-- /doc-claim -->
+- **Am Vertrag** wählst du unter „Aufteilung bei Preisänderung“ (ab „Erfahren“,
+  Feld `quantity_split`): Vorgabe, „nach Gradtagzahlen“ oder „nach Tagen“. Es gilt
+  der Vertrag am ersten Tag des Ableseabstands. Ein Land ohne eigene Regel teilt
+  nach Tagen.
+- **Kein Versprechen „wie dein Versorger“:** Er kann eine andere Wetterstation
+  nutzen, nach Tagen oder nach Lastprofil teilen oder einen gemeldeten Stand
+  verwenden. Weist die Rechnung Teilmengen aus, zählen beim Prüfen diese.
+- **Nach der letzten Ablesung** schätzt die Saldo-Karte die Tage weiter nach dem
+  eigenen Modell. Kommt die nächste Ablesung, teilt die App den Abstand nach
+  Gradtagzahlen, und der Saldo kann springen.
+
+**Rechenbeispiel** (erfunden, `GasBillDegreeDaysTest`): Ablesungen 01.07.2022 und
+01.07.2023, 1.500 m³ = 15.000 kWh, neuer Preis ab 01.01.2023, Gradtagzahlen
+einer veröffentlichten Jahrestabelle (Σ Gt,m Juli bis Dezember 1.885,6, Januar bis
+Juni 2.634,2):
+
+<!-- doc-claim: quantity-split (GasBillDegreeDaysTest) -->
+```text
+01.07.–31.12.2022   15.000 × 1.885,6 / 4.519,8 = 6.257,8 kWh   (nach Tagen 7.561,6)
+01.01.–30.06.2023   15.000 × 2.634,2 / 4.519,8 = 8.742,2 kWh   (nach Tagen 7.438,4)
+Stand am 01.01.2023: 10.000 + 625,78 = 10.625,8 m³ (berechnet)
+```
 
 ### Kündigungsstichtag und Erinnerung (seit v2.9.0)
 

@@ -30,7 +30,7 @@ final class ActivityAccessTest extends HttpServerTestCase
     private function dueReminder(string $title, array $auth = []): string
     {
         $rem = $this->json('POST', '/api/reminders', ['title' => $title, 'category' => 'custom',
-            'next_due' => date('Y-m-d', strtotime('-1 day')), 'recurrence' => 'yearly'], $auth);
+            'next_due' => $this->appToday(-1), 'recurrence' => 'yearly'], $auth);
         return 'reminder-' . $rem['id'];
     }
 
@@ -41,7 +41,7 @@ final class ActivityAccessTest extends HttpServerTestCase
         $events = $this->json('GET', '/api/agenda?days=30')['events'];
         $ev = array_values(array_filter($events, fn($e) => $e['uid'] === $uid))[0];
         self::assertTrue($ev['due_now'] && $ev['can_mark_done']);
-        self::assertSame($uid . '@' . date('Y-m-d', strtotime('-1 day')), $ev['occurrence']);
+        self::assertSame($uid . '@' . $this->appToday(-1), $ev['occurrence']);
         self::assertNull($ev['done']);
 
         $r = $this->send('POST', '/api/agenda/done', ['uid' => $uid, 'occurrence' => $ev['occurrence'], 'note' => 'erledigt']);

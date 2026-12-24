@@ -24,7 +24,7 @@ use PHPUnit\Framework\TestCase;
  */
 final class DemoCoverageTest extends TestCase
 {
-    public const HOUSEHOLDS = ['mieterin', 'etw-fernwaerme', 'eigenheim-klassisch', 'eigenheim-modern', 'showcase'];
+    public const HOUSEHOLDS = ['mieterin', 'etw-fernwaerme', 'eigenheim-klassisch', 'eigenheim-modern', 'wohnung-balkonkraftwerk', 'showcase'];   // v3.15.0 (F1052)
 
     /** Tage für die ausgerichteten Fälle — wie PersonaUseCasesTest. */
     public const TODAYS = ['2026-10-13', '2027-03-01', '2027-11-20'];
@@ -176,6 +176,11 @@ final class DemoCoverageTest extends TestCase
             'F1015-level'   => ['F1015', 'Peilstand oder Lieferung „bis voll“', $raw(fn($p) => self::anyPot($p, 'meters', fn($m) => !empty($m['tank_levels']))
                 || self::anyPot($p, 'deliveries', fn($d) => !empty($d['fill_to_full'])))],
             'F1005-pv'      => ['F1005', 'PV-Einspeisung und -Erzeugung', $raw(fn($p) => ($p['utilities']['pv_einspeisung']['meters'] ?? []) !== [] && ($p['utilities']['pv_erzeugung']['meters'] ?? []) !== [])],
+            // v3.15.0 (F1052, #100) — Balkonkraftwerk ohne Einspeisezähler mit Anteil, Anschaffungspreis und Tagesständen aus HA
+            'F1052-plugin'  => ['F1052', 'Balkonkraftwerk ohne Einspeisezähler mit angenommenem Anteil und Anschaffungspreis', $raw(fn($p) =>
+                ($p['utilities']['pv_einspeisung']['meters'] ?? []) === [] && is_numeric($p['settings']['pv_assumed_self_consumption_pct'] ?? null)
+                && self::anyPot($p, 'meters', fn($m, $u) => $u === 'pv_erzeugung' && !empty($m['plug_in']) && (float)($m['investment_eur'] ?? 0) > 0
+                    && !empty($m['commissioned_on']) && !empty($m['external_id'])))],
             'F1021-battery' => ['F1021', 'Speicher (Laden und Entladen)', $raw(fn($p) => self::anyPot($p, 'meters', fn($m) => ($m['role'] ?? null) === 'battery_charge')
                 && self::anyPot($p, 'meters', fn($m) => ($m['role'] ?? null) === 'battery_discharge'))],
             'F1021-quarter' => ['F1021', 'Werte je Viertelstunde (Tagesfilm F1027)', $raw(fn($p) => ($p['intervals']['series'] ?? []) !== [])],

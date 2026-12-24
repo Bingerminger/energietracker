@@ -130,6 +130,8 @@ p.infobox { padding-right: max(var(--sp-4), calc(100% - 72ch - var(--sp-4) - 20p
 .infobox__text > p { margin: 0 0 var(--sp-1); }
 .infobox__text > p:last-child { margin-bottom: 0; }
 .infobox__aktion { display: inline-flex; flex-wrap: wrap; gap: var(--sp-1h); }
+/* v3.15.0 (Sichtung E84) — Zählerstände: der Satz für sich, darunter die Lieferarten als kleine Knöpfe nebeneinander */
+.delivery-hint__arten { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .infobox__liste { margin: var(--sp-1h) 0 0; padding-left: 1.2em; font-size: var(--fs-sm); }
 .infobox__liste li { margin: var(--sp-1) 0; overflow-wrap: anywhere; }
 /* Über dem Inhalt schwebend (Neuigkeiten einer Version) */
@@ -246,6 +248,8 @@ textarea.input { min-height: 80px; resize: vertical; }
   display: flex; gap: var(--sp-2); justify-content: flex-end;
   margin-top: var(--sp-5); flex-wrap: wrap;
 }
+/* v3.15.0 (Feinschliff fs3) — Knöpfe einer Karte (nicht eines Dialogs): linksbündig unter dem Text, in einer Reihe */
+.form-actions.dyn-tariff__aktionen { justify-content: flex-start; margin-top: var(--sp-3); }
 
 /* ── v3.4.0 (N1021) — ein Formularraster für alle Dialoge ──────────────
    Bis v3.3 lagen in einem Vertragsdialog fünf Spaltensysteme übereinander
@@ -364,6 +368,15 @@ fieldset.fgroup, .fgroup {
 .rowlist--four   { --row-cols: 10.5rem 8rem 8rem 8rem minmax(0, 1fr) auto; }
 .rowlist--pos    { --row-cols: minmax(0, 1fr) 10rem 8rem 8rem auto; }
 .rowlist--fixed  { --row-cols: 10.5rem minmax(0, 1fr) 9rem auto; }
+/* v3.15.0 (E15) — Teilmengen einer Rechnung, zwei Zeilen je Teilmenge: Von | Bis | Menge | Preis | ✕, darunter Betrag |
+   netto/brutto | Satz. Jede Teilmenge trägt ihre Beschriftungen (sonst stünde unter „Betrag“ das Von der nächsten) */
+.rowlist--parts  { --row-cols: 10.5rem 10.5rem minmax(0, 1fr) minmax(0, 1fr) auto; }
+.rowlist--parts > .rowlist__row + .rowlist__row { border-top: 1px dashed var(--border-1); padding-top: var(--sp-2); }
+.rowlist--parts > .rowlist__row + .rowlist__row > .field > :is(label, .label) {
+  position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; white-space: normal;
+}
+/* v3.15.0 (E15) — „Rechnung prüfen“: die Tabelle der Teilmengen mit Abstand unter dem Vergleich */
+.bill-parts-check { margin-top: var(--sp-4); }
 /* Schmal (iPhone): zwei Spalten — die ersten beiden Angaben stehen unter der
    Beschriftung der ersten Zeile, jede weitere Angabe trägt ihre eigene; ✕
    rechts in der letzten Zeile (bei der Sonderzahlung neben der Art) */
@@ -398,8 +411,11 @@ fieldset.fgroup, .fgroup {
 .entry-group__head > .btn { flex: none; white-space: nowrap; }
 /* v2.7.0 — Umrechnungshilfe „Preis je m³" unter den Gas-Arbeitspreisen */
 .perm3 { margin-top: var(--sp-3); font-size: var(--fs-sm); }
-.perm3 > summary { cursor: pointer; color: var(--text-2); }
-.perm3 > .fgrid { margin-top: var(--sp-2); }
+/* v3.15.0 (Feinschliff fs3, fs-F7) — im einen Aufklapper der App, Kopf klein und gedämpft wie bisher */
+.perm3 > .fold--flat > .fold__head { font-size: var(--fs-sm); color: var(--text-2); }
+/* Abschnitte des Wasservertrags: je ein Kasten, untereinander mit kleinem Abstand (bis dahin Inline-Stil) */
+.fold.water-section { margin: var(--sp-3) 0 0; }
+.perm3 .fold__body > .fgrid { margin-top: var(--sp-2); }
 .perm3__result { margin: var(--sp-1) 0 0; font-variant-numeric: tabular-nums; }
 /* Uhrzeit, Quartale (§ 14a Modul 3) */
 .tou-quarters { display: flex; flex-wrap: wrap; gap: 0 var(--sp-3); min-height: var(--control-h); align-items: center; }
@@ -564,15 +580,9 @@ body:has(.modal-backdrop) .toast-stack { bottom: auto; top: 20px; }
 .chart-wrap.tall   { height: 480px; }
 .chart-wrap.short  { height: 220px; }
 
-/* v2.15.0 (Review FE-20) — die Zahlen hinter einem Diagramm, aufklappbar;
-   die Zeile ist am iPhone 44 px hoch antippbar */
-.chart-data { margin-top: var(--sp-2); }
-.chart-data > summary {
-  cursor: pointer; color: var(--text-2); font-size: var(--fs-sm);
-  min-height: 44px; display: flex; align-items: center;
-}
-.chart-data > summary:hover { color: var(--text-1); }
-.chart-data .table-wrap { max-height: 360px; overflow: auto; }
+/* v2.15.0 (Review FE-20) — die Zahlen hinter einem Diagramm, aufklappbar. v3.15.0 (Sichtung E84) — im Aufklapper der App
+   (foldHtml, flach: Linie darüber, 48 px hoch antippbar); eine lange Tabelle rollt in sich */
+.chart-table .table-wrap { max-height: 360px; overflow: auto; }
 /* v2.15.0 (Review FE-08) — Teilmonate */
 .table tr.is-partial td { color: var(--text-2); }
 .dash-window { margin: calc(-1 * var(--sp-2)) 0 var(--sp-3); font-size: var(--fs-xs); color: var(--text-2); }
@@ -658,6 +668,8 @@ body:has(.modal-backdrop) .toast-stack { bottom: auto; top: 20px; }
 }
 .regression-summary .table { }
 .regression-summary .muted { font-size: var(--fs-xs); }
+/* v3.15.0 (Feinschliff fs3, A5-23) — Koeffizienten als zweite Zeile unter dem Modell, sie brechen um statt abzuschneiden */
+.regression-summary .reg-coeffs { display: block; margin-top: var(--sp-1); font-weight: 400; overflow-wrap: anywhere; }
 
 
 /* ── Meter card hover ──────────────────────────────────────────── */
@@ -750,6 +762,26 @@ body:has(.modal-backdrop) .toast-stack { bottom: auto; top: 20px; }
   font-size: var(--fs-xs); color: var(--text-2);
   margin-top: var(--sp-2);
 }
+/* v3.15.0 (a4, E49) — Kopf der Saldo-Karte als Kacheln (lib/blocks.js .tile): Ergebnis, Stand, Abschlag, Frist, nächster
+   Schritt; Rechenweg und Hinweise im Aufklapper darunter. Die Kacheln tragen die alten Haken (balance-verdict,
+   balance-col__value …), damit Übersicht (fillSaldoShort), Farben und Prüfungen dieselben bleiben. */
+.balance-tiles { margin: var(--sp-2) 0 0; }
+.balance-tiles .balance-verdict { justify-content: flex-start; padding: var(--sp-3) var(--sp-4); }
+.balance-tiles .balance-verdict__label, .balance-tiles .balance-col__label { margin: 0; font-size: var(--fs-sm); }
+.balance-tiles .balance-verdict__value, .balance-tiles .balance-col__value { font-size: var(--fs-xl); font-weight: 600; line-height: 1.3; }
+/* der Stand in der Farbe seines Vorzeichens wie auf der Startseite (.tile__value setzt sonst die Textfarbe) */
+.balance-tiles .balance-col__value--credit { color: var(--success); }
+.balance-tiles .balance-col__value--due { color: var(--ton-info); }
+/* v3.15.0 (E79) — die Karte zeigt Stand und Prognose, keine Forderung: „fehlt“ ruhig statt Rot (Rot nur für Ergebnisse) */
+.balance-tiles .balance-verdict.surcharge { background: var(--bg-2); border-color: var(--border-2); }
+.balance-tiles .balance-verdict.surcharge .balance-verdict__value,
+.balance-tiles .balance-verdict.surcharge .balance-verdict__verdict { color: var(--ton-info); }
+.balance-tiles .tile__value.ton-warn, .balance-tiles .tile__note.ton-warn { color: var(--ton-achtung); }
+/* unsichere Schätzung: die Spanne ist ein Satz, kleiner als ein Betrag (wie bis v3.14 in der Spalte) */
+.balance-tiles .balance-verdict__value[data-role="verdict-range"] { font-size: var(--fs-md); line-height: 1.35; }
+.balance-tiles .balance-verdict__verdict, .balance-tiles .balance-verdict__date, .balance-tiles .balance-col__sub { display: inline; margin: 0; font-size: var(--fs-sm); }
+.balance-grid--parts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.balance-card__tariff { margin: 0 0 var(--sp-3); font-size: var(--fs-xs); }
 
 /* ── Contract table specific styling ────────────────────────────── */
 .contracts-table .provider-cell { font-weight: 600; color: var(--text-1); }
@@ -789,9 +821,8 @@ details.contract-group > summary.contract-group__title { cursor: pointer; }
 .pager__range { font-variant-numeric: tabular-nums; color: var(--text-2); }
 .pager__size { display: inline-flex; align-items: center; gap: var(--sp-1); margin-left: auto; font-size: var(--fs-sm); color: var(--text-2); }
 .pager__size .select { width: auto; }
-/* v3.4.0 (N1021) — Rechnung prüfen: „Rechnung des Versorgers erfassen“ eingeklappt unter dem Ergebnis */
-details.bill-capture > summary { cursor: pointer; margin-bottom: 0; }
-details.bill-capture[open] > summary { margin-bottom: var(--sp-3); }
+/* v3.4.0 (N1021) — Rechnung prüfen: „Rechnung des Versorgers erfassen“ eingeklappt unter dem Ergebnis
+   (v3.15.0, Feinschliff fs3: im einen Aufklapper der App, Kopf wie der Titel der Karte: `.card > .fold--flat:first-child`) */
 
 /* v2.6.0 — Listen in Hinweisen und Dialogen (Warnungen, Rückfragen,
    Backup-Vorschau und -Fundstellen) */
@@ -904,6 +935,8 @@ a.icon-btn { display: inline-flex; align-items: center; justify-content: center;
   align-items: start; margin: 0; padding: var(--sp-3) 0; border-top: 1px solid var(--border-1);
 }
 .settings-fields > .settings-field:first-child { border-top: 0; padding-top: 0; }
+/* v3.15.0 (Feinschliff fs3, A5-20) — eine Auswahl mit längerem Text (Format der Dateien): breitere Feldspalte */
+.settings-field.settings-field--weit { grid-template-columns: minmax(0, 1fr) minmax(0, 20rem); }
 .settings-field > label { grid-column: 1; }
 .settings-field > .input, .settings-field > .select, .settings-field > textarea, .settings-field > .input-row, .settings-field > div:not(.field-error) { grid-column: 2; grid-row: 1 / span 4; width: 100%; }
 .settings-field > .settings-field__hint, .settings-field > .field-error { grid-column: 1; }
@@ -1383,6 +1416,11 @@ a.kpi__trend--check:hover, a.kpi__trend--check:focus-visible { text-decoration: 
 
 .switch-empty { display: grid; gap: var(--sp-3); justify-items: start; }
 
+/* v3.15.0 (B3) — Karte „§ 14a: Modul 1 oder 2?“ unter dem Wechselblock (components/para14a-card.js) */
+.para14a-section { margin-top: var(--sp-5); }
+.para14a-section:empty { display: none; }
+.para14a__details { margin-top: var(--sp-3); }
+
 /* Der Rückblick ist eingeklappt: Er belegt, dass die Rechnung auf echten
    Daten aufgeht, ist aber nicht der Grund, warum jemand die Ansicht
    öffnet. */
@@ -1551,8 +1589,8 @@ a.kpi__trend--check:hover, a.kpi__trend--check:focus-visible { text-decoration: 
 /* v3.12.0 (F1037) — KI-Assistenten: Adresse in Schreibmaschinenschrift, je Programm eine
    aufklappbare Vorlage mit Trennlinie (Programmnamen in normaler Textfarbe) */
 
-#mcp-connect-card .disclosure { border-top: 1px solid var(--border-1); }
-#mcp-connect-card .disclosure > summary { color: var(--text-1); }
+/* v3.15.0 (Feinschliff fs3, fs-F7) — Vorlagen je Programm im einen Aufklapper: untereinander ohne Abstand, Linie dazwischen */
+.mcp-client > .fold--flat { margin-top: 0; }
 #mcp-connect-card, #mcp-activity-card, #mcp-value { scroll-margin-top: calc(var(--topbar-total) + 12px); }
 
 /* v2.12.0 — Ortssuche auf der Wetterdaten-Seite (Review UI-30) */
@@ -1577,7 +1615,9 @@ a.kpi__trend--check:hover, a.kpi__trend--check:focus-visible { text-decoration: 
 .dash-todo__text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 .dash-todo__go { flex: none; white-space: nowrap; }
 .dash-todo__chev { display: none; flex: none; line-height: 0; }
-.dash-todo__item--alert .dash-todo__text strong { color: var(--danger); }
+/* v3.15.0 (Feinschliff F4, A5-10) — Dringendes zeigt das Symbol in Rot, nicht den ganzen Satz: bis dahin standen am Handy
+   fünf bis sieben Zeilen rot und fett */
+.dash-todo__item--alert .dash-todo__icon { --ico: var(--danger); color: var(--danger); }
 @media (max-width: 600px) {
   .dash-todo__go { display: none; }
   .dash-todo__chev { display: block; }
@@ -1729,6 +1769,9 @@ a.kpi__trend--check:hover, a.kpi__trend--check:focus-visible { text-decoration: 
 .zeile:first-child { border-top: 0; padding-top: 0; }
 .zeile > .ico { flex: none; margin-top: var(--sp-0); }
 .zeile__text { flex: 1 1 18rem; min-width: 0; max-width: 72ch; }
+/* v3.15.0 (Feinschliff fs3) — das Symbol bleibt neben dem ersten Satz: Schmaler als Symbol + 18rem stand es am Handy allein in
+   einer Zeile über dem Text (Flexibilität, „Was die Seite noch zeigen kann“). Umbrechen darf nur die Aktion. */
+.zeile > .ico + .zeile__text { flex-basis: min(18rem, calc(100% - 20px - var(--sp-3))); }
 .zeile__aktion { flex: none; margin-left: auto; }
 .flex-actions__list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); }
 .flex-action { display: flex; gap: var(--sp-3); align-items: flex-start; }
@@ -1748,7 +1791,6 @@ a.kpi__trend--check:hover, a.kpi__trend--check:focus-visible { text-decoration: 
 /* Nachtrag — reiner Börsenanteil: „netto, ohne USt“ (neben den Hebeln inkl. USt) */
 .flex-tag--net { background: var(--bg-2); color: var(--text-2); font-weight: 500; font-size: var(--fs-xs); }
 .flex-ampel__head { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; justify-content: space-between; }
-.flex-ampel__head .card__title { margin: 0; }
 .flex-ampel__sub { font-size: var(--fs-sm); color: var(--text-2); margin: var(--sp-4) 0 var(--sp-2); }
 .flex-lv--cheap { --flex-lv: var(--success); }
 .flex-lv--mid { --flex-lv: var(--warning); }
@@ -1778,7 +1820,8 @@ a.kpi__trend--check:hover, a.kpi__trend--check:focus-visible { text-decoration: 
 /* Telefon: Betrag und Signal bleiben sichtbar, die Nebenspalte entfällt (die Tabelle passt ohne Querscrollen) */
 @media (max-width: 600px) { .flex-col-opt { display: none; } }
 .flex-check { margin-top: var(--sp-6); }
-.flex-check__title { font-size: var(--fs-lg); font-weight: 600; margin: var(--sp-5) 0 var(--sp-1); }
+/* v3.15.0 (Feinschliff fs3, A5-13) — „Nachgerechnet“ ist ein Abschnitt über mehreren Karten: Kopf in Größe der Überschrift */
+.flex-check > .fold--flat > .fold__head { font-size: var(--fs-lg); }
 
 /* v3.2.0 — Anwendungsfälle */
 .help-cases__list { margin: var(--sp-2) 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--sp-3) var(--sp-5); }
@@ -1847,10 +1890,10 @@ a.kpi__trend--check:hover, a.kpi__trend--check:focus-visible { text-decoration: 
 
 /* v2.13.0 (Review UI-17) — Einzelposten der Sonderzahlungen zum Aufklappen
    (vorher nur im Tooltip, auf dem iPhone unsichtbar) */
-.special-details > summary { cursor: pointer; list-style: none; }
-.special-details > summary::-webkit-details-marker { display: none; }
-.special-details > summary::after { content: ' ▾'; font-size: var(--fs-xs); color: var(--text-2); }
-.special-details[open] > summary::after { content: ' ▴'; }
+/* v3.15.0 (Feinschliff fs3, fs-F7) — im einen Aufklapper der App, klein in der Zelle: ohne Linie, Kopf in Zellenhöhe */
+.special-details.fold--flat { margin: 0; border-top: 0; }
+.special-details > .fold__head { font-size: inherit; font-weight: inherit; }
+.special-details > .fold__head .fold__btn { min-height: 0; padding: 0; justify-content: flex-end; color: inherit; }
 .special-details__list { margin: var(--sp-1) 0 0; padding: 0; list-style: none; text-align: left; min-width: 14rem; font-size: var(--fs-xs); color: var(--text-2); white-space: normal; }
 .special-details__list li + li { margin-top: var(--sp-1); }
 .contracts-table .tariff-part { white-space: nowrap; }
@@ -1901,6 +1944,13 @@ a.kpi__trend--check:hover, a.kpi__trend--check:focus-visible { text-decoration: 
      in der Leiste */
   .demo-bar--member .demo-bar__text { flex: 1 1 0; min-width: 0; display: block; -webkit-line-clamp: none; overflow: visible; }
   .demo-bar--member [data-role="demo-leave-admin"] { display: none; }
+  /* v3.15.0 (Feinschliff fs3) — Beispielhaushalt: Text, „Verlassen“ als Grafik und × in einer Reihe; der Text bricht neben
+     den Knöpfen um (gekürzt wird nie, wie für Mitglieder). Bis dahin deckte die Leiste am Handy rund 100 px über der
+     Tab-Leiste (Text in zwei Zeilen, darunter der Knopf), mit der Speicherleiste der Zählerstände blieb die halbe Höhe */
+  .demo-bar--household { flex-wrap: nowrap; }
+  .demo-bar--household > p.demo-bar__text { flex: 1 1 0; min-width: 0; display: block; -webkit-line-clamp: none; overflow: visible; }
+  .demo-bar--household [data-act="demo-leave"] { flex: none; min-width: 44px; justify-content: center; }
+  .demo-bar--household .demo-bar__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 /* v3.12.0 — „Was bringt dir das?“ auf der Karte KI-Assistenten */
 .mcp-value { margin: var(--sp-2) 0; display: grid; gap: var(--sp-3); }
@@ -2116,6 +2166,25 @@ a.kpi__trend--check:hover, a.kpi__trend--check:focus-visible { text-decoration: 
 /* v3.2.0 (F1019) — Übersicht der Einsteiger: drei Antworten */
 .dash-answer__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
 .dash-answer__row { display: flex; gap: var(--sp-2); align-items: baseline; }
+/* v3.15.0 (Feinschliff F2, A5-07) — Spanne und Abrechnungstag als zweite, kleine Zeile unter Art und Betrag */
+.dash-answer__sub { display: block; }
+.dash-answer__row > .punkt-reihe { flex: 1 1 auto; }
+/* v3.15.0 (Feinschliff fs3, A5-16) — mehrere Arten in einer Zeile: ihre Symbole nebeneinander */
+.dash-answer__icons { flex: none; display: inline-flex; gap: 2px; }
+/* v3.15.0 (Feinschliff fs3, A5-24) — kleine Zeile unter dem Titel einer Karte: mit wem abgerechnet wird */
+.card__title + .card__unter { margin: calc(-1 * var(--sp-2)) 0 var(--sp-3); font-size: var(--fs-sm); color: var(--text-2); }
+
+/* v3.15.0 (Feinschliff fs3) — Teile einer Zeile mit Mittelpunkt dazwischen (lib/blocks.js partsHtml). Der Punkt steht nur
+   zwischen zwei Teilen derselben Zeile: Rutscht ein Teil in die nächste Zeile, liegt sein Punkt links vor dem Rand und wird
+   abgeschnitten. Bis dahin hing „·“ am Ende der Zeile davor („… seit Inbetriebnahme ⓘ ·“). Breite in rem, damit kleine und
+   große Teile denselben Abstand haben. */
+.punkt-reihe { --punkt: 0.9rem; display: block; min-width: 0; overflow-x: clip; }
+.punkt-reihe__teile { display: flex; flex-wrap: wrap; align-items: baseline; margin-left: calc(-1 * var(--punkt)); }
+.punkt-reihe__teile > * { margin-left: var(--punkt); min-width: 0; }
+.punkt-reihe__teile > *::before {
+  content: '·'; content: '·' / '';
+  display: inline-block; width: var(--punkt); margin-left: calc(-1 * var(--punkt)); text-align: center; color: var(--text-2);
+}
 .dash-explainer + .dash-explainer { border-top: 1px solid var(--border-1); padding-top: var(--sp-4); }
 @media (min-width: 900px) { .dash-explainer + .dash-explainer { border-top: 0; padding-top: 0; } }
 
@@ -2161,6 +2230,9 @@ a.kpi__trend--check:hover, a.kpi__trend--check:focus-visible { text-decoration: 
 .setup-profile__row dt { font-size: var(--fs-xs); color: var(--text-2); }
 .setup-profile__row dd { margin: 0; font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .setup-profile > :last-child { margin-bottom: 0; }
+/* v3.15.0 (Feinschliff fs3, fs-F7) — im einen Aufklapper der App: der Kasten bleibt, Abstände trägt der Aufklapper */
+.fold.setup-profile { padding: 0; margin: 0; }
+.fold.setup-profile > .setup-profile__title { margin: 0; }
 /* v3.14.0 (Onboarding O2) — das Länderprofil aufklappbar (kompakt, offen nach einem Wechsel des Lands) */
 details.setup-profile > summary { cursor: pointer; }
 details.setup-profile:not([open]) > summary { margin-bottom: 0; }
@@ -2486,51 +2558,10 @@ details.setup-profile:not([open]) > summary { margin-bottom: 0; }
 .security-check__item--bad { color: var(--danger); font-weight: 600; }
 .security-check__item--bad::before { content: '✗'; }
 
-/* ── v3.6.0 (F1031) — Prognose-Werkstatt ────────────────────────────────
-   Regler links (am Telefon oben), Kurven und Kennzahlen rechts. Die Stufen
-   blenden über data-min-level aus (levels.js); Hover nur mit Zeiger. */
-.ws-lead { font-size: var(--fs-md); margin: 0 0 var(--sp-3); max-width: 60rem; }
-.ws-presets { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0 0 var(--sp-4); align-items: center; }
-.ws-chip {
-  border: 1px solid var(--border-2); background: var(--bg-1); color: var(--text-1);
-  border-radius: var(--r-sm); padding: var(--sp-1h) var(--sp-4); min-height: 40px; font: inherit; cursor: pointer;
-}
-.ws-chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
-.ws-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (hover: hover) { .ws-chip:hover { border-color: var(--border-strong); } }
-.ws { display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: var(--sp-5); align-items: start; }
-.ws__controls { position: sticky; top: calc(var(--topbar-total, 0px) + var(--sp-3)); max-height: calc(100vh - var(--topbar-total, 0px) - var(--sp-6)); overflow: auto; }
-.ws__results { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); min-width: 0; }
-/* iPad hochkant: schmalere Reglerspalte, Ergebnis bleibt daneben sichtbar */
-@media (max-width: 1100px) { .ws { grid-template-columns: minmax(250px, 300px) minmax(0, 1fr); gap: var(--sp-4); } }
-.ws-mini { display: none; }
-@media (max-width: 720px) {
-  .ws { grid-template-columns: minmax(0, 1fr); }
-  .ws__controls { position: static; max-height: none; overflow: visible; }
-  /* Telefon: Regler oben, das Ergebnis klebt darüber — Wirkung sofort sichtbar */
-  .ws-mini:not(:empty) {
-    display: flex; gap: var(--sp-3); align-items: baseline; position: sticky; z-index: 3;
-    top: calc(var(--topbar-total, 0px) + var(--sp-1)); margin: 0 calc(-1 * var(--sp-2)) var(--sp-3);
-    padding: var(--sp-2) var(--sp-3); background: var(--bg-2); border: 1px solid var(--border-1);
-    border-radius: var(--r-md);
-  }
-  .ws-mini__big { font-size: var(--fs-xl); font-variant-numeric: tabular-nums; }
-  .ws-mini--more { color: var(--danger); }
-  .ws-mini--less { color: var(--success); }
-}
-.ws-range { display: grid; gap: var(--sp-1); margin: 0 0 var(--sp-4); }
-.ws-range__head { display: flex; justify-content: space-between; gap: var(--sp-2); align-items: baseline; }
-.ws-range__head label { font-weight: 600; }
-.ws-range output { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
-.ws-range input[type="range"] { width: 100%; min-height: 36px; accent-color: var(--accent); margin: 0; }
-.ws-range__hint { font-size: var(--fs-xs); color: var(--text-2); margin: 0; }
-.ws-group { border-top: 1px solid var(--border-1); padding-top: var(--sp-3); margin-top: var(--sp-2); }
-.ws-group > h3 { font-size: var(--fs-sm); color: var(--text-2); margin: 0 0 var(--sp-3); }
-.ws-measures { display: grid; gap: var(--sp-3); margin: 0 0 var(--sp-3); }
-.ws-measure { border: 1px solid var(--border-1); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-3) 0; }
-.ws-measure__head { display: flex; gap: var(--sp-2); align-items: center; justify-content: space-between; margin: 0 0 var(--sp-2); }
-.ws-measure__head label { display: inline-flex; gap: var(--sp-1); align-items: center; }
-.ws-kpis { margin-bottom: 0; }
+/* ── v3.6.0 (F1031) — Ergebniskarte (components/result-card.js) für Flexibilität und den Druck eines Szenarios; die
+   Werkstatt je Zähler und der Einstieg „Was überlegst du?“ sind mit v3.15.0 entfallen (K3b, E91), die drei Stufen stehen
+   in werkstatt.css. Darunter der Kopf „Je Zähler“ der Prognose im Detail. */
+.ws-permeter h2 { margin: 0; }
 .ws-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }.ws-card {
   margin: 0; border-radius: var(--r-md); padding: var(--sp-5) var(--sp-6); background: var(--bg-1);
   border: 1px solid var(--border-1);
@@ -2561,12 +2592,7 @@ details.setup-profile:not([open]) > summary { margin-bottom: 0; }
 .dash-lever__per { color: var(--text-2); font-size: var(--fs-sm); min-width: 0; }
 .dash-lever__upto { margin-top: var(--sp-1); }
 .dash-lever__action { margin: var(--sp-3) 0 0; }
-@media (prefers-reduced-motion: reduce) { .ws-chip, .ws-card { transition: none; } }
-/* v3.9.0 (A4) — Werkstatt am Touchgerät: Felder, Auswahl, Regler und Chips 44 px hoch */
-@media (pointer: coarse) {
-  .ws-chip, .ws__controls .input, .ws__controls select, .ws__controls input[type="text"],
-  .ws__controls input[type="number"], .ws-range input[type="range"] { min-height: 44px; }
-}
+@media (prefers-reduced-motion: reduce) { .ws-card { transition: none; } }
 /* v3.11.0 (F1036) — Dialog „Brief entwerfen“: Vorschau wie ein Blatt, Bestätigung abgesetzt */
 /* v3.12.0 — „Brief schreiben“ an der Vertragskarte: Auswahl */
 .letter-menu__list { display: flex; flex-direction: column; gap: var(--sp-2); margin: var(--sp-2) 0 var(--sp-3); }
@@ -2646,6 +2672,8 @@ details.setup-profile:not([open]) > summary { margin-bottom: 0; }
 .art-bereich__kopf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-4); margin-bottom: var(--sp-3); }
 .art-bereich__kopf .card__title { margin: 0; }
 .art-bereich__kopf .period-mode-bar { margin: 0; }
+/* v3.15.0 (Feinschliff fs3, A5-09) — der Zeitraum, den die Kacheln teilen, einmal unter dem Kopf der Reihe */
+.art-bereich__kopf .art-bereich__zeit { flex: 1 1 100%; order: 3; margin: 0; }
 .art-kachel { position: relative; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); margin: 0; container-type: inline-size; }
 .art-kachel:hover { border-color: var(--border-strong); }
 /* v3.12.0 (M5) — lange Namen der Art („Teleriscaldamento“, „Stadsverwarming“) trennen statt aus der Kachel zu ragen */
@@ -2692,7 +2720,8 @@ details.setup-profile:not([open]) > summary { margin-bottom: 0; }
 .zahl-link:hover { text-decoration: none; }
 .zahl-link:hover .kpi { border-color: var(--border-strong); }
 .kpi__unit { font-size: var(--fs-sm); font-weight: 400; color: var(--text-2); }
-.dash-zahlen .dash-lever { padding: var(--sp-3) var(--sp-4); }
+/* v3.15.0 (Feinschliff F2, A5-06) — „Dein Hebel“ ist im Zahlen-Raster eine Kennzahl-Kachel: Zahl in Größe und Farbe der Kachel */
+.zahl-link .dash-lever__big { font-size: inherit; line-height: inherit; color: inherit; }
 .dash-gesamt { margin-top: var(--sp-5); }
 .dash-answer__fuss { margin: var(--sp-3) 0 0; }
 .dash-answer { display: flex; flex-direction: column; }
@@ -2717,7 +2746,7 @@ details.setup-profile:not([open]) > summary { margin-bottom: 0; }
 
 /* v3.12.0 (M4) — Tabellen unter 900 px gestapelt (lib/table-stack.js): erste Spalte als Titel, darunter Spalte und Wert */
 @media (max-width: 899.98px) {
-  .tabelle-stapel, .tabelle-stapel tbody { display: block; width: 100%; min-width: 0; }
+  .tabelle-stapel, .tabelle-stapel tbody, .tabelle-stapel tfoot { display: block; width: 100%; min-width: 0; }
   .tabelle-stapel thead { display: none; }
   .tabelle-stapel tr { display: block; padding: var(--sp-2) 0; border-bottom: 1px solid var(--border-1); }
   .tabelle-stapel tr:last-child { border-bottom: 0; }
@@ -2726,6 +2755,8 @@ details.setup-profile:not([open]) > summary { margin-bottom: 0; }
   .tabelle-stapel tr > *[data-label]:not([data-label=""]):not(:first-child)::before { content: attr(data-label); float: left; max-width: 55%; margin-right: var(--sp-2); font-size: var(--fs-sm); font-weight: 500; color: var(--text-2); text-align: left; }
   .tabelle-stapel tr > :first-child { font-weight: 600; text-align: left; }
   .tabelle-stapel tr > *[data-label=""] { text-align: left; }
+  /* v3.15.0 (Feinschliff fs3, A5-22) — Summenzeile: Spalten ohne Summe fallen weg */
+  .tabelle-stapel tfoot tr > td:empty { display: none; }
   .tabelle-stapel td > small, .tabelle-stapel td > .btn { display: block; }
   .tabelle-stapel td .input, .tabelle-stapel td .select { width: 100%; max-width: none; margin-top: var(--sp-1); clear: both; }
   .tabelle-stapel td > .btn { display: inline-flex; }
@@ -2809,8 +2840,10 @@ details.setup-profile:not([open]) > summary { margin-bottom: 0; }
 .onb-group { border: 1px solid var(--border-1); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-4); background: var(--bg-1); }
 .onb-group--here { border-color: var(--accent); }
 .onb-group__title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); margin: 0 0 var(--sp-1); font-size: var(--fs-body); font-weight: 600; }
-details.onb-group > summary.onb-group__title { cursor: pointer; margin: 0; }
-details.onb-group[open] > summary.onb-group__title { margin-bottom: var(--sp-1); }
+/* v3.15.0 (Feinschliff fs3, fs-F7) — zugeklappte Stufe im einen Aufklapper: der Kasten bleibt, Kopf mit Pfeil */
+.fold.onb-group { padding: 0; }
+.fold.onb-group > .onb-group__title { display: block; margin: 0; }
+.fold.onb-group > .onb-group__title .fold__title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
 .onb-group__count { font-weight: 400; }
 .onb-group__text { margin: 0 0 var(--sp-2); }
 .onb-here { display: inline-flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-2); border-radius: var(--r-sm);
@@ -2977,6 +3010,17 @@ details.onb-group[open] > summary.onb-group__title { margin-bottom: var(--sp-1);
    den Text ganz weg, deshalb setzt lib/blocks.js (setFold) die Anzeige am Element selbst. */
 .fold > .fold__body[hidden="until-found"] { content-visibility: hidden; padding-block: 0; }
 @media (prefers-reduced-motion: reduce) { .fold__arrow { transition: none; } }
+/* v3.15.0 (a4) — derselbe Abschnitt in einer Karte: ohne eigenen Rahmen, eine Linie oben, Kopf und Text bündig mit der Karte */
+.fold--flat { margin: var(--sp-3) 0 0; background: none; border: 0; border-top: 1px solid var(--border-1); border-radius: 0; }
+.fold--flat > .fold__head { font-size: var(--fs-body); }
+.fold--flat > .fold__head .fold__btn { padding-inline: 0; }
+.fold--flat > .fold__body { padding-inline: 0; }
+.fold--flat + .fold--flat { margin-top: 0; }
+/* … als ganzer Inhalt einer Karte (Schaubilder): ohne Linie, der Kopf so groß wie ein Kartentitel */
+.card > .fold--flat:first-child { margin-top: 0; border-top: 0; }
+.card > .fold--flat:first-child > .fold__head { font-size: var(--fs-md); }
+.card > .fold--flat:first-child > .fold__head .fold__btn { min-height: 0; padding-block: 0; }
+.card > .fold--flat:first-child.fold--open > .fold__head { margin-bottom: var(--sp-3); }
 .page-search { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-2); }
 .page-search__field { position: relative; flex: 1 1 220px; min-width: 0; max-width: 360px; }
 .page-search__field .ico { position: absolute; left: var(--sp-3); top: 50%; transform: translateY(-50%); pointer-events: none; }

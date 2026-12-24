@@ -311,7 +311,7 @@ Du fragst in deinen Worten. Modell und Zahlen bleiben im Haus.
 **Was du bekommst**
 
 - Antworten auf Fragen wie „Wie steht mein Gas-Saldo?“, mit denselben Zahlen wie in der App.
-- **Zu jeder Zahl ihre Herkunft:** gemessen, eingetragen, verteilt, angenommen oder geschätzt.
+- **Zu jeder Zahl ihre Herkunft:** gemessen, eingetragen, gesetzlich, verteilt, angenommen oder geschätzt.
 - Fertige Aufträge für Monatsbericht, Jahresbericht, Rechnungsprüfung und Fristen.
 - **Vorschläge statt Änderungen:** Die KI trägt nichts selbst ein, du bestätigst in der App.
 

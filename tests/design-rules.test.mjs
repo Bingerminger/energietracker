@@ -20,7 +20,7 @@ const t = (name, cond, detail = '') => {
   console.log(`  ✗ ${name}${detail ? ` — ${detail}` : ''}`);
 };
 
-const FILES = ['app', 'components', 'inbox', 'inbox-draft', 'readings-entry'];
+const FILES = ['app', 'components', 'inbox', 'inbox-draft', 'readings-entry', 'werkstatt'];   // v3.15.0 (K3) Werkstatt in drei Stufen
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
 const sheets = Object.fromEntries(FILES.map(n => [n, strip(read(`public/css/${n}.css`))]));
 const tokens = strip(read('public/css/tokens.css'));
@@ -77,7 +77,20 @@ const stripes = decls('border-left').filter(([, v]) => /^[2-9]px/.test(v));
 t('Keine farbigen Randstreifen', stripes.length === 0, list(stripes));
 t('Keine Randfarbe als Aussage', !/border-left-color/.test(all));
 const gradients = [...all.matchAll(/([^{};]+)\{[^{}]*?gradient\(/g)].map(m => m[1].trim());
-t('Keine Verläufe (außer dem Pfeil der Auswahlfelder)', gradients.every(s => /^\.select:not/.test(s)), gradients.join(' | '));
+// v3.15.0 (Feinschliff F1, E76 R5) — Ausnahme: die Maske am Rand eines wischbaren Reiterstreifens (lib/tab-strip.js).
+// Sie färbt nichts, sie blendet die Reiter am Rand aus, solange es weitergeht; nur `mask-image`, keine Fläche.
+const tabFades = [...all.matchAll(/(\.tabs-more-[^{};]*)\{([^{}]*)\}/g)];
+t('Verlauf am Reiterstreifen nur als Maske', tabFades.length >= 3 && tabFades.every(m => /^\s*(-webkit-)?mask-image: linear-gradient\(to right,[^;]*\);\s*mask-image: linear-gradient\(to right,[^;]*\);\s*$/.test(m[2]) && !/(rgb|hsl|var\(--)/.test(m[2])),
+  tabFades.map(m => m[1].trim()).join(' | '));
+// v3.15.0 (Feinschliff F4, A5-10) — Zu tun: Dringendes färbt das Symbol, nie den ganzen Satz in Rot
+t('Zu tun: dringend heißt rotes Symbol, kein roter Satz', /\.dash-todo__item--alert \.dash-todo__icon \{[^}]*--ico: var\(--danger\)/.test(all)
+  && !/\.dash-todo__item--alert[^{]*\.dash-todo__text[^{]*\{[^}]*color/.test(all));
+// v3.15.0 (K3) — Ausnahme: die Schraffur der Werkstatt (Rate, Auffüllen, Brennstoff; Entwurf K0). Ein Muster aus zwei
+// Stufen ohne Übergang (`repeating-linear-gradient` mit harten Grenzen), keine Fläche mit Verlauf; nur unter `.wk-hatch--…`
+const hatches = [...all.matchAll(/(\.wk-hatch--[a-z]+)\s*\{([^{}]*)\}/g)];
+t('Schraffur der Werkstatt nur als Muster mit harten Grenzen', hatches.length === 3 && hatches.every(m => /^\s*background: repeating-linear-gradient\(135deg, [^;]+ 0 (\d+)px, [^;]+ \1px (\d+)px\);\s*$/.test(m[2])),
+  hatches.map(m => m[1]).join(' | '));
+t('Keine Verläufe (außer dem Pfeil der Auswahlfelder, der Maske am Reiterstreifen und der Schraffur der Werkstatt)', gradients.every(s => /^\.select:not/.test(s) || /^\.tabs-more-(start|end)(\.tabs-more-(start|end))?$/.test(s) || /^\.wk-hatch--[a-z]+$/.test(s)), gradients.join(' | '));
 t('Kein Verlaufsstreifen auf Kacheln', !/\.kpi::after/.test(all));
 t('Keine Sonderformen der Knöpfe', !/\.btn--util|\.btn-(gas|strom|wasser)/.test(all));
 t('Knöpfe: 36 und 30 px, Radius 6 px', /\.btn \{[^}]*min-height: 36px/.test(all) && /\.btn--sm \{[^}]*min-height: 30px/.test(all));
@@ -128,6 +141,35 @@ t('Schmaler Behälter: Zahlen zweispaltig, Text einspaltig', columnsFor(6, 358, 
 // ── iPad-Regel und Lesebreite ────────────────────────────────────────
 t('Unter 900 px und bei Touch 16 px in Feldern', /@media \(any-pointer: coarse\) \{ \.input, \.select, textarea\.input \{ font-size: 16px; \} \}/.test(all.replace(/\s+/g, ' ')));
 t('Lesebreite 72 Zeichen', /max-width: 72ch/.test(all));
+
+// ── v3.15.0 (Feinschliff fs3) — Einheit, Mittelpunkt, Symbol neben dem Text ──
+// A5-08: In einer Kennzahl steht die Einheit klein (fmt.unitHtml/unitHtml, Klasse kpi__unit), nie mit eigenem Inline-Stil
+// und nie als Text in Zahlengröße hinter der Zahl.
+{
+  const code = views.map(([f, s]) => [f, s.split('\n').filter(l => !/^\s*(\/\/|\*)/.test(l))]);
+  const inline = code.flatMap(([f, ls]) => ls.filter(l => /kpi__value/.test(l) && /<span style=/.test(l)).map(l => `${f}: ${l.trim().slice(0, 90)}`));
+  const bare = code.flatMap(([f, ls]) => ls.filter(l => /class="kpi__value/.test(l) && /\}\s?(kWh|kg|m³|ct\/kWh|L)<\/div>/.test(l)).map(l => `${f}: ${l.trim().slice(0, 90)}`));
+  t('Kennzahl: Einheit ohne Inline-Stil (kpi__unit)', inline.length === 0, inline.slice(0, 3).join(' | '));
+  t('Kennzahl: keine Einheit in Zahlengröße hinter der Zahl', bare.length === 0, bare.slice(0, 3).join(' | '));
+  t('Kennzahl: Einheit klein, eine Regel', /\.kpi__unit \{[^}]*font-size: var\(--fs-sm\)/.test(all));
+}
+// Mittelpunkt zwischen Teilen einer Zeile nur in derselben Zeile (lib/blocks.js partsHtml): der Punkt gehört zum Teil
+// danach und liegt am Zeilenanfang links vor dem Rand, der ihn abschneidet (nur waagrecht, Fokusrahmen bleiben ganz).
+{
+  const css = all.replace(/\s+/g, ' ');
+  t('Mittelpunkt: Behälter schneidet waagrecht ab', /\.punkt-reihe \{[^}]*--punkt: [\d.]+rem;[^}]*overflow-x: clip/.test(css));
+  t('Mittelpunkt: Teile rücken um die Breite des Punkts nach links', /\.punkt-reihe__teile \{[^}]*flex-wrap: wrap;[^}]*margin-left: calc\(-1 \* var\(--punkt\)\)/.test(css)
+    && /\.punkt-reihe__teile > \* \{[^}]*margin-left: var\(--punkt\)/.test(css));
+  t('Mittelpunkt: Punkt vor jedem Teil, in den Rand davor gerückt', /\.punkt-reihe__teile > \*::before \{[^}]*content: '·'[^}]*width: var\(--punkt\);[^}]*margin-left: calc\(-1 \* var\(--punkt\)\)/.test(css));
+  // Antwortzeilen der Übersicht setzen keinen Mittelpunkt als Text zwischen ihre Teile
+  const dash = read('public/js/views/dashboard.js');
+  const rows = dash.slice(dash.indexOf('export function beginnerMoneyLines'), dash.indexOf('export function beginnerTrendNoneKey'))
+    + dash.slice(dash.indexOf('export function plugInAnswerHtml'), dash.indexOf('async function renderBeginner'));
+  t('Mittelpunkt: Antwortzeilen ohne „ · “ als Text zwischen Teilen', !/> · |'\s·\s'|join\(' · '\)/.test(rows.replace(/label: `\$\{u0\.label\} · \$\{m\.name\}`/, '')));
+}
+// Symbol und erster Satz einer Zeile bleiben nebeneinander (Flexibilität „Was die Seite noch zeigen kann“ am Handy)
+t('Zeile: Text neben dem Symbol höchstens so breit wie der Platz daneben',
+  /\.zeile > \.ico \+ \.zeile__text \{[^}]*flex-basis: min\(18rem, calc\(100% - 20px - var\(--sp-3\)\)\)/.test(all));
 
 // ── Umstieg: Höchstzahlen, die nur sinken dürfen ─────────────────────
 const HOECHST = {

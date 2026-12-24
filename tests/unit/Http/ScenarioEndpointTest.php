@@ -50,7 +50,7 @@ final class ScenarioEndpointTest extends HttpServerTestCase
         $read = $this->json('POST', '/api/auth/keys', ['name' => 'Anzeige', 'scope' => 'read'], $cookie)['key'];
         self::assertSame(200, $this->send(['utility' => 'gas', 'meter_id' => $gas], ["Authorization: Bearer $read"])['status']);
         $w = $this->request('POST', '/api/reminders', ['Content-Type: application/json', "Authorization: Bearer $read"],
-            json_encode(['title' => 'x', 'category' => 'custom', 'next_due' => date('Y-m-d'), 'recurrence' => 'yearly']));
+            json_encode(['title' => 'x', 'category' => 'custom', 'next_due' => $this->appToday(), 'recurrence' => 'yearly']));
         self::assertSame(403, $w['status']);
     }
 }

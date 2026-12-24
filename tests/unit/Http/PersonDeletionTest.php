@@ -49,7 +49,7 @@ final class PersonDeletionTest extends HttpServerTestCase
         self::assertSame(403, $this->send('GET', '/api/users/' . $ben['id'] . '/handover', null, $member)['status']);
 
         // Anna: ein offener Termin, ein erledigter (einmalig, von ihr abgehakt)
-        $day = date('Y-m-d', strtotime('-1 day'));
+        $day = $this->appToday(-1);
         $open = $this->json('POST', '/api/reminders', ['title' => 'Heizung warten', 'next_due' => $day, 'recurrence' => 'yearly', 'assignee_id' => $anna['id']], $member);
         $once = $this->json('POST', '/api/reminders', ['title' => 'Zähler ablesen', 'next_due' => $day, 'assignee_id' => $anna['id']], $member);
         $done = $this->json('POST', '/api/reminders/' . $once['id'] . '/done', ['note' => 'erledigt'], $member);
@@ -113,7 +113,7 @@ final class PersonDeletionTest extends HttpServerTestCase
             ['id' => 'u_bbbb0002', 'no' => 2, 'name' => 'Tom', 'role' => 'member', 'created_at' => '2025-01-01T09:00:00+01:00'],
             ['id' => 'u_cccc0003', 'no' => 3, 'name' => 'Mia', 'role' => 'member', 'created_at' => '2025-01-01T09:00:00+01:00'],
         ]]));
-        $day = date('Y-m-d');
+        $day = $this->appToday();
         $tomTask = $this->json('POST', '/api/reminders', ['title' => 'Fenster', 'next_due' => $day, 'recurrence' => 'yearly', 'assignee_id' => 'u_bbbb0002']);
 
         // ohne Anmeldung: Liste mit Nummer und „ohne Zugang“, löschen wie jede Einstellung, niemand übernimmt
@@ -158,7 +158,7 @@ final class PersonDeletionTest extends HttpServerTestCase
         $admin = $this->cookieFrom($this->send('POST', '/api/session/password', ['password' => 'geheim-123']));
         $anna = $this->json('POST', '/api/users', ['name' => 'Anna', 'password' => 'annas-passwort', 'role' => 'member'], $admin);
         $member = $this->login('Anna', 'annas-passwort');
-        $r = $this->json('POST', '/api/reminders', ['title' => 'Einmal', 'next_due' => date('Y-m-d'), 'assignee_id' => $anna['id']], $member);
+        $r = $this->json('POST', '/api/reminders', ['title' => 'Einmal', 'next_due' => $this->appToday(), 'assignee_id' => $anna['id']], $member);
         $this->json('POST', '/api/reminders/' . $r['id'] . '/done', [], $member);
         self::assertSame(200, $this->send('DELETE', '/api/users/' . $anna['id'] . '?anonymize_activity=1', null, $admin)['status']);
         $entry = $this->json('GET', '/api/activity', null, $admin)[0];

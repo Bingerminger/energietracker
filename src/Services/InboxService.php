@@ -38,7 +38,8 @@ use Energietracker\Support\LocalizedException;
  *   cache          je „Anbieter|Modell|Schema-Version“ die Rohantworten
  *                  (Art, Felder je Art) — der Zwischenspeicher je Prüfsumme
  *   assignment     {utility, meter_id, contract_id} — vom Nutzer gesetzt;
- *                  ohne gilt die Vorbelegung (Proposals::suggest)
+ *                  ohne gilt die Vorbelegung (Proposals::suggest). `auto`: beim Übernehmen oder
+ *                  Ablegen festgehalten, was die App vorbelegt zeigte (v3.15.0, keepAssignment)
  *   edits          vom Nutzer bestätigte oder korrigierte Feldwerte
  *   applied        [{id, kind, key, ref, at}] — was übernommen wurde
  *   error          {key, params, at} beim letzten Fehlschlag
@@ -137,15 +138,24 @@ final class InboxService
         // und das ältere inhaltsgleiche Dokument (`duplicate_of`); (Paket betrieb) ohne
         // gespeicherte Kernaussage (etwa Beispieldaten) frisch gerechnet
         $all = $this->all();
+        $labels = array_column($this->attachments->list(), 'label', 'id');
         $out = [];
         foreach ($all as $e) {
             $s = self::summary(($e['status'] ?? '') === 'read' ? $this->effective($e) : $e);
             $s['duplicate_of'] = $this->olderDuplicateOf($e, $all);
+            $s['title'] = $this->title($e, $labels);   // v3.15.0 (#124)
             if ($s['gist'] === null && !empty($e['type'])) $s['gist'] = $this->gistOf($e);
             $out[] = $s;
         }
         usort($out, fn($a, $b) => strcmp((string)$b['created_at'], (string)$a['created_at']));
         return $out;
+    }
+
+    /** v3.15.0 (#124) — lesbarer Name: von Hand vergeben, sonst Art, Anbieter und Datum (DocumentArchive). */
+    public function title(array $e, ?array $labels = null): string
+    {
+        $labels ??= array_column($this->attachments->list(), 'label', 'id');
+        return DocumentArchive::titleOf($this->i18n, $e, $labels[(string)($e['attachment_id'] ?? '')] ?? null);
     }
 
     /** @return array<string,mixed> */
@@ -258,6 +268,8 @@ final class InboxService
                 $type = (string)$patch['type'];
                 if (!InboxSchema::isType($type)) throw new LocalizedException('errors.inbox.typeInvalid', ['type' => $type], 'inbox type');
                 if ($type !== ($e['type'] ?? null)) {
+                    // v3.15.0 (#123) — legt die neue Art das Dokument ab, bleibt der gezeigte Bezug; er stand in der Auslesung
+                    if (!InboxSchema::extracts($type)) $e = $this->keepAssignment($e);
                     $e['type'] = $type;
                     $e['type_confidence'] = null;
                     $e['extraction'] = null;
@@ -296,6 +308,7 @@ final class InboxService
                 $e['status'] = $s === 'new' ? ($e['extraction'] !== null ? 'read' : 'new') : 'filed';
                 // v3.12.0 (Nachprüfung C1) — eine Person hat es abgelegt (anders als das Abheften nach dem Erkennen, classify())
                 if ($s === 'filed') $e['filed_by_person'] = true; else unset($e['filed_by_person']);
+                if ($s === 'filed') $e = $this->keepAssignment($e);   // v3.15.0 (#123)
             }
             // v3.13.0 (Paket F) — zu lang ist ein Fehler mit Feld und Grenze (bisher still gekürzt)
             if (array_key_exists('note', $patch)) {
@@ -308,18 +321,31 @@ final class InboxService
     }
 
     /**
-     * Löschen: der Eintrag, und das PDF, solange es nur am Posteingang hängt.
-     * Hängt es schon als Beleg an einer Rechnung oder einem Vertrag, bleibt es dort.
+     * Löschen: der Eintrag und sein PDF. Hängt das Dokument irgendwo (links()), geht das nur bestätigt, sonst 409
+     * `errors.inbox.linked` mit der Liste: Bis v3.14 war das PDF eines Dokuments, das in der Akte eines Vertrags oder
+     * Zählers stand, danach ohne Rückfrage endgültig weg (#123). Nennt ein Datensatz die Datei selbst als Beleg
+     * (Rechnung, Vertrag: `keeps_file`), bleibt sie dort auch nach dem bestätigten Löschen.
      */
-    public function delete(string $id): void
+    public function delete(string $id, bool $confirmed = false): void
     {
         $e = $this->get($id);
+        if (!$confirmed && ($links = $this->links($id)) !== []) throw AttachmentService::linked($links, $this->title($e));
         $this->store->write('inbox.json', array_values(array_filter($this->all(), fn($x) => $x['id'] !== $id)));
         $att = (string)($e['attachment_id'] ?? '');
         $a = $att !== '' ? $this->attachments->get($att) : null;
-        if ($a !== null && ($a['ref']['type'] ?? null) === 'inbox' && ($a['ref']['id'] ?? null) === $id) {
-            $this->attachments->delete($att);
+        if ($a === null) return;
+        $kept = DocumentLinks::ofFile($this->store, $att);
+        if ($kept === []) {
+            $this->attachments->delete($att, true);
+        } elseif (($a['ref']['type'] ?? null) === 'inbox') {
+            AttachmentService::link($this->store, $att, null, array_intersect_key($kept[0], ['type' => 1, 'utility' => 1, 'id' => 1]));
         }
+    }
+
+    /** v3.15.0 (#123) — woran das Dokument hängt (DocumentLinks::ofEntry). @return list<array<string,mixed>> */
+    public function links(string $id): array
+    {
+        return DocumentLinks::ofEntry($this->store, $this->get($id));
     }
 
     // ── Auslesen ─────────────────────────────────────────────────────────
@@ -356,6 +382,7 @@ final class InboxService
             $x['pages'] = count($pages);
             if ($cached === null) $x['cache'] = self::remember((array)($x['cache'] ?? []), $key, ['classify' => $r]);
             if (!InboxSchema::extracts($x['type'])) {
+                $x = $this->keepAssignment($x);   // v3.15.0 (#123) — vor der neuen, leeren Auslesung
                 $x['status'] = 'filed';
                 $x['extraction'] = ['provider' => self::providerOfKey($key), 'model' => (string)($r['model'] ?? ''), 'schema_version' => InboxSchema::VERSION,
                     'type' => $x['type'], 'fields' => [], 'flags' => 0, 'seconds' => ['classify' => $r['seconds'] ?? null], 'extracted_at' => date('c')];
@@ -464,6 +491,7 @@ final class InboxService
             $extraction['flags'] = Evidence::flagCount($extraction['fields']);
         }
         return $this->storeGist($this->mutate($id, function (array $x) use ($type, $pages, $extraction): array {
+            if (!InboxSchema::extracts($type)) $x = $this->keepAssignment($x);   // v3.15.0 (#123)
             $x['type'] = $type;
             $x['type_confidence'] = null;
             $x['pages'] = count($pages);
@@ -581,6 +609,7 @@ final class InboxService
         // v3.13.0 (Paket F) — Einträge der Listen mit Entscheidung und Herkunft (die Vorschläge rechnen ohne Verworfene)
         $entry = \Energietracker\Services\Inbox\ItemEdits::annotate($e);
         unset($entry['cache']);
+        $entry['title'] = $this->title($e);   // v3.15.0 (#124)
         $proposals = $this->proposals->build($this->withDuplicates($e, $dups), $as);
         return [
             'entry' => $entry,
@@ -596,6 +625,8 @@ final class InboxService
             'schema' => $schema,
             'review_all' => in_array($type, InboxSchema::REVIEW_ALL, true),
             'recognize_only' => $type !== '' && !InboxSchema::extracts($type),
+        // v3.15.0 (#82, additiv) — Erkennung an echten Dokumenten noch nicht geprüft; nur bei diesen Arten in der Antwort
+        ] + (in_array($type, InboxSchema::EXPERIMENTAL, true) ? ['experimental' => true] : []) + [
             // v3.7.0 (treffsicher) — wohl dasselbe Dokument (nach Inhalt, nicht nach Prüfsumme); nichts wird gelöscht
             'duplicates' => array_map(fn($d) => ['id' => $d['id'], 'name' => $d['name'] ?? '', 'created_at' => $d['created_at'] ?? '',
                 'status' => $d['status'] ?? 'new'], $dups),
@@ -680,6 +711,7 @@ final class InboxService
         $ref = $this->applier->documentReminder(
             $this->proposals->documentReminderData($e, $as, $label, $due, ['name' => (string)($e['name'] ?? '')]), $e);
         $entry = $this->mutate($id, function (array $x) use ($ref, $label, $due): array {
+            $x = $this->keepAssignment($x);   // v3.15.0 (#123) — der Termin hängt am Zähler, das Dokument auch
             $x['applied'][] = ['id' => 'p_' . substr(sha1("reminder|$label|$due"), 0, 12), 'kind' => 'reminder', 'ref' => $ref, 'key' => "$label@$due", 'at' => date('c')];
             if (($x['status'] ?? '') !== 'done') $x['status'] = 'filed';
             return $x;
@@ -737,7 +769,7 @@ final class InboxService
      * übernommen — `duplicate_of` rechnet die Liste). Ein Schreibvorgang für
      * alle; danach wie apply() je Eintrag Marken und Kernaussage.
      *
-     * @param array<string,array{applied?: list<array<string,mixed>>, assignment?: array<string,mixed>, status?: string}> $updates
+     * @param array<string,array{applied?: list<array<string,mixed>>, assignment?: array<string,mixed>, status?: string, suggest?: bool, unlinked_reason?: string}> $updates
      */
     public function settle(array $updates): void
     {
@@ -750,6 +782,9 @@ final class InboxService
             foreach ((array)($u['applied'] ?? []) as $a) $all[$i]['applied'][] = $a + ['at' => $now];
             if (!is_array($e['assignment'] ?? null) && is_array($u['assignment'] ?? null)) $all[$i]['assignment'] = $this->assignment($u['assignment']);
             if (in_array($u['status'] ?? null, ['done', 'filed'], true)) $all[$i]['status'] = $u['status'];
+            // v3.15.0 (#124) — Bezug aus der Vorbelegung, wo der Entwurf ihn für eindeutig hält, und der Grund für „Ohne Bezug“
+            if (!empty($u['suggest'])) $all[$i] = $this->keepAssignment($all[$i]);
+            if (isset($u['unlinked_reason'])) $all[$i]['unlinked_reason'] = (string)$u['unlinked_reason']; else unset($all[$i]['unlinked_reason']);
             $all[$i]['updated_at'] = $now;
         }
         $this->store->write(self::FILE, $all);
@@ -844,6 +879,7 @@ final class InboxService
         'meter_change' => ['change_date', 'old_meter_number', 'new_meter_number', 'old_reading', 'new_reading'],
         'reading_request' => ['requested_by', 'meter_number'],
         'advance_change' => ['valid_from', 'advance_new', 'contract_number', 'customer_number'],
+        'feed_in_credit' => ['period_from', 'period_to', 'result_kind', 'total_amount', 'result_amount', 'feed_in_kwh', 'contract_number', 'customer_number', 'meter_number'],   // v3.15.0 (#82)
     ];
 
     /**
@@ -964,6 +1000,21 @@ final class InboxService
             return $all[$i];
         }
         throw new NotFoundException($this->i18n->t('errors.inbox.notFound'));
+    }
+
+    /**
+     * v3.15.0 (#123) — Ablegen behält den Bezug: Ohne gespeicherte Zuordnung hält die App fest, was sie vorbelegt zeigt
+     * (Proposals::suggest), gekennzeichnet wie beim Übernehmen (`auto`). Bis v3.14 speicherte sie ihn nur beim Übernehmen;
+     * ein Dokument, dessen Werte schon im Vertrag standen, fehlte danach in dessen Akte. Eine Wahl der Person gilt, auch
+     * „kein Vertrag“; ohne Anhaltspunkt entsteht nichts (ein leerer Bezug verdeckte jede spätere Vorbelegung).
+     */
+    private function keepAssignment(array $e): array
+    {
+        if (is_array($e['assignment'] ?? null)) return $e;
+        $s = $this->proposals->suggest($e);
+        if (empty($s['utility'])) return $e;
+        $e['assignment'] = ['utility' => $s['utility'], 'meter_id' => $s['meter_id'] ?? null, 'contract_id' => $s['contract_id'] ?? null, 'auto' => true];
+        return $e;
     }
 
     /** @return array{utility: ?string, meter_id: ?string, contract_id: ?string}|null */

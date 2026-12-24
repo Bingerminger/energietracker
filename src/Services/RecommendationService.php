@@ -5,6 +5,7 @@ namespace Energietracker\Services;
 
 use Energietracker\Storage\JsonStore;
 use Energietracker\Config\Utilities;
+use Energietracker\Country\Registry;
 use Energietracker\Support\Dates;
 use Energietracker\Support\FieldRules;
 use Energietracker\Support\LocalizedException;
@@ -135,7 +136,7 @@ final class RecommendationService
         // Dismiss-Filter
         if (!$includeDismissed) {
             $dismissed = $this->dismissedMap();
-            $today = date('Y-m-d');
+            $today = $this->today ?? date('Y-m-d');   // v3.15.0 (zr2) — am Stichtag wie dismissedIds() (bis v3.14 echte Uhr)
             $recs = array_values(array_filter($recs, function ($r) use ($dismissed, $today) {
                 $until = $dismissed[$r['id']] ?? null;
                 return $until === null || $until < $today;
@@ -314,7 +315,8 @@ final class RecommendationService
      */
     private function ruleWeatherIndependent(string $utility, array $meter, array $monthly): array
     {
-        if (!Utilities::isHgtRelevant($utility) || Utilities::isDelivery($utility)) return [];
+        // v3.15.0 (#102) — ein Gaszähler nur für Warmwasser hat kein Wetter, das etwas erklärt (dort R4)
+        if (!Utilities::isHeatingMeter($utility, $meter) || Utilities::isDelivery($utility)) return [];
         // v3.7.0 (wirklichkeit-2, Schritt 3, N2) — besteht das Heizmodell die Gütesperre
         // nicht, misst „mehr als das Wetter erklärt“ vor allem den Fehler des Modells
         // (AnomalyService::quality); Analyse und Jahresbericht sagen das an seiner Stelle
@@ -414,7 +416,8 @@ final class RecommendationService
         // v2.8.0 — Lieferarten ausgenommen: Ihr Sommeranteil ist ein Produkt der
         // Verteilung nach Gradtagen, keine Messung. Und nur volle Monate — ein
         // 14-Tage-Juli halbiert den Anteil.
-        if (!Utilities::isHgtRelevant($utility) || Utilities::isDelivery($utility)) return [];
+        // v3.15.0 (#102) — nur Warmwasser: Juli wie Januar ist dort richtig, keine Heizung im Sommer
+        if (!Utilities::isHeatingMeter($utility, $meter) || Utilities::isDelivery($utility)) return [];
         $minDays = (int)$this->settings->get('min_days_period', 20);
         $valueField = $this->valueField($utility);
         // pro Jahr: Juli vs. Januar
@@ -472,7 +475,8 @@ final class RecommendationService
      */
     private function ruleAnomaly(string $utility, array $meter, array $monthly, bool $named = false): array
     {
-        if (Utilities::isHgtRelevant($utility) || Utilities::isDelivery($utility)) return [];
+        // v3.15.0 (#102) — ein Gaszähler nur für Warmwasser prüft wie eine Art ohne Wetterbezug
+        if (Utilities::isHeatingMeter($utility, $meter) || Utilities::isDelivery($utility)) return [];
         // PV: ein ertragreicher Monat ist kein Warnsignal
         if (Utilities::isFeedIn($utility) || Utilities::isGenerationOnly($utility)) return [];
         [$monthly, $without] = $this->ownMonths($utility, $meter, $monthly);
@@ -664,8 +668,9 @@ final class RecommendationService
         // Gas, keine reine Steueränderung; nicht Fernwärme). Läuft die Rechte-Prüfung A3, ersetzt ihr Befund
         // (Kategorie `recht`, Termin, Norm nach Versorgungsart, Brief) diese Empfehlung.
         $byRights = $this->rights !== null && $this->rights->enabled() && in_array('special_termination', $this->rights->registered(), true);
-        if ((string)$this->settings->get('country', 'DE') === 'DE' && !$byRights) {
-            $today = date('Y-m-d');
+        // v3.15.0 (N1027) — nur in einem Land mit Rechte-Regeln (Länderkern)
+        if (Registry::for((string)$this->settings->get('country', 'DE'))->has('rights') && !$byRights) {
+            $today = $this->today ?? date('Y-m-d');   // v3.15.0 (zr2) — derselbe Stichtag wie der Vertragsstatus darüber
             foreach ($status['contracts'] ?? [] as $c) {
                 $from = $c['price_increase']['from'] ?? null;
                 if (empty($c['price_increase']['termination'])) continue;
@@ -845,7 +850,7 @@ final class RecommendationService
     /** R7 — Effizienzklassen-Hinweis, PRO Heizquelle (v1.4.0). */
     private function ruleEfficiencyClass(): array
     {
-        $eff = $this->benchmark->efficiency();
+        $eff = $this->benchmark->efficiency(null, $this->today);   // v3.15.0 (zr2) — Bezugsjahr und Regel am Stichtag
         $perSource = $eff['per_source'] ?? [];
         if (empty($perSource)) return [];
 

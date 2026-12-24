@@ -70,7 +70,7 @@ final class HomeAssistantEndpointTest extends HttpServerTestCase
         self::assertStringContainsString('Zählerstand ablesen', $t['next']['title'], 'Sprache der Installation (de)');
         self::assertCount(3, $t['items']);
         // ein Termin, der fällig ist, zählt mit
-        $this->json('POST', '/api/reminders', ['title' => 'Rauchmelder prüfen', 'category' => 'custom', 'next_due' => date('Y-m-d', strtotime('-2 days'))]);
+        $this->json('POST', '/api/reminders', ['title' => 'Rauchmelder prüfen', 'category' => 'custom', 'next_due' => $this->appToday(-2)]);
         $t = $this->json('GET', '/api/todo');
         self::assertSame(4, $t['count']);
         self::assertSame('Rauchmelder prüfen', $t['next']['title'], 'Überfälliges zuerst');
@@ -78,9 +78,9 @@ final class HomeAssistantEndpointTest extends HttpServerTestCase
         self::assertSame(1, $t['overdue']);
         // v3.10.0 (#36) — ein Termin in fünf Tagen: nicht in `count`, aber in `soon` und als nächster Termin.
         // Abstände mit Puffer: der Testprozess rechnet in UTC, der Server in der Zeitzone der Installation;
-        // zwischen Mitternacht und 01:00 MEZ liegen die Kalendertage einen Tag auseinander.
+        // zwischen Mitternacht und 01:00 MEZ liegen die Kalendertage einen Tag auseinander (seit zr: Tag der App).
         $soon = $t['soon'];
-        $inFive = date('Y-m-d', strtotime('+5 days'));
+        $inFive = $this->appToday(5);
         $this->json('POST', '/api/reminders', ['title' => 'Heizung Wartung', 'category' => 'custom', 'next_due' => $inFive]);
         $t = $this->json('GET', '/api/todo');
         self::assertSame([4, $soon + 1], [$t['count'], $t['soon']]);
@@ -152,8 +152,7 @@ final class HomeAssistantEndpointTest extends HttpServerTestCase
         self::assertCount(3, self::$ha->requests());
         // „heute“ des Servers (Zeitzone der App), nicht des Testprozesses: zwischen 0 und 1 Uhr
         // liegen beide sonst einen Tag auseinander
-        $today = (new \DateTimeImmutable('now', new \DateTimeZone('Europe/Berlin')))->format('Y-m-d');
-        self::assertSame($today, $this->json('GET', '/api/homeassistant/notify')['daily_on']);
+        self::assertSame($this->appToday(), $this->json('GET', '/api/homeassistant/notify')['daily_on']);
     }
 
     public function testANewDocumentIsReportedAfterTheUpload(): void

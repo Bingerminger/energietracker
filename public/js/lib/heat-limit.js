@@ -15,6 +15,7 @@ import { t } from './i18n.js';
 import { fmt, escapeHtml } from './format.js';
 import { balanceRangeEnds, tHtml } from './semantics.js';
 import { currentLevel } from './levels.js';   // v3.9.0 (Skeptiker N4) — Einsteiger kurz
+import { foldHtml, wireFolds } from './blocks.js';   // v3.15.0 (Feinschliff F4) — Herleitung im einen Aufklapper
 import { toastErr, toastOk, toastUndo } from '../components/toast.js';
 
 /** Eine Gruppe (Gruppenvertrag) statt eines Zählers? IDs nach MeterService::createGroup. */
@@ -138,30 +139,34 @@ export function heatLimitBeginnerLines(h, { html = false } = {}) {
 }
 
 /**
- * Hinweis mit Knopf für Saldo-Karte, Prognose und Werkstatt (`context`: balance,
- * forecast, workshop). Leer ohne Vorschlag.
+ * Hinweis mit Knopf für Saldo-Karte und Prognose (`context`: balance, forecast; bis v3.15.0 auch workshop, die Werkstatt
+ * je Zähler, mit ihr entfallen). Leer ohne Vorschlag.
  */
 export function heatLimitHintHtml(h, { context = 'balance', unit = 'kWh', id = '', label = '', beginner = currentLevel() === 'beginner' } = {}) {
   if (!h?.suggest || h.best == null) return '';
   const group = isGroupId(id);
-  const lines = [...heatLimitFacts(h, unit).map(escapeHtml), ...(context === 'balance' || context === 'workshop' ? heatLimitEffect(h, { html: true }) : []),
+  const lines = [...heatLimitFacts(h, unit).map(escapeHtml), ...(context === 'balance' ? heatLimitEffect(h, { html: true }) : []),
     escapeHtml(t(group ? 'heatLimit.scopeGroup' : 'heatLimit.scope'))];
   const button = `<button type="button" class="btn btn--sm btn--primary" data-role="heat-limit-hint-apply" data-value="${escapeHtml(String(h.best))}">${escapeHtml(t(group ? 'heatLimit.applyGroup' : 'heatLimit.apply'))}</button>`;
   const head = `${escapeHtml(t(`heatLimit.hint.${context}`))} <strong>${escapeHtml(t('heatLimit.title', { best: deg(h.best) }))}.</strong>`;
+  // v3.15.0 (Feinschliff F4, A5-11) — die Herleitung (Güte vorher und nachher, Grundlast, Spanne) im einen Aufklapper, zu;
+  // sichtbar bleiben Kernsatz und Knopf. Bis dahin stand sie in Saldo, Prognose und Werkstatt jedes Mal ganz da (über
+  // 500 Zeichen klein); ausführlich steht sie in der Analyse.
+  const more = (body) => foldHtml({ id: `heat-limit-more-${context}-${String(id || 'x').replace(/[^a-z0-9_-]/gi, '')}`, level: 3,
+    title: t('heatLimit.beginner.more'), body, flat: true, cls: 'heat-limit-hint__more', role: 'heat-limit-more' });
   // v3.9.0 (Skeptiker N4, Runde 2) — Einsteiger: wie in „Zu tun“ kurz (ein Satz, Wirkung, Knopf), die Fachzeilen aufklappbar
   if (beginner) {
     return `<div class="infobox infobox--info heat-limit-hint" data-role="heat-limit-hint" data-context="${escapeHtml(context)}" data-variant="beginner">
       <p><strong>${escapeHtml(label ? t('heatLimit.beginner.title', { label }) : t('heatLimit.beginner.titlePlain'))}</strong></p>
       <p class="small">${heatLimitBeginnerLines(h, { html: true }).join(' ')}</p>
       ${button}
-      <details class="heat-limit-hint__more" data-role="heat-limit-more"><summary>${escapeHtml(t('heatLimit.beginner.more'))}</summary>
-        <p class="small">${head} ${lines.join(' ')}</p></details>
+      ${more(`<p class="small">${head} ${lines.join(' ')}</p>`)}
     </div>`;
   }
   return `<div class="infobox infobox--info heat-limit-hint" data-role="heat-limit-hint" data-context="${escapeHtml(context)}">
       <p>${head}</p>
-      <p class="small">${lines.join(' ')}</p>
       ${button}
+      ${more(`<p class="small">${lines.join(' ')}</p>`)}
     </div>`;
 }
 
@@ -198,6 +203,7 @@ export async function fillHeatLimitSlot(slot, { utility, id, context, unit, labe
   const h = await loadHeatLimit(utility, id);
   if (!slot.isConnected) return;
   slot.innerHTML = heatLimitHintHtml(h, { context, unit, id, label });
+  wireFolds(slot);   // v3.15.0 (Feinschliff F4) — nachgeladen nach dem Zeichnen der Ansicht
   slot.querySelector('[data-role="heat-limit-hint-apply"]')?.addEventListener('click', async (ev) => {
     const btn = ev.currentTarget;
     btn.disabled = true;

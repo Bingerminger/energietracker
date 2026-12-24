@@ -19,7 +19,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
  * den die Ablesungen nur zum Teil decken (Ablesung am 31.12. ohne spätere, Mietbeginn oder Mietende im Monat), mit der
  * Tagesrate seines gemessenen Teils statt mit dem Vorjahresmonat.
  *
- * Erfunden, von Hand (Tagesraten, die in jedem Monat auf 0,1 m³ aufgehen; das Budget rechnet mit den Monatszeilen):
+ * Erfunden, von Hand (Tagesraten, die in jedem Monat auf 0,1 m³ aufgehen; das Budget rechnete bis v3.14 mit den gerundeten
+ * Monatszeilen, seit v3.15.0 ungerundet, #116):
  * Kaltwasser 0,07 m³ je Tag 2024, 0,1 m³ ab 2025; Warmwasser 0,1 bzw. 0,2 m³; Wärme 20 bzw. 25 kWh je Tag; Preise ab 2024:
  * Kaltwasser 4,20 €/m³, Warmwasser 9,80 €/m³, Wärme 0,11 €/kWh; Stichtag 01.01.
  *   2025 ganz  Kaltwasser 365 × 0,1 = 36,5 m³ × 4,20 = 153,30 €; Warmwasser 73,0 m³ × 9,80 = 715,40 € → Wasser 868,70 €
@@ -88,7 +89,7 @@ final class TenancyYearReportTest extends ServiceTestCase
      * Stände rund um den Jahreswechsel, Tag des Berichts, erwartete Kosten Wasser und Wärme. Mit der Ablesung am 31.12. und
      * keiner späteren ist der 31.12. nicht gemessen (die Ablesung zählt bis zum Vortag): 30 Tage gemessen, ein Tag aus dem
      * Dezember davor (Kaltwasser 0,07, Warmwasser 0,1 m³, Wärme 20 kWh): Wasser 868,70 − 0,03 × 4,20 − 0,1 × 9,80 = 867,59 €
-     * (Monatszeilen auf 0,1 m³: 867,60 €), Wärme 1.003,75 − 5 × 0,11 = 1.003,20 €.
+     * (bis v3.14 aus den Monatszeilen auf 0,1 m³: 867,60 €; seit v3.15.0, #116, ungerundet), Wärme 1.003,75 − 5 × 0,11 = 1.003,20 €.
      *
      * @return array<string,array{0:list<string>,1:string,2:float,3:float}>
      */
@@ -98,7 +99,7 @@ final class TenancyYearReportTest extends ServiceTestCase
             'Ablesung am 01.01.'                => [['2026-01-01'], '2026-02-10', 868.70, 1003.75],
             'Ablesung am 31.12. und 03.01.'     => [['2025-12-31', '2026-01-03'], '2026-02-10', 868.70, 1003.75],
             'Ablesung am 03.01.'                => [['2026-01-03'], '2026-02-10', 868.70, 1003.75],
-            'Ablesung am 31.12., keine spätere' => [['2025-12-31'], '2026-01-02', 867.60, 1003.20],
+            'Ablesung am 31.12., keine spätere' => [['2025-12-31'], '2026-01-02', 867.59, 1003.20],
         ];
     }
 

@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import { guardServer } from './server-guard.mjs';   // v3.15.0 — Server endet mit der Suite
 const __dir = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 const { JSDOM } = require('jsdom');
@@ -251,10 +252,18 @@ async function renderView(modPath, params = [], ctx = {}) {
     const realFetch = global.fetch;
     global.fetch = (input, init) => (init?.method && init.method !== 'GET')
       ? Promise.reject(new TypeError('Failed to fetch')) : realFetch(input, init);
+    global.document.querySelectorAll('.toast').forEach(el => el.remove());
     view.querySelector('[data-action="save-all"]').dispatchEvent(new global.window.MouseEvent('click', { bubbles: true }));
     for (let i = 0; i < 40 && (await outbox.count()) < 2; i++) await new Promise(r => setTimeout(r, 50));
     await new Promise(r => setTimeout(r, 50));
+    // v3.15.0 (#118) — offline mit leerer Karte: nur die Meldung der Warteschlange, nicht dazu „nichts zu speichern“
+    for (let i = 0; i < 40 && !global.document.querySelector('#toast-stack .toast'); i++) await new Promise(r => setTimeout(r, 50));
+    await new Promise(r => setTimeout(r, 150));
     global.fetch = realFetch;
+    const toasts = [...global.document.querySelectorAll('#toast-stack .toast')].map(el => el.textContent.replace(/\s+/g, ' ').trim());
+    t('readings-entry offline mit leerer Karte: nur eine Meldung, die der Warteschlange',
+      view.querySelectorAll('.reading-card').length > cards.length && toasts.length === 1
+        && /2 Stände warten auf Verbindung/.test(toasts[0]) && !toasts.some(x => /nichts zu speichern/.test(x)), JSON.stringify(toasts));
     t('readings-entry offline: zwei Stände eingereiht, Badge 2',
       (await outbox.count()) === 2 && badge === 2, `count=${await outbox.count()}, badge=${badge}`);
     t('readings-entry offline: Karten zeigen „wartet“, Liste „Noch nicht gespeichert“',
@@ -300,12 +309,13 @@ async function renderView(modPath, params = [], ctx = {}) {
       // darunter. Die Rechengröße der API ist umgekehrt (positiv = Nachzahlung).
       const bud = (await (await fetch(`${HOST}/api/tenancies/${encodeURIComponent(ten.id)}/budget`)).json()).data;
       const legend = tv.querySelector('[data-role="tenancy-legend"]');
-      const monthRows = [...(legend?.closest('details')?.querySelectorAll('tbody tr') || [])];
+      // v3.15.0 (Feinschliff fs3, fs-F7) — die Monate im einen Aufklapper der App (zu)
+      const monthRows = [...(legend?.closest('section.fold[data-fold="tenancy-months"]:not(.fold--open)')?.querySelectorAll('tbody tr') || [])];
       const mi = (bud?.months || []).findIndex(m => Math.abs(Number(m.balance_eur)) >= 0.01);
       const raw = Number(bud?.months?.[mi]?.balance_eur);
       const cell = (monthRows[mi]?.querySelector('td:last-child')?.textContent || '').trim();
-      t('tenancy: Monatstabelle mit Legende „+ Guthaben, − Nachzahlung“', /\+\s*Guthaben/.test(legend?.textContent || '')
-        && /−\s*Nachzahlung/.test(legend?.textContent || '') && monthRows.length === (bud?.months || []).length, legend?.textContent || 'keine Legende');
+      t('tenancy: Monatstabelle mit Legende „+ zu viel gezahlt, − zu wenig gezahlt“ (E79)', /\+\s*zu viel gezahlt/.test(legend?.textContent || '')
+        && /−\s*zu wenig gezahlt/.test(legend?.textContent || '') && monthRows.length === (bud?.months || []).length, legend?.textContent || 'keine Legende');
       t('tenancy: Monatstabelle zeigt das Vorzeichen in Kundensicht', mi >= 0 && (raw > 0 ? /^−/.test(cell) : /^\+/.test(cell)), `${cell} (Rechengröße ${raw})`);
       tv.querySelector('#st-new').dispatchEvent(new global.window.MouseEvent('click', { bubbles: true }));
       await new Promise(r => setTimeout(r, 50));
@@ -411,6 +421,15 @@ async function renderView(modPath, params = [], ctx = {}) {
     const years = [...view.querySelectorAll('#t-year option')].map(o => o.value).filter(Boolean);
     t('tariff: Rückblick bietet nur Jahre mit Daten', years.length >= 1 && years.length < 7, years.join(','));
     t('tariff: Zeitraum ohne ISO-Monat', !/\d{4}-\d{2}\b/.test(retro?.querySelector('.toolbar--sub .muted')?.textContent || ''));
+    // v3.15.0 (Feinschliff fs3, Lücke aus fs) — die Wahl eines Jahres zeichnet den Rückblick neu; er bleibt offen
+    const ySel = view.querySelector('#t-year');
+    if (ySel && years.length) {
+      ySel.value = years[years.length - 1];
+      ySel.dispatchEvent(new global.window.Event('change'));
+      for (let i = 0; i < 40 && !view.querySelector('.retro-block.fold--open'); i++) await new Promise(r => setTimeout(r, 50));
+    }
+    t('tariff: Rückblick bleibt nach der Jahreswahl offen', !ySel || !!view.querySelector('.retro-block.fold--open #t-year'),
+      view.querySelector('.retro-block')?.className);
     // v3.12.0 — „Lohnt sich“ mit Richtung: ab (darüber günstiger) oder bis (nur darunter günstiger)
     const tm = await import(`${ROOT}/views/tariff.js?be=${Date.now()}`);
     t('tariff: Lohnt sich nennt die Richtung', tm.breakEvenLabel('above', '900') === 'ab 900' && tm.breakEvenLabel('below', '600') === 'bis 600',
@@ -418,6 +437,134 @@ async function renderView(modPath, params = [], ctx = {}) {
     const heads = [...view.querySelectorAll('#t-switch thead th')].map(th => th.textContent.trim());
     t('tariff: Spalte heißt „Lohnt sich“', heads.length === 0 || heads.some(h => h.startsWith('Lohnt sich')), heads.join(' | '));
   } catch (e) { t('tariff: render', false, e.message); }
+
+  // v3.15.0 (B3, E54) — „§ 14a: Modul 1 oder 2?“ unter Wechsel prüfen, nur Strom; die Rechnung kommt vom Server
+  // (GET /api/para14a), jede Eingabe fragt neu, gespeichert wird nichts
+  try {
+    const api14 = await (await global.fetch(HOST + '/api.php/api/para14a')).json().then(d => d.data ?? d);
+    // Sprung mit Verbrauchsart wie aus der Karte Modul 3 der Flexibilität (#/tariffs?utility=strom)
+    const fx = await import(`${ROOT}/views/flexibility.js?m3=${Date.now()}`);
+    const m3 = fx.module3Card({ name: 'Wärmepumpe', total: { low_kwh: 1, high_kwh: 1, standard_kwh: 1, saving_eur: 1 } });
+    t('§ 14a: Karte Modul 3 verweist auf „Modul 1 oder 2?“', /href="#\/tariffs\?utility=strom"/.test(m3) && m3.includes('Modul 1 oder 2'));
+    const { view } = await renderView(`${ROOT}/views/tariff.js`, [], { query: new URLSearchParams('utility=strom') });
+    await new Promise(r => setTimeout(r, 900));
+    t('§ 14a: Sprung öffnet Wechsel prüfen für Strom', view.querySelector('#t-util')?.value === 'strom', view.querySelector('#t-util')?.value);
+    const card = view.querySelector('#t-14a [data-role="para14a"]');
+    t('§ 14a: Karte erscheint genau dann, wenn der Server ein Gerät kennt', !!card === !!api14.supported, `supported=${api14.supported}`);
+    if (card) {
+      t('§ 14a: Titel und ⓘ des Glossars', card.querySelector('.card__title')?.textContent.includes('Modul 1 oder 2')
+        && !!card.querySelector('.card__title .info-btn[data-glossary="module14a"]'));
+      t('§ 14a: Gerät und Jahr wählbar', card.querySelectorAll('[data-role="p14-device"] option').length === api14.devices.length
+        && card.querySelectorAll('[data-role="p14-year"] option').length === api14.years.length);
+      const set = (key, v) => { const el = card.querySelector(`[data-p14="${key}"]`); el.value = v; el.dispatchEvent(new global.window.Event('input')); };
+      card.querySelector('[data-role="p14-own"]').checked = true;
+      card.querySelector('[data-role="p14-own"]').dispatchEvent(new global.window.Event('change'));
+      set('ap_ct', '9,52');
+      set('kwh', '4500');
+      set('module1_eur', '151,40');   // unabhängig vom Beispielhaushalt
+      set('module3_eur', '0');
+      await new Promise(r => setTimeout(r, 1200));
+      const res = card.querySelector('[data-role="p14-result"]');
+      const tiles = res?.querySelectorAll('.tile') || [];
+      // Beispiel 2 der Handrechnung: 0,6 × 9,52 ct × 4.500 kWh − 151,40 € = 105,64 € für Modul 2, lohnt ab 2.651 kWh
+      t('§ 14a: drei Kacheln nach der Eingabe', tiles.length === 3, res?.textContent.replace(/\s+/g, ' ').slice(0, 120));
+      t('§ 14a: Unterschied und „lohnt ab“ wie die Handrechnung', /105,64/.test(res?.querySelector('[data-role="p14-diff"]')?.textContent || '')
+        && /2\.651 kWh/.test(res?.querySelector('[data-role="p14-break-even"]')?.textContent || ''), res?.textContent.replace(/\s+/g, ' ').slice(0, 160));
+      const way = card.querySelector('[data-role="p14-way"]')?.textContent || '';
+      t('§ 14a: Rechenweg mit den Zahlen der Rechnung', /laut Preisblatt/.test(way) && /40\s?% von 9,52\sct/u.test(way), way.replace(/\s+/g, ' ').slice(0, 120));
+      // v3.15.0 (Feinschliff fs3, fs-F7) — im einen Aufklapper der App (zu), nicht mehr als <details>
+      const details = card.querySelector('section.fold[data-fold="p14-details"]:not(.fold--open)')?.textContent || '';
+      t('§ 14a: Quelle mit „keine Rechtsberatung“', /BK8-22\/010-A/.test(card.querySelector('[data-role="p14-source"]')?.textContent || '')
+        && /keine Rechtsberatung/.test(details), details.replace(/\s+/g, ' ').slice(-120));
+      // Geleert gilt wieder die Vorbelegung und steht wieder im Feld: der Arbeitspreis aus dem Betrag (151,40 € → 9,52 ct),
+      // der Netzbezug aus der Messung (ohne sie nur „lohnt ab“)
+      set('ap_ct', '');
+      set('kwh', '');
+      await new Promise(r => setTimeout(r, 1200));
+      const apEl = card.querySelector('[data-p14="ap_ct"]');
+      const kwhEl = card.querySelector('[data-p14="kwh"]');
+      const kwhPre = api14.prefill?.kwh?.value ?? null;
+      const be = card.querySelector('[data-role="p14-break-even"]')?.textContent || '';
+      t('§ 14a: geleertes Feld zeigt wieder die Vorbelegung', apEl?.value === '9,52' && 'auto' in apEl.dataset
+        && (kwhPre === null ? kwhEl?.value === '' && /Betrag in Euro/.test(be) : kwhEl?.value !== '' && 'auto' in kwhEl.dataset),
+        `ap=${apEl?.value} kwh=${kwhEl?.value} (vorbelegt ${kwhPre})`);
+      // v3.15.0 (b3b-F2) — mit PV und ohne eigenen Zählpunkt: Aufbau des neuen Zählpunkts; daneben die drei Felder des
+      // verlorenen Eigenverbrauchs
+      const np = card.querySelector('[data-role="p14-new-point"]');
+      t('§ 14a (b3b): Auswahl des Aufbaus genau mit PV', !!np === !!api14.pv, `pv=${api14.pv}`);
+      if (np) {
+        card.querySelector('[data-role="p14-own"]').checked = false;
+        card.querySelector('[data-role="p14-own"]').dispatchEvent(new global.window.Event('change'));
+        const vis = (k) => !card.querySelector(`[data-p14="${k}"]`)?.closest('.field')?.hidden;
+        const before = vis('solar_kwh');
+        np.value = 'parallel';
+        np.dispatchEvent(new global.window.Event('change'));
+        t('§ 14a (b3b): daneben zeigt Sonnenstrom, Arbeitspreis und Vergütung', !before && vis('solar_kwh') && vis('household_ct') && vis('feed_in_ct')
+          && !card.querySelector('[data-role="p14-new-point-wrap"]').hidden, `vorher ${before}`);
+        // zurück auf die Vorgabe: keine Angabe `new_point` in der Anfrage (dieselbe wie ohne Wahl, die Pages-Demo hat sie)
+        const urls = [];
+        const origFetch = global.fetch;
+        global.fetch = (u, o) => { if (String(u).includes('/api/para14a')) urls.push(String(u)); return origFetch(u, o); };
+        try {
+          np.value = 'cascade';
+          np.dispatchEvent(new global.window.Event('change'));
+          await new Promise(r => setTimeout(r, 900));
+        } finally { global.fetch = origFetch; }
+        t('§ 14a (b3b): Vorgabe des Aufbaus geht nicht als Parameter mit', urls.length > 0 && urls.every(u => !u.includes('new_point')), urls.join(' | '));
+      }
+    }
+    // v3.15.0 (b3b, #89) — § 14a vollständig: Ergebnisteile aus einer Antwort (ohne Server), Handrechnungen aus
+    // Para14aCompleteTest und DePara14aParallelTest
+    const p14m = await import(`${ROOT}/components/para14a-card.js?b3b=${Date.now()}`);
+    const okR = { status: 'ok', own_point: false, module1_source: 'formula', ap_ct: 9.52, module1_eur: 151.4, module1_total_eur: 151.4, module3_eur: 0,
+      module2_saving_ct: 5.712, levy_applies: false, extra_cost_eur: 194, module2_total_eur: 1.35, advantage_eur: -150.05, break_even_kwh: 5972,
+      kwh: 4000, flags: [], new_point: 'parallel', solar_kwh: 500, household_ct: 30, feed_in_ct: 8.2, self_use_loss_eur: 109 };
+    const resB3b = p14m.resultHtml({ result: okR, module3_assumed: { value: 35.04, year: 2025, label: 'Preisblatt 2027' },
+      result_assumed: { status: 'ok', module1_total_eur: 186.44, advantage_eur: 70.6, break_even_kwh: 3265 },
+      dynamic: { basis: 'profile', year: 2025, own_ct: 14.286, market_ct: 17.5, advantage_eur: 197.1, energy_charts: true } });
+    const host = global.document.createElement('div');
+    host.innerHTML = resB3b;
+    const txt = (role) => (host.querySelector(`[data-role="${role}"]`)?.textContent || '').replace(/\s+/g, ' ');
+    t('§ 14a (b3b): Modul 2 abzüglich verlorenem Eigenverbrauch', /verlorenem Eigenverbrauch/.test(txt('p14-m2')), txt('p14-m2'));
+    t('§ 14a (b3b): angenommenes Modul 3 als eigene Zeile', /„Preisblatt 2027“/.test(txt('p14-assumed')) && /35,04/.test(txt('p14-assumed'))
+      && /186,44/.test(txt('p14-assumed')) && /Modul 2 spart dann 70,60/.test(txt('p14-assumed')), txt('p14-assumed'));
+    t('§ 14a (b3b): dynamischer Tarif nur fürs Gerät, Rn. 118 und Betrag', /Rn\. 118/.test(txt('p14-dynamic')) && /197,10/.test(txt('p14-dynamic'))
+      && /14,29 statt 17,50 ct/.test(txt('p14-dynamic')) && /SMARD/.test(txt('p14-dynamic-source')) && /Energy-Charts/.test(txt('p14-energy-charts'))
+      && /günstiger als das Monatsmittel/.test(txt('p14-dynamic')), txt('p14-dynamic'));
+    host.innerHTML = p14m.resultHtml({ result: okR, dynamic: { basis: 'offer', label: 'Dynamisch', months: 12, delta_eur: -12.5, delta_eur_low: -30, delta_eur_high: 4 } });
+    t('§ 14a (b3b): Angebot am eigenen Zählpunkt mit Spanne', /„Dynamisch“/.test(txt('p14-dynamic')) && /12 Monaten 12,50 € weniger/.test(txt('p14-dynamic')),
+      txt('p14-dynamic'));
+    host.innerHTML = p14m.resultHtml({ result: okR, module3_assumed: { value: null, year: 2025, label: 'Preisblatt 2027', reason: 'no_intervals' }, dynamic: { basis: null } });
+    t('§ 14a (b3b): ohne Viertelstunden sagt die Karte, was fehlt', /fehlen Viertelstunden/.test(txt('p14-assumed')) && /Viertelstunden des Geräts/.test(txt('p14-dynamic'))
+      && !host.querySelector('[data-role="p14-dynamic-source"]'));
+    host.innerHTML = p14m.wayHtml({ result: okR, prefill: { kwh: { basis: 'intervals', year: 2025, grid_kwh: 3500, consumption_kwh: 4000 } } });
+    const ib = host.querySelector('.info-btn[data-info-text]');
+    t('§ 14a (b3b): Rechenweg nennt die Regel, ⓘ mit Rn. 117 und Z1 − Z2', /Sonne deckt zuerst den Haushalt/.test(host.textContent)
+      && /Rn\. 117/.test(ib?.dataset.infoText || '') && /Z1 − Z2/.test(ib?.dataset.infoText || '') && /109,00/.test(host.textContent),
+      host.textContent.replace(/\s+/g, ' ').slice(0, 200));
+    // E55 — Kennung „§ 14a Modul 2“ im Vertragsformular (Stufe Experte): gespeichert als grid_module2, danach zurück
+    const apiC = await import(`${ROOT}/api.js`);
+    const cv = await renderView(`${ROOT}/views/contracts.js`, ['strom']);
+    await new Promise(r => setTimeout(r, 400));
+    const target = (await apiC.api.contracts('strom')).find(c => !c.is_shadow && !(c.grid_reduction || []).length
+      && cv.view.querySelector(`[data-edit-contract="${c.id}"]`));
+    cv.view.querySelector(`[data-edit-contract="${target?.id}"]`)?.click();
+    await new Promise(r => setTimeout(r, 400));
+    const cform = global.document.querySelector('#modal-root #contract-form');
+    const m2 = cform?.querySelector('[data-role="grid-module2"] [name="grid_module2"]');
+    if (m2) m2.checked = true;
+    for (const el of cform?.elements || []) {
+      if (el.name && !(el.name in cform)) Object.defineProperty(cform, el.name, { get: () => cform.elements.namedItem(el.name), configurable: true });
+    }
+    global.document.querySelector('#modal-root [data-act="save"]')?.click();
+    for (let i = 0; i < 30 && global.document.querySelector('#modal-root #contract-form'); i++) await new Promise(r => setTimeout(r, 50));
+    const saved = (await apiC.api.contracts('strom')).find(c => c.id === target?.id);
+    t('§ 14a: Kennung Modul 2 im Vertrag (Stufe Experte, Kästchen in Satzschreibung) wird gespeichert',
+      !!m2 && m2.closest('[data-role="grid-module2"]')?.dataset.minLevel === 'expert' && !!m2.closest('label.check') && saved?.grid_module2 === true,
+      String(saved?.grid_module2));
+    if (global.document.querySelector('#modal-root #contract-form')) global.document.querySelector('.modal [data-act="cancel"]')?.click();
+    if (target) await apiC.api.updateContract('strom', target.id, { grid_module2: false });
+  } catch (e) { t('§ 14a: Karte', false, e.message); }
 
   // ── 4. Dashboard (Chart-Stub, Insight-Karten) ──
   try {
@@ -454,9 +601,14 @@ async function renderView(modPath, params = [], ctx = {}) {
       const { loadOffen } = await import(`${ROOT}/views/todo.js`);
       const { excerptItems } = await import(`${ROOT}/views/dashboard.js`);
       const offen = await loadOffen({ proposals: false });
-      const capture = (offen.todo || []).filter(i => String(i.href || '').startsWith('#/zaehlerstaende'));
-      const inExcerpt = excerptItems(offen.todo || []).some(i => String(i.href || '').startsWith('#/zaehlerstaende'));
-      const links = todo?.querySelectorAll('a[href^="#/zaehlerstaende"]').length ?? -1;
+      // v3.15.0 (st27, E104) — „Stand am Preiswechsel ablesen“ führt je Vertrag ebenfalls zur Erfassung (um Neujahr auch bei der
+      // Steueränderung und offener Frage nach dem neuen Preis); gezählt werden hier nur die fälligen Ablesungen
+      const isPriceChange = (i) => i.readingCheck?.kind === 'price_change';
+      const toCapture = (i) => String(i.href || '').startsWith('#/zaehlerstaende');
+      const capture = (offen.todo || []).filter(i => toCapture(i) && !isPriceChange(i));
+      const excerpt = excerptItems(offen.todo || []);
+      const inExcerpt = excerpt.some(i => toCapture(i) && !isPriceChange(i));
+      const links = (todo?.querySelectorAll('a[href^="#/zaehlerstaende"]').length ?? -1) - excerpt.filter(i => toCapture(i) && isPriceChange(i)).length;
       t('dashboard: fällige Ablesungen führen zur Erfassung (in „Zu tun“, im Auszug, solange Platz ist)', capture.length === 1 && links === (inExcerpt ? 1 : 0),
         `${capture.length} in „Zu tun“, ${links} im Auszug, Platz: ${inExcerpt}`);
       t('dashboard: viele fällige Zähler als eine Zeile', capture.length === 1 && /^\d+ /.test(capture[0]?.text || '') && links <= 1, `${todo?.querySelectorAll('li').length} Einträge im Auszug`);
@@ -478,18 +630,20 @@ async function renderView(modPath, params = [], ctx = {}) {
     const box = global.document.createElement('div');
     box.innerHTML = leverTileHtml(s);
     const tile = box.querySelector('[data-role="flex-lever"]');
-    t('Kachel „Dein Hebel“: Bento-Kachel mit großer Zahl, inkl. USt', !!tile && tile.classList.contains('dash-insight')
-      && /^91\s€$/.test(tile.querySelector('.dash-lever__big')?.textContent || '') && /inkl\. USt/.test(tile.textContent), tile?.textContent.replace(/\s+/g, ' ').trim());
+    // v3.15.0 (Feinschliff F2, A5-06) — im Zahlen-Raster eine Kennzahl-Kachel (Titel, Betrag in der Farbe für Geld,
+    // Unterzeilen), die ganze Kachel ist der Link; der Handlungssatz steht auf der Seite und in der Einsteiger-Antwort
+    t('Kachel „Dein Hebel“: Kennzahl-Kachel mit Zahl in der Farbe für Geld, inkl. USt', !!tile && tile.matches('a.zahl-link') && !!tile.querySelector('.kpi > .kpi__label')
+      && /^91\s€$/.test(tile.querySelector('.kpi__value.ton-ok .dash-lever__big')?.textContent || '') && /inkl\. USt/.test(tile.textContent), tile?.textContent.replace(/\s+/g, ' ').trim());
     t('Kachel „Dein Hebel“: klein „bis zu“ mit dynamischem Tarif', /bis zu 251\s€/.test(tile?.querySelector('.dash-lever__upto')?.textContent || ''));
-    t('Kachel „Dein Hebel“: ein Handlungssatz und ein Link zur Flexibilität', tile?.querySelectorAll('.dash-lever__action').length === 1
-      && /00:00–06:00 Uhr/.test(tile.querySelector('.dash-lever__action').textContent) && !!tile.querySelector('a[href="#/flexibility?year=2025"]'));
+    t('Kachel „Dein Hebel“: die Kachel führt zur Flexibilität, ohne Kopf, Knopf und Satz', tile?.getAttribute('href') === '#/flexibility?year=2025'
+      && !tile.querySelector('.dash-lever__action, .card__head, .btn'));
     // v3.12.0 — Vorjahr ohne Zahl (Viertelstunden fehlen ein Jahr lang): die Kachel des Jahres davor, mit dessen Jahr
     const { leverTileFor } = await import(`${ROOT}/views/dashboard.js?lever=${Date.now()}`);
     const asked = [];
     const only2025 = async (y) => { asked.push(y); return { year: y, summary: y === 2025 ? s : null }; };
     box.innerHTML = await leverTileFor(2027, only2025);
     t('Kachel „Dein Hebel“: ohne Zahl im Vorjahr die des Jahres davor, mit Jahr und Link dorthin',
-      /2025/.test(box.querySelector('.card__title')?.textContent || '') && !!box.querySelector('a[href="#/flexibility?year=2025"]')
+      /2025/.test(box.querySelector('.kpi__label')?.textContent || '') && !!box.querySelector('a[href="#/flexibility?year=2025"]')
       && asked.join() === '2026,2025', `gefragt ${asked.join()}`);
     asked.length = 0;
     box.innerHTML = await leverTileFor(2026, only2025);
@@ -501,8 +655,23 @@ async function renderView(modPath, params = [], ctx = {}) {
     t('Kachel „Dein Hebel“: nur dynamisch — sagt es, ohne „bis zu“ und ohne Satz', /mit dynamischem Tarif/.test(box.textContent)
       && !box.querySelector('.dash-lever__upto') && !box.querySelector('.dash-lever__action'));
     box.innerHTML = leverTileHtml(s, { beginner: true });
-    t('Kachel „Dein Hebel“: Einsteiger-Übersicht als Antwortkarte', !!box.querySelector('.dash-answer.dash-lever'));
+    t('Kachel „Dein Hebel“: Einsteiger-Übersicht als Antwortkarte, mit Handlungssatz und Link', !!box.querySelector('.dash-answer.dash-lever')
+      && box.querySelectorAll('.dash-lever__action').length === 1 && /00:00–06:00 Uhr/.test(box.querySelector('.dash-lever__action').textContent)
+      && !!box.querySelector('a[href="#/flexibility?year=2025"]'));
     t('Kachel „Dein Hebel“: keine rohen Schlüssel', !/dashboard\.lever|flex\.[a-z]/.test(box.textContent));
+    // v3.15.0 (Feinschliff F4, A5-13) — Viertelstundenreihen mit Art und Zählername, nie mit internen Schlüsseln
+    {
+      const { seriesLabels } = await import(`${ROOT}/views/flexibility.js?series=${Date.now()}`);
+      const utilities = [{ key: 'strom', label: 'Strom' }, { key: 'pv_erzeugung', label: 'PV-Erzeugung' }, { key: 'pv_einspeisung', label: 'PV-Einspeisung' }];
+      const asked = [];
+      const metersOf = async (u) => { asked.push(u); return u === 'pv_erzeugung' ? [{ id: 'm_pv_speicher_entladen', name: 'Speicher entladen' }, { id: 'm_pv_dach', name: 'Dach' }] : []; };
+      const list = [{ kind: 'consumption', utility: 'strom', meter_id: 'm_strom_hh' }, { kind: 'consumption', utility: 'pv_erzeugung', meter_id: 'm_pv_speicher_entladen' },
+        { kind: 'consumption', utility: 'pv_einspeisung', meter_id: 'm_pv_einspeisung' }, { kind: 'price', utility: 'strom', meter_id: null }];
+      const names = await seriesLabels(list, [{ meter_id: 'm_strom_hh', name: 'Haushalt' }], { utilities, metersOf });
+      t('Flexibilität: Reihen mit Art und Zählername, ohne Schlüssel', names.get('m_strom_hh') === 'Haushalt' && names.get('m_pv_speicher_entladen') === 'PV-Erzeugung · Speicher entladen'
+        && names.get('m_pv_einspeisung') === 'PV-Einspeisung' && ![...names.values()].some(v => /m_|_/.test(v)) && asked.sort().join() === 'pv_einspeisung,pv_erzeugung',
+        JSON.stringify([...names]));
+    }
   } catch (e) { t('Kachel „Dein Hebel“', false, e.message); }
 
   // ── v3.4.0 (F1024) — Haken in „Zu tun", Dialog, Tab „Erledigt" mit Filtern und Rückgängig ──
@@ -534,6 +703,9 @@ async function renderView(modPath, params = [], ctx = {}) {
     t('activity: Seitenkopf und Filter Zeitraum/Bereich',
       !!av.querySelector('.view-header .view-header__title') && !!av.querySelector('#act-period') && !!av.querySelector('#act-area'));
     t('activity: nach Monaten gruppiert, Eintrag mit Notiz', av.querySelectorAll('.activity-month').length === 1 && av.innerHTML.includes('Render-Test'));
+    // v3.15.0 (a4) — Monate als Abschnitte zum Aufklappen: der neueste offen (ältere beim ersten Aufruf zu)
+    t('activity: der neueste Monat ein offener Abschnitt', av.querySelector('.activity-month')?.classList.contains('fold')
+      && av.querySelector('.activity-month').classList.contains('fold--open') && !!av.querySelector('.activity-month .fold__btn'));
     t('activity: ohne Personen kein Personenfilter', !av.querySelector('#act-person'));
     t('activity: Verwalter sieht „Verlauf verwalten"', !!av.querySelector('#act-manage'));
     const area = av.querySelector('#act-area');
@@ -629,7 +801,10 @@ async function renderView(modPath, params = [], ctx = {}) {
       const href = expected[0]?.href || '#/bill-check?utility=strom&from=2025-01-01&until=2025-12-31&capture=1';
       const q = new URLSearchParams(href.split('?')[1]);
       const { view: bv } = await renderView(`${ROOT}/views/bill-check.js`, [], { query: q });
-      t('Rechnung prüfen: Abschnitt „Rechnung des Versorgers“ geöffnet', bv.querySelector('[data-role="bills"]')?.open === true);
+      // v3.15.0 (Feinschliff fs3, fs-F7) — der Aufklapper der App, offen; bleibt offen, wenn die Liste nachgeladen ist
+      t('Rechnung prüfen: Abschnitt „Rechnung des Versorgers“ geöffnet', !!bv.querySelector('[data-role="bills"] > section.fold.fold--open'));
+      for (let i = 0; i < 40 && !bv.querySelector('[data-role="bills"] #bi-form'); i++) await new Promise(r => setTimeout(r, 100));
+      t('Rechnung prüfen: … auch nach dem Zeichnen der Liste', !!bv.querySelector('[data-role="bills"] > section.fold.fold--open #bi-form'));
       t('Rechnung prüfen: Zeitraum aus dem Hinweis', bv.querySelector('#bc-until')?.value === q.get('until'));
     } finally {
       try { localStorage.removeItem('et-assignee-filter'); } catch { /* egal */ }
@@ -917,6 +1092,10 @@ async function renderView(modPath, params = [], ctx = {}) {
         && card.querySelector('#mcp-enabled')?.disabled === false && !card.querySelector('#mcp-share-identifiers')?.checked
         && !card.querySelector('#mcp-share-documents')?.checked && /Sprachmodell/.test(card.querySelector('[data-role="mcp-privacy"]')?.textContent || ''),
         state?.textContent);
+      // v3.15.0 (Feinschliff fs3, A5-14) — der Kernsatz fett, der ganze Hinweis (Cloud, Kosten) im ⓘ
+      t('A5-14: KI-Assistenten: Hinweis zum Sprachmodell kurz und fett, ganz im ⓘ', /Sprachmodell\.$/.test(card?.querySelector('[data-role="mcp-privacy"] strong')?.textContent || '')
+        && /Cloud/.test(card.querySelector('[data-role="mcp-privacy"] .info-btn')?.getAttribute('data-info-text') || '')
+        && !/Cloud/.test(card.querySelector('[data-role="mcp-privacy"]')?.textContent || ''));
       t('KI-Assistenten: jedes Kästchen mit Hinweis verbunden (aria-describedby)',
         [...card.querySelectorAll('input[type="checkbox"]')].every(i => !!statusView.querySelector(`#${i.getAttribute('aria-describedby')}`)?.textContent.trim()));
       t('KI-Assistenten: keine Ursprungsliste (mcp_allowed_origins entfällt)', !statusView.querySelector('[data-key="mcp_allowed_origins"], #mcp-allowed-origins'));
@@ -925,11 +1104,21 @@ async function renderView(modPath, params = [], ctx = {}) {
       const url = connect?.querySelector('#mcp-url')?.value || '';
       t('KI-Assistenten: Adresse aus der Seite, über api.php, nur lesbar',
         /^http:\/\/127\.0\.0\.1:\d+.*\/api\.php\/api\/mcp$/.test(url) && connect.querySelector('#mcp-url')?.readOnly === true, url);
-      const clients = [...(connect?.querySelectorAll('[data-mcp-client] > summary') || [])].map(s => s.textContent.trim());
+      // v3.15.0 (Feinschliff fs3, fs-F7) — je Programm der Aufklapper der App: Name im Kopf, Kennzeichnung als Schild daneben
+      const clients = [...(connect?.querySelectorAll('[data-mcp-client] .fold__btn') || [])]
+        .map(b => `${b.querySelector('.fold__title')?.textContent.trim()} ${b.querySelector('.fold__count')?.textContent.trim() || ''}`.trim());
+      // … einmal und mit Farbe: das Schild im Kopf (auch zugeklappt sichtbar), nicht noch einmal im Inhalt
+      const marks = [...(connect?.querySelectorAll('[data-mcp-client]') || [])].map(el => ({
+        head: el.querySelectorAll('.fold__btn .badge').length, body: el.querySelectorAll('.fold__body .badge').length }));
+      t('KI-Assistenten: Kennzeichnung je Vorlage einmal, als Schild im Kopf (grün empfohlen, gelb experimentell)',
+        marks.length === 5 && marks.every(m => m.head === 1 && m.body === 0)
+        && !!connect.querySelector('[data-mcp-client="openwebui"] .fold__btn .badge--success')
+        && !!connect.querySelector('[data-mcp-client="cursor"] .fold__btn .badge--warning'), JSON.stringify(marks));
+      const openOf = (id) => connect.querySelector(`[data-mcp-client="${id}"] > section.fold`)?.classList.contains('fold--open');
       // v3.12.0 (Entscheidung 2026-11-04) — Open WebUI zuerst und aufgeklappt, jede andere Vorlage trägt die Kennzeichnung
       t('KI-Assistenten: Vorlagen für fünf Programme, Open WebUI empfohlen, die anderen experimentell',
         clients.map(c => c.replace(/\s+/g, ' ')).join('|') === 'Open WebUI empfohlen|Claude Code experimentell|VS Code experimentell|Cursor experimentell|LM Studio experimentell'
-        && connect.querySelector('[data-mcp-client="openwebui"]')?.open === true && connect.querySelector('[data-mcp-client="vscode"]')?.open === false
+        && openOf('openwebui') === true && openOf('vscode') === false && !connect.querySelector('details')
         && /Geprüft mit Open WebUI/.test(connect.querySelector('[data-role="mcp-clients-hint"]')?.textContent || '')
         && /github\.com\/Bingerminger\/energietracker\/issues/.test(connect.querySelector('[data-role="mcp-feedback"]')?.getAttribute('href') || ''), clients.join('|'));
       // v3.12.0 (Skeptiker M1) — Bestätigung in der App: ab Werk an, der Hinweis sagt, was gilt
@@ -939,7 +1128,7 @@ async function renderView(modPath, params = [], ctx = {}) {
       // v3.12.0 (Mehrwert) — „Was bringt dir das?“ zugeklappt, Beispiele als erfunden gekennzeichnet, Link in die Anleitung
       const value = card.querySelector('#mcp-value');
       t('KI-Assistenten: „Was bringt dir das?“ zugeklappt, sechs Beispiele, erfunden, Link auf den Abschnitt',
-        value?.open === false && /Was bringt dir das/.test(value.querySelector('summary')?.textContent || '')
+        value?.matches('section.fold') && !value.classList.contains('fold--open') && /Was bringt dir das/.test(value.querySelector('.fold__title')?.textContent || '')
         && value.querySelectorAll('[data-mcp-example]').length === 6 && /erfundene Beispiele/.test(value.textContent)
         && /€/.test(value.querySelector('[data-mcp-example="bill"] dd')?.textContent || '')
         && /\?h=mehrwert$/.test(value.querySelector('[data-role="mcp-value-more"]')?.getAttribute('href') || ''));
@@ -1386,8 +1575,9 @@ async function renderView(modPath, params = [], ctx = {}) {
     const body = global.document.querySelector('#modal-root .modal__body');
     const dyn = [...(body?.querySelectorAll('[data-dyn]') || [])];
     // Bis v3.3 übersteuerte `.form-grid label{display:flex}` das hidden-Attribut
+    // v3.15.0 (B4) — drei Felder: Aufschlag, Umsatzsteuer, Messsystem
     t('N1021 Angebot: Felder des dynamischen Tarifs mit hidden, im Raster statt .form-grid',
-      dyn.length === 2 && dyn.every(el => el.hidden && el.matches('.fgrid > .field')) && !body.querySelector('.form-grid'), `${dyn.length} Felder`);
+      dyn.length === 3 && ['s-markup', 's-vat', 's-metering'].every(id => dyn.some(el => el.querySelector(`#${id}`))) && dyn.every(el => el.hidden && el.matches('.fgrid > .field')) && !body.querySelector('.form-grid'), `${dyn.length} Felder`);
     t('N1021 Angebot: Kästchen in Satzschreibung', !!body && caseOk(body));
   } catch (e) { t('N1021 Angebot', false, e.message); }
 
@@ -1458,6 +1648,12 @@ async function renderView(modPath, params = [], ctx = {}) {
       !!view.querySelector('#stock-chart') && !!view.querySelector('#btn-new-level')
         && /gerechnet|geschätzt/.test(html) && html.includes('Peilst'),
       'Kurve/Knopf/Hinweis fehlt');
+    // v3.15.0 (Sichtung E84) — Monatsverbrauch und Bestand haben eine Tabelle; der Bestand je Monat und an jedem bekannten
+    // Stand, nicht 365 Tageszeilen
+    const foldOf = (id) => view.querySelector(`#${id}`)?.closest('.card')?.querySelector('[data-fold="chart-data"]');
+    const stockRows = foldOf('stock-chart')?.querySelectorAll('tbody tr').length || 0;
+    t('utility(heizoel): Monatsverbrauch und Bestand mit Datentabelle', (foldOf('month-chart')?.querySelectorAll('tbody tr').length || 0) > 0
+      && stockRows > 0 && stockRows <= 12 + 40, `${stockRows} Zeilen Bestand`);
   } catch (e) { t('utility(heizoel): render', false, e.message); }
 
   // ── 7. Utility-View: kumulativ (Gas) — Regressionspfad nicht gebrochen ──
@@ -1480,11 +1676,13 @@ async function renderView(modPath, params = [], ctx = {}) {
     t('utility(gas): Spalte Sonderzahlungen mit Erklärung',
       !!spHead?.querySelector('.info-btn[data-glossary="specialPayment"]'));
     const spCells = [...view.querySelectorAll('.contracts-table td.special-cell')];
-    const filled = spCells.find(td => td.querySelector('details.special-details'));
+    // v3.15.0 (Feinschliff fs3, fs-F7) — der eine Aufklapper der App in der Zelle (zu), nicht mehr <details>
+    const filled = spCells.find(td => td.querySelector('section.fold.special-details:not(.fold--open)'));
     const spItems = filled ? [...filled.querySelectorAll('.special-details__list li')].map(li => li.textContent) : [];
     t('utility(gas): Zelle Sonderzahlungen mit Netto + aufklappbaren Posten',
-      !!filled && /[+−-]?\d/.test(filled.querySelector('summary')?.textContent || '') && spItems.length > 0 && spItems.every(s => s.includes('·')),
-      filled ? `${filled.querySelector('summary')?.textContent.trim()} | ${spItems[0] || ''}` : `${spCells.length} Zellen, keine aufklappbar`);
+      !!filled && /[+−-]?\d/.test(filled.querySelector('.fold__title')?.textContent || '') && spItems.length > 0 && spItems.every(s => s.includes('·'))
+      && !spCells.some(td => td.querySelector('details')),
+      filled ? `${filled.querySelector('.fold__title')?.textContent.trim()} | ${spItems[0] || ''}` : `${spCells.length} Zellen, keine aufklappbar`);
     t('utility(gas): Hinweistext unter der Tabelle', view.innerHTML.includes('Sonderzahlungen =') || view.innerHTML.includes('Special payments ='));
     // v2.8.0 — Kachel und Saldo-Karte widersprechen sich nicht: Liegt die
     // letzte Ablesung im laufenden Jahr zurück, nennt die Abschlagskachel
@@ -1548,11 +1746,29 @@ async function renderView(modPath, params = [], ctx = {}) {
     const { view } = await renderView(`${ROOT}/views/bill-check.js`, [], { query: new URLSearchParams('utility=gas') });
     for (let i = 0; i < 40 && view.querySelector('[data-role="rights-no-bill"]')?.hidden !== false; i++) await new Promise(r => setTimeout(r, 100));
     const nb = view.querySelector('[data-role="rights-no-bill"]');
-    const cap = view.querySelector('details[data-role="bills"]');
+    const cap = view.querySelector('[data-role="bills"]');
     t('billCheck (Nachprüfung NP6): ohne Rechnung der Satz zu den Rechten sichtbar, außerhalb des zugeklappten Abschnitts',
-      !!nb && nb.hidden === false && !nb.closest('details') && /ab der ersten erfassten Rechnung/.test(nb.textContent) && !!nb.querySelector('a[href="#/inbox"]')
-      && !!cap && !cap.open && !cap.querySelector('[data-role="rights-no-bill"]'), nb?.textContent);
+      !!nb && nb.hidden === false && !nb.closest('details, .fold') && /ab der ersten erfassten Rechnung/.test(nb.textContent) && !!nb.querySelector('a[href="#/inbox"]')
+      && !!cap && !cap.querySelector('.fold--open') && !cap.querySelector('[data-role="rights-no-bill"]'), nb?.textContent);
   } catch (e) { t('billCheck (Nachprüfung NP6): Satz ohne Rechnung', false, e.message); }
+
+  // v3.15.0 (#104, W2-92) — Posteingang ausgeblendet: derselbe Satz ohne „lade sie hoch“ und ohne Link in den Posteingang
+  {
+    const state = await import(`${ROOT}/state.js`);
+    const patch = (body) => fetch(`${HOST}/api/settings`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    try {
+      await patch({ inbox_hidden: true });
+      state.invalidateSettings();
+      await state.getSettings();
+      const { view } = await renderView(`${ROOT}/views/bill-check.js`, [], { query: new URLSearchParams('utility=gas') });
+      for (let i = 0; i < 40 && view.querySelector('[data-role="rights-no-bill"]')?.hidden !== false; i++) await new Promise(r => setTimeout(r, 100));
+      const nb = view.querySelector('[data-role="rights-no-bill"]');
+      const { t: tr } = await import(`${ROOT}/lib/i18n.js`);
+      t('billCheck: Posteingang ausgeblendet — der Satz ohne Hochladen und ohne Link', !!nb && nb.hidden === false && !nb.querySelector('a[href="#/inbox"]')
+        && nb.textContent.trim() === tr('billCheck.rightsNoBillNoInbox'), nb?.textContent);
+    } catch (e) { t('billCheck: Posteingang ausgeblendet', false, e.message); }
+    finally { await patch({ inbox_hidden: false }); state.invalidateSettings(); await state.getSettings(); }
+  }
 
   // v3.10.0 — Danke sagen: Der Vergleich mit der Rechnung findet eine Abweichung → die Zeile mit dem Link darunter
   try {
@@ -1598,9 +1814,9 @@ async function renderView(modPath, params = [], ctx = {}) {
       && view.querySelector('#bc-from')?.value === want.from && view.querySelector('#bc-until')?.value === want.until,
       `${view.querySelector('#bc-from')?.value} – ${view.querySelector('#bc-until')?.value} · erwartet ${want?.from} – ${want?.until}`);
     // v3.12.0 — „Erfassen“ entsteht nach dem Ergebnis; unter der festen Uhr der CI dauert das länger
-    for (let i = 0; i < 60 && !view.querySelector('details[data-role="bills"] #bi-form'); i++) await new Promise(r => setTimeout(r, 100));
-    const cap = view.querySelector('details[data-role="bills"]');
-    t('billCheck ohne Parameter: Erfassen eingeklappt unter dem Ergebnis', !!cap && !cap.open && !!cap.querySelector('#bi-form'));
+    for (let i = 0; i < 60 && !view.querySelector('[data-role="bills"] #bi-form'); i++) await new Promise(r => setTimeout(r, 100));
+    const cap = view.querySelector('[data-role="bills"]');
+    t('billCheck ohne Parameter: Erfassen eingeklappt unter dem Ergebnis', !!cap && !cap.querySelector('.fold--open') && !cap.querySelector('details') && !!cap.querySelector('#bi-form'));
   } catch (e) { t('billCheck ohne Parameter: render', false, e.message); }
 
   // ── 7a. Utility-View Wasser: Spalte Sonderzahlungen wie bei Gas ──
@@ -1655,7 +1871,7 @@ async function renderView(modPath, params = [], ctx = {}) {
       const band = view.querySelector('[data-role="balance-band"]')?.textContent.replace(/\s+/g, ' ') || '';
       t('M6: Saldo-Karte — „≈ 517 €“ statt Cent und die Breite je nach Wetter', /^≈ 517\s€$/.test(val) && /Je nach Wetter und Schätzung/.test(band)
         // zwei Guthaben: vom kleineren zum größeren Betrag (balanceRangeEnds, Paket heizgrenze)
-        && /472\s€ Guthaben bis \S+ 562\s€ Guthaben/.test(band) && /270 Tage geschätzt/.test(band), `${val} | ${band.slice(0, 160)}`);
+        && /472\s€ zu viel bis \S+ 562\s€ zu viel/.test(band) && /270 Tage geschätzt/.test(band), `${val} | ${band.slice(0, 160)}`);
       const fcv = await renderView(`${ROOT}/views/forecast.js`);
       for (let i = 0; i < 80 && !fcv.view.querySelector('[data-role="fc-card-balance"]'); i++) await new Promise(r => setTimeout(r, 50));
       const fb = fcv.view.querySelector('[data-role="fc-card-balance"]')?.textContent.replace(/\s+/g, ' ') || '';
@@ -1666,7 +1882,8 @@ async function renderView(modPath, params = [], ctx = {}) {
       const cal = fcv.view.querySelector('[data-role="fc-calibration-note"]')?.textContent || '';
       t('M4: Prognose im Detail erklärt den Kalibrierfaktor (rund 12 % mehr), die Werkstatt heißt „Wie die Saldo-Karte (kalibriert)“',
         /rund 12\s%\smehr/.test(cal) && /Werkstatt/.test(cal)
-        && [...fcv.view.querySelectorAll('#ws-model option')].some(o => o.value === 'standard' && o.textContent === 'Wie die Saldo-Karte (kalibriert)'), cal);
+        // v3.15.0 (K3b) — das Modell wählt die Werkstatt in drei Stufen (Experte, Stufe 1), mit demselben Namen
+        && JSON.parse(readFileSync(resolve(__dir, '..', 'public', 'locales', 'de.json'), 'utf8')).werkstatt.valueText.standard === 'Wie die Saldo-Karte (kalibriert)', cal);
     } catch (e) { t('M6/M4: Band und Saldo der Karte', false, e.stack || e.message); }
     finally { global.fetch = realFetch; }
   }
@@ -1711,11 +1928,11 @@ async function renderView(modPath, params = [], ctx = {}) {
         txt('.balance-grid').slice(0, 220));
       t('#49: Beginn beschriftet, Schätzung bis heute nur als Zusatzzeile', txt('[data-role="balance-span"]') === `Gemessen vom ${fmtMod.fmt.date(`${year}-01-01`)} bis zur letzten Ablesung am ${d}.`
         // M3 — die Zeile rechnet vor: 13,00 € Verbrauch + (115,35 − 110,32) € Grundpreis − (1.000 − 919,35) € Abschläge − 20 € Sonderzahlung
-        && new RegExp(`^Bis heute geschätzt: Guthaben 612,65\\s€\\. Seit der Ablesung am ${d.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} kamen dazu: Verbrauch 13,00\\s€ \\(geschätzt\\) und Grundpreis 5,03\\s€, dagegen Abschläge 80,65\\s€\\. Dazu Sonderzahlungen von 20,00\\s€\\.$`)
+        && new RegExp(`^Bis heute geschätzt: 612,65\\s€ zu viel gezahlt\\. Seit der Ablesung am ${d.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} kamen dazu: Verbrauch 13,00\\s€ \\(geschätzt\\) und Grundpreis 5,03\\s€, dagegen Abschläge 80,65\\s€\\. Dazu Sonderzahlungen von 20,00\\s€\\.$`)
           .test(txt('[data-role="balance-estimate-today"]'))
         && !/danach geschätzt/.test(view.textContent), `${txt('[data-role="balance-span"]')} | ${txt('[data-role="balance-estimate-today"]')}`);
       t('Wirklichkeitsabgleich: „Erwartet bei Abrechnung“ zählt den Vorvertrag derselben Abrechnung mit',
-        /174,20\s€/.test(txt('.balance-verdict__value')) && /zählt auch den Vertrag vom .* mit: Guthaben 107,00\s€/.test(view.textContent),
+        /174,20\s€/.test(txt('.balance-verdict__value')) && /zählt auch den Vertrag vom .* mit: 107,00\s€ zu viel/.test(view.textContent),
         txt('.balance-verdict__value'));
       const label = txt('[data-role="kpi-advances-label"]');
       // v3.13.0 — die Kachel zeigt das laufende Jahr nur, wenn die festen Beispieldaten in ihm Monate haben (bis Ende
@@ -1832,6 +2049,55 @@ async function renderView(modPath, params = [], ctx = {}) {
     }
   }
 
+  // v3.15.0 (E33, B-07) — dasselbe in einem früheren Jahr: Die Abschläge der Monate ohne Zeitraum kommen vom Server (`plan_advances`)
+  // und zählen mit; statt des Saldos „Für n Monate fehlt der Verbrauch“. Feste Tage (2023 bis 2025), erfunden. Handrechnung: Vertrag
+  // ab 01.01.2023, 80 € im Monat; Zeiträume Nov., Dez. 2023 und März, April, Juni 2025.
+  // Kachel 2025: drei Monatszeilen 240 € und aus dem Plan Januar, Februar, Mai, Juli bis Dezember (9 × 80 €) = 960 € (bis v3.14: 240 €).
+  // Nachtrag (E60): 2024 hat keinen einzigen Zeitraum, bekommt seinen Jahresknopf: 12 × 80 € = 960 €, „Für 12 Monate …“.
+  {
+    const api = (await import(`${ROOT}/api.js`)).api;
+    let pm = null; const made = { periods: [], contract: null };
+    try {
+      const before = await api.settings();
+      if (!(before.active_utilities || []).includes('fernwaerme')) await api.updateSettings({ active_utilities: [...(before.active_utilities || []), 'fernwaerme'] });
+      pm = await api.createMeter('fernwaerme', { name: 'Übergabe Lücke', capture: 'period', installed_on: '2023-01-01' });
+      made.contract = await api.createContract('fernwaerme', { meter_id: pm.id, provider: 'Wärme Musterstadt', start: '2023-01-01',
+        working_prices: [{ from: '2023-01-01', ct_per_kwh: 12 }], advance_payments: [{ from: '2023-01-01', amount_eur: 80 }] });
+      for (const m of ['2023-11', '2023-12', '2025-03', '2025-04', '2025-06']) made.periods.push(await api.createPeriod('fernwaerme', { meter_id: pm.id, month: m, value: 300 }));
+      const cons = (await (await fetch(`${HOST}/api/utility/fernwaerme/meters/${encodeURIComponent(pm.id)}/consumption`)).json()).data;
+      const planOf = (y) => (cons?.plan_advances || []).filter(p => p.ym.startsWith(y)).map(p => [p.ym.slice(5), p.advance_eur]);
+      t('Zeitraum-Zähler: plan_advances an den Monatswerten (2024 ganz; 2025 Januar, Februar, Mai, Juli bis Dezember)',
+        JSON.stringify(planOf('2024')) === JSON.stringify(['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'].map(m => [m, 80]))
+        && JSON.stringify(planOf('2025')) === JSON.stringify(['01', '02', '05', '07', '08', '09', '10', '11', '12'].map(m => [m, 80])),
+        JSON.stringify(cons?.plan_advances?.slice(0, 22)));
+      const fmtMod = await import(`${ROOT}/lib/format.js`);
+      const { view } = await renderView(`${ROOT}/views/utility.js`, ['fernwaerme'], { query: new URLSearchParams(`meter=${pm.id}&year=2025`) });
+      await new Promise(r => setTimeout(r, 500));
+      const txt = (sel, v = view) => v.querySelector(sel)?.textContent.replace(/\s+/g, ' ').trim() || '';
+      t('Zeitraum-Zähler 2025: Kachel „Abschläge 2025“ mit den Monaten ohne Zeitraum (960 €, nicht 240 €)',
+        txt('[data-role="kpi-advances"]') === fmtMod.fmt.eur(960).replace(/\s+/g, ' ') && txt('[data-role="kpi-advances-label"]').startsWith('Abschläge 2025'),
+        `${txt('[data-role="kpi-advances-label"]')} · ${txt('[data-role="kpi-advances"]')}`);
+      t('Zeitraum-Zähler 2025: statt des Saldos „Für 9 Monate fehlt der Verbrauch“', txt('[data-role="kpi-balance-months-missing"]') === 'Saldo: Für 9 Monate fehlt der Verbrauch.'
+        && !view.querySelector('[data-role="kpi-balance"]') && !view.querySelector('[data-role="kpi-balance-card"]'), txt('[data-role="kpi-balance-months-missing"]'));
+      // Nachtrag (E60): 2024 ohne Zeitraum hat seinen Jahresknopf und erscheint in der Kachel; Verbrauch, Kosten, CO₂ „—“ statt 0
+      t('Zeitraum-Zähler: Jahresknopf 2024 (ganz ohne Zeitraum)', [...view.querySelectorAll('.year-pills .pill')].some(b => b.textContent.trim() === '2024'),
+        [...view.querySelectorAll('.year-pills .pill')].map(b => b.textContent.trim()).join(','));
+      const { view: v24 } = await renderView(`${ROOT}/views/utility.js`, ['fernwaerme'], { query: new URLSearchParams(`meter=${pm.id}&year=2024`) });
+      await new Promise(r => setTimeout(r, 500));
+      t('Zeitraum-Zähler 2024: „Abschläge 2024“ 960 €, „Für 12 Monate fehlt der Verbrauch“, Verbrauch und Kosten „—“',
+        v24.querySelector('.year-pills .pill.active')?.textContent.trim() === '2024'
+        && txt('[data-role="kpi-advances"]', v24) === fmtMod.fmt.eur(960).replace(/\s+/g, ' ') && txt('[data-role="kpi-advances-label"]', v24).startsWith('Abschläge 2024')
+        && txt('[data-role="kpi-balance-months-missing"]', v24) === 'Saldo: Für 12 Monate fehlt der Verbrauch.'
+        && txt('[data-role="kpi-cost"]', v24) === '—' && v24.querySelectorAll('.kpi__value[data-plan-only]').length >= 2 && !/0 kWh/.test(txt('.kpi-grid', v24)),
+        txt('.kpi-grid', v24));
+    } catch (e) { t('Zeitraum-Zähler 2025: Kachel „Abschläge“', false, e.stack || e.message); }
+    finally {
+      for (const p of made.periods) await api.deletePeriod('fernwaerme', p.id).catch(() => {});
+      if (made.contract) await api.deleteContract('fernwaerme', made.contract.id).catch(() => {});
+      if (pm) await api.deleteMeter('fernwaerme', pm.id).catch(() => {});
+    }
+  }
+
   // v3.10.0 (Skeptiker H3) — Tarifwechsel ohne neue Ablesung: gemessen über beide Verträge (SettleSumTest: Saldo am 05.01.
   // −7,35 €), bis heute die Summe (−552,25 €), der Vorvertrag überwiegend geschätzt mit „≈“. Erfundene Werte
   {
@@ -1855,8 +2121,8 @@ async function renderView(modPath, params = [], ctx = {}) {
       const txt = (sel) => view.querySelector(sel)?.textContent.replace(/\s+/g, ' ').trim() || '';
       t('H3: Saldo am Tag der Ablesung über beide Verträge, bis heute die Summe, Vorvertrag mit „≈“',
         txt('[data-role="balance-current-label"]').startsWith('Saldo am 05.01.2026') && /7,35\s€/.test(txt('[data-role="balance-current"]'))
-        && /^Bis heute geschätzt: Guthaben 552,25\s€\. Seit der Ablesung am 05\.01\.2026 kamen dazu: Verbrauch 328,40\s€ \(geschätzt\) und Grundpreis 113,80\s€, dagegen Abschläge 987,10\s€\.$/.test(txt('[data-role="balance-estimate-today"]'))
-        && /zählt auch den Vertrag vom 01\.01\.2026 bis 31\.03\.2026 mit: ≈ Guthaben 174\s€/.test(view.textContent)
+        && /^Bis heute geschätzt: 552,25\s€ zu viel gezahlt\. Seit der Ablesung am 05\.01\.2026 kamen dazu: Verbrauch 328,40\s€ \(geschätzt\) und Grundpreis 113,80\s€, dagegen Abschläge 987,10\s€\.$/.test(txt('[data-role="balance-estimate-today"]'))
+        && /zählt auch den Vertrag vom 01\.01\.2026 bis 31\.03\.2026 mit: ≈ 174\s€ zu viel/.test(view.textContent)
         && txt('.balance-col__sub') === 'alle Verträge dieser Abrechnung', `${txt('[data-role="balance-current-label"]')} | ${txt('[data-role="balance-estimate-today"]')}`);
     } catch (e) { t('H3: Summe gemessen', false, e.stack || e.message); }
     finally { global.fetch = realFetch; }
@@ -1880,13 +2146,6 @@ async function renderView(modPath, params = [], ctx = {}) {
               suggested_anchor: '04-01', suggested_anchor_source: 'bill', last_bill_until: '2026-03-31' } });
           return reply(body);
         }
-        if (/\/api\/forecast\/scenario/.test(url) && init?.method === 'POST') {
-          const body = await res.json();
-          if (body?.data?.advance) Object.assign(body.data.advance, { every_months: 2, current: 165, withheld: 'short', base_ongoing: 75, scen_ongoing: 75, uncertain: null });
-          // H3 — die Spanne der Karte (erfunden) wandert in die Werkstatt
-          if (body?.data?.billing) Object.assign(body.data.billing, { base_end_range: [-768.0, 3.0], scen_end_range: [-768.0, 3.0] });
-          return reply(body);
-        }
         return res;
       };
       const { view } = await renderView(`${ROOT}/views/utility.js`, ['strom']);
@@ -1899,36 +2158,8 @@ async function renderView(modPath, params = [], ctx = {}) {
       const ovHint = ov.view.querySelector('.contract-overview[data-utility="strom"] [data-role="overview-anchor-hint"]')?.textContent || '';
       t('M7: Kosten & Verträge — derselbe Hinweis am Stromvertrag', /1\. April/.test(ovHint), ovHint.slice(0, 160));
       t('H1: Saldo-Karte — „rund 75 € statt 165,00 € alle 2 Monate“ (bis v3.8 „im Monat“)', /rund 75\s€ statt 165,00\s€ alle 2 Monate angemessen/.test(short) && !/im Monat/.test(short), short.slice(0, 220));
-      const fv = await renderView(`${ROOT}/views/forecast.js`);
-      for (let i = 0; i < 60 && ![...fv.view.querySelectorAll('#ws-kpis .kpi')].some(k => /Empfohlener Abschlag/.test(k.textContent)); i++) await new Promise(r => setTimeout(r, 50));
-      const kp = ([...fv.view.querySelectorAll('#ws-kpis .kpi')].map(k => k.textContent).find(s => /Empfohlener Abschlag/.test(s)) || '').replace(/\s+/g, ' ');
-      t('H1: Werkstatt — Abschlag je Rate mit Rhythmus', /75,00\s€ alle 2 Monate/.test(kp) && /heute 165,00\s€ alle 2 Monate/.test(kp), kp.slice(0, 200));
-      const kb = ([...fv.view.querySelectorAll('#ws-kpis .kpi')].map(k => k.textContent).find(s => /Saldo zur Abrechnung/.test(s)) || '').replace(/\s+/g, ' ');
-      t('H3: Werkstatt — Saldo zur Abrechnung als Spanne mit „unsicher“', /768\s€ Guthaben bis \S+ 3\s€ Nachzahlung/.test(kb) && /unsicher/.test(kb)
-        && !!fv.view.querySelector('[data-role="ws-balance-range"]'), kb.slice(0, 200));
+      // v3.15.0 (K3b, E91) — „H1: Werkstatt — Abschlag je Rate“ und „H3: Werkstatt — Saldo als Spanne“ entfallen mit der Werkstatt je Zähler
     } catch (e) { t('H1: Abschlag im Rhythmus', false, e.stack || e.message); }
-    finally { global.fetch = realFetch; }
-  }
-
-  // v3.14.0 — Abschlag an genannten Terminen ohne Rhythmus (vier im Jahr): die Werkstatt nennt die Beträge „je Termin“
-  {
-    const realFetch = global.fetch;
-    const reply = (body) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    try {
-      global.fetch = async (input, init) => {
-        const res = await realFetch(input, init);
-        if (/\/api\/forecast\/scenario/.test(String(input)) && init?.method === 'POST') {
-          const body = await res.json();
-          if (body?.data?.advance) Object.assign(body.data.advance, { every_months: 1, dates_per_year: 4, current: 147, withheld: 'short', base_ongoing: 140, scen_ongoing: 131, uncertain: null });
-          return reply(body);
-        }
-        return res;
-      };
-      const fv = await renderView(`${ROOT}/views/forecast.js`);
-      for (let i = 0; i < 60 && ![...fv.view.querySelectorAll('#ws-kpis .kpi')].some(k => /Empfohlener Abschlag/.test(k.textContent)); i++) await new Promise(r => setTimeout(r, 50));
-      const kp = ([...fv.view.querySelectorAll('#ws-kpis .kpi')].map(k => k.textContent).find(s => /Empfohlener Abschlag/.test(s)) || '').replace(/\s+/g, ' ');
-      t('Werkstatt — Abschlag an Terminen ohne Rhythmus „je Termin“', /131,00\s€ je Termin/.test(kp) && /heute 147,00\s€ je Termin/.test(kp), kp.slice(0, 200));
-    } catch (e) { t('Werkstatt — je Termin', false, e.stack || e.message); }
     finally { global.fetch = realFetch; }
   }
 
@@ -1984,7 +2215,9 @@ async function renderView(modPath, params = [], ctx = {}) {
     // v3.6.0 — statt zweier Hinweise eine Einladung: was fehlt und was es bringt
     const missing = [...view.querySelectorAll('.flex-missing [data-missing]')].map(li => li.dataset.missing);
     t('flexibility: Einladung ohne Preise und ohne Viertelstunden', missing.includes('prices') && missing.includes('intervals') && missing.includes('devices'), missing.join());
-    t('flexibility: Einladung mit Knopf für die Börsenpreise', !!view.querySelector('.flex-missing [data-act="flex-smard"]'));
+    // v3.15.0 (Feinschliff fs3, A5-19) — ein Knopf je Aufgabe: Börsenpreise lädt der Knopf oben, die Einladung nennt nur, was fehlt
+    t('flexibility: ein Knopf für die Börsenpreise (oben), nicht noch einmal in der Einladung', !view.querySelector('.flex-missing button, [data-act="flex-smard"]')
+      && view.querySelectorAll('#flex-smard').length === 1);
     t('flexibility: ohne Daten keine Ampel, kein Hebel, keine Karte', !view.querySelector('#flex-ampel') && !view.querySelector('.flex-levers') && !view.querySelector('.ws-card'));
     t('flexibility: SMARD-Knopf mit Jahr', /2025/.test(view.querySelector('#flex-smard')?.textContent || ''));
     t('flexibility: keine rohen Schlüssel', !/flex\.[a-z]/.test(view.textContent));
@@ -2204,19 +2437,23 @@ async function renderView(modPath, params = [], ctx = {}) {
     } catch (e) { t('Wärmepumpe nach dem Wetter: Saldo-Karte', false, e.stack || e.message); }
     finally { global.fetch = realFetch; }
     try {
-      // Werkstatt nach dem Wetterabgleich neu rechnen: ein Abgleich mit neuen Tageswerten löst eine neue Rechnung aus
+      // Werkstatt nach dem Wetterabgleich neu rechnen: ein Abgleich mit neuen Tageswerten löst eine neue Rechnung aus. v3.15.0 (K3b,
+      // E91) — seit dem Abbau der Werkstatt je Zähler die drei Stufen (views/werkstatt.js); den Grund „ohne Wetter“ nennt die
+      // Prognose im Detail (eigene Prüfung), die Werkstatt je Zähler gibt es nicht mehr
       let calls = 0;
       global.fetch = async (input, init) => {
-        if (/\/api\/forecast\/scenario(\?|$)/.test(String(input))) calls++;
+        if (/\/api\/forecast\/scenario\/stages(\?|$)/.test(String(input))) calls++;
         return realFetch(input, init);
       };
-      const { view } = await renderView(`${ROOT}/views/forecast.js`);
-      for (let i = 0; i < 60 && !view.querySelector('#ws-card .ws-card__big'); i++) await new Promise(r => setTimeout(r, 50));
+      const { view, cleanup } = await renderView(`${ROOT}/views/forecast.js`);
+      const idle = () => view.querySelector('#ws-stages [data-role="wk-stage"]')?.getAttribute('aria-busy') === 'false';
+      for (let i = 0; i < 80 && !idle(); i++) await new Promise(r => setTimeout(r, 50));
       const before = calls;
       window.dispatchEvent(new CustomEvent('et:weather-synced', { detail: { imported: 3 } }));
-      for (let i = 0; i < 40 && calls === before; i++) await new Promise(r => setTimeout(r, 50));
+      for (let i = 0; i < 60 && calls === before; i++) await new Promise(r => setTimeout(r, 50));
       t('Werkstatt nach dem Wetterabgleich neu gerechnet', before > 0 && calls > before, `${before} → ${calls}`);
-      window.dispatchEvent(new CustomEvent('et:route', { detail: {} }));
+      for (let i = 0; i < 80 && !idle(); i++) await new Promise(r => setTimeout(r, 50));
+      cleanup?.();
       const after = calls;
       window.dispatchEvent(new CustomEvent('et:weather-synced', { detail: { imported: 3 } }));
       await new Promise(r => setTimeout(r, 300));
@@ -2229,167 +2466,402 @@ async function renderView(modPath, params = [], ctx = {}) {
   try {
     const { view } = await renderView(`${ROOT}/views/forecast.js`);
     await new Promise(r => setTimeout(r, 900));
-    const card = () => view.querySelector('#ws-card')?.textContent || '';
-    t('werkstatt: Ergebniskarte mit großer Zahl', !!view.querySelector('#ws-card .ws-card__big'), card().slice(0, 80));
-    t('werkstatt: drei Kennzahlen für alle', view.querySelectorAll('#ws-kpis .kpi:not([data-min-level])').length === 3);
-    t('werkstatt: Einsteiger-Regler Winter, Sparen, Tarif ohne Stufe',
-      ['#ws-winter', '#ws-saving', '#ws-tariff'].every(s => !view.querySelector(s)?.closest('[data-min-level]')));
-    t('werkstatt: Maßnahmen und Modell ab Erfahren', view.querySelector('#ws-measures')?.closest('[data-min-level]')?.dataset.minLevel === 'advanced'
-      && view.querySelector('#ws-model')?.closest('[data-min-level]')?.dataset.minLevel === 'advanced');
-    t('werkstatt: Optimierung, Modellvergleich, CSV ab Experte',
-      ['#ws-opt', '#ws-models', '#ws-csv', '#ws-budget'].every(s => view.querySelector(s)?.closest('[data-min-level]')?.dataset.minLevel === 'expert'));
-    t('werkstatt: Kurve kumuliert gezeichnet', (global.Chart.instances || []).filter(i => i.canvas?.id === 'ws-chart-cum' && !i.destroyed).length === 1);
-    t('werkstatt: bisherige Prognose aufklappbar erreichbar', !!view.querySelector('details#fc-classic #fc-table table'));
-    t('werkstatt: Beispielszenarien', view.querySelectorAll('#ws-presets [data-preset="cold_winter"], #ws-presets [data-preset="room_minus_1"]').length === 2);
-    const before = card();
-    const slider = view.querySelector('#ws-saving');
-    slider.value = '20';
-    slider.dispatchEvent(new global.window.Event('input', { bubbles: true }));
-    await new Promise(r => setTimeout(r, 1000));
-    t('werkstatt: Regler rechnet neu (entprellt)', card() !== before && /spart dir/.test(card()), card().slice(0, 120));
-    t('werkstatt: Rangliste nennt Sparen', /Sparen \(Verhalten\)/.test(view.querySelector('#ws-ranking')?.textContent || ''));
-    view.querySelector('#ws-presets [data-preset="cold_winter"]')?.click();
-    await new Promise(r => setTimeout(r, 900));
-    t('werkstatt: Beispiel „Kalter Winter“ mit eigenem Satz', /Ein kalter Winter kostet dich/.test(card()), card().slice(0, 120));
-    t('werkstatt: Regler folgt dem Beispiel', Number(view.querySelector('#ws-winter').value) > 0 && view.querySelector('#ws-saving').value === '0');
-    global.window.localStorage.removeItem('et-scenarios');
-    view.querySelector('#ws-name').value = 'Mein Winter';
-    view.querySelector('#ws-save').click();
-    const saved = JSON.parse(global.window.localStorage.getItem('et-scenarios') || '[]');
-    t('werkstatt: Szenario je Gerät gespeichert', saved.length === 1 && saved[0].name === 'Mein Winter' && saved[0].state.winter_pct > 0);
-    view.querySelector('#ws-compare-btn').click();
-    await new Promise(r => setTimeout(r, 900));
-    t('werkstatt: Vergleich rechnet gespeicherte Szenarien', view.querySelectorAll('#ws-compare tbody tr').length === 1
-      && /Mein Winter/.test(view.querySelector('#ws-compare')?.textContent || ''));
-    // Maßnahme mit Kosten und Budget → beste Kombination
-    view.querySelector('#ws-add-measure').click();
-    const m = view.querySelector('.ws-measure');
-    m.querySelector('[data-f="heat"]').value = '20';
-    m.querySelector('[data-f="cost"]').value = '5000';
-    view.querySelector('#ws-budget').value = '6000';
-    view.querySelector('#ws-budget').dispatchEvent(new global.window.Event('input', { bubbles: true }));
-    await new Promise(r => setTimeout(r, 1100));
-    t('werkstatt: Optimierung unter dem Budget', /Mit 6\.000(,00)?\s€/.test(view.querySelector('#ws-opt')?.textContent || '')
-      && !!view.querySelector('#ws-opt-apply'), `${(view.querySelector('#ws-opt')?.textContent || '').slice(0, 140)} ${view.querySelector('#ws-banner')?.textContent || ''}`);
-    t('werkstatt: Ehrlichkeit — Modellrechnung, keine Messung', /Modellrechnung, keine Messung/.test(view.querySelector('#ws-honesty')?.textContent || ''));
-    // Druckansicht aus dem gemerkten Szenario dieser Sitzung
-    // im selben Fenster (derselbe Speicher des Browsers), gespeichertes Szenario per ?s=
-    const printMod = await import(`${ROOT}/views/scenario-print.js?t=${Date.now()}`);
-    const pv = { view: global.document.createElement('div') };
-    global.document.body.append(pv.view);
-    await printMod.render(pv.view, [], { query: new URLSearchParams('s=Mein%20Winter') });
-    await new Promise(r => setTimeout(r, 300));
-    const ptxt = pv.view.textContent || '';
-    t('werkstatt: Druckansicht mit Annahmen, Vergleich, Kurven', !!pv.view.querySelector('.report-print.scenario-print')
-      && /Annahmen/.test(ptxt) && /kälter/.test(ptxt) && pv.view.querySelectorAll('svg.scenario-print__svg').length === 2, ptxt.replace(/\s+/g, ' ').slice(0, 300));
+    // v3.15.0 (K3, E83/E87) — Werkstatt in drei Stufen oben auf der Seite (views/werkstatt.js, echter Server)
+    {
+      const K = view.querySelector('#ws-stages');
+      const busy = () => K.querySelector('[data-role="wk-stage"]')?.getAttribute('aria-busy') !== 'false' || K.querySelector('[data-role="wk-progress"]')?.hidden === false;
+      const settle3 = async () => { await new Promise(r => setTimeout(r, 350)); for (let i = 0; i < 80 && busy(); i++) await new Promise(r => setTimeout(r, 100)); };
+      await settle3();
+      const euro = (s) => Number(String(s).replace(/[^\d−-]/g, '').replace('−', '-'));
+      const stairs = () => [...K.querySelectorAll('.wk-stair b')].map(b => b.textContent);
+      t('drei Stufen: Treppe mit Heute, Sofort sparen, Investieren', K.querySelectorAll('.wk-stair[data-stage]').length === 3 && stairs().every(x => /\d|–/.test(x)), stairs().join(' | '));
+      const rows = [...K.querySelectorAll('.wk-rows .wk-amt')].map(x => euro(x.textContent));
+      t('drei Stufen: Heute = Summe der Energien', rows.length >= 2 && rows.reduce((a, x) => a + x, 0) === euro(K.querySelector('.wk-lead b')?.textContent), `${rows.join('+')} / ${K.querySelector('.wk-lead b')?.textContent}`);
+      t('drei Stufen: ohne „Für Experten: Stellschrauben je Zähler“, ohne Werkstatt je Zähler und Einstieg W2b (E91)', !K.querySelector('[data-act="permeter"]')
+        && !view.querySelector('[data-role="ws-old"], #ws-form, #ws-decision, #ws-presets, #ws-card'));
+      // v3.15.0 (wkf) — „Gerechnet wird mit diesen Zählern“: jede Zeile nennt einen Zähler; die Einspeisung (ohne eigenen Zähler in der
+      // Antwort) sagt, dass alle Einspeisezähler zusammen zählen (vorher „PV-Einspeisung:“ ohne Namen)
+      {
+        const lis = [...(K.querySelector('.wk-deeper .wk-list')?.querySelectorAll('li') || [])].map(li => li.textContent.replace(/\s+/g, ' ').trim());
+        t('Stufe 1 (Experte): jede Zeile der Zähler mit Namen, die Einspeisung als „alle Einspeisezähler zusammen“', lis.length >= 3 && lis.every(x => /:\s*\S/.test(x))
+          && lis.filter(x => /^\S.*: alle Einspeisezähler zusammen$/.test(x)).length === 1, lis.join(' | '));
+      }
+      K.querySelector('[data-go="2"]').click();
+      await settle3();
+      const before = stairs()[1];
+      const room = K.querySelector('[data-lever="room"]');
+      t('drei Stufen: Hebel mit Betrag im Monat', K.querySelectorAll('[data-lever-card]').length >= 4 && !!room);
+      const sum = () => euro(K.querySelector('.wk-sum b')?.textContent);
+      // v3.15.0 (skw, L-SK8) — die Hebel ergeben den Schritt der Treppe („… € weniger“, W.monthDelta der Jahresbeträge); die
+      // Stufen sind je für sich gerundet und liegen höchstens 1 € neben ihrem Unterschied. Bis zur Zeitreise prüfte der Test
+      // den Unterschied der gerundeten Stufen und war an manchen Tagen 1 € daneben (29.02.2028: 56 gegen 475 − 418).
+      const step = () => euro(K.querySelectorAll('.wk-stair')[1]?.querySelector('.wk-stair__sub .wk-good')?.textContent);
+      t('drei Stufen: Summe = Schritt der Treppe, höchstens 1 € neben dem Unterschied Heute zu Sofort sparen',
+        sum() === step() && Math.abs(sum() - (euro(stairs()[0]) - euro(stairs()[1]))) <= 1, `${sum()} / ${step()} / ${stairs().join(' | ')}`);
+      room.value = '3'; room.dispatchEvent(new global.window.Event('input', { bubbles: true }));
+      await settle3();
+      t('drei Stufen: Regler bewegt die Treppe', stairs()[1] !== before, `${before} → ${stairs()[1]}`);
+      K.querySelector('[data-seg="expert"][data-v="true"]').click();
+      t('drei Stufen: Experte blendet nur ein, der Regler behält seinen Wert', K.dataset.expert === 'true' && K.querySelector('[data-lever="room"]')?.value === '3' && K.querySelector('[data-exact="room"]')?.value === '3');
+      K.querySelector('[data-seg="expert"][data-v="false"]').click();
+      K.querySelector('[data-go="3"]').click();
+      await settle3();
+      t('drei Stufen: Stufe 3 mit Rahmen, Vorschlägen oder Grund, Ergebnis', !!K.querySelector('[data-seg="mode"]') && !!K.querySelector('#wk-values') && /\S/.test(K.querySelector('[data-role="wk-answer"]')?.textContent || ''),
+        (K.querySelector('[data-role="wk-props-box"]')?.textContent || '').replace(/\s+/g, ' ').slice(0, 160));
+      // v3.15.0 (co2w, E90) — CO₂-Preis ab einem Jahr im Experten: Feld unter „Geld über die Jahre“, Weg zu den Einstellungen; ein
+      // eigener Wert bringt die Zeilen „davon CO₂-Preis“ (nur mit Anschaffung), leer geht es zurück auf die Einstellungen (hier: aus)
+      {
+        K.querySelector('[data-seg="expert"][data-v="true"]').click();
+        await settle3();
+        const co2In = K.querySelector('[data-entered="co2_scenario_eur_t"]');
+        t('CO₂: Feld im Experten, leer mit Satz und Weg zu den Einstellungen', !!co2In && co2In.value === ''
+          && /Ohne Eintrag rechnet die App ab \d{4} mit dem zuletzt veröffentlichten Preis weiter/.test(co2In.closest('.wk-value')?.textContent || '')
+          && !!K.querySelector('a[href="#/settings/calculation?field=co2_price_scenario_eur_t"]') && K.querySelector('[data-role="wk-co2"]')?.textContent === '');
+        co2In.value = '150'; co2In.dispatchEvent(new global.window.Event('input', { bubbles: true }));
+        // ein Wert unter „Geld über die Jahre“ startet die Suche nach SEARCH_DEBOUNCE_MS (450 ms), erst dann ist die Seite beschäftigt
+        await new Promise(r => setTimeout(r, 700));
+        await settle3();
+        const invested = K.querySelector('[data-role="wk-dry-fig"]')?.hidden === false;
+        const co2Text = (K.querySelector('[data-role="wk-co2"]')?.textContent || '').replace(/\s+/g, ' ');
+        t('CO₂: eigener Wert markiert, Zeilen ohne und mit Investition (mit Anschaffung)', /eigener Wert/.test(K.querySelector('[data-value="co2_scenario_eur_t"]')?.textContent || '')
+          && (!invested || (/Ohne Investition: davon CO₂-Preis ab 2028 \(150\s€\/t\): [+−-]?[\d.]+\s€ im Jahr/.test(co2Text) && /Mit Investition: davon CO₂-Preis/.test(co2Text))), co2Text);
+        // Lead F7 A: der Satz oben sagt „zu Preisen von heute“ und nennt den Monat ab dem Szenariojahr
+        const answer = (K.querySelector('[data-role="wk-answer"]')?.textContent || '').replace(/\s+/g, ' ');
+        // (F8 A: mit Kredit „jeden Monat … als zu Preisen von heute“; bei gleichem Aufschlag auf beiden Seiten kein Zusatz)
+        const sameBoth = /Ohne Investition: davon CO₂-Preis ab 2028 \(150\s€\/t\): ([+−-]?[\d.]+)\s€ im Jahr\s?Mit Investition: davon CO₂-Preis ab 2028 \(150\s€\/t\): \1\s€/.test(co2Text);
+        t('CO₂: Satz oben zu Preisen von heute, dann ab 2028 mit dem CO₂-Preis (gleicher Aufschlag: wie ohne)', !invested
+          || (sameBoth ? !/zu Preisen von heute|mit dem CO₂-Preis/.test(answer)
+            : /zu Preisen von heute\. Ab 2028 mit dem CO₂-Preis \(150\s€\/t\): (jeden Monat \d[\d.]*\s€ (weniger|mehr) als zu Preisen von heute|\d[\d.]*\s€ (weniger|mehr)|gleich viel)\./.test(answer)), answer);
+        // „je Variante“: eine gemerkte Variante trägt die Zeile „davon CO₂-Preis im Jahr (Szenario)“; danach wieder entfernt
+        if (invested) {
+          K.querySelector('[data-act="keep"]')?.click();
+          await new Promise(r => setTimeout(r, 300));
+          const kept = (K.querySelector('[data-role="wk-kept"]')?.textContent || '').replace(/\s+/g, ' ');
+          t('CO₂: gemerkte Variante mit „davon CO₂-Preis im Jahr (Szenario)“', /davon CO₂-Preis im Jahr \(Szenario\)\s?[+−-]?[\d.]+\s€/.test(kept), kept.slice(0, 240));
+          K.querySelector('[data-role="wk-kept"] [data-drop="0"]')?.click();
+          await new Promise(r => setTimeout(r, 200));
+        }
+        // Satz oben mit Zusatz (F7/F8): „Selbst daran drehen“ → Wärmepumpe statt der Heizung mit Brennstoff (der Aufschlag fällt nur ohne
+        // die Investition an); danach zurück auf „bleibt“
+        const hp = K.querySelector('[data-seg="heat"][data-v="heat_pump"]');
+        t('CO₂: Wahl Wärmepumpe angeboten (Haus mit Brennstoff)', !!hp);
+        if (hp) {
+          hp.click();
+          await new Promise(r => setTimeout(r, 700));
+          await settle3();
+          const hpAnswer = (K.querySelector('[data-role="wk-answer"]')?.textContent || '').replace(/\s+/g, ' ');
+          t('CO₂: Wärmepumpe statt Brennstoff, Satz oben mit Preis je Tonne und Monat ab 2028',
+            /zu Preisen von heute\. Ab 2028 mit dem CO₂-Preis \(150\s€\/t\): (jeden Monat )?\d[\d.]*\s€ (weniger|mehr)/.test(hpAnswer), hpAnswer);
+          // v3.15.0 (Lead, L-K3g) — ein Wert unter „Preise und Werte“ behält die eigene Wahl (vorher zurück auf den Vorschlag: wer für die
+          // gewählte Wärmepumpe den Netz-Arbeitspreis eintrug, verlor die Wärmepumpe); danach wieder 150
+          const co2Own = K.querySelector('[data-entered="co2_scenario_eur_t"]');
+          co2Own.value = '160'; co2Own.dispatchEvent(new global.window.Event('input', { bubbles: true }));
+          await new Promise(r => setTimeout(r, 700));
+          await settle3();
+          const hpKept = K.querySelector('[data-seg="heat"][data-v="heat_pump"]')?.getAttribute('aria-pressed');
+          t('Eigene Wahl bleibt, wenn ein Wert eingetragen wird (L-K3g)', hpKept === 'true', `aria-pressed ${hpKept}`);
+          const co2Back = K.querySelector('[data-entered="co2_scenario_eur_t"]');
+          co2Back.value = '150'; co2Back.dispatchEvent(new global.window.Event('input', { bubbles: true }));
+          await new Promise(r => setTimeout(r, 700));
+          await settle3();
+          K.querySelector('[data-seg="heat"][data-v="stay"]')?.click();
+          await new Promise(r => setTimeout(r, 700));
+          await settle3();
+        }
+        const back = K.querySelector('[data-entered="co2_scenario_eur_t"]');
+        back.value = ''; back.dispatchEvent(new global.window.Event('input', { bubbles: true }));
+        await new Promise(r => setTimeout(r, 700));
+        await settle3();
+        t('CO₂: leer zurück, keine Zeilen, der Satz oben wie bisher', K.querySelector('[data-role="wk-co2"]')?.textContent === ''
+          && !/zu Preisen von heute|mit dem CO₂-Preis/.test(K.querySelector('[data-role="wk-answer"]')?.textContent || ''));
+        K.querySelector('[data-seg="expert"][data-v="false"]').click();
+      }
+      // v3.15.0 (wkf, E108) — „Alle Kombinationen“ als Aufklapper wie „Daten als Tabelle“: zu beim ersten Aufruf, rechts die Zahl; das
+      // Sortieren und ein Neuzeichnen (Stufe 2 und zurück) lassen ihn offen. Dazu „Womit gerechnet ist“ mit Mehrzahl und die Annahmen
+      // „1 Grad weniger“ je Energie mit ihrem Namen.
+      {
+        const fold = () => K.querySelector('section.fold[aria-labelledby="wk-combos-fold"]');
+        const open = () => fold()?.querySelector('.fold__btn')?.getAttribute('aria-expanded') === 'true' && !fold()?.querySelector('.fold__body')?.hasAttribute('hidden');
+        const count = (fold()?.querySelector('.fold__count')?.textContent || '').trim();
+        const lead = fold()?.querySelector('[data-role="wk-combos"] .wk-sub')?.textContent || '';
+        t('Alle Kombinationen: Aufklapper, zu beim ersten Aufruf, rechts die Zahl wie im Satz', !!fold() && !open() && /^\d+ Kombinationen?$/.test(count)
+          && lead.startsWith(`${count} gerechnet`) && !K.querySelector('[data-role="wk-frontier-box"] h4'), `${count} · ${lead}`);
+        fold()?.querySelector('.fold__btn')?.click();
+        const isOpen = open();
+        K.querySelector('[data-sort="saving"]')?.click();
+        const sorted = () => K.querySelector('[data-sort="saving"]')?.closest('th')?.getAttribute('aria-sort');
+        t('Alle Kombinationen: auf, nach dem Sortieren weiter auf, Spalte sortiert', isOpen && open() && sorted() === 'descending', `${isOpen} · ${open()} · ${sorted()}`);
+        K.querySelector('[data-stage="2"]').click();
+        await settle3();
+        K.querySelector('[data-stage="3"]').click();
+        await settle3();
+        t('Alle Kombinationen: nach dem Neuzeichnen weiter auf und so sortiert', open() && sorted() === 'descending', `${open()} · ${sorted()}`);
+        const how = (K.querySelector('[data-role="wk-how"]')?.textContent || '').replace(/\s+/g, ' ');
+        t('Womit gerechnet ist: Monate in der Mehrzahl der Zahl („1 Monat ist“, „2 Monate sind“)', /\d+ Monate? (ist|sind) zwischen zwei Ablesungen geschätzt/.test(how)
+          && !/(^|[^\d.])1 Monate\b/.test(how) && !/(^|[^\d.])([2-9]|\d\d+) Monat ist/.test(how), how.slice(0, 300));
+        const names = [...K.querySelectorAll('#wk-values-body table th[scope="row"]')].map(th => th.textContent.trim()).filter(x => /1 Grad weniger spart/.test(x));
+        t('Annahmen: „1 Grad weniger spart“ je Energie mit ihrem Namen', names.length >= 2 && new Set(names).size === names.length && names.every(x => /^\S.*: 1 Grad weniger spart/.test(x)), names.join(' | '));
+        // E109 F2 A — „Annahmen der Rechnung“ als eigener Aufklapper, zu beim ersten Aufruf, rechts die Zahl der Zeilen
+        const af = K.querySelector('section.fold[aria-labelledby="wk-assumptions"]');
+        const aRows = af?.querySelectorAll('tbody tr').length ?? 0;
+        t('Annahmen der Rechnung: Aufklapper, zu, rechts „n Annahmen“', !!af && af.querySelector('.fold__btn')?.getAttribute('aria-expanded') === 'false'
+          && af.querySelector('.fold__body')?.hasAttribute('hidden') && (af.querySelector('.fold__count')?.textContent || '').trim() === `${aRows} Annahme${aRows === 1 ? '' : 'n'}` && aRows >= 5,
+          `${af?.querySelector('.fold__count')?.textContent} · ${aRows}`);
+        // E109 F1 A — ein fehlender Wert sagt es mit Plakette und Satz, nicht zusätzlich als Platzhalter im Feld
+        const missingVals = [...K.querySelectorAll('#wk-values-body .wk-value.is-open')];
+        const ph = [...K.querySelectorAll('[data-entered][placeholder]')].map(i => i.getAttribute('placeholder'));
+        t('Fehlender Wert: Plakette und Satz, kein Platzhalter „fehlt“/„leer“', missingVals.length >= 1 && missingVals.every(v => v.querySelector('.wk-mark--open') && /Fehlt:/.test(v.textContent))
+          && ph.every(p => /^[\d.,]+$/.test(p)), `${missingVals.length} offen · Platzhalter ${ph.join(', ')}`);
+        // E109 F3 A — „Selbst daran drehen“: der Grund einer abgeschalteten Kachel steht direkt unter den Kacheln, die Kachel verweist darauf
+        const tiles = [...K.querySelectorAll('[data-toggle]')];
+        const off = tiles.filter(b => b.disabled);
+        const whyOf = (b) => K.querySelector(`#${b.getAttribute('aria-describedby')}`);
+        t('Selbst daran drehen: jede abgeschaltete Kachel mit Grund direkt unter den Kacheln', off.length >= 1 && off.every(b => whyOf(b)?.closest('[data-role="wk-tune-why"]')
+          && whyOf(b).closest('[data-role="wk-tune-why"]').previousElementSibling === b.closest('.wk-tiles'))
+          && (!off.some(b => b.dataset.toggle === 'surface') || whyOf(off.find(b => b.dataset.toggle === 'surface')).textContent === 'Größere Heizkörper gehen mit einer neuen Wärmepumpe.'),
+          off.map(b => `${b.dataset.toggle}: ${whyOf(b)?.textContent}`).join(' | '));
+      }
+      // Eine langsame Suche (neues Budget, Raumtemperatur noch 3 Grad) darf nicht überschreiben, was der Regler danach (0 Grad)
+      // schneller geholt hat: Stufe 2 der Treppe hängt an der Raumtemperatur
+      const realFetch = global.fetch;
+      let slowStages = 0;
+      global.fetch = async (u, o) => {
+        if (String(u).includes('/scenario/stages') && /"budget_eur":20000\b/.test(o?.body || '')) { slowStages++; await new Promise(x => setTimeout(x, 1800)); }
+        return realFetch(u, o);
+      };
+      try {
+        const budget = K.querySelector('[data-num="budget"]');
+        budget.value = '20000'; budget.dispatchEvent(new global.window.Event('input', { bubbles: true }));
+        await new Promise(r => setTimeout(r, 700));
+        const before3 = stairs()[1];
+        K.querySelector('[data-stage="2"]').click();
+        const lever = K.querySelector('[data-lever="room"]');
+        lever.value = '0'; lever.dispatchEvent(new global.window.Event('input', { bubbles: true }));
+        await new Promise(r => setTimeout(r, 900));
+        const afterFast = stairs().join(' | ');
+        await new Promise(r => setTimeout(r, 1800));
+        await settle3();
+        t('drei Stufen: eine langsame ältere Suche überschreibt die neuere Antwort nicht', slowStages === 1 && stairs().length >= 3 && stairs()[1] !== before3
+          && stairs().join(' | ') === afterFast && K.querySelector('[data-lever="room"]')?.value === '0',
+          `langsam ${slowStages} · vorher ${before3} · schnell ${afterFast} → ${stairs().join(' | ')}`);
+      } finally { global.fetch = realFetch; }
+    }
+    // v3.15.0 (W4) — § 14a in der Werkstatt (components/werkstatt-p14a.js) aus den Fixtures der echten Antwort; dazu der Satz
+    // der Karte zur geschätzten Wärmepumpe mit PV (components/para14a-card.js)
+    {
+      const P = await import(`${ROOT}/components/werkstatt-p14a.js`);
+      const fxp = (n) => JSON.parse(readFileSync(resolve(__dir, 'fixtures', 'scenario-stages', `${n}.json`), 'utf8')).response;
+      const g = fxp('answer-p14a'), lv = fxp('answer-p14a-lever');
+      const box = global.document.createElement('div');
+      const tx = () => box.textContent.replace(/\s+/g, ' ');
+      box.innerHTML = P.p14aExpertHtml(g, { p14a: {} }, { pv: true });
+      t('§ 14a (W4): Experte mit Wahl des Moduls, Aufbau, Arbeitspreis und Geräten', !!box.querySelector('select[data-p14a="module"]') && !!box.querySelector('select[data-p14a="new_point"]')
+        && /Neue Wallbox/.test(tx()) && /151,40/.test(tx()) && /9,520 ct\/kWh, von euch eingetragen/.test(tx())
+        && /Neue Wallbox: Modul 1 = 80,00\s€ \+ 750 kWh × 9,520 ct\/kWh = 151,40\s€ im Jahr/.test(tx()) && !/= –|× –/.test(tx()), tx().slice(0, 400));
+      box.innerHTML = P.p14aExpertHtml(lv, { p14a: {} }, { pv: true });
+      t('§ 14a (W4): Hebel der Wallbox mit Herkunft des Arbeitspreises; ohne Heizung mit Brennstoff keine Wahl für eine neue Wärmepumpe', /Wallbox/.test(tx()) && /152,40/.test(tx())
+        && /Modul-1-Betrag des Vertrags „Nordring Wärme 24“ am Zähler „Wärmepumpe“/.test(tx()) && !box.querySelector('select[data-p14a]'), tx().slice(0, 240));
+      // Sichtprüfung 1180 px: die Herkunft der kWh stand ohne Umbruch am Wert („2.148 kWhaus den Viertelstunden“)
+      const kwhCell = [...box.querySelectorAll('td.num')].find(td => /kWh/.test(td.textContent));
+      t('§ 14a (W4): Herkunft der kWh in eigener Zeile unter dem Wert', !!kwhCell?.querySelector('br + small.wk-sub'), kwhCell?.innerHTML || '');
+      box.innerHTML = P.p14aExpertHtml(g, { p14a: {} }, { pv: false });
+      t('§ 14a (W4): ohne PV keine Wahl des Aufbaus', !!box.querySelector('select[data-p14a="module"]') && !box.querySelector('select[data-p14a="new_point"]'));
+      box.innerHTML = P.p14aWayHtml(lv.steps.find(s => s.key === 'p14a').values);
+      t('§ 14a (W4): Rechenweg mit denselben Sätzen wie der Bericht, mit der Herkunft des Arbeitspreises', /Modul 1 = 80,00\s€ \+ 750 kWh × 9,653 ct\/kWh = 152,40\s€ im Jahr/.test(tx())
+        && /Modul-1-Betrag des Vertrags „Nordring Wärme 24“ am Zähler „Wärmepumpe“ zurückgerechnet/.test(tx()), tx());
+      t('§ 14a (W4): ohne § 14a nichts', P.p14aExpertHtml({ p14a: null }, {}) === '' && P.p14aWayHtml({}) === '');
+      const floor = P.p14aWayLines({ kind: 'lever', role: 'heat_pump', name: 'Wärmepumpe', module: 'module1', amount_eur: 151.4, flat_eur: 80, ap_kwh: 750, ap_ct: 9.52,
+        flags: ['without_grid_base_price', 'module1_floor_possible'] }).join(' ');
+      t('§ 14a (W4): Modul 1 an einem kleinen eigenen Zählpunkt mit dem Satz der Karte', /nicht unter 0/.test(floor), floor);
+      const card = await import(`${ROOT}/components/para14a-card.js?w4=${Date.now()}`);
+      const hint = card.fieldHint('kwh', { prefill: { kwh: { basis: 'estimate_grid', year: 2025, consumption_kwh: 2900, low: 1245, high: 2710 } }, input_source: { kwh: 'prefill' }, inputs: {} });
+      t('§ 14a (W4): Karte nennt den geschätzten Netzbezug mit Spanne', /etwa 2\.900 kWh/.test(hint) && /1\.245 und 2\.710 kWh aus dem Netz/.test(hint), hint);
+      const hint0 = card.fieldHint('kwh', { prefill: { kwh: { basis: 'estimate', year: 2025, low: 1770, high: 2900 } }, input_source: { kwh: 'prefill' }, inputs: {} });
+      t('§ 14a (W4): Karte sagt, woher die Schätzung kommt (Mehrverbrauch im Winter, nicht Heizmodell)', /Mehrverbrauch im Winter/.test(hint0) && /1\.770 und 2\.900 kWh/.test(hint0), hint0);
+      const hintS = card.fieldHint('solar_kwh', { prefill: { solar_kwh: { value: 190, year: 2025, basis: 'estimate' } }, input_source: { solar_kwh: 'prefill' }, inputs: {} });
+      t('§ 14a (W4): Sonnenstrom der Schätzung nicht „aus den Viertelstunden“', /je Monat ohne Viertelstunden/.test(hintS), hintS);
+      const wayE = global.document.createElement('div');
+      wayE.innerHTML = card.wayHtml({ result: { status: 'ok', own_point: false, module1_source: 'formula', ap_ct: 9.52, module1_eur: 151.4, module1_total_eur: 151.4, module3_eur: 0,
+        module2_saving_ct: 5.712, levy_applies: true, levy_ct: 1.897, levy_year: 2027, extra_cost_eur: 194, kwh: 2710, flags: [] },
+        prefill: { kwh: { basis: 'estimate_grid', year: 2025, low: 1245, high: 2710, consumption_kwh: 2900 } } });
+      t('§ 14a (W4): Rechenweg der Karte nennt den geschätzten Netzbezug mit Spanne und Regel', /geschätzt je Monat: zwischen 1\.245 und 2\.710 von etwa 2\.900 kWh/.test(wayE.textContent)
+        && /Rn\. 117/.test(wayE.querySelector('.info-btn[data-info-text]')?.dataset.infoText || ''), wayE.textContent.replace(/\s+/g, ' ').slice(0, 240));
+    }
+    // v3.15.0 (K4) — „Wie sicher ist das?“ (views/werkstatt-sure.js) mit der Fixture der echten Antwort: Satz, Rechenweg,
+    // Karte der Experten (Bilder auch, wenn sie im Einfach-Modus versteckt entstand), eine neue Eingabe verwirft, ein Fehler
+    // lässt den Satz weg und meldet nichts
+    {
+      const { sureController, sureLineHtml, sureCardHtml } = await import(`${ROOT}/views/werkstatt-sure.js`);
+      const fx = JSON.parse(readFileSync(resolve(__dir, 'fixtures', 'scenario-uncertainty', 'answer.json'), 'utf8')).response;
+      const box = global.document.createElement('div');
+      box.className = 'wk'; box.dataset.expert = 'false';
+      box.innerHTML = `<p data-role="wk-answer">x</p>${sureLineHtml()}${sureCardHtml()}`;
+      global.document.body.appendChild(box);
+      const realFetch = global.fetch;
+      let mode = 'ok', asked = 0;
+      global.fetch = async (u, o) => {
+        if (!String(u).includes('/scenario/stages/uncertainty')) return realFetch(u, o);
+        asked++;
+        await new Promise(r => setTimeout(r, 200));
+        return mode === 'ok' ? new global.Response(JSON.stringify({ success: true, data: fx }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+          : new global.Response(JSON.stringify({ success: false, error: 'kaputt' }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+      };
+      const line = () => (box.querySelector('[data-role="wk-sure"]')?.textContent || '').replace(/\s+/g, ' ').trim();
+      const wait = async (ok) => { for (let i = 0; i < 60 && !ok(); i++) await new Promise(r => setTimeout(r, 50)); };
+      try {
+        global.document.querySelectorAll('#toast-stack .toast').forEach(el => el.remove());
+        const S = sureController(box, { eur: (n) => `${n} €` });
+        S.schedule({ invest: { pv_kwp: 5 } });
+        await new Promise(r => setTimeout(r, 30));
+        t('sicher: „wird gerechnet“ sichtbar', /Wie sicher ist das\? wird gerechnet/.test(line()), line());
+        await wait(() => !!box.querySelector('.wk-sure__btn'));
+        const pct = Math.round(100 * fx.variants[0].pays_off.share);
+        t('sicher: Satz mit Anteil und Spanne aus der Antwort', new RegExp(`Trägt sich in ${pct} von 100 Fällen`).test(line()) && line().includes(`${Math.round(fx.variants[0].saving_eur.p10 / 10) * 10} €`), line());
+        box.querySelector('[data-sure-way]').click();
+        t('sicher: Antippen zeigt den Rechenweg mit Größen und „Nicht enthalten“', !box.querySelector('#wk-sure-way').hidden && box.querySelectorAll('#wk-sure-way tbody tr').length >= 3
+          && /Nicht enthalten/.test(box.querySelector('#wk-sure-way').textContent));
+        // v3.15.0 (co2w) — nur die Bilder dieser Karte: die Werkstatt oben zeichnet als Experte in Stufe 3 ihre eigene Karte
+        const charts = () => (global.Chart.instances || []).filter(i => !i.destroyed && box.contains(i.canvas) && String(i.canvas?.dataset?.role || '').startsWith('wk-sure-')).length;
+        t('sicher: Karte der Experten mit Tornado, Fächer, bezahlt nach, eine Gruppe offen, Bild schon gezeichnet', box.querySelectorAll('[data-role="wk-sure-box"] [data-sure]').length === 3
+          && box.querySelectorAll('[data-role="wk-sure-box"] [data-sure].fold--open').length === 1 && charts() === 1);
+        box.dataset.expert = 'true';
+        box.querySelector('#wk-sure-fan button').click();
+        t('sicher: Wechsel zum Experten, Fächer auf, Tornado zu, beide gezeichnet', box.querySelectorAll('[data-sure].fold--open').length === 1
+          && box.querySelector('[data-sure="fan"]').classList.contains('fold--open') && charts() === 2 && box.querySelectorAll('[data-role="wk-sure-box"] .chart-table').length === 3);
+        S.clear();
+        t('sicher: eine neue Eingabe verwirft den Satz', line() === '' && box.querySelector('[data-role="wk-sure-box"]').textContent === '');
+        mode = 'error';
+        S.schedule({ invest: { pv_kwp: 6 } });
+        await new Promise(r => setTimeout(r, 450));
+        await wait(() => !/wird gerechnet/.test(line()));
+        t('sicher: fehlgeschlagen: kein Satz, das Ergebnis bleibt, keine Meldung', line() === '' && box.querySelector('[data-role="wk-answer"]').textContent === 'x'
+          && !global.document.querySelector('#toast-stack .toast') && asked === 2, `${line()} · ${asked}`);
+        S.destroy();
+      } finally { global.fetch = realFetch; box.remove(); }
+    }
+    // v3.15.0 (W5, E61) — Karte „Vorschlag der KI“ (views/werkstatt-ki.js): Satz der KI nur als Text, Auswahl in Worten, Beträge
+    // laut Vorschlag; „Ansehen“ ändert nichts, „Übernehmen“ erst nach dem Server, „Verwerfen“ lehnt ab; das Beispiel des
+    // Schaufensters ist gekennzeichnet und wirkt nur auf der Seite
+    {
+      const { kiController, kiSlotHtml } = await import(`${ROOT}/views/werkstatt-ki.js`);
+      const W = await import(`${ROOT}/lib/werkstatt.js`);
+      const sel = JSON.parse(readFileSync(resolve(__dir, 'fixtures', 'workshop-proposal', 'cases.json'), 'utf8')).cases[0].selection;
+      const prop = { id: 'mp_aaaaaaaaaaaaaaaaaaaaaaaa', kind: 'workshop', summary: 'Werkstatt: …', key_name: 'KI Laptop', status: 'open',
+        created_at: '2027-01-15T08:00:00+00:00', expires_at: '2027-01-16T08:00:00+00:00', untrusted: { reason: '<b>Fett</b> und <img src=x onerror=alert(1)>' },
+        workshop: { selection: sel, as_of: '2027-01-15', figures: { today: 365, after: 346, net: 34898, rate: 358, paid: { state: 'never' }, paid_month: null, reason: null } } };
+      const box = global.document.createElement('div');
+      box.innerHTML = kiSlotHtml();
+      global.document.body.appendChild(box);
+      const realFetch = global.fetch;
+      const calls = [];
+      let list = [prop];
+      const json = (data, status = 200) => new global.Response(JSON.stringify({ success: status < 400, data }), { status, headers: { 'Content-Type': 'application/json' } });
+      global.fetch = async (u, o) => {
+        const url = String(u), m = (o?.method || 'GET').toUpperCase();
+        if (url.includes('/api/mcp/proposals') || url.includes('/api/mcp/status') || url.includes('/api/demo/status')) calls.push(`${m} ${url.replace(/^.*\/api/, '/api')}`);
+        if (url.endsWith('/api/mcp/proposals') && m === 'GET') return json(list);
+        if (url.endsWith('/api/mcp/status')) return json({ enabled: true, apply_in_app: true });
+        if (url.endsWith('/api/demo/status')) return json({ household: { persona: 'showcase' } });
+        if (url.endsWith(`/api/mcp/proposals/${prop.id}/apply`)) { list = []; return json({ proposal_id: prop.id, kind: 'workshop', status: 'applied', applied: [], skipped: [], failed: [], activity_ids: ['act_1'] }); }
+        if (url.endsWith(`/api/mcp/proposals/${prop.id}`) && m === 'DELETE') { list = []; return json({ rejected: true }); }
+        return realFetch(u, o);
+      };
+      const viewed = [], adopted = [];
+      const wait = async (ok) => { for (let i = 0; i < 60 && !ok(); i++) await new Promise(r => setTimeout(r, 50)); };
+      const card = (id) => box.querySelector(`[data-ki="${id}"]`);
+      try {
+        const K = kiController(box, { eur: (n) => `${n} €`, techText: (x) => x.key, paidValue: (p) => p.state,
+          onView: async (s, label) => { viewed.push([s, label]); return true; }, onAdopt: (s) => adopted.push(s) });
+        await K.load();
+        const c = card(prop.id);
+        t('KI-Karte: Vorschlag der KI mit Schlüssel und Frist', !!c && /Vorschlag der KI/.test(c.textContent) && /KI Laptop/.test(c.textContent), (c?.textContent || '').slice(0, 120));
+        t('KI-Karte: Satz der KI nur als Text', !!c && !c.querySelector('.wk-ki__reason b, .wk-ki__reason img') && /<b>Fett<\/b>/.test(c.querySelector('.wk-ki__reason')?.textContent || ''));
+        t('KI-Karte: Auswahl in Worten', /Räume kühler: 1 Grad kühler/.test(c?.textContent || '') && /heat_pump/.test(c?.textContent || '') && /Kredit, 10 Jahre/.test(c?.textContent || ''));
+        t('KI-Karte: Beträge laut Vorschlag', /346 € statt heute 365 €/.test(c?.textContent || '') && /34898 €/.test(c?.textContent || ''));
+        t('KI-Karte: Beispiel im Schaufenster, gekennzeichnet', !!card('example') && /Beispiel, ohne KI/.test(card('example').textContent));
+        t('KI-Karte: ohne Klick nichts übernommen', adopted.length === 0 && !calls.some(x => /apply|DELETE/.test(x)));
+        c.querySelector('[data-ki-view]').click();
+        await wait(() => viewed.length === 1);
+        t('KI-Karte: Ansehen rechnet als Variante, nichts an den Server', viewed.length === 1 && viewed[0][1] === 'Vorschlag der KI' && !calls.some(x => /apply|DELETE/.test(x)) && adopted.length === 0);
+        await wait(() => !!card(prop.id)?.querySelector('[data-role="wk-ki-viewed"]'));
+        t('KI-Karte: sagt, wo die Variante steht', !!card(prop.id)?.querySelector('[data-role="wk-ki-viewed"]'));
+        card(prop.id).querySelector('[data-ki-adopt]').click();
+        await wait(() => adopted.length === 1);
+        t('KI-Karte: Übernehmen fragt den Server, dann die Eingaben', calls.includes(`POST /api/mcp/proposals/${prop.id}/apply`) && adopted.length === 1 && JSON.stringify(adopted[0]) === JSON.stringify(sel));
+        await wait(() => !card(prop.id));
+        t('KI-Karte: danach weg', !card(prop.id));
+        // das Beispiel: Übernehmen nur auf der Seite, ohne Server
+        const n = calls.length;
+        card('example').querySelector('[data-ki-adopt]').click();
+        await wait(() => adopted.length === 2);
+        t('KI-Karte: Beispiel übernimmt ohne Server', adopted.length === 2 && JSON.stringify(adopted[1]) === JSON.stringify(W.EXAMPLE_PROPOSAL.selection)
+          && !calls.slice(n).some(x => /POST|DELETE/.test(x)) && !card('example'));
+        K.destroy();
+      } catch (e) { t('KI-Karte', false, e.message); } finally {
+        global.fetch = realFetch; box.remove();
+        (await import(`${ROOT}/views/werkstatt-ki.js`)).forgetKiExample();
+      }
+    }
   } catch (e) { t('werkstatt: render', false, e.stack || e.message); }
 
-  // v3.12.0 (F1040) — jede Art mit eigenen Beispielen, Maßnahmen und Worten
+  // v3.15.0 (K3b, E91) — die Werkstatt je Zähler und der Einstieg W2b sind entfallen. Es bleibt „Prognose im Detail“ mit der Karte
+  // „Was wäre wenn“ samt CO₂-Preis-Szenario (E90 baut darauf), im Kopf der Seite der Weg zur Anleitung. Eigener Block: Scheitert
+  // der Aufbau der Seite, nennt sich die Prüfung trotzdem
+  {
+    const E90 = 'Prognose im Detail: Was wäre wenn mit Versatz, Preisfaktor, Modell, Horizont und CO₂-Preis (E90)';
+    try {
+      const { view, cleanup } = await renderView(`${ROOT}/views/forecast.js`);
+      for (let i = 0; i < 60 && !view.querySelector('.fold#fc-classic #fc-table table'); i++) await new Promise(r => setTimeout(r, 50));
+      t('werkstatt: bisherige Prognose aufklappbar erreichbar', !!view.querySelector('.fold#fc-classic #fc-table table'));
+      t(E90, ['#temp-offset', '#price-factor', '#model', '#months', '#co2-scenario', '#btn-go'].every(s => !!view.querySelector(`.fold#fc-classic ${s}`)));
+      t('Prognose: Anleitung „Was wäre wenn?“ im Kopf der Seite', /was-waere-wenn/.test(decodeURIComponent(view.querySelector('.section-head [data-role="fc-guide"]')?.getAttribute('href') || '')),
+        view.querySelector('[data-role="fc-guide"]')?.getAttribute('href'));
+      cleanup?.();
+    } catch (e) { t(E90, false, e.stack || e.message); }
+  }
+
+  // v3.15.0 (K3b, E91) — alte Lesezeichen `#/forecast?preset=…`: kalter und milder Winter stellen den Schalter Winter der drei
+  // Stufen, auch über einen gemerkten Zustand; jedes andere Beispiel öffnet die Seite, wie sie ist. Die Adresse verliert den Zusatz.
   try {
-    const { view } = await renderView(`${ROOT}/views/forecast.js`);
-    await new Promise(r => setTimeout(r, 900));
-    const w = global.window;
-    const util = async (key) => {
-      const sel = view.querySelector('#util-select');
-      sel.value = key;
-      sel.dispatchEvent(new w.Event('change', { bubbles: true }));
-      await new Promise(r => setTimeout(r, 900));
-    };
-    const chips = () => [...view.querySelectorAll('#ws-presets [data-preset]')].map(b => b.dataset.preset).filter(Boolean);
-    const shown = (s) => !view.querySelector(s).hidden;
-    const addRow = () => { view.querySelector('#ws-add-measure').click(); return [...view.querySelectorAll('.ws-measure')].at(-1); };
-    const kinds = (row) => [...row.querySelectorAll('[data-f="kind"] option')].map(o => o.value);
-    const hiddenField = (row, f) => row.querySelector(`[data-f="${f}"]`).closest('.field').hidden;
+    const WK = await import(`${ROOT}/views/werkstatt.js`);
+    WK.forgetWerkstatt();
+    const winterOf = (v) => v.querySelector('#ws-stages [data-seg="winter"][aria-pressed="true"]')?.dataset.v;
+    const one = await renderView(`${ROOT}/views/forecast.js`, [], { query: new URLSearchParams('preset=cold_winter') });
+    t('?preset=cold_winter: Winter „kalt“ in den drei Stufen, Adresse ohne Zusatz', winterOf(one.view) === 'cold' && global.location.hash === '#/forecast',
+      `${winterOf(one.view)} · ${global.location.hash}`);
+    one.cleanup?.();
+    const two = await renderView(`${ROOT}/views/forecast.js`, [], { query: new URLSearchParams('preset=mild_winter') });
+    t('?preset=mild_winter: Winter „mild“, auch über den gemerkten Zustand „kalt“', winterOf(two.view) === 'mild', winterOf(two.view));
+    two.cleanup?.();
+    WK.forgetWerkstatt();
+    const three = await renderView(`${ROOT}/views/forecast.js`, [], { query: new URLSearchParams('preset=room_minus_1') });
+    t('?preset=room_minus_1: die Seite, wie sie ist (Winter normal), Adresse ohne Zusatz', winterOf(three.view) === 'normal' && global.location.hash === '#/forecast',
+      `${winterOf(three.view)} · ${global.location.hash}`);
+    three.cleanup?.();
+    WK.forgetWerkstatt();
+  } catch (e) { t('?preset=: render', false, e.stack || e.message); }
 
-    t('werkstatt je Art: Gas spricht von Warmwasser und Kochen', chips().includes('room_minus_1') && !chips().includes('save10')
-      && /Warmwasser und Kochen/.test(view.querySelector('#ws-baseload-label').textContent) && /Gas/.test(view.querySelector('#ws-lead').textContent), chips().join());
-    // v3.12.0 (F1040, Phase 2) — die Heizkurve nur, wo ein Heizmodell wirkt
-    t('werkstatt je Art: Gas mit Heizkurve', shown('[data-cap="regression"]'));
-    const gasRow = addRow();
-    t('werkstatt je Art: Gas-Maßnahme zeigt ihre Arten', kinds(gasRow).includes('roof') && kinds(gasRow).includes('hot_water') && !kinds(gasRow).includes('leak'), kinds(gasRow).join());
-    const gasKind = gasRow.querySelector('[data-f="kind"]');
-    gasKind.value = 'roof';
-    gasKind.dispatchEvent(new w.Event('change', { bubbles: true }));
-    t('werkstatt je Art: Dach zeigt nur Heizung', !hiddenField(gasRow, 'heat') && hiddenField(gasRow, 'base'));
-    gasKind.value = 'hot_water';
-    gasKind.dispatchEvent(new w.Event('change', { bubbles: true }));
-    t('werkstatt je Art: Warmwasser zeigt nur seinen Teil', hiddenField(gasRow, 'heat') && !hiddenField(gasRow, 'base'));
-    await new Promise(r => setTimeout(r, 400));
-    gasRow.querySelector('[data-f="remove"]').click();
-    await new Promise(r => setTimeout(r, 400));
+  // v3.15.0 (K3b, E91) — gespeicherte Szenarien (Werkstatt je Zähler bis v3.15.0) bleiben lesbar: Der Jahresbericht hängt eines an
+  // („Szenario anhängen“) mit Annahmen, Vergleich und Kurven. Bis dahin prüfte das die eigene Druckansicht #/forecast/print (?s=).
+  try {
+    const S = await import(`${ROOT}/lib/scenario.js`);
+    const gasMeter = ((await (await fetch(`${HOST}/api/utility/gas/meters`)).json()).data || []).find(m => !m.is_group)?.id;
+    global.window.localStorage.setItem('et-scenarios', JSON.stringify([{ name: 'Mein Winter', saved_at: '2026-01-01', state: { ...S.defaultState('gas', gasMeter), winter_pct: 10 } }]));
+    const rp = global.document.createElement('div');
+    global.document.body.append(rp);
+    const RP = await import(`${ROOT}/views/report-print.js?t=${Date.now()}`);
+    await RP.render(rp, [], { query: new URLSearchParams(`year=${new Date().getFullYear() - 1}&scenario=Mein%20Winter`) });
+    for (let i = 0; i < 80 && !rp.querySelector('.scenario-print'); i++) await new Promise(r => setTimeout(r, 50));
+    const stxt = rp.querySelector('.scenario-print')?.textContent || '';
+    t('Jahresbericht: gespeichertes Szenario mit Annahmen, Vergleich, Kurven', !!gasMeter && /Annahmen/.test(stxt) && /kälter/.test(stxt)
+      && rp.querySelectorAll('.scenario-print svg.scenario-print__svg').length === 2, stxt.replace(/\s+/g, ' ').slice(0, 300));
+    global.window.localStorage.removeItem('et-scenarios');
+    rp.remove();
+  } catch (e) { t('Jahresbericht: gespeichertes Szenario', false, e.stack || e.message); }
 
-    await util('wasser');
-    t('werkstatt je Art: Wasser mit eigenen Beispielen', chips().join() === 'shower,toilet,save10', chips().join());
-    t('werkstatt je Art: Wasser ohne Winter, Raumtemperatur, Grundlast, E-Auto', !shown('[data-cap="heat_model"]') && !shown('[data-cap="room_temp"]')
-      && !shown('[data-lever="baseload"]') && !shown('[data-lever="ev"]'));
-    t('werkstatt je Art: Wasser sagt, warum es keinen Tarif gibt', shown('#ws-tariff-none') && view.querySelector('#ws-tariff').closest('[data-cap]').hidden
-      && !!view.querySelector('#ws-tariff-none strong'));
-    t('werkstatt je Art: Wasser ohne Heizkurve', !shown('[data-cap="regression"]'));
-    const waterRow = addRow();
-    t('werkstatt je Art: Wasser-Maßnahme ohne Heizanteil', kinds(waterRow).includes('leak') && !kinds(waterRow).includes('roof') && hiddenField(waterRow, 'heat')
-      && /Verbrauch/.test(waterRow.querySelector('[data-f="base-label"]').textContent), kinds(waterRow).join());
-    waterRow.querySelector('[data-f="remove"]').click();
-    view.querySelector('#ws-presets [data-preset="shower"]').click();
-    await new Promise(r => setTimeout(r, 900));
-    t('werkstatt je Art: Beispiel nennt seine Annahme', /angenommener Beispielwert, kein Richtwert/.test(view.querySelector('#ws-honesty').textContent), view.querySelector('#ws-honesty').textContent.slice(0, 200));
-    t('werkstatt je Art: Beispiel mit eigenem Satz', /Sparbrause spart dir/.test(view.querySelector('#ws-card').textContent), view.querySelector('#ws-card').textContent.slice(0, 120));
-    t('werkstatt je Art: Sparbrause legt eine Maßnahme an', view.querySelectorAll('.ws-measure').length > 0);
-
-    // v3.12.0 (F1040) — Wechsel der Art mit aktivem Beispiel: seine Hebel bleiben nicht hängen
-    // (bisher nahm etwa Strom die Sparbrause von Wasser mit)
-    await util('strom');
-    t('werkstatt je Art: Wechsel der Art setzt ein aktives Beispiel zurück', view.querySelectorAll('.ws-measure').length === 0
-      && !/Sparbrause/.test(view.querySelector('#ws-card').textContent + view.querySelector('#ws-honesty').textContent),
-      `${view.querySelectorAll('.ws-measure').length} Maßnahmen`);
-    t('werkstatt je Art: Strom mit Grundlast und E-Auto', chips().includes('baseload_down') && chips().includes('ev') && !chips().includes('cold_winter')
-      && shown('[data-lever="ev"]') && /Grundlast/.test(view.querySelector('#ws-baseload-label').textContent), chips().join());
-    t('werkstatt je Art: Strom ohne Heizkurve', !shown('[data-cap="regression"]'));
-    // Gespeichertes Szenario: Dach am Stromzähler bleibt sichtbar, markiert, mit Werten
-    const meterId = view.querySelector('#meter-select').value;
-    w.localStorage.setItem('et-scenarios', JSON.stringify([{ name: 'Alt', saved_at: '2026-01-01', state: { utility: 'strom', meter_id: meterId, model: 'standard', winter_pct: 0, room_temp_delta: 0,
-      saving_pct: 0, baseload_pct: 0, ev_km: 0, measures: [{ id: 'roof', kind: 'roof', label: '', heat_pct: 15, base_pct: 0, cost_eur: null, active: true }], tariff: { kind: 'current' } } }]));
-    view.querySelector('#ws-saved-wrap').hidden = false;
-    view.querySelector('#ws-saved').innerHTML = '<option value="Alt">Alt</option>';
-    view.querySelector('#ws-load').click();
-    await new Promise(r => setTimeout(r, 900));
-    const old = view.querySelector('.ws-measure');
-    t('werkstatt je Art: alte Maßnahme bleibt und ist markiert', old?.querySelector('[data-f="kind"]').value === 'roof' && !old.querySelector('[data-f="mismatch"]').hidden
-      && !hiddenField(old, 'heat') && old.querySelector('[data-f="heat"]').value === '15');
-    w.localStorage.removeItem('et-scenarios');
-
-    // v3.12.0 (F1040, Phase 2) — Heizöl: Winter, Preis, Heizungstausch, Tank; kein Abschlag, keine Heizkurve
-    await util('heizoel');
-    t('werkstatt Heizöl: Beispiele vom Server', chips().join() === 'cold_winter,mild_winter,room_minus_1,roof,fuel_price_up,heat_pump', chips().join());
-    t('werkstatt Heizöl: Preis und Tausch statt Tarif', shown('[data-lever="price"]') && shown('[data-lever="replacement"]') && shown('[data-cap="heat_model"]')
-      && view.querySelector('#ws-tariff').closest('[data-cap]').hidden && !shown('#ws-tariff-none') && !shown('[data-cap="regression"]'));
-    t('werkstatt Heizöl: Tank und Brennstoffkosten', shown('#ws-extra') && /Tank leer am/.test(view.querySelector('#ws-kpis').textContent)
-      && /Brennstoffkosten/.test(view.querySelector('#ws-kpis').textContent) && !/Abschlag/.test(view.querySelector('#ws-kpis').textContent), view.querySelector('#ws-kpis').textContent.slice(0, 200));
-    view.querySelector('#ws-presets [data-preset="heat_pump"]').click();
-    await new Promise(r => setTimeout(r, 900));
-    t('werkstatt Heizöl: Wärmepumpe als zweite Rechnung mit Annahmen', /Wärmepumpe/.test(view.querySelector('#ws-extra').textContent)
-      && /Jahresarbeitszahl 3/.test(view.querySelector('#ws-extra').textContent) && view.querySelector('#ws-replace').value === 'heat_pump'
-      && !/scenario\./.test(view.querySelector('#ws-extra').textContent), view.querySelector('#ws-extra').textContent.slice(0, 200));
-    view.querySelector('#ws-presets [data-preset=""]').click();
-    await new Promise(r => setTimeout(r, 700));
-    await util('pellets');
-    t('werkstatt Pellets: kein Tausch in sich selbst', view.querySelector('#ws-replace option[value="pellets"]').hidden && !view.querySelector('#ws-replace option[value="heat_pump"]').hidden);
-
-    // PV: Anlage, Speicher, Eigenverbrauch, Vergütung; keine Maßnahmen, kein Sparen, kein Modell
-    await util('pv_erzeugung');
-    t('werkstatt PV: Beispiele vom Server', chips().join() === 'pv_bigger,battery,self_use_up,feed_in_half', chips().join());
-    t('werkstatt PV: eigene Regler, nichts vom Verbrauch', shown('[data-lever="pv_size"]') && shown('[data-lever="battery"]') && shown('[data-lever="self_use"]')
-      && shown('[data-lever="feed_in"]') && !shown('[data-lever="saving"]') && !shown('[data-lever="measures"]') && !shown('[data-lever="model"]')
-      && !shown('[data-cap="heat_model"]') && !shown('[data-cap="regression"]') && !shown('#ws-tariff-none'));
-    t('werkstatt PV: Jahr je Monat als Modellwert', view.querySelectorAll('#ws-extra tbody tr').length === 12 && /Autarkiequote/.test(view.querySelector('#ws-kpis').textContent)
-      && /Modellwert|bis/.test(view.querySelector('#ws-kpis').textContent), view.querySelector('#ws-kpis').textContent.slice(0, 200));
-    view.querySelector('#ws-presets [data-preset="battery"]').click();
-    await new Promise(r => setTimeout(r, 900));
-    t('werkstatt PV: Speicher spart, mit Annahme', /Speicher spart dir/.test(view.querySelector('#ws-card').textContent)
-      && /angenommener Beispielwert/.test(view.querySelector('#ws-honesty').textContent), view.querySelector('#ws-card').textContent.slice(0, 160));
-    view.querySelector('#ws-presets [data-preset=""]').click();
-    await new Promise(r => setTimeout(r, 700));
-
-    // Druckansicht und Jahresbericht: nur was wirkt, mit dem Wort der Art
+  // v3.12.0 (F1040) — Druck eines Szenarios (seit v3.15.0 nur im Jahresbericht, „Szenario anhängen“): nur was wirkt, mit dem
+  // Wort der Art. Die übrigen Prüfungen je Art galten der Werkstatt je Zähler und sind mit ihr entfallen (K3b, E91).
+  try {
     const { assumptions } = await import(`${ROOT}/views/scenario-print.js`);
     const printed = (word, m) => assumptions({ utility: 'x', meter_id: 'm', measures: [{ id: 'a', label: '', cost_eur: null, active: true, ...m }] }, { model: 'standard', profile: { base_word: word } }).join(' | ');
     const leak = printed('usage', { kind: 'leak', heat_pct: 0, base_pct: 10 });
@@ -2397,47 +2869,6 @@ async function renderView(modPath, params = [], ctx = {}) {
     const roofPrint = printed('hot_cook', { kind: 'roof', heat_pct: 15, base_pct: 0 });
     t('werkstatt je Art: Druck nennt den Heizanteil', /Heizung −15/.test(roofPrint) && !/Warmwasser/.test(roofPrint), roofPrint);
   } catch (e) { t('werkstatt je Art: render', false, e.stack || e.message); }
-
-  // v3.14.0 — ohne rechenbares Szenario nennt der Hinweis unter „Maßnahmen“ keine Art („wirken auf den ganzen
-  // Verbrauch“), nie „Strom“ bei Gas: beim Aufbau (die Antwort fehlt noch) und nach dem Wechsel von Strom (mit Profil)
-  // auf Gas ohne sechs Monate (Antwort des Servers mit `valid: false`, Felder sonst echt)
-  {
-    const realFetch = global.fetch;
-    const isScenario = (input) => /\/api\/forecast\/scenario(\?|$)/.test(String(input));
-    const usage = /Die Prozente wirken auf den ganzen Verbrauch\./;
-    const reply = (body) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    try {
-      global.fetch = (input, init) => isScenario(input)
-        ? Promise.resolve(new Response(JSON.stringify({ success: false, error: 'aus', code: 'test.off' }), { status: 503, headers: { 'Content-Type': 'application/json' } }))
-        : realFetch(input, init);
-      const { view } = await renderView(`${ROOT}/views/forecast.js`);
-      await new Promise(r => setTimeout(r, 900));
-      const hint = view.querySelector('#ws-measures-hint')?.textContent || '';
-      t('Werkstatt: Hinweis „Maßnahmen“ beim Aufbau ohne Art', usage.test(hint) && !/Strom/.test(hint), hint);
-    } catch (e) { t('Werkstatt: Hinweis „Maßnahmen“ beim Aufbau', false, e.stack || e.message); }
-    finally { global.fetch = realFetch; }
-    try {
-      global.fetch = async (input, init) => {
-        const res = await realFetch(input, init);
-        if (!isScenario(input) || JSON.parse(init?.body || '{}').utility !== 'gas') return res;
-        const body = await res.json();
-        if (body?.data) Object.assign(body.data, { valid: false, reason_code: 'too_few' });
-        return reply(body);
-      };
-      const { view } = await renderView(`${ROOT}/views/forecast.js`);
-      await new Promise(r => setTimeout(r, 900));
-      const sel = view.querySelector('#util-select');
-      const pick = async (key) => { sel.value = key; sel.dispatchEvent(new window.Event('change', { bubbles: true })); await new Promise(r => setTimeout(r, 900)); };
-      await pick('strom');
-      const before = view.querySelector('#ws-measures-hint')?.textContent || '';
-      await pick('gas');
-      const hint = view.querySelector('#ws-measures-hint')?.textContent || '';
-      t('Werkstatt: Strom mit Profil nennt den Strom', /ganzen Strom/.test(before), before);
-      t('Werkstatt: Gas ohne Szenario nennt nicht den Strom', usage.test(hint) && !/Strom/.test(hint) && /sechs Monate/.test(view.querySelector('#ws-banner')?.textContent || ''),
-        `${hint} | ${view.querySelector('#ws-banner')?.textContent || ''}`);
-    } catch (e) { t('Werkstatt: Hinweis „Maßnahmen“ ohne Szenario', false, e.stack || e.message); }
-    finally { global.fetch = realFetch; }
-  }
 
   // ── 9. Analyse-View: Sigmoid im Korrelations-Chart (Fix v1.4.3 #1) ──
   try {
@@ -2722,7 +3153,7 @@ async function renderView(modPath, params = [], ctx = {}) {
     // v3.12.0 (M2) — zwei Gruppen: Alltag und Einrichtung
     t('nav: Alltag und Einrichtung', top.join(',') === 'daily,setup', top.join(','));
     const model = nm.sidebarModel([{ key: 'gas', label: 'Gas' }, { key: 'strom', label: 'Strom' }]);
-    t('nav: Alltag mit Zu tun, Zählerständen, Posteingang, Verbrauch, Kosten, Auswertungen', model[0].children.map(m => m.key).join(',') === 'dashboard,todo,readings-entry,inbox,consumption,costs,analysis', model[0].children.map(m => m.key).join(','));
+    t('nav: Alltag mit Zu tun, Zählerständen, Posteingang, Verbrauch, Kosten, Auswertungen', model[0].children.map(m => m.key).join(',') === 'dashboard,todo,readings-entry,inbox,documents,consumption,costs,analysis', model[0].children.map(m => m.key).join(','));
     t('nav: Einrichtung mit Haushalt, Verbindungen und Einstellungen', model[1].children.map(m => m.key).join(',') === 'household,connections,settings');
     t('nav: „Rechnung prüfen" nur mit Gas',
       nm.sectionPages('costs', { utilities: [{ key: 'gas' }] }).some(p => p.view === 'bill-check')
@@ -2948,6 +3379,7 @@ async function renderView(modPath, params = [], ctx = {}) {
     const dataDir = mkdtempSync(join(tmpdir(), 'et-o2-u1-'));
     const proc = spawn('php', ['-S', `127.0.0.1:${port}`, 'router.php'], { cwd: resolve(__dir, '..'),
       env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null', ET_WEATHER: 'off' }, stdio: 'ignore' });
+    guardServer(proc);
     const U1 = `http://127.0.0.1:${port}`;
     const hostFetch = global.fetch;
     try {
@@ -3121,6 +3553,61 @@ async function renderView(modPath, params = [], ctx = {}) {
     t('Tarifvergleich FR: amtliches Portal', gl.billPortal()?.url === 'https://comparateur-offres.energie-info.fr/');
     gl.setBillContext(countries.find(c => c.code === 'DE'));
     t('Deutschland: kein amtliches Portal', gl.billPortal() === null);
+
+    // v3.15.0 (C1) — ⓘ an Länderwerten: Wert, Gültigkeit, Quelle (nur mit abgerufenem Wortlaut), nächste Prüfung; Daten aus
+    // dem Profil des Servers (De\DeRules::valueSources), in einem Land ohne eigenes Modul kein ⓘ
+    const de = countries.find(c => c.code === 'DE');
+    const openCv = (html) => {
+      global.document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      main.innerHTML = `<p>${html}</p>`;
+      main.querySelector('.info-btn')?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+      return global.document.querySelector('.info-pop');
+    };
+    const cvText = (pop) => (pop?.textContent || '').replace(/\s+/g, ' ').trim();
+    t('Länderwerte im Profil DE: CO₂-Preis, Pauschale, Umsatzsteuer, CO₂-Aufteilung, Grundversorgung',
+      // v3.15.0 (co2) — dazu der CO₂-Preis für Wärme aus Anlagen im EU-ETS 1
+      JSON.stringify(Object.keys(de?.value_sources || {})) === JSON.stringify(['co2_price', 'co2_price_heat', 'ev_flat_rate', 'vat', 'co2_split', 'basic_notice', 'para14a', 'enfg_kwkg', 'enfg_offshore'])
+      && countries.filter(c => c.value_sources).length === 1, JSON.stringify(Object.keys(de?.value_sources || {})));
+    const rev = de.value_sources.co2_price.next_review;
+    let cv = openCv(gl.countryInfo('co2_price', { term: 'CO₂-Preis', year: 2026 }));
+    const norm = cv?.querySelector('[data-role="country-value-norm"]');
+    t('ⓘ CO₂-Preis 2026: Wert, „gilt für 2026“, Norm mit Verweis, Abrufdatum, nächste Prüfung, kein Rat',
+      /60 €\/t · gilt für 2026/.test(cvText(cv)) && norm?.textContent === '§ 10 BEHG, § 4 CO2KostAufG' && /^https:\/\//.test(norm?.getAttribute('href') || '')
+      && /Wortlaut abgerufen am \d\d\.\d\d\.\d{4}/.test(cvText(cv)) && cvText(cv).includes(`Nächste Prüfung: ${rev.slice(8, 10)}.${rev.slice(5, 7)}.${rev.slice(0, 4)}`)
+      && cvText(cv).includes('Hinweis, keine Rechtsberatung.') && cv?.querySelector('.info-pop__term')?.textContent === 'CO₂-Preis', cvText(cv));
+    const pending = de.value_sources.co2_price.rows.find(r => r.pending);
+    if (pending) {
+      cv = openCv(gl.countryInfo('co2_price', { term: 'CO₂-Preis', year: Number(pending.valid_from.slice(0, 4)) }));
+      t('ⓘ CO₂-Preis eines noch nicht veröffentlichten Jahres: „noch nicht veröffentlicht, erwartet bis …“, Quelle der Regel',
+        /noch nicht veröffentlicht, erwartet bis \d\d\.\d\d\.\d{4}/.test(cvText(cv)) && !!cv?.querySelector('[data-role="country-value-norm"]'), cvText(cv));
+    }
+    cv = openCv(gl.countryInfo('co2_price', { term: 'CO₂-Preis', year: 2099 }));
+    t('ⓘ CO₂-Preis ohne Wert: „steht noch kein Wert fest“', /Für 2099 steht noch kein Wert fest/.test(cvText(cv)), cvText(cv));
+    cv = openCv(gl.countryInfo('ev_flat_rate', { term: 'Strompreispauschale', year: 2026 }));
+    t('ⓘ Pauschale 2026: Wert und Gültigkeit; ohne abgerufenen Wortlaut keine Quelle',
+      /34 ct\/kWh · gilt für 2026/.test(cvText(cv)) && !cv?.querySelector('[data-role="country-value-source"]'), cvText(cv));
+    cv = openCv(gl.countryInfo('vat', { term: 'Umsatzsteuer', year: 2023, utility: 'gas' }));
+    t('ⓘ Umsatzsteuer Gas 2023: Regelsatz und der befristet ermäßigte Satz',
+      /19 %.*gilt ohne Befristung/.test(cvText(cv)) && /7 % · gilt vom 01\.10\.2022 bis 31\.03\.2024/.test(cvText(cv)) && cvText(cv).includes('§ 12 Abs. 1 UStG'), cvText(cv));
+    cv = openCv(gl.countryInfo('vat', { term: 'Umsatzsteuer', year: 2023, utility: 'heizoel' }));
+    t('… Heizöl 2023: nur der Regelsatz', !/7 %/.test(cvText(cv)) && /19 %/.test(cvText(cv)), cvText(cv));
+    cv = openCv(gl.countryInfo('basic_notice', { term: 'Frist', on: '2026-12-15', utility: 'gas' }));
+    t('ⓘ Grundversorgung Gas: 14 Tage, ohne Befristung, § 20 GasGVV', /14 Tage · gilt ohne Befristung/.test(cvText(cv)) && cvText(cv).includes('§ 20 GasGVV'), cvText(cv));
+    cv = openCv(gl.countryInfo('co2_split', { term: 'Anteil Vermieter', year: 2026 }));
+    t('ⓘ CO₂-Aufteilung: Stufenmodell mit Quelle, ohne Zahl', /gilt ohne Befristung/.test(cvText(cv)) && cvText(cv).includes('Anlage zu §§ 5 bis 7 CO2KostAufG'), cvText(cv));
+    // v3.15.0 (Feinschliff, Vermerk B3 § 2) — Karte § 14a: Festlegung und Umlagen aus dem Länderkern, ct/kWh mit drei Stellen
+    cv = openCv(gl.countryInfo('enfg_kwkg', { term: 'KWKG-Umlage', year: 2027 }));
+    t('ⓘ KWKG-Umlage 2027: 0,451 ct/kWh (nicht „0“), gilt für 2027, Quelle mit Abrufdatum', /0,451 ct\/kWh · gilt für 2027/.test(cvText(cv))
+      && !!cv?.querySelector('[data-role="country-value-source"]') && /nächste Prüfung/i.test(cvText(cv)), cvText(cv));
+    cv = openCv(gl.countryInfo('enfg_offshore', { term: 'Offshore-Netzumlage', year: 2027 }));
+    t('ⓘ Offshore-Netzumlage 2027: 1,143 ct/kWh', /1,143 ct\/kWh · gilt für 2027/.test(cvText(cv)), cvText(cv));
+    cv = openCv(gl.countryInfo('para14a', { term: 'Quelle und Gültigkeit:', on: '2026-12-15' }));
+    t('ⓘ § 14a: Festlegung ohne Zahl, gilt seit 01.01.2024, Quelle BK8-22/010-A, kein Rat', /gilt seit 01\.01\.2024/.test(cvText(cv))
+      && /BK8-22\/010-A/.test(cvText(cv)) && /keine Rechtsberatung/.test(cvText(cv)) && !/\d ct/.test(cvText(cv)), cvText(cv));
+    gl.setBillContext(countries.find(c => c.code === 'AT'));
+    t('Land ohne eigenes Modul (AT): kein ⓘ an Länderwerten', gl.countryInfo('co2_price', { term: 'x', year: 2026 }) === '' && gl.countryValueHtml('vat', { year: 2026 }) === '');
+    gl.setBillContext(de);
+    global.document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   } catch (e) { t('ⓘ: Popover', false, e.message); }
 
   try {
@@ -3137,7 +3624,7 @@ async function renderView(modPath, params = [], ctx = {}) {
     await new Promise(r => setTimeout(r, 400));
     const headsOf = (tbl) => tbl ? [...tbl.querySelectorAll('thead th')].map(th => th.textContent) : [];
     // v2.16.0 — Datentabellen der Diagramme beginnen ebenfalls mit „Monat“; gemeint ist die Monatstabelle
-    const monthTbl = [...view.querySelectorAll('.table')].find(tb => headsOf(tb)[0] === 'Monat' && !tb.closest('.chart-data'));
+    const monthTbl = [...view.querySelectorAll('.table')].find(tb => headsOf(tb)[0] === 'Monat' && !tb.closest('[data-fold="chart-data"]'));
     const heads = headsOf(monthTbl);
     const cHeads = headsOf(view.querySelector('.contracts-table'));
     t('utility(pv_einspeisung): Untertitel Einspeisung', view.textContent.includes('Einspeisung · Vergütung'));
@@ -3148,7 +3635,7 @@ async function renderView(modPath, params = [], ctx = {}) {
     const co2Val = [...view.querySelectorAll('.kpi')].find(k => /vermieden/.test(k.textContent))?.querySelector('.kpi__value')?.textContent.trim() || '';
     t('utility(pv_einspeisung): vermiedenes CO₂ ohne Minus', /^\d/.test(co2Val), co2Val);
     t('utility(pv_einspeisung): Legende mit Rückforderung statt Nachzahlung',
-      view.textContent.includes('Saldo: + Guthaben, − Rückforderung.') && !view.textContent.includes('− Nachzahlung'));
+      view.textContent.includes('Saldo: + noch offen, − zu viel erhalten.') && !view.textContent.includes('− Nachzahlung'));
     // Der Netzbetreiber zahlt: verdient und erhalten, nicht verbraucht und bezahlt
     t('utility(pv_einspeisung): Vertrag mit Vergütung und Erhalten',
       cHeads.includes('Vergütung') && cHeads.includes('Erhalten') && !cHeads.includes('Verbraucht') && !cHeads.includes('Bezahlt'), cHeads.join('|'));
@@ -3162,18 +3649,24 @@ async function renderView(modPath, params = [], ctx = {}) {
     const slot = () => pv.view.querySelector('[data-role="feed-in-payouts"]');
     const rows = () => slot()?.querySelectorAll('[data-fip-delete]').length ?? 0;
     for (let i = 0; i < 100 && !slot()?.querySelector('[data-role="fip-add"]'); i++) await nap(50);
-    // das Schaufenster bringt zwei Auszahlungen mit (Jahresabrechnung 2025, Abschlag erstes Quartal 2026)
+    // das Schaufenster bringt die Jahresabrechnung 2025 als Auszahlung mit; v3.15.0 (#128) — seit 2026 zahlt der Netzbetreiber
+    // Abschläge nach Plan (bis 3.14 stand dort der Abschlag des ersten Quartals 2026 als zweite Auszahlung)
     const before = (await (await fetch(`${HOST}/api/feed-in-payouts`)).json())?.data?.map(p => p.id) || [];
     t('Paket vertrag: Saldo-Karte der Einspeisung mit „Auszahlung erfassen“ und den Auszahlungen des Schaufensters',
-      /Auszahlung erfassen/.test(slot()?.textContent || '') && before.length >= 2 && rows() === before.length, `${rows()} / ${before.length}`);
+      /Auszahlung erfassen/.test(slot()?.textContent || '') && before.length >= 1 && rows() === before.length, `${rows()} / ${before.length}`);
     slot().querySelector('[data-role="fip-add"]').click();
     slot().querySelector('#fip-amount').value = '100';
     slot().querySelector('[data-role="fip-form"]').dispatchEvent(new global.window.Event('submit', { cancelable: true }));
-    const got = () => pv.view.querySelector('[data-role="balance-payouts-received"]')?.textContent || '';
+    // mit Plan: „Bereits ausgezahlt“ sind die Abschläge bis heute; die neue Auszahlung (heute, ohne Zeitraum) liegt im Plan und
+    // zählt nicht noch einmal, der Hinweis sagt es
+    const got = () => pv.view.querySelector('[data-role="balance-advances-received"]')?.textContent || '';
     for (let i = 0; i < 100 && rows() !== before.length + 1; i++) await nap(50);
+    for (let i = 0; i < 100 && !pv.view.querySelector('[data-role="payouts-in-plan"]'); i++) await nap(50);
     const label = pv.view.querySelector('[data-role="balance-current-label"]')?.textContent || '';
     t('Paket vertrag: nach dem Erfassen „Bereits ausgezahlt“ und „Noch offen“, die Auszahlung in der Liste',
-      /\d,\d\d/.test(got()) && /Noch offen/.test(label) && rows() === before.length + 1, `${got()} | ${label} | ${rows()}`);
+      /\d,\d\d/.test(got()) && /Noch offen/.test(label) && rows() === before.length + 1
+      && /^1 Auszahlung liegt in den Monaten des Abschlagsplans/.test(pv.view.querySelector('[data-role="payouts-in-plan"]')?.textContent || ''),
+      `${got()} | ${label} | ${rows()}`);
     // die neue steht oben (Tag heute, die Liste beginnt mit der jüngsten)
     slot()?.querySelector('[data-fip-delete]')?.click();
     for (let i = 0; i < 100 && rows() !== before.length; i++) await nap(50);
@@ -3301,7 +3794,7 @@ async function renderView(modPath, params = [], ctx = {}) {
     const bal = view.querySelector('.balance-col__value--credit, .balance-col__value--due');
     t('utility(gas): Saldo als Guthaben/Nachzahlung ohne Minus',
       !!bal && !/^[\s]*[−-]/.test(bal.textContent), bal?.textContent.trim());
-    t('utility(gas): Legende zum Vorzeichen', view.textContent.includes('Saldo: + Guthaben, − Nachzahlung.'));
+    t('utility(gas): Legende zum Vorzeichen', view.textContent.includes('Saldo: + zu viel gezahlt, − zu wenig gezahlt.'));
     t('utility(gas): Grundpreis ausgeschrieben', !/\bGP\b/.test(view.textContent) && /Grundpreis/.test(view.textContent));
   } catch (e) { t('utility(gas): E1', false, e.message); }
 
@@ -3318,7 +3811,7 @@ async function renderView(modPath, params = [], ctx = {}) {
     const { view } = await renderView(`${ROOT}/views/forecast.js`);
     await new Promise(r => setTimeout(r, 600));
     t('forecast: ⓘ am Saldo, Vorzeichen-Legende',
-      !!view.querySelector('#fc-table th .info-btn[data-glossary="balance"]') && view.textContent.includes('Saldo: + Guthaben'));
+      !!view.querySelector('#fc-table th .info-btn[data-glossary="balance"]') && view.textContent.includes('Saldo: + zu viel gezahlt'));
   } catch (e) { t('forecast: E1', false, e.message); }
 
   try {
@@ -3326,6 +3819,12 @@ async function renderView(modPath, params = [], ctx = {}) {
     await new Promise(r => setTimeout(r, 600));
     // v2.13.0 (Review UI-27) — Spaltenerklärungen sichtbar statt nur im Tooltip
     t('tariff: keine Erklärung nur im Tooltip', !view.querySelector('th[title]'));
+    // v3.15.0 (Sichtung E84) — „Kostenverlauf im Vergleichszeitraum“ mit Tabelle: je Monat eine Zeile, je Tarif eine Spalte
+    const sc = (global.Chart.instances || []).filter(i => i.canvas?.id === 't-switch-chart' && !i.destroyed).pop();
+    const sw = view.querySelector('#t-switch-chart')?.closest('.card')?.querySelector('[data-fold="chart-data"]');
+    t('tariff: Kostenverlauf mit Datentabelle', !!sc && !!sw && sw.querySelectorAll('tbody tr').length === sc.config.data.labels.length
+      && sw.querySelectorAll('thead th').length === sc.config.data.datasets.length + 1,
+      sw ? `${sw.querySelectorAll('tbody tr').length} Zeilen, ${sw.querySelectorAll('thead th').length} Spalten` : 'kein Diagramm/keine Tabelle');
   } catch (e) { t('tariff: E1', false, e.message); }
 
   // ── 17. v2.15.0 — Diagramme, die stimmen (F1) ──
@@ -3376,11 +3875,21 @@ async function renderView(modPath, params = [], ctx = {}) {
   try {
     const { view } = await renderView(`${ROOT}/views/dashboard.js`);
     await new Promise(r => setTimeout(r, 700));
-    t('dashboard: jede Karte nennt ihren Zeitraum', view.querySelectorAll('.dash-window').length >= 1
-      && [...view.querySelectorAll('.dash-window')].every(p => /^Zeitraum: /.test(p.textContent)));
+    // v3.15.0 (Feinschliff fs3, A5-09) — der Zeitraum, den die Mehrheit der Kacheln teilt, steht einmal über der Reihe; in
+    // einer Kachel steht nur ein eigener, abweichender. Jede Kachel hat damit genau einen Zeitraum. (Die Daten hier: die
+    // Arten enden an verschiedenen Tagen, also ohne Satz über der Reihe; mit Satz prüft es der Block „Feinschliff fs3“.)
+    const tilesWin = view.querySelector('[data-role="tiles-window"]');
+    const tiles = [...view.querySelectorAll('.art-kachel')];
+    const ownWin = tiles.map(k => k.querySelector('.dash-window')).filter(Boolean);
+    const shared = tiles.length - ownWin.length;
+    t('dashboard: jede Karte nennt ihren Zeitraum, ein gemeinsamer nur einmal über der Reihe', tiles.length >= 2
+      && view.querySelectorAll('[data-role="tiles-window"]').length <= 1
+      && [tilesWin, ...ownWin].filter(Boolean).every(p => /^Zeitraum: /.test(p.textContent))
+      && (tilesWin ? shared * 2 > tiles.length && ownWin.every(p => p.textContent !== tilesWin.textContent) : shared === 0),
+    `${tiles.length} Kacheln, eigene ${ownWin.length}, Kopf „${tilesWin?.textContent || ''}“`);
     const [dc] = chartOn('dash-chart');
     t('dashboard: Verlauf mit Theme-Farben und Datentabelle', !!dc && typeof dc.config.data.datasets[0]?.borderColor === 'function'
-      && view.querySelectorAll('[data-role="chart-extra"] details.chart-data tbody tr').length > 0);
+      && view.querySelectorAll('[data-role="chart-extra"] [data-fold="chart-data"] tbody tr').length > 0);
     t('dashboard: Trend nennt denselben Zeitraum ein Jahr zuvor', [...view.querySelectorAll('.kpi__trend')].every(s => /ein Jahr zuvor/.test(s.getAttribute('aria-label') || '')));
   } catch (e) { t('dashboard: F1', false, e.message); }
 
@@ -3398,8 +3907,8 @@ async function renderView(modPath, params = [], ctx = {}) {
     const [yc] = chartOn('ch-years');
     const dashes = (yc?.config?.data?.datasets || []).map(d => JSON.stringify(d.borderDash));
     t('analyse(strom): Jahre unterscheiden sich nicht nur in der Farbe', dashes.length < 2 || new Set(dashes).size === dashes.length, dashes.join(' '));
-    t('analyse(strom): Saison und Jahre als Tabelle', !!view.querySelector('[data-role="seasonal-data"] details.chart-data')
-      && !!view.querySelector('[data-role="years-data"] details.chart-data'));
+    t('analyse(strom): Saison und Jahre als Tabelle', !!view.querySelector('[data-role="seasonal-data"] [data-fold="chart-data"]')
+      && !!view.querySelector('[data-role="years-data"] [data-fold="chart-data"]'));
   } catch (e) { t('analyse(strom): F1', false, e.message); }
 
   try {
@@ -3432,9 +3941,26 @@ async function renderView(modPath, params = [], ctx = {}) {
     const [bc] = chartOn('balance-chart');
     const bds = bc?.config?.data?.datasets || [];
     t('utility(gas): Saldo-Verlauf mit Kosten und Bezahltem', bds.length === 2 && bds.every(d => d.data.length >= 2)
-      && !!view.querySelector('.balance-path details.chart-data tbody tr') && /am Ende (Guthaben|Nachzahlung)/.test(view.querySelector('#balance-chart')?.getAttribute('aria-label') || ''),
+      && !!view.querySelector('.balance-path [data-fold="chart-data"] tbody tr') && /am Ende .*(zu viel|fehlen)/.test(view.querySelector('#balance-chart')?.getAttribute('aria-label') || ''),
       view.querySelector('#balance-chart')?.getAttribute('aria-label'));
     const [mc] = chartOn('month-chart');
+    // v3.15.0 (Sichtung E84) — unter dem Monatsdiagramm dieselben Reihen als Tabelle (Vorjahr, Jahr, Temperatur),
+    // im Aufklapper der App und zu; die Zahl rechts nennt die Zeilen
+    {
+      const fold = view.querySelector('#month-chart')?.closest('.card')?.querySelector('[data-fold="chart-data"]');
+      const rows = fold ? [...fold.querySelectorAll('tbody tr')] : [];
+      const heads = fold ? [...fold.querySelectorAll('thead th')].map(th => th.textContent) : [];
+      const mds2 = mc?.config?.data?.datasets || [];
+      const mainDs = mds2.find(d => d.type === 'bar' && d.order === 3);
+      const shownIdx = mainDs ? mainDs.data.findIndex(v => v != null) : -1;
+      const cellOf = (i, col) => rows[i]?.children[col]?.textContent || '';
+      t('utility(gas): Monatsdiagramm mit Datentabelle aus denselben Reihen', !!fold && !fold.classList.contains('fold--open')
+        && rows.length === (mc?.config?.data?.labels || []).length && heads.length === mds2.length + 1
+        && heads.slice(1).every((h, i) => h.startsWith(mds2[i].label))
+        && shownIdx >= 0 && cellOf(shownIdx, heads.indexOf(mainDs.label)).replace(/\s.*$/, '') === new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 }).format(mainDs.data[shownIdx])
+        && new RegExp(`^${rows.length} Zeilen$`).test(fold.querySelector('[data-role="fold-count"]')?.textContent || ''),
+        `${heads.join('|')} · ${rows.length} Zeilen · ${shownIdx >= 0 ? cellOf(shownIdx, heads.indexOf(mainDs?.label)) : '–'}`);
+    }
     const mds = mc?.config?.data?.datasets || [];
     t('utility(gas): Vorjahr im Monatschart, links (order)', /zum Vergleich/.test(mds[0]?.label || '') && mds[0].order < (mds.find(d => typeof d.backgroundColor === 'function' && !/zum Vergleich|Vorperiode/.test(d.label || ''))?.order ?? 0),
       mds.map(d => `${d.label}:${d.order}`).join(' | '));
@@ -3473,6 +3999,503 @@ async function renderView(modPath, params = [], ctx = {}) {
     t('utility(strom): keine Bereinigung ohne Heizbezug', !view.querySelector('[data-chart-mode]')
       && ![...view.querySelectorAll('.table thead th')].some(th => /bereinigt/.test(th.textContent)));
   } catch (e) { t('utility(strom): F2', false, e.message); }
+
+  // ── v3.15.0 (#92) — Vergleichsjahr im Monatschart: Auswahl „Vergleich mit“ (ab Erfahren), festes Jahr, je Tab
+  //    gemerkt, gemessen und witterungsbereinigt (mit Hinweis, wenn das Vergleichsjahr dort keine Werte hat), im
+  //    Abrechnungsjahr die Perioden. Der Umschalter „Gemessen | Witterungsbereinigt“ zeichnet denselben Vergleich ──
+  try {
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    const cy = await import(`${ROOT}/lib/compare-year.js`);
+    const { STORAGE_PREFIXES } = await import(`${ROOT}/lib/demo-mode.js`);
+    const Y = [2023, 2024, 2025, 2026];
+    t('vergleichsjahr: Vorgabe Vorjahr; gewählt gilt nur ein anderes Jahr mit Werten (nicht das gezeigte, nicht das Vorjahr)',
+      JSON.stringify([cy.compareYearChoice(Y, 2026, null), cy.compareYearChoice(Y, 2026, 2023), cy.compareYearChoice(Y, 2023, 2023),
+        cy.compareYearChoice(Y, 2026, 2025), cy.compareYearChoice(Y, 2026, 2019), cy.compareYearChoice(Y, 2025, 2026)])
+      === JSON.stringify([{ year: 2025, isDefault: true }, { year: 2023, isDefault: false }, { year: 2022, isDefault: true },
+        { year: 2025, isDefault: true }, { year: 2025, isDefault: true }, { year: 2026, isDefault: false }]));
+    t('vergleichsjahr: Auswahl ohne gezeigtes Jahr, Vorjahr zuerst, dann das jüngste; ohne weiteres Jahr nichts zu wählen',
+      JSON.stringify(cy.compareYearOptions([2023, 2024, 2025, 2026, 2026], 2026)) === JSON.stringify([{ value: '', year: 2025 }, { value: '2024', year: 2024 }, { value: '2023', year: 2023 }])
+      && cy.compareYearOptions([2025, 2026], 2026).length === 0 && JSON.stringify(cy.compareYearOptions([2024, 2026], 2026)) === JSON.stringify([{ value: '', year: 2025 }, { value: '2024', year: 2024 }]));
+    const P = ['2022-09-01', '2023-09-01', '2024-09-01', '2025-09-01'].map(from => ({ from }));
+    const pc = (i, chosen) => { const r = cy.comparePeriodChoice(P, P[i], chosen); return [r.period?.from ?? null, r.isDefault]; };
+    t('vergleichsjahr: Abrechnungsjahr — Vorgabe die Periode davor, gewählt eine andere, Unbekanntes gilt nicht',
+      JSON.stringify([pc(3, null), pc(3, '2022-09-01'), pc(3, '2025-09-01'), pc(3, '2024-09-01'), pc(0, null), pc(3, '1999-01-01')])
+      === JSON.stringify([['2024-09-01', true], ['2022-09-01', false], ['2024-09-01', true], ['2024-09-01', true], [null, true], ['2024-09-01', true]]));
+    t('vergleichsjahr: Abrechnungsjahr — Auswahl Vorperiode zuerst, dann die jüngste; ohne weitere nichts zu wählen',
+      JSON.stringify(cy.comparePeriodOptions(P, P[3]).map(o => [o.value, o.period?.from ?? null])) === JSON.stringify([['', '2024-09-01'], ['2023-09-01', '2023-09-01'], ['2022-09-01', '2022-09-01']])
+      && cy.comparePeriodOptions(P.slice(2), P[3]).length === 0);
+    const shown = [{ month: 1 }, { month: 2 }];
+    t('vergleichsjahr: Hinweis „keine bereinigten Werte“ nur, wenn das Vergleichsjahr in den gezeigten Monaten keinen hat',
+      JSON.stringify([cy.adjustedMissing([{ month: 1, heat_adjusted: null }, { month: 8, heat_adjusted: 512.3 }], shown),
+        cy.adjustedMissing([{ month: 1, heat_adjusted: null }, { month: 2, heat_adjusted: 0 }], shown),
+        cy.adjustedMissing([{ month: 8, heat_adjusted: 512.3 }], [{ month: 8 }]), cy.adjustedMissing([], shown),
+        cy.adjustedMissing([{ month: 3, heat_adjusted: null }], shown),
+        cy.adjustedMissing([{ slot: 1, month: 9, heat_adjusted: null }], [{ slot: 1, month: 9 }])]) === '[true,false,false,false,false,true]');
+    const mem = new Map();
+    const store = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) };
+    cy.storeCompare('gas', 'calendar', 2019, store);
+    cy.storeCompare('gas', 'billing', '2022-09-01', store);
+    cy.storeCompare('strom', 'calendar', 2020, store);
+    const kept = [cy.storedCompare('gas', 'calendar', store), cy.storedCompare('gas', 'billing', store), cy.storedCompare('strom', 'calendar', store)];
+    cy.storeCompare('gas', 'calendar', null, store);
+    const afterReset = [cy.storedCompare('gas', 'calendar', store), cy.storedCompare('gas', 'billing', store)];
+    mem.set(cy.COMPARE_KEY, JSON.stringify({ wasser: { calendar: '2019', billing: 7 } }));
+    t('vergleichsjahr: je Verbrauchsart und Jahresart gemerkt, Vorgabe entfernt die Wahl, Unbrauchbares gilt nicht, die Demo räumt den Schlüssel ab',
+      JSON.stringify(kept) === '[2019,"2022-09-01",2020]' && JSON.stringify(afterReset) === '[null,"2022-09-01"]'
+      && cy.storedCompare('wasser', 'calendar', store) === null && cy.storedCompare('wasser', 'billing', store) === null
+      && STORAGE_PREFIXES.some(p => cy.COMPARE_KEY.startsWith(p)), JSON.stringify([kept, afterReset]));
+
+    // Ansicht Gas, Kalenderjahr, gegen die Monatswerte vom Server
+    const bpm = await import(`${ROOT}/lib/billing-period.js`);
+    const lev = await import(`${ROOT}/lib/levels.js`);
+    // die Wahl „Kalender- oder Abrechnungsjahr“ steht im localStorage des Fensters (wie oben bei „Zuständig“)
+    try { globalThis.localStorage.setItem('et-probe', '1'); globalThis.localStorage.removeItem('et-probe'); }
+    catch { Object.defineProperty(global, 'localStorage', { value: global.window.localStorage, configurable: true, writable: true }); }
+    const modeBefore = bpm.periodMode();
+    const levelBefore = lev.currentLevel();
+    bpm.setPeriodMode('calendar');
+    lev.applyLevel('expert');
+    const { api: apiC } = await import(`${ROOT}/api.js`);
+    const gm = (await apiC.meters('gas'))[0];
+    const cons = await apiC.meterConsumption('gas', gm.id);
+    const monthly = cons.monthly || [];
+    const years = [...new Set(monthly.map(m => m.year))].sort((a, b) => a - b);
+    const latest = years[years.length - 1];
+    const full = latest - 1;
+    const row = (y, month) => monthly.find(m => m.year === y && m.month === month);
+    const monthsOf = (y) => monthly.filter(m => m.year === y).map(m => m.month);
+    // Werte des Vergleichsjahrs an den Monaten des gezeigten Jahres
+    const want = (shown, cmp, key) => monthsOf(shown).map(mo => row(cmp, mo)?.[key] ?? null);
+    const adjIn = (y, months) => months.some(mo => row(y, mo)?.heat_adjusted != null);
+    const cmpDs = () => (chartOn('month-chart').at(-1)?.config?.data?.datasets || []).find(d => /zum Vergleich|Vorperiode/.test(d.label || '')) || null;
+    const alt = (v) => v.querySelector('#month-chart')?.getAttribute('aria-label') || '';
+    const note = (v) => v.querySelector('[data-role="month-fussnote"]')?.textContent || '';
+    const pickYear = (v, y) => { const s = v.querySelector('[data-role="compare-year"]'); s.value = String(y); s.dispatchEvent(new global.window.Event('change', { bubbles: true })); };
+    const fresh = async (v, query = '') => {
+      const mod = await import(`${ROOT}/views/utility.js?r=${Date.now()}${Math.random()}`);
+      await mod.render(v, ['gas'], { query: new URLSearchParams(query) });
+      await sleep(900);
+    };
+    // vor der Zäsur der Beispieldaten: ein Jahr ganz ohne bereinigte Werte; daneben eines, das sie erst später im Jahr hat
+    const old = years.find(y => y < full && !monthly.some(m => m.year === y && m.heat_adjusted != null));
+    const partial = years.find(y => y < full && monthly.some(m => m.year === y && m.heat_adjusted != null) && !adjIn(y, monthsOf(latest)));
+    if (years.length < 3 || !old || !monthsOf(full).length || !adjIn(latest, monthsOf(full))) {
+      throw new Error(`Beispieldaten Gas passen nicht zum Test: Jahre ${years.join(',')}, ohne Bereinigung ${old}`);
+    }
+
+    let { view } = await renderView(`${ROOT}/views/utility.js`, ['gas']);
+    await sleep(900);
+    let sel = view.querySelector('[data-role="compare-year"]');
+    const opts = [...(sel?.options || [])].map(o => [o.value, o.textContent.trim()]);
+    t('vergleichsjahr(gas): „Vergleich mit“ ab Erfahren, Vorjahr vorgewählt, dann die übrigen Jahre, das jüngste zuerst',
+      !!sel && sel.closest('[data-min-level]')?.getAttribute('data-min-level') === 'advanced' && sel.value === ''
+      && /Vergleich mit/.test(sel.closest('label')?.textContent || '') && opts[0]?.[1] === `Vorjahr (${full})`
+      && JSON.stringify(opts.slice(1).map(o => o[0])) === JSON.stringify(years.filter(y => y < full).reverse().map(String)), JSON.stringify(opts));
+    t('vergleichsjahr(gas): Vorgabe wie bisher das Vorjahr', cmpDs()?.label === `${full} zum Vergleich`
+      && JSON.stringify(cmpDs()?.data) === JSON.stringify(want(latest, full, 'kwh')), cmpDs()?.label);
+
+    // ein älteres Jahr: gemessen mit seinen Werten; bereinigt hat es keine (vor der Zäsur) → Hinweis, kein Vergleich
+    pickYear(view, old);
+    await sleep(50);
+    t('vergleichsjahr(gas): gewähltes Jahr links im Diagramm, mit seinen Monatswerten, in der Kurzbeschreibung',
+      cmpDs()?.label === `${old} zum Vergleich` && JSON.stringify(cmpDs()?.data) === JSON.stringify(want(latest, old, 'kwh'))
+      && cmpDs()?.order < 3 && alt(view).includes(`Zum Vergleich ${old}:`), `${cmpDs()?.label} · ${alt(view).slice(-90)}`);
+    view.querySelector('[data-chart-mode="adjusted"]')?.click();
+    await sleep(50);
+    t('vergleichsjahr(gas): bereinigt, Vergleichsjahr ohne bereinigte Werte → Hinweis mit dem Jahr, keine Vergleichssäulen',
+      note(view).includes(`Für ${old} gibt es in diesen Monaten keine witterungsbereinigten Werte`) && !cmpDs(), note(view));
+    view.querySelector('[data-chart-mode="measured"]')?.click();
+    await sleep(50);
+    t('vergleichsjahr(gas): zurück auf gemessen — ohne Hinweis, wieder mit dem gewählten Jahr',
+      !/keine witterungsbereinigten/.test(note(view)) && cmpDs()?.label === `${old} zum Vergleich`);
+
+    // derselbe Tab, Seite neu (neues Modul, dieselbe Sitzung): die Wahl bleibt
+    await fresh(view);
+    t('vergleichsjahr(gas): nach dem Neuladen im selben Tab noch gewählt', view.querySelector('[data-role="compare-year"]')?.value === String(old)
+      && cmpDs()?.label === `${old} zum Vergleich`, cmpDs()?.label);
+    // festes Jahr: ein anderes gezeigtes Jahr vergleicht weiter mit dem gewählten
+    await fresh(view, `year=${full}`);
+    t('vergleichsjahr(gas): festes Jahr — ein anderes gezeigtes Jahr vergleicht weiter mit dem gewählten', cmpDs()?.label === `${old} zum Vergleich`, cmpDs()?.label);
+    // ein späteres Jahr als Vergleich, gemessen und bereinigt (mit dessen Werten, heat_adjusted)
+    pickYear(view, latest);
+    await sleep(50);
+    t('vergleichsjahr(gas): auch ein späteres Jahr, gemessen mit seinen Werten', cmpDs()?.label === `${latest} zum Vergleich`
+      && JSON.stringify(cmpDs()?.data) === JSON.stringify(want(full, latest, 'kwh')), JSON.stringify(cmpDs()?.data));
+    view.querySelector('[data-chart-mode="adjusted"]')?.click();
+    await sleep(50);
+    t('vergleichsjahr(gas): „Witterungsbereinigt“ behält das gewählte Jahr, mit dessen bereinigten Werten, ohne Hinweis',
+      cmpDs()?.label === `${latest} zum Vergleich` && JSON.stringify(cmpDs()?.data) === JSON.stringify(want(full, latest, 'heat_adjusted'))
+      && !/keine witterungsbereinigten/.test(note(view)), JSON.stringify(cmpDs()?.data));
+    // ist das gezeigte Jahr das gewählte, gilt dort das Vorjahr
+    await fresh(view);
+    t('vergleichsjahr(gas): ist das gezeigte Jahr das gewählte, gilt das Vorjahr', view.querySelector('[data-role="compare-year"]')?.value === ''
+      && cmpDs()?.label === `${full} zum Vergleich`, cmpDs()?.label);
+    // ein Jahr mit bereinigten Werten erst nach der Zäsur: in den gezeigten Monaten keine → derselbe Hinweis
+    if (partial) {
+      pickYear(view, partial);
+      view.querySelector('[data-chart-mode="adjusted"]')?.click();
+      await sleep(50);
+      t('vergleichsjahr(gas): bereinigte Werte nur in anderen Monaten → Hinweis „in diesen Monaten“', !cmpDs()
+        && note(view).includes(`Für ${partial} gibt es in diesen Monaten keine witterungsbereinigten Werte`), note(view));
+    }
+    // Einsteiger: die Auswahl ist ausgeblendet, es gilt das Vorjahr
+    pickYear(view, old);
+    lev.applyLevel('beginner');
+    await fresh(view);
+    t('vergleichsjahr(gas): Einsteiger vergleichen mit dem Vorjahr, auch mit gemerkter Wahl', cmpDs()?.label === `${full} zum Vergleich`, cmpDs()?.label);
+    lev.applyLevel('expert');
+
+    // Abrechnungsjahr: Perioden statt Jahre. Die gewählte Periode bekommt ihren Namen, die Werte an derselben Stelle (slot)
+    bpm.setPeriodMode('billing');
+    ({ view } = await renderView(`${ROOT}/views/utility.js`, ['gas']));
+    await sleep(900);
+    sel = view.querySelector('[data-role="compare-year"]');
+    const bOpts = [...(sel?.options || [])].map(o => [o.value, o.textContent.trim()]);
+    t('vergleichsjahr(gas, Abrechnungsjahr): Vorperiode vorgewählt, im Diagramm „Vorperiode …“', !!sel && sel.value === '' && /^Vorperiode \(/.test(bOpts[0]?.[1] || '')
+      && /^Vorperiode /.test(cmpDs()?.label || ''), `${JSON.stringify(bOpts)} · ${cmpDs()?.label}`);
+    const pick = bOpts[bOpts.length - 1];
+    const bp = await apiC.billingPeriods('gas', gm.id);
+    const bList = (bp?.periods || []).filter(p => (p.months || []).length);
+    const shownP = bList[bList.length - 1];
+    const pickP = bList.find(p => p.from === pick?.[0]);
+    sel.value = pick?.[0] ?? '';
+    sel.dispatchEvent(new global.window.Event('change', { bubbles: true }));
+    await sleep(50);
+    t('vergleichsjahr(gas, Abrechnungsjahr): gewählte Periode „… zum Vergleich“ mit ihren Monaten an derselben Stelle',
+      !!pick?.[0] && !!pickP && cmpDs()?.label === `${pick[1]} zum Vergleich`
+      && JSON.stringify(cmpDs()?.data) === JSON.stringify((shownP?.months || []).map((m, i) => pickP.months[i]?.kwh ?? null)), `${cmpDs()?.label} · ${JSON.stringify(cmpDs()?.data)}`);
+    // v3.15.0 (#92, Paket a12b) — Abrechnungsjahr witterungsbereinigt: Die Monate der Perioden tragen `heat_adjusted` vom
+    // Server (BillingPeriodService), damit gilt der Umschalter auch hier, ohne eigene Rechnung im Browser. Doku:
+    // ansichten.md, doc-claim billing-adjusted. Die gewählte (älteste) Periode liegt vor der Zäsur: bereinigt der Hinweis
+    const mainDs = () => (chartOn('month-chart').at(-1)?.config?.data?.datasets || []).find(d => d.order === 3) || null;
+    const periodAdj = (shownP?.months || []).some(m => m.heat_adjusted != null);
+    const pickAdj = (pickP?.months || []).some(m => m.heat_adjusted != null);
+    const adjCol = (v) => [...v.querySelectorAll('[data-sicht="months"] th')].some(th => th.textContent.trim().startsWith('bereinigt'));
+    view.querySelector('[data-chart-mode="adjusted"]')?.click();
+    await sleep(50);
+    t('vergleichsjahr(gas, Abrechnungsjahr): Umschalter „Gemessen | Witterungsbereinigt“, bereinigt die Werte der Periode vom Server, Spalte „bereinigt“',
+      periodAdj && !!view.querySelector('[data-chart-mode="adjusted"]') && adjCol(view)
+      && JSON.stringify(mainDs()?.data) === JSON.stringify((shownP?.months || []).map(m => m.heat_adjusted ?? null)),
+      `bereinigt in den Perioden: ${periodAdj} · ${JSON.stringify(mainDs()?.data)}`);
+    t('vergleichsjahr(gas, Abrechnungsjahr): bereinigt gegen eine Periode ohne bereinigte Werte → Hinweis mit ihrem Namen',
+      !pickAdj && !cmpDs() && note(view).includes(`Für ${pick?.[1]} gibt es in diesen Monaten keine witterungsbereinigten Werte`), note(view));
+    sel = view.querySelector('[data-role="compare-year"]');
+    sel.value = '';
+    sel.dispatchEvent(new global.window.Event('change', { bubbles: true }));
+    await sleep(50);
+    const prevP = bList[bList.length - 2];
+    t('vergleichsjahr(gas, Abrechnungsjahr): bereinigt gegen die Vorperiode mit deren Werten an derselben Stelle',
+      /^Vorperiode /.test(cmpDs()?.label || '') && (prevP?.months || []).some(m => m.heat_adjusted != null)
+      && JSON.stringify(cmpDs()?.data) === JSON.stringify((shownP?.months || []).map((m, i) => prevP.months[i]?.heat_adjusted ?? null)),
+      `${cmpDs()?.label} · ${JSON.stringify(cmpDs()?.data)}`);
+    view.querySelector('[data-chart-mode="measured"]')?.click();
+    await sleep(50);
+    t('vergleichsjahr(gas, Abrechnungsjahr): Vorgabe wieder gewählt → „Vorperiode …“', /^Vorperiode /.test(cmpDs()?.label || ''), cmpDs()?.label);
+    // eine Periode ganz vor der Zäsur: keine bereinigten Werte, kein Umschalter, keine Spalte (wie bis v3.14 überall im Abrechnungsjahr)
+    const oldP = bList.find(p => p.months.every(m => m.heat_adjusted == null));
+    if (!oldP) throw new Error('Beispieldaten Gas: keine Periode ganz vor der Zäsur');
+    await fresh(view, `period=${oldP.from}`);
+    t('vergleichsjahr(gas, Abrechnungsjahr): Periode ohne bereinigte Werte → kein Umschalter, keine Spalte „bereinigt“',
+      !!mainDs() && (mainDs().data || []).length === oldP.months.length && !view.querySelector('[data-chart-mode]') && !adjCol(view),
+      `${oldP.from} · ${(mainDs()?.data || []).length} Monate`);
+    bpm.setPeriodMode(modeBefore);
+    lev.applyLevel(levelBefore);
+  } catch (e) { t('vergleichsjahr: #92', false, e.stack || e.message); }
+
+  // ── v3.15.0 (#92, Paket a12b) — Analyse: Jahresvergleich „Gemessen | Witterungsbereinigt“ aus denselben Zeilen
+  //    (Kalenderjahr: Monatszeilen, Abrechnungsjahr: Periodenmonate vom Server). Doku: ansichten.md, doc-claim years-adjusted ──
+  {
+    const bpm = await import(`${ROOT}/lib/billing-period.js`);
+    const lev = await import(`${ROOT}/lib/levels.js`);
+    const modeBefore = bpm.periodMode();
+    const levelBefore = lev.currentLevel();
+    try {
+      const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+      lev.applyLevel('expert');
+      bpm.setPeriodMode('calendar');
+      const { api: apiA } = await import(`${ROOT}/api.js`);
+      const gm = (await apiA.meters('gas'))[0];
+      const monthly = (await apiA.meterConsumption('gas', gm.id)).monthly || [];
+      const yrs = [...new Set(monthly.map(m => m.year))].sort((a, b) => a - b);
+      const withAdj = yrs.filter(y => monthly.some(m => m.year === y && m.heat_adjusted != null));
+      const without = yrs.filter(y => !withAdj.includes(y));
+      const yearsDs = () => chartOn('ch-years').at(-1)?.config?.data?.datasets || [];
+      const open = async (utility) => {
+        const { view } = await renderView(`${ROOT}/views/analysis.js`, [utility]);
+        await sleep(700);
+        const sel = view.querySelector('#util-select');
+        if (sel && sel.value !== utility) { sel.value = utility; sel.dispatchEvent(new global.window.Event('change')); await sleep(900); }
+        return view;
+      };
+      let view = await open('gas');
+      const btn = (m) => view.querySelector(`[data-years-mode="${m}"]`);
+      const yNote = () => view.querySelector('[data-role="years-adjusted-note"]');
+      t('analyse(gas, #92): Jahresvergleich mit „Gemessen | Witterungsbereinigt“ ab Erfahren, gemessen vorgewählt, alle Jahre',
+        !!btn('adjusted') && btn('measured')?.getAttribute('aria-pressed') === 'true'
+        && btn('adjusted').closest('[data-min-level]')?.getAttribute('data-min-level') === 'advanced'
+        && JSON.stringify(yearsDs().map(d => d.label)) === JSON.stringify(yrs.map(String)) && yNote()?.hidden === true,
+        JSON.stringify(yearsDs().map(d => d.label)));
+      btn('adjusted').click();
+      await sleep(50);
+      const want = (y) => Array.from({ length: 12 }, (_, i) => monthly.find(m => m.year === y && m.month === i + 1)?.heat_adjusted ?? null);
+      const ds = yearsDs();
+      // genau ein Diagramm auf der Fläche: das alte ist weg (Chart.js verweigert sonst eine zweite Zeichnung auf derselben Fläche)
+      const onCanvas = () => (global.Chart.instances || []).filter(i => i.canvas === view.querySelector('#ch-years') && !i.destroyed).length;
+      t('analyse(gas, #92): bereinigt die Werte `heat_adjusted` der Monatszeilen; Jahre ohne fehlen und stehen im Satz darunter',
+        onCanvas() === 1 && withAdj.length >= 2 && without.length > 0 && JSON.stringify(ds.map(d => d.label)) === JSON.stringify(withAdj.map(String))
+        && withAdj.every((y, i) => JSON.stringify(ds[i].data) === JSON.stringify(want(y)))
+        && yNote()?.hidden === false && yNote().textContent.includes(`Ohne witterungsbereinigte Werte: ${without.join(', ')}`)
+        && btn('adjusted').getAttribute('aria-pressed') === 'true', `${JSON.stringify(ds.map(d => d.label))} · ${yNote()?.textContent}`);
+      const [pa, pb] = withAdj.slice(-2);
+      const yoyTitle = view.querySelector('[data-role="yoy"] .card__title')?.textContent || '';
+      t('analyse(gas, #92): die Tabelle darunter folgt dem Umschalter (die letzten zwei Jahre mit bereinigten Werten, mit dem Satz)',
+        yoyTitle.includes(String(pa)) && yoyTitle.includes(String(pb)) && !!view.querySelector('[data-role="yoy"] [data-role="yoy-adjusted"]'), yoyTitle);
+      btn('measured').click();
+      await sleep(50);
+      t('analyse(gas, #92): zurück auf gemessen — alle Jahre, ohne Satz', JSON.stringify(yearsDs().map(d => d.label)) === JSON.stringify(yrs.map(String))
+        && yNote()?.hidden === true && !view.querySelector('[data-role="yoy-adjusted"]'));
+
+      // Abrechnungsjahr: die Periodenmonate vom Server, an ihrer Stelle (slot)
+      bpm.setPeriodMode('billing');
+      view = await open('gas');
+      const bList = ((await apiA.billingPeriods('gas', gm.id))?.periods || []).filter(p => (p.months || []).length);
+      btn('adjusted')?.click();
+      await sleep(50);
+      const bds = yearsDs();
+      const adjP = bList.filter(p => p.months.some(m => m.heat_adjusted != null));
+      t('analyse(gas, Abrechnungsjahr, #92): bereinigt die Periodenmonate vom Server, Perioden ohne bereinigte Werte fehlen',
+        adjP.length >= 2 && adjP.length < bList.length && bds.length === adjP.length
+        && adjP.every((p, i) => JSON.stringify(bds[i].data.filter(v => v != null)) === JSON.stringify(p.months.map(m => m.heat_adjusted).filter(v => v != null))),
+        `${bds.length} von ${bList.length} · ${JSON.stringify(bds.map(d => d.label))}`);
+      btn('measured')?.click();
+
+      // Strom: kein Wetterbezug, kein Umschalter
+      bpm.setPeriodMode('calendar');
+      view = await open('strom');
+      t('analyse(strom, #92): ohne Wetterbezug kein Umschalter am Jahresvergleich', !!view.querySelector('#ch-years') && !view.querySelector('[data-years-mode]'));
+    } catch (e) { t('analyse: Jahresvergleich bereinigt (#92)', false, e.stack || e.message); }
+    finally { bpm.setPeriodMode(modeBefore); lev.applyLevel(levelBefore); }
+  }
+
+  // ── v3.15.0 (#93) — Foto nachträglich: „Foto hinzufügen“ an Ständen ohne Foto; gespeichert wird nur das Foto,
+  //    die Texterkennung prüft den Stand gegen und ändert ihn nie ──
+  try {
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    const until = async (fn, ms = 3000) => { for (let i = 0; i < ms / 25 && !fn(); i++) await sleep(25); return fn(); };
+    const rp = await import(`${ROOT}/components/reading-photo.js`);
+    t('foto: Gegenprobe passt unter 1 Einheit Abstand (1 genau passt nicht), ohne Wert keine Aussage',
+      JSON.stringify([rp.ocrMatches(12345.6, 12345.6), rp.ocrMatches(12346.59, 12345.6), rp.ocrMatches(12346.6, 12345.6),
+        rp.ocrMatches(12344.61, 12345.6), rp.ocrMatches(12344.6, 12345.6), rp.ocrMatches(null, 1), rp.ocrMatches('x', 1)]) === '[true,true,false,true,false,null,null]');
+    t('foto: Speichern schickt nur das Foto', JSON.stringify(rp.photoPatch('att_0123456789abcdef')) === '{"attachment_id":"att_0123456789abcdef"}');
+
+    const { api: apiF } = await import(`${ROOT}/api.js`);
+    const gm = (await apiF.meters('gas'))[0];
+    const jpeg = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k=', 'base64');
+    // ein Stand mit Foto und ein vorgemerkter Stand in der Zukunft: beide ohne Knopf (danach wieder wie vorher)
+    const past = (await apiF.readings('gas', gm.id)).filter(r => !r.is_future && !r.attachment_id);
+    const withPhoto = past[past.length - 1];
+    const att = await apiF.uploadAttachment(new Blob([jpeg], { type: 'image/jpeg' }), 'reading_photo');
+    await apiF.updateReading('gas', withPhoto.id, { attachment_id: att.id });
+    const later = new Date(Date.now() + 40 * 86400000).toISOString().slice(0, 10);
+    const future = await apiF.createReading('gas', { meter_id: gm.id, date: later, counter: Number(withPhoto.counter) + 500, note: '' });
+    let stored = [];
+    try {
+      stored = await apiF.readings('gas', gm.id);
+      const { view } = await renderView(`${ROOT}/views/utility.js`, ['gas'], { query: new URLSearchParams('view=readings') });
+      await sleep(900);
+      const yearSel = view.querySelector('[data-role="list-year"]');
+      if (yearSel) { yearSel.value = 'all'; yearSel.dispatchEvent(new global.window.Event('change', { bubbles: true })); await sleep(900); }
+      const rows = [...view.querySelectorAll('[data-reading-id]')];
+      const byId = new Map(stored.map(r => [r.id, r]));
+      const wrong = rows.filter(tr => {
+        const r = byId.get(tr.dataset.readingId);
+        const has = !!tr.querySelector('[data-action="add-photo"]');
+        return !r || has !== (!r.attachment_id && !r.is_future);
+      });
+      const rowOf = (id) => rows.find(tr => tr.dataset.readingId === id);
+      t('foto: „Foto hinzufügen“ genau an Ständen ohne Foto, nicht am Stand mit Foto, nicht am vorgemerkten',
+        rows.length > 2 && wrong.length === 0 && !!rowOf(withPhoto.id)?.querySelector('[data-action="view-photo"]')
+        && !rowOf(withPhoto.id)?.querySelector('[data-action="add-photo"]') && !!rowOf(future.id) && !rowOf(future.id).querySelector('[data-action="add-photo"]'),
+        `${rows.length} Zeilen, falsch: ${wrong.length}`);
+    } finally {
+      await apiF.updateReading('gas', withPhoto.id, { attachment_id: null }).catch(() => {});
+      await apiF.deleteReading('gas', future.id).catch(() => {});
+    }
+    const { view } = await renderView(`${ROOT}/views/utility.js`, ['gas'], { query: new URLSearchParams('view=readings') });
+    await sleep(900);
+    const rows = [...view.querySelectorAll('[data-reading-id]')];
+    const btn = rows.map(tr => tr.querySelector('[data-action="add-photo"]')).find(Boolean);
+    t('foto: Knopf mit Kamera und Namen für Vorleser', btn?.getAttribute('aria-label') === 'Foto hinzufügen' && !!btn.querySelector('svg'));
+    btn?.click();
+    const modal = () => global.document.querySelector('#modal-root .modal');
+    await until(() => modal()?.querySelector('[data-role="photo-file"]'));
+    const fileIn = modal()?.querySelector('[data-role="photo-file"]');
+    t('foto: Dialog mit Datum im Titel, Auswahl aus Kamera oder Galerie (kein capture), Speichern erst mit Foto',
+      /^Foto hinzufügen · \d{2}\.\d{2}\.\d{4}$/.test(modal()?.querySelector('.modal__title')?.textContent || '') && fileIn?.getAttribute('accept') === 'image/*'
+      && !fileIn.hasAttribute('capture') && modal()?.querySelector('[data-act="save"]')?.disabled === true
+      && /Gespeichert wird nur das Foto/.test(modal()?.textContent || ''), modal()?.querySelector('.modal__title')?.textContent);
+    modal()?.querySelector('[data-act="cancel"]')?.click();
+
+    // Ablauf mit erfundener Texterkennung (im Test kein Dienst) und ohne Canvas (Verkleinern ersetzt)
+    stored = await apiF.readings('gas', gm.id);
+    const real = { upload: apiF.uploadAttachment, ocr: apiF.ocrReading, update: apiF.updateReading };
+    let uploads = 0, patches = [];
+    apiF.uploadAttachment = (...a) => { uploads++; return real.upload(...a); };
+    apiF.updateReading = (u, id, data) => { patches.push([u, id, data]); return real.update(u, id, data); };
+    const free = stored.filter(r => !r.attachment_id && !r.is_future).slice(-5);
+    const choose = (m) => {
+      const input = m.modalEl.querySelector('[data-role="photo-file"]');
+      Object.defineProperty(input, 'files', { value: [new File([jpeg], 'zaehler.jpg', { type: 'image/jpeg' })], configurable: true });
+      input.dispatchEvent(new global.window.Event('change', { bubbles: true }));
+    };
+    const readingNow = async (id) => (await apiF.readings('gas', gm.id)).find(r => r.id === id);
+    const strip = (r) => { const c = { ...r }; delete c.attachment_id; return c; };
+    const linked = [];
+    try {
+      // passt: erkannt mit 0,4 Abstand → „passt“, Speichern lädt nicht ein zweites Mal hoch, nur das Foto ändert sich
+      const r0 = free[0];
+      apiF.ocrReading = async () => ({ value: Number(r0.counter) + 0.4 });
+      let saved = 0;
+      const m0 = rp.openReadingPhotoDialog({ u: { key: 'gas', unit: 'm³' }, reading: r0, ocrOn: true, onSaved: () => saved++, onEdit: () => {}, shrink: async (f) => f });
+      choose(m0);
+      const check0 = () => m0.modalEl.querySelector('[data-role="photo-check"]')?.textContent || '';
+      await until(() => /passt/.test(check0()));
+      t('foto: Gegenprobe passt → „Das passt zum gespeicherten Stand.“, kein Knopf zum Bearbeiten',
+        /^Erkannt: .+\. Das passt zum gespeicherten Stand\.$/.test(check0()) && m0.modalEl.querySelector('[data-role="photo-mismatch"]')?.hidden === true
+        && m0.modalEl.querySelector('[data-act="save"]')?.disabled === false && !!m0.modalEl.querySelector('[data-role="photo-preview"] img')?.getAttribute('src'), check0());
+      const before0 = await readingNow(r0.id);
+      m0.modalEl.querySelector('[data-act="save"]').click();
+      await until(() => !m0.modalEl.isConnected);
+      const after0 = await readingNow(r0.id);
+      if (after0?.attachment_id) linked.push(r0.id);
+      t('foto: Speichern hängt das Foto an, ein Hochladen, sonst bleibt der Stand (Notiz, „geschätzt“, Herkunft)',
+        !!after0?.attachment_id && uploads === 1 && saved === 1 && JSON.stringify(strip(after0)) === JSON.stringify(strip(before0))
+        && JSON.stringify(patches.at(-1)?.[2]) === JSON.stringify({ attachment_id: after0.attachment_id }), `${uploads} Uploads, ${JSON.stringify(patches.at(-1))}`);
+
+      // weicht ab: Hinweis mit beiden Zahlen, „Foto speichern und Stand bearbeiten“ speichert und öffnet den Dialog
+      const r1 = free[1];
+      apiF.ocrReading = async () => ({ value: Number(r1.counter) + 5 });
+      let edited = null;
+      const m1 = rp.openReadingPhotoDialog({ u: { key: 'gas', unit: 'm³' }, reading: r1, ocrOn: true, onSaved: () => {}, onEdit: (fresh) => { edited = fresh; }, shrink: async (f) => f });
+      choose(m1);
+      const check1 = () => m1.modalEl.querySelector('[data-role="photo-check"]')?.textContent || '';
+      await until(() => /Gespeichert ist/.test(check1()));
+      t('foto: Gegenprobe weicht ab → beide Zahlen, Knopf „Foto speichern und Stand bearbeiten“',
+        /^Erkannt: .+ m³\. Gespeichert ist .+ m³\. Prüf bitte den Stand\./.test(check1()) && m1.modalEl.querySelector('[data-role="photo-mismatch"]')?.hidden === false, check1());
+      m1.modalEl.querySelector('[data-act="save-edit"]').click();
+      await until(() => !!edited);
+      if (edited?.attachment_id) linked.push(r1.id);
+      t('foto: „… und Stand bearbeiten“ speichert erst das Foto, dann der Bearbeiten-Dialog mit dem Stand', !!edited?.attachment_id && edited.id === r1.id
+        && Number(edited.counter) === Number(r1.counter) && !m1.modalEl.isConnected);
+
+      // ohne Dienst der Texterkennung: keine Gegenprobe, hochgeladen wird erst beim Speichern
+      const r2 = free[2];
+      apiF.ocrReading = async () => { throw new Error('darf nicht laufen'); };
+      const up2 = uploads;
+      const m2 = rp.openReadingPhotoDialog({ u: { key: 'gas', unit: 'm³' }, reading: r2, ocrOn: false, shrink: async (f) => f });
+      choose(m2);
+      await sleep(100);
+      t('foto: ohne Texterkennung keine Gegenprobe und noch kein Hochladen', uploads === up2 && (m2.modalEl.querySelector('[data-role="photo-check"]')?.textContent || '') === ''
+        && m2.modalEl.querySelector('[data-act="save"]')?.disabled === false);
+      m2.modalEl.querySelector('[data-act="save"]').click();
+      await until(() => !m2.modalEl.isConnected);
+      const after2 = await readingNow(r2.id);
+      if (after2?.attachment_id) linked.push(r2.id);
+      t('foto: ohne Texterkennung speichert „Foto speichern“ das Foto', !!after2?.attachment_id && uploads === up2 + 1);
+
+      // nichts erkannt: Satz statt Zahl; Abbrechen speichert nichts
+      const r3 = free[3];
+      apiF.ocrReading = async () => ({ value: null });
+      const n3 = patches.length;
+      const m3 = rp.openReadingPhotoDialog({ u: { key: 'gas', unit: 'm³' }, reading: r3, ocrOn: true, shrink: async (f) => f });
+      choose(m3);
+      const check3 = () => m3.modalEl.querySelector('[data-role="photo-check"]')?.textContent || '';
+      await until(() => /keinen Stand erkannt/.test(check3()));
+      t('foto: nichts erkannt → Hinweis, das Foto lässt sich trotzdem speichern', /Das Foto lässt sich trotzdem speichern/.test(check3()), check3());
+      m3.modalEl.querySelector('[data-act="cancel"]').click();
+      await sleep(100);
+      t('foto: Abbrechen speichert nichts am Stand', patches.length === n3 && !(await readingNow(r3.id))?.attachment_id);
+
+      // ein Bild, das sich nicht lesen lässt: Meldung, Speichern bleibt gesperrt
+      const m4 = rp.openReadingPhotoDialog({ u: { key: 'gas', unit: 'm³' }, reading: r3, ocrOn: false, shrink: async () => { throw new Error('decode'); } });
+      choose(m4);
+      await sleep(100);
+      t('foto: unlesbares Bild → Meldung, Speichern gesperrt', m4.modalEl.querySelector('[data-act="save"]')?.disabled === true
+        && /lässt sich nicht lesen/.test(global.document.getElementById('toast-stack')?.textContent || ''));
+      m4.modalEl.querySelector('[data-act="cancel"]').click();
+
+      // Hochladen misslingt: die Zeile sagt es (nicht weiter „wird hochgeladen …“, keine Meldung der Texterkennung), der
+      // Dialog bleibt offen, nichts gespeichert; mit Netz speichert derselbe Knopf
+      const r4 = free[4];
+      apiF.uploadAttachment = async () => { uploads++; throw new Error('Netz weg'); };
+      apiF.ocrReading = async () => { throw new Error('darf nicht laufen'); };
+      const m5 = rp.openReadingPhotoDialog({ u: { key: 'gas', unit: 'm³' }, reading: r4, ocrOn: true, shrink: async (f) => f });
+      choose(m5);
+      const check5 = () => m5.modalEl.querySelector('[data-role="photo-check"]')?.textContent || '';
+      await until(() => /hochladen\.$/.test(check5()));
+      t('foto: Hochladen für die Gegenprobe misslingt → „Das Foto ließ sich nicht hochladen.“, keine Meldung der Texterkennung',
+        check5() === 'Das Foto ließ sich nicht hochladen.', check5());
+      const n5 = patches.length;
+      m5.modalEl.querySelector('[data-act="save"]').click();
+      await sleep(150);
+      t('foto: Speichern ohne Netz → dieselbe Zeile statt „Foto wird hochgeladen …“, Dialog offen, nichts gespeichert',
+        check5() === 'Das Foto ließ sich nicht hochladen.' && m5.modalEl.isConnected && patches.length === n5, check5());
+      apiF.uploadAttachment = (...a) => { uploads++; return real.upload(...a); };
+      m5.modalEl.querySelector('[data-act="save"]').click();
+      await until(() => !m5.modalEl.isConnected);
+      const after4 = await readingNow(r4.id);
+      if (after4?.attachment_id) linked.push(r4.id);
+      t('foto: … mit Netz speichert derselbe Knopf', !!after4?.attachment_id);
+
+      // Durch die Ansicht mit eingetragener Texterkennung: Knopf in der Zeile → Dialog mit Gegenprobe → „Foto speichern und
+      // Stand bearbeiten“ öffnet „Ablesung bearbeiten“ mit dem gespeicherten Stand, die Zeile trägt danach das Foto.
+      // Ersetzt sind nur Canvas und Bilddekodierung (JSDOM kann kein Bild verkleinern) und die Antwort der Texterkennung.
+      const st = await import(`${ROOT}/state.js`);
+      const { formatForInput } = await import(`${ROOT}/lib/format.js`);
+      const ocrBefore = (await (await fetch(`${HOST}/api/settings`)).json()).data?.ocr_endpoint ?? '';
+      const patchOcr = (v) => fetch(`${HOST}/api/settings`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ocr_endpoint: v }) });
+      const bitmapBefore = globalThis.createImageBitmap;
+      try {
+        await patchOcr('http://192.168.178.20:11434');
+        st.invalidateSettings();
+        const { view: pv } = await renderView(`${ROOT}/views/utility.js`, ['gas'], { query: new URLSearchParams('view=readings') });
+        await sleep(900);
+        const allYears = pv.querySelector('[data-role="list-year"]');   // alle Jahre: die Stände oben tragen schon Fotos
+        if (allYears) { allYears.value = 'all'; allYears.dispatchEvent(new global.window.Event('change', { bubbles: true })); await sleep(900); }
+        const proto = global.window.HTMLCanvasElement.prototype;
+        proto.getContext = () => ({ drawImage() {} });
+        proto.toBlob = function (cb) { cb(new Blob([jpeg], { type: 'image/jpeg' })); };
+        globalThis.createImageBitmap = async () => ({ width: 40, height: 30, close() {} });
+        const tr = [...pv.querySelectorAll('[data-reading-id]')].find(x => x.querySelector('[data-action="add-photo"]'));
+        const rv = (await apiF.readings('gas', gm.id)).find(r => r.id === tr?.dataset.readingId);
+        apiF.ocrReading = async () => ({ value: Number(rv.counter) + 5 });
+        tr.querySelector('[data-action="add-photo"]').click();
+        await until(() => modal()?.querySelector('[data-role="photo-file"]'));
+        choose({ modalEl: modal() });
+        const checkV = () => modal()?.querySelector('[data-role="photo-check"]')?.textContent || '';
+        await until(() => /Gespeichert ist/.test(checkV()));
+        t('foto (Ansicht): mit eingetragener Texterkennung steht die Gegenprobe im Dialog der Zeile, mit Knopf zum Bearbeiten',
+          /Gespeichert ist/.test(checkV()) && modal()?.querySelector('[data-role="photo-mismatch"]')?.hidden === false, checkV());
+        modal()?.querySelector('[data-act="save-edit"]')?.click();
+        await until(() => global.document.querySelector('#modal-root #reading-form'));
+        await until(() => pv.querySelector(`[data-reading-id="${rv.id}"] [data-action="view-photo"]`));
+        linked.push(rv.id);
+        const form = global.document.querySelector('#modal-root #reading-form');
+        t('foto (Ansicht): „Foto speichern und Stand bearbeiten“ öffnet „Ablesung bearbeiten“ mit dem gespeicherten Stand, die Zeile trägt das Foto',
+          !!form && form.querySelector('input[name="counter"]')?.value === formatForInput(rv.counter)
+          && /^Ablesung bearbeiten/.test(form.closest('.modal')?.querySelector('.modal__title')?.textContent || '')
+          && !!pv.querySelector(`[data-reading-id="${rv.id}"] [data-action="view-photo"]`), form?.querySelector('input[name="counter"]')?.value);
+        global.document.querySelectorAll('#modal-root [data-act="cancel"]').forEach(b => b.click());
+      } finally {
+        globalThis.createImageBitmap = bitmapBefore;
+        await patchOcr(ocrBefore).catch(() => {});
+        st.invalidateSettings();
+      }
+    } finally {
+      Object.assign(apiF, { uploadAttachment: real.upload, ocrReading: real.ocr, updateReading: real.update });
+      for (const id of linked) await real.update('gas', id, { attachment_id: null }).catch(() => {});
+    }
+  } catch (e) { t('foto: #93', false, e.stack || e.message); }
 
   try {
     const { view } = await renderView(`${ROOT}/views/utility.js`, ['pv_erzeugung']);
@@ -3630,7 +4653,9 @@ async function renderView(modPath, params = [], ctx = {}) {
   try {
     const { view } = await renderView(`${ROOT}/views/dashboard.js`);
     await new Promise(r => setTimeout(r, 900));
-    const gasWin = view.querySelector('.card[data-utility="gas"] .dash-window')?.textContent || '';
+    // v3.15.0 (Feinschliff fs3, A5-09) — teilt Gas den Zeitraum mit einer Nachbarin, steht er über der Reihe
+    const gasWin = view.querySelector('.card[data-utility="gas"] .dash-window')?.textContent
+      || view.querySelector('[data-role="tiles-window"]')?.textContent || '';
     t('abrechnungsjahr(Übersicht): Umschalter und laufende Periode je Art', !!view.querySelector('.dash-period-mode [data-period-mode="billing"][aria-pressed="true"]')
       && /^Abrechnungsjahr \d{4}\/\d{2}: /.test(gasWin), gasWin);
     // v3.10.0 (GitHub #36) — Beschriftung seit Beginn des Abrechnungsjahrs; Pfeil gegen dieselbe Spanne davor
@@ -3909,15 +4934,15 @@ async function renderView(modPath, params = [], ctx = {}) {
       t('N2: Einsteiger — mit Vorjahr „zu wenige gemessene Monate“, ohne „noch kein Vorjahr“',
         beginnerTrendNoneKey(months(2024, 30)) === 'dashboard.beginner.trend.fewMeasured' && beginnerTrendNoneKey(months(2026, 8)) === 'dashboard.beginner.trend.none');
     }
-    t('A3: zwei Stromzähler mit Namen, Gas ohne', rows.length === 3 && rows[0].includes('Strom (Haushalt):') && rows[1].includes('Strom (Wärmepumpe):')
+    t('A3: zwei Stromzähler mit Namen, Gas ohne', rows.length === 3 && rows[0].includes('Strom · Haushalt:') && rows[1].includes('Strom · Wärmepumpe:')   /* v3.15.0 (Feinschliff F2, A5-07) — Mittelpunkt statt Klammer */
       && rows[2].includes('Gas:') && !rows[2].includes('Gas ('), rows.join(' | '));
     // v3.9.0 (Skeptiker H3) — unsichere Schätzung der Karte: die Spanne, kein sicherer Betrag
     const ub = global.document.createElement('ul');
     ub.innerHTML = beginnerMoneyLines([{ utility: 'gas', name: 'Gaszähler', contract: { ...c(-532.18, '2026-12-31', '2027-01-01'),
       projection_uncertain: { reasons: ['poor_fit'], projected_range: [-768.0, 3.0] } } }], byKey).join('');
     const urow = ub.textContent.replace(/\s+/g, ' ');
-    t('H3: Einsteiger — Spanne der Karte statt „rund 532 € zurück“', /768\s€ Guthaben bis \S+ 3\s€ Nachzahlung \(unsicher\)/.test(urow)
-      && !/532/.test(urow) && !!ub.querySelector('[data-role="money-uncertain"] .ton-ok') && !!ub.querySelector('[data-role="money-uncertain"] .ton-fehler'), urow);
+    t('H3: Einsteiger — Spanne der Karte statt „rund 532 € zurück“', /768\s€ zu viel bis \S+ 3\s€ fehlen \(unsicher\)/.test(urow)
+      && !/532/.test(urow) && !!ub.querySelector('[data-role="money-uncertain"] .ton-ok') && !!ub.querySelector('[data-role="money-uncertain"] .ton-info'), urow);
     // v3.10.0 (Skeptiker v3.9.0, R2-3) — sichere Schätzung mit Breite: dieselbe Breite wie an der Karte (Strom ohne Wetterteil);
     // rechnet eine Abrechnung zwei Verträge ab, die Summe (Wirklichkeitsabgleich)
     const bb = global.document.createElement('ul');
@@ -3929,9 +4954,12 @@ async function renderView(modPath, params = [], ctx = {}) {
     ], byKey).join('');
     const brows = [...bb.querySelectorAll('li')].map(li => li.textContent.replace(/\s+/g, ' ').trim());
     t('R2-3: Einsteiger — Strom mit Breite ohne Wetter, Gas mit Wetter; die Summe einer Abrechnung', brows.length === 2
-      && /rund 79\s€ zurück · je nach Schätzung \S+ 65\s€ Guthaben bis \S+ 92\s€ Guthaben/.test(brows[0])
-      && /rund 174\s€ zurück · je nach Wetter und Schätzung \S+ 158\s€ Guthaben bis \S+ 190\s€ Guthaben/.test(brows[1])
-      && bb.querySelectorAll('[data-role="money-band"]').length === 2, brows.join(' | '));
+      // v3.15.0 (Feinschliff F2, A5-07) — die Breite steht als zweite Zeile darunter (`.dash-answer__sub`), ohne Mittelpunkt davor
+      // v3.15.0 (Feinschliff fs3) — Breite und Abrechnungstag als zwei Teile; der Mittelpunkt kommt aus dem CSS (`.punkt-reihe`)
+      && /rund 79\s€ zu viel gezahlt je nach Schätzung \S+ 65\s€ zu viel bis \S+ 92\s€ zu viel/.test(brows[0])
+      && /rund 174\s€ zu viel gezahlt je nach Wetter und Schätzung \S+ 158\s€ zu viel bis \S+ 190\s€ zu viel/.test(brows[1])
+      && bb.querySelectorAll('.dash-answer__sub [data-role="money-band"]').length === 2
+      && [...bb.querySelectorAll('.dash-answer__sub.punkt-reihe')].every(s => s.querySelectorAll('.punkt-reihe__teile > span').length === 2), brows.join(' | '));
     t('L2/L1: „rund“ ohne Cent, bis zum letzten Tag', rows[2].includes(fmtMod.fmt.eur0(369.91).replace(/\s+/g, ' ')) && !rows[2].includes('369,91')
       && rows.every(r => r.includes(fmtMod.fmt.date('2026-12-31')) && !r.includes(fmtMod.fmt.date('2027-01-01'))), rows[2]);
   } catch (e) { t('Einsteiger: Muss ich nachzahlen?', false, e.stack || e.message); }
@@ -4141,27 +5169,29 @@ async function renderView(modPath, params = [], ctx = {}) {
   try {
     localStorage.removeItem('et-settings-co2-open');
     const { view } = await renderView(`${ROOT}/views/settings.js`, ['calculation']);
-    const d = view.querySelector('[data-collapse="co2"] details.disclosure');
-    t('CO₂-Emissionsfaktoren: lange Liste zugeklappt, Felder darin', !!d && !d.open && !!d.querySelector('[data-key="co2_gas"]') && !!d.querySelector('[data-co2years]')
-      && d.dataset.disclosure === 'et-settings-co2-open', d ? `open=${d.open}` : 'kein Aufklappbereich');
+    // v3.15.0 (Feinschliff F3) — der eine Aufklapper (lib/blocks.js über components/disclosure.js) statt <details>
+    const isOpenFold = (f) => !!f && f.classList.contains('fold--open') && !f.querySelector(':scope > .fold__body').hidden;
+    const d = view.querySelector('[data-collapse="co2"] .fold.disclosure');
+    t('CO₂-Emissionsfaktoren: lange Liste zugeklappt, Felder darin', !!d && !isOpenFold(d) && !!d.querySelector('[data-key="co2_gas"]') && !!d.querySelector('[data-co2years]')
+      && d.dataset.foldKey === 'et-settings-co2-open', d ? `open=${isOpenFold(d)}` : 'kein Aufklappbereich');
     // Fehler im Feld: klappt auf
     const co2 = d.querySelector('[data-key="co2_gas"]');
     co2.value = 'abc';
     co2.dispatchEvent(new global.window.Event('input', { bubbles: true }));
     view.querySelector('#btn-save')?.click();
     await new Promise(r => setTimeout(r, 50));
-    t('CO₂-Emissionsfaktoren: bei einem Fehler im Feld klappt die Liste auf', d.open && co2.classList.contains('invalid'));
+    t('CO₂-Emissionsfaktoren: bei einem Fehler im Feld klappt die Liste auf', isOpenFold(d) && co2.classList.contains('invalid'));
     // nach dem Speichern: geänderte Liste offen (auf diesem Gerät gemerkt)
     const { view: v2 } = await renderView(`${ROOT}/views/settings.js`, ['calculation']);
-    const d2 = v2.querySelector('[data-collapse="co2"] details.disclosure');
+    const d2 = v2.querySelector('[data-collapse="co2"] .fold.disclosure');
     const was = (await (await fetch(`${HOST}/api/settings`)).json()).data.co2_wasser;
-    d2.open = false;
+    (await import(`${ROOT}/lib/blocks.js`)).setFold(d2, false);
     const f2 = d2.querySelector('[data-key="co2_wasser"]');
     f2.value = String((Number(was) || 350) + 1);
     f2.dispatchEvent(new global.window.Event('input', { bubbles: true }));
     v2.querySelector('#btn-save')?.click();
     await new Promise(r => setTimeout(r, 400));
-    t('CO₂-Emissionsfaktoren: nach dem Speichern ist die Liste offen', d2.open === true);
+    t('CO₂-Emissionsfaktoren: nach dem Speichern ist die Liste offen', isOpenFold(d2));
     await fetch(`${HOST}/api/settings`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ co2_wasser: was }) });
     localStorage.removeItem('et-settings-co2-open');
   } catch (e) { t('CO₂-Emissionsfaktoren: zugeklappt', false, e.message); }
@@ -4169,7 +5199,8 @@ async function renderView(modPath, params = [], ctx = {}) {
   try {
     const { view } = await renderView(`${ROOT}/views/forecast.js`);
     const fc = view.querySelector('#fc-classic');
-    t('Prognose im Detail: derselbe Aufklappbereich (components/disclosure.js)', !!fc && fc.matches('details.disclosure.fc-classic') && fc.dataset.disclosure === 'et-fc-classic-open');
+    t('Prognose im Detail: derselbe Aufklappbereich (components/disclosure.js über den einen Aufklapper)', !!fc && fc.matches('section.fold.disclosure.fc-classic') && fc.dataset.foldKey === 'et-fc-classic-open'
+      && !!fc.querySelector(':scope > .fold__head .fold__btn[aria-expanded]'));
   } catch (e) { t('Prognose im Detail: Aufklappbereich', false, e.message); }
 
   try {
@@ -4278,6 +5309,24 @@ async function renderView(modPath, params = [], ctx = {}) {
       && view.querySelector('.flex-levers')?.getAttribute('data-min-level') === 'advanced', `${lev.length}`);
     t('flex: Sonnenstrom selbst nutzen', /kWh/.test(view.querySelector('.flex-solar')?.textContent || ''));
     t('flex: Nachrechnung je Zähler ab Experte', view.querySelector('.flex-check')?.getAttribute('data-min-level') === 'expert' && view.querySelectorAll('.flex-check .kpi-grid').length >= 3);
+    // v3.15.0 (Feinschliff fs3, A5-13) — Abschnitte im Aufklapper der App, gemerkt je Gerät; beim ersten Aufruf offen nur
+    // „Was du tun kannst“ und „Dein Hebel“; der Wechsel der Jahreszeit zeichnet nur den Inhalt, der Abschnitt bleibt, wie er ist
+    const folds = Object.fromEntries([...view.querySelectorAll('section.fold[data-fold^="flex-"]')].map(f => [f.dataset.fold.slice(5), f]));
+    const want13 = ['actions', 'ampel', 'windows', 'solar', 'levers', 'check', 'series'];
+    t('A5-13: Abschnitte mit gemerktem Zustand, offen nur „Was du tun kannst“ und „Dein Hebel“', want13.every(k => folds[k]?.getAttribute('data-fold-key') === `et.fold.flex-${k}`)
+      && want13.every(k => folds[k].classList.contains('fold--open') === (k === 'actions' || k === 'levers'))
+      && !!view.querySelector('.card.flex-levers[data-min-level="advanced"] > section.fold[data-fold="flex-levers"]')
+      // Lücke aus fs: die Monate je Zähler im Aufklapper, zu
+      && view.querySelectorAll('.flex-check section.fold.flex-months:not(.fold--open) tbody tr').length >= 1,
+    want13.map(k => `${k}:${folds[k] ? (folds[k].classList.contains('fold--open') ? 'offen' : 'zu') : '–'}`).join(' '));
+    // der Router verdrahtet die Aufklapper (wireFolds); hier ohne Router selbst
+    (await import(`${ROOT}/lib/blocks.js`)).wireFolds(view);
+    folds.windows?.querySelector('.fold__btn')?.click();
+    view.querySelector(`#flex-ampel [data-season="${x.season_now === 'winter' ? 'summer' : 'winter'}"]`)?.click();
+    t('A5-13: Jahreszeit wechseln lässt die Zeitfenster offen und zeichnet nur den Inhalt', folds.windows?.isConnected && folds.windows.classList.contains('fold--open')
+      && !!view.querySelector('#flex-windows [data-role="flex-windows-body"] tbody tr'));
+    t('A5-13: Annahmen im ⓘ am ersten Satz von „Dein Hebel“, kein eigener Absatz', !view.querySelector('p[data-role="assumptions"]')
+      && /\(Beispielwert\)|\(eigener Wert\)/.test(view.querySelector('.flex-levers [data-role="assumptions"] .info-btn')?.getAttribute('data-info-text') || ''));
     t('flex: keine rohen Schlüssel, kein undefined', !/flex\.[a-z]/.test(view.textContent) && !/undefined|NaN/.test(view.textContent));
     // zusammengesetzte Schlüssel: jede Art × jedes Fenster, das der Server liefert, steht im Katalog
     const de = JSON.parse(readFileSync(resolve(__dir, '..', 'public', 'locales', 'de.json'), 'utf8'));
@@ -4295,12 +5344,12 @@ async function renderView(modPath, params = [], ctx = {}) {
     // Nachtrag — reiner Börsenanteil sagt „netto, ohne USt“: Ampel, Zeitfenster, Nachrechnung je Zähler, Speicher
     t('flex: Ampel-Spanne „netto, ohne USt“', /netto, ohne USt/.test(view.querySelector('#flex-ampel [data-role="ampel-range"]')?.textContent || '')
       && /netto, ohne USt/.test(view.querySelector('#flex-ampel')?.textContent || ''));
-    t('flex: Zeitfenster nach Börsenpreis mit Schild „netto, ohne USt“', !!view.querySelector('#flex-windows .card__title [data-net]')
+    t('flex: Zeitfenster nach Börsenpreis mit Schild „netto, ohne USt“', !!view.querySelector('#flex-windows [data-role="flex-windows-body"] > p [data-net]')
       && /\(netto\)/.test(view.querySelector('#flex-windows thead')?.textContent || ''));
     const netCards = [...view.querySelectorAll('.flex-check .card')].filter(c => c.querySelector('.card__title [data-net]'));
     const netWanted = api.meters.filter(m => m.total).length + (api.battery ? 1 : 0);
     t('flex: Nachrechnung je Zähler und Speicher mit Schild „netto, ohne USt“', netWanted >= 4 && netCards.length === netWanted
-      && /ohne USt/.test(view.querySelector('.flex-check .flex-check__title + p')?.textContent || ''), `${netCards.length}/${netWanted} Karten`);
+      && /ohne USt/.test(view.querySelector('.flex-check .flex-check__lead')?.textContent || ''), `${netCards.length}/${netWanted} Karten`);
     t('flex: Modul 3 ohne Netto-Schild (Beträge am Vertrag)', [...view.querySelectorAll('.flex-check .card')]
       .filter(c => /Modul 3/.test(c.querySelector('.card__title')?.textContent || '')).every(c => !c.querySelector('[data-net]')));
 
@@ -4320,8 +5369,10 @@ async function renderView(modPath, params = [], ctx = {}) {
     if (measured) {
       t('dashboard: Kachel zeigt die Zahl des Servers, inkl. USt', (tile?.querySelector('.dash-lever__big')?.textContent || '') === fmt.eur0(sum.summary.eur)
         && /inkl\. USt/.test(tile?.textContent || ''));
-      t('dashboard: Kachel im Raster der übrigen, mit Link und Satz', !!tile?.closest('.raster') && !!tile.querySelector(`a[href="#/flexibility?year=${sum.year}"]`)
-        && !!tile.querySelector('.dash-lever__action'));
+      // v3.15.0 (Feinschliff F2, A5-06) — Kennzahl-Kachel wie die Nachbarn, die ganze Kachel ist der Link; der
+      // Handlungssatz steht auf der Seite Flexibilität
+      t('dashboard: Kachel im Raster der übrigen, als Kennzahl-Kachel mit Link', !!tile?.closest('.raster') && tile.matches(`a.zahl-link[href="#/flexibility?year=${sum.year}"]`)
+        && !!tile.querySelector('.kpi .kpi__value.ton-ok') && !tile.querySelector('.dash-lever__action, .card__head, .btn'));
     }
     if (measured && sum.year === 2025) t('dashboard: dieselbe Zahl wie die Ergebniskarte der Seite', (tile?.querySelector('.dash-lever__big')?.textContent || '') === big);
 
@@ -4616,8 +5667,10 @@ async function renderView(modPath, params = [], ctx = {}) {
     await new Promise(r => setTimeout(r, 500));
     const dishRow = fv.view.querySelector('.flex-levers tr[data-lever="dishwasher"]');
     t('nachzuege: Flexibilität nennt den eigenen Wert', impM.ok && !!dishRow?.querySelector('.flex-tag--own') && !dishRow.querySelector('.flex-tag--assumed'));
-    t('nachzuege: Annahmen je Teil Beispielwert oder eigener Wert', /Spülmaschine 1 kWh je Gang, 7 Gänge je Woche \(eigener Wert\)/.test(fv.view.querySelector('[data-role="assumptions"]')?.textContent || '')
-      && /\(Beispielwert\)/.test(fv.view.querySelector('[data-role="assumptions"]')?.textContent || ''), fv.view.querySelector('[data-role="assumptions"]')?.textContent);
+    // v3.15.0 (Feinschliff fs3, A5-13) — die Annahmen stehen im ⓘ am ersten Satz von „Dein Hebel“
+    const assumedTxt = fv.view.querySelector('[data-role="assumptions"] .info-btn')?.getAttribute('data-info-text') || '';
+    t('nachzuege: Annahmen je Teil Beispielwert oder eigener Wert', /Spülmaschine 1 kWh je Gang, 7 Gänge je Woche \(eigener Wert\)/.test(assumedTxt)
+      && /\(Beispielwert\)/.test(assumedTxt), assumedTxt);
     await patch({ flex_dishwasher_cycles_per_week: null });
   } catch (e) { t('nachzuege: v3.7.0', false, e.message); }
 
@@ -4679,10 +5732,42 @@ async function renderView(modPath, params = [], ctx = {}) {
     const row = lv.querySelector('#inbox-list tr[data-entry]');
     // v3.7.0 (treffsicher) — gespeichert sind 3 Marken (ohne Bestand); Arbeits- und Grundpreis
     // stehen so im Vertrag des Schaufensters, also bleibt nur der eingebaute Zahlendreher
-    t('inbox: Beispieldokument in der Liste, ausgelesen mit 1 Marke (Preise wie im Vertrag)', !!row && /Jahresabrechnung-Erdgas-2025\.pdf/.test(row.textContent)
+    t('inbox: Beispieldokument in der Liste, ausgelesen mit 1 Marke (Preise wie im Vertrag)', !!row && /Rechnung · Nordwind Energie GmbH · 31\.12\.2025/.test(row.textContent) && !/\.pdf/.test(row.textContent)
       && /Ausgelesen · 1 Feld prüfen/.test(row.textContent) && /Rechnung/.test(row.textContent), row?.textContent.replace(/\s+/g, ' ').trim());
+    // v3.15.0 (#124) — „Dokumente“: derselbe Name, Filter, Einzelheiten mit Dateiname und Stellen
+    const docs = (await renderView(`${ROOT}/views/documents.js`, [], { query: new URLSearchParams('q=Nordwind') })).view;
+    const docRow = docs.querySelector('#documents-list .documents__row');
+    t('dokumente: das Beispieldokument mit lesbarem Namen, Suche aus der Adresse', /Rechnung · Nordwind Energie GmbH · 31\.12\.2025/.test(docRow?.textContent || '')
+      && docs.querySelector('[data-filter="q"]')?.value === 'Nordwind' && /offen/.test(docRow.textContent), docRow?.textContent.replace(/\s+/g, ' ').trim());
+    docRow?.querySelector('[data-act="doc-details"]')?.click();
+    await new Promise(r => setTimeout(r, 30));
+    const facts = global.document.querySelector('.documents__facts');
+    t('dokumente: Einzelheiten nennen den Dateinamen', /Jahresabrechnung-Erdgas-2025\.pdf/.test(facts?.textContent || ''), facts?.textContent.replace(/\s+/g, ' ').trim());
+    facts?.closest('.modal')?.querySelector('.modal__close')?.click();
+    const q = docs.querySelector('[data-filter="q"]');
+    if (q) { q.value = 'gibtsnicht'; q.dispatchEvent(new global.window.Event('input')); }
+    t('dokumente: nichts gefunden sagt es', /Kein Dokument passt/.test(docs.querySelector('#documents-list')?.textContent || ''));
+    // v3.15.0 (L-DMS) — Filter im Aufklapper der App (zu), gesetzte Filter als Marke sichtbar, ✕ hebt ihn auf
+    {
+      const dv2 = (await renderView(`${ROOT}/views/documents.js`, [], { query: new URLSearchParams('type=invoice') })).view;
+      const ff = dv2.querySelector('section.fold[data-fold="documents-filters"]');
+      const mark = dv2.querySelector('#documents-marks .documents__mark');
+      t('dokumente: Filter im Aufklapper der App, zu, mit Marke', !!ff && !ff.classList.contains('fold--open') && !dv2.querySelector('details')
+        && /^Art: Rechnung$/.test(mark?.textContent.trim() || '') && !dv2.querySelector('#documents-marks').hidden, mark?.textContent.trim());
+      mark?.querySelector('[data-clear="type"]')?.click();
+      t('dokumente: ✕ an der Marke hebt den Filter auf', !dv2.querySelector('#documents-marks .documents__mark') && dv2.querySelector('#doc-type')?.value === ''
+        && !/type=/.test(global.window.location.hash), global.window.location.hash);
+    }
     t('inbox: ohne Dienst der Hinweis auf qwen3.8 und 18 GB', /qwen3\.8/.test(lv.querySelector('[data-role="provider"]')?.textContent || '')
       && /18 GB/.test(lv.querySelector('[data-role="provider"]')?.textContent || ''));
+    // v3.15.0 (Feinschliff fs3, A5-19) — ein Knopf je Aufgabe: „Auslesen einrichten“ steht darunter, der Hinweis ohne Link
+    t('A5-19: Posteingang ohne Dienst: ein Weg zum Einrichten (Knopf), kein Link im Hinweis', !lv.querySelector('[data-role="provider"] a')
+      && lv.querySelectorAll('[data-act="reading-setup"]').length === 1);
+    // v3.15.0 (Feinschliff fs3, A5-21) — „PDF auswählen“ für das Handy (CSS zeigt je nach Gerät eine der beiden Zeilen)
+    t('A5-21: Ablage mit „hierher ziehen“ und „PDF auswählen“', lv.querySelector('.inbox-drop__title--ziehen')?.textContent === 'PDF hierher ziehen oder auswählen'
+      && lv.querySelector('.inbox-drop__title--waehlen')?.textContent === 'PDF auswählen'
+      && /@media \(pointer: coarse\) and \(max-width: 600px\) \{\s*\.inbox-drop__title--ziehen \{ display: none; \}\s*\.inbox-drop__title--waehlen \{ display: block; \}/
+        .test(readFileSync(resolve(__dir, '..', 'public', 'css', 'inbox.css'), 'utf8')));
     t('inbox: keine rohen Schlüssel', !/inbox\.[a-z]/.test(lv.textContent));
     const id = row?.dataset.entry;
     // v3.7.0 (Paket betrieb) — Kernaussage in der Liste, Hinweis auf Kurzbefehl, Ordner, E-Mail
@@ -4786,8 +5871,11 @@ async function renderView(modPath, params = [], ctx = {}) {
       && gc.dataset.gist === 'inbox.gist.invoice.pending' && /Übernimm sie, dann prüft die App/.test(gc.textContent)
       && !!gc.querySelector('[data-role="gist-figure"]') && /Übernehmen und prüfen/.test(gc.querySelector('[data-gist-action="apply"]')?.textContent || ''),
       gc?.textContent.replace(/\s+/g, ' ').trim());
-    t('inbox/betrieb: der Rest aufklappbar (neuer Abschlag)', /Neuer Abschlag 80,00\s€ ab 01\.02\.2026/.test(gc?.querySelector('details.inbox-gist__more')?.textContent || ''),
-      gc?.querySelector('details')?.textContent.replace(/\s+/g, ' ').trim());
+    // v3.15.0 (L-DMS) — im Aufklapper der App, zu (bis dahin ein Aufklapper des Browsers)
+    const gm = gc?.querySelector('section.fold[data-fold="gist-more"]');
+    t('inbox/betrieb: der Rest aufklappbar (neuer Abschlag)', /Neuer Abschlag 80,00\s€ ab 01\.02\.2026/.test(gm?.textContent || '')
+      && gm.querySelector('.fold__btn')?.getAttribute('aria-expanded') === 'false' && !gc.querySelector('details'),
+      gm?.textContent.replace(/\s+/g, ' ').trim());
     t('inbox: Zuordnung vorbelegt (Gas, Hauptzähler, Vertrag am Stichtag)', dv.querySelector('#inbox-utility')?.value === 'gas'
       && dv.querySelector('#inbox-meter')?.value === 'm_gas_main' && dv.querySelector('#inbox-contract')?.value === 'c_gas_003'
       && /Zählernummer/.test(dv.querySelector('#inbox-assign')?.textContent || ''), `${dv.querySelector('#inbox-meter')?.value} ${dv.querySelector('#inbox-contract')?.value}`);
@@ -4811,7 +5899,7 @@ async function renderView(modPath, params = [], ctx = {}) {
     manual.dispatchEvent(new global.window.MouseEvent('click', { bubbles: true, cancelable: true }));
     const dock = global.document.getElementById('doc-dock');
     t('inbox: Dokument bleibt daneben (Andockfenster außerhalb der Ansicht)', !!dock && global.document.body.classList.contains('doc-dock-open')
-      && /Jahresabrechnung-Erdgas-2025\.pdf/.test(dock.textContent));
+      && /Rechnung · Nordwind Energie GmbH · 31\.12\.2025/.test(dock.textContent));
     dock?.querySelector('[data-act="close"]')?.click();
     t('inbox: Andockfenster schließt', !global.document.getElementById('doc-dock') && !global.document.body.classList.contains('doc-dock-open'));
 
@@ -4906,16 +5994,18 @@ async function renderView(modPath, params = [], ctx = {}) {
     // v3.7.0 (Paket betrieb) — Akte am Zähler: das übernommene Dokument mit seiner Kernaussage, die Rechnung nicht doppelt
     st.invalidateUtilities();
     const mv = await renderView(`${ROOT}/views/meters.js`, ['gas'], { query: new URLSearchParams() });
-    const dz = [...mv.view.querySelectorAll('details.dossier')].find(d => d.dataset.dossierMeter === 'm_gas_main');
-    t('akte: aufklappbar am Zähler', !!dz && /Akte/.test(dz.querySelector('summary')?.textContent || ''));
-    if (dz) { dz.open = true; dz.dispatchEvent(new global.window.Event('toggle')); }
+    // v3.15.0 (Feinschliff fs3, fs-F7) — der eine Aufklapper der App; geladen wird beim ersten Aufklappen (`fold-toggle`)
+    const dz = [...mv.view.querySelectorAll('div.dossier')].find(d => d.dataset.dossierMeter === 'm_gas_main');
+    t('akte: aufklappbar am Zähler (Aufklapper der App, zu)', !!dz && /Akte/.test(dz.querySelector('.fold__title')?.textContent || '')
+      && !dz.querySelector('details') && !dz.querySelector('section.fold')?.classList.contains('fold--open'));
+    if (dz) (await import(`${ROOT}/lib/blocks.js`)).setFold(dz.querySelector('section.fold'), true);
     for (let i = 0; i < 60 && !dz?.querySelector('[data-role="dossier-list"]'); i++) await new Promise(r => setTimeout(r, 50));
     const dItems = [...(dz?.querySelectorAll('.dossier__item') || [])];
-    const dInbox = dItems.find(li => /Jahresabrechnung-Erdgas-2025\.pdf/.test(li.textContent));
+    const dInbox = dItems.find(li => /Rechnung · Nordwind Energie GmbH · 31\.12\.2025/.test(li.textContent));
     t('akte: Dokument aus dem Posteingang mit Kernaussage, Art und Öffnen', !!dInbox && dInbox.dataset.kind === 'inbox:invoice'
       && /passt zu deinen Daten|über deiner eigenen Rechnung|unter deiner eigenen Rechnung|weicht um/.test(dInbox.textContent)
       && /api\.php\/api\/attachments\/att_/.test(dInbox.querySelector('.dossier__open')?.getAttribute('href') || ''), dInbox?.textContent.replace(/\s+/g, ' ').trim());
-    t('akte: das PDF steht nur einmal', dItems.filter(li => /Jahresabrechnung-Erdgas-2025\.pdf/.test(li.textContent)).length === 1);
+    t('akte: das PDF steht nur einmal', dItems.filter(li => /Rechnung · Nordwind Energie GmbH · 31\.12\.2025/.test(li.textContent)).length === 1);
     const kindSel = dz?.querySelector('[data-role="dossier-kind"]');
     if (kindSel) { kindSel.value = 'inbox:invoice'; kindSel.dispatchEvent(new global.window.Event('change')); }
     const shown = [...(dz?.querySelectorAll('.dossier__item') || [])];
@@ -4968,6 +6058,23 @@ async function renderView(modPath, params = [], ctx = {}) {
       v.querySelector('[data-role="level-table"]')?.getAttribute('href') || 'kein Link');
     v = await routed('expert', '#/settings');
     t('stufen: Experte — alle sieben Einstellungsseiten (Wetter und Integrationen unter Verbindungen)', tabs(v).length === 7, tabs(v).join(' '));
+    // v3.15.0 (#104, E75) — Technik und Anbindungen nach dem Schalter, nicht nach der Stufe (ohne Wahl: Vorgabe aus der Stufe)
+    t('technik: Experte ohne Wahl — Haken gesetzt (Vorgabe ab Erfahren)', v.querySelector('#tech-toggle-settings')?.checked === true
+      && global.document.documentElement.getAttribute('data-tech') === 'on');
+    L.applyTech(true);
+    v = await routed('beginner', '#/settings');
+    t('technik: Einsteiger mit Technik — Einstellungen mit Zugang und System, ohne Rechnen',
+      tabs(v).join() === '#/settings,#/settings/region,#/settings/display,#/settings/data,#/settings/access,#/settings/system', tabs(v).join(' '));
+    t('technik: … der Haken in der Karte „Nutzungsstufe und Einrichtung“ ist gesetzt', v.querySelector('#tech-toggle-settings')?.checked === true);
+    L.applyTech(false);
+    v = await routed('expert', '#/settings');
+    t('technik: Experte ohne Technik — Rechnen ja, Zugang und System nein',
+      tabs(v).join() === '#/settings,#/settings/region,#/settings/display,#/settings/data,#/settings/calculation', tabs(v).join(' '));
+    v = await routed('expert', '#/connections/homeassistant');
+    t('technik: Seite der Technik öffnet trotzdem, mit Hinweis „Technik und Anbindungen zeigen“',
+      !!v.querySelector('.view-host > [data-role="tech-page-hint"] [data-act="tech"]') && !v.querySelector('.view-host > .level-hint:not([data-role])'),
+      [...(v.querySelector('.view-host')?.children || [])].map(el => el.className).join(' | '));
+    L.applyTech(null);
     // bis v3.6 löschte die Ansicht den Hinweis, wenn der Bereich keine Tabs hatte
     // (Kosten hat für Einsteiger nur „Verträge & Abschläge“)
     for (const hash of ['#/tariffs', '#/bill-check']) {
@@ -5003,6 +6110,8 @@ async function renderView(modPath, params = [], ctx = {}) {
     const box2 = global.document.getElementById('view');
     await (await import(`${ROOT}/views/figures.js`)).render(box2);
     t('stufen: Erfahren — Kennzahlen mit „Schaubilder“ (bis v3.11 auf der Übersicht)', !!box2.querySelector('section.dash-explainers'));
+    // v3.15.0 (a4) — die Schaubilder erklären: Abschnitt zum Aufklappen, beim ersten Aufruf zu
+    t('Kennzahlen: Schaubilder beim ersten Aufruf zugeklappt', !!box2.querySelector('section.dash-explainers .fold[data-fold-key="et.fold.figures-explainers"]:not(.fold--open)'));
     L.applyLevel('beginner');
     freshDom();
     const box3 = global.document.getElementById('view');
@@ -5010,10 +6119,8 @@ async function renderView(modPath, params = [], ctx = {}) {
     t('stufen: Einsteiger — Übersicht ohne den Abschnitt „Schaubilder“', !!box3.querySelector('.dash-answers') && !box3.querySelector('section.dash-explainers'));
 
     L.applyLevel('expert');
-    const { view: fv } = await renderView(`${ROOT}/views/forecast.js`);
-    t('stufen: Werkstatt — E-Auto und JAZ unter „Mehr Stellschrauben“ (ab Erfahren)',
-      ['#ws-ev-km', '#ws-ev-kwh', '#ws-jaz-from', '#ws-jaz-to'].every(s => fv.querySelector(s)?.closest('[data-min-level]')?.dataset.minLevel === 'advanced')
-      && fv.querySelector('#ws-regression')?.closest('[data-min-level]')?.dataset.minLevel === 'expert');
+    // v3.15.0 (K3b, E91) — „E-Auto und JAZ unter „Mehr Stellschrauben““ entfällt mit der Werkstatt je Zähler; die drei Stufen haben
+    // einen eigenen Schalter „Experte“, unabhängig von der Stufe der App
   } catch (e) { t('stufen: Navigation und Vorschlag', false, e.stack || e.message); }
   finally {
     try { (await import(`${ROOT}/lib/levels.js`)).applyLevel('expert'); } catch { /* bleibt */ }
@@ -5105,6 +6212,11 @@ async function renderView(modPath, params = [], ctx = {}) {
     // wirklichkeit-2 (Punkt 6) — der Grund, mit der Zahl der Punkte
     t('wirklichkeit-2: ungültige Heizkurve sagt den Grund („zu wenige Datenpunkte (0)“)', /zu wenige Datenpunkte \(0\)/.test(an.view.querySelector('#reg-summary')?.textContent || ''),
       (an.view.querySelector('#reg-summary')?.textContent || '').replace(/\s+/g, ' ').slice(0, 160));
+    // v3.15.0 (Feinschliff fs3, A5-23) — die Koeffizienten als zweite Zeile unter dem Modell, keine eigene Spalte mehr
+    const regRows = [...an.view.querySelectorAll('#reg-summary tbody tr')];
+    t('A5-23: Modelltabelle mit drei Spalten, Koeffizienten unter dem Modell', an.view.querySelectorAll('#reg-summary thead th').length === 3
+      && regRows.length >= 1 && regRows.every(r => r.cells.length === 3 && !!r.cells[0].querySelector('[data-role="reg-coeffs"]')),
+      `${an.view.querySelectorAll('#reg-summary thead th').length} Spalten, ${regRows.length} Zeilen`);
 
     // Gütesperre (#38): Monat für Monat ±40 % — das Heizmodell trifft nichts, die Tabelle bliebe leer.
     // Dazu eine stark konvexe Heizkurve (kubisch in den Gradtagen): Die Gerade drückt die Grundlast auf null.
@@ -5161,7 +6273,7 @@ async function renderView(modPath, params = [], ctx = {}) {
     // ── Nachlauf vor dem Release (Skeptiker V1–V3) ──
     const vr = uv.view.querySelector('[data-role="verdict-range"]')?.textContent || '';
     const pointEur = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(Math.abs(cs?.projected_end_balance ?? 0));
-    t('Nachlauf V1: Saldo-Karte ohne Punktwert, nur die Spanne', /(Guthaben|Nachzahlung|ausgeglichen) bis .*(Guthaben|Nachzahlung|ausgeglichen)/.test(vr)
+    t('Nachlauf V1: Saldo-Karte ohne Punktwert, nur die Spanne', /(zu viel|fehlen|ausgeglichen) bis .*(zu viel|fehlen|ausgeglichen)/.test(vr)
       && !(uv.view.querySelector('.balance-verdict__value')?.textContent || '').includes(pointEur) && !/≈/.test(vr)
       && /unsicher/.test(uv.view.querySelector('.balance-verdict__verdict')?.textContent || ''), `${vr} · ${pointEur}`);
     const er = uv.view.querySelector('.contracts-table [data-role="expected-range"]')?.textContent || '';
@@ -5197,6 +6309,8 @@ async function renderView(modPath, params = [], ctx = {}) {
       /unsicher: zwischen .+ und .+, weil zu wenige Monate gemessen sind, um das Heizmodell zu prüfen/.test(fb), fb.slice(0, 220));
     const fm = fv.view.querySelector('.ex-money .explainer__text')?.textContent || '';
     t('wirklichkeit-2 (Schritt 3): „Wohin geht mein Geld?“ mit Spanne', !fv.view.querySelector('.ex-money') || /je nach Schätzung zwischen/.test(fm), fm.slice(0, 220));
+    // v3.15.0 (a4) — Überblick einer Art: die Schaubilder in einem Abschnitt, der beim ersten Aufruf zu ist
+    t('Überblick: Schaubilder zugeklappt', !fv.view.querySelector('.ex-money') || !!fv.view.querySelector('.ex-money').closest('.fold[data-fold-key="et.fold.utility-explainers"]:not(.fold--open)'));
     if (fewC?.id) await fetch(`${HOST}/api/utility/gas/contracts/${fewC.id}`, { method: 'DELETE' });
     // dieselbe Prognose: das Jahr ohne Band, mit Grund und Hinweis
     const fcv = await renderView(`${ROOT}/views/forecast.js`);
@@ -5359,6 +6473,14 @@ async function renderView(modPath, params = [], ctx = {}) {
         && hint.textContent.includes(`Heizgrenze anpassen: Mit ${best(hl6.best)} °C passt das Heizmodell deutlich besser`)
         && /Grundlast im Sommer/.test(hint.textContent) && /Erwarteter Saldo zum .+: heute .+, mit .+ °C/.test(hint.textContent)
         && /Übernehmen \(nur dieser Zähler\)/.test(hint.querySelector('[data-role="heat-limit-hint-apply"]')?.textContent || ''), (hint?.textContent || '').replace(/\s+/g, ' ').slice(0, 400));
+      // v3.15.0 (Feinschliff F4, A5-11) — sichtbar Kernsatz und Knopf, die Herleitung im Aufklapper (zu)
+      {
+        const more = hint?.querySelector('.fold[data-fold="heat-limit-more"]');
+        const outside = [...(hint?.children || [])].filter(el => el !== more).map(el => el.textContent).join(' ');
+        t('heizgrenze (F4): Herleitung zugeklappt, Kernsatz und Knopf sichtbar', !!more && !more.classList.contains('fold--open')
+          && /Grundlast im Sommer/.test(more.textContent) && !/Grundlast im Sommer/.test(outside) && /Heizgrenze anpassen/.test(outside)
+          && !!hint.querySelector(':scope > [data-role="heat-limit-hint-apply"]'), outside.replace(/\s+/g, ' ').slice(0, 200));
+      }
       hint?.querySelector('[data-role="heat-limit-hint-apply"]')?.click();
       let ma = null;
       for (let i = 0; i < 60; i++) { ma = await json(`/utility/gas/meters/${hk}`); if (Number(ma?.hdd_base_temp) === hl6.best) break; await sleep(50); }
@@ -5417,12 +6539,12 @@ async function renderView(modPath, params = [], ctx = {}) {
       dashM.renderTodoBox(bbox, dashM.buildTodo(evNow ? [evNow] : [], []));
       const bli = bbox.querySelector('[data-role="heat-limit-todo"]')?.closest('li');
       const shortTxt = (bli?.querySelector('.dash-todo__link')?.textContent || '').replace(/\s+/g, ' ');
-      const more = bli?.querySelector('details[data-role="todo-more"]');
+      const more = bli?.querySelector('.fold[data-fold="todo-more"]');   // v3.15.0 (Feinschliff F3) — der eine Aufklapper
       const kids = bli ? [...bli.children] : [];
       t('heizgrenze (N4): Einsteiger — kurz ohne Fachwörter, Wirkung, Knöpfe vor „Mehr dazu“',
         /Genauer schätzen: Gas/.test(shortTxt) && /Dein Haus heizt erst unter etwa .+ °C draußen/.test(shortTxt) && /Saldo zum .+ statt /.test(shortTxt)
         && !/Heizmodell|Grundlast|Heizgrenze|Streuung/.test(shortTxt) && !!bli.querySelector('[data-heat-apply]') && !!bli.querySelector('[data-heat-later]')
-        && !!more && !more.open && /Mehr dazu/.test(more.querySelector('summary')?.textContent || '')
+        && !!more && !more.classList.contains('fold--open') && /Mehr dazu/.test(more.querySelector('.fold__title')?.textContent || '')
         && more.textContent.includes(`Heizgrenze anpassen: Mit ${best(hl6.best)} °C passt das Heizmodell deutlich besser`) && /Ein Monat weicht heute typisch um/.test(more.textContent)
         && kids.indexOf(bli.querySelector('[data-role="heat-limit-todo"]')) < kids.indexOf(more), shortTxt.slice(0, 300));
       bbox.remove();
@@ -5452,19 +6574,20 @@ async function renderView(modPath, params = [], ctx = {}) {
       const cardTxt = sem.uncertainRangeText({ projected_range: [-431, -325] });
       t('heizgrenze: Spanne aus zwei Guthaben — kleineres zuerst (Hinweis, Saldo-Karte); gemischt und Nachzahlungen wie bisher',
         JSON.stringify(ends) === JSON.stringify([[-325, -431], [-155, 8], [100, 300], [-325, -431]])
-        && /zwischen ca\.\s325\s€ Guthaben und ca\.\s431\s€ Guthaben/.test(effTxt) && cardTxt.indexOf('325') < cardTxt.indexOf('431'), `${JSON.stringify(ends)} | ${effTxt} | ${cardTxt}`);
+        && /zwischen ca\.\s325\s€ zu viel und ca\.\s431\s€ zu viel/.test(effTxt) && cardTxt.indexOf('325') < cardTxt.indexOf('431'), `${JSON.stringify(ends)} | ${effTxt} | ${cardTxt}`);
       // v3.9.0 (Skeptiker N4, Runde 2) — auch der Hinweis an der Saldo-Karte ist für Einsteiger kurz, mit „Mehr dazu“
       const Lv = await import(`${ROOT}/lib/levels.js`);
       Lv.applyLevel('beginner');
       const sb = await renderView(`${ROOT}/views/utility.js`, ['gas'], { query: new URLSearchParams(`meter=${hk}`) });
       for (let i = 0; i < 100 && !sb.view.querySelector('[data-role="heat-limit-hint"]'); i++) await sleep(50);
       const bh = sb.view.querySelector('[data-role="heat-limit-hint"]');
-      const bhMore = bh?.querySelector('details[data-role="heat-limit-more"]');
+      // v3.15.0 (Feinschliff F3/F4) — der eine Aufklapper statt <details>
+      const bhMore = bh?.querySelector('.fold[data-fold="heat-limit-more"]');
       const bhShort = [...(bh?.children || [])].filter(el => el !== bhMore).map(el => el.textContent).join(' ').replace(/\s+/g, ' ');
       t('heizgrenze (N4, Runde 2): Saldo-Karte für Einsteiger — kurz ohne Fachwörter, Knopf, Fachtext unter „Mehr dazu“',
         bh?.dataset.variant === 'beginner' && /Genauer schätzen: Gas/.test(bhShort) && /Dein Haus heizt erst unter etwa/.test(bhShort)
         && /Saldo zum .+ statt /.test(bhShort) && !/Heizmodell|Grundlast|Streuung/.test(bhShort) && !!bh.querySelector('[data-role="heat-limit-hint-apply"]')
-        && !!bhMore && !bhMore.open && /Die Spanne ist so breit, weil das Heizmodell schlecht/.test(bhMore.textContent), bhShort.slice(0, 300));
+        && !!bhMore && !bhMore.classList.contains('fold--open') && /Die Spanne ist so breit, weil das Heizmodell schlecht/.test(bhMore.textContent), bhShort.slice(0, 300));
       Lv.applyLevel('expert');
       // v3.9.0 (Skeptiker R2-6) — der Satz zur Effizienz nennt die Quelle ohne ganzes Jahr, nicht alle
       const effTxt2 = dashM.efficiencyIncompleteText({ year: 2025, per_source: [{ label: 'Gas', class: 'C', complete: true }, { label: 'Wärmepumpe', class: null, complete: false }] });
@@ -5473,10 +6596,13 @@ async function renderView(modPath, params = [], ctx = {}) {
       // v3.9.0 (Skeptiker R2-5) — nach „Übernehmen“ und „Rückgängig“ die ganze Übersicht neu; der Vorschlag steht
       // nicht zugleich unter „Top-Empfehlungen“
       // v3.12.0 (M4) — die Übersicht zeigt vier Zeilen: Für den Fall steht der Vorschlag allein darin
+      // v3.15.0 (B-64) — die Übersicht holt die Agenda aus der Sammelanfrage (Teil `agenda`): dort derselbe Filter
       const fetchEcht = global.fetch;
       global.fetch = (u, o) => (/\/agenda/.test(String(u))
         ? fetchEcht(u, o).then(async r => { const j = await r.json(); j.data.events = j.data.events.filter(e => e.kind === 'heat_limit'); return new global.Response(JSON.stringify(j), { status: 200, headers: { 'content-type': 'application/json' } }); })
-        : fetchEcht(u, o));
+        : /\/api\/dashboard(\?|$)/.test(String(u))
+          ? fetchEcht(u, o).then(async r => { const j = await r.json(); const a = j.data?.parts?.agenda; if (Array.isArray(a?.data?.events)) a.data.events = a.data.events.filter(e => e.kind === 'heat_limit'); return new global.Response(JSON.stringify(j), { status: r.status, headers: { 'content-type': 'application/json' } }); })
+          : fetchEcht(u, o));
       const dv5 = await renderView(`${ROOT}/views/dashboard.js`);
       const row5 = () => dv5.view.querySelector(`[data-role="heat-limit-todo"][data-meter="${hk}"]`);
       for (let i = 0; i < 120 && !row5(); i++) await sleep(50);
@@ -5498,19 +6624,17 @@ async function renderView(modPath, params = [], ctx = {}) {
         !topRec && Number(ma5?.hdd_base_temp) === hl6.best && redrawn && Number(mu5?.hdd_base_temp) === 6 && redrawn2,
         `${topRec} ${ma5?.hdd_base_temp} ${redrawn} ${mu5?.hdd_base_temp} ${redrawn2}`);
       global.fetch = fetchEcht;
-      // Prognose und Werkstatt: derselbe Hinweis, wenn das Heizmodell schlecht passt
+      // Prognose: der Hinweis, wenn das Heizmodell schlecht passt (v3.15.0, K3b: die Werkstatt je Zähler ist entfallen)
       const fw = await renderView(`${ROOT}/views/forecast.js`);
       await sleep(400);
       const fwu = fw.view.querySelector('#util-select');
       if (fwu && fwu.value !== 'gas') { fwu.value = 'gas'; fwu.dispatchEvent(new global.window.Event('change')); await sleep(400); }
       const fwm = fw.view.querySelector('#meter-select');
       if (fwm) { fwm.value = hk; fwm.dispatchEvent(new global.window.Event('change')); }
-      const wsHint = () => fw.view.querySelector('[data-role="heat-limit-slot-ws"] [data-role="heat-limit-hint"]');
       const fcHint = () => fw.view.querySelector('[data-role="heat-limit-slot-fc"] [data-role="heat-limit-hint"]');
-      for (let i = 0; i < 120 && !(wsHint() && fcHint()); i++) await sleep(50);
-      t('heizgrenze: Werkstatt und Prognose — Hinweis mit Knopf', /Abschlag und Heizanteil fehlen hier/.test(wsHint()?.textContent || '')
-        && /Diese Prognose ist unsicher/.test(fcHint()?.textContent || '') && !!wsHint()?.querySelector('[data-role="heat-limit-hint-apply"]'),
-        `${(wsHint()?.textContent || '–').trim().slice(0, 120)} | ${(fcHint()?.textContent || '–').trim().slice(0, 80)}`);
+      for (let i = 0; i < 120 && !fcHint(); i++) await sleep(50);
+      t('heizgrenze: Prognose — Hinweis mit Knopf', /Diese Prognose ist unsicher/.test(fcHint()?.textContent || '') && !!fcHint()?.querySelector('[data-role="heat-limit-hint-apply"]')
+        && !fw.view.querySelector('[data-role="heat-limit-slot-ws"]'), (fcHint()?.textContent || '–').trim().slice(0, 120));
       // Analyse: Monate, die jedes Jahr gleich danebenliegen, als Muster (der Zähler mit ±40 % im Wechsel)
       const wt = (await json('/utility/gas/meters') || []).find(m => m.name === 'Werkstatt Test');
       if (wt) {
@@ -5524,6 +6648,8 @@ async function renderView(modPath, params = [], ctx = {}) {
         t('heizgrenze: Analyse — wiederkehrende Monate als Muster, eine Zeile je Monat', pats.length > 0 && !!pb
           && pb.querySelectorAll('li').length === new Set(pats.map(a => `${a.ym.slice(5)}|${a.kind}`)).size && /jedes Jahr/.test(pb.textContent),
           `${pats.length} · ${(pb?.textContent || '').trim().slice(0, 160)}`);
+        // v3.15.0 (a4) — lange Ansicht: Muster und Liste im Abschnitt „Monate und Erklärung“, beim ersten Aufruf zu
+        t('Analyse: auffällige Monate im Aufklapper, zu', pb?.closest('.fold')?.dataset.fold === 'analysis-anomalies' && !pb.closest('.fold').classList.contains('fold--open'));
       }
       // Analyse (L5): mit konkretem Vorschlag kein allgemeiner Satz mit Einstellungspfad darüber
       us.dispatchEvent(new global.window.Event('change'));
@@ -5582,7 +6708,9 @@ async function renderView(modPath, params = [], ctx = {}) {
       && /von 9 Monatswerten in 2025 sind verteilt|9 von 9 Monatswerten in 2025 sind verteilt/.test(pvNote[0].textContent)
       && /Eigenverbrauch, Autarkiequote, Ersparnis und Amortisation sind für diese Monate Schätzungen/.test(pvNote[0].textContent), pvNote[0]?.textContent.trim().slice(0, 200));
     t('pv: Energiefluss — verteilte Monate markiert', !!pvv.view.querySelector('[data-role="pv-interpolated-legend"]')
-      && /≈/.test(pvv.view.querySelector('.chart-data')?.textContent || ''));
+      && /≈/.test(pvv.view.querySelector('#pv-flow-chart')?.closest('.card')?.querySelector('[data-fold="chart-data"]')?.textContent || ''));
+    // v3.15.0 (Sichtung E84) — auch die Tabelle unter dem Monatsdiagramm markiert verteilte Monate
+    t('pv: Monatsdiagramm — Tabelle markiert verteilte Monate', /≈/.test(pvv.view.querySelector('#month-chart')?.closest('.card')?.querySelector('[data-fold="chart-data"]')?.textContent || ''));
   } catch (e) { t('interpolation: gemessen oder verteilt', false, e.stack || e.message); }
 
   // ── 24. v3.7.1 — Umgebungsname als Abzeichen neben dem Logo (Design wie „DEMO“) ──
@@ -5688,7 +6816,9 @@ async function renderView(modPath, params = [], ctx = {}) {
       ? !!on && /nur der Rest/.test(on.textContent) && /Werkstatt/.test(on.textContent) : !on, on?.textContent.slice(0, 160));
     const mv2 = await renderView(`${ROOT}/views/household.js`, ['meters'], { query: new URLSearchParams('art=gas') });
     await sleep(300);
-    t('rest: Zählerseite sagt, dass nur ein Subzähler mit eigenem Vertrag abgezogen wird', /mit eigenem Vertrag wird vom Vertrag des Elternzählers abgezogen/.test(mv2.view.textContent));
+    // v3.15.0 (Feinschliff fs3, A5-15) — ohne „Elternzähler“, im Aufklapper „Mehr dazu“ (der Text bleibt im Dokument)
+    t('rest: Zählerseite sagt, dass nur ein Subzähler mit eigenem Vertrag abgezogen wird',
+      /Hat er einen eigenen Vertrag, rechnet der Vertrag des Hauptzählers nur den Rest/.test(mv2.view.querySelector('[data-fold="meters-info-more"]')?.textContent || ''));
     if (cid) await send('DELETE', `/utility/gas/contracts/${cid}`);
   } catch (e) { t('rest: Hinweise', false, e.stack || e.message); }
 
@@ -6547,8 +7677,8 @@ async function renderView(modPath, params = [], ctx = {}) {
         return txt(ul);
       };
       const due = line(0.38), credit = line(-0.38), even = line(0);
-      t('Einsteiger: 0,38 € Nachzahlung ohne „rund“', /0,38\s€/.test(due) && /Nachzahlung/.test(due) && !/rund/.test(due), due);
-      t('Einsteiger: 0,38 € zurück ohne „rund“', /0,38\s€/.test(credit) && /zurück/.test(credit) && !/rund/.test(credit), credit);
+      t('Einsteiger: 0,38 € fehlen ohne „rund“ (E79)', /0,38\s€/.test(due) && /fehlen/.test(due) && !/rund/.test(due), due);
+      t('Einsteiger: 0,38 € zu viel ohne „rund“ (E79)', /0,38\s€/.test(credit) && /zu viel/.test(credit) && !/rund/.test(credit), credit);
       t('Einsteiger: genau 0 heißt „ausgeglichen“ wie Karte und Zeilen, ohne „etwa“', /Strom: ausgeglichen/.test(even) && !/etwa/.test(even), even);
     } catch (e) { t('Einsteiger: Saldo unter 1 €', false, e.stack || e.message); }
 
@@ -6572,10 +7702,26 @@ async function renderView(modPath, params = [], ctx = {}) {
       try {
         stubBalance(0.38);
         let b = await box();
-        t('Prognose: 0,38 € heißt „Nachzahlung 0,38 €“ in Rot, nicht „(ausgeglichen) ≈ 0 €“', /Nachzahlung 0,38\s€/.test(txt(b)) && !/ausgeglichen/.test(txt(b)) && !!b?.querySelector('.ton-fehler') && b.classList.contains('infobox--achtung'), `${b?.className} | ${txt(b).slice(0, 120)}`);
+        t('Prognose: 0,38 € heißt „0,38 € fehlen“, ruhig statt rot (E79), nicht „(ausgeglichen) ≈ 0 €“', /0,38\s€ fehlen/.test(txt(b)) && !/ausgeglichen/.test(txt(b)) && !!b?.querySelector('.ton-info') && b.classList.contains('infobox--info'), `${b?.className} | ${txt(b).slice(0, 120)}`);
         stubBalance(-3.5, { low: -5.5, high: -1.5, half: 2, level_pct: 80, estimated_days: 50, weather: 1, model: 1 });
         b = await box();
-        t('Prognose: 3,50 € Guthaben mit Breite „Guthaben ≈ 4 €“ in Grün, Box im Ton', /Guthaben ≈ 4\s€/.test(txt(b)) && !!b?.querySelector('.ton-ok') && b.classList.contains('infobox--erfolg'), `${b?.className} | ${txt(b).slice(0, 120)}`);
+        t('Prognose: 3,50 € mit Breite „≈ 4 € zu viel“ in Grün, Box im Ton (E79)', /≈ 4\s€ zu viel/.test(txt(b)) && !!b?.querySelector('.ton-ok') && b.classList.contains('infobox--erfolg'), `${b?.className} | ${txt(b).slice(0, 120)}`);
+        // v3.15.0 (Feinschliff, E79 F12) — Haushalt ohne Abschlag im laufenden Zeitraum (`advance_missing`): kein Saldo, kein
+        // „fehlen“, sondern der Hinweis, die Kosten bis zur Abrechnung und „Abschlag eintragen“
+        stubBalance(412.5);
+        const realFetch2 = global.fetch;
+        global.fetch = async (input, init) => {
+          const res = await realFetch2(input, init);
+          if (!/\/api\/utility\/gas\/meters\/[^/?]+\/contract-status/.test(String(input))) return res;
+          const body = await res.json();
+          for (const c of body?.data?.contracts || []) if (c.is_current) c.advance_missing = true;
+          return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        };
+        b = await box();
+        t('Prognose ohne Abschlag: „Kein Abschlag eingetragen“, Kosten bis zur Abrechnung, Weg zum Vertrag, kein „fehlen“ (E79)',
+          !!b?.hasAttribute('data-no-advance') && /^Kein Abschlag eingetragen · Voraussichtliche Kosten bis zur Abrechnung \(31\.12\.2026\): 412,50\s€ · Abschlag eintragen$/.test(txt(b))
+          && b.querySelector('[data-role="fc-add-advance"]')?.getAttribute('href') === '#/utility/gas/contracts'
+          && !/fehlen|zu viel|Nachzahlung|Guthaben/.test(txt(b)) && !b.querySelector('.ton-ok, .ton-info, .ton-fehler') && b.classList.contains('infobox--info'), `${b?.className} | ${txt(b).slice(0, 160)}`);
       } catch (e) { t('Prognose: Saldo wie die Karte', false, e.stack || e.message); }
       finally { global.fetch = realFetch; }
     }
@@ -6616,7 +7762,7 @@ async function renderView(modPath, params = [], ctx = {}) {
         stubRow(FXC.plain);
         b = await box();
         t('Prognose ohne Tage wie bisher: Spanne der unsicheren Schätzung, nicht vorläufig', !!b && !b.hasAttribute('data-provisional')
-          && !b.querySelector('[data-role="fc-card-price-missing-days"]') && /Nachzahlung/.test(txt(b)), `${b?.className} | ${txt(b).slice(0, 160)}`);
+          && !b.querySelector('[data-role="fc-card-price-missing-days"]') && /fehlen/.test(txt(b)), `${b?.className} | ${txt(b).slice(0, 160)}`);
       } catch (e) { t('Prognose: Tage ohne Preis', false, e.stack || e.message); }
       finally { global.fetch = realFetch; }
     }
@@ -6624,11 +7770,27 @@ async function renderView(modPath, params = [], ctx = {}) {
     // Ein Ausfall erscheint als Ausfall: Fehlerzeile mit Fehler-ID statt „Gerade nichts“ bzw. „Noch kein Vertrag“
     {
       const realFetch = global.fetch;
+      const ERR = { error: 'Interner Fehler (e7f3a9c2). Die Einzelheiten stehen im Server-Log.', code: 'errors.http.internal', error_id: 'e7f3a9c2' };
+      // v3.15.0 (B-64) — die Übersicht holt ihre Teile aus der Sammelanfrage (GET /api/dashboard): Dort fällt derselbe Teil
+      // aus, mit Status und Meldung seiner Einzelroute
+      const partPath = (key) => {
+        const [k, u, id] = key.split('.');
+        return ({ consumption: `/api/utility/${u}/consumption`, billing_periods: `/api/utility/${u}/billing-periods`, meters: `/api/utility/${u}/meters`,
+          stock_history: `/api/utility/${u}/meters/${id}/stock-history`, summary: '/api/summary', agenda: '/api/agenda', recommendations: '/api/recommendations',
+          inbox: '/api/inbox', rights: '/api/rights', efficiency: '/api/benchmarks/efficiency', strom_saldo: '/api/strom-saldo', pv_summary: '/api/pv-summary',
+          comparison: '/api/benchmarks/comparison' })[k] || '';
+      };
       const fail = (re) => {
         global.fetch = async (input, init) => {
           const path = new URL(String(input), 'http://x/').pathname.replace(/^.*\/api\.php/, '');
+          if (path === '/api/dashboard') {
+            const r = await realFetch(input, init);
+            const j = await r.json();
+            for (const key of Object.keys(j?.data?.parts || {})) if (re.test(partPath(key))) j.data.parts[key] = { status: 500, ...ERR };
+            return new Response(JSON.stringify(j), { status: r.status, headers: { 'Content-Type': 'application/json' } });
+          }
           if (re.test(path)) {
-            return new Response(JSON.stringify({ success: false, error: 'Interner Fehler (e7f3a9c2). Die Einzelheiten stehen im Server-Log.', code: 'errors.http.internal', error_id: 'e7f3a9c2' }),
+            return new Response(JSON.stringify({ success: false, ...ERR }),
               { status: 500, headers: { 'Content-Type': 'application/json' } });
           }
           return realFetch(input, init);
@@ -6992,6 +8154,53 @@ async function renderView(modPath, params = [], ctx = {}) {
       global.document.querySelectorAll('.modal [data-act="cancel"]').forEach(b => b.click());
     }
   }
+
+  // ── v3.15.0 (F1052, #100) — Beispielhaushalt „Wohnung mit Balkonkraftwerk“: Antwort auf der Übersicht, Amortisation
+  // zuerst in der Ansicht PV-Erzeugung, kein Hinweis (verteilt, negative Preise), Abschnitt „Balkonkraftwerk“ im Zählerdialog
+  try {
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    const st = await import(`${ROOT}/state.js`);
+    const imp = await fetch(`${HOST}/api/demo/import`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ force: true, persona: 'wohnung-balkonkraftwerk' }) });
+    st.invalidateSettings(); st.invalidateUtilities();
+    const pv = (await (await fetch(`${HOST}/api/pv-summary`)).json()).data;
+    t('balkon: Beispielhaushalt geladen, Fall „Balkonkraftwerk“ mit Preis, Anteil, ohne Hinweise', imp.ok && pv?.plug_in?.meter_id === 'm_pv_balkon'
+      && pv.plug_in.investment_missing === false && pv.self_consumption_assumed_pct === 70 && (pv.hints || []).length === 0 && pv.interpolation === null,
+      JSON.stringify({ plug_in: pv?.plug_in, hints: pv?.hints, pct: pv?.self_consumption_assumed_pct }));
+    const { view: dv } = await renderView(`${ROOT}/views/dashboard.js`);
+    for (let i = 0; i < 120 && !dv.querySelector('[data-role="plug-in-answer"]'); i++) await sleep(25);
+    const ans = dv.querySelector('[data-role="plug-in-answer"]');
+    t('balkon: Übersicht mit „Hat sich das Balkonkraftwerk bezahlt gemacht?“, Ersparnis, zurück voraussichtlich, angenommen mit 70 %',
+      !!ans && /gespart seit Inbetriebnahme/.test(ans.textContent) && /zurück (voraussichtlich|seit)/.test(ans.textContent)
+      // v3.15.0 (Feinschliff F2, S1) — die Annahme im ⓘ der Zeile
+      && /Eigenverbrauch angenommen mit 70\s%/.test(ans.querySelector('[data-role="plug-in-assumed"] .info-btn')?.dataset.infoText || ''), ans?.textContent.replace(/\s+/g, ' ').trim().slice(0, 240) || 'keine Antwort');   // vor % ein geschütztes Leerzeichen
+    // v3.15.0 (E47) — zweiter Wert der Kachel „PV-Erzeugung“ (Stufe wie die Kachel), dieselbe Zahl wie die Antwort
+    const tw = dv.querySelector('.art-kachel[data-utility="pv_erzeugung"] [data-role="tile-plug-in"]');
+    const twTxt = tw?.textContent.replace(/\s+/g, ' ').trim() || '';
+    t('balkon: Kachel „PV-Erzeugung“ mit „Gespart“, seit Inbetriebnahme, zurück … (Betrag wie die Antwort, Annahme nur im ⓘ)',
+      !!tw && /^Gespart\b/.test(twTxt) && /seit Inbetriebnahme/.test(twTxt) && /zurück (voraussichtlich|seit) /.test(twTxt) && !/angenommen/.test(twTxt)
+      && tw.querySelector('.kpi__value')?.textContent.trim() === ans?.querySelector('[data-role="plug-in-saved"] strong')?.textContent.trim(), twTxt || 'kein Wert');
+    const { view: uv } = await renderView(`${ROOT}/views/utility.js`, ['pv_erzeugung'], { query: new URLSearchParams('') });
+    for (let i = 0; i < 120 && !uv.querySelector('[data-role="plug-in-payback"]'); i++) await sleep(25);
+    const card = uv.querySelector('[data-role="plug-in-payback"]');
+    const chart = uv.querySelector('#month-chart');
+    t('balkon: Ansicht PV-Erzeugung — Amortisation vor dem Monatsbild, ohne Stufe, keine zweite Karte, kein Hinweis § 51',
+      !!card && !!chart && !!(card.compareDocumentPosition(chart) & global.window.Node.DOCUMENT_POSITION_FOLLOWING)
+      && !card.closest('[data-min-level]') && [...uv.querySelectorAll('.card h2')].filter(h => h.textContent.trim() === 'Amortisation').length === 1
+      && !/§ 51 EEG/.test(uv.textContent) && !uv.querySelector('[data-role="interpolation-note"]'), card?.textContent.replace(/\s+/g, ' ').trim().slice(0, 200) || 'keine Karte');
+    // Zählerdialog über den Link aus „Erste Schritte“ (`edit`): Abschnitt „Balkonkraftwerk“ ohne Stufe, Anschaffungspreis
+    const hm = await import(`${ROOT}/views/meters.js?b=${Date.now()}`);
+    freshDom();
+    const sec = global.document.getElementById('view');
+    await hm.renderHouseholdMeters(sec, { query: new URLSearchParams('art=pv_erzeugung&edit=m_pv_balkon') });
+    let fs = null;
+    for (let i = 0; i < 120 && !(fs = global.document.querySelector('.modal [data-role="pv-plant"]')); i++) await sleep(25);
+    t('balkon: ?edit öffnet den Zählerdialog mit „Balkonkraftwerk“ und „Anschaffungspreis (brutto)“ für jede Stufe',
+      !!fs && !fs.hasAttribute('data-min-level') && fs.querySelector('[data-role="pv-plant-title"]')?.textContent === 'Balkonkraftwerk'
+      && fs.querySelector('[data-role="pv-plant-investment"]')?.textContent === 'Anschaffungspreis (brutto)'
+      && fs.querySelector('#mf-invest')?.value !== '', fs?.outerHTML.slice(0, 200) || 'kein Dialog');
+    global.document.querySelectorAll('.modal [data-act="cancel"], .modal .modal__close').forEach(b => b.click());
+  } catch (e) { t('balkon: Wohnung mit Balkonkraftwerk', false, e.stack || e.message); }
 
   console.log(`\n  ERGEBNIS: ${pass} bestanden, ${fail} fehlgeschlagen`);
   process.exit(fail ? 1 : 0);

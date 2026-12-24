@@ -38,8 +38,9 @@ if (!global.requestAnimationFrame) global.requestAnimationFrame = (fn) => setTim
 const GAP = {
   changed_on: '2026-09-26', last_standing: '2026-10-03', resumed_on: '2026-10-04', days_unchanged: 7, counter: 22.451,
   resumed_counter: 22.687, dismissed: false,
-  readings: ['27', '28', '29', '30'].map(d => ({ id: `r_09${d}`, date: `2026-09-${d}`, counter: 22.451 }))
-    .concat(['01', '02', '03'].map(d => ({ id: `r_10${d}`, date: `2026-10-${d}`, counter: 22.451 }))),
+  // v3.15.0 (#113) — je Stand dazu Notiz und „Stand ist richtig“ (`note`, `is_verified`)
+  readings: ['27', '28', '29', '30'].map(d => ({ id: `r_09${d}`, date: `2026-09-${d}`, counter: 22.451, note: 'Home Assistant', is_verified: false }))
+    .concat(['01', '02', '03'].map(d => ({ id: `r_10${d}`, date: `2026-10-${d}`, counter: 22.451, note: 'Home Assistant', is_verified: false }))),
 };
 const OLD = { ...GAP, changed_on: '2026-08-04', last_standing: '2026-08-18', resumed_on: '2026-08-19', dismissed: true,
   readings: [{ id: 'r_0805', date: '2026-08-05', counter: 21.114 }] };
@@ -110,6 +111,13 @@ t('je Stand Tag und Stand', rows.length === 7 && rows[0].textContent.includes('2
   && rows[6].textContent.includes('03.10.2026'), rows.map(r => r.textContent.replace(/\s+/g, ' ').trim()).join(' | '));
 t('der Satz darüber nennt Zahl, Tag der Änderung und Sprung', document.querySelector('[data-role="standing-text"]')?.textContent
   === 'Diese 7 Stände aus Home Assistant zeigen denselben Wert wie am 26.09.2026. Die App löscht sie. Danach verteilt sie den Verbrauch bis zum 04.10.2026 über die ganze Lücke. Rückgängig geht im Verlauf.');
+// v3.15.0 (#113) — die Liste zeigt, was entfernt wird: zu jedem Stand Notiz und „Geprüft“; darunter, was stehen bleibt
+const head = [...document.querySelectorAll('[data-role="standing-list"] thead th')].map(th => th.textContent.trim());
+t('Spalten Datum, Zählerstand, Notiz, Geprüft', JSON.stringify(head) === JSON.stringify(['Datum', 'Zählerstand', 'Notiz', 'Geprüft']), head.join(' | '));
+t('je Stand die Notiz und „Nein“', rows.every(r => r.querySelector('[data-role="standing-note"]')?.textContent === 'Home Assistant'
+  && r.querySelector('[data-role="standing-verified"]')?.textContent === 'Nein'));
+t('unter der Liste: Bearbeitetes löscht die App nicht', document.querySelector('[data-role="standing-kept"]')?.textContent
+  === 'Stände, die du bearbeitet oder mit „Stand ist richtig“ bestätigt hast, löscht die App nicht.');
 t('vor der Bestätigung nichts gelöscht', !calls.some(c => c.method === 'POST'));
 document.querySelector('.modal [data-act="ok"]')?.click();
 await until(() => calls.some(c => c.method === 'POST'));
@@ -133,6 +141,17 @@ await until(() => document.querySelector('.modal [data-act="cancel"]'));
 document.querySelector('.modal [data-act="cancel"]').click();
 await tick(); await tick();
 t('ohne Bestätigung kein POST', !calls.some(c => c.method === 'POST'));
+
+console.log('Notiz und Geprüft in der Liste (#113)');
+const lone = document.createElement('div');
+lone.innerHTML = S.standingListHtml({ readings: [
+  { id: 'r_x', date: '2026-09-27', counter: 1, note: '<img src=x onerror=alert(1)>', is_verified: true },
+  { id: 'r_y', date: '2026-09-28', counter: 1 },
+] }, 'm³');
+const cells = (role) => [...lone.querySelectorAll(`[data-role="${role}"]`)].map(td => td.textContent);
+t('Notiz als Text, nicht als HTML', !lone.querySelector('img') && cells('standing-note')[0] === '<img src=x onerror=alert(1)>');
+t('„Ja“ nur bei is_verified true, ohne Felder leer und „Nein“', JSON.stringify(cells('standing-verified')) === JSON.stringify(['Ja', 'Nein'])
+  && cells('standing-note')[1] === '', JSON.stringify([cells('standing-note'), cells('standing-verified')]));
 
 console.log('Bei den Ablesungen');
 const html = S.standingNoteHtml({ gaps });

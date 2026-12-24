@@ -27,7 +27,7 @@ die App zeigt es seit v3.1.0 in der Hilfe und an jedem ⓘ.
 | **Heizwärme** | v3.1.0: Verbrauchsart für die Wärme, die in der Wohnung ankommt (Wärmezähler oder Verbrauchsinfo), nicht für den Brennstoff. In kWh, ohne Versorgerverträge ([Heizwärme](15-waerme.md)). |
 | **Zählerrolle** | v3.1.0: Was ein Zähler innerhalb seiner Verbrauchsart misst — etwa Warmwasser statt Kaltwasser, Wärmepumpe statt Haushalt (`role`). Fehlt sie, gilt die erste Rolle der Art. |
 | **Vorauszahlung (Nebenkosten)** | v3.1.0: Was ein Mieter jeden Monat für Heizung und Betriebskosten an den Vermieter zahlt. Die Nebenkostenabrechnung stellt sie den tatsächlichen Kosten gegenüber. |
-| **Nebenkostenabrechnung** | v3.1.0: Die jährliche Abrechnung des Vermieters. In Deutschland muss sie spätestens zwölf Monate nach Ende des Abrechnungszeitraums kommen; Einwände sind bis zwölf Monate nach Zugang möglich (BGB § 556). Beide Fristen stehen im Kalender ([Als Mieter](../anleitungen/mieter.md)). |
+| **Nebenkostenabrechnung** | v3.1.0: Die jährliche Abrechnung des Vermieters. In Deutschland muss sie spätestens zwölf Monate nach Ende des Abrechnungszeitraums kommen; Einwände sind bis zwölf Monate nach Zugang möglich (BGB § 556). Fällt das Ende der Frist für die Abrechnung auf einen Samstag, Sonntag oder bundesweiten Feiertag, bleibt die App bei diesem Tag und sagt am Termin, dass nach verbreiteter Ansicht der nächste Werktag gilt; gerichtlich ist das nicht abschließend geklärt ([Rechtsgrundlagen](../referenz/rechtsgrundlagen.md) Nr. 63) *(v3.15.0)*. Beide Fristen stehen im Kalender ([Als Mieter](../anleitungen/mieter.md)). |
 | **Warmwasser-Wärme** | v3.1.0: Die Wärme, die ein Warmwasserzähler verbraucht, gerechnet nach HeizkostenV § 9: 2,5 kWh je m³ und Grad über 10 °C. 1 m³ bei 60 °C sind 125 kWh. Ein Rechenwert, kein Messwert. |
 | **HGT (Heizgradtage)** | Maß für „Heizbedarf wegen Kälte" pro Tag/Monat. |
 | **Heizgrenztemperatur** | Außentemperatur, ab der geheizt wird (`hdd_base_temp`, Default 15 °C). |
@@ -84,11 +84,11 @@ die App zeigt es seit v3.1.0 in der Hilfe und an jedem ⓘ.
 | **Schlichtungsstelle Energie** | v3.11.0: Anlaufstelle bei Streit mit dem Versorger von Strom oder Gas. Zuerst beschwerst du dich beim Versorger; er antwortet binnen vier Wochen und weist bei einer Ablehnung auf die Schlichtungsstelle hin (§ 111a EnWG). Die App nennt sie in der Fußzeile jedes Hinweises zu Strom und Gas. |
 | **Gruppenvertrag** | v3.1.0: ein Vertrag für eine Zählergruppe statt für einen Zähler — etwa Hoch- und Niedertarif eines Doppeltarifzählers mit eigenem Arbeitspreis je Zählwerk. Grundpreis, Abschläge und Boni zählen einmal ([Meter-Topologie](13-meter-topologie.md#gruppenvertrag-v310)). |
 | **§ 14a EnWG (steuerbare Verbraucher)** | v3.1.0: Wärmepumpen, Wallboxen, Klimaanlagen und Speicher über 4,2 kW, die seit dem 01.01.2024 in Betrieb gehen, darf der Netzbetreiber bei Engpässen drosseln – auf mindestens 4,2 kW, nicht auf null; dafür sinkt das Netzentgelt. Modul 1: ein fester Betrag im Jahr. Modul 2: ein eigener Zähler mit 40 % des Netz-Arbeitspreises. Modul 3: zeitvariable Netzentgelte zusätzlich zu Modul 1 ([Strom](02-strom.md#steuerbare-verbraucher-v310)). |
-| **Dynamischer Tarif** | v3.1.0: Ein Stromtarif, dessen Arbeitspreis dem Börsenpreis folgt (§ 41a EnWG). Abgerechnet wird er mit einem intelligenten Messsystem je Viertelstunde. Die App schätzt ihn mit dem Monatsmittel der Börse plus Aufschlag — eine Näherung, kein Ersatz für die Abrechnung ([Strom](02-strom.md#dynamische-tarife-v310)). |
+| **Dynamischer Tarif** | v3.1.0: Ein Stromtarif, dessen Arbeitspreis dem Börsenpreis folgt (§ 41a EnWG). Abgerechnet wird er mit einem intelligenten Messsystem je Viertelstunde. Die App rechnet mit deinem Verbrauch je Viertelstunde, wo sie ihn hat, sonst mit dem Monatsmittel der Börse, jeweils plus Aufschlag — eine Näherung, kein Ersatz für die Abrechnung. Seit v3.15.0 beantwortet die Karte „Lohnt sich ein dynamischer Tarif?“ die Frage als Spanne ([Strom](02-strom.md#dynamische-tarife-v310)). |
 | **Jahresarbeitszahl (JAZ)** | v3.1.0: Wie viel Wärme eine Wärmepumpe aus einer kWh Strom macht, gemessen über ein Jahr: Wärme ÷ Strom. Braucht einen Wärmezähler an der Wärmepumpe. Im Feldtest lagen Luft/Wasser-Geräte bei rund 3,4, Sole/Wasser bei 4,3 ([Heizwärme](15-waerme.md#7-jahresarbeitszahl-der-wärmepumpe-v310)). |
 | **Strompreispauschale** | v3.1.0: Pauschaler Preis je kWh, mit dem der Arbeitgeber den zu Hause geladenen Strom eines Dienstwagens erstatten kann (BMF-Schreiben vom 11.11.2025, Rn. 30; 2026: 34 ct/kWh, 2027: 32 ct/kWh; jeweils aus dem Destatis-Strompreis des 1. Halbjahres des Vorjahres) — Alternative zum Vertragspreis ([Ladestrom-Nachweis](../anleitungen/ladestrom-nachweis.md)). |
 | **KI-Schnittstelle (MCP)** | v3.12.0: Über das Model Context Protocol fragt ein KI-Assistent den Energietracker ab und schlägt Änderungen vor, die erst nach deiner Zustimmung gelten. Ab Werk aus, immer mit einem eigenen Schlüssel ([KI-Assistent anbinden](../anleitungen/ki-assistent.md)). |
-| **Herkunft einer Zahl** | v3.12.0: woher eine Zahl kommt: gemessen, eingetragen, verteilt, angenommen oder geschätzt (von stark nach schwach). Eine Summe trägt die schwächste Herkunft ihrer Teile ([Woher eine Zahl kommt](18-herkunft.md)). |
+| **Herkunft einer Zahl** | v3.12.0: woher eine Zahl kommt: gemessen, eingetragen, gesetzlich *(v3.15.0)*, verteilt, angenommen oder geschätzt (von stark nach schwach). Eine Summe trägt die schwächste Herkunft ihrer Teile ([Woher eine Zahl kommt](18-herkunft.md)). |
 
 ---
 
@@ -306,7 +306,7 @@ Jahre  = Investition / Nutzen der letzten 12 Monate          800 € / 160 €/a
 | `co2_heizoel` / `co2_pellets` / `co2_fernwaerme` | 266 / 36 / 280 (BAFA) | g/kWh |
 | `co2_wasser` | 350 *(ohne Quelle)* | g/m³ |
 | `warmwasser_temp_c` | 60 (v3.1.0) | °C |
-| `co2_price_eur_t_years` | `{}` = Länderprofil (DE 2025: 55, 2026: 60) (v3.1.0) | €/t |
+| `co2_price_eur_t_years` | `{}` = Länderprofil (DE 2025: 55, 2026: 60, 2027: 65) (v3.1.0) | €/t |
 | `co2_price_scenario_eur_t` / `co2_price_scenario_from` | leer / 2028 (v3.1.0) | €/t / Jahr |
 
 ---

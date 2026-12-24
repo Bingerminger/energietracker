@@ -22,6 +22,8 @@ import { periodMode, billingApplies, periodName, periodsWithData, periodRows, re
 import { periodModeHtml, wirePeriodMode, calendarOnlyNote } from '../components/period-mode.js';
 import { heatLimitFacts, applyHeatLimit } from '../lib/heat-limit.js';   // v3.9.0 (#38)
 import { artIcon } from '../lib/icons.js';
+import { rich } from '../lib/rich.js';   // v3.15.0 (#102) — Hinweis „nur Warmwasser“
+import { foldHtml, wireFolds } from '../lib/blocks.js';   // v3.15.0 (a4) — der eine Aufklapper
 
 // Locale-bewusste Kurz-Monatsnamen für die Chart-Achsen. v2.2.0: aus der
 // gemeinsamen Intl-Quelle in lib/format.js statt einer zweiten, nur auf de/en
@@ -32,6 +34,9 @@ let charts = [];
 // v3.10.0 (GitHub #36) — Auswahl (Art, Zähler) über das Neuzeichnen am Ort hinweg: Kalender-/
 // Abrechnungsjahr umschalten ließ die Analyse bei Strom wieder mit der ersten Art beginnen
 let lastPick = null;
+// v3.15.0 (#92, Paket a12b) — Jahresvergleich gemessen oder witterungsbereinigt, je Art, solange die Seite offen ist
+// (wie „Gemessen | Witterungsbereinigt“ am Monatsdiagramm der Verbrauchsansicht)
+const yearsMode = {};
 
 export async function render(container, _params = [], ctx = {}) {
   container.innerHTML = `<div class="loading">${t('analysis.loading')}</div>`;
@@ -93,6 +98,16 @@ function destroyCharts() {
   charts = [];
 }
 
+/**
+ * v3.15.0 (#102) — Rechnet die Analyse diesen Zähler mit Heizung (Heizkurve, Heizgradtage in der Tabelle) oder ist er ein
+ * Gaszähler nur für Warmwasser (Rolle `hot_water`, Jahresprofil und Hinweis)? Wie Utilities::isHeatingMeter am Server.
+ * @returns {{heating: boolean, hotWater: boolean}}
+ */
+export function meterHeating(u, meter) {
+  const hotWater = !!u?.hgt_relevant && meter?.role === 'hot_water';
+  return { heating: !!u?.hgt_relevant && !hotWater, hotWater };
+}
+
 async function renderForMeter(u, meterId, body) {
   let meterData;
   try { meterData = await api.meterConsumption(u.key, meterId, null, { heatLimit: !!u.hgt_relevant }); }
@@ -117,28 +132,43 @@ async function renderForMeter(u, meterId, body) {
   const wantBilling = billingApplies(u) && periodMode() === 'billing';
   const bp = wantBilling ? await api.billingPeriods(u.key, meterId).catch(() => null) : null;
   const bList = periodsWithData(bp?.periods);
+  const seriesOf = (valKey) => (bList.length ? periodSeries(bList, monthly, consKey, valKey) : yearSeries(monthly, consKey, valKey));
   const series = bList.length ? periodSeries(bList, monthly, consKey) : yearSeries(monthly, consKey);
   const modeBar = billingApplies(u)
     ? `<div class="period-mode-bar">${periodModeHtml(wantBilling ? 'billing' : 'calendar')}</div>`
     : calendarOnlyNote(u.label);
   // v3.7.0 (GitHub #37) — ein Hinweis, wenn Monatswerte verteilt statt gemessen sind
+  // v3.15.0 (#102) — ein Gaszähler nur für Warmwasser folgt nicht dem Wetter: Jahresprofil statt Heizkurve, und die Seite sagt es
+  const { hotWater, heating } = meterHeating(u, meterData.meter);
+  // v3.15.0 (#92, Paket a12b) — Jahresvergleich „Gemessen | Witterungsbereinigt“: dieselben Zeilen, das Feld
+  // `heat_adjusted` (Kalenderjahr: Monatszeilen, Abrechnungsjahr: Periodenmonate vom Server), keine Rechnung im Browser.
+  // Nur für Zähler, die heizen (nur Warmwasser: bereinigt = gemessen) und Reihen mit bereinigten Werten
+  const canAdjust = heating && series.keys.some(k => (series.rows[k] || []).some(r => r?.heat_adjusted != null));
+  const yearsShown = (mode) => (mode === 'adjusted' ? adjustedSeries(seriesOf('heat_adjusted')) : series);
+  let yearsNow = canAdjust && yearsMode[u.key] === 'adjusted' ? 'adjusted' : 'measured';
+  const shownSeries = yearsShown(yearsNow);
   const interpText = interpolationNote({ rows: monthly, info: meterData.interpolation || null,
-    heat: !!u.hgt_relevant && meterData.regressions_note !== 'delivery_modelled' });
+    heat: heating && meterData.regressions_note !== 'delivery_modelled' });
   const anomalyLimit = (baseline?.limits || []).find(l => l.key === 'anomalies' && !l.ok) || null;
+  // v3.15.0 (a4, E49) — lange Ansicht: Muster und Liste der auffälligen Monate mit ihrer Erklärung im Aufklapper, beim ersten
+  // Aufruf zu; die Zahl steht im Titel der Karte. Güte und Heizgrenze bleiben darüber sichtbar. Ohne Auffälligkeiten der Satz.
+  const anomalyFold = (html) => shownCount ? foldHtml({ id: 'analysis-anomalies', level: 4, flat: true, key: 'et.fold.analysis-anomalies',
+    title: t('analysis.anomaliesList'), role: 'analysis-anomalies', body: html }) : html;
 
   body.innerHTML = `
     ${modeBar}
     ${renderContractReminders(contractStatus)}
+    ${hotWater ? `<p class="infobox infobox--info" data-role="hot-water-note">${rich('analysis.hotWaterOnly')}</p>` : ''}
     ${interpText ? `<p class="infobox infobox--info" data-role="interpolation-note"><span aria-hidden="true">${MARK}</span> ${escapeHtml(interpText)}</p>` : ''}
     <div data-min-level="expert">${renderBaselineBlock(baseline, comparison, u)}</div>
     ${u.key === 'wasser' ? await renderWaterSparindex(monthly) : ''}
     <div class="grid grid-2">
-      ${u.hgt_relevant && meterData.regressions_note === 'delivery_modelled' ? `
+      ${heating && meterData.regressions_note === 'delivery_modelled' ? `
         <div class="card">
           <h3 class="card__title">${t('analysis.hgtTitle')}</h3>
           <p class="muted">${t('analysis.deliveryModelled')}</p>
         </div>
-      ` : u.hgt_relevant ? `
+      ` : heating ? `
         <div class="card">
           <h3 class="card__title">${t('analysis.hgtTitle')}${info('heatingSignature')}</h3>
           <div class="chart-wrap"><canvas id="ch-hdd"></canvas></div>
@@ -150,30 +180,32 @@ async function renderForMeter(u, meterId, body) {
           <h3 class="card__title">${t('analysis.seasonalTitle')}</h3>
           <div class="chart-wrap"><canvas id="ch-seasonal"></canvas></div>
           <div data-role="seasonal-data"></div>
-          <p class="muted">${t('analysis.notTempDependent', { label: escapeHtml(u.label) })}</p>
+          <p class="muted">${t('analysis.notTempDependent', { label: escapeHtml(hotWater ? (meterData.meter?.name || u.label) : u.label) })}</p>
         </div>
       `}
 
-      <div class="card">
-        <h3 class="card__title">${t(series.billing ? 'billing.analysis.title' : 'analysis.yearComparison')}</h3>
+      <div class="card" data-role="years-card">
+        <h3 class="card__title">${t(series.billing ? 'billing.analysis.title' : 'analysis.yearComparison')}${canAdjust ? yearsModeHtml(yearsNow) : ''}</h3>
         <div class="chart-wrap"><canvas id="ch-years"></canvas></div>
         <div data-role="years-data"></div>
+        <p class="fussnote" data-role="years-adjusted-note"${yearsNow === 'adjusted' ? '' : ' hidden'}>${escapeHtml(yearsAdjustedNote(shownSeries))}</p>
       </div>
     </div>
 
-    ${renderYoyWidget(series, u)}
+    <div data-role="yoy">${renderYoyWidget(shownSeries, u)}</div>
 
     <div class="card" style="margin-top: var(--sp-5)">
       <h3 class="card__title">${t('analysis.anomalies', { count: shownCount })}${info('anomaly')}</h3>
       ${qualityHtml(meterData.anomaly_quality, shownCount, !!meterData.heat_limit?.suggest)}
       ${heatLimitHtml(meterData.heat_limit, u.consumption_unit)}
+      ${anomalyFold(`
       ${patterns.length ? patternsHtml(patterns, u) : ''}
       ${anomalies.length === 0 ? (meterData.anomaly_quality?.model_quality === 'poor' || patterns.length ? ''
         // v3.7.0 (#37) — zu wenig geprüfte Monate (etwa alle verteilt): das sagen, nicht „alle im Erwartungsbereich“
         : anomalyLimit ? `<p class="muted" data-role="anomaly-limit">${t('analysis.baseline.limit.anomalies', { need: anomalyLimit.need, have: anomalyLimit.have })}</p>`
         : `<p class="muted">${t('analysis.noAnomalies')}</p>`) : `
         <p class="muted" style="margin-bottom:12px">
-          ${u.hgt_relevant ? t('analysis.anomalyExplainHgt') : t('analysis.anomalyExplainSeasonal')}
+          ${heating ? t('analysis.anomalyExplainHgt') : t('analysis.anomalyExplainSeasonal')}
         </p>
         <div class="table-wrap"><table class="table">
           <thead><tr>
@@ -207,14 +239,34 @@ async function renderForMeter(u, meterId, body) {
                 </tr>`;
             }).join('')}
           </tbody></table></div>
-      `}
+      `}`)}
     </div>
   `;
+  wireFolds(body);   // v3.15.0 (a4)
 
   // Render charts
-  if (u.hgt_relevant && meterData.regressions_note !== 'delivery_modelled') renderHgtScatter(monthly, u, consKey, regressions);
-  else if (!u.hgt_relevant) renderSeasonalProfile(monthly, u, consKey, body);
-  renderYearComparison(series, u, body);
+  if (heating && meterData.regressions_note !== 'delivery_modelled') renderHgtScatter(monthly, u, consKey, regressions);
+  else if (!heating) renderSeasonalProfile(monthly, u, consKey, body);
+  let yearsChart = renderYearComparison(shownSeries, u, body);
+  // v3.15.0 (#92) — der Umschalter zeichnet nur den Jahresvergleich neu (Diagramm, Tabelle, Satz, Vorjahrestabelle)
+  for (const b of body.querySelectorAll('[data-years-mode]')) {
+    b.addEventListener('click', () => {
+      yearsNow = b.dataset.yearsMode === 'adjusted' ? 'adjusted' : 'measured';
+      yearsMode[u.key] = yearsNow;
+      const s = yearsShown(yearsNow);
+      charts = charts.filter(c => c !== yearsChart);   // das alte Diagramm räumt makeChart von der Fläche (destroyOn)
+      yearsChart = renderYearComparison(s, u, body);
+      const yoy = body.querySelector('[data-role="yoy"]');
+      if (yoy) yoy.innerHTML = renderYoyWidget(s, u);
+      const note = body.querySelector('[data-role="years-adjusted-note"]');
+      if (note) { note.textContent = yearsAdjustedNote(s); note.hidden = yearsNow !== 'adjusted'; }
+      for (const x of body.querySelectorAll('[data-years-mode]')) {
+        const on = x.dataset.yearsMode === yearsNow;
+        x.classList.toggle('active', on);
+        x.setAttribute('aria-pressed', String(on));
+      }
+    });
+  }
   wirePeriodMode(body);
   // v3.7.0 (wirklichkeit-2, #38) — den Vorschlag für diesen Zähler übernehmen bzw. die
   // eigene Grenze zurücknehmen (nur ab Erfahren sichtbar); die Einstellung bleibt der Standard
@@ -582,7 +634,7 @@ function renderHgtScatter(monthly, u, consKey, regressions) {
   if (note) {
     note.innerHTML = `
       <table class="table table--compact">
-        <thead><tr><th scope="col">${t('analysis.reg.model')}${info('models')}</th><th scope="col" class="num">R²${info('r2')}</th><th scope="col" class="num">${t('analysis.reg.n')}</th><th scope="col">${t('analysis.reg.coeffs')}</th></tr></thead>
+        <thead><tr><th scope="col">${t('analysis.reg.model')}${info('models')}</th><th scope="col" class="num">R²${info('r2')}</th><th scope="col" class="num">${t('analysis.reg.n')}</th></tr></thead>
         <tbody>
           ${ranked.map(r => `
             <tr class="${bestModel && r.model === bestModel.model ? 'is-best' : ''}">
@@ -590,10 +642,12 @@ function renderHgtScatter(monthly, u, consKey, regressions) {
                 <span class="legend-swatch" style="background:${r.style.color}; ${r.style.dash.length ? `outline:1px dashed ${r.style.color}; outline-offset:1px;` : ''}"></span>
                 ${modelLabel(r.model)}
                 ${bestModel && r.model === bestModel.model ? `<span class="badge badge--success">${t('analysis.reg.bestFit')}</span>` : ''}
+                <!-- v3.15.0 (Feinschliff fs3, A5-23) — die Koeffizienten als zweite Zeile unter dem Modell: als eigene Spalte endeten
+                     sie in der halben Karte am Rand („kWh/HGT = 5,4…“) -->
+                <span class="reg-coeffs muted small" data-role="reg-coeffs"><span class="sr-only">${t('analysis.reg.coeffs')}: </span>${formatCoefficients(r.model, r.reg, u)}</span>
               </td>
               <td class="num">${r.reg?.valid ? fmt.num(r.reg.r2, 3) : '–'}</td>
               <td class="num">${r.reg?.n ?? '–'}</td>
-              <td class="muted">${formatCoefficients(r.model, r.reg, u)}</td>
             </tr>
           `).join('')}
         </tbody>
@@ -672,11 +726,12 @@ const YEAR_STYLES = [
  * seit dem ersten Monat des Abrechnungsjahrs, bis zu 13 bei einem Stichtag
  * mitten im Monat). Beide Vergleiche lesen nur diese Form.
  */
-function yearSeries(monthly, consKey) {
+// v3.15.0 (#92, Paket a12b) — `valKey`: das Feld der Werte (Vorgabe die Menge, witterungsbereinigt `heat_adjusted`)
+function yearSeries(monthly, consKey, valKey = consKey) {
   const s = { keys: [], names: {}, values: {}, partial: {}, rows: {}, labels: monthNames() };
   monthly.forEach(m => {
     if (!s.values[m.year]) { s.values[m.year] = Array(12).fill(null); s.partial[m.year] = Array(12).fill(false); s.rows[m.year] = Array(12).fill(null); }
-    s.values[m.year][m.month - 1] = m[consKey];
+    s.values[m.year][m.month - 1] = valKey === consKey ? m[consKey] : (m[valKey] ?? null);
     s.partial[m.year][m.month - 1] = isPartial(m);
     s.rows[m.year][m.month - 1] = m;
   });
@@ -685,7 +740,7 @@ function yearSeries(monthly, consKey) {
   return s;
 }
 
-function periodSeries(list, monthly, consKey) {
+function periodSeries(list, monthly, consKey, valKey = consKey) {
   const ref = refMonth(list);
   const per = list.map(p => ({ p, rows: periodRows(p, monthly, consKey, ref) }));
   const n = Math.max(12, ...per.flatMap(x => x.rows.map(r => r.slot)));
@@ -694,9 +749,36 @@ function periodSeries(list, monthly, consKey) {
   per.forEach(({ p, rows }) => {
     s.values[p.from] = Array(n).fill(null); s.partial[p.from] = Array(n).fill(false); s.rows[p.from] = Array(n).fill(null);
     s.names[p.from] = periodName(p, fmt.date);
-    rows.forEach(r => { s.values[p.from][r.slot - 1] = r[consKey]; s.partial[p.from][r.slot - 1] = isPartial(r); s.rows[p.from][r.slot - 1] = r; });
+    rows.forEach(r => {
+      s.values[p.from][r.slot - 1] = valKey === consKey ? r[consKey] : (r[valKey] ?? null);
+      s.partial[p.from][r.slot - 1] = isPartial(r); s.rows[p.from][r.slot - 1] = r;
+    });
   });
   return s;
+}
+
+/**
+ * v3.15.0 (#92, Paket a12b) — die Reihe witterungsbereinigt: Jahre bzw. Perioden ohne einen bereinigten Wert fallen
+ * heraus (etwa vor einer Zäsur) und stehen in `dropped` (Namen) für den Satz unter dem Diagramm.
+ */
+function adjustedSeries(s) {
+  const has = (k) => (s.values[k] || []).some(v => v != null);
+  return { ...s, keys: s.keys.filter(has), dropped: s.keys.filter(k => !has(k)).map(k => s.names[k]), adjusted: true };
+}
+
+/** v3.15.0 (#92) — der Satz unter dem bereinigten Jahresvergleich (was bereinigt heißt, welche Jahre fehlen). */
+function yearsAdjustedNote(s) {
+  if (!s.adjusted) return '';
+  return [t('utility.chart.adjustedNote'), s.dropped?.length ? t('analysis.yearsWithoutAdjusted', { names: s.dropped.join(', ') }) : '']
+    .filter(Boolean).join(' ');
+}
+
+/** v3.15.0 (#92) — „Gemessen | Witterungsbereinigt“ am Jahresvergleich, ab Erfahren (dieselben Texte wie am Monatsdiagramm). */
+function yearsModeHtml(mode) {
+  const btn = (m, key) => `<button type="button" class="seg__btn ${mode === m ? 'active' : ''}" data-years-mode="${m}" aria-pressed="${mode === m}">${escapeHtml(t(key))}</button>`;
+  return `<span class="card__title-action seg" data-min-level="advanced" role="group" aria-label="${escapeHtml(t('utility.chart.modeLabel'))}">
+      ${btn('measured', 'utility.chart.modeMeasured')}${btn('adjusted', 'utility.chart.modeAdjusted')}
+    </span>${info('weatherAdjusted')}`;
 }
 
 function renderYearComparison(series, u, root = document) {
@@ -709,7 +791,9 @@ function renderYearComparison(series, u, root = document) {
   // Die jüngsten Jahre bekommen die ersten Stile — sie wechseln dann nicht,
   // sobald ein weiteres Jahr hinzukommt
   const styleOf = (i) => YEAR_STYLES[(years.length - 1 - i) % YEAR_STYLES.length];
-  charts.push(makeChart(canvas, {
+  // v3.15.0 (#92) — witterungsbereinigt: die Achse und die Tabelle sagen es (Texte des Monatsdiagramms)
+  const unitLabel = series.adjusted ? t('utility.chart.adjustedLabel', { label: u.label, unit: u.consumption_unit }) : u.consumption_unit;
+  const chart = makeChart(canvas, {
     type: 'line',
     data: {
       labels,
@@ -741,13 +825,15 @@ function renderYearComparison(series, u, root = document) {
         if (isInterpolated(row)) lines.push(`${MARK} ${markTitle(row)}`);
         return lines.join('\n');
       } } } },
-      scales: { y: { title: { display: true, text: u.consumption_unit } } },
+      scales: { y: { title: { display: true, text: unitLabel } } },
     }
-  }, { label: t('analysis.chartAlt.years', { label: u.label, from: series.names[years[0]] ?? '–', to: series.names[years[years.length - 1]] ?? '–' }) }));
+  }, { label: t('analysis.chartAlt.years', { label: u.label, from: series.names[years[0]] ?? '–', to: series.names[years[years.length - 1]] ?? '–' }) });
+  charts.push(chart);
   const box = root.querySelector('[data-role="years-data"]');
+  if (box) box.innerHTML = '';
   if (box && years.length) {
     box.innerHTML = chartTableHtml({
-      caption: t(series.billing ? 'billing.analysis.title' : 'analysis.yearComparison'),
+      caption: t(series.billing ? 'billing.analysis.title' : 'analysis.yearComparison') + (series.adjusted ? ` · ${unitLabel}` : ''),
       columns: [t('utility.monthlyTable.colMonth'), ...years.map(y => `${series.names[y]} (${u.consumption_unit})`)],
       rows: labels.map((l, i) => [l, ...years.map(y => {
         const v = byYear[y][i];
@@ -762,6 +848,7 @@ function renderYearComparison(series, u, root = document) {
       box.insertAdjacentHTML('beforeend', `<p class="fussnote">${escapeHtml(interpolationLegend(years.flatMap(y => (series.rows[y] || []).filter(Boolean))))}</p>`);
     }
   }
+  return chart;   // v3.15.0 (#92) — der Umschalter ersetzt nur dieses Diagramm
 }
 
 // ── F-05: contract-end reminders ───────────────────────────────────
@@ -801,6 +888,24 @@ export function renderContractReminders(contractStatus) {
   }).join('');
 }
 
+/**
+ * v3.15.0 (Feinschliff fs3, A5-22) — welches Jahrespaar der Monatsvergleich zeigt: das jüngste aufeinanderfolgende Paar mit
+ * mindestens einem Monat, der in beiden Jahren einen Wert hat und in keinem angefangen ist (dieselbe Regel wie die Summe der
+ * Tabelle). Exportiert für die Tests.
+ * @returns {[string, string]|null} Schlüssel von Vorjahr und Jahr, null ohne solches Paar
+ */
+export function yoyPair(series) {
+  const years = series?.keys || [];
+  for (let k = years.length - 1; k >= 1; k--) {
+    const a = years[k - 1], b = years[k];
+    const va = series.values?.[a] || [], vb = series.values?.[b] || [];
+    const common = (series.labels || []).some((_, i) => va[i] != null && vb[i] != null
+      && !series.partial?.[a]?.[i] && !series.partial?.[b]?.[i]);
+    if (common) return [a, b];
+  }
+  return null;
+}
+
 // ── F-04: year-over-year delta widget ──────────────────────────────
 // Month-by-month comparison of the two most recent years that have data,
 // with absolute and percentage deltas. Complements the existing
@@ -816,8 +921,19 @@ export function renderYoyWidget(series, u) {   // exportiert für die Render-Pr�
       </div>
     `;
   }
-  const prevKey = years[years.length - 2];
-  const currKey = years[years.length - 1];
+  // v3.15.0 (Feinschliff fs3, A5-22) — das jüngste Paar mit mindestens einem Monat, der in beiden Jahren ganz gemessen ist;
+  // bis dahin immer die zwei jüngsten Jahre, im unordentlichen Haushalt (2026 nur mit einem angefangenen Januar) zwölf Zeilen
+  // mit „–“. Ohne ein solches Paar ein Satz statt der Tabelle.
+  const pair = yoyPair(series);
+  if (!pair) {
+    return `
+      <div class="card" style="margin-top: var(--sp-5)" data-role="yoy-none">
+        <h3 class="card__title">${t('analysis.yoy.title')}</h3>
+        <p class="muted">${t('analysis.yoy.noCommon')}</p>
+      </div>
+    `;
+  }
+  const [prevKey, currKey] = pair;
   // v3.6.0 (F1030) — Namen der Perioden bzw. die Jahreszahlen
   const prev = series.names[prevKey];
   const curr = series.names[currKey];
@@ -889,6 +1005,7 @@ export function renderYoyWidget(series, u) {   // exportiert für die Render-Pr�
       </table></div>
       <p class="muted" style="font-size: var(--fs-xs); margin-top: var(--sp-2)">
         ${t(moreIsBetter(u) ? 'analysis.yoy.notePv' : 'analysis.yoy.note')}
+        ${series.adjusted ? `<br><span data-role="yoy-adjusted">${escapeHtml(t('utility.chart.adjustedNote'))}</span>` : ''}
         ${anyInterp ? `<br>${escapeHtml(interpolationLegend([...(series.rows[prevKey] || []), ...(series.rows[currKey] || [])].filter(Boolean)))}` : ''}
         ${anyPartial ? `<br><span data-role="yoy-partial-note">${escapeHtml(t('analysis.yoy.partialNote'))}</span>` : ''}
       </p>

@@ -103,13 +103,21 @@ final class HouseholdImportTest extends TestCase
     private static function handDays(string $csv): array
     {
         $tz = new \DateTimeZone('Europe/Berlin');
-        $values = []; $rows = [];
+        $values = []; $rows = []; $max = [];
         foreach (array_slice(explode("\n", trim($csv)), 1) as $line) {
             [$id, $state, $at] = explode(',', $line);
-            $day = (new \DateTimeImmutable($at))->setTimezone($tz)->modify('-1 second')->format('Y-m-d');
+            // v3.15.0 (B-12) — der Stand gehört zur Mitternacht, die ihm folgt oder auf die er fällt: Stand zu Beginn des Tags
+            $local = (new \DateTimeImmutable($at))->setTimezone($tz);
+            $day = (new \DateTimeImmutable($local->modify('-1 second')->format('Y-m-d')))->modify('+1 day')->format('Y-m-d');
             $rows[$id][$day] = ($rows[$id][$day] ?? 0) + 1;
             if (!is_numeric($state)) continue;
-            $values[$id][$day] = (float)$state;   // aufsteigende Zeit je Sensor: der letzte gewinnt
+            $values[$id][$day] = (float)$state;   // aufsteigende Zeit je Sensor: der letzte vor Mitternacht gewinnt
+            $max[$id] = $local->getTimestamp();
+        }
+        // ein letzter Tag nach heute nur, wenn die Daten seine Mitternacht erreichen (sonst wäre es ein Stand für morgen)
+        foreach ($values as $id => $days) {
+            $last = (string)array_key_last($days);
+            if ($last > self::TODAY && $max[$id] < (new \DateTimeImmutable("$last 00:00:00", $tz))->getTimestamp()) unset($values[$id][$last]);
         }
         return ['values' => $values, 'rows' => $rows];
     }
@@ -132,8 +140,10 @@ final class HouseholdImportTest extends TestCase
         self::assertSame([1647, 1120, 392], array_column($res['series'], 'rows_read'));
         self::assertSame([1, 2, 2], array_column(array_column($res['series'], 'not_countable'), 'total'));
         self::assertSame(['total' => 5, 'states' => ['unavailable' => 3, 'unknown' => 2]], $res['not_countable']);
+        // v3.15.0 (B-12) — Stand um 0 Uhr: Der 14.10. hat keinen Wert um 00:00 (die erste Zeile endet 01:00), der 24.11. ist
+        // nicht erreicht; bis 3.14 41 Tage vom 14.10. bis 23.11., je um einen Tag zu früh
         foreach ($s as $x) {
-            self::assertSame(['unassigned', 41, '2026-10-14', '2026-11-23'], [$x['status'], $x['days'], $x['from'], $x['to']], $x['key']);
+            self::assertSame(['unassigned', 40, '2026-10-15', '2026-11-23'], [$x['status'], $x['days'], $x['from'], $x['to']], $x['key']);
         }
         self::assertSame([0, []], [$res['skipped'], $res['errors']]);
     }
@@ -142,40 +152,86 @@ final class HouseholdImportTest extends TestCase
     {
         $csv = self::ha('ha-verlauf-mit-statistik.csv');
         $hand = self::handDays($csv);
-        // 25.10.2026: Ende der Sommerzeit, 25 Statistikzeilen bei Strom und Gas (Handrechnung aus der Datei)
-        self::assertSame(25, $hand['rows']['sensor.test_gaszaehler']['2026-10-25']);
-        self::assertSame(25, $hand['rows']['sensor.test_stromzaehler']['2026-10-25']);
-        self::assertSame(24, $hand['rows']['sensor.test_gaszaehler']['2026-10-24']);
+        // 25.10.2026: Ende der Sommerzeit, 25 Statistikzeilen bei Strom und Gas (Handrechnung aus der Datei). v3.15.0 (B-12):
+        // Die Zeilen des 25.10. (bis 26.10. 00:00) bilden den Stand zu Beginn des 26.10.
+        self::assertSame(25, $hand['rows']['sensor.test_gaszaehler']['2026-10-26']);
+        self::assertSame(25, $hand['rows']['sensor.test_stromzaehler']['2026-10-26']);
+        self::assertSame(24, $hand['rows']['sensor.test_gaszaehler']['2026-10-25']);
 
         $app = $this->app();
         $app->householdImport->import(['csv' => $csv, 'preset' => 'home_assistant', 'series' => self::haSeries($app)], false, self::TODAY);
         foreach (self::HA_KEYS as $key => $u) {
             $stored = array_column($app->readings->list($u), 'counter', 'date');
-            self::assertCount(41, $stored, $key);
+            self::assertCount(40, $stored, $key);
+            self::assertSame(array_keys($hand['values'][$key]), array_keys($stored), "$key: dieselben Tage");
             foreach ($hand['values'][$key] as $day => $v) self::assertSame($v, (float)$stored[$day], "$key am $day");
         }
-        // die Stelle selbst: Gas am 24.10. = Stand 2026-10-24T22:00Z (00:00 Sommerzeit), am 25.10. = 2026-10-25T23:00Z (00:00 Winterzeit)
+        // die Stelle selbst: Gas am 25.10. = Stand 2026-10-24T22:00Z (00:00 Sommerzeit, Beginn des 25.10.), am 26.10. =
+        // 2026-10-25T23:00Z (00:00 Winterzeit); bis 3.14 standen dieselben Werte am 24.10. und 25.10.
         $gas = array_column($app->readings->list('gas'), 'counter', 'date');
-        self::assertSame([2043.96, 2048.39], [(float)$gas['2026-10-24'], (float)$gas['2026-10-25']]);
+        self::assertSame([2043.96, 2048.39], [(float)$gas['2026-10-25'], (float)$gas['2026-10-26']]);
     }
 
     public function testTheFirstRowOfTheWindowIsTheStandAtItsBeginning(): void
     {
         // Recorder allein, Zeitraum ab 14.11. 00:00 Ortszeit: Die erste Zeile je Sensor ist der Startzustand des Servers
-        // (2026-11-13T23:00:00.000Z). Sie zählt als Stand zu diesem Zeitpunkt; um 00:00 ist das der Stand am Ende des 13.11.
+        // (2026-11-13T23:00:00.000Z). Sie zählt als Stand zu diesem Zeitpunkt; v3.15.0 (B-12): um 00:00 ist das der Stand zu
+        // Beginn des 14.11. (bis 3.14 der Stand am Ende des 13.11., einen Tag zu früh). Der 24.11. ist nicht erreicht.
         $csv = self::ha('ha-verlauf-recorder.csv');
         $app = $this->app();
         $res = $app->householdImport->import(['csv' => $csv, 'preset' => 'home_assistant', 'series' => self::haSeries($app)], true, self::TODAY);
-        foreach (self::byKey($res) as $x) self::assertSame(['2026-11-13', '2026-11-23', 11], [$x['from'], $x['to'], $x['days']], $x['key']);
+        foreach (self::byKey($res) as $x) self::assertSame(['2026-11-14', '2026-11-23', 10], [$x['from'], $x['to'], $x['days']], $x['key']);
         $app->householdImport->import(['csv' => $csv, 'preset' => 'home_assistant', 'series' => self::haSeries($app)], false, self::TODAY);
         $first = ['strom' => 7241.357, 'gas' => 2139.49, 'wasser' => 311.674];   // die Startzeilen der Datei
         foreach ($first as $u => $v) {
             $r = $app->readings->list($u);
-            self::assertSame(['2026-11-13', $v], [$r[0]['date'], (float)$r[0]['counter']], $u);
+            self::assertSame(['2026-11-14', $v], [$r[0]['date'], (float)$r[0]['counter']], $u);
         }
-        // derselbe Stand wie in der Datei mit Statistik am Ende des 13.11.: Statistik und Recorder passen aneinander
+        // derselbe Stand wie in der Datei mit Statistik zu Beginn des 14.11.: Statistik und Recorder passen aneinander
         $hand = self::handDays(self::ha('ha-verlauf-mit-statistik.csv'));
-        self::assertSame(7241.357, $hand['values']['sensor.test_stromzaehler']['2026-11-13']);
+        self::assertSame(7241.357, $hand['values']['sensor.test_stromzaehler']['2026-11-14']);
+    }
+
+    /**
+     * v3.15.0 (B-12) — Werte nur von heute bilden den Stand von morgen, und der kommt erst nach seiner Mitternacht: Die Datei
+     * hat noch keinen Tag, die App sagt „keine Zeile mit Datum und Stand“ (`errors.import.noRows`; die Anleitung erklärt es,
+     * eigene Meldung: Frage P4b-F7). Mit einem Wert genau um 00:00 von heute ist heute da.
+     */
+    public function testValuesFromTodayOnlyGiveNoReadingYet(): void
+    {
+        $today = "entity_id,state,last_changed\nsensor.heute,10.5,2026-11-23T07:00:00.000Z\nsensor.heute,11.25,2026-11-23T12:00:00.000Z\n";
+        $app = $this->app();
+        $req = fn(string $csv) => ['csv' => $csv, 'preset' => 'home_assistant', 'series' => [['key' => 'sensor.heute', 'utility' => 'strom', 'meter_id' => self::defaults($app)['strom']]]];
+        // v3.15.0 (P4b-F7) — eine eigene Meldung „nur Werte von heute“ statt „Keine Zeile mit Datum und Stand erkannt“, auch
+        // beim Übernehmen. Die 0-Uhr-Regel gilt hier für jede Datei aus Home Assistant, auch mit zwei Werten (E24, nicht nur
+        // dichte Reihen wie im Zeitreihen-Import)
+        foreach ([true, false] as $dry) {
+            try {
+                $app->householdImport->import($req($today), $dry, self::TODAY);
+                self::fail('kein Stand für den 24.11. erwartet');
+            } catch (\Energietracker\Support\LocalizedException $e) {
+                self::assertSame('errors.import.onlyToday', $e->key, $dry ? 'Trockenlauf' : 'Übernehmen');
+            }
+        }
+        self::assertSame([], $app->readings->list('strom'), 'nichts geschrieben');
+        // eine Datei nur mit dem Kopf bleibt bei der bisherigen Meldung
+        try {
+            $app->householdImport->import($req("entity_id,state,last_changed\n"), true, self::TODAY);
+            self::fail('angenommen');
+        } catch (\InvalidArgumentException $e) {
+            self::assertNotInstanceOf(\Energietracker\Support\LocalizedException::class, $e);
+            self::assertSame($app->i18n->t('errors.import.noRows'), $e->getMessage());
+        }
+        $mitMitternacht = "entity_id,state,last_changed\nsensor.heute,10,2026-11-22T23:00:00.000Z\n" . substr($today, strlen("entity_id,state,last_changed\n"));
+        $dry = $app->householdImport->import($req($mitMitternacht), true, self::TODAY);
+        self::assertSame(['2026-11-23', '2026-11-23', 1], [$dry['series'][0]['from'], $dry['series'][0]['to'], $dry['series'][0]['days']],
+            'der Stand um 00:00 von heute');
+        // die Regel selbst, mit Tag der Daten
+        $acc = ['days' => ['2026-11-24' => 11.25], 'max' => strtotime('2026-11-23T12:00:00Z')];
+        $m = ['day_rule' => 'midnight', 'value_kind' => 'counter'];
+        $tz = new \DateTimeZone('Europe/Berlin');
+        self::assertSame([], \Energietracker\Services\SeriesImportService::reachedDays($acc, $m, $tz, '2026-11-23'));
+        self::assertSame(['2026-11-24' => 11.25], \Energietracker\Services\SeriesImportService::reachedDays($acc, $m, $tz, '2026-11-24'), 'am 24.11. ist er da');
     }
 
     public function testStatesWithoutANumberAreLeftOutAndCounted(): void
@@ -554,24 +610,26 @@ final class HouseholdImportTest extends TestCase
 
     public function testANewMeterStartsAtItsFirstValidDayAndTheHistoryNamesOnlyValidDays(): void
     {
-        // Verlauf aus Home Assistant, neuer Zähler: Die erste Zeile liegt 1899 (Tag in Europe/Berlin: 31.12.1899). Der
+        // Verlauf aus Home Assistant, neuer Zähler: Die erste Zeile liegt 1899 (v3.15.0: Stand zu Beginn des 31.12.1899). Der
         // Zähler wird am ersten gültigen Tag eingebaut, nicht 1899 (bis 3.14 brach das Übernehmen dort ab); die Zeile
-        // steht als verworfen in der Antwort, der Verlauf nennt die übernommenen Tage.
-        $csv = "entity_id,state,last_changed\nsensor.alt,7.5,1899-12-31T12:00:00.000Z\nsensor.alt,8.25,2026-02-10T08:00:00.000Z\nsensor.alt,9.5,2026-02-11T08:00:00.000Z\n";
+        // steht als verworfen in der Antwort, der Verlauf nennt die übernommenen Tage. v3.15.0 (B-12): Ein Stand um 08:00 UTC
+        // ist der Stand zu Beginn des Folgetags (die Zeile 1899 deshalb am 30.12.: Stand des 31.12.1899).
+        $csv = "entity_id,state,last_changed\nsensor.alt,7.5,1899-12-30T12:00:00.000Z\nsensor.alt,8.25,2026-02-10T08:00:00.000Z\n"
+            . "sensor.alt,9.5,2026-02-11T08:00:00.000Z\n";
         $req = ['csv' => $csv, 'preset' => 'home_assistant', 'series' => [['key' => 'sensor.alt', 'utility' => 'gas', 'name' => 'Altbau']]];
         $app = $this->app();
         $dry = $app->householdImport->import($req, true, self::TODAY);
-        self::assertSame(['ok', 2, 1, '2026-02-10', '2026-02-11', 1], [$dry['series'][0]['status'], $dry['series'][0]['readings'],
+        self::assertSame(['ok', 2, 1, '2026-02-11', '2026-02-12', 1], [$dry['series'][0]['status'], $dry['series'][0]['readings'],
             $dry['series'][0]['invalid'], $dry['series'][0]['from'], $dry['series'][0]['to'], $dry['totals']['meters_new']]);
         $real = $app->householdImport->import($req, false, self::TODAY);
         $s = $real['series'][0];
         self::assertSame([true, 2, 1], [$s['created'], $s['imported'], $s['skipped']]);
         self::assertSame([self::outOfRange($app, '31.12.1899')], $s['errors']);
         $m = $app->meters->get('gas', $s['meter_id']);
-        self::assertSame(['Altbau', '2026-02-10'], [$m['name'], $m['devices'][0]['installed_on']]);
-        self::assertSame(['2026-02-10' => 8.25, '2026-02-11' => 9.5], array_map('floatval', array_column($app->readings->list('gas', $m['id']), 'counter', 'date')));
+        self::assertSame(['Altbau', '2026-02-11'], [$m['name'], $m['devices'][0]['installed_on']]);
+        self::assertSame(['2026-02-11' => 8.25, '2026-02-12' => 9.5], array_map('floatval', array_column($app->readings->list('gas', $m['id']), 'counter', 'date')));
         $entry = $app->activity->list(['kind' => HouseholdImportService::KIND])[0];
-        self::assertSame(['2026-02-10', '2026-02-11', 2], [$entry['params']['from'], $entry['params']['to'], $entry['ref']['readings']]);
+        self::assertSame(['2026-02-11', '2026-02-12', 2], [$entry['params']['from'], $entry['params']['to'], $entry['ref']['readings']]);
     }
 
     public function testASeriesWithoutAValidRowCreatesNoMeter(): void
@@ -604,6 +662,7 @@ final class HouseholdImportTest extends TestCase
         // Verlauf aus Home Assistant, von Hand bearbeitet: 29.02.2026 (kein Schaltjahr), 31.09. und 24:15 gibt es nicht.
         // Die Zeilen zählen wie in der Tabelle als „kein Datum oder Wert erkannt“; bis 3.14 landeten die Stände still am
         // 01.03., 01.10. und 11.10.
+        // v3.15.0 (B-12): ein Stand um 09:00 UTC ist der Stand zu Beginn des Folgetags (26.02. → 27.02., 12.10. → 13.10.)
         $csv = "entity_id,state,last_changed\nsensor.y,20.5,2026-02-26T09:00:00.000Z\nsensor.y,21,2026-02-29T09:00:00.000Z\n"
             . "sensor.y,22,2026-09-31T09:00:00.000Z\nsensor.y,23,2026-10-10T24:15:00.000Z\nsensor.y,24,2026-10-12T09:00:00.000Z\n";
         $app = $this->app();
@@ -612,9 +671,9 @@ final class HouseholdImportTest extends TestCase
         self::assertSame(3, $dry['skipped']);
         self::assertSame(array_map(fn(int $line, string $raw) => $app->i18n->t('errors.import.seriesRow', ['line' => $line, 'value' => $raw]),
             [3, 4, 5], ['sensor.y,21,2026-02-29T09:00:00.000Z', 'sensor.y,22,2026-09-31T09:00:00.000Z', 'sensor.y,23,2026-10-10T24:15:00.000Z']), $dry['errors']);
-        self::assertSame([2, 2, '2026-02-26', '2026-10-12'], [$dry['series'][0]['days'], $dry['series'][0]['readings'], $dry['series'][0]['from'], $dry['series'][0]['to']]);
+        self::assertSame([2, 2, '2026-02-27', '2026-10-13'], [$dry['series'][0]['days'], $dry['series'][0]['readings'], $dry['series'][0]['from'], $dry['series'][0]['to']]);
         $app->householdImport->import($req, false, self::TODAY);
-        self::assertSame(['2026-02-26', '2026-10-12'], array_column($app->readings->list('strom'), 'date'));
+        self::assertSame(['2026-02-27', '2026-10-13'], array_column($app->readings->list('strom'), 'date'));
     }
 
     public function testAFileWithoutAnyValidRowChangesNothing(): void
@@ -660,8 +719,9 @@ final class HouseholdImportTest extends TestCase
         self::assertSame([], array_values(array_filter((array)($snap['data']['strom']['readings'] ?? $snap['strom']['readings'] ?? []))));
         $entries = $app->activity->list(['kind' => HouseholdImportService::KIND]);
         self::assertCount(1, $entries);
-        self::assertSame(['updated', $real['activity_id'], $real['snapshot'], 33], [$entries[0]['action'], $entries[0]['id'], $entries[0]['ref']['snapshot'], $entries[0]['ref']['readings']]);
-        self::assertSame(['2026-11-13', '2026-11-23'], [$entries[0]['params']['from'], $entries[0]['params']['to']]);
+        // v3.15.0 (B-12) — je Sensor 10 Tage vom 14.11. an (Stand um 0 Uhr), bis 3.14 11 ab dem 13.11.
+        self::assertSame(['updated', $real['activity_id'], $real['snapshot'], 30], [$entries[0]['action'], $entries[0]['id'], $entries[0]['ref']['snapshot'], $entries[0]['ref']['readings']]);
+        self::assertSame(['2026-11-14', '2026-11-23'], [$entries[0]['params']['from'], $entries[0]['params']['to']]);
     }
 
     public function testMovedReadingsComeFromCsvAndTheHintsForHomeAssistantLeaveThemAlone(): void
@@ -675,12 +735,13 @@ final class HouseholdImportTest extends TestCase
         $map = ['form' => 'wide', 'skip_rows' => 1, 'date_col' => 0, 'value_cols' => [1]];
         $app = $this->app();
         $id = self::defaults($app)['strom'];
-        // ein Stand aus Home Assistant am 13.03.: Die Datei ersetzt den Wert, die Herkunft bleibt (Regel des CSV-Imports)
+        // ein Stand aus Home Assistant am 13.03.: Die Datei ersetzt den Wert und gibt ihm ihre Herkunft. v3.15.0 (#118):
+        // bis v3.14 behielt er `ingest`, entgegen der Doku („Umgezogene Stände tragen `source: "csv"`“)
         $app->readings->upsertMany('strom', $id, [['date' => '2026-03-13', 'counter' => 189.0]], 'ingest');
         $app->householdImport->import(['csv' => $csv, 'mapping' => $map, 'series' => [['key' => 'Strom', 'utility' => 'strom', 'meter_id' => $id]]], false, self::TODAY);
         $src = array_column($app->readings->list('strom', $id), 'source', 'date');
-        self::assertSame(['csv'], array_values(array_unique(array_values(array_diff_key($src, ['2026-03-13' => 1])))));
-        self::assertSame('ingest', $src['2026-03-13']);
+        self::assertSame(['csv'], array_values(array_unique(array_values($src))), 'jeder umgezogene Stand, auch der ersetzte');
+        self::assertCount(count($rows), $src);
         self::assertSame([], $app->standingReadings->gaps('strom', $id, '2026-03-20')['gaps']);
         $kinds = array_column($app->agenda->events(90, '2026-03-12'), 'kind');
         self::assertNotContains('reading_stale', $kinds);
@@ -689,6 +750,42 @@ final class HouseholdImportTest extends TestCase
         $app->readings->upsertMany('wasser', self::defaults($app)['wasser'], array_map(fn($d, $x) => ['date' => $d, 'counter' => $x], array_keys($rows), $rows), 'ingest');
         self::assertNotSame([], $app->standingReadings->gaps('wasser', self::defaults($app)['wasser'], '2026-03-20')['gaps']);
         self::assertContains('reading_stale', array_column($app->agenda->events(90, '2026-03-12'), 'kind'));
+    }
+
+    /**
+     * v3.15.0 (#118) — Die Zusage der Referenz („Umgezogene Stände tragen `source: "csv"`“) durch den echten Umzug, DE und
+     * EN: neu und ersetzt `csv`, derselbe Wert behält seine Herkunft. Ein ersetzter Stand aus Home Assistant gerät danach
+     * nicht mehr in „Stehende Stände entfernen“ (vorher ein falscher Wert, die Datei bringt den stehenden).
+     */
+    public function testMovedReadingsCarryCsvAsTheReferenceSays(): void
+    {
+        foreach (['docs/referenz/api.md', 'docs/en/referenz/api.md'] as $rel) {
+            $md = (string)file_get_contents(dirname(__DIR__, 3) . '/' . $rel);
+            $start = strpos($md, '<!-- doc-claim: moved-readings-source -->');
+            self::assertNotFalse($start, "$rel: doc-claim fehlt");
+            $claim = (string)preg_replace('/\s+/u', ' ', substr($md, $start, (int)strpos($md, '<!-- /doc-claim -->', $start) - $start));
+            self::assertStringContainsString('`source: "csv"`', $claim, $rel);
+            self::assertStringContainsString('#118', $claim, $rel);
+        }
+        $app = $this->app();
+        $id = self::defaults($app)['strom'];
+        // aus Home Assistant: zählt bis 02.03., steht bis 09.03. (am 06.03. ein falscher Wert), zählt am 10.03. wieder
+        $ha = ['2026-03-01' => 100.0, '2026-03-02' => 108.0];
+        for ($d = 3; $d <= 9; $d++) $ha[sprintf('2026-03-%02d', $d)] = 108.0;
+        $ha['2026-03-06'] = 150.0;
+        $ha['2026-03-10'] = 190.0;
+        $app->readings->upsertMany('strom', $id, array_map(fn($d, $x) => ['date' => $d, 'counter' => $x], array_keys($ha), $ha), 'ingest');
+        // die Datei: 06.03. mit dem stehenden Wert (ersetzt), 08.03. derselbe Wert (unverändert), 11.03. neu
+        $csv = "Datum;Strom\n2026-03-06;108\n2026-03-08;108\n2026-03-11;195\n";
+        $res = $app->householdImport->import(['csv' => $csv, 'mapping' => ['form' => 'wide', 'skip_rows' => 1, 'date_col' => 0, 'value_cols' => [1]],
+            'series' => [['key' => 'Strom', 'utility' => 'strom', 'meter_id' => $id]]], false, self::TODAY);
+        self::assertSame([1, 1, 1], [$res['series'][0]['imported'], $res['series'][0]['overwritten'], $res['series'][0]['unchanged']]);
+        $src = array_column($app->readings->list('strom', $id), 'source', 'date');
+        self::assertSame(['csv', 'ingest', 'csv'], [$src['2026-03-06'], $src['2026-03-08'], $src['2026-03-11']], 'ersetzt, unverändert, neu');
+        $gaps = $app->standingReadings->gaps('strom', $id, '2026-03-20')['gaps'];
+        self::assertCount(1, $gaps);
+        self::assertSame(['2026-03-03', '2026-03-04', '2026-03-05', '2026-03-07', '2026-03-08', '2026-03-09'], array_column($gaps[0]['readings'], 'date'),
+            'der umgezogene Stand vom 06.03. bleibt stehen');
     }
 
     public function testTheDryRunNeitherReadsNorFillsTheResultCache(): void

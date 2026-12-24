@@ -10,8 +10,9 @@
 // „Sicherung einspielen“, kein Einspielen). Die Rundreise der Sicherung prüft PHPUnit (BackupService).
 // =====================================================================
 import { t, txt, scenario, finish, startServer, openApp, metersByUtility, daysAgo, wizardAt } from './usecase-app.mjs';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { randomBytes, createHash } from 'node:crypto';
 
 async function backupFile() {
   const src = await startServer();
@@ -370,6 +371,57 @@ await scenario('U10 Sicherung mit Lieferungen ohne Tank: Hinweis in der Vorschau
   const h = await srv.api('GET', '/api/health');
   t('U10 ohne Tank: danach nennt die Diagnose die zwei Lieferungen, den Stand und die Einstellung', h.data_issues?.kinds?.reference === 2
     && h.data_issues?.kinds?.date_range === 1 && h.data_issues?.kinds?.setting === 1, JSON.stringify(h.data_issues));
+  srv.stop();
+});
+
+// ── v3.15.0 (Paket res) — eine Sicherung, größer als sich hier hochladen lässt (post_max_size 2 MB): Die Karte warnt vorher,
+// die Seite erkennt die Datei vor dem Hochladen und nennt den Weg über den Server; lehnt der Server ab (413), derselbe Weg ──
+await scenario('U10 zu groß zum Hochladen: Hinweis auf der Karte, kein Hochladen, Weg über den Server', async () => {
+  const srv = await startServer({ ini: { post_max_size: '2M' } });
+  await srv.api('POST', '/api/household/setup', { utilities: ['strom'] });
+  await srv.api('PATCH', '/api/settings', { setup_pending: false });
+  // ein erfundenes PDF von 3 MB, abgelegt wie über „Dokumente“ (die Sicherung wird damit rund 4 MB groß)
+  const bytes = Buffer.concat([Buffer.from('%PDF-1.4\n'), randomBytes(3 * 1048576)]);
+  const id = 'att_' + randomBytes(8).toString('hex');
+  mkdirSync(join(srv.dataDir, 'attachments'), { recursive: true });
+  writeFileSync(join(srv.dataDir, 'attachments', id + '.pdf'), bytes);
+  writeFileSync(join(srv.dataDir, 'attachments.json'), JSON.stringify([{ id, kind: 'bill_pdf', mime: 'application/pdf', size: bytes.length,
+    sha256: createHash('sha256').update(bytes).digest('hex'), created_at: new Date().toISOString(), ref: null }]));
+  const lim = await srv.api('GET', '/api/attachments');
+  t('U10 zu groß: der Server nennt Größe und Grenze', lim.backup?.upload_max_bytes === 2 * 1048576 && lim.backup?.size_bytes > 4 * 1048576, JSON.stringify(lim.backup));
+  const file = JSON.stringify(await srv.api('GET', '/api/backup/export'));
+  const app = await openApp(srv, '#/settings/data');
+  const hint = await app.until(() => app.$('#view #backup-card [data-role="backup-over-upload"]'));
+  t('U10 zu groß: die Karte warnt vorher (Größe, Grenze, Ordner data/backups/)',
+    /^Eine Sicherung dieses Haushalts wird rund \d MB groß, hochladen lassen sich hier höchstens 2 MB\. .*data\/backups\/\.$/.test(txt(hint)), txt(hint));
+  await app.pickFile('#view #import-file', 'energietracker-backup.json', file);
+  const modal = await app.until(() => app.modal());
+  t('U10 zu groß: vor dem Hochladen erkannt, ein Satz mit Größe, Grenze und dem Weg über den Server',
+    /Die Sicherung ist \d MB groß, diese Installation nimmt beim Hochladen höchstens 2 MB an\. Lege die Datei auf dem Server in den Ordner data\/backups\/ \(Name wie backup_2026-12-21_120000\.json\)\. Dann steht sie unter „Gespeicherte Sicherungen“/.test(txt(modal)), txt(modal));
+  t('U10 zu groß: nichts hochgeladen (kein Snapshot vor dem Einspielen)', (await srv.api('GET', '/api/backup/snapshots')).length === 0);
+  // Eine Grenze davor, die die Seite nicht kennt (Webserver, Proxy, Ingress von Home Assistant): eine 413 ohne Antwort der App,
+  // dann eine abgebrochene Verbindung. Beide Male derselbe Weg über den Server, mit der Größe der Datei
+  await app.click(app.q('[data-act="ok"]'));
+  delete app.$('#view #backup-card').dataset.uploadMax;
+  const realFetch = global.fetch;
+  const realWinFetch = app.w.fetch;
+  const fake = (fn) => { const f = async (url, opts) => (/backup\/import/.test(String(url)) ? fn() : realFetch(url, opts)); global.fetch = f; app.w.fetch = f; };
+  try {
+    fake(() => new Response('<html><body>413 Request Entity Too Large</body></html>', { status: 413, headers: { 'Content-Type': 'text/html' } }));
+    await app.pickFile('#view #import-file', 'energietracker-backup.json', file);
+    const blocked = await app.until(() => app.modal());
+    t('U10 zu groß: 413 einer Stelle davor → „kam nicht bei der App an“ und der Weg über den Server',
+      /Die Sicherung \(\d MB\) kam nicht bei der App an: Eine Grenze davor \(Webserver, Proxy oder Home Assistant\) ist kleiner\. Lege die Datei auf dem Server in den Ordner data\/backups\//.test(txt(blocked)), txt(blocked));
+    await app.click(app.q('[data-act="ok"]'));
+    fake(() => { throw new TypeError('fetch failed'); });
+    await app.pickFile('#view #import-file', 'energietracker-backup.json', file);
+    const aborted = await app.until(() => app.modal());
+    t('U10 zu groß: Verbindung beim Hochladen abgebrochen → Hinweis auf eine Grenze davor und der Weg über den Server',
+      /Beim Hochladen der Sicherung \(\d MB\) brach die Verbindung ab\. Oft ist dann eine Grenze davor .*data\/backups\//.test(txt(aborted)), txt(aborted));
+  } finally {
+    global.fetch = realFetch;
+    app.w.fetch = realWinFetch;
+  }
   srv.stop();
 });
 

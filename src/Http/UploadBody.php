@@ -64,8 +64,8 @@ final class UploadBody
         return new LocalizedException('errors.attachment.size', ['max' => max(1, (int)floor($bytes / 1048576))], $log);
     }
 
-    /** „8M" → Bytes */
-    private static function iniBytes(string $v): int
+    /** „8M" → Bytes. v3.15.0 (Paket res) — öffentlich: auch der Backup-Import und die Grenzen auf „Daten und Sicherung“ */
+    public static function iniBytes(string $v): int
     {
         $n = (int)$v;
         return match (strtolower(substr(trim($v), -1))) {

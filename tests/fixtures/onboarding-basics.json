@@ -237,14 +237,14 @@
       "expect": { "done": 7, "total": 7, "complete": true }
     },
     {
-      "name": "46 Tage danach: „Zu tun“ meldet „Ablesung fällig“, der zweite Stand ist wieder offen",
+      "name": "46 Tage danach: „Zu tun“ meldet „Ablesung fällig“, der zweite Stand ist offen und zählt (v3.15.0, #117: eingerichtet bleibt eingerichtet; bis v3.14 6 von 7)",
       "today": "2027-01-18",
       "active": ["strom", "wasser", "pellets"],
       "meters": { "strom": [{ "id": "s1" }], "wasser": [{ "id": "w1" }], "pellets": [{ "id": "p1" }] },
       "readings": { "s1": { "count": 1, "last": "2026-12-03" }, "w1": { "count": 1, "last": "2026-12-03" } }, "deliveries": { "pellets": 1 },
       "contracts": { "strom": { "count": 1 }, "wasser": { "count": 1 } },
       "settings": {},
-      "expect": { "done": 6, "total": 7, "complete": false }
+      "expect": { "done": 7, "total": 7, "complete": true }, "secondReading": "open"
     },
     {
       "name": "Eigene „Warnung nach“ 10 Tage: 10 Tage danach wartet er",
@@ -257,24 +257,74 @@
       "expect": { "done": 7, "total": 7, "complete": true }
     },
     {
-      "name": "Eigene „Warnung nach“ 10 Tage: 11 Tage danach fällig, offen",
+      "name": "Eigene „Warnung nach“ 10 Tage: 11 Tage danach fällig, offen, zählt (v3.15.0, #117; bis v3.14 6 von 7)",
       "today": "2026-12-14",
       "active": ["strom", "wasser", "pellets"],
       "meters": { "strom": [{ "id": "s1" }], "wasser": [{ "id": "w1" }], "pellets": [{ "id": "p1" }] },
       "readings": { "s1": { "count": 1, "last": "2026-12-03" }, "w1": { "count": 1, "last": "2026-12-03" } }, "deliveries": { "pellets": 1 },
       "contracts": { "strom": { "count": 1 }, "wasser": { "count": 1 } },
       "settings": { "alert_days_since_reading": 10 },
-      "expect": { "done": 6, "total": 7, "complete": false }
+      "expect": { "done": 7, "total": 7, "complete": true }, "secondReading": "open"
     },
     {
-      "name": "Erster Stand mit einem alten Datum (60 Tage vor heute): schon fällig, nichts wartet",
+      "name": "Erster Stand mit einem alten Datum (60 Tage vor heute): schon fällig, nichts wartet; die übrigen Grundlagen stehen, der zweite Stand zählt (v3.15.0, #117; bis v3.14 6 von 7)",
       "today": "2026-12-03",
       "active": ["strom", "wasser", "pellets"],
       "meters": { "strom": [{ "id": "s1" }], "wasser": [{ "id": "w1" }], "pellets": [{ "id": "p1" }] },
       "readings": { "s1": { "count": 1, "last": "2026-10-04" }, "w1": { "count": 1, "last": "2026-12-03" } }, "deliveries": { "pellets": 1 },
       "contracts": { "strom": { "count": 1 }, "wasser": { "count": 1 } },
       "settings": {},
-      "expect": { "done": 6, "total": 7, "complete": false }
+      "expect": { "done": 7, "total": 7, "complete": true }, "secondReading": "open"
+    },
+    {
+      "name": "Dasselbe ohne Vertrag für Wasser: Eine Grundlage fehlt, der fällige zweite Stand zählt nicht (v3.15.0, #117)",
+      "today": "2026-12-03",
+      "active": ["strom", "wasser", "pellets"],
+      "meters": { "strom": [{ "id": "s1" }], "wasser": [{ "id": "w1" }], "pellets": [{ "id": "p1" }] },
+      "readings": { "s1": { "count": 1, "last": "2026-10-04" }, "w1": { "count": 1, "last": "2026-12-03" } }, "deliveries": { "pellets": 1 },
+      "contracts": { "strom": { "count": 1 }, "wasser": { "count": 0 } },
+      "settings": {},
+      "expect": { "done": 5, "total": 7, "complete": false }, "secondReading": "open"
+    },
+    {
+      "name": "1 Tag nach dem ersten Stand, ohne Verträge: der zweite Stand wartet und zählt (5 von 7; v3.15.0, #117: hier entscheidet „wartet“, die übrigen Grundlagen stehen nicht)",
+      "today": "2026-12-04",
+      "active": ["strom", "wasser", "pellets"],
+      "meters": { "strom": [{ "id": "s1" }], "wasser": [{ "id": "w1" }], "pellets": [{ "id": "p1" }] },
+      "readings": { "s1": { "count": 1, "last": "2026-12-03" }, "w1": { "count": 1, "last": "2026-12-03" } }, "deliveries": { "pellets": 1 },
+      "contracts": { "strom": { "count": 0 }, "wasser": { "count": 0 } },
+      "settings": {},
+      "expect": { "done": 5, "total": 7, "complete": false }
+    },
+    {
+      "name": "45 Tage danach, ohne Verträge (Vorgabe „Warnung nach“ 45): wartet noch und zählt (5 von 7)",
+      "today": "2027-01-17",
+      "active": ["strom", "wasser", "pellets"],
+      "meters": { "strom": [{ "id": "s1" }], "wasser": [{ "id": "w1" }], "pellets": [{ "id": "p1" }] },
+      "readings": { "s1": { "count": 1, "last": "2026-12-03" }, "w1": { "count": 1, "last": "2026-12-03" } }, "deliveries": { "pellets": 1 },
+      "contracts": { "strom": { "count": 0 }, "wasser": { "count": 0 } },
+      "settings": {},
+      "expect": { "done": 5, "total": 7, "complete": false }
+    },
+    {
+      "name": "46 Tage danach, ohne Verträge: fällig, offen und zählt nicht (4 von 7)",
+      "today": "2027-01-18",
+      "active": ["strom", "wasser", "pellets"],
+      "meters": { "strom": [{ "id": "s1" }], "wasser": [{ "id": "w1" }], "pellets": [{ "id": "p1" }] },
+      "readings": { "s1": { "count": 1, "last": "2026-12-03" }, "w1": { "count": 1, "last": "2026-12-03" } }, "deliveries": { "pellets": 1 },
+      "contracts": { "strom": { "count": 0 }, "wasser": { "count": 0 } },
+      "settings": {},
+      "expect": { "done": 4, "total": 7, "complete": false }, "secondReading": "open"
+    },
+    {
+      "name": "Eigene „Warnung nach“ 10 Tage, ohne Verträge: 10 Tage danach wartet er (5 von 7)",
+      "today": "2026-12-13",
+      "active": ["strom", "wasser", "pellets"],
+      "meters": { "strom": [{ "id": "s1" }], "wasser": [{ "id": "w1" }], "pellets": [{ "id": "p1" }] },
+      "readings": { "s1": { "count": 1, "last": "2026-12-03" }, "w1": { "count": 1, "last": "2026-12-03" } }, "deliveries": { "pellets": 1 },
+      "contracts": { "strom": { "count": 0 }, "wasser": { "count": 0 } },
+      "settings": { "alert_days_since_reading": 10 },
+      "expect": { "done": 5, "total": 7, "complete": false }
     },
     {
       "name": "Eine Art mit Stand von heute, eine noch ohne Stand: nichts wartet",
@@ -297,14 +347,14 @@
       "expect": { "done": 4, "total": 4, "complete": true }
     },
     {
-      "name": "Zwei Zähler einer Art, einer davon schon fällig (Stand vor 50 Tagen): nichts wartet",
+      "name": "Zwei Zähler einer Art, einer davon schon fällig (Stand vor 50 Tagen): nichts wartet, der zweite Stand zählt, weil die übrigen Grundlagen stehen (v3.15.0, #117; bis v3.14 3 von 4)",
       "today": "2026-12-03",
       "active": ["strom"],
       "meters": { "strom": [{ "id": "s1" }, { "id": "s2" }] },
       "readings": { "s1": { "count": 1, "last": "2026-12-03" }, "s2": { "count": 1, "last": "2026-10-14" } }, "deliveries": {},
       "contracts": { "strom": { "count": 1 } },
       "settings": {},
-      "expect": { "done": 3, "total": 4, "complete": false }
+      "expect": { "done": 4, "total": 4, "complete": true }, "secondReading": "open"
     },
     {
       "name": "Einziger Stand in der Zukunft (etwa aus einer Sicherung wie gesichert): „Zweiter Stand“ wartet bis zum Tag, an dem „Zu tun“ die Ablesung meldet (Stand + 46), wie AgendaService::readingDue",
@@ -316,13 +366,13 @@
       "expect": { "done": 4, "total": 4, "complete": true }
     },
     {
-      "name": "Ohne Tag im Stand (älterer Aufrufer): nichts wartet",
+      "name": "Ohne Tag im Stand (älterer Aufrufer): nichts wartet, der zweite Stand zählt, weil die übrigen Grundlagen stehen (v3.15.0, #117; bis v3.14 3 von 4)",
       "active": ["strom"],
       "meters": { "strom": [{ "id": "s1" }] },
       "readings": { "s1": { "count": 1, "last": "2026-12-03" } }, "deliveries": {},
       "contracts": { "strom": { "count": 1 } },
       "settings": {},
-      "expect": { "done": 3, "total": 4, "complete": false }
+      "expect": { "done": 4, "total": 4, "complete": true }, "secondReading": "open"
     }
   ]
 }

@@ -5,6 +5,7 @@ namespace Energietracker\Services;
 
 use Energietracker\Config\Countries;
 use Energietracker\Config\Utilities;
+use Energietracker\Country\De\DeData;
 use Energietracker\Storage\JsonStore;
 
 /**
@@ -42,7 +43,7 @@ final class SettingsService
     /** v3.2.0 (F1019) — Nutzungsstufen: was die Oberfläche zeigt, nicht was sie rechnet. */
     public const UI_LEVELS = ['beginner', 'advanced', 'expert'];
     /** v3.2.0 (F1018) — Personas des Einrichtungsassistenten (= Beispielhaushalte, showcase = alle Arten). */
-    public const PERSONAS = ['mieterin', 'etw-fernwaerme', 'eigenheim-klassisch', 'eigenheim-modern', 'showcase'];
+    public const PERSONAS = ['mieterin', 'etw-fernwaerme', 'eigenheim-klassisch', 'eigenheim-modern', 'wohnung-balkonkraftwerk', 'showcase'];   // v3.15.0 (F1052) Balkonkraftwerk
     /**
      * v3.14.0 (Onboarding) — wie die Werte in die App kommen, gewählt im Einrichtungsassistenten. Rechnet nichts; die
      * Liste „Erste Schritte“ hebt damit die Punkte des Wegs hervor (public/js/lib/onboarding-steps.js).
@@ -192,8 +193,9 @@ final class SettingsService
         //        (z × Hs) → × 0,906 (BAFA, Tabelle 3) = 182 g/kWh.
         //   Strom: Umweltbundesamt je Jahr (co2_strom_years), `co2_strom`
         //        gilt für Jahre davor (s. Countries::CO2_STROM_DE_UBA).
-        'co2_gas'                  => 182.0,   // g/kWh (Brennwert)
-        'co2_strom'                => 380.0,   // g/kWh — für Jahre vor dem ersten Eintrag in co2_strom_years
+        // v3.15.0 (N1027) — die Werte stehen im Länderkern (De\DeData, Quellen dort); Voreinstellung in jedem Land (P2-F5 a)
+        'co2_gas'                  => DeData::CO2_FACTORS_G_PER_KWH['gas'],   // g/kWh (Brennwert)
+        'co2_strom'                => DeData::CO2_STROM_BEFORE_G_PER_KWH,   // g/kWh — für Jahre vor dem ersten Eintrag in co2_strom_years
         'co2_strom_years'          => Countries::CO2_STROM_DE_UBA,   // Jahr → g/kWh
         'co2_wasser'               => 350.0,   // g/m³ frisch+abwasser — [Unverifiziert] grober Richtwert, in Einstellungen anpassbar
 
@@ -204,7 +206,10 @@ final class SettingsService
         // ── Forecast ──
         'blend_max'                => 0.80,
         'forecast_months'          => 12,
-        'min_temp_days_forecast'   => 20,       // veraltet (v2.9.0): ohne Wirkung, ersetzt durch die 90-%-Regel (ConsumptionService::hasTemperatureCoverage); entfällt mit v3.0.0
+        // veraltet (v2.9.0): ohne Wirkung, ersetzt durch die 90-%-Regel (ConsumptionService::hasTemperatureCoverage). Keine
+        // Rechnung liest den Schlüssel; geliefert und angenommen wird er weiter (Einstellungen sind Klasse A der
+        // Stabilitätszusage), entfällt frühestens mit v4.0.0 (SettingsTypesTest::testDeprecatedKeysStayUntilTheNextMajor)
+        'min_temp_days_forecast'   => 20,
         'forecast_model'           => 'linear', // linear|polynomial|robust|segmented|sigmoid
 
         // ── Dashboard ──
@@ -225,7 +230,7 @@ final class SettingsService
 
         // ── Wasser ──
         'wasser_personen_anzahl'   => 2,
-        'wasser_personen_referenz' => 122.0,   // L/Person·Tag, BDEW 2024 (v2.10.0; vorher 127)
+        'wasser_personen_referenz' => DeData::WATER_LITRES_PER_PERSON_DAY,   // L/Person·Tag, BDEW 2024 (v2.10.0; vorher 127)
 
         // ── Abrechnungszyklus (F-03, v1.1.0) ──
         'billing_cycle_anchor_gas'    => '01-01',
@@ -347,6 +352,13 @@ final class SettingsService
         // Nutzungsstufe der Installation; mit Benutzern (F1023) hat jede Person
         // ihre eigene. Bestand nach dem Update: Experte (= die bisherige Oberfläche).
         'ui_level'                 => 'expert',  // beginner | advanced | expert
+        // v3.15.0 (#104) — Technik und Anbindungen zeigen (Home Assistant, KI, Schlüssel, evcc, Heimnetz, Zugang,
+        // System), unabhängig von der Stufe; mit Benutzern je Person wie die Stufe. null = keine Wahl: die Oberfläche
+        // leitet es aus der Stufe ab (Einsteiger aus, Erfahren und Experte an), Bestand ohne Migration (lib/levels.js)
+        'ui_tech'                  => null,      // null | true | false
+        // v3.15.0 (#104, W2-92) — Posteingang ausblenden (für die Installation): Menü, Hinweise und „Zu tun“ verschwinden,
+        // Daten, API und Eingangskanäle bleiben; die KI-Schnittstelle meldet „ausgeblendet“ (Mcp\Config::inboxHidden)
+        'inbox_hidden'             => false,
         // true nur bei einer Neuinstallation, bis der Assistent fertig oder übersprungen ist
         'setup_pending'            => false,
         'setup_persona'            => null,      // s. PERSONAS
@@ -392,7 +404,9 @@ final class SettingsService
 
         // ── v1.3.0 — Gebäude-Stammdaten für kWh/m²-Benchmark ──
         'wohnflaeche_m2'           => 100,
-        'baujahr'                  => null,    // veraltet (v2.9.0): ohne Wirkung, nicht mehr in der Oberfläche; entfällt mit v3.0.0
+        // veraltet (v2.9.0): ohne Wirkung, nicht mehr in der Oberfläche; keine Rechnung liest ihn, geliefert und angenommen
+        // wird er weiter (Klasse A), entfällt frühestens mit v4.0.0 (wie min_temp_days_forecast)
+        'baujahr'                  => null,
         'gebaeudetyp'              => 'efh',   // efh|rh|mfh|whg (Oberfläche; „reihenhaus" wird auch gelesen)
         // v2.10.0 (CALC-07) — energieausweis-nahe Kennzahl: Gebäudenutzfläche
         // 1,35 × Wohnfläche bei EFH/RH mit beheiztem Keller (sonst 1,2);
@@ -414,7 +428,7 @@ final class SettingsService
         // Womit die Heizwärme erzeugt wird — für ihren CO₂-Wert (null = unbekannt, 0)
         'waerme_energietraeger'    => null,       // gas | heizoel | pellets | fernwaerme | strom | null
         // HeizkostenV § 9 Abs. 2: Q = 2,5 · V · (t_w − 10); Rechenwert für Warmwasserzähler
-        'warmwasser_temp_c'        => 60,
+        'warmwasser_temp_c'        => DeData::DHW_TEMP_C,   // 60 °C, Schätzung der App (v3.15.0: Länderkern)
         // Womit das Warmwasser erwärmt wird (Hinweis „davon Warmwasser“ bei dieser Art)
         'warmwasser_energietraeger' => null,      // gas | heizoel | pellets | fernwaerme | strom | waerme | null
 
@@ -427,9 +441,9 @@ final class SettingsService
         //   eigenen Netzes steht beim Versorger und ist der bessere
         'heizoel_kwh_per_l'        => 10.0,
         'pellets_kwh_per_kg'       => 4.8,
-        'co2_heizoel'              => 266.0,
-        'co2_pellets'              => 36.0,
-        'co2_fernwaerme'           => 280.0,
+        'co2_heizoel'              => DeData::CO2_FACTORS_G_PER_KWH['heizoel'],
+        'co2_pellets'              => DeData::CO2_FACTORS_G_PER_KWH['pellets'],
+        'co2_fernwaerme'           => DeData::CO2_FACTORS_G_PER_KWH['fernwaerme'],
 
         // ── v1.3.0 — Regressionsmodelle ──
         'segmented_split_mode'     => 'auto',  // auto|fixed
@@ -461,18 +475,8 @@ final class SettingsService
         // klassen von Wohngebäuden“, Endenergie, „bis“ einschließlich. v3.5.0
         // geprüft: BGBl. 2026 I Nr. 226, Art. 2 Nr. 54 ändert ab 01.01.2027 nur
         // Überschrift und Spaltenkopf, die Grenzen bleiben (Begründung,
-        // BT-Drs. 21/6278, S. 122).
-        'efficiency_class_thresholds' => [
-            'A+' =>  30,
-            'A'  =>  50,
-            'B'  =>  75,
-            'C'  => 100,
-            'D'  => 130,
-            'E'  => 160,
-            'F'  => 200,
-            'G'  => 250,
-            // alles darüber = H
-        ],
+        // BT-Drs. 21/6278, S. 122). v3.15.0 (N1027) — die Grenzen stehen im Länderkern; alles darüber = H.
+        'efficiency_class_thresholds' => DeData::EFFICIENCY_CLASS_THRESHOLDS,
     ];
 
     /**
@@ -917,6 +921,18 @@ final class SettingsService
             // der KI, jetzt jede Einstellung, deren Vorgabe ein Wahrheitswert ist (etwa weather_auto_fill).
             // Eine Regel für alle Schreibwege (Support\Input::bool): auch `null` ist „aus“. Bisher blieb
             // null stehen, und der Wetterabgleich las es als „an“.
+            // v3.15.0 (#104) — `ui_tech` ist ein Schalter mit einem dritten Zustand: null oder leer nimmt die Wahl zurück
+            // (es gilt wieder die Vorgabe aus der Stufe), sonst streng wie jeder Schalter
+            if ($k === 'ui_tech') {
+                $noChoice = $v === null || $v === '';
+                $tech = $noChoice ? null : \Energietracker\Support\Input::bool($v);
+                if (!$noChoice && $tech === null) {
+                    throw new \InvalidArgumentException(($this->translator())('errors.settings.valueInvalid', ['key' => $k, 'value' => is_scalar($v) ? (string)$v : gettype($v)]));
+                }
+                if ($tech === null) unset($current[$k]);
+                else $current[$k] = $tech;
+                continue;
+            }
             if (is_bool(self::DEFAULTS[$k] ?? null)) {
                 $b = \Energietracker\Support\Input::bool($v);
                 if ($b === null) {
@@ -977,7 +993,7 @@ final class SettingsService
                     $v[$cls] = $n == floor($n) ? (int)$n : $n;
                 }
             }
-            // veraltet und ohne Wirkung, aber gespeichert: nur eine Jahreszahl oder nichts
+            // nur eine Jahreszahl oder nichts (v3.15.0: wieder wirksam, die Werkstatt schlägt daraus die Heizflächen vor)
             if ($k === 'baujahr' && $v !== null && $v !== '') {
                 $n = \Energietracker\Support\Input::decimal($v);
                 if ($n === null || $n != floor($n) || $n < 1000 || $n > 2100) throw $this->invalid($k, $v);

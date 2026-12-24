@@ -66,7 +66,7 @@ final class HttpServerLifecycleTest extends HttpServerTestCase
     /** Ein abgebrochener Lauf (SIGTERM an PHPUnit) nimmt seinen Testserver und dessen Datenordner mit. */
     public function testAnAbortedRunTakesItsServerAlong(): void
     {
-        if (!function_exists('pcntl_signal')) self::markTestSkipped('pcntl fehlt');
+        ServerWatchTest::requirePcntl();   // v3.15.0 — in der CI Pflicht statt übersprungen
         $root = dirname(__DIR__, 3);
         $this->note = sys_get_temp_dir() . '/et-server-note-' . bin2hex(random_bytes(6));
         $this->child = proc_open(
@@ -93,5 +93,25 @@ final class HttpServerLifecycleTest extends HttpServerTestCase
         self::assertFalse(self::alive($this->foreignServer), 'sein Testserver läuft nicht weiter');
         clearstatcache();   // den Ordner hat ein anderer Prozess entfernt: PHP merkt sich sonst die Antwort von oben
         self::assertDirectoryDoesNotExist($dir, 'der Datenordner ist weg');
+    }
+
+    /**
+     * v3.15.0 (zr, L-ZR1) — appToday() ist der Tag des Servers (GET /api/rights nennt `today`), auch in der Zeitzone einer
+     * anderen Installation. Die beiden Inseln liegen 25 Stunden auseinander: Der Tag des Testprozesses gleicht nie beiden,
+     * ein appToday() aus der Uhr des Testprozesses fiele zu jeder Stunde auf.
+     */
+    public function testAppTodayIsTheDayOfTheServer(): void
+    {
+        $days = [];
+        foreach (['Pacific/Kiritimati', 'Pacific/Pago_Pago', 'Europe/Berlin'] as $tz) {
+            $this->startServer();
+            // nach dem Erststart (er schreibt settings.json neu) wie in den Einstellungen
+            self::assertSame($tz, $this->json('PATCH', '/api/settings', ['timezone' => $tz])['timezone'] ?? null, $this->serverLogTail());
+            $days[$tz] = $this->json('GET', '/api/rights')['today'] ?? null;
+            self::assertSame($days[$tz], $this->appToday(), $tz . ' ' . $this->serverLogTail());
+            self::assertSame((int)substr((string)$days[$tz], 0, 4), $this->appYear(), $tz);
+        }
+        self::assertNotSame($days['Pacific/Kiritimati'], $days['Pacific/Pago_Pago'], 'der Server rechnet in der eingestellten Zone');
+        self::assertSame(date('Y-m-d', (int)strtotime($this->appToday() . ' +3 days')), $this->appToday(3), 'verschoben um Kalendertage');
     }
 }

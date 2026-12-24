@@ -1,0 +1,12 @@
+{
+  "_comment": "v3.15.0 (F1052, L8, L11) — Balkonkraftwerk an einem alten Zähler ohne Rücklaufsperre (erfunden). Je Monat die Wahrheit: Verbrauch der Wohnung `load_kwh`, Erzeugung `generation_kwh`, davon selbst genutzt `self_kwh`; der Rest ging ins Netz und drehte den Zähler zurück. Der Stromzähler zeigt darum den Saldo: Verbrauch − Erzeugung. Stände am Monatsersten, Arbeitspreis 30 ct/kWh.",
+  "price_ct": 30.0,
+  "months": [
+    { "ym": "2025-04", "load_kwh": 160.0, "generation_kwh": 62.0, "self_kwh": 41.0 },
+    { "ym": "2025-05", "load_kwh": 150.0, "generation_kwh": 78.0, "self_kwh": 47.0 },
+    { "ym": "2025-06", "load_kwh": 145.0, "generation_kwh": 84.0, "self_kwh": 49.0 },
+    { "ym": "2025-07", "load_kwh": 140.0, "generation_kwh": 86.0, "self_kwh": 50.0 },
+    { "ym": "2025-08", "load_kwh": 120.0, "generation_kwh": 74.0, "self_kwh": 39.0 },
+    { "ym": "2025-09", "load_kwh": 150.0, "generation_kwh": 55.0, "self_kwh": 38.0 }
+  ]
+}

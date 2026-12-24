@@ -49,7 +49,7 @@ final class ResponsibilityHttpTest extends HttpServerTestCase
         $bad = $this->send('PATCH', '/api/utility/strom/meters/' . $m['id'], ['assignee_id' => 'u_zzzz9999']);
         self::assertSame([400, 'errors.assignee.unknown'], [$bad['status'], $bad['json']['code'] ?? null]);
 
-        $day = date('Y-m-d', strtotime('-200 days'));
+        $day = $this->appToday(-200);
         $c = $this->json('POST', '/api/utility/strom/contracts', ['meter_id' => $m['id'], 'provider' => 'Werk', 'start' => $day,
             'working_prices' => [['from' => $day, 'ct_per_kwh' => 30]], 'assignee_id' => 'u_aaaa0001']);
         self::assertSame(['u_aaaa0001', 'Lena'], [$c['assignee_id'], $c['assignee']]);
@@ -58,12 +58,12 @@ final class ResponsibilityHttpTest extends HttpServerTestCase
         self::assertSame('Lena', $this->json('GET', '/api/utility/strom/contracts/' . $c['id'])['assignee']);
 
         // Termin am Zähler: GET /api/reminders trägt die geerbte Zuständigkeit
-        $r = $this->json('POST', '/api/reminders', ['title' => 'Eichfrist', 'category' => 'stromzaehler_eichung', 'next_due' => date('Y-m-d', strtotime('+10 days')),
+        $r = $this->json('POST', '/api/reminders', ['title' => 'Eichfrist', 'category' => 'stromzaehler_eichung', 'next_due' => $this->appToday(10),
             'utility' => 'strom', 'meter_id' => $m['id']]);
         self::assertSame(['strom', $m['id']], [$r['utility'], $r['meter_id']]);
         $rl = array_column($this->json('GET', '/api/reminders'), null, 'id')[$r['id']];
         self::assertSame([null, 'Tom', 'meter'], [$rl['assignee'], $rl['assignee_inherited']['assignee'], $rl['assignee_inherited']['assignee_source']]);
-        $wrong = $this->send('POST', '/api/reminders', ['title' => 'X', 'next_due' => date('Y-m-d'), 'utility' => 'strom', 'meter_id' => 'm_weg']);
+        $wrong = $this->send('POST', '/api/reminders', ['title' => 'X', 'next_due' => $this->appToday(), 'utility' => 'strom', 'meter_id' => 'm_weg']);
         self::assertSame([400, 'errors.reminder.meterUnknown'], [$wrong['status'], $wrong['json']['code'] ?? null]);
 
         // Agenda: das Ereignis des Termins nennt die Person samt Herkunft
@@ -76,7 +76,7 @@ final class ResponsibilityHttpTest extends HttpServerTestCase
         $this->startServer();
         $this->seedPeople();
         $m = $this->json('POST', '/api/utility/gas/meters', ['name' => 'Keller', 'assignee_id' => 'u_bbbb0002']);
-        $day = date('Y-m-d', strtotime('-100 days'));
+        $day = $this->appToday(-100);
         $this->json('POST', '/api/utility/gas/contracts', ['meter_id' => $m['id'], 'provider' => 'Werk', 'start' => $day,
             'working_prices' => [['from' => $day, 'ct_per_kwh' => 9]], 'assignee_id' => 'u_bbbb0002']);
 
@@ -107,9 +107,9 @@ final class ResponsibilityHttpTest extends HttpServerTestCase
         $this->startServer();
         $this->seedPeople();
         $m = $this->json('POST', '/api/utility/strom/meters', ['name' => 'Haus', 'assignee_id' => 'u_aaaa0001']);
-        $a = $this->json('POST', '/api/reminders', ['title' => 'Eichfrist', 'next_due' => date('Y-m-d', strtotime('+5 days')),
+        $a = $this->json('POST', '/api/reminders', ['title' => 'Eichfrist', 'next_due' => $this->appToday(5),
             'utility' => 'strom', 'meter_id' => $m['id']]);
-        $b = $this->json('POST', '/api/reminders', ['title' => 'Fenster', 'next_due' => date('Y-m-d', strtotime('+6 days')), 'assignee_id' => 'u_bbbb0002']);
+        $b = $this->json('POST', '/api/reminders', ['title' => 'Fenster', 'next_due' => $this->appToday(6), 'assignee_id' => 'u_bbbb0002']);
         $lena = $this->request('GET', '/api/calendar.ics?person=u_aaaa0001')['body'];
         self::assertStringContainsString('reminder-' . $a['id'] . '@', $lena);
         self::assertStringNotContainsString('reminder-' . $b['id'] . '@', $lena);

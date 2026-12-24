@@ -54,7 +54,8 @@ abstract class HttpServerTestCase extends TestCase
         // v3.14.0 (Paket E, E6) — ab Werk ohne Wetterabruf: Kein Testserver fragt Open-Meteo, auch wenn die Runde ohne
         // die Variable läuft. Ein Test kann sie über $env anders setzen; den Weg nach außen prüfen Tests im eigenen
         // Prozess mit einem Transport (new WeatherService($transport)).
-        $all = array_merge(getenv(), ['ET_DATA_DIR' => $this->dataDir, 'ET_LOG_DEST' => 'null', 'ET_WEATHER' => 'off'], $env);
+        // v3.15.0 (b4c) — auch kein Abruf von Börsenpreisen (SMARD, Energy-Charts)
+        $all = array_merge(getenv(), ['ET_DATA_DIR' => $this->dataDir, 'ET_LOG_DEST' => 'null', 'ET_WEATHER' => 'off', 'ET_MARKET_PRICES' => 'off'], $env);
         foreach (['ET_AUTH', 'ET_ADMIN_PASSWORD_HASH', 'ET_ALLOWED_HOSTS', 'ET_DEBUG', 'ET_TRUSTED_PROXIES',
                   'ET_PROXY_USER_HEADER', 'ET_LOCK_WAIT_S', 'ET_CA_FILE', 'ET_MCP', 'ET_CACHE'] as $k) {   // v3.14.0 (B1): ET_CACHE
             if (!array_key_exists($k, $env)) unset($all[$k]);
@@ -75,7 +76,7 @@ abstract class HttpServerTestCase extends TestCase
             [0 => ['pipe', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', $this->serverLog = $this->dataDir . '.log', 'a']],
             $pipes, $root, $all
         );
-        self::watch($this->proc, $this->dataDir, $this->serverLog);
+        ServerWatch::add($this->proc, $this->dataDir, $this->serverLog);
         for ($i = 0; $i < 100; $i++) {
             if (@file_get_contents($this->base . '/api/health') !== false) {
                 if ($firstCall) @file_get_contents($this->base . '/api/settings', false, stream_context_create(['http' => ['ignore_errors' => true]]));
@@ -108,52 +109,37 @@ abstract class HttpServerTestCase extends TestCase
         return is_resource($this->proc) ? (int)(proc_get_status($this->proc)['pid'] ?? 0) : 0;
     }
 
-    /** @var list<array{0:resource, 1:string, 2:string}> v3.14.0 — gestartete Testserver dieses Prozesses mit Datenordner und Protokoll */
-    private static array $started = [];
-    /** v3.14.0 — der Prozess, der die Wache eingerichtet hat (ein abgespaltener Prozess beendet keine fremden Server) */
-    private static int $watcher = 0;
-
     /**
-     * v3.14.0 — Wache für das Ende ohne tearDown(): Bricht der Lauf ab (SIGTERM, SIGINT, SIGHUP, ein fataler Fehler,
-     * exit), beendet der Prozess seine noch laufenden Testserver selbst. Ein Signal, das der Lauf ignoriert geerbt hat
-     * (Start im Hintergrund, nohup), bleibt ignoriert. Gegen SIGKILL hilft nichts: Dann bleibt der Server stehen.
-     *
-     * @param resource $proc
+     * v3.15.0 (zr, L-ZR1) — „heute“ der App, nicht des Testprozesses, verschoben um `$days` Kalendertage. Der Testserver
+     * rechnet in der Zeitzone der Installation (Einstellung `timezone`, sonst Europe/Berlin, wie bootstrap.php), PHPUnit in
+     * der seiner php.ini (meist UTC). Zwischen Mitternacht und 01:00 Ortszeit (im Sommer 02:00) lagen beide einen Tag
+     * auseinander, am 01.01. ein Jahr: In der Zeitreise wurden Para14aEndpointTest (Silvester) und NewYearPriceEndpointTest
+     * (01.12. und 01.02.) rot. Jeder Tag, Monat oder jedes Jahr „ab heute“ eines Tests über HTTP kommt von hier
+     * (HttpTestsUseTheAppDayTest prüft das).
      */
-    private static function watch($proc, string $dataDir, string $log): void
+    protected function appToday(int $days = 0): string
     {
-        self::$started = array_values(array_filter(self::$started, static fn(array $s): bool => is_resource($s[0])));
-        self::$started[] = [$proc, $dataDir, $log];
-        if (self::$watcher === getmypid()) return;
-        self::$watcher = (int)getmypid();
-        register_shutdown_function(static fn() => self::stopStartedServers());
-        if (!function_exists('pcntl_async_signals') || !function_exists('pcntl_signal') || !function_exists('pcntl_signal_get_handler')) return;
-        pcntl_async_signals(true);
-        foreach ([SIGINT, SIGTERM, SIGHUP] as $signal) {
-            if (pcntl_signal_get_handler($signal) !== SIG_DFL) continue;
-            // restart_syscalls = false: Sonst liefe eine wartende Anfrage erst zu Ende (bis zu requestTimeout)
-            pcntl_signal($signal, static function (int $signal): void {
-                self::stopStartedServers();
-                // danach endet der Prozess, wie er ohne die Wache geendet wäre: am Signal
-                pcntl_signal($signal, SIG_DFL);
-                if (function_exists('posix_kill')) posix_kill((int)getmypid(), $signal);
-                exit(128 + $signal);
-            }, false);
-        }
+        $now = new \DateTimeImmutable('now', $this->appTimezone());
+        return ($days === 0 ? $now : $now->modify(sprintf('%+d days', $days)))->format('Y-m-d');
     }
 
-    private static function stopStartedServers(): void
+    /** v3.15.0 (zr) — das Jahr der App (appToday) */
+    protected function appYear(): int
     {
-        if (self::$watcher !== getmypid()) return;
-        foreach (self::$started as [$proc, $dataDir, $log]) {
-            if (!is_resource($proc)) continue;
-            proc_terminate($proc);
-            proc_close($proc);
-            if ($dataDir !== '') exec('rm -rf ' . escapeshellarg($dataDir));
-            if ($log !== '') @unlink($log);
-        }
-        self::$started = [];
+        return (int)substr($this->appToday(), 0, 4);
     }
+
+    /** v3.15.0 (zr) — Zeitzone der App wie bootstrap.php: `timezone` aus settings.json des Testservers, ungültig oder ohne Europe/Berlin */
+    protected function appTimezone(): \DateTimeZone
+    {
+        $file = $this->dataDir !== '' ? $this->dataDir . '/settings.json' : '';
+        $s = $file !== '' && is_file($file) ? json_decode((string)file_get_contents($file), true) : null;
+        $tz = is_array($s) && is_string($s['timezone'] ?? null) ? $s['timezone'] : 'Europe/Berlin';
+        return new \DateTimeZone(in_array($tz, \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC), true) ? $tz : 'Europe/Berlin');
+    }
+
+    // v3.14.0 — Wache für das Ende ohne tearDown() (Abbruch per Signal, fataler Fehler, exit): seit v3.15.0 als
+    // ServerWatch für alle Tests, die selbst Prozesse starten
 
     protected function tearDown(): void
     {

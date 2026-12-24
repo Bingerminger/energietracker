@@ -57,6 +57,38 @@ final class IdentifierMask
     private const GLUED_LETTERS = 8;
 
     /**
+     * v3.15.0 — Härtung: Zeichen, die Unicode als ignorierbar führt (Eigenschaft Default_Ignorable_Code_Point): Sie haben
+     * kein eigenes Bild, die Person sieht sie nicht. Das sind die Formatzeichen (Cf) und dazu Zeichen aus anderen
+     * Kategorien: Variantenwähler und Verbinder (Mn), Füllzeichen (Lo) und reservierte Stellen (Cn). Die Kategorien selbst
+     * taugen dafür nicht, sie enthalten auch Sichtbares (Akzente sind Mn, Buchstaben Lo).
+     * Als Bereiche der Eigenschaft (Unicode 17), nicht als `\p{DI}`: Das kennt PCRE erst ab 10.40, auf einer älteren
+     * Bibliothek kompilierte der Ausdruck nicht. McpKnownNumbersInNamesTest hält die Bereiche gegen die Eigenschaft.
+     */
+    public const IGNORABLE = '\x{00AD}\x{034F}\x{061C}\x{115F}\x{1160}\x{17B4}\x{17B5}\x{180B}-\x{180F}\x{200B}-\x{200F}'
+        . '\x{202A}-\x{202E}\x{2060}-\x{206F}\x{3164}\x{FE00}-\x{FE0F}\x{FEFF}\x{FFA0}\x{FFF0}-\x{FFF8}\x{1BCA0}-\x{1BCA3}'
+        . '\x{1D173}-\x{1D17A}\x{E0000}-\x{E0FFF}';
+    /** v3.15.0 — leere Zeichen ohne die Eigenschaft (leeres Braille-Zeichen): Die Person sieht eine Lücke, die Maske ein Leerzeichen */
+    private const BLANK = '\x{2800}';
+    /**
+     * v3.15.0 — Härtung: kombinierende Zeichen (Mn, Mc, Me), die auf keinem Buchstaben sitzen (an einer Ziffer, einem
+     * Satz- oder Leerzeichen, am Anfang). Akzente an Buchstaben bleiben, auch mehrere übereinander (Thai, Devanagari,
+     * zerlegte Umlaute): Ein Zeichen davor, das selbst kombiniert, sitzt schon auf dem Buchstaben.
+     */
+    private const OFF_LETTER = '(?<![\p{L}\p{M}])\p{M}+';
+    /**
+     * v3.15.0 — Härtung: Zeichen privater Nutzung (Co). Ohne passende Schrift haben sie kein Bild, und für die KI haben
+     * sie keine Bedeutung. Die Oberfläche zeigt sie weiter.
+     */
+    private const PRIVATE_USE = '\p{Co}+';
+    /**
+     * v3.15.0 — Härtung: Im Muster eines bekannten Werts dürfen vor und hinter jedem Zeichen kombinierende Zeichen stehen
+     * (an einem Buchstaben bleiben sie im Text, siehe OFF_LETTER). Auch vor dem Zeichen: Eines am Leerzeichen trennte
+     * sonst schon im ersten Durchgang die ganze Zeile, und der zweite fände nur noch den Rest. Der Text selbst ändert sich
+     * dadurch nicht.
+     */
+    private const MARKS = '\p{M}*';
+
+    /**
      * @param bool $active Kennnummern zurückhalten (ohne `mcp_share_identifiers`)
      * @param list<string> $patterns bekannte Werte, die immer ersetzt werden
      */
@@ -134,9 +166,10 @@ final class IdentifierMask
         $patterns = [];
         foreach ($values as $v) {
             if (!is_scalar($v)) continue;
-            $chars = preg_split('//u', (string)preg_replace('/[^\p{L}\p{N}]+/u', '', (string)$v), -1, PREG_SPLIT_NO_EMPTY);
+            // v3.15.0 — der bekannte Wert wie der Text (visible): Ein Füllzeichen ist ein Buchstabe (Lo) und bliebe sonst im Muster
+            $chars = preg_split('//u', (string)preg_replace('/[^\p{L}\p{N}]+/u', '', self::visible((string)$v)), -1, PREG_SPLIT_NO_EMPTY);
             if (!is_array($chars) || count($chars) < self::MIN_KNOWN) continue;
-            $quoted = array_map(fn(string $c) => preg_quote($c, '/'), $chars);
+            $quoted = array_map(fn(string $c) => self::MARKS . preg_quote($c, '/') . self::MARKS, $chars);
             if (!$identifier) {
                 // auch mit Leerzeichen oder Trennzeichen dazwischen, Groß und klein egal, nie als Teil eines längeren Worts
                 $patterns[mb_strtolower(implode('', $chars))] = '/(?<![\p{L}\p{N}])' . implode('[\s.\-_\/]*', $quoted) . '(?![\p{L}\p{N}])/iu';
@@ -202,10 +235,20 @@ final class IdentifierMask
      * v3.14.0 — Der Text, wie ihn die Person sieht: Formatzeichen (Nullbreite, weicher Trennstrich, Wortverbinder,
      * Richtungszeichen …) und Steuerzeichen außer Leerraum zeigt die App nicht an. Zeilenumbrüche und Tabulatoren
      * bleiben. Ungültiges UTF-8 bleibt unverändert (Sanitize::text repariert es).
+     * v3.15.0 — Härtung: dazu jedes ignorierbare Zeichen (IGNORABLE), auch außerhalb von Cf; ein leeres Zeichen (BLANK)
+     * zählt als Leerzeichen. Trennzeichen (Z) bleiben stehen: Die Muster bekannter Nummern überbrücken sie (SEP_SHORT,
+     * SEP_LONG), und ohne sie klebten die Wörter. Jeder Schritt einzeln, damit ein Fehler im einen den anderen nicht abschaltet.
+     * v3.15.0 — Härtung: danach Zeichen privater Nutzung (PRIVATE_USE), dann kombinierende Zeichen ohne Buchstaben davor
+     * (OFF_LETTER). Erst nach den ignorierbaren Zeichen: Ein Füllzeichen ist ein Buchstabe, das Zeichen dahinter säße
+     * sonst auf ihm.
      */
     private static function visible(string $text): string
     {
-        return preg_replace('/(?:\p{Cf}|(?!\s)\p{Cc})+/u', '', $text) ?? $text;
+        $shown = preg_replace('/(?:\p{Cf}|(?!\s)\p{Cc})+/u', '', $text) ?? $text;
+        $shown = preg_replace('/[' . self::IGNORABLE . ']+/u', '', $shown) ?? $shown;
+        $shown = preg_replace('/' . self::PRIVATE_USE . '/u', '', $shown) ?? $shown;
+        $shown = preg_replace('/' . self::OFF_LETTER . '/u', '', $shown) ?? $shown;
+        return preg_replace('/' . self::BLANK . '/u', ' ', $shown) ?? $shown;
     }
 
     /**

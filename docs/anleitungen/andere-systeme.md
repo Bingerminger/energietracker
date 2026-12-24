@@ -67,7 +67,7 @@ Am einfachsten mit dem **JavaScript-Adapter** (ab Version 7.9 mit `httpPost`).
 Ein Skript unter „Skripte“ anlegen:
 
 ```js
-// Energietracker: Zählerstände täglich um 23:55 senden (javascript-Adapter ≥ 7.9)
+// Energietracker: Zählerstände täglich um 0:00 senden, der Stand zu Beginn des Tags (javascript-Adapter ≥ 7.9)
 const ET_URL   = 'http://192.168.178.10:8080/api.php/api/ingest';
 const ET_TOKEN = 'et_…';   // Energietracker → Einstellungen → Integrationen → Token erzeugen
 const METERS = [
@@ -75,7 +75,7 @@ const METERS = [
   { utility: 'gas',   meter: 'gas_haus',   state: '0_userdata.0.gaszaehler_m3' },
 ];
 
-schedule('55 23 * * *', () => {
+schedule('0 0 * * *', () => {
   const date = formatDate(new Date(), 'YYYY-MM-DD');
   for (const m of METERS) {
     const s = getState(m.state);
@@ -102,7 +102,10 @@ schedule('55 23 * * *', () => {
 
 - Die Datenpunkte unter `state` durch deine ersetzen — es muss der absolute
   Zählerstand sein.
-- **Blockly:** Baustein „Zeitplan“ (Cron `55 23 * * *`), „Wert von Objekt-ID“
+- **Um 0:00 mit dem Datum von heute** *(v3.15.0)*: Der Energietracker liest den Stand eines Tags als Stand zu
+  Beginn des Tags, wie die Abrechnung. Bis v3.15.0 stand hier 23:55; damit lag der Stand vom Ende eines Tags auf
+  diesem Tag. Wer umstellt, verliert nichts.
+- **Blockly:** Baustein „Zeitplan“ (Cron `0 0 * * *`), „Wert von Objekt-ID“
   und „falls“ (ist eine Zahl); den Aufruf selbst in einen Block „Funktion“ mit
   dem `httpPost` von oben. Einen Standard-Block für einen POST mit Token gibt es
   nicht verlässlich.
@@ -118,7 +121,7 @@ schedule('55 23 * * *', () => {
 
 Vier Knoten: **inject → function → http request → function**.
 
-1. **inject:** „wiederholen“ zu einer Uhrzeit, täglich 23:55.
+1. **inject:** „wiederholen“ zu einer Uhrzeit, täglich 00:00 (der Stand zu Beginn des Tags, seit v3.15.0).
 2. **function** „Zählerstände → Stapel“ — baut einen Stapel für alle Zähler:
 
    ```js
@@ -185,7 +188,7 @@ val String ET_AUTH = "Bearer et_…"
 
 rule "Energietracker: Zählerstand Strom senden"
 when
-    Time cron "0 55 23 * * ?"
+    Time cron "0 0 0 * * ?"
 then
     if (!(Stromzaehler_Total.state instanceof Number)) {   // NULL/UNDEF: nicht senden, nie 0
         logWarn("energietracker", "Stromzaehler_Total ohne gültigen Wert – ausgelassen")

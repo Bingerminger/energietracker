@@ -314,6 +314,8 @@ export function mountHouseholdState(settings = null) {
     });
     window.addEventListener('et:settingschange', (ev) => { refreshHouseholdState({ force: true, settings: ev.detail?.settings || null, list: true }); });
     window.addEventListener('et:levelchange', () => { refreshHouseholdState({ force: true, list: true }); });
+    // v3.15.0 (#104) — die Punkte der Technik in „Erste Schritte“ folgen dem Schalter
+    window.addEventListener('et:techchange', () => { refreshHouseholdState({ force: true, list: true }); });
     window.addEventListener('et:languagechange', () => { draw(); });
     window.addEventListener('et:onboarding-hidden', () => { draw(); });   // Liste auf der Übersicht ausgeblendet: leise
     const mq = window.matchMedia?.(NAV_SIDEBAR_QUERY);

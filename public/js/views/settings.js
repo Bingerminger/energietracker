@@ -15,7 +15,7 @@ import { profileDiff } from '../lib/region.js';
 import { switchLanguage } from '../lib/language.js';
 import { wireDisclosures, openDisclosureOf } from '../components/disclosure.js';
 import { jumpToField } from '../lib/field-jump.js';
-import { atLeast, sessionRole } from '../lib/levels.js';
+import { atLeast, sessionRole, techShown } from '../lib/levels.js';
 import { renderReadingCard, wireReadingCard } from '../components/inbox-cloud.js';
 import { renderHaNotifyCard, wireHaNotifyCard } from '../components/ha-notify.js';
 import { loadMcp, renderMcpLinks, renderMcpStatusCard, renderMcpConnectCard, wireMcpCards } from '../components/mcp-card.js';
@@ -139,18 +139,21 @@ export async function render(container, params = [], ctx = {}) {
           ${(utilities || []).map(u => {
             // v3.14.0 (O6, E3) — aufgelöst vom Server; leer = keine Art gewählt
             const act = Array.isArray(settings.active_utilities) ? settings.active_utilities.includes(u.key) : true;
+            // v3.15.0 (B-59) — wählen nur die Verwaltung (App::ADMIN_SETTINGS); Mitglieder sehen die Wahl gesperrt
             return `<label class="settings-field__check">
-              <input type="checkbox" data-active-util="${u.key}" ${act ? 'checked' : ''}>
+              <input type="checkbox" data-active-util="${u.key}" ${act ? 'checked' : ''}${isAdmin ? '' : ' disabled'}>
               ${artIcon(u, { size: 16 })} ${escapeHtml(u.label)}
             </label>`;
           }).join('')}
         </div>
+        ${isAdmin ? '' : `<span class="settings-field__hint" data-role="admin-only">${escapeHtml(t('settings.region.adminOnly'))}</span>`}
       </div>`,
       // v3.9.0 (F1032) — Assistent „Messkonzept“ (nicht in der öffentlichen Demo)
       !conceptOffered() ? '' : `<div class="card settings-card" id="concept-card" data-field="concept">
         <h2 class="card__title">${icon('stecker')} ${escapeHtml(t('concept.entry.title'))}</h2>
         <p class="settings-card__hint">${escapeHtml(t('concept.entry.text'))}</p>
-        <button type="button" class="btn btn--ghost" id="btn-concept-wizard">${escapeHtml(t('concept.title'))}</button>
+        <button type="button" class="btn btn--ghost" id="btn-concept-wizard"${isAdmin ? '' : ' disabled'}>${escapeHtml(t('concept.title'))}</button>
+        ${isAdmin ? '' : `<p class="settings-field__hint" data-role="concept-admin-only">${escapeHtml(t('settings.adminOnlyCard'))}</p>`}
       </div>`,
       pageGroups),
     data: grid(
@@ -390,13 +393,15 @@ export async function render(container, params = [], ctx = {}) {
   jumpToField(container, ctx?.query);
 
   // v3.12.0 (M3) — Karten über der Stufe: „Weitere zeigen“ öffnet sie auf dieser Seite, die Stufe bleibt
-  const above = () => [...container.querySelectorAll('.settings-card[data-min-level]')].filter(c => !atLeast(c.getAttribute('data-min-level')));
+  // v3.15.0 (#104) — ebenso Karten der Technik bei ausgeschaltetem Schalter (`data-tech`), der Schalter bleibt
+  const above = () => [...container.querySelectorAll('.settings-card[data-min-level], .settings-card[data-tech]')]
+    .filter(c => (c.hasAttribute('data-min-level') && !atLeast(c.getAttribute('data-min-level'))) || (c.hasAttribute('data-tech') && !techShown()));
   const moreSlot = container.querySelector('[data-role="settings-more"]');
   if (moreSlot && above().length) {
     moreSlot.innerHTML = `<button type="button" class="btn btn--ghost btn--sm" id="weitere-zeigen">${escapeHtml(t('settings.more'))}</button>`;
     moreSlot.querySelector('#weitere-zeigen').addEventListener('click', () => {
       const cards = above();
-      cards.forEach(c => c.removeAttribute('data-min-level'));
+      cards.forEach(c => { c.removeAttribute('data-min-level'); c.removeAttribute('data-tech'); });
       moreSlot.innerHTML = '';
       (cards[0]?.querySelector('input:not([type="hidden"]), select, textarea, button, summary') || cards[0])?.focus?.();
     });

@@ -9,7 +9,7 @@ einreichen.
 *In English:* [roadmap.en.md](roadmap.en.md). Für Mitwirkende: die [Planung](roadmap-planung.md) mit
 allen offenen Punkten und Regeln, frühere Konzepte im [Archiv](roadmap-archiv.md).
 
-**Stand:** 09.12.2026 · **Aktuelle Version:** v3.14.0
+**Stand:** 24.12.2026 · **Aktuelle Version:** v3.15.0
 
 ---
 
@@ -18,10 +18,9 @@ allen offenen Punkten und Regeln, frühere Konzepte im [Archiv](roadmap-archiv.m
 Die Reihenfolge steht, die Termine werden je Release angekündigt. Ein Release hat ein Thema und
 erscheint, wenn es fertig und geprüft ist, in der Regel nach zwei bis vier Wochen.
 
-| Version | Thema | Worum es geht |
-|---|---|---|
-| **v3.15.0** | **Preise und Kosten** | Preisänderungen mitten im Abrechnungsjahr werden aufgeteilt wie beim Versorger (Gas nach Gradtagzahlen), rechtzeitig vor den ersten Rechnungen über den 1.1.2027. Preise und Grundpreis für das Energie-Dashboard von Home Assistant. Dazu das Balkonkraftwerk als eigener Fall, Gaszähler nur für Warmwasser und PHP 8.6. Unter der Haube ziehen die deutschen Regeln in ein eigenes Länder-Modul, mit unveränderten Zahlen: die Grundlage für weitere Länder. |
-| **v3.16.0** | **Für alle verständlich** | Lange Texte in der App übersichtlich wie die neue Hilfe, Technik getrennt von der Nutzungsstufe, die Gutschrift des Netzbetreibers im Posteingang. |
+| Version | Thema | Für dich | Unter der Haube |
+|---|---|---|---|
+| **v3.16.0** | **Für alle verständlich** | Lange Texte in der App übersichtlich wie die neue Hilfe, die Kosten aus Home Assistant als eigene Statistik, Vorlagen für den Umzug aus verbreiteten Apps. | Die Verbrauchsrechnung zieht in kleinere Bausteine, mit unveränderten Zahlen: die Grundlage für einen neuen Anlauf der Prognose nach dem Wetter. |
 
 ---
 
@@ -37,9 +36,7 @@ erscheint, wenn es fertig und geprüft ist, in der Regel nach zwei bis vier Woch
 - **Wärmepumpe und PV-Prognose nach dem Wetter:** In einer Vorstudie am Prüfhaushalt hat kein Baustein seine vorab
   festgelegte Schwelle erreicht, auch nicht mit gekrümmter Heizkurve (#38). Die Hinweise in der App bleiben, ein
   neuer Anlauf hat noch kein Release.
-- **Ideen ohne Termin:** Fristen und Abschläge als Kalender und „Zu tun“ als Aufgabenliste in Home Assistant,
-  ein Wechselangebot gegen den eigenen Verbrauch prüfen, „Lohnt sich ein
-  dynamischer Tarif?“ mit den eigenen Viertelstunden, § 14a Modul 1 oder 2 nachrechnen, weitere Länder in Europa.
+- **Ideen ohne Termin:** ein Wechselangebot gegen den eigenen Verbrauch prüfen, weitere Länder in Europa.
   Was davon zuerst kommt, entscheidet ihr: Gebt den Ideen im
   [Board](https://github.com/users/Bingerminger/projects/1/views/3) unter „Angenommen“ einen 👍, neue Ideen gern
   unter [Discussions → Ideas](https://github.com/Bingerminger/energietracker/discussions/categories/ideas).
@@ -69,6 +66,7 @@ erscheint, wenn es fertig und geprüft ist, in der Regel nach zwei bis vier Woch
 
 | Version | Datum | Thema |
 |---|---|---|
+| v3.15.0 | 24.12.2026 | **Was können wir sparen?** **Für dich:** die Werkstatt rechnet in drei Stufen mit deinen Daten, was du heute zahlst, was ohne Geld geht und was Solar, Speicher, Wärmepumpe oder Dämmung bringen, mit Bericht als PDF; Dokumente zuordnen und im Archiv wiederfinden (#123, #124); lohnt sich ein dynamischer Tarif (#88) und Modul 1, 2 oder 3 nach § 14a (#89); Preise mitten im Jahr aufgeteilt wie beim Versorger; Preise für das Energie-Dashboard von Home Assistant (#84), dazu Kalender, Aufgaben und Diagnose (#83, #86); das Balkonkraftwerk als eigener Fall (#100); die Gutschrift des Netzbetreibers im Posteingang (#82, experimentell); der Abschlagsplan der Einspeisung (#128). **Unter der Haube:** die deutschen Regeln in einem eigenen Länder-Modul, PHP 8.6. |
 | v3.14.0 | 08.12.2026 | Neuer Einstieg, Umzug aus anderen Apps, Monate nach dem Wetter: leer anfangen, einen Beispielhaushalt ansehen und wieder verlassen, neu anfangen mit einer Sicherung davor, Zähler nur für die gewählten Arten und eine Liste „Erste Schritte“ (#94), Zähler und Stände aus dem Verlauf von Home Assistant oder einer Tabelle, Monatswerte nach Gradtagen und Sonne, ein Hinweis bei stehenden Ständen aus Home Assistant (#69), lange Verläufe schneller, ein Saldo, der am Vertragsende stehen bleibt, die Grundversorgung mit zwei Wochen Frist |
 | v3.13.0 | 17.11.2026 | Speicher, Wallbox und HT/NT in der Prognose: die Einspeisung nach der Sonne, ein neuer Speicher und eine neue Wallbox in der Prognose, HT und NT als ein Vertrag (#40), die Rückfrage beim Eintragen kennt die Jahreszeit (#65), die Integration aus dem Marketplace (ehemals HACS) |
 | v3.12.0 | 10.11.2026 | Energietracker für deine KI: MCP mit Herkunft je Zahl, Vorschläge statt Schreiben, die HACS-Integration, eine neue Oberfläche, der Saldo von Zählergruppen (#58) |

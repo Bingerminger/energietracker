@@ -54,10 +54,11 @@ final class McpIntegrationTest extends McpInboxTestCase
                 self::assertContains($bucket, ['propose', 'apply'], "{$tool->name}: ein Schreibwerkzeug im Lesetopf; Topf wählen oder ausdrücklich in WRITE_TOOLS_IN_CALL");
             }
         }
-        // von Hand: die fünf Schreibwerkzeuge der Doku
+        // von Hand: die Schreibwerkzeuge der Doku (v3.15.0, W5: sechs mit propose_workshop_scenario)
         $written = array_intersect_key($seen, array_flip(McpDocsTest::WRITE_TOOLS));
         ksort($written);
-        self::assertSame(['apply_proposal' => 'apply', 'cancel_proposal' => 'call', 'propose_document' => 'propose', 'propose_reading' => 'propose', 'read_document' => 'propose'], $written);
+        self::assertSame(['apply_proposal' => 'apply', 'cancel_proposal' => 'call', 'propose_document' => 'propose', 'propose_reading' => 'propose',
+            'propose_workshop_scenario' => 'propose', 'read_document' => 'propose'], $written);
         self::assertSame(['cancel_proposal'], RateLimiter::WRITE_TOOLS_IN_CALL);
     }
 

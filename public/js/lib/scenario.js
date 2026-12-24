@@ -58,6 +58,102 @@ export function resolvePreset(id, baselineResult) {
   return to && presetOf(baselineResult, to) ? to : null;
 }
 
+// ── v3.15.0 (W2a, E57) — Beispiele addieren sich ──────────────────────
+// Ein Klick ergänzt die Stellschrauben, statt sie zu ersetzen. Ein Beispiel bleibt gewählt, solange seine Werte im
+// Zustand stehen; ein zweites auf demselben Regler ersetzt das erste. Maßnahmen aus Beispielen stehen in der
+// Reihenfolge des Profils hinter den eigenen, so ergibt dieselbe Wahl dieselbe Anfrage (die Demo findet ihre Antworten).
+
+const clone = (v) => JSON.parse(JSON.stringify(v));
+const same = (a, b) => (a == null || b == null) ? a == null && b == null : Math.abs(Number(a) - Number(b)) < 1e-5;
+
+/** Die Kennungen der Maßnahmen, die ein Beispiel dieses Profils anlegt, in der Reihenfolge des Profils. */
+function presetMeasureIds(baselineResult) {
+  return profilePresets(baselineResult).flatMap(p => (p.apply?.measures || []).map(m => String(m.id)));
+}
+
+/** Eigene Maßnahmen zuerst (wie sie stehen), dann die der Beispiele in der Reihenfolge des Profils. */
+function orderMeasures(list, baselineResult) {
+  const ids = presetMeasureIds(baselineResult);
+  const own = list.filter(m => !ids.includes(String(m.id)));
+  const fromPresets = list.filter(m => ids.includes(String(m.id))).sort((a, b) => ids.indexOf(String(a.id)) - ids.indexOf(String(b.id)));
+  return [...own, ...fromPresets];
+}
+
+/** Steht ein Eingabewert des Beispiels so im Zustand? Zahlen mit Toleranz (Formularfelder runden auf 6 Stellen). */
+function holds(key, want, st) {
+  if (key === 'measures') {
+    return (want || []).every(w => (st.measures || []).some(m => String(m.id) === String(w.id) && (m.kind || 'other') === (w.kind || 'other')
+      && same(num(m.heat_pct) ?? 0, w.heat_pct ?? 0) && same(num(m.base_pct) ?? 0, w.base_pct ?? 0) && m.active !== false));
+  }
+  if (want && typeof want === 'object') {
+    const have = st[key];
+    return !!have && Object.entries(want).every(([k, v]) => (typeof v === 'number' ? same(num(have[k]), v) : String(have[k] ?? '') === String(v ?? '')));
+  }
+  return typeof want === 'number' ? same(num(st[key]) ?? 0, want) : st[key] === want;
+}
+
+/** Ist das Beispiel `id` im Zustand gesetzt (alle seine Werte)? */
+export function presetHolds(id, state, baselineResult) {
+  const p = presetOf(baselineResult, id);
+  return !!p && Object.entries(p.apply || {}).every(([k, v]) => holds(k, v, state || {}));
+}
+
+/** Das Beispiel `id` zum Zustand hinzunehmen. Ohne Platz für seine Maßnahme bleibt der Zustand, wie er ist. */
+export function addPreset(id, state, baselineResult) {
+  const p = presetOf(baselineResult, id);
+  const next = clone(state);
+  if (!p) return next;
+  for (const [k, v] of Object.entries(clone(p.apply || {}))) {
+    if (k !== 'measures') { next[k] = v; continue; }
+    const ids = new Set(v.map(m => String(m.id)));
+    const kept = (next.measures || []).filter(m => !ids.has(String(m.id)));
+    if (kept.length + v.length > MAX_MEASURES) return clone(state);
+    next.measures = orderMeasures([...kept, ...v], baselineResult);
+  }
+  return next;
+}
+
+/** Das Beispiel `id` herausnehmen: seine Regler zurück auf den Ausgangswert, seine Maßnahmen weg. */
+export function removePreset(id, state, baselineResult) {
+  const p = presetOf(baselineResult, id);
+  const next = clone(state);
+  if (!p) return next;
+  const d = defaultState(next.utility, next.meter_id);
+  for (const k of Object.keys(p.apply || {})) {
+    if (k === 'measures') {
+      const ids = new Set((p.apply.measures || []).map(m => String(m.id)));
+      next.measures = (next.measures || []).filter(m => !ids.has(String(m.id)));
+    } else next[k] = clone(d[k] ?? null);
+  }
+  return next;
+}
+
+/** Die gewählten Beispiele, die noch gelten, in der Reihenfolge des Profils. */
+export function heldPresets(ids, state, baselineResult) {
+  const order = presetsFor(baselineResult);
+  return [...new Set(ids || [])].filter(id => presetHolds(id, state, baselineResult)).sort((a, b) => order.indexOf(a) - order.indexOf(b));
+}
+
+/** Gleiche Anfrage, gleich in welcher Reihenfolge Felder und Maßnahmen stehen. */
+function canonical(v) {
+  if (Array.isArray(v)) return v.map(canonical);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).sort().map(k => [k, canonical(v[k])]));
+  return v;
+}
+const bodyKey = (s) => {
+  const b = scenarioBody(s);
+  b.measures = [...b.measures].sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+  return JSON.stringify(canonical(b));
+};
+
+/** Besteht der Zustand nur aus diesen Beispielen (nichts sonst geändert)? */
+export function onlyPresets(ids, state, baselineResult) {
+  if (!ids?.length) return false;
+  let composed = defaultState(state.utility, state.meter_id);
+  for (const id of ids) composed = addPreset(id, composed, baselineResult);
+  return bodyKey(composed) === bodyKey(state);
+}
+
 /** Das Wort für den Teil ohne Wetterbezug (`scenario.base.<wort>.*`). */
 export function baseWord(result) {
   return result?.profile?.base_word || 'baseload';

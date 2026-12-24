@@ -165,12 +165,15 @@ final class ReminderService
     /**
      * Liste angereichert um den Fälligkeitsstatus relativ zu heute:
      *   status ∈ { ok, due_soon, due, overdue }
+     *
+     * v3.15.0 (zr2, L-ZR2) — `$today` (additiv, JJJJ-MM-TT): Status am Stichtag eines Aufrufers (Agenda, Jahresbericht);
+     * ohne Tag wie bisher heute. Bis v3.14 rechnete die Agenda am Stichtag, die Termine darin an der echten Uhr.
      */
-    public function listWithStatus(): array
+    public function listWithStatus(?string $today = null): array
     {
         $warnBefore = (int)$this->settings->get('reminder_warn_days_before', 14);
         $overdueAfter = (int)$this->settings->get('reminder_overdue_days', 0);
-        $today = new \DateTime(date('Y-m-d'));
+        $today = new \DateTime($today !== null && Dates::isIsoDate($today) ? $today : date('Y-m-d'));
 
         $out = [];
         foreach ($this->list() as $r) {

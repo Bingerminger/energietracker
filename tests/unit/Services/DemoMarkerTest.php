@@ -64,8 +64,11 @@ final class DemoMarkerTest extends McpReadTestCase
             self::assertNull(DemoService::markerOf($bad), json_encode($bad));
         }
         // v3.14.0 — `before` (Stand vor dem Beispiel) fehlt in einer Markierung von vorher: null
-        self::assertSame(['persona' => 'showcase', 'loaded_at' => '', 'snapshot' => null, 'before' => null],
+        // v3.15.0 (#112) — dazu `climate_normal` (ob vorher ein Klimanormal da war): fehlt es, null
+        self::assertSame(['persona' => 'showcase', 'loaded_at' => '', 'snapshot' => null, 'before' => null, 'climate_normal' => null],
             DemoService::markerOf(['persona' => 'showcase', 'snapshot' => '../../etc/passwd']), 'ein Name, der keiner ist, gilt als fehlend');
+        self::assertSame([true, false, null], array_map(fn($v) => DemoService::markerOf(['persona' => 'mieterin', 'climate_normal' => $v])['climate_normal'],
+            [true, false, 'ja']), '`climate_normal` nur als Wahrheitswert');
         // v3.14.0 — `before` geprüft: ein bekannter Zustand und ein Wahrheitswert, jeder Teil ohne gültigen Wert null
         self::assertSame(['state' => 'ready', 'data' => true], DemoService::markerOf(['persona' => 'mieterin', 'before' => ['state' => 'ready', 'data' => true]])['before']);
         self::assertSame(['state' => null, 'data' => null], DemoService::markerOf(['persona' => 'mieterin', 'before' => ['state' => 'irgendwas', 'data' => 'ja']])['before']);

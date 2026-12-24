@@ -97,8 +97,21 @@ abstract class McpReadTestCase extends McpTestCase
         $billing = new BillingPeriodService($this->settings, $this->meters, $this->readings, $this->consumption, $bills);
         $intervals = new IntervalService($this->store, $this->settings);
         $flex = new FlexibilityService($intervals, $this->meters, $this->contracts);
-        $switch = new TariffSwitchService($forecasts, $this->contracts, $this->meters, $this->i18n, new MarketPriceService($this->store, $this->i18n, null, $intervals));
+        $market = new MarketPriceService($this->store, $this->i18n, null, $intervals);
+        $switch = new TariffSwitchService($forecasts, $this->contracts, $this->meters, $this->i18n, $market);
+        $dynamic = new \Energietracker\Services\DynamicTariffService($this->consumption, $this->contracts, $this->meters, $market, $flex, $this->settings);
+        $this->wired[$dynamic::class] = $dynamic;   // v3.15.0 (#88)
         $scenarios = new ScenarioService($forecasts, $this->consumption, $this->contracts, $this->meters, $this->settings, $switch, $billing);
+        // v3.15.0 (W1) — Haushaltsrechnung wie in src/bootstrap.php (mit PV und Viertelstunden)
+        $household = new \Energietracker\Services\ScenarioHousehold($scenarios, $forecasts, $this->consumption, $this->meters, $this->settings, $pv, $intervals);
+        $this->wired[$household::class] = $household;
+        // v3.15.0 (K1-2) — Werkstatt in drei Stufen wie in src/bootstrap.php
+        // v3.15.0 (W4) — mit § 14a wie in src/bootstrap.php (Vorbelegung der Karte, Schätzung der Wärmepumpe ohne Zähler)
+        $w4 = new \Energietracker\Services\WorkshopPara14a($this->consumption, $this->meters, $this->settings);
+        $p14 = new \Energietracker\Services\Para14aService($this->meters, $this->contracts, $this->consumption, $this->settings, $flex, $intervals, $dynamic,
+            fn(array $m, int $y, string $t): ?array => $w4->estimate($m, $y, $t));
+        $stages = new \Energietracker\Services\ScenarioStages($household, $scenarios, $this->consumption, $this->meters, $this->settings, $intervals, null, $p14);
+        $this->wired[$stages::class] = $stages;
         $recs->attachContractConflicts($this->contracts, $billing);
         $rights = new RightsService($this->settings, $this->i18n);
         $recs->attachRights($rights);
@@ -122,7 +135,8 @@ abstract class McpReadTestCase extends McpTestCase
         $insights->attachSessions($evcc);
         $model->attachFlexInsights($insights);
         $pdf = new PdfReportService($this->meters, $this->consumption, $this->settings, $benchmark, $recs, $this->i18n, $model);
-        foreach ([$summary, $agenda, $recs, $forecasts, $bills, $billing, $scenarios, $rights, $pdf, $model, $deliveries] as $o) {
+        // v3.15.0 (F1052) — $pv: get_overview liest Ersparnis und Amortisation (pv_payback)
+        foreach ([$summary, $agenda, $recs, $forecasts, $bills, $billing, $scenarios, $rights, $pdf, $model, $deliveries, $pv] as $o) {
             $this->wired[$o::class] = $o;
         }
     }
@@ -227,7 +241,13 @@ abstract class McpReadTestCase extends McpTestCase
     {
         $calls = ['get_overview' => [[]], 'get_deadlines' => [['days' => 366, 'include_done' => true]], 'get_insights' => [[]],
             'get_yearly_report' => [['billing_period' => true]], 'list_readings' => [], 'get_contracts' => [], 'get_consumption' => [],
-            'get_forecast' => [], 'run_scenario' => [], 'list_bills' => [], 'check_bill' => []];
+            'get_forecast' => [], 'get_dynamic_tariff_check' => [], 'run_scenario' => [], 'list_bills' => [], 'check_bill' => [],
+            // v3.15.0 (W1) — das Haus heute ohne Heizung, dazu je Heizung mit Ablesungen oder Tank der Tausch
+            'run_house_scenario' => [['battery' => ['kwh' => 5, 'invest_eur' => 5000]]],
+            // v3.15.0 (K1-2) — das Haus heute, nach dem Sparen und mit Wärmepumpe, PV und Suche im Budget
+            'get_workshop_stages' => [[], ['saving' => ['room_delta' => -1, 'hot_water_pct' => 10, 'standby_watt' => 30, 'hybrid' => 'cheapest'],
+                'invest' => ['heating' => 'hybrid', 'pv_kwp' => 6, 'battery_kwh' => 5, 'feed_in_ct' => 7], 'costs' => ['hybrid_eur' => 12000],
+                'search' => ['budget_eur' => 20000, 'allow' => ['pv' => true, 'battery' => true, 'hybrid' => true, 'pv_max_kwp' => 6]]]]];
         $active = (array)$this->settings->get('active_utilities', []);
         foreach ($active as $u) {
             $meters = $this->meters->list($u);
@@ -242,6 +262,7 @@ abstract class McpReadTestCase extends McpTestCase
             $calls['list_readings'][] = ['utility' => $u, 'meter' => $id, 'limit' => 100, 'include_planned' => true];
             $calls['get_consumption'][] = ['utility' => $u, 'meter' => $id];
             $calls['get_forecast'][] = ['utility' => $u, 'meter' => $id, 'months' => 24];
+            if ($u === 'strom') $calls['get_dynamic_tariff_check'][] = ['meter' => $id];
             if (ScenarioService::supports($u)) $calls['run_scenario'][] = ['utility' => $u, 'meter' => $id, 'saving_pct' => 10, 'budget_eur' => 5000,
                 'measures' => [['id' => 'daemmung', 'heat_pct' => 15, 'cost_eur' => 4000]]];
             // v3.12.0 (F1040, Phase 2) — die neuen Hebel der Lieferungen und der PV
@@ -249,6 +270,18 @@ abstract class McpReadTestCase extends McpTestCase
                 'replace' => ['to' => 'heat_pump', 'invest_eur' => 20000]];
             if (ScenarioService::calcOf($u) === 'pv') $calls['run_scenario'][] = ['utility' => $u, 'meter' => $id, 'pv_size_pct' => 50, 'pv_kwp_now' => 8,
                 'battery_kwh' => 5, 'self_use_pct' => 10, 'feed_in_ct' => 4];
+            if (in_array($u, \Energietracker\Services\ScenarioHousehold::HEAT_UTILITIES, true)) $calls['run_house_scenario'][] = [
+                'heat' => ['utility' => $u, 'meter' => $id, 'measures' => [['id' => 'dach', 'heat_pct' => 10]],
+                           'replace' => ['to' => 'heat_pump', 'invest_eur' => 25000, 'subsidy_eur' => 8000]],
+                'power' => ['ev_km' => 8000, 'ev_kwh_per_100km' => 18], 'prices' => ['change_pct_year' => 2],
+                // Stufe 2 — neue PV aus einem Angebot (ohne Einstrahlung im Normal: ungültig mit Grund)
+                'pv' => ['new' => ['yield_kwh' => 6000, 'kwp' => 7, 'self_use_pct_low' => 25, 'self_use_pct_high' => 40, 'feed_in_ct' => 7, 'invest_eur' => 12000]]];
+            // Stufe 3 — Zins, Ladefenster und Budget über alle Zähler
+            if (in_array($u, \Energietracker\Services\ScenarioHousehold::HEAT_UTILITIES, true)) $calls['run_house_scenario'][] = [
+                'heat' => ['utility' => $u, 'meter' => $id, 'measures' => [['id' => 'dach', 'heat_pct' => 10, 'cost_eur' => 9000]],
+                           'replace' => ['to' => 'heat_pump', 'invest_eur' => 25000, 'subsidy_eur' => 8000]],
+                'power' => ['ev_km' => 8000, 'ev_kwh_per_100km' => 18, 'ev_charging' => 'day'], 'prices' => ['interest_pct' => 4],
+                'battery' => ['kwh' => 5, 'invest_eur' => 5000], 'budget_eur' => 30000];
             if (\Energietracker\Config\Utilities::supportsBillCheck($u)) {
                 $calls['get_consumption'][] = ['utility' => $u, 'granularity' => 'billing_period'];
                 $calls['get_consumption'][] = ['utility' => $u, 'meter' => $id, 'granularity' => 'billing_period'];

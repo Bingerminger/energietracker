@@ -97,6 +97,14 @@ final class BoolRuleEndpointTest extends HttpServerTestCase
         self::assertArrayNotHasKey('heat_source', (array)$r['data'], 'heat_source „Nein“');
         $this->boolError($this->call('PATCH', "/api/utility/strom/meters/$strom", ['heat_source' => 'unklar']), 'heat_source', 'heat_source');
 
+        // v3.15.0 (B-13) — „Hinweis bei stehendem Stand“ am Zähler: gespeichert nur als Abweichung von der Vorgabe der Rolle
+        // (Haushalt: an), leer = zurück zur Vorgabe
+        $r = $this->call('PATCH', "/api/utility/strom/meters/$strom", ['stale_alert' => 'Nein']);
+        self::assertSame([200, false], [$r['status'], $r['data']['stale_alert'] ?? null], 'stale_alert „Nein“: ' . json_encode($r));
+        $r = $this->call('PATCH', "/api/utility/strom/meters/$strom", ['stale_alert' => 'Ja']);
+        self::assertArrayNotHasKey('stale_alert', (array)$r['data'], 'stale_alert „Ja“ am Haushalt = Vorgabe');
+        $this->boolError($this->call('PATCH', "/api/utility/strom/meters/$strom", ['stale_alert' => 'unklar']), 'stale_alert', 'stale_alert');
+
         // Netzentgelt nach Zeitfenster: „netto“ als Schalter
         $grid = fn(mixed $net) => $this->call('POST', '/api/utility/strom/contracts', ['meter_id' => $strom, 'provider' => 'Netz', 'start' => '2031-01-01',
             'working_prices' => [['from' => '2031-01-01', 'ct_per_kwh' => 21]], 'grid_tou' => ['standard_ct' => 7.5, 'net' => $net]]);

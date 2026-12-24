@@ -237,7 +237,10 @@ final class HouseholdResetTest extends HttpServerTestCase
         $admin = (new \ReflectionClassConstant(\Energietracker\App::class, 'ADMIN_SETTINGS'))->getValue();
         $setupAnswers = ['setup_pending', 'setup_persona', 'setup_way', 'setup_source', 'setup_equipment'];
         foreach ($setupAnswers as $k) self::assertNotContains($k, HouseholdService::KEEP_SETTINGS, "$k beginnt mit „Ganz leer“ neu");
-        $want = array_merge(array_diff($admin, ['location_name', 'latitude', 'longitude'], $setupAnswers), ['gas_cv_unit', 'ui_level', 'env_name', 'support_hint']);
+        // v3.15.0 (B-59) — die Verbrauchsarten wählt seitdem nur die Verwaltung, sie gehören aber zum Haushalt (oben):
+        // „Ganz leer“ beginnt sie mit der Einrichtung neu
+        // v3.15.0 (#104) — „Technik und Anbindungen zeigen“ (`ui_tech`) gehört zur Person wie die Stufe
+        $want = array_merge(array_diff($admin, ['location_name', 'latitude', 'longitude', 'active_utilities'], $setupAnswers), ['gas_cv_unit', 'ui_level', 'ui_tech', 'env_name', 'support_hint']);
         $keep = HouseholdService::KEEP_SETTINGS;
         sort($want);
         sort($keep);

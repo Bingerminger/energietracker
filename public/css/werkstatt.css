@@ -1,0 +1,313 @@
+/* =====================================================================
+   v3.15.0 (K3, E83/E87) — Werkstatt in drei Stufen (views/werkstatt.js), nach dem angenommenen Entwurf K0.
+   Nur Token der App, keine eigenen Farben. Experte: `.wk[data-expert="true"]` blendet `.wk-x` ein, sonst nichts.
+
+   v3.15.0 (wkf, E108) — Regeln für Formulare, überall auf der Seite:
+   • Zahlenfelder (`.wk-input`): 7,5rem breit, rechtsbündig, 44 px hoch, die Einheit rechts daneben (`<em>`).
+   • Ein Raster je Block, nie je Zeile: Stufe 1 und das Haus `.wk-form` (Beschriftung | Feld, Spalten per Subgrid, die Herkunft unter
+     dem Feld),
+     Hebelkarten `.wk-row` (Beschriftung links, Feld rechts, Herkunft darunter), „Preis von Hand“ `.wk-prices-own` (feste Spalten
+     Art | Angebot | Arbeitspreis | Grundpreis), Werte `.wk-values` (je Wert vier Zellen per Subgrid: Beschriftung, Feld, Herkunft,
+     Hinweise; die Felder einer Reihe stehen auf einer Linie). Am Handy (bis 640 px) steht alles untereinander.
+   • Plaketten (`.wk-mark`) stehen unter dem Feld, die Quelle in derselben Zeile wie die Plakette.
+   • Abstände: Eine Überschrift (`.wk-h4`) oder ein Block mit eigener Überschrift, der auf Inhalt folgt, hat --sp-5 Abstand nach oben.
+   ===================================================================== */
+.wk { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); max-width: 1080px; margin-bottom: var(--sp-5); }
+.wk:not([data-expert="true"]) .wk-x { display: none; }
+.wk[data-expert="true"] .wk-num-plain { display: none; }
+.wk-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--sp-3) var(--sp-5); }
+.wk-title { margin: 0; font-size: var(--fs-xl); }
+.wk-switches { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5); }
+.wk-cap { display: block; margin-bottom: var(--sp-1); font-size: var(--fs-xs); color: var(--text-2); }
+.wk-seg .seg__btn { min-height: 40px; }
+.wk-own { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: 0; font-size: var(--fs-sm); color: var(--text-2); }
+.wk-mark { display: inline-block; padding: 0 var(--sp-1h); border: 1px dashed var(--border-strong); border-radius: var(--r-sm); font-size: var(--fs-xs); font-weight: 500; line-height: 1.5; color: var(--text-2); white-space: nowrap; vertical-align: 1px; }
+.wk-mark--measured, .wk-mark--house { border-style: solid; }
+.wk-mark--entered { border-style: solid; border-color: var(--accent); color: var(--text-1); }
+.wk-mark--open { border-style: solid; border-color: var(--warning); color: var(--text-1); }
+.wk-src { font-size: var(--fs-xs); color: var(--text-2); }
+.wk-good { color: var(--success); }
+.wk-warn { color: var(--warning); }
+[data-theme="light"] .wk-good, [data-theme="light"] .wk-best { color: color-mix(in srgb, var(--success) 70%, var(--text-1)); }
+[data-theme="light"] .wk-warn { color: color-mix(in srgb, var(--warning) 62%, var(--text-1)); }
+.wk-alerts:empty { display: none; }
+.wk-alerts .infobox { margin: 0; }
+
+/* ── Treppe: bleibt oben stehen, jede Stufe ist der Weg dorthin ── */
+.wk-stairs { position: sticky; top: calc(var(--topbar-total, 0px) + var(--sp-1)); z-index: 5; display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr));
+  grid-template-rows: auto 76px auto auto; gap: var(--sp-1) 0; background: var(--bg-1); border: 1px solid var(--border-2); border-radius: var(--r-md);
+  padding: var(--sp-3) var(--sp-3) 0; box-shadow: var(--shadow-2); }
+/* v3.15.0 (Lead, L-K3h) — der Abstand zwischen Kopfzeile und klebender Treppe deckt: Vorher schien beim Scrollen angeschnittener
+   Text der Seite durch (Paket tbild). Die Treppe liegt auf dem Hintergrund der Seite, in Ruhe fällt die Fläche nicht auf. */
+.wk-stairs::before { content: ""; position: absolute; left: -1px; right: -1px; bottom: calc(100% + 1px); height: calc(var(--sp-1) + 1px);
+  background: var(--bg-0); }
+.wk-stair { display: grid; grid-row: span 4; grid-template-rows: subgrid; min-width: 0; padding: 0 0 var(--sp-2); text-align: center; color: var(--text-1);
+  background: none; border: 0; border-bottom: 3px solid transparent; font: inherit; cursor: pointer; }
+.wk-stair--plain { cursor: default; }
+.wk-stair:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-sm); }
+.wk-stair__amount b { font-size: var(--fs-xl); font-weight: 600; line-height: 1.2; font-family: var(--font-num); }
+.wk-stair__amount small { margin-left: var(--sp-1); font-size: var(--fs-xs); color: var(--text-2); }
+.wk-stair__well { position: relative; display: flex; flex-direction: column; justify-content: flex-end; border-bottom: 1px solid var(--border-strong); }
+.wk-stair__bar, .wk-stair__rate, .wk-stair__ghost { transition: height 220ms ease-out; }
+.wk-stair__bar { display: block; background: color-mix(in srgb, var(--accent) 38%, var(--bg-2)); }
+.wk-stair.is-on .wk-stair__bar { background: var(--accent); }
+.wk-stair__rate { display: block; }
+.wk-stair__ghost { position: absolute; inset: auto 0 0; border-top: 2px dashed var(--border-strong); pointer-events: none; }
+.wk-stair:first-child .wk-stair__ghost { display: none; }
+.wk-stair--skip { opacity: .55; }
+.wk-stair__label { display: flex; align-items: center; justify-content: center; gap: var(--sp-1h); font-size: var(--fs-body); font-weight: 600; }
+.wk-badge { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--bg-3); font-size: var(--fs-xs); }
+.wk-stair.is-on { border-bottom-color: var(--accent); }
+.wk-stair.is-on .wk-badge { background: var(--accent); color: var(--accent-fg); }
+.wk-stair__sub { font-size: var(--fs-sm); color: var(--text-2); }
+.wk-nb { white-space: nowrap; }
+
+/* ── Inhalt ── */
+.wk-stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
+.wk-stage > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
+.wk-stage > div:empty { display: none; }
+.wk .wk-card { margin: 0; padding: var(--sp-4) var(--sp-5) var(--sp-5); }
+.wk-h { margin: 0 0 var(--sp-3); font-size: var(--fs-lg); }
+.wk-h4 { margin: 0 0 var(--sp-2); font-size: var(--fs-body); font-weight: 600; }
+.wk-h4--gap { margin-top: var(--sp-5); }
+/* v3.15.0 (wkf) — Abstand vor einer Überschrift, die auf Inhalt folgt (vorher klebten „Maßnahme anlegen“ und „Preis von Hand“,
+   „Ersatz des Speichers“ und „Annahmen der Rechnung“, die Tabelle und „§ 14a“ aneinander) */
+.wk * + .wk-h4, .wk * + .wk-p14a, .wk .wk-values + .wk-x, .wk .wk-values + .wk-cap, .wk .wk-inline + .wk-cap { margin-top: var(--sp-5); }
+.wk-sub { margin: 0 0 var(--sp-3); font-size: var(--fs-body); color: var(--text-2); max-width: 64ch; }
+.wk-sub--gap { margin-top: var(--sp-4); }
+.wk-lead { margin: 0 0 var(--sp-3); font-size: var(--fs-md); }
+.wk-lead b { font-size: var(--fs-2xl); font-weight: 600; font-family: var(--font-num); }
+.wk-year { margin-left: var(--sp-3); font-size: var(--fs-body); font-weight: 400; color: var(--text-2); }
+.wk-split { display: flex; gap: var(--sp-0); height: 20px; margin-bottom: var(--sp-3); }
+.wk-split span { flex: 1 1 0; background: var(--c); border-radius: var(--r-sm); transition: flex-grow 220ms ease-out; }
+.wk-rows { margin: 0; }
+.wk-rows > div { display: grid; grid-template-columns: minmax(0, 1fr) auto 72px; align-items: baseline; gap: var(--sp-3); padding: var(--sp-2) 0; border-top: 1px solid var(--border-1); }
+.wk-rows dt { display: flex; align-items: center; gap: var(--sp-2); font-weight: 500; }
+.wk-rows i { flex: none; width: 12px; height: 12px; border-radius: var(--r-sm); background: var(--c); }
+.wk-rows dd { margin: 0; text-align: right; font-family: var(--font-num); }
+.wk-qty { font-size: var(--fs-sm); color: var(--text-2); }
+.wk-amt { font-weight: 600; }
+.wk-next { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-3); }
+.wk-next .btn { min-height: 44px; }
+.wk-next--in { margin-top: var(--sp-4); }
+/* v3.15.0 (K5) — „Bericht als PDF“ auf jeder Stufe: Umfang und Knopf rechts, der Hinweis darunter */
+.wk-report { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2) var(--sp-3);
+  margin-top: var(--sp-4); padding-top: var(--sp-3); border-top: 1px solid var(--border-2); }
+.wk-report .wk-cap { margin: 0; }
+.wk-report .btn { min-height: 44px; gap: var(--sp-2); }
+.wk-report .wk-sub { flex-basis: 100%; margin: 0; text-align: right; }
+.wk-origin { margin: 0; font-size: var(--fs-sm); color: var(--text-2); }
+.wk-deeper { margin-top: var(--sp-4); padding-top: var(--sp-3); border-top: 1px dashed var(--border-2); }
+.wk-list { margin: 0 0 var(--sp-3); padding-left: 1.2em; }
+.wk-list li { margin-bottom: var(--sp-1h); }
+
+.wk-tiles { display: grid; grid-auto-rows: 1fr; gap: var(--sp-2); }
+.wk-tiles--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: var(--sp-2); }
+.wk-tiles--tech { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.wk-tiles--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.wk-wide { grid-column: 1 / -1; }
+.wk-tile { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; min-height: 52px; padding: var(--sp-2); text-align: left; font: inherit; font-size: var(--fs-body);
+  line-height: 1.25; color: var(--text-1); background: var(--bg-1); border: 1px solid var(--border-2); border-radius: var(--r-md); cursor: pointer; }
+.wk-tile span { min-width: 0; hyphens: manual; }
+.wk-tile .ico { flex: none; width: 22px; height: 22px; }
+.wk-tile--pic { flex-direction: column; justify-content: center; text-align: center; padding: var(--sp-3) var(--sp-2); }
+.wk-tile--pic .ico { width: 40px; height: 40px; }
+.wk-tile[aria-pressed="true"], .wk-pick[aria-pressed="true"] { border-color: var(--accent); outline: 1px solid var(--accent); outline-offset: -2px; background: color-mix(in srgb, var(--accent) 9%, var(--bg-1)); }
+.wk-tile:focus-visible, .wk-pick:focus-visible, .wk-num:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wk-tile:disabled { opacity: .45; cursor: not-allowed; }
+/* v3.15.0 (wkf, E109 F3) — warum eine Kachel aus ist: direkt unter den Kacheln */
+.wk-tune-why { display: grid; gap: var(--sp-1); margin-top: var(--sp-2); }
+.wk-tune-why .wk-sub { margin: 0; }
+
+.wk-inline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin-top: var(--sp-3); }
+.wk-house { margin-top: var(--sp-4); }
+.wk-field { display: grid; gap: var(--sp-1); font-size: var(--fs-body); min-width: 0; }
+/* Zahlenfeld mit Einheit: eine Regel für die ganze Seite (Kopf der Datei) */
+.wk-input { display: flex; align-items: center; gap: var(--sp-2); }
+.wk-input .input { width: 7.5rem; min-height: 44px; font-size: var(--fs-md); text-align: right; }
+/* mit dem Finger nie unter 16 px, sonst vergrößert Safari beim Antippen die Seite (wie .input in components.css, das diese Regel
+   sonst überstimmt; webkit-check 1180 px fand 15 px) */
+@media (any-pointer: coarse) { .wk-input .input { font-size: 16px; } }
+.wk-input em { font-style: normal; color: var(--text-2); white-space: nowrap; }
+.wk-input em:empty { display: none; }
+/* v3.15.0 (wkf) — Formular in Zeilen: ein Raster je Block, jede Zeile nimmt seine Spalten (Subgrid). Die Beschriftung bricht ab
+   16rem um, die Felder beginnen alle an derselben Kante; Auswahlfelder füllen ihre Spalte. */
+.wk-form { display: grid; grid-template-columns: fit-content(16rem) minmax(0, 22rem); gap: var(--sp-3) var(--sp-4); align-items: center; margin-top: var(--sp-4); }
+.wk-form > .wk-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; }
+.wk-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--sp-1) var(--sp-3); min-width: 0; }
+.wk-row__label { min-width: 0; font-size: var(--fs-body); }
+.wk-row__field { display: flex; align-items: center; min-width: 0; }
+.wk-row__field > .select { width: 100%; min-height: 44px; }
+.wk-row__aside { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); min-width: 0; }
+.wk-form > .wk-row { row-gap: var(--sp-1); }
+.wk-form > .wk-row > .wk-row__aside { grid-column: 2; }
+.wk-value__notes { display: grid; align-content: start; gap: var(--sp-1); flex-basis: 100%; min-width: 0; }
+.wk-value.is-open .input { border-color: var(--warning); }
+
+/* ── Hebel ── */
+.wk-levers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
+.wk-lever { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; grid-template-rows: auto auto 1fr; align-items: start; gap: 0 var(--sp-2);
+  padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border-1); border-radius: var(--r-md); }
+.wk-lever__name { font-weight: 600; }
+.wk-lever__name small, .wk-lever__amt small { display: block; font-size: var(--fs-sm); font-weight: 400; color: var(--text-2); }
+.wk-lever__amt { text-align: right; white-space: nowrap; }
+.wk-lever__amt b { font-size: var(--fs-lg); line-height: 1.2; font-family: var(--font-num); }
+.wk-lever > input, .wk-lever > .wk-switch, .wk-lever > .wk-value, .wk-lever > .wk-way, .wk-lever__note { grid-column: 1 / -1; }
+.wk input[type="range"] { width: 100%; min-height: 44px; margin: 0; accent-color: var(--accent); touch-action: pan-y; }
+.wk-switch { display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; }
+.wk-switch input { width: 20px; height: 20px; accent-color: var(--accent); }
+/* v3.15.0 (wkf) — Wert-Zeile einer Hebelkarte: Text und Plakette links, das Zahlenfeld rechts; weitere Felder der Karte als `.wk-row`
+   mit derselben Kante rechts (vorher: Plakette in der Mitte, Feld des Trockners als Block darunter, zwei breite Felder ohne Kante) */
+.wk-lever__val { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); min-height: 44px; font-size: var(--fs-body); }
+.wk-lever__val > .wk-exact { margin-left: auto; }
+.wk-lever > .wk-row { grid-column: 1 / -1; margin-top: var(--sp-2); }
+.wk-lever__note { margin: var(--sp-1) 0 0; font-size: var(--fs-sm); color: var(--text-2); }
+.wk-num { padding: 0; font: inherit; color: inherit; background: none; border: 0; border-bottom: 1px dotted currentColor; cursor: pointer; }
+.wk-way { margin-top: var(--sp-2); }
+/* v3.15.0 (K3b) — weitere Hebel mit Feldern, Experte im Rahmen, Rechenweg der Stufe 3, sortierbare Liste */
+.wk-lever > .wk-inline { grid-column: 1 / -1; }
+.wk-frame--x { margin-top: var(--sp-4); padding-top: var(--sp-4); border-top: 1px solid var(--border-1); }
+.wk-way3 { display: grid; gap: 0; margin-bottom: var(--sp-3); }
+.wk-way3__row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--sp-1) var(--sp-3); padding: var(--sp-2) 0; border-top: 1px solid var(--border-1); }
+.wk-way3__row > .wk-way { grid-column: 1 / -1; }
+.wk-sort { padding: 0; font: inherit; font-weight: 600; color: inherit; background: none; border: 0; cursor: pointer; min-height: 32px; }
+.wk-sum { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-1) var(--sp-4); margin-top: var(--sp-4); padding-top: var(--sp-3);
+  border-top: 2px solid var(--border-2); font-weight: 600; }
+.wk-sum b { font-size: var(--fs-lg); }
+.wk-measure { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-3); }
+.wk-measure .input:not(.num) { min-height: 44px; }
+.wk-measure > .btn { min-height: 44px; }
+/* v3.15.0 (wkf) — „Preis von Hand“: feste Spalten Art | Angebot | Arbeitspreis | Grundpreis, jede Zeile per Subgrid; ohne Angebot
+   bleibt die Zelle leer. Breit steht die Beschriftung im Kopf (für Leser je Feld), am Handy je Feld über dem Feld. */
+.wk-prices-own { display: grid; grid-template-columns: minmax(7rem, max-content) minmax(0, max-content) max-content max-content; gap: var(--sp-2) var(--sp-5); align-items: center; }
+.wk-price { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; }
+.wk-price--head { font-size: var(--fs-sm); color: var(--text-2); }
+.wk-price__name { font-weight: 600; }
+.wk-price__cell { position: relative; min-width: 0; }
+.wk-price__cell > .select { min-height: 44px; max-width: 16rem; }
+.wk-price__label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+/* ── Rahmen, Werte und Vorschläge ── */
+.wk-frame { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4) var(--sp-6); align-items: start; }
+.wk-slide { display: block; min-width: 0; }
+.wk-slide__top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-2); font-size: var(--fs-body); }
+.wk-slide__top b { font-size: var(--fs-md); white-space: nowrap; }
+.wk-ev { max-width: 420px; margin-top: var(--sp-3); }
+/* v3.15.0 (wkf) — je Wert vier Zellen über vier Reihen des Rasters (Subgrid): Beschriftung (unten bündig, direkt über dem Feld),
+   Feld, Herkunft, Hinweise. So stehen die Felder einer Reihe auf einer Linie, auch wenn eine Beschriftung zwei Zeilen hat. */
+.wk-values { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: var(--sp-4); padding-top: var(--sp-2); }
+.wk-values > .wk-value { display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: var(--sp-1); min-width: 0; }
+.wk-values > .wk-value > .wk-field__label { align-self: end; }
+.wk-values > .wk-value > .wk-origin:empty { display: block; }
+.wk-field__label { font-size: var(--fs-body); }
+.wk-missing, .wk-span, .wk-note { font-size: var(--fs-sm); color: var(--text-2); }
+td .wk-note { display: block; }
+.wk-picks { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: var(--sp-3); }
+.wk-pick { display: grid; grid-template-rows: subgrid; grid-row: span 4; gap: var(--sp-3); align-content: start; min-width: 0; padding: var(--sp-4); text-align: left; font: inherit;
+  color: var(--text-1); background: var(--bg-1); border: 1px solid var(--border-2); border-radius: var(--r-md); cursor: pointer; }
+.wk-pick__tag { font-weight: 600; font-size: var(--fs-md); }
+.wk-pick__tech { display: grid; align-content: start; gap: var(--sp-1); font-size: var(--fs-body); }
+.wk-pick__tech > span { display: flex; align-items: center; gap: var(--sp-2); }
+.wk-pick__tech .ico { flex: none; width: 20px; height: 20px; }
+.wk-pick__amt { font-size: var(--fs-body); }
+.wk-pick__amt b { font-size: var(--fs-xl); font-weight: 600; line-height: 1.2; font-family: var(--font-num); }
+.wk-pick__amt small { display: block; font-size: var(--fs-sm); color: var(--text-2); }
+.wk-pick__rows { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-1) var(--sp-2); padding-top: var(--sp-3); border-top: 1px solid var(--border-1); font-size: var(--fs-sm); }
+.wk-pick__rows span { color: var(--text-2); }
+.wk-pick__rows b { text-align: right; white-space: nowrap; }
+.wk-why { display: flex; align-items: flex-start; gap: var(--sp-3); margin: var(--sp-4) 0 0; font-size: var(--fs-body); max-width: 76ch; }
+.wk-why .ico { flex: none; margin-top: 1px; }
+.wk-excl { margin-top: var(--sp-3); font-size: var(--fs-sm); color: var(--text-2); }
+.wk-facts { display: flex; flex-wrap: wrap; gap: var(--sp-3) var(--sp-8); margin-top: var(--sp-4); font-size: var(--fs-sm); color: var(--text-2); }
+.wk-facts b { display: block; font-size: var(--fs-lg); color: var(--text-1); font-family: var(--font-num); }
+.wk-switchpic { margin: var(--sp-5) 0 var(--sp-2); }
+.wk-switchpic__bar { display: flex; gap: var(--sp-0); height: 30px; font-size: var(--fs-sm); line-height: 30px; text-align: center; color: var(--text-1); }
+.wk-switchpic__fuel { border-radius: var(--r-sm) 0 0 var(--r-sm); overflow: hidden; }
+.wk-switchpic__hp { flex: 1; background: color-mix(in srgb, var(--accent) 40%, var(--bg-1)); border-radius: 0 var(--r-sm) var(--r-sm) 0; }
+.wk-switchpic__axis { position: relative; height: 22px; margin-top: var(--sp-1); font-size: var(--fs-sm); color: var(--text-2); }
+.wk-switchpic__axis i { position: absolute; font-style: normal; transform: translateX(-50%); white-space: nowrap; }
+.wk-switchpic__axis i:first-child { transform: none; }
+.wk-switchpic__axis i:last-child { transform: translateX(-100%); }
+.wk-switchpic__axis b { color: var(--text-1); }
+
+/* v3.15.0 (W5) — Vorschlag der KI: Karte über den Stufen, der Satz der KI als Zitat (Fremdtext), Beträge laut Vorschlag */
+.wk-ki:empty { display: none; }
+.wk-ki { display: grid; gap: var(--sp-4); margin-bottom: var(--sp-4); }
+.wk-ki-card .wk-h { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.wk-ki__reason { margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); max-width: 64ch; border-inline-start: 3px solid var(--border-2); color: var(--text-2); }
+.wk-ki__reason .wk-cap { display: block; margin-bottom: var(--sp-1); }
+.wk-ki__fig { margin: var(--sp-3) 0 var(--sp-1); line-height: 1.5; max-width: 64ch; }
+/* die Auswahl in zwei Spalten, sobald Platz ist (am Handy eine) */
+.wk-ki-card .wk-list { columns: 2 18rem; column-gap: var(--sp-6); max-width: 76ch; }
+.wk-ki-card .wk-list li { break-inside: avoid; }
+
+/* ── Ergebnis ── */
+.wk-answer { margin: 0 0 var(--sp-4); font-size: var(--fs-lg); line-height: 1.5; max-width: 60ch; }
+/* v3.15.0 (K4) — „Wie sicher ist das?“: ein Satz unter der Antwort, Tippen zeigt den Rechenweg */
+.wk-sure:empty { display: none; }
+.wk-sure { margin: calc(-1 * var(--sp-2)) 0 var(--sp-4); max-width: 64ch; }
+.wk-sure__line { margin: 0; line-height: 1.5; }
+.wk-sure__btn { padding: 0; font: inherit; color: inherit; text-align: start; background: none; border: 0; cursor: pointer; }
+.wk-sure__btn > span:not(.sr-only) { border-bottom: 1px dotted currentColor; }
+.wk-sure__btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wk-sure__way .table-wrap { margin-block: var(--sp-2); }
+.wk-pics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-6); align-items: stretch; }
+.wk-fig { display: flex; flex-direction: column; min-width: 0; margin: 0; }
+.wk-fig figcaption { margin-bottom: var(--sp-3); font-weight: 600; }
+.wk-fig figcaption small { display: block; min-height: 1.3em; font-size: var(--fs-sm); font-weight: 400; color: var(--text-2); }
+.wk-canvas { position: relative; flex: 1; min-height: 230px; }
+.wk-canvas--tall { min-height: 300px; }
+.wk-mon { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-0) var(--sp-3); margin-bottom: var(--sp-4); }
+.wk-mon__l { font-weight: 500; }
+.wk-mon__l small { margin-left: var(--sp-2); font-weight: 400; color: var(--text-2); font-size: var(--fs-sm); }
+.wk-mon > b { grid-column: 2; grid-row: 1; font-family: var(--font-num); }
+.wk-mon__bar { grid-column: 1 / -1; display: flex; gap: var(--sp-0); height: 22px; background: var(--bg-2); border-radius: var(--r-sm); overflow: hidden; }
+.wk-mon__bar span { transition: width 220ms ease-out; }
+.wk-mon__bar span:first-child { background: var(--accent); }
+/* Schraffur (K0): Rate und Auffüllen des Ersparten, Brennstoff im Umschaltbild. Ein Muster aus zwei Stufen, keine Fläche mit Verlauf. */
+.wk-hatch--rate { background: repeating-linear-gradient(135deg, var(--warning) 0 3px, transparent 3px 7px); }
+.wk-hatch--back { background: repeating-linear-gradient(135deg, var(--success) 0 3px, transparent 3px 7px); }
+.wk-hatch--fuel { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--util-gas) 45%, var(--bg-1)) 0 6px, color-mix(in srgb, var(--util-gas) 30%, var(--bg-1)) 6px 12px); }
+.wk-mon__n { grid-column: 1 / -1; font-size: var(--fs-sm); color: var(--text-2); }
+.wk-scroll { position: relative; overflow-x: auto; }
+.wk-table { width: 100%; border-collapse: collapse; font-size: var(--fs-body); }
+.wk-table th, .wk-table td { padding: var(--sp-2); border-bottom: 1px solid var(--border-1); text-align: right; font-weight: 400; vertical-align: top; }
+.wk-table td { white-space: nowrap; font-family: var(--font-num); }
+.wk-table th:first-child { text-align: left; padding-left: 0; color: var(--text-2); }
+.wk-table thead th { font-weight: 600; color: var(--text-1); }
+.wk-cmp { table-layout: fixed; }
+.wk-cmp__t > span { display: block; }
+.wk-cmp .wk-best { color: var(--success); font-weight: 600; }
+.wk-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: var(--sp-5); }
+
+@media (max-width: 640px) {
+  .wk .wk-card { padding: var(--sp-4); }
+  .wk-stairs { grid-template-rows: auto 46px auto auto; row-gap: var(--sp-0); padding: var(--sp-2) var(--sp-1h) 0; }
+  .wk-stair__amount b { font-size: var(--fs-lg); }
+  .wk-stair__amount small { display: none; }
+  .wk-stair__label { font-size: var(--fs-sm); gap: var(--sp-1); }
+  .wk-stair__sub { font-size: var(--fs-xs); }
+  .wk-levers, .wk-frame, .wk-pics { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; }
+  .wk-head .seg__btn { padding-inline: var(--sp-2); }
+  .wk-switches { gap: var(--sp-2) var(--sp-4); }
+  .wk-tiles--4, .wk-tiles--tech { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wk-picks { grid-template-columns: minmax(0, 1fr); }
+  .wk-pick { grid-row: auto; grid-template-rows: none; }
+  .wk-year { display: block; margin-left: 0; }
+  .wk-next .btn { flex: 1 1 auto; justify-content: center; }
+  .wk-report { justify-content: flex-start; }
+  .wk-report [data-act="pdf"] { flex: 1 1 100%; justify-content: center; }
+  .wk-report .wk-sub { text-align: left; }
+  /* v3.15.0 (wkf) — am Handy untereinander: Beschriftung, Feld, Herkunft; „Preis von Hand“ ein Block je Art in fester Reihenfolge */
+  .wk-form { grid-template-columns: minmax(0, 1fr); row-gap: var(--sp-4); }
+  .wk-form > .wk-row { grid-template-columns: minmax(0, 1fr); row-gap: var(--sp-1); }
+  .wk-form > .wk-row > .wk-row__label:empty { display: none; }
+  .wk-form > .wk-row > .wk-row__aside { grid-column: 1; }
+  .wk-prices-own { grid-template-columns: minmax(0, 1fr); row-gap: var(--sp-4); }
+  .wk-price { row-gap: var(--sp-2); }
+  .wk-price--head, .wk-price__cell--none { display: none; }
+  .wk-price__label { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; white-space: normal; }
+  .wk-price__cell > .select { max-width: none; width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .wk .wk-stair__bar, .wk .wk-stair__rate, .wk .wk-stair__ghost, .wk .wk-split span, .wk .wk-mon__bar span { transition: none; } }
+@media print { .wk-stairs { position: static; box-shadow: none; } .wk-stairs::before { display: none; } .wk-head .wk-switches, .wk-report { display: none; } }

@@ -7,7 +7,7 @@
 // und ein Guthaben als negative Zahl. Die Arten kommen aus der SSOT
 // (`accounting_kind` in `/api/utilities`).
 // =====================================================================
-import { t } from './i18n.js';
+import { t, tp, getLocale } from './i18n.js';
 import { fmt, escapeHtml } from './format.js';
 
 export const isFeedIn     = (u) => u?.accounting_kind === 'feed_in';
@@ -113,22 +113,52 @@ export function bandText(band) {
   return t(Number(band.weather) > 0 ? 'balanceBand.short' : 'balanceBand.shortNoWeather', { range });
 }
 
-export function balanceView(v, u, money = fmt.eur) {
+export function balanceView(v, u, money = fmt.eur, kind = 'result') {
   const n = Number(v);
   if (v == null || !Number.isFinite(n)) return null;
+  // v3.15.0 (E79) — Ergebnis oder Prognose: unbekannte Art gilt als Ergebnis (wie bis v3.14)
+  const k = BALANCE_KINDS.includes(kind) ? kind : 'result';
   // v3.12.0 (Sichtung S1) — neutral nur bei genau 0, und dann ohne Betrag
   if (Math.abs(n) < 0.005) {
-    return { credit: null, amount: 0, word: t('saldo.even'), cls: 'muted', signed: t('saldo.even') };
+    return { credit: null, amount: 0, word: t('saldo.even'), kind: k, phrase: t('saldo.even'), cls: 'muted', signed: t('saldo.even') };
   }
+  const feed = isFeedIn(u);
   const credit = isFeedIn(u) ? n > 0 : n < 0;
   const amount = Math.abs(n);
+  // Schlüssel: Ergebnis saldo.<credit|due|payout|reclaim>, Prognose und Stand saldo.<outlook|stand>.<…>
+  const side = feed ? (credit ? 'payout' : 'reclaim') : (credit ? 'credit' : 'due');
+  const word = k === 'result' ? t(`saldo.${side}`) : t(`saldo.${k}.${side}`);
   return {
     credit,
     amount,
-    word: t(credit ? 'saldo.credit' : (isFeedIn(u) ? 'saldo.reclaim' : 'saldo.due')),
-    cls: credit ? 'ton-ok' : 'ton-fehler',
+    word,
+    // v3.15.0 (E79) — Rot nur für echte Forderungen (Ergebnis); Prognose und Stand ruhig
+    cls: credit ? 'ton-ok' : k === 'result' ? 'ton-fehler' : 'ton-info',
     signed: `${credit ? '+' : '−'}${money(amount)}`,
+    kind: k,
+    // Betrag mit Wort in der Reihenfolge der Sprache: „Guthaben 40,00 €“, „40,00 € zu viel“
+    phrase: k === 'result' ? `${word} ${money(amount)}` : t(`saldo.${k}.amount.${side}`, { amount: money(amount) }),
   };
+}
+
+/**
+ * v3.15.0 (E79) — die drei Arten eines Saldos. Die Wörter „Nachzahlung“ und „Guthaben“ (Einspeisung „Auszahlung“ und
+ * „Rückforderung“) gehören nur zu Ergebnissen (Rechnung, abgelaufenes Abrechnungsjahr, beendeter Vertrag,
+ * Schlussrechnung). Prognosen (laufendes Abrechnungsjahr, Werkstatt, Saldo-Verlauf in der Zukunft) sprechen über den
+ * Abschlag („etwa 85 € fehlen“, „etwa 40 € zu viel“), der Stand dazwischen über das bisher Gezahlte.
+ *   result   Ergebnis       outlook   Prognose bis zur Abrechnung       stand   Stand im laufenden Zeitraum
+ */
+export const BALANCE_KINDS = ['result', 'outlook', 'stand'];
+
+/**
+ * v3.15.0 (E79) — Art eines Vertragssaldos aus den Daten, nie aus dem Text: beendet (`is_past`) oder abgerechnet
+ * (`settled_until`) ist ein Ergebnis, sonst eine Prognose (`outlook`) bzw. mit `stand` der Stand bis heute.
+ * @param {object|null|undefined} c  Zeile des Vertragsstatus
+ * @param {'outlook'|'stand'} [open]  Art, solange der Vertrag läuft
+ */
+export function balanceKindOf(c, open = 'outlook') {
+  if (!c) return open;
+  return c.is_past || c.phase === 'past' || (typeof c.settled_until === 'string' && c.settled_until !== '') ? 'result' : open;
 }
 
 /**
@@ -139,17 +169,18 @@ export function balanceView(v, u, money = fmt.eur) {
  * @param {(n: number) => string} [money]
  * @returns {string}
  */
-export function balanceHtml(v, u, money = fmt.eur) {
-  const b = balanceView(v, u, money);
+export function balanceHtml(v, u, money = fmt.eur, kind = 'result') {
+  const b = balanceView(v, u, money, kind);
   if (!b) return '';
   return b.credit === null
     ? `<span class="${b.cls}" data-saldo="even">${escapeHtml(b.word)}</span>`
-    : `<span class="${b.cls}" data-saldo="${b.credit ? 'credit' : 'due'}">${escapeHtml(`${b.word} ${money(b.amount)}`)}</span>`;
+    : `<span class="${b.cls}" data-saldo="${b.credit ? 'credit' : 'due'}" data-saldo-kind="${b.kind}">${escapeHtml(b.phrase)}</span>`;
 }
 
 /**
  * v3.12.0 (Sichtung S1) — der Schlüssel unter `utility.verdict` nach dem Vorzeichen. Der Server meldet `verdict` mit einer
  * Toleranz von 5 € (API, bleibt); die Oberfläche nennt bis auf den Cent, wohin der Saldo zeigt.
+ * v3.15.0 (E79) — derselbe Schlüssel für Prognosen unter `utility.outlook` („Abschlag reicht“, „Abschlag reicht nicht“).
  */
 export function verdictKey(v, u) {
   const b = balanceView(v, u);
@@ -183,7 +214,8 @@ export function uncertainRangeHtml(unc) {
   const end = (v) => {
     if (Math.abs(v) < 1) return `<span class="muted" data-saldo="even">${escapeHtml(t('balanceUncertain.even'))}</span>`;
     const text = t(v > 0 ? 'balanceUncertain.due' : 'balanceUncertain.credit', { amount: t('report.fmt.approx', { amount: fmt.eur0(Math.abs(v)) }) });
-    return `<span class="${v > 0 ? 'ton-fehler' : 'ton-ok'}" data-saldo="${v > 0 ? 'due' : 'credit'}">${escapeHtml(text)}</span>`;
+    // v3.15.0 (E79) — eine Spanne ist immer eine Prognose: ruhig statt Rot
+    return `<span class="${v > 0 ? 'ton-info' : 'ton-ok'}" data-saldo="${v > 0 ? 'due' : 'credit'}" data-saldo-kind="outlook">${escapeHtml(text)}</span>`;
   };
   const [a, b] = balanceRangeEnds(r);
   return tHtml('balanceUncertain.short', {}, { low: end(a), high: end(b) });
@@ -233,7 +265,115 @@ export function balanceMissingDays(c, u) {
   return Number(settled ? c.settle_price_missing_days : c.price_missing_days) || 0;
 }
 
+/**
+ * v3.15.0 (GitHub #88, E86) — Vertrag mit Preisen je Monat: woher der Preis eines Monats ohne eigenen Preis kommt, ein kurzer
+ * Satz an der Zeile. `price_carried` (bis zum laufenden Monat; der laufende hat fast nie schon einen Preis und heißt darum
+ * „vorläufig“, kein Fehler), `price_assumed` (künftige Monate). Leer mit eigenem Preis und bei festen Preisen.
+ * @param {object} r  Monatszeile (Verbrauch, Abrechnungsjahr oder Prognose)
+ * @returns {string}
+ */
+export function monthlyPriceText(r) {
+  const c = r?.price_carried;
+  if (c) return t(c.running ? 'monthlyPrice.running' : 'monthlyPrice.carried', { month: fmt.month(c.from) });
+  return r?.price_assumed ? t('monthlyPrice.assumed', { month: fmt.month(r.price_assumed.from) }) : '';
+}
+
+/** v3.15.0 (#88) — dieselbe Angabe als Zeile unter dem Betrag, ruhig (kein Warnton); leer ohne Kennzeichen. */
+export function monthlyPriceHtml(r) {
+  const text = monthlyPriceText(r);
+  return text ? `<br><span class="muted small" data-role="monthly-price">${escapeHtml(text)}</span>` : '';
+}
+
+/**
+ * v3.15.0 (#88, E86) — die Sätze zum Saldo (`price_months` des Vertragsstatus): vergangene Monate ohne Preis mit der Bitte um
+ * den Import, der laufende Monat als Normalfall, künftige Monate gezählt als Annahme.
+ * @param {{carried?: Array<object>, assumed?: Array<object>}|undefined} pm
+ * @returns {Array<{role: string, text: string}>}
+ */
+export function monthlyPriceNotes(pm) {
+  const out = [];
+  const past = (pm?.carried || []).filter(m => !m.running);
+  if (past.length) {
+    const items = past.map(m => fmt.month(m.ym));
+    let list = items.join(', ');
+    try { list = new Intl.ListFormat(getLocale(), { type: 'conjunction' }).format(items); } catch { /* ältere Umgebung */ }
+    out.push({ role: 'balance-price-carried', text: tp('monthlyPrice.carriedNote', past.length, { list }) });
+  }
+  const now = (pm?.carried || []).find(m => m.running);
+  if (now) out.push({ role: 'balance-price-running', text: t('monthlyPrice.runningNote', { month: fmt.month(now.ym), from: fmt.month(now.from) }) });
+  const n = (pm?.assumed || []).length;
+  if (n) out.push({ role: 'balance-price-assumed', text: tp('monthlyPrice.assumedNote', n, { count: n }) });
+  return out;
+}
+
 export function priceMissingDays({ u, rows = [] }) {
   if (isFeedIn(u) || isGeneration(u)) return 0;
   return (rows || []).reduce((s, r) => s + (r && !r.price_missing && Number(r.price_missing_days) > 0 ? Number(r.price_missing_days) : 0), 0);
+}
+
+// ── v3.15.0 (W2a, B8) — Prognose-Werkstatt: eine Regel für Veränderungen ─────────────────────────────────────────
+// Worte statt Vorzeichen, der Betrag ohne Vorzeichen. Geld: „spart 54 €“ / „kostet 54 € mehr“. Mengen, Prozente,
+// CO₂: „12 % weniger“ / „12 % mehr“. `delta` ist Szenario − Ausgangsfall wie `totals.delta` der API; eine Ersparnis
+// der Rangliste (positiv = weniger) wird vorher umgedreht. „keine Änderung“, wenn der Betrag gerundet 0 zeigt.
+// Karte, Kennzahlen, Rangliste, Vergleich, Druck und Jahresbericht sprechen damit gleich.
+
+const roundsToZero = (n, f) => f(Math.abs(n)) === f(0);
+
+/**
+ * Eine Veränderung der Kosten in Worten.
+ * @param {number|null|undefined} delta  Szenario − Ausgangsfall, positiv = teurer
+ * @param {(n: number) => string} [money]  Formatierer, Standard fmt.eur
+ * @returns {{tone: 'less'|'more'|'same', text: string}}
+ */
+export function costChange(delta, money = fmt.eur) {
+  const n = Number(delta);
+  if (delta == null || !Number.isFinite(n) || roundsToZero(n, money)) return { tone: 'same', text: t('scenario.none') };
+  return n < 0 ? { tone: 'less', text: t('scenario.change.saves', { amount: money(-n) }) }
+    : { tone: 'more', text: t('scenario.change.costsMore', { amount: money(n) }) };
+}
+
+/**
+ * Eine Veränderung einer Menge (kWh, %, kg) in Worten.
+ * @param {number|null|undefined} delta  positiv = mehr
+ * @param {(n: number) => string} f  Formatierer des Betrags (ohne Vorzeichen), etwa `v => fmt.pct(v / 100, 1)`
+ * @returns {{tone: 'less'|'more'|'same', text: string}}
+ */
+export function amountChange(delta, f) {
+  const n = Number(delta);
+  if (delta == null || !Number.isFinite(n) || roundsToZero(n, f)) return { tone: 'same', text: t('scenario.none') };
+  return { tone: n < 0 ? 'less' : 'more', text: t(n < 0 ? 'scenario.change.less' : 'scenario.change.more', { value: f(Math.abs(n)) }) };
+}
+
+/**
+ * Die große Zahl der Ergebniskarte: die Veränderung in ganzen Euro mit dem Wort, bei kaum einer Änderung
+ * („same“ der Karte, unter 1 €) „unter 1 €“. Nie „±0“ oder ein Vorzeichen.
+ * @param {number} delta  Szenario − Ausgangsfall
+ * @param {'less'|'more'|'same'} tone  Ton der Karte
+ */
+export function cardBig(delta, tone) {
+  return tone === 'same' ? t('scenario.card.bigSame', { amount: fmt.eur0(1) }) : costChange(delta, fmt.eur0).text;
+}
+
+/**
+ * Stromkosten netto der PV (Netzbezug minus Erlös der Einspeisung): unter null als „… Überschuss“, nie mit Minus.
+ * @param {number|null|undefined} v
+ * @param {(n: number) => string} [money]
+ */
+export function netCostText(v, money = fmt.eur) {
+  const n = Number(v);
+  if (v == null || !Number.isFinite(n)) return '–';
+  return n < 0 && !roundsToZero(n, money) ? t('scenario.pv.netGain', { amount: money(-n) }) : money(Math.max(n, 0));
+}
+
+/**
+ * v3.15.0 (E76 R6) — Vermerk an einem beendeten Vertrag, den eine Rück- oder Nachzahlung von Hand nach dem Ende ausgleicht
+ * (Vertragsstatus `settled_by_hand`, ConsumptionService::settledByHand): „ausgeglichen am … (Rückzahlung von Hand)“, bei
+ * anderem Betrag „teilweise ausgeglichen: … von …“. Die Zahl daneben bleibt das Ergebnis. Ohne Feld ''.
+ */
+export function byHandNote(c) {
+  const h = c?.settled_by_hand;
+  if (!h || typeof h.date !== 'string' || !Number.isFinite(Number(h.amount)) || !Number.isFinite(Number(h.of))) return '';
+  return h.full
+    ? t(h.kind === 'surcharge' ? 'contractsPast.byHand.surcharge' : 'contractsPast.byHand.refund', { date: fmt.date(h.date) })
+    : t('contractsPast.byHand.partial', { amount: fmt.eur(Number(h.amount)), of: fmt.eur(Number(h.of)) });
 }

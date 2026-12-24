@@ -108,21 +108,26 @@ final class ScenarioService
      * Eingaben prüfen und mit Voreinstellungen auffüllen. Ungültiges → 400
      * (errors.forecast.paramInvalid mit Feld und erlaubtem Bereich).
      *
+     * v3.15.0 — `$path`: Pfad vor jedem Feld in der Meldung (die Werkstatt reicht ihre Maßnahmen als `saving.` weiter, damit die
+     * Meldung `saving.measures[0].id` nennt wie ihre übrigen; bis dahin fehlte das Präfix). Ohne bleibt alles wie bisher.
+     *
      * @param array<string,mixed> $in
      * @return array<string,mixed>
      */
-    public static function normalize(array $in): array
+    public static function normalize(array $in, string $path = ''): array
     {
-        $bad = static function (string $field, mixed $value, string $range): never {
+        $bad = static function (string $field, mixed $value, string $range) use ($path): never {
             $v = is_scalar($value) ? (string)$value : (is_array($value) ? '[…]' : '');
+            $field = $path . $field;
             throw new LocalizedException('errors.forecast.paramInvalid',
                 ['param' => $field, 'value' => mb_substr($v, 0, 40), 'range' => $range], "scenario $field");
         };
         $num = static function (array $src, string $key, float $min, float $max, ?float $default, string $field) use ($bad): ?float {
             if (!array_key_exists($key, $src) || $src[$key] === null || $src[$key] === '') return $default;
             $v = $src[$key];
-            if (is_bool($v) || !is_numeric($v)) $bad($field, $v, self::range($min, $max));
-            $f = (float)$v;
+            // v3.15.0 — Zahlen wie an jedem Endpunkt (Input::decimal): „1,5“ gilt wie 1.5; bis dahin nur mit Punkt
+            $f = \Energietracker\Support\Input::decimal($v);
+            if ($f === null) $bad($field, $v, self::range($min, $max));
             if (!is_finite($f) || $f < $min || $f > $max) $bad($field, $v, self::range($min, $max));
             return $f;
         };
@@ -419,14 +424,8 @@ final class ScenarioService
         $scenQty = self::quantities($months, $baseQty, $levers + ['hdd' => true]);
         $chosenOffer = null;
         if ($tariff['kind'] === 'cheapest') {
-            $best = null;
-            foreach ($offers as $o) {
-                if ($o['prices'] === null) continue;
-                $cost = array_sum(self::costs($months, $scenQty, $o['prices']));
-                if ($best === null || $cost < $best[1]) $best = [$o, $cost];
-            }
-            if ($best === null) { $warnings[] = ['code' => 'no_offers']; $tariff = ['kind' => 'current']; }
-            else $chosenOffer = $best[0];
+            $chosenOffer = self::cheapestOffer($offers, $months, $scenQty);
+            if ($chosenOffer === null) { $warnings[] = ['code' => 'no_offers']; $tariff = ['kind' => 'current']; }
         }
         $priceRows = match ($tariff['kind']) {
             'contract' => $prices ?? null,
@@ -634,10 +633,12 @@ final class ScenarioService
      * (ScenarioDelivery::copShape): Heizkurve und Klimanormal; misst ein Wärmezähler im Haushalt eine Wärmepumpe
      * (HeatPumpService, `by_hdd` der letzten drei Jahre), deren Kennlinie über die Gradtage je Tag. Null ohne Normal.
      *
+     * v3.15.0 (W1) — öffentlich: Die Haushaltsrechnung (ScenarioHousehold) verteilt die Arbeitszahl mit derselben Form.
+     *
      * @param list<array<string,mixed>> $months Monate der Werkstatt (ym, heat_share, days)
      * @return array{shape:list<float>,source:string}|null
      */
-    private function copShape(array $months): ?array
+    public function copShape(array $months): ?array
     {
         $climate = $this->consumption->climate();
         if ($climate->get() === null) return null;
@@ -1535,6 +1536,50 @@ final class ScenarioService
     }
 
     /**
+     * v3.15.0 (K1) — Monatspreise eines anderen Vertrags für die Werkstatt in drei Stufen, mit denselben Bausteinen wie
+     * compute(): ein Vertrag oder Angebot (`contract`), ein eigener Preis (`custom`) oder das günstigste Angebot für die Menge
+     * (`cheapest`). Ohne Preis `rows` null mit Grund (`tariff_no_price`, `no_offers`).
+     *
+     * @param list<array<string,mixed>> $months Monate (ym, month, fixed, unit, deduct)
+     * @param list<float> $qty Menge je Monat
+     * @param array<string,mixed> $tariff geprüft (normalize)
+     * @return array{rows:?list<array{wp:float,bp:float}>,contract_id:?string,reason_code:?string}
+     */
+    public function tariffRows(string $utility, array $meter, array $months, array $qty, array $tariff): array
+    {
+        $months = array_map(fn($m) => $m + ['year' => (int)substr((string)$m['ym'], 0, 4), 'month' => (int)substr((string)$m['ym'], 5, 2)], $months);
+        if ($tariff['kind'] === 'custom') {
+            return ['rows' => array_map(fn() => ['wp' => (float)$tariff['working_price_ct'], 'bp' => (float)$tariff['base_eur_month']], $months), 'contract_id' => null, 'reason_code' => null];
+        }
+        if ($tariff['kind'] === 'contract') {
+            $c = $this->contractById($utility, $meter, (string)$tariff['contract_id']);
+            if ($c === null) throw new LocalizedException('errors.forecast.paramInvalid', ['param' => 'saving.tariffs.' . $utility . '.contract_id', 'value' => mb_substr((string)$tariff['contract_id'], 0, 40), 'range' => 'id'], 'stages contract');
+            $rows = $this->priceRows($c, $months);
+            return ['rows' => $rows, 'contract_id' => (string)$tariff['contract_id'], 'reason_code' => $rows === null ? 'tariff_no_price' : null];
+        }
+        $best = self::cheapestOffer($this->offers($utility, $meter, $months), $months, $qty);
+        return $best === null ? ['rows' => null, 'contract_id' => null, 'reason_code' => 'no_offers'] : ['rows' => $best['prices'], 'contract_id' => $best['id'], 'reason_code' => null];
+    }
+
+    /**
+     * Das günstigste Angebot für eine Menge, für die Werkstatt je Zähler und die in drei Stufen dieselbe Regel. Angebote
+     * ohne Preis in jedem Monat zählen nicht.
+     *
+     * @param list<array{id:string,prices:?list<array{wp:float,bp:float}>}> $offers
+     * @return array{id:string,prices:list<array{wp:float,bp:float}>}|null
+     */
+    private static function cheapestOffer(array $offers, array $months, array $qty): ?array
+    {
+        $best = null;
+        foreach ($offers as $o) {
+            if ($o['prices'] === null) continue;
+            $cost = array_sum(self::costs($months, $qty, $o['prices']));
+            if ($best === null || $cost < $best[1]) $best = [$o, $cost];
+        }
+        return $best[0] ?? null;
+    }
+
+    /**
      * Monatspreise eines Vertrags (Regel der Wechselentscheidung). Null, wenn
      * einem Monat der Arbeitspreis fehlt.
      *
@@ -1558,9 +1603,11 @@ final class ScenarioService
      * im Klimanormal (30 Jahre). Ohne Klimanormal null: Wenige Jahre eigener
      * Temperaturen tragen keine Aussage über seltene Winter.
      *
+     * v3.15.0 (W1) — öffentlich: Die Haushaltsrechnung rechnet damit den kalten und den milden Winter ihrer Empfindlichkeit.
+     *
      * @return array{cold_pct:float,mild_pct:float,source:string}|null
      */
-    private function winterPresets(float $base): ?array
+    public function winterPresets(float $base): ?array
     {
         $sd = $this->consumption->hddNormalYearSd($base);
         if ($sd === null) return null;

@@ -16,6 +16,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { guardServer } from './server-guard.mjs';   // v3.15.0 — Server endet mit der Suite
 
 const require = createRequire(import.meta.url);
 const pw = require('playwright');
@@ -48,6 +49,7 @@ const dataDir = mkdtempSync(join(tmpdir(), 'et-sicht-'));
 cpSync(join(ROOT, 'demo-data'), dataDir, { recursive: true });
 // v3.14.0 (E6) — ohne Open-Meteo: Der Auto-Abgleich von app.js fragte bis hier wirklich nach (Archiv und Vorhersage)
 const proc = spawn('php', ['-S', `127.0.0.1:${port}`, 'router.php'], { cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null', ET_AUTH: 'off', ET_WEATHER: 'off' }, stdio: 'ignore' });
+guardServer(proc);
 const BASE = `http://127.0.0.1:${port}/`;
 for (let i = 0; i < 40; i++) {
   if (await fetch(`${BASE}api.php/api/health`).then(r => r.status < 500).catch(() => false)) break;
@@ -125,7 +127,9 @@ try {
     await page.waitForTimeout(200);
     ok('Kachel: Kopf führt zur Art, Fuß zu den Zählern', await gas.locator('a.art-kachel__kopf[href="#/utility/gas"]').count() === 1
       && await gas.locator('.art-kachel__fuss a[href="#/household/meters?art=gas"]').count() === 1);
-    ok('Kachel: Zeitraum', /^Zeitraum: /.test(await gas.locator('.art-kachel__zeit').textContent()));
+    // v3.15.0 (Feinschliff fs3, A5-09) — der gemeinsame Zeitraum steht einmal über der Reihe, in der Kachel nur ein eigener
+    const gasZeit = await gas.locator('.dash-window').count() ? gas.locator('.dash-window') : page.locator('[data-role="tiles-window"]');
+    ok('Kachel: Zeitraum (in der Kachel oder über der Reihe)', /^Zeitraum: /.test(await gasZeit.textContent()));
     ok('Kachel: Einheit am Wert', /kWh/.test(await gas.locator('.kpi__value').first().textContent()));
     ok('Kachel: Spur als Diagramm', drawn(await flaeche(page, 'canvas[data-spark="gas"]')));
     ok('Kachel: letzte Ablesung im Fuß', /Letzte Ablesung vor/.test(await gas.locator('[data-role="tile-last-reading"]').textContent()));
@@ -149,7 +153,8 @@ try {
     const bgOk = await page.evaluate(() => { const up = document.querySelector('.kpi__trend--danger'); const dn = document.querySelector('.kpi__trend--success'); return !up || !dn || getComputedStyle(up).color !== getComputedStyle(dn).color; });
     ok('Trend: Ton nach Richtung', bgOk);
     ok('Trend: ehrlich bei „etwa gleich“: Grafik, Wort und Tooltip', await page.evaluate(() => { const s = document.querySelector('[data-role="trend-same"]'); return !s || (!!s.querySelector('svg use') && /etwa gleich/.test(s.textContent) && !!s.getAttribute('title')); }));
-    ok('Gruppen stehen weiter in der Kachel', await page.locator('.art-kachel[data-utility="strom"] details.dash-groups').count() === 1);
+    // v3.15.0 (Feinschliff F3) — als der eine Aufklapper (lib/blocks.js), nicht mehr als rohes <details>
+    ok('Gruppen stehen weiter in der Kachel', await page.locator('.art-kachel[data-utility="strom"] .fold.dash-groups').count() === 1);
     ok('Zahlenreihe führt zu den Kennzahlen', await page.locator('[data-role="numbers"] a.zahl-link[href="#/figures"]').count() >= 2);
     ok('Nur eine Form für Antworten: drei Karten mit Weg zu Zu tun', await page.locator('.dash-answers > .dash-answer').count() >= 3 && await page.locator('a[data-role="todo-all"]').count() === 1);
     // v3.12.0 (m4b) — der Auszug sagt, wie viel noch unter Zu tun steht
@@ -231,7 +236,7 @@ try {
       return { sichtbar: !!document.querySelector('#saldo-kurz')?.offsetParent, wert: num(document.querySelector('[data-role="saldo-kurz-current"] strong')?.textContent), karte: num(document.querySelector('[data-role="balance-current"]')?.textContent),
         erwartet: num(document.querySelector('[data-role="saldo-kurz-expected"] strong')?.textContent), kartePunkt: num(document.querySelector('.balance-verdict__value')?.textContent), farbe: document.querySelector('[data-role="saldo-kurz-current"] strong')?.className };
     });
-    ok('Überblick: Saldo kurz mit denselben Zahlen wie die Karte, in Farbe', kurz.sichtbar && kurz.wert === kurz.karte && kurz.erwartet.startsWith(kurz.kartePunkt) && /ton-(ok|fehler)/.test(kurz.farbe), JSON.stringify(kurz));
+    ok('Überblick: Saldo kurz mit denselben Zahlen wie die Karte, in Farbe', kurz.sichtbar && kurz.wert === kurz.karte && kurz.erwartet.startsWith(kurz.kartePunkt) && /ton-(ok|fehler|info)/.test(kurz.farbe), JSON.stringify(kurz));
     await page.click('[data-sicht-goto="balance"]');
     await page.waitForTimeout(400);
     ok('Saldo kurz: Rechenweg führt in die Sicht', await page.locator('[data-sicht-btn="balance"][aria-pressed="true"]').count() === 1 && drawn(await flaeche(page, '#balance-chart')));
@@ -411,6 +416,10 @@ try {
     ok('Kennzahlen: Effizienz, Einordnung und Tanks stehen im Raster', await page.locator('.kennzahl-raster .dash-eff-list, .kennzahl-raster .dash-eff').count() === 1 && await page.locator('.kennzahl-raster [data-role="comparison"]').count() === 1 && await page.locator('.kennzahl-raster .tank-bar').count() >= 1);
     const kpis = await page.evaluate(() => [...document.querySelectorAll('.dash-strom-saldo .kpi')].map(c => Math.round(c.getBoundingClientRect().height)));
     ok('Strom-Saldo: gleich hohe Zahlen', kpis.length >= 3 && Math.max(...kpis) - Math.min(...kpis) <= 2, kpis.join(','));
+    // v3.15.0 (a4) — die Schaubilder stehen in einem Abschnitt, der beim ersten Aufruf zu ist: zu, dann aufklappen
+    ok('Schaubilder beim ersten Aufruf zugeklappt', await page.locator('.dash-explainers .fold:not(.fold--open)').count() === 1);
+    await page.click('.dash-explainers .fold__btn');
+    await page.waitForTimeout(150);
     ok('Schaubilder da, Energiefluss in eigener Reihe', await page.locator('.dash-explainers .explainer').count() >= 2 && await page.evaluate(() => {
       const e = document.querySelector('.dash-explainer:has(.ex-energy)');
       const g = document.querySelector('.explainer-grid');
@@ -554,6 +563,7 @@ try {
       if (await portBelegt(p)) throw new Error(`Erststart: Port ${p} ist schon belegt`);
       const dir = mkdtempSync(join(tmpdir(), 'et-erst-'));
       const srv = spawn('php', ['-S', `127.0.0.1:${p}`, 'router.php'], { cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dir, ET_LOG_DEST: 'null', ET_AUTH: 'off', ET_WEATHER: 'off' }, stdio: 'ignore' });
+      guardServer(srv);
       const B = `http://127.0.0.1:${p}/`;
       // bereit, sobald er Dateien ausliefert: ohne API-Aufruf (der legte sonst an)
       for (let w = 0; w < 40; w++) { if (await fetch(`${B}public/locales/languages.json`).then(r => r.ok).catch(() => false)) break; await new Promise(r => setTimeout(r, 250)); }
@@ -605,6 +615,53 @@ try {
     await go(page, '/analysis');
     ok('Analyse bleibt unter ihrer Adresse', await page.locator('.section-tabs a[href="#/analysis"].active, .section-tabs a[href="#/analysis"][aria-current="page"]').count() === 1);
     await ctx.close();
+  }
+  // ── v3.15.0 (B-64, Discussion #99) — die Übersicht fragt in einer Sammelanfrage, nicht rund zehnmal gleichzeitig ──
+  // Fällt die Sammelanfrage aus, fragt die Seite einzeln und zeigt dasselbe. v3.15.0 (C2) — die Seitenleiste zählt
+  // „Zu tun“, Post und Termine aus derselben Sammelanfrage (bis dahin sechs bis acht eigene Anfragen), auf jeder anderen
+  // Seite mit einer eigenen (`parts=`); für Verwalter dazu die Vorschläge der KI.
+  {
+    const BUNDLED = /api\/(utility\/[a-z_]+\/consumption|summary|strom-saldo|pv-summary|benchmarks\/(efficiency|comparison)|utility\/[a-z_]+\/meters\/[^/]+\/stock-history)(\?|$)/;
+    const SIDEBAR = /api\/(agenda|recommendations|inbox|rights|reminders|mcp\/status)(\?|$)/;
+    const tiles = async (page) => page.evaluate(() => [...document.querySelectorAll('.art-kachel')].map(k => k.textContent.replace(/\s+/g, ' ').trim()));
+    const badges = async (page) => page.evaluate(() => [...document.querySelectorAll('#primary-nav [data-badge]')].map(s => `${s.getAttribute('data-badge')}=${s.textContent.trim() || 0}`).join(' '));
+    const { ctx, page, errs } = await open();
+    const urls = [];
+    page.on('request', r => { if (/api\.php\/api\//.test(r.url())) urls.push(r.url().split('api.php')[1]); });
+    await go(page, '/dashboard');
+    const bundled = await tiles(page);
+    const numbers = await badges(page);
+    ok('Übersicht: genau eine Sammelanfrage', urls.filter(u => u.startsWith('/api/dashboard')).length === 1, urls.join(' '));
+    ok('Übersicht: keine Einzelanfrage, die die Sammelanfrage schon bringt', !urls.some(u => BUNDLED.test(u)), urls.filter(u => BUNDLED.test(u)).join(' '));
+    ok('Übersicht: die Seitenleiste zählt aus derselben Sammelanfrage, ohne eigene Anfragen', !urls.some(u => SIDEBAR.test(u)) && /hints=[1-9]/.test(numbers),
+      `${urls.filter(u => SIDEBAR.test(u)).join(' ')} · ${numbers}`);
+    ok('Übersicht mit Sammelanfrage: Kacheln da, ohne Fehler', bundled.length >= 3 && errs.length === 0, `${bundled.length} Kacheln; ${errs.join(' | ')}`);
+    await ctx.close();
+    // eine andere Seite: die Leiste mit einer Anfrage, dieselben Zahlen
+    {
+      const o = await open();
+      const seen = [];
+      o.page.on('request', r => { if (/api\.php\/api\//.test(r.url())) seen.push(r.url().split('api.php')[1]); });
+      await go(o.page, '/zaehlerstaende');
+      const side = seen.filter(u => u.startsWith('/api/dashboard'));
+      ok('Andere Seite: die Leiste fragt einmal (nur ihre Teile), nichts einzeln', side.length === 1 && /[?&]parts=agenda%2Crecommendations%2Cinbox%2Crights%2Creminders(&|$)/.test(side[0])
+        && !seen.some(u => SIDEBAR.test(u)), seen.join(' '));
+      ok('Andere Seite: dieselben Zahlen wie auf der Übersicht', (await badges(o.page)) === numbers, `${await badges(o.page)} / ${numbers}`);
+      console.log(`  Anfragen der Seitenleiste auf einer anderen Seite: ${side.length + seen.filter(u => /\/api\/mcp\/proposals$/.test(u)).length}`);
+      await o.ctx.close();
+    }
+    // ohne Sammelanfrage (etwa ein Fehler am Server): dieselben Kacheln aus den Einzelanfragen
+    const b = await open();
+    const urls2 = [];
+    b.page.on('request', r => { if (/api\.php\/api\//.test(r.url())) urls2.push(r.url().split('api.php')[1]); });
+    await b.page.route('**/api.php/api/dashboard*', r => r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ success: false, error: 'x', code: 'errors.http.internal' }) }));
+    await go(b.page, '/dashboard');
+    const single = await tiles(b.page);
+    ok('Rückfall: Einzelanfragen wie bis v3.14', urls2.some(u => /\/api\/summary/.test(u)) && urls2.some(u => /\/consumption/.test(u)), urls2.join(' '));
+    ok('Rückfall: dieselben Kacheln wie mit Sammelanfrage', JSON.stringify(single) === JSON.stringify(bundled), `${JSON.stringify(single).slice(0, 300)} ≠ ${JSON.stringify(bundled).slice(0, 300)}`);
+    ok('Rückfall: die Seitenleiste zählt einzeln dasselbe', (await badges(b.page)) === numbers && urls2.some(u => /\/api\/agenda/.test(u)), `${await badges(b.page)} / ${numbers}`);
+    console.log(`  Anfragen der Übersicht beim Laden: mit Sammelanfrage ${urls.length}, einzeln ${urls2.length - 1}`);
+    await b.ctx.close();
   }
 } finally {
   await browser.close();

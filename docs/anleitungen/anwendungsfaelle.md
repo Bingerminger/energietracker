@@ -19,17 +19,18 @@ siehe zuerst [Erste Schritte](../einstieg/erste-schritte.md).
 | [F — Fernwärme oder Heizwärme?](#f--fernwärme-oder-heizwärme) | die passende Verbrauchsart | v3.1.0, F1018 | Zur Miete · Eigentumswohnung mit Fernwärme · Eigenheim mit Wärmepumpe und PV |
 | [G — Steuern mit evcc oder Home Assistant](#g--steuern-mit-evcc-oder-home-assistant--nachrechnen-im-energietracker) | nachrechnen statt steuern | F1009, F1021, F1022 | Eigenheim mit Wärmepumpe und PV |
 | [H — Kaskade mit Wärmepumpe, HT/NT und PV](#h--kaskade-mit-wärmepumpe-htnt-und-pv-v390) | Zähler hintereinander, Rest-Abrechnung | F1006, F1032 | — |
+| [I — Balkonkraftwerk](#i--balkonkraftwerk-v3150) | Ersparnis und Amortisation | F1052 | Wohnung mit Balkonkraftwerk |
 
 ## Beispielhaushalte zum Ansehen *(v3.2.0)*
 
-Vier Haushalte gibt es fertig eingerichtet, mit erfundenen Daten. So lädst du
+Fünf Haushalte gibt es fertig eingerichtet, mit erfundenen Daten. So lädst du
 einen:
 
 1. **„Beispielhaushalt ansehen“** im Assistenten (Station „Ansehen oder einrichten“)
    oder auf der leeren Übersicht; mit Daten über Einstellungen → Für dich → **„Neu einrichten“**,
    dort klein „Beispielhaushalt ansehen“.
 2. Im Schritt „Beispielhaushalt“ den Haushalt wählen: „Zur Miete“,
-   „Eigentumswohnung mit Fernwärme“, „Eigenheim mit Gasheizung“ oder
+   „Eigentumswohnung mit Fernwärme“, „Wohnung mit Balkonkraftwerk“, „Eigenheim mit Gasheizung“ oder
    „Eigenheim mit Wärmepumpe und PV“. „Schaufenster“ lädt den Haushalt mit
    fast allen Verbrauchsarten.
 3. Die Stufe bestätigen und **„Beispielhaushalt ansehen“** klicken.
@@ -99,8 +100,8 @@ Niemand will mehr Werte abtippen.
    **API-Token** erzeugen (einmalig kopieren).
 2. Jedem Zähler einen **Alias** geben: `strom_haus`, `gas_haus`, `wasser_haus`.
 3. In HA das fertige `rest_command`-YAML (aus den Einstellungen kopierbar)
-   einfügen und eine Automatisierung bauen, die abends um 23:55 alle Zähler
-   pusht.
+   einfügen und eine Automatisierung bauen, die um 0:00 alle Zähler pusht
+   (der Stand zu Beginn des Tags, seit v3.15.0; bis dahin 23:55).
 
 **HA-Automatisierung (gekürzt):**
 
@@ -108,7 +109,7 @@ Niemand will mehr Werte abtippen.
 alias: "Energie → Energietracker"
 triggers:
   - trigger: time
-    at: "23:55:00"
+    at: "00:00:00"
 actions:
   - action: rest_command.energietracker_push
     data: { utility: "strom",  meter: "strom_haus",  sensor_entity: "sensor.strom_total_kwh" }
@@ -387,7 +388,7 @@ Der Energietracker **rechnet nach**, was dabei herauskam:
 
 | Frage | Im Energietracker | Woher die Werte kommen |
 |---|---|---|
-| Wie viel hat das Auto geladen, wie viel davon aus der Sonne, zu welchem Preis? | Wallbox → Karte „Ladevorgänge aus evcc“ (ab Stufe „Erfahren“) | CSV-Export aus evcc oder „Von evcc abrufen“ ([Ladevorgänge aus evcc](evcc.md)) |
+| Wie viel hat das Auto geladen, wie viel davon aus der Sonne, zu welchem Preis? | Wallbox → Karte „Ladevorgänge aus evcc“ (mit „Technik und Anbindungen zeigen“) | CSV-Export aus evcc oder „Von evcc abrufen“ ([Ladevorgänge aus evcc](evcc.md)) |
 | Was kostet der Ladestrom des Dienstwagens? | Wallbox → Karte „Ladestrom-Nachweis (Dienstwagen)“ | Zählerstände aus evcc, Home Assistant oder von Hand ([Use-Case E](#e--wallbox-und-dienstwagen)) |
 | Hätte sich ein dynamischer Tarif gelohnt? | Kosten & Verträge → Wechsel prüfen → „Börsenstrompreise“ und ein Angebot „Dynamischer Tarif“; seit v3.3.0 im Rückblick mit dem eigenen Lastgang | Börsenpreise von SMARD, nur auf Knopfdruck ([Strom → Dynamische Tarife](../verstehen/02-strom.md#dynamische-tarife-v310)); Viertelstunden wie in der nächsten Zeile |
 | Hat das Verschieben in günstige Viertelstunden etwas gebracht? Was bringen Speicher und § 14a Modul 3? | Auswertungen → Flexibilität (seit v3.3.0) | Verbrauch je Viertelstunde aus einer Portaldatei oder aus Home Assistant, Börsenpreise je Viertelstunde von SMARD ([Flexibilität bewerten](flexibilitaet.md)) |
@@ -462,7 +463,9 @@ deines Netzbetreibers.
   etwa für Wärmepumpen und private Wallboxen: Der Netzbetreiber darf sie bei Engpässen
   drosseln, dafür sinkt das Netzentgelt. **Modul 1** ist eine pauschale
   Reduzierung im Jahr. **Modul 2** senkt mit eigenem Zähler den
-  Netzentgelt-Arbeitspreis auf 40 %. **Modul 3** ist ein zeitvariables
+  Netzentgelt-Arbeitspreis auf 40 %; ob es sich lohnt, rechnet *(v3.15.0)* die
+  Karte „§ 14a: Modul 1 oder 2?“ unter Wechsel prüfen nach
+  ([Strom](../verstehen/02-strom.md#modul-1-oder-2-v3150)). **Modul 3** ist ein zeitvariables
   Netzentgelt in drei Stufen (Hochlast, Standard, Niedriglast) — nur zusätzlich
   zu Modul 1 und mit intelligentem Messsystem. Netzbetreiber müssen Modul 3
   seit dem 1. April 2025 anbieten und abrechnen; im Mai 2026 stellte die
@@ -591,7 +594,7 @@ mit OBIS-Kennzahl an, dazu beide Gruppen, die Einspeisung, die PV-Erzeugung und
 die drei Verträge; vorhandene Zähler ordnest du zu, statt sie doppelt
 anzulegen. Seit v3.10.0 legt er auch das Einspeisezählwerk von Z2 an und gibt
 der PV-Erzeugung (Z3) die Kennzahl 2.8.0; das Schaltbild zeigt die PV-Anlage
-hinter Z2. Vorher sichert die App den Stand als Snapshot. Von Hand geht es so:
+hinter Z2. Vorher legt die App eine Sicherung des Stands an. Von Hand geht es so:
 
 1. Unter **Haushalt → Verbrauchsarten → Aktive
    Verbrauchsarten** Strom, PV-Einspeisung und PV-Erzeugung aktivieren.
@@ -700,6 +703,43 @@ Haushalt gesamt    250 kWh aus dem Netz      + 200 kWh Sonne = 450 kWh
 
 ---
 
+<a id="case-balcony"></a>
+## I — Balkonkraftwerk *(v3.15.0)*
+
+**Situation:** eine Wohnung, oft zur Miete, mit einem Balkonkraftwerk an der
+Steckdose. Einen Einspeisezähler gibt es nicht; die Frage ist, **wie viel es
+spart und wann es sich bezahlt gemacht hat**. Die Einspeisung zählt niemand.
+
+**Einrichten:**
+
+1. Im Assistenten unter „Was hast du außerdem?“ **„Balkonkraftwerk“** wählen. Er
+   legt den Zähler der PV-Erzeugung mit dem Haken „Balkonkraftwerk“ an.
+2. „Erste Schritte“ führt zu **„Eigenverbrauch annehmen“**: den Anteil der
+   Erzeugung eintragen, den du selbst nutzt. Mit Speicher ist er meist höher;
+   läuft dein alter Zähler rückwärts, trag 100 % ein
+   ([PV §8](../verstehen/12-pv.md#8-balkonkraftwerk-v310)).
+3. Danach **„Anschaffungspreis eintragen“**: Der Punkt öffnet den Zählerdialog
+   mit „Anschaffungspreis (brutto)“ und „In Betrieb seit“.
+4. Die Erzeugung von Hand ablesen (Display des Wechselrichters, App des
+   Geräts) oder aus einer Messsteckdose in Home Assistant schicken
+   ([Anleitung](home-assistant.md#balkonkraftwerk-mit-messsteckdose-v3150)).
+
+**Was du siehst:** Auf der Übersicht in jeder Stufe die Antwort **„Hat sich das
+Balkonkraftwerk bezahlt gemacht?“** mit der Ersparnis seit Inbetriebnahme und
+„Zurück seit …“ bzw. „Zurück voraussichtlich …“. In der Ansicht PV-Erzeugung
+steht die Karte „Amortisation“ zuerst. Die Ersparnis ist eine **Annahme**
+(Erzeugung × Anteil × Arbeitspreis) und steht so da. Was das Gerät am
+Strombezug ändert, misst die Zäsur „Balkonkraftwerk in Betrieb“ am
+Stromzähler.
+
+**Zum Ansehen:** der Beispielhaushalt **„Wohnung mit Balkonkraftwerk“**: zwei
+Personen zur Miete, ein Gerät mit 800 VA seit April 2025, Tagesstände aus Home
+Assistant, Anschaffungspreis und Zäsur. Seinen Anteil hat der Generator aus
+einem eigenen Stundenmodell (Erzeugung und Verbrauch je Stunde) gerechnet, nicht
+aus der App.
+
+---
+
 ## Welcher Use-Case passt zu mir?
 
 | Wenn du sagst … | Use-Case | Zum Ansehen ([laden](#beispielhaushalte-zum-ansehen-v320)) |
@@ -714,6 +754,7 @@ Haushalt gesamt    250 kWh aus dem Netz      + 200 kWh Sonne = 450 kWh
 | „Ich heize mit Gas, Heizöl oder Pellets.“ | [Ein leeres Haus einrichten](../einstieg/tutorial-haus-einrichten.md) | „Eigenheim mit Gasheizung“ (Gas), „Schaufenster“ (Heizöl und Pellets) |
 | „evcc oder Home Assistant steuern bei mir Auto, Speicher oder Wärmepumpe.“ | G (+ B) | „Eigenheim mit Wärmepumpe und PV“ |
 | „Meine Zähler hängen hintereinander (Kaskade), mit HT/NT und PV.“ | H | — |
+| „Ich habe ein Balkonkraftwerk und will wissen, wann es sich bezahlt macht.“ | I | „Wohnung mit Balkonkraftwerk“ |
 | „Ich will erst einmal alles sehen.“ | — | „Schaufenster“ (alle neun Verbrauchsarten) |
 
 Alle Fälle lassen sich kombinieren — z. B. Vermieter (D) mit HA-Push (B) je

@@ -270,6 +270,42 @@ final class JsonStore
         $this->diskWrites++;
     }
 
+    /**
+     * v3.15.0 (Paket res) — Binärdatei atomar aus einem Strom schreiben (ein Beleg aus einer Sicherung, Datei für Datei), wie
+     * writeBinary: Temp-Datei im selben Verzeichnis, fsync, rename, nur unter `attachments/`. `$fill` schreibt in die
+     * Temp-Datei und darf mit einer Ausnahme abbrechen; dann bleibt nichts liegen. Reste eines harten Abbruchs
+     * (`*.tmp.*`) räumt die Gesundheitsprüfung nach einer Stunde ab (HealthCheckService).
+     *
+     * @param callable(resource): void $fill
+     */
+    public function writeBinaryStream(string $relative, callable $fill): void
+    {
+        if (!str_starts_with($relative, 'attachments/')) {
+            throw new \InvalidArgumentException('Binary files belong under attachments/: ' . $relative);
+        }
+        $path = $this->path($relative);
+        $this->lock();
+        $dir = dirname($path);
+        if (!is_dir($dir)) @mkdir($dir, 0755, true);
+        [$tmp, $fp] = $this->openTemp($relative, $path) ?? throw new StorageNotWritableException($relative);
+        $ok = false;
+        try {
+            $fill($fp);
+            $ok = fflush($fp);
+            if ($ok && function_exists('fsync')) @fsync($fp);
+        } finally {
+            fclose($fp);
+            if (!$ok) @unlink($tmp);
+        }
+        if (!$ok) throw new \RuntimeException('Could not write file: ' . $relative);
+        if (!@rename($tmp, $path)) {
+            @unlink($tmp);
+            throw new \RuntimeException('Could not write file: ' . $relative);
+        }
+        @chmod($path, self::modeFor($relative));
+        $this->diskWrites++;
+    }
+
     /** Anzahl der Schreibvorgänge auf die Platte (für Tests des Stapels). */
     public function diskWrites(): int
     {

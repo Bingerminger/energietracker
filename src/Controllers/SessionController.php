@@ -28,7 +28,7 @@ use Energietracker\Services\SettingsService;
  *   DELETE /api/auth/keys/{id}
  *
  * v3.2.0 (F1023) — Benutzer im Haushalt:
- *   PATCH  /api/session/me           → eigene Einstellungen {ui_level?, language?}
+ *   PATCH  /api/session/me           → eigene Einstellungen {ui_level?, language?, ui_tech?}
  *   POST   /api/session/me/password  → eigenes Passwort {current, password}
  *   GET    /api/users                → Personen (nur Verwalter)
  *   POST   /api/users                → {name, password, role}; v3.9.0: {name, role?,
@@ -278,9 +278,10 @@ final class SessionController
     {
         self::texts($req, ['name', 'scope']);
         $scope = (string)$req->input('scope', 'read');
-        // v3.1.0 — calendar: Kalender-Abo; v3.7.0 (Paket betrieb) — inbox: nur PDFs ablegen
-        if (!in_array($scope, \Energietracker\Services\AuthService::API_KEY_SCOPES, true)) {
-            Response::error($this->i18n->t('errors.auth.scopeInvalid'), 400);
+        // v3.1.0 — calendar: Kalender-Abo; v3.7.0 (Paket betrieb) — inbox: nur PDFs ablegen; v3.15.0 (B1) — read_todo
+        if (!in_array($scope, \Energietracker\Services\AuthService::scopes(), true)) {
+            // v3.15.0 — die Meldung nennt dieselbe Liste, die prüft (bis dahin fest „read, admin und calendar“)
+            Response::error($this->i18n->t('errors.auth.scopeInvalid', ['allowed' => implode(', ', \Energietracker\Services\AuthService::scopes())]), 400);
         }
         $created = $this->auth->createApiKey((string)$req->input('name', ''), $scope);
         Response::json($created + ['hint' => $this->i18n->t('auth.tokenOnce')], 201);
@@ -301,11 +302,14 @@ final class SessionController
     {
         $me = $this->user() ?? Response::error($this->i18n->t('errors.users.noUser'), 400, null, 'errors.users.noUser');
         $prefs = [];
-        foreach (['ui_level', 'language'] as $k) {
+        // v3.15.0 (#104) — `ui_tech`: Technik und Anbindungen zeigen (Wahrheitswert; null nimmt die eigene Wahl zurück)
+        foreach (['ui_level', 'language', 'ui_tech'] as $k) {
             if (!is_array($req->body) || !array_key_exists($k, $req->body)) continue;
             $v = $req->body[$k];
+            if ($k === 'ui_tech' && $v !== null && $v !== '') $v = \Energietracker\Support\Input::bool($v) ?? $v;
             $ok = $v === null || $v === ''
                 || ($k === 'ui_level' && in_array($v, SettingsService::UI_LEVELS, true))
+                || ($k === 'ui_tech' && is_bool($v))
                 || ($k === 'language' && is_string($v) && in_array($v, $this->i18n->supported(), true));
             if (!$ok) {
                 Response::error($this->i18n->t('errors.settings.valueInvalid', ['key' => $k, 'value' => is_scalar($v) ? (string)$v : gettype($v)]),

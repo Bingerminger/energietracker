@@ -45,6 +45,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { guardServer } from './server-guard.mjs';   // v3.15.0 — Server endet mit der Suite
 
 const require = createRequire(import.meta.url);
 const pw = require('playwright');
@@ -68,6 +69,7 @@ const dataDir = mkdtempSync(join(tmpdir(), 'et-onb-layout-'));
 const proc = spawn('php', ['-S', `127.0.0.1:${port}`, 'router.php'], {
   cwd: ROOT, env: { ...process.env, ET_DATA_DIR: dataDir, ET_LOG_DEST: 'null', ET_WEATHER: 'off' }, stdio: 'ignore',
 });
+guardServer(proc);
 const BASE = `http://127.0.0.1:${port}/`;
 const H = { 'Content-Type': 'application/json', Origin: `http://127.0.0.1:${port}`, 'X-ET-Language': 'de' };
 const api = async (m, p, b) => {

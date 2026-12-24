@@ -112,6 +112,8 @@ final class BackupOutdatedValuesTest extends HttpServerTestCase
             'list: Preisliste als Text'                => ['strom/contracts.json', $row(0, ['working_prices' => 'x']), 'strom/contracts', 'list'],
             'list: Geräte des Zählers als Text'        => ['strom/meters.json', $row(0, ['devices' => 'x']), 'strom/meters', 'list'],
             'object: Wasserblock als Liste'            => ['strom/contracts.json', $row(0, ['trinkwasser' => [1, 2]]), 'strom/contracts', 'object'],
+            // v3.15.0 (B-12) — Uhrzeit des Pushs um Mitternacht
+            'time: Uhrzeit „24:00“'                    => ['strom/readings.json', $row(0, ['time_of_day' => '24:00']), 'strom/readings', 'time'],
             'too_long: Notiz über 2.000 Zeichen'       => ['strom/readings.json', $row(0, ['note' => str_repeat('Keller, Regal links. ', 100)]), 'strom/readings', 'too_long'],
             'text: Termintitel als Liste'              => ['reminders.json', $row(0, ['title' => ['Kamin']]), 'reminders', 'text'],
             'setting: Fälligkeitstag 40'               => ['settings.json', fn(array $s) => ['advance_due_day' => 40] + $s, 'settings', 'setting'],

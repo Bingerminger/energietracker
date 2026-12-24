@@ -69,7 +69,7 @@ final class ScenarioPv
     public function compute(array $s, string $utility, array $meter, string $today): array
     {
         $lv = self::levers($s);
-        $summary = $this->pv->compute();
+        $summary = $this->pv->compute($today);   // v3.15.0 (zr) — am Tag der Rechnung, nicht an der echten Uhr (Lektion 103)
         $series = $this->intervals !== null ? $this->intervalYear($today) : null;
         $rows = $series === null ? self::baseYear($summary['monthly'] ?? [], $today) : null;
         if ($series === null && $rows === null) {
@@ -319,10 +319,14 @@ final class ScenarioPv
      *            höchstens P + ΔP)
      *   Speicher   geladen L = 0 bzw. min(Kapazität × Tage, Einspeisung, Bezug ÷ η), entladen η × L
      *
+     * v3.15.0 (W1, Haushaltsrechnung, additiv) — `$load`: eine neue Last im Monat (Wärmepumpe, E-Auto, kWh). Unten deckt
+     * die PV nichts davon, oben höchstens die Einspeisung des Monats (min(Last, Einspeisung)); der Rest kommt aus dem
+     * Netz. Ohne Last wie bisher.
+     *
      * @param array{gen:float,feed:float,import:float,charge:float,discharge:float} $b
      * @return array{gen:float,feed:float,import:float,charge:float,discharge:float}
      */
-    public static function monthEdge(array $b, int $days, array $lv, bool $high): array
+    public static function monthEdge(array $b, int $days, array $lv, bool $high, float $load = 0.0): array
     {
         $f = PvSummaryService::flows($b['gen'], $b['feed'], $b['import'], $b['charge'], $b['discharge'], 6);
         $k = (float)$lv['k'];
@@ -333,6 +337,10 @@ final class ScenarioPv
         $E = max(0.0, $b['feed']);
         $dP = $high ? max(0.0, min($dG, $R, ($k - 1.0) * $P)) : 0.0;
         $R -= $dP; $E += $dG - $dP; $P += $dP;
+        if ($load > 0.0) {
+            $c = $high ? max(0.0, min($load, $E)) : 0.0;
+            $E -= $c; $R += $load - $c; $P += $c;
+        }
         $v = (float)$lv['shift'] * $P;
         $v = $v >= 0 ? min($v, $E, $R) : -min(-$v, $P);
         $R -= $v; $E -= $v;
@@ -352,10 +360,15 @@ final class ScenarioPv
      *            Leistung je Platz Kapazität × Rate ÷ 4, Bestand 0 … Kapazität, Verluste beim
      *            Entladen (η), Start leer am 1. Januar
      *
+     * v3.15.0 (W1, Haushaltsrechnung, additiv) — `$load`: eine neue Last je Platz (Wärmepumpe, E-Auto, kWh). Sie nimmt
+     * nach der größeren Anlage erst den Sonnenstrom, der in diesem Platz sonst ins Netz ginge, der Rest kommt aus dem
+     * Netz; danach Verlagern und Speicher wie oben. Ohne Last wie bisher.
+     *
      * @param array{year:int,gen:list<float>,feed:list<float>,import:list<float>,charge:list<float>,discharge:list<float>,month:list<int>,day:list<int>} $x
+     * @param list<float>|null $load
      * @return list<array{gen:float,feed:float,import:float,charge:float,discharge:float}> je Monat (Index 0 = Januar)
      */
-    public static function simulateSlots(array $x, array $lv): array
+    public static function simulateSlots(array $x, array $lv, ?array $load = null): array
     {
         $n = count($x['gen']);
         $k = (float)$lv['k'];
@@ -368,6 +381,15 @@ final class ScenarioPv
             $g[$t] = $k * $gen;
             $r[$t] = $imp - $u;
             $e[$t] = (float)$x['feed'][$t] + $dg - $u;
+        }
+        if ($load !== null) {
+            for ($t = 0; $t < $n; $t++) {
+                $l = max(0.0, (float)($load[$t] ?? 0.0));
+                if ($l <= 0.0) continue;
+                $c = max(0.0, min($l, $e[$t]));
+                $e[$t] -= $c;
+                $r[$t] += $l - $c;
+            }
         }
         // Verlagern innerhalb des Tages
         $shift = (float)$lv['shift'];
@@ -475,6 +497,54 @@ final class ScenarioPv
             return $out;
         };
         return [$fill($imp), $fill($feed)];
+    }
+
+    /**
+     * v3.15.0 (W1, Haushaltsrechnung) — das Grundjahr der PV, wie compute() es nimmt (ein volles Jahr mit Viertelstunden,
+     * sonst die letzten zwölf vollen Monate, beides auf normale Sonne), ohne Stellschrauben: je Kalendermonat (1 bis 12)
+     * die Flüsse und die Vergütung in ct je kWh (wie prices(): Erlös ÷ Einspeisung, fehlende Monate mit dem Mittel, null
+     * ohne jeden Erlös). Die Viertelstunden kommen mit (`series`), damit die Haushaltsrechnung je Platz rechnet. Null ohne
+     * ein Grundjahr (dann rechnet der Haushalt ohne PV).
+     *
+     * @return array{source:string,year:?int,series:?array<string,mixed>,months:array<int,array{ym:string,days:int,base:array<string,float>}>,feed_ct:array<int,?float>,normal:bool,warnings:list<array<string,mixed>>}|null
+     */
+    public function householdYear(string $today): ?array
+    {
+        $summary = $this->pv->compute($today);   // v3.15.0 (zr) — am Tag der Rechnung (ScenarioHousehold::pvYear ohne äußeres atDate)
+        $series = $this->intervals !== null ? $this->intervalYear($today) : null;
+        $rows = $series === null ? self::baseYear($summary['monthly'] ?? [], $today) : null;
+        if ($series === null && $rows === null) return null;
+        $byYm = [];
+        foreach ($summary['monthly'] ?? [] as $r) $byYm[(string)$r['ym']] = $r;
+        $baseYms = $series !== null
+            ? array_map(fn($i) => sprintf('%04d-%02d', $series['year'], $i), range(1, 12))
+            : array_map(fn($r) => (string)$r['ym'], $rows);
+        $normal = $this->consumption?->pvNormalFactors($baseYms);
+        $warnings = [];
+        $months = [];
+        if ($series !== null) {
+            if ($normal !== null) $series = self::seriesToNormal($series, $normal);
+            foreach (self::slotSums($series) as $i => $b) {
+                $ym = sprintf('%04d-%02d', $series['year'], $i + 1);
+                $months[$i + 1] = ['ym' => $ym, 'days' => (int)date('t', (int)strtotime($ym . '-01')), 'base' => $b];
+            }
+        } else {
+            foreach ($rows as $r) {
+                $ym = (string)$r['ym'];
+                $b = ['gen' => (float)$r['erzeugung_kwh'], 'feed' => (float)$r['einspeisung_kwh'], 'import' => (float)$r['bezug_kwh'],
+                      'charge' => (float)($r['battery']['charged_kwh'] ?? 0.0), 'discharge' => (float)($r['battery']['discharged_kwh'] ?? 0.0)];
+                if ($normal !== null) $b = self::monthToNormal($b, $normal[$ym]);
+                $months[(int)substr($ym, 5, 2)] = ['ym' => $ym, 'days' => (int)date('t', (int)strtotime($ym . '-01')), 'base' => $b];
+            }
+            $interp = count(array_filter($rows, fn($r) => !empty($r['interpolated'])));
+            if ($interp > 0) $warnings[] = ['code' => 'pv_interpolated', 'months' => $interp];
+        }
+        ksort($months);
+        [, $feedCt] = self::prices(array_values($months), $byYm);
+        $feed = [];
+        foreach ($months as $mo => $m) $feed[$mo] = $feedCt[$m['ym']] ?? null;
+        return ['source' => $series !== null ? 'intervals' : 'months', 'year' => $series['year'] ?? null, 'series' => $series,
+                'months' => $months, 'feed_ct' => $feed, 'normal' => $normal !== null, 'warnings' => $warnings];
     }
 
     // ══ Intern ════════════════════════════════════════════════════════════

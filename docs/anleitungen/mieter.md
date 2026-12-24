@@ -272,8 +272,8 @@ Mit „zur Miete“ rechnet die App zwei Fristen aus. Sie stehen im
 
 | Eintrag | Datum | Wann er erscheint |
 |---|---|---|
-| „Nebenkostenabrechnung bis zum … fällig: …“ | Ende des letzten abgelaufenen Abrechnungszeitraums + 12 Monate (§ 556 Abs. 3 BGB) | solange für diesen Zeitraum keine Abrechnung erfasst ist; nicht unter „Zu tun“ |
-| „Einwände gegen die Nebenkostenabrechnung bis heute: …“ | „Erhalten am“ + 12 Monate | nur mit eingetragenem Zugang; unter „Zu tun“ ab 30 Tagen vorher |
+| „Letzter Tag der Nebenkostenabrechnung für den Zeitraum bis …: …“ *(Titel seit v3.15.0)* | Ende des letzten abgelaufenen Abrechnungszeitraums + 12 Monate (§ 556 Abs. 3 BGB); *(seit v3.15.0)* nach einem 29.02. der 28.02.; am Samstag, Sonntag oder bundesweiten Feiertag bleibt der Tag, ein Satz im Kalender sagt, dass nach verbreiteter Ansicht der nächste Werktag gilt und das nicht abschließend geklärt ist | solange für diesen Zeitraum keine Abrechnung erfasst ist; nicht unter „Zu tun“; *(seit v3.15.0)* nur mit Land Deutschland |
+| „Einwände gegen die Nebenkostenabrechnung bis heute: …“ | „Erhalten am“ + 12 Monate; *(seit v3.15.0)* nach einem 29.02. der 28.02., keine Verschiebung am Wochenende | nur mit eingetragenem Zugang; unter „Zu tun“ ab 30 Tagen vorher; *(seit v3.15.0)* nur mit Land Deutschland |
 
 Mit eigener Gastherme kommt seit v3.1.0 eine dritte dazu: „CO₂-Kosten {Jahr}:
 Vermieteranteil von … bis heute einfordern“ — zwölf Monate nach dem Datum der
@@ -332,7 +332,7 @@ Vermieter oder der Verwaltung nach.
   beim alten ein Ende ein. Oben auf der Seite wählst du, welches angezeigt
   wird.
 - **Löschen:** Ein Mietverhältnis löschen entfernt auch seine Abrechnungen; die
-  angehängten Belege werden gelöst und nach 24 Stunden aufgeräumt.
+  angehängten Belege bleiben *(v3.15.0)* unter „Dokumente“ ohne Bezug.
 
 Technische Einzelheiten:
 [API-Referenz](../referenz/api.md#mietverhältnis-v310) ·

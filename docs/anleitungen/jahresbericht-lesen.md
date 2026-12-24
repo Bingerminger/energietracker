@@ -102,7 +102,10 @@ drei Abschläge bis zur Abrechnung, gibt es statt der Aufgabe „Abschlag anpass
 einen Hinweis zur Abrechnung. Die Ampel „Abrechnung“ zählt nur laufende Verträge;
 ein eingetragener Folgevertrag rechnet erst später ab und bleibt draußen. Ein
 Guthaben, das die Aufgabe „Abschlag anpassen“ auslöst, heißt dort nicht mehr
-„Abschläge passen“, sondern „Abschläge höher als nötig“. Eine Spanne aus zwei
+„Abschläge passen“, sondern „Abschläge höher als nötig“. *(v3.15.0)* „Abschlag
+passt“ steht nur, wenn die erwartete Nachzahlung oder das Guthaben höchstens 5 €
+beträgt, wie an der Saldo-Karte; darüber bis zur Schwelle der Aufgabe steht ein
+Hinweis „Kleine Abweichung beim Abschlag“ mit dem Satz der Karte. Eine Spanne aus zwei
 Guthaben steht vom kleineren zum größeren Betrag, wie an der Saldo-Karte. Der
 Arbeitspreis im Mittel auf der Seite einer Verbrauchsart zählt nur Monate mit
 Vertrag oder eigenem Preis.

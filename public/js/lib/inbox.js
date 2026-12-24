@@ -18,7 +18,7 @@ export const openCount = (entries) => openEntries(entries).length;
 
 /** Die Arten, wie der Server sie kennt (InboxSchema::TYPES). */
 export const TYPES = ['invoice', 'contract_confirmation', 'price_change', 'cancellation', 'supply_start',
-  'meter_change', 'reading_request', 'advance_change', 'dunning', 'withdrawal', 'other'];
+  'meter_change', 'reading_request', 'advance_change', 'feed_in_credit', 'dunning', 'withdrawal', 'other'];
 
 export const typeLabel = (type) => t(type ? `inbox.type.${type}` : 'inbox.type.unknown');
 export const statusLabel = (status) => t(`inbox.status.${status || 'new'}`);
@@ -47,6 +47,8 @@ export function valueText(kind, v) {
  */
 export function itemText(field, item, entry = null) {
   const v = item || {};
+  // v3.15.0 (E41) — Teilmenge einer Wasserrechnung: Sparte, Zeitraum, m³ × Preis wie gedruckt (€ je m³) = Betrag
+  if (field === 'quantity_parts' && v.section) return waterPartText(v.section, v.from, v.to, v.m3, waterPrice(v.eur_per_m3, 'm3'), v.amount);
   switch (field) {
     case 'advances_paid': return v.date ? `${fmt.money(v.amount)} (${fmt.date(v.date)})` : fmt.money(v.amount);
     case 'gas_factors': return t('inbox.item.gasFactor', { from: fmt.date(v.from), to: fmt.date(v.to), z: fmt.dec(v.z, 4), hs: fmt.dec(v.hs, 3) });
@@ -71,8 +73,49 @@ export function itemText(field, item, entry = null) {
     case 'advance_new_dates': return fmt.date(v.date);
     // v3.12.0 — Gutschriften wie die Abschläge: Betrag als Geld, Art übersetzt (vorher roh „Guthaben · 34.56 · credit_other“)
     case 'credits': return `${v.label || '–'}: ${fmt.money(v.amount)}${v.kind ? ` (${t(`inbox.option.${v.kind}`)})` : ''}`;
+    // v3.15.0 (E15) — Teilmenge der Rechnung: Zeitraum, Menge × Preis = Betrag
+    case 'quantity_parts': return quantityPartText(v.from, v.to, v.kwh, v.ct, v.amount);
     default: return Object.values(v).filter(x => x !== null && x !== undefined).join(' · ');
   }
+}
+
+/** v3.15.0 (E15) — eine Teilmenge der Rechnung als Text („01.07.2025 bis 31.12.2025: 4.800 kWh × 10 ct/kWh = 480,00 €“). */
+function quantityPartText(from, to, kwh, ct, amount) {
+  return t('inbox.item.quantityPart', { from: fmt.date(from), to: fmt.date(to), kwh: fmt.dec(kwh, 3),
+    price: ct === null || ct === undefined ? '–' : `${fmt.dec(ct, 4)} ${getCurrencyMinor()}/kWh`, amount: fmt.money(amount) });
+}
+
+/** v3.15.0 (E41) — eine Teilmenge der Wasserrechnung als Text („Trinkwasser 01.01.2025 bis 30.06.2025: 45 m³ × 2,00 € je m³ = 90,00 €“). */
+function waterPartText(section, from, to, m3, price, amount) {
+  return t('inbox.item.quantityPartWater', { section: sectionName(section), from: fmt.date(from), to: fmt.date(to),
+    m3: m3 === null || m3 === undefined ? '–' : fmt.dec(m3, 3), price: price || '–', amount: fmt.money(amount) });
+}
+
+/**
+ * v3.15.0 (E41, E43) — eine Teilmenge, wie die Rechnung sie speichert: Gas, Strom, Fernwärme in kWh und ct je kWh, Wasser
+ * je Sparte in m³ und ct je m³ (wie der Wasservertrag). Für „Rechnung erfassen“ und den Entwurf „Haushalt aus Dokumenten“.
+ */
+export function storedPartText(q) {
+  const p = q || {};
+  if (p.section) {
+    const price = p.ct_per_m3 === null || p.ct_per_m3 === undefined ? '–' : `${fmt.dec(p.ct_per_m3, 4)} ${getCurrencyMinor()}/m³`;
+    return waterPartText(p.section, p.from, p.to, p.m3, price, p.amount_eur);
+  }
+  return quantityPartText(p.from, p.to, p.kwh, p.ct_per_kwh, p.amount_eur);
+}
+
+/** v3.15.0 (E41) — Unterfelder einer Teilmenge nur für Wasser bzw. nur für Gas, Strom, Fernwärme. */
+const WATER_PART_SUBS = ['section', 'm3', 'eur_per_m3'];
+const KWH_PART_SUBS = ['kwh', 'ct'];
+
+/**
+ * v3.15.0 (E41) — Unterfelder, die das Korrigieren eines Eintrags zeigt (views/inbox.js editItem): bei den Teilmengen
+ * einer Wasserrechnung Sparte, m³ und € je m³, sonst kWh und ct je kWh; jedes andere Listenfeld alle.
+ * @returns {Array<[string, string]>} [Unterfeld, Art]
+ */
+export function editableSubs(field, kinds, utility) {
+  const hide = field !== 'quantity_parts' ? [] : (utility === 'wasser' ? KWH_PART_SUBS : WATER_PART_SUBS);
+  return Object.entries(kinds || {}).filter(([sub]) => !hide.includes(sub));
 }
 
 /** v3.9.0 (F1034) — Name einer Sparte der Wasserrechnung (ohne Zeichen davor). */
@@ -151,7 +194,9 @@ export function proposalLines(p) {
   // v3.12.0 — „Rechnung erfassen“ nennt die Gutschriften, die als Posten in die Rechnung gehen
   if (p.kind === 'bill') {
     return (p.data?.items || []).filter(i => i.kind === 'credit')
-      .map(i => t('inbox.line.credit', { label: i.label || t('inbox.option.credit_other'), value: fmt.money(Math.abs(Number(i.amount_eur))) }));
+      .map(i => t('inbox.line.credit', { label: i.label || t('inbox.option.credit_other'), value: fmt.money(Math.abs(Number(i.amount_eur))) }))
+      // v3.15.0 (E15) — und die Teilmengen, die mit der Rechnung übernommen werden (E41: bei Wasser je Sparte)
+      .concat((p.data?.quantity_parts || []).map(storedPartText));
   }
   if ((p.kind === 'contract_price' || p.kind === 'contract_water_price') && (p.params?.parts || []).length > 1) return [from(p.params.parts)];
   if (p.kind === 'contract_water_price' && (p.params?.parts || []).some(x => x.net)) return [from(p.params.parts)];
@@ -190,6 +235,8 @@ export function proposalText(p, { unit = '' } = {}) {
     a.before = money0(p.params.before);
     a.result = money0(p.params.result);
   }
+  // v3.15.0 (#82) — Auszahlung der Einspeisung: der Betrag ohne Vorzeichen, die Richtung sagt der Satz (Auszahlung, Rückforderung)
+  if (p.kind === 'feed_in_payout') a.amount = fmt.money(Math.abs(Number(a.amount)));
   if (p.kind === 'gas_factor') { a.z = fmt.dec(a.z, 4); a.hs = fmt.dec(a.hs, 3); a.factor = fmt.dec(a.factor, 4); }
   if (p.kind === 'contract_start' && typeof p.params?.old === 'string') a.old = fmt.date(p.params.old);
   if (p.kind === 'contract_ids') a.ids = ['contract_number', 'customer_number'].filter(k => a[k]).map(k => `${fieldLabel(k)} ${a[k]}`).join(', ');
@@ -221,6 +268,9 @@ export function detailText(p, { unit = '' } = {}) {
     case 'contract_create': return d.start ? t('inbox.detail.contract', { provider: d.provider || '–', from: fmt.date(d.start), to: d.end ? fmt.date(d.end) : '…' }) : '';
     case 'contract_end': return d.end ? t('inbox.detail.end', { date: fmt.date(d.end) }) : '';
     case 'contract_start': return d.start ? t('inbox.detail.start', { date: fmt.date(d.start) }) : '';
+    // v3.15.0 (#82) — dieselbe Auszahlung, oder was für den Zeitraum schon erfasst ist
+    case 'feed_in_payout': return d.date ? t('inbox.detail.feedInExists', { amount: fmt.money(d.amount), date: fmt.date(d.date) })
+      : (d.received !== undefined ? t('inbox.detail.feedInReceived', { amount: fmt.money(d.received) }) : '');
     case 'gas_factor': return d.kwh_per_m3 ? t('inbox.detail.factor', { factor: fmt.dec(d.kwh_per_m3, 4) }) : '';
     case 'meter_ids': return d.malo_id ? t('inbox.detail.malo', { malo: d.malo_id }) : '';
     case 'meter_change': return d.serial ? t('inbox.detail.serial', { serial: d.serial }) : '';
@@ -351,7 +401,9 @@ export function manualTargets(type, { utility = '', meterId = '', from = '', unt
   };
   const first = {
     invoice: 'bill', contract_confirmation: 'contract', price_change: 'contract', cancellation: 'contract', advance_change: 'contract',
-    supply_start: 'reading', reading_request: 'reading', meter_change: 'meter',
+    supply_start: 'reading', reading_request: 'reading', meter_change: 'meter', feed_in_credit: 'payout',
   }[type] || 'contract';
+  // v3.15.0 (#82) — „Auszahlung erfassen“ an der Saldo-Karte der Einspeisung, nur bei der Gutschrift des Netzbetreibers
+  if (type === 'feed_in_credit') all.payout = '#/utility/pv_einspeisung?view=balance';
   return [first, ...Object.keys(all).filter(k => k !== first)].map(key => ({ key, href: all[key] }));
 }

@@ -50,7 +50,7 @@ final class PersonWithoutAccountTest extends HttpServerTestCase
         self::assertFalse($users[$lena['id']]['has_account']);
 
         // zuständig für einen Termin: der Name kommt aus dem Verzeichnis
-        $rem = $this->json('POST', '/api/reminders', ['title' => 'Zähler ablesen', 'next_due' => date('Y-m-d'), 'assignee_id' => $lena['id']]);
+        $rem = $this->json('POST', '/api/reminders', ['title' => 'Zähler ablesen', 'next_due' => $this->appToday(), 'assignee_id' => $lena['id']]);
         self::assertSame(['Lena', $lena['id']], [$rem['assignee'] ?? null, $rem['assignee_id'] ?? null]);
 
         // Fehler wie beim Umbenennen

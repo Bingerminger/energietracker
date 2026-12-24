@@ -237,6 +237,7 @@ final class ScenarioDeliveryTest extends ServiceTestCase
     {
         $means = [];
         foreach ($this->store->read('temperatures.json', []) as $d => $t) $means[$d] = (float)$t['avg'];
+        $this->settings->set(['latitude' => 51.0, 'longitude' => 10.0]);   // v3.15.0 (#112) — am Standort des Hauses
         $this->store->write(\Energietracker\Services\ClimateNormalService::FILE,
             \Energietracker\Services\ClimateNormalService::compute($means, 51.0, 10.0, ['from' => array_key_first($means), 'to' => array_key_last($means)]));
         $id = $this->tank();

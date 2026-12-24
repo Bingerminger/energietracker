@@ -14,7 +14,8 @@ use PHPUnit\Framework\Attributes\CoversNothing;
  * nicht mehr gibt. Sie werden verworfen (Status `discarded`, ohne Nutzdaten; `apply_proposal` sagt warum):
  *  - „Neu anfangen › ganz leer“ und „Beispielhaushalt verlassen“ (beide Wege) und „Beispielhaushalt laden“: alle,
  *  - „Zähler samt Daten löschen“: die, deren Ablesung oder Zuordnung auf den Zähler zeigt.
- * „Zähler und Verträge behalten“ verwirft nichts (die Zähler bleiben). Das Protokoll der KI bleibt.
+ * v3.15.0 (#117) — „Zähler und Verträge behalten, Werte löschen“ verwirft ebenso alle (bis v3.14: keinen). Das Protokoll
+ * der KI bleibt.
  */
 #[CoversNothing]
 final class OnboardingProposalsDiscardTest extends HttpServerTestCase
@@ -107,20 +108,47 @@ final class OnboardingProposalsDiscardTest extends HttpServerTestCase
         $this->pending()->consumeInApp($id, fn(array $p): array => ['applied' => [$p]]);
     }
 
-    public function testStartingOverEmptyDiscardsEveryOpenProposalAndKeepStructureNone(): void
+    /**
+     * v3.15.0 (#117) — umgedreht und umbenannt (vorher …AndKeepStructureNone, Lektion 51): Auch „Zähler und Verträge
+     * behalten, Werte löschen“ verwirft jeden offenen Vorschlag. Er ist ein Wert zum alten Stand und schrieb beim
+     * Übernehmen in den geleerten Zähler; bis v3.14 galt er weiter.
+     */
+    public function testStartingOverEmptyAndKeepingTheStructureBothDiscardEveryOpenProposal(): void
     {
         $ids = $this->household();
         $a = $this->propose(['utility' => 'strom', 'meter_id' => $ids['strom'], 'date' => '2026-02-01', 'counter' => 20]);
+        $doc = $this->propose(['document_id' => 'in_x', 'assignment' => ['utility' => 'wasser', 'meter_id' => $ids['wasser']]]);
         $keep = $this->call('POST', '/api/household/reset', ['mode' => 'keep_structure', 'confirm' => 'NEU']);
         self::assertSame(200, $keep['status'], $keep['body']);
-        self::assertSame('open', $this->proposalState($a), 'Zähler bleiben: der Vorschlag gilt weiter');
+        self::assertSame('errors.mcp.proposal.discarded', $this->proposalState($a), 'Werte gelöscht: der Vorschlag zum alten Stand geht');
+        self::assertSame('errors.mcp.proposal.discarded', $this->proposalState($doc), 'auch einer zu einem Dokument');
+        self::assertSame([], $this->pending()->listOpen(), 'in der App kein offener mehr');
+        self::assertNotSame([], $this->json('GET', '/api/utility/strom/meters'), 'die Zähler bleiben');
 
         $b = $this->propose(['utility' => 'wasser', 'meter_id' => $ids['wasser'], 'date' => '2026-02-01', 'counter' => 20]);
         $empty = $this->call('POST', '/api/household/reset', ['mode' => 'empty', 'confirm' => 'NEU']);
         self::assertSame(200, $empty['status'], $empty['body']);
-        self::assertSame('errors.mcp.proposal.discarded', $this->proposalState($a));
         self::assertSame('errors.mcp.proposal.discarded', $this->proposalState($b));
         self::assertSame([], $this->pending()->listOpen());
+    }
+
+    /**
+     * v3.15.0 (#117) — der Dialog „Neu anfangen“ nennt unter „Das geht“ für beide Wege die offenen Vorschläge der KI
+     * (RESET_EFFECTS in components/household-reset.js), wie der Server es tut.
+     */
+    public function testTheResetDialogNamesTheDiscardedProposalsForBothWays(): void
+    {
+        $js = (string)file_get_contents(dirname(__DIR__, 3) . '/public/js/components/household-reset.js');
+        foreach (['empty', 'keep_structure'] as $mode) {
+            self::assertSame(1, preg_match('/\b' . $mode . ':\s*\{\s*gone:\s*\[([^\]]*)\]/', $js, $m), "RESET_EFFECTS.$mode.gone gefunden");
+            self::assertStringContainsString("'aiProposals'", $m[1], "$mode: „Offene Vorschläge der KI“ unter „Das geht“");
+        }
+        // die API-Referenz sagt es für beide Wege (DE/EN)
+        foreach (['docs/referenz/api.md' => 'Auch bei `keep_structure`', 'docs/en/referenz/api.md' => '`keep_structure` too'] as $doc => $needle) {
+            $text = (string)file_get_contents(dirname(__DIR__, 3) . "/$doc");
+            self::assertStringContainsString($needle, $text, $doc);
+            self::assertStringContainsString('errors.mcp.proposal.discarded', $text, $doc);
+        }
     }
 
     public function testLoadingAndLeavingTheSampleHouseholdDiscardProposals(): void

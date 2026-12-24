@@ -59,26 +59,29 @@ final class DocumentTools extends ToolGroup
     public function tools(): array
     {
         $doc = ['type' => 'string', 'pattern' => self::ID_PATTERN];
+        // v3.15.0 (#104) — Posteingang ausgeblendet: jedes Werkzeug antwortet ohne Fehler mit `hidden` (hiddenAnswer)
         return [
             new Tool('list_documents', Tool::READ, [
                 'type'                 => 'object',
                 'properties'           => ['status' => ['type' => 'string', 'enum' => InboxService::STATUSES]],
                 'additionalProperties' => false,
-            ], fn(array $a, McpContext $ctx): array => $this->listDocuments($a, $ctx), self::listSchema(),
+            ], fn(array $a, McpContext $ctx): array => self::hiddenAnswer($this->services, $ctx, true) ?? $this->listDocuments($a, $ctx), self::listSchema(),
                 ['readOnlyHint' => true, 'idempotentHint' => true]),
             new Tool('get_document', Tool::READ, [
                 'type'                 => 'object',
                 'properties'           => ['document_id' => $doc],
                 'required'             => ['document_id'],
                 'additionalProperties' => false,
-            ], fn(array $a, McpContext $ctx): array => $this->document((string)$a['document_id'], $ctx), self::documentSchema(),
+            ], fn(array $a, McpContext $ctx): array => self::hiddenAnswer($this->services, $ctx) ?? $this->document((string)$a['document_id'], $ctx),
+                self::orHidden(self::documentSchema()),
                 ['readOnlyHint' => true, 'idempotentHint' => true]),
             new Tool('get_document_schema', Tool::READ, [
                 'type'                 => 'object',
                 'properties'           => ['type' => ['type' => 'string', 'enum' => InboxSchema::TYPES]],
                 'required'             => ['type'],
                 'additionalProperties' => false,
-            ], fn(array $a, McpContext $ctx): array => $this->schemaOf((string)$a['type'], $ctx), self::schemaSchema(),
+            ], fn(array $a, McpContext $ctx): array => self::hiddenAnswer($this->services, $ctx) ?? $this->schemaOf((string)$a['type'], $ctx),
+                self::orHidden(self::schemaSchema()),
                 ['readOnlyHint' => true, 'idempotentHint' => true]),
             new Tool('read_document', Tool::WRITE, [
                 'type'                 => 'object',
@@ -99,11 +102,47 @@ final class DocumentTools extends ToolGroup
                 ],
                 'required'             => ['document_id', 'type', 'pages', 'fields'],
                 'additionalProperties' => false,
-            ], fn(array $a, McpContext $ctx): array => $this->readDocument($a, $ctx), self::documentSchema(),
+            ], fn(array $a, McpContext $ctx): array => self::hiddenAnswer($this->services, $ctx) ?? $this->readDocument($a, $ctx),
+                self::orHidden(self::documentSchema()),
                 // v3.12.0 (Skeptiker H3) — schreibt keine Daten des Haushalts, ersetzt aber eine Auslesung (nie eine
                 // Korrektur der Person, nie ein übernommenes Dokument) und hinterlässt jedes Mal einen Verlaufseintrag
                 ['readOnlyHint' => false, 'destructiveHint' => true, 'idempotentHint' => false]),
         ];
+    }
+
+    /** v3.15.0 (#104) — die zweite Form einer Antwort, solange der Posteingang ausgeblendet ist */
+    public const HIDDEN_PROPERTIES = ['hidden' => ['type' => 'boolean', 'const' => true], 'message' => ['type' => 'string']];
+
+    /**
+     * v3.15.0 (#104, W2-92) — Posteingang in der App ausgeblendet (Mcp\Config::inboxHidden): statt eines Fehlers eine
+     * normale Antwort `{hidden: true, message}` (Satz in der Sprache der Anfrage), ohne Dokumente und ohne zu schreiben;
+     * die Liste dazu mit `documents: []`, damit ein Programm, das sie durchläuft, nicht bricht. Sonst null.
+     *
+     * @return array<string,mixed>|null
+     */
+    public static function hiddenAnswer(\Energietracker\Services\Mcp\Services $services, McpContext $ctx, bool $list = false): ?array
+    {
+        if (!$services->get(Config::class)->inboxHidden()) return null;
+        $message = $services->get(I18nService::class)->t('mcp.document.hidden', [], $ctx->locale);
+        return ($list ? ['documents' => []] : []) + ['hidden' => true, 'message' => $message];
+    }
+
+    /**
+     * v3.15.0 (#104) — Ausgabeschema mit der Form „ausgeblendet“: entweder die Pflichtfelder des Werkzeugs oder `hidden`
+     * und `message` (oneOf je über `required`; die Felder selbst stehen unter `properties`).
+     *
+     * @param array<string,mixed> $schema
+     * @return array<string,mixed>
+     */
+    public static function orHidden(array $schema): array
+    {
+        $required = (array)($schema['required'] ?? []);
+        unset($schema['required']);
+        $schema['properties'] = (array)($schema['properties'] ?? []) + self::HIDDEN_PROPERTIES;
+        // jede Form nennt die Felder, die sie verlangt (Schema::check: kein `required` ohne Eigenschaft)
+        $form = fn(array $req): array => ['properties' => array_intersect_key($schema['properties'], array_flip($req)), 'required' => $req];
+        $schema['oneOf'] = [$form($required), $form(['hidden', 'message'])];
+        return $schema;
     }
 
     /**
@@ -511,6 +550,8 @@ final class DocumentTools extends ToolGroup
                     'additionalProperties' => false,
                 ]],
                 'truncated' => ['type' => 'boolean'],
+                // v3.15.0 (#104) — Posteingang ausgeblendet: leere Liste mit Satz (hiddenAnswer)
+                ...self::HIDDEN_PROPERTIES,
             ],
             'required'             => ['documents'],
             'additionalProperties' => false,

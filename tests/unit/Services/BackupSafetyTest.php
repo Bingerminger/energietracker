@@ -171,7 +171,8 @@ final class BackupSafetyTest extends ServiceTestCase
         self::assertContains(\Energietracker\Services\AttachmentService::INDEX, BackupService::TOP_POTS);
         $bad = [];
         foreach (glob(dirname(__DIR__, 3) . '/src/{Services,Storage,Controllers}/*.php', GLOB_BRACE) as $file) {
-            preg_match_all('/->writeBinary\(\s*([^,]+),/', (string)file_get_contents($file), $m);
+            // v3.15.0 (Paket res) — auch writeBinaryStream (Beleg aus einer Sicherung, Datei für Datei)
+            preg_match_all('/->writeBinary(?:Stream)?\(\s*([^,]+),/', (string)file_get_contents($file), $m);
             foreach ($m[1] as $target) {
                 if (!str_starts_with(trim($target), "'attachments/'") && trim($target) !== '$rel') $bad[] = basename($file) . ': ' . $target;
             }

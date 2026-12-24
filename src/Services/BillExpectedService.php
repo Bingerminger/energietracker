@@ -5,6 +5,7 @@ namespace Energietracker\Services;
 
 use Energietracker\Config\Countries;
 use Energietracker\Config\Utilities;
+use Energietracker\Country\Registry;   // v3.15.0 (N1027) — Abrechnungsfrist im Länderkern
 use Energietracker\Support\Dates;
 
 /**
@@ -37,7 +38,8 @@ use Energietracker\Support\Dates;
  * TOLERANCE_DAYS vom Periodenende entfernt — Versorger lesen selten genau am
  * Stichtag ab.
  *
- * Frist: Countries::billDeadlineDays() — in Deutschland für Strom und Gas
+ * Frist: Länderkern (Deadlines::billDeadlineDays am Ende des Zeitraums, seit
+ * v3.15.0; vorher Countries::billDeadlineDays()) — in Deutschland für Strom und Gas
  * sechs Wochen nach dem Ende des Zeitraums bzw. der Belieferung (§ 40c Abs. 2
  * EnWG), gerechnet Ende + 42 Tage; danach „überfällig“ mit dem Hinweis auf die
  * gesetzliche Frist. Fernwärme (§ 4 Abs. 3 FFVAV), Wasser (§ 24 Abs. 1
@@ -124,7 +126,8 @@ final class BillExpectedService
             if (!Utilities::supportsBillCheck($u)) continue;
             $anchor = (string)$this->settings->get('billing_cycle_anchor_' . $u, '01-01');
             if (!SettingsService::isMonthDay($anchor)) $anchor = '01-01';
-            $deadlineDays = Countries::billDeadlineDays($country, $u);
+            // v3.15.0 (N1027) — die Frist aus dem Länderkern, mit dem Ende des Zeitraums (unten je Periode)
+            $deadlines = Registry::for($country)->deadlines();
             $bills = null;
             $firstByMeter = null;
             foreach ($this->contracts->targets($u) as $target) {
@@ -145,13 +148,13 @@ final class BillExpectedService
                         if ($d !== null && ($first === null || $d < $first)) $first = $d;
                     }
                     if ($first === null || $first > $until) continue;
-                    if ($this->baselineAfter($u, $meterIds, $until)) continue;
+                    if ($this->baselineAfter($u, $meterIds, $until, $today)) continue;
                     $bills ??= $this->bills->list($u);
                     $match = self::matchingBill($bills, $meterIds, $tid, (string)$c['id'], $until);
                     // v3.7.0 (wirklichkeit-2) — ohne erfasste Rechnung: eine Rück- oder
                     // Nachzahlung am Vertrag nach dem Periodenende zählt als eingegangene Rechnung
                     $payment = $match === null ? self::settlingPayment($c, $bills, $until, $today) : null;
-                    $deadline = $deadlineDays !== null ? self::addDays($until, $deadlineDays) : null;
+                    $deadline = ($deadlineDays = $deadlines->billDeadlineDays($u, $until)) !== null ? self::addDays($until, $deadlineDays) : null;
                     $out[] = [
                         'uid'         => AgendaService::uid('bill_expected', (string)$c['id'], $until),
                         'utility'     => $u,
@@ -300,12 +303,15 @@ final class BillExpectedService
         return $first;
     }
 
-    /** Liegt die Periode vor einer wirksamen Analyse-Zäsur eines der Zähler? */
-    private function baselineAfter(string $u, array $meterIds, string $until): bool
+    /**
+     * Liegt die Periode vor einer wirksamen Analyse-Zäsur eines der Zähler?
+     * v3.15.0 (zr2) — wirksam am Tag der Prüfung (`$today` von expected()); bis v3.14 an der echten Uhr.
+     */
+    private function baselineAfter(string $u, array $meterIds, string $until, string $today): bool
     {
         foreach ($meterIds as $mid) {
             $m = $this->meters->get($u, $mid);
-            $b = $m !== null ? MeterService::activeBaselineDate($m) : null;
+            $b = $m !== null ? MeterService::activeBaselineDate($m, $today) : null;
             if ($b !== null && $b > $until) return true;
         }
         return false;

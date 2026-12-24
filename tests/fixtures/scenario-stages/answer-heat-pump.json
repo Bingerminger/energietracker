@@ -1,0 +1,3622 @@
+{
+    "persona": "eigenheim-klassisch",
+    "request": {
+        "heat": {
+            "surface": "old"
+        },
+        "saving": {
+            "room_delta": -1
+        },
+        "ev": {
+            "km": 10000,
+            "kwh_per_100km": 18,
+            "fuel_saved_eur_year": 1200,
+            "invest_eur": 1500
+        },
+        "invest": {
+            "heating": "heat_pump",
+            "surface_new": "large",
+            "pv_kwp": 8,
+            "battery_kwh": 5,
+            "feed_in_ct": 7.5
+        },
+        "costs": {
+            "heat_pump_eur": 28000,
+            "hybrid_eur": 12000,
+            "district_eur": 15000,
+            "surface_eur": 6000,
+            "roof_eur": 20000,
+            "pv_eur_per_kwp": 1500,
+            "battery_eur_per_kwh": 600,
+            "plug_eur": 600,
+            "boiler_new_eur": 11000,
+            "subsidy_eur": 9000
+        },
+        "boiler_due": true,
+        "money": {
+            "mode": "mix",
+            "own_eur": 5000,
+            "loan_interest_pct": 4,
+            "loan_years": 15,
+            "power_pct_year": 2,
+            "fuel_pct_year": 3,
+            "discount_pct": 3,
+            "maintenance_eur_year": 60,
+            "replacements": [
+                {
+                    "key": "battery",
+                    "after_years": 15,
+                    "eur": 3000
+                }
+            ]
+        }
+    },
+    "as_of": "2026-06-10",
+    "response": {
+        "form": "stages",
+        "basis": "normal_year",
+        "as_of": "2026-06-10",
+        "valid": true,
+        "reason_code": null,
+        "inputs": {
+            "basis": "saved",
+            "model": "standard",
+            "regression": null,
+            "weather": {
+                "kind": "normal",
+                "year": null
+            },
+            "heat": {
+                "utility": null,
+                "meter_id": null,
+                "efficiency": null,
+                "surface": "old",
+                "hp_kw": null
+            },
+            "power": {
+                "meter_id": null
+            },
+            "water": {
+                "meter_id": null
+            },
+            "saving": {
+                "room_delta": -1.0,
+                "hot_water_pct": 0.0,
+                "standby_watt": 0.0,
+                "dryer_loads_week": 0.0,
+                "dryer_kwh_per_load": null,
+                "water_pct": 0.0,
+                "tariffs": [],
+                "measures": [],
+                "hybrid": "current",
+                "fuel_prices": [],
+                "hp_jaz_from": null,
+                "hp_jaz_to": null,
+                "p14a": false
+            },
+            "ev": {
+                "km": 10000.0,
+                "kwh_per_100km": 18.0,
+                "charging": "night",
+                "fuel_saved_eur_year": 1200.0,
+                "invest_eur": 1500.0
+            },
+            "invest": {
+                "heating": "heat_pump",
+                "hybrid_mode": "cheapest",
+                "surface_new": "large",
+                "jaz": null,
+                "hp_kw": null,
+                "smart_meter": "open",
+                "pellet_eur_per_kg": null,
+                "pv_kwp_now": null,
+                "roof_heat_pct": 0.0,
+                "pv_kwp": 8.0,
+                "pv_yield_per_kwp": null,
+                "feed_in_ct": 7.5,
+                "battery_kwh": 5.0,
+                "plug_kwp": 0.0,
+                "district_ct": null,
+                "district_base_eur_month": null,
+                "roof": false
+            },
+            "p14a": {
+                "ap_ct": null,
+                "ap_net": false,
+                "module": "best",
+                "new_point": "cascade",
+                "install_eur": null
+            },
+            "costs": {
+                "heat_pump_eur": 28000.0,
+                "hybrid_eur": 12000.0,
+                "district_eur": 15000.0,
+                "surface_eur": 6000.0,
+                "roof_eur": 20000.0,
+                "pv_eur_per_kwp": 1500.0,
+                "battery_eur_per_kwh": 600.0,
+                "plug_eur": 600.0,
+                "boiler_new_eur": 11000.0,
+                "disconnect_eur": null,
+                "subsidy_eur": 9000.0,
+                "pellets_eur": null
+            },
+            "boiler_due": true,
+            "money": {
+                "mode": "mix",
+                "own_eur": 5000.0,
+                "loan_interest_pct": 4.0,
+                "loan_years": 15,
+                "power_pct_year": 2.0,
+                "fuel_pct_year": 3.0,
+                "water_pct_year": 0.0,
+                "feed_in_pct_year": 0.0,
+                "discount_pct": 3.0,
+                "maintenance_eur_year": 60.0,
+                "replacements": [
+                    {
+                        "key": "battery",
+                        "after_years": 15,
+                        "eur": 3000.0
+                    }
+                ],
+                "years": 20,
+                "co2_scenario_eur_t": null,
+                "co2_scenario_from": null
+            },
+            "search": null
+        },
+        "weather": {
+            "kind": "normal",
+            "heat_pct": 0.0,
+            "options": {
+                "cold_pct": 16.0,
+                "mild_pct": -16.0,
+                "source": "climate_normal"
+            }
+        },
+        "carriers": [
+            {
+                "key": "gas",
+                "role": "heat",
+                "utility": "gas",
+                "meter_id": "m_gas_haus",
+                "name": "Gaszähler",
+                "unit": "kWh",
+                "behind": null
+            },
+            {
+                "key": "strom",
+                "role": "power",
+                "utility": "strom",
+                "meter_id": "m_strom_haus",
+                "name": "Hauptzähler Strom",
+                "unit": "kWh",
+                "behind": null
+            },
+            {
+                "key": "wasser",
+                "role": "water",
+                "utility": "wasser",
+                "meter_id": "m_wasser_haupt",
+                "name": "Hauptzähler",
+                "unit": "m3",
+                "behind": null
+            },
+            {
+                "key": "pv_einspeisung",
+                "role": "feed_in",
+                "utility": "pv_einspeisung",
+                "meter_id": null,
+                "name": null,
+                "unit": "kWh",
+                "behind": null
+            }
+        ],
+        "uncounted": [
+            {
+                "key": "strom",
+                "utility": "strom",
+                "meter_id": "m_strom_einlieger_ht",
+                "name": "Einliegerwohnung HT",
+                "reason_code": "other_household_meter"
+            },
+            {
+                "key": "strom",
+                "utility": "strom",
+                "meter_id": "m_strom_einlieger_nt",
+                "name": "Einliegerwohnung NT",
+                "reason_code": "other_household_meter"
+            }
+        ],
+        "stages": {
+            "today": {
+                "key": "today",
+                "eur_year": 4382.67,
+                "eur_year_low": 4382.67,
+                "eur_year_high": 4382.67,
+                "eur_month": 365,
+                "co2_kg": 4529.4,
+                "by_carrier": [
+                    {
+                        "key": "gas",
+                        "role": "heat",
+                        "unit": "kWh",
+                        "eur_year": 1731.25,
+                        "eur_month": 144,
+                        "qty": 16770.7,
+                        "co2_kg": 3052.3,
+                        "behind": null
+                    },
+                    {
+                        "key": "strom",
+                        "role": "power",
+                        "unit": "kWh",
+                        "eur_year": 1362.98,
+                        "eur_month": 114,
+                        "qty": 4109.4,
+                        "co2_kg": 1413.7,
+                        "behind": null
+                    },
+                    {
+                        "key": "wasser",
+                        "role": "water",
+                        "unit": "m3",
+                        "eur_year": 1288.44,
+                        "eur_month": 107,
+                        "qty": 180.9,
+                        "co2_kg": 63.4,
+                        "behind": null
+                    }
+                ],
+                "months": [
+                    {
+                        "m": 1,
+                        "eur": 546.25,
+                        "co2_kg": 712.8,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 305.62,
+                                "qty": 3114.0
+                            },
+                            "strom": {
+                                "eur": 133.52,
+                                "qty": 410.3
+                            },
+                            "wasser": {
+                                "eur": 107.11,
+                                "qty": 14.0
+                            }
+                        }
+                    },
+                    {
+                        "m": 2,
+                        "eur": 476.42,
+                        "co2_kg": 606.9,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 259.53,
+                                "qty": 2623.7
+                            },
+                            "strom": {
+                                "eur": 119.8,
+                                "qty": 363.6
+                            },
+                            "wasser": {
+                                "eur": 97.09,
+                                "qty": 12.3
+                            }
+                        }
+                    },
+                    {
+                        "m": 3,
+                        "eur": 459.45,
+                        "co2_kg": 553.5,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 228.52,
+                                "qty": 2293.8
+                            },
+                            "strom": {
+                                "eur": 124.98,
+                                "qty": 381.2
+                            },
+                            "wasser": {
+                                "eur": 105.96,
+                                "qty": 13.8
+                            }
+                        }
+                    },
+                    {
+                        "m": 4,
+                        "eur": 353.94,
+                        "co2_kg": 362.7,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 136.23,
+                                "qty": 1312.0
+                            },
+                            "strom": {
+                                "eur": 114.81,
+                                "qty": 346.6
+                            },
+                            "wasser": {
+                                "eur": 102.91,
+                                "qty": 13.3
+                            }
+                        }
+                    },
+                    {
+                        "m": 5,
+                        "eur": 286.54,
+                        "co2_kg": 218.1,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 64.21,
+                                "qty": 545.9
+                            },
+                            "strom": {
+                                "eur": 109.52,
+                                "qty": 328.6
+                            },
+                            "wasser": {
+                                "eur": 112.81,
+                                "qty": 16.3
+                            }
+                        }
+                    },
+                    {
+                        "m": 6,
+                        "eur": 249.24,
+                        "co2_kg": 138.9,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 27.26,
+                                "qty": 152.8
+                            },
+                            "strom": {
+                                "eur": 102.04,
+                                "qty": 303.2
+                            },
+                            "wasser": {
+                                "eur": 119.94,
+                                "qty": 19.4
+                            }
+                        }
+                    },
+                    {
+                        "m": 7,
+                        "eur": 264.31,
+                        "co2_kg": 142.8,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 28.64,
+                                "qty": 167.5
+                            },
+                            "strom": {
+                                "eur": 101.74,
+                                "qty": 302.2
+                            },
+                            "wasser": {
+                                "eur": 133.93,
+                                "qty": 23.9
+                            }
+                        }
+                    },
+                    {
+                        "m": 8,
+                        "eur": 183.97,
+                        "co2_kg": 111.3,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 28.78,
+                                "qty": 169.0
+                            },
+                            "strom": {
+                                "eur": 78.78,
+                                "qty": 224.1
+                            },
+                            "wasser": {
+                                "eur": 76.4,
+                                "qty": 9.9
+                            }
+                        }
+                    },
+                    {
+                        "m": 9,
+                        "eur": 267.38,
+                        "co2_kg": 185.5,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 49.09,
+                                "qty": 385.0
+                            },
+                            "strom": {
+                                "eur": 106.77,
+                                "qty": 319.3
+                            },
+                            "wasser": {
+                                "eur": 111.53,
+                                "qty": 15.9
+                            }
+                        }
+                    },
+                    {
+                        "m": 10,
+                        "eur": 340.89,
+                        "co2_kg": 325.4,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 115.18,
+                                "qty": 1088.1
+                            },
+                            "strom": {
+                                "eur": 117.44,
+                                "qty": 355.6
+                            },
+                            "wasser": {
+                                "eur": 108.27,
+                                "qty": 14.2
+                            }
+                        }
+                    },
+                    {
+                        "m": 11,
+                        "eur": 434.85,
+                        "co2_kg": 509.5,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 207.83,
+                                "qty": 2073.7
+                            },
+                            "strom": {
+                                "eur": 121.64,
+                                "qty": 369.9
+                            },
+                            "wasser": {
+                                "eur": 105.38,
+                                "qty": 13.7
+                            }
+                        }
+                    },
+                    {
+                        "m": 12,
+                        "eur": 519.43,
+                        "co2_kg": 662.1,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 280.36,
+                                "qty": 2845.4
+                            },
+                            "strom": {
+                                "eur": 131.95,
+                                "qty": 404.9
+                            },
+                            "wasser": {
+                                "eur": 107.11,
+                                "qty": 14.0
+                            }
+                        }
+                    }
+                ],
+                "reason_code": null
+            },
+            "saved": {
+                "key": "saved",
+                "eur_year": 4222.17,
+                "eur_year_low": 4222.17,
+                "eur_year_high": 4222.17,
+                "eur_month": 352,
+                "co2_kg": 4218.6,
+                "by_carrier": [
+                    {
+                        "key": "gas",
+                        "role": "heat",
+                        "unit": "kWh",
+                        "eur_year": 1570.75,
+                        "eur_month": 131,
+                        "qty": 15063.3,
+                        "co2_kg": 2741.5,
+                        "behind": null
+                    },
+                    {
+                        "key": "strom",
+                        "role": "power",
+                        "unit": "kWh",
+                        "eur_year": 1362.98,
+                        "eur_month": 114,
+                        "qty": 4109.4,
+                        "co2_kg": 1413.7,
+                        "behind": null
+                    },
+                    {
+                        "key": "wasser",
+                        "role": "water",
+                        "unit": "m3",
+                        "eur_year": 1288.44,
+                        "eur_month": 107,
+                        "qty": 180.9,
+                        "co2_kg": 63.4,
+                        "behind": null
+                    }
+                ],
+                "months": [
+                    {
+                        "m": 1,
+                        "eur": 525.51,
+                        "co2_kg": 672.7,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 284.87,
+                                "qty": 2893.3
+                            },
+                            "strom": {
+                                "eur": 133.52,
+                                "qty": 410.3
+                            },
+                            "wasser": {
+                                "eur": 107.11,
+                                "qty": 14.0
+                            }
+                        }
+                    },
+                    {
+                        "m": 2,
+                        "eur": 457.51,
+                        "co2_kg": 570.3,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 240.62,
+                                "qty": 2422.5
+                            },
+                            "strom": {
+                                "eur": 119.8,
+                                "qty": 363.6
+                            },
+                            "wasser": {
+                                "eur": 97.09,
+                                "qty": 12.3
+                            }
+                        }
+                    },
+                    {
+                        "m": 3,
+                        "eur": 438.75,
+                        "co2_kg": 513.4,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 207.81,
+                                "qty": 2073.5
+                            },
+                            "strom": {
+                                "eur": 124.98,
+                                "qty": 381.2
+                            },
+                            "wasser": {
+                                "eur": 105.96,
+                                "qty": 13.8
+                            }
+                        }
+                    },
+                    {
+                        "m": 4,
+                        "eur": 336.06,
+                        "co2_kg": 328.1,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 118.35,
+                                "qty": 1121.8
+                            },
+                            "strom": {
+                                "eur": 114.81,
+                                "qty": 346.6
+                            },
+                            "wasser": {
+                                "eur": 102.91,
+                                "qty": 13.3
+                            }
+                        }
+                    },
+                    {
+                        "m": 5,
+                        "eur": 275.57,
+                        "co2_kg": 196.9,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 53.25,
+                                "qty": 429.2
+                            },
+                            "strom": {
+                                "eur": 109.52,
+                                "qty": 328.6
+                            },
+                            "wasser": {
+                                "eur": 112.81,
+                                "qty": 16.3
+                            }
+                        }
+                    },
+                    {
+                        "m": 6,
+                        "eur": 245.72,
+                        "co2_kg": 132.1,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 23.74,
+                                "qty": 115.4
+                            },
+                            "strom": {
+                                "eur": 102.04,
+                                "qty": 303.2
+                            },
+                            "wasser": {
+                                "eur": 119.94,
+                                "qty": 19.4
+                            }
+                        }
+                    },
+                    {
+                        "m": 7,
+                        "eur": 263.6,
+                        "co2_kg": 141.5,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 27.94,
+                                "qty": 160.0
+                            },
+                            "strom": {
+                                "eur": 101.74,
+                                "qty": 302.2
+                            },
+                            "wasser": {
+                                "eur": 133.93,
+                                "qty": 23.9
+                            }
+                        }
+                    },
+                    {
+                        "m": 8,
+                        "eur": 183.29,
+                        "co2_kg": 110.0,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 28.11,
+                                "qty": 161.8
+                            },
+                            "strom": {
+                                "eur": 78.78,
+                                "qty": 224.1
+                            },
+                            "wasser": {
+                                "eur": 76.4,
+                                "qty": 9.9
+                            }
+                        }
+                    },
+                    {
+                        "m": 9,
+                        "eur": 259.31,
+                        "co2_kg": 169.8,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 41.02,
+                                "qty": 299.1
+                            },
+                            "strom": {
+                                "eur": 106.77,
+                                "qty": 319.3
+                            },
+                            "wasser": {
+                                "eur": 111.53,
+                                "qty": 15.9
+                            }
+                        }
+                    },
+                    {
+                        "m": 10,
+                        "eur": 323.28,
+                        "co2_kg": 291.2,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 97.57,
+                                "qty": 900.7
+                            },
+                            "strom": {
+                                "eur": 117.44,
+                                "qty": 355.6
+                            },
+                            "wasser": {
+                                "eur": 108.27,
+                                "qty": 14.2
+                            }
+                        }
+                    },
+                    {
+                        "m": 11,
+                        "eur": 414.86,
+                        "co2_kg": 470.8,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 187.84,
+                                "qty": 1861.1
+                            },
+                            "strom": {
+                                "eur": 121.64,
+                                "qty": 369.9
+                            },
+                            "wasser": {
+                                "eur": 105.38,
+                                "qty": 13.7
+                            }
+                        }
+                    },
+                    {
+                        "m": 12,
+                        "eur": 498.7,
+                        "co2_kg": 621.9,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 259.63,
+                                "qty": 2624.8
+                            },
+                            "strom": {
+                                "eur": 131.95,
+                                "qty": 404.9
+                            },
+                            "wasser": {
+                                "eur": 107.11,
+                                "qty": 14.0
+                            }
+                        }
+                    }
+                ],
+                "reason_code": null
+            },
+            "reference": {
+                "key": "reference",
+                "eur_year": 4751.37,
+                "eur_year_low": 4751.37,
+                "eur_year_high": 4751.37,
+                "eur_month": 396,
+                "co2_kg": 4837.8,
+                "by_carrier": [
+                    {
+                        "key": "gas",
+                        "role": "heat",
+                        "unit": "kWh",
+                        "eur_year": 1570.75,
+                        "eur_month": 131,
+                        "qty": 15063.3,
+                        "co2_kg": 2741.5,
+                        "behind": null
+                    },
+                    {
+                        "key": "strom",
+                        "role": "power",
+                        "unit": "kWh",
+                        "eur_year": 1892.18,
+                        "eur_month": 158,
+                        "qty": 5909.4,
+                        "co2_kg": 2032.9,
+                        "behind": null
+                    },
+                    {
+                        "key": "wasser",
+                        "role": "water",
+                        "unit": "m3",
+                        "eur_year": 1288.44,
+                        "eur_month": 107,
+                        "qty": 180.9,
+                        "co2_kg": 63.4,
+                        "behind": null
+                    }
+                ],
+                "months": [
+                    {
+                        "m": 1,
+                        "eur": 570.46,
+                        "co2_kg": 725.2,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 284.87,
+                                "qty": 2893.3
+                            },
+                            "strom": {
+                                "eur": 178.47,
+                                "qty": 563.2
+                            },
+                            "wasser": {
+                                "eur": 107.11,
+                                "qty": 14.0
+                            }
+                        }
+                    },
+                    {
+                        "m": 2,
+                        "eur": 498.11,
+                        "co2_kg": 617.8,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 240.62,
+                                "qty": 2422.5
+                            },
+                            "strom": {
+                                "eur": 160.4,
+                                "qty": 501.7
+                            },
+                            "wasser": {
+                                "eur": 97.09,
+                                "qty": 12.3
+                            }
+                        }
+                    },
+                    {
+                        "m": 3,
+                        "eur": 483.69,
+                        "co2_kg": 566.0,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 207.81,
+                                "qty": 2073.5
+                            },
+                            "strom": {
+                                "eur": 169.92,
+                                "qty": 534.1
+                            },
+                            "wasser": {
+                                "eur": 105.96,
+                                "qty": 13.8
+                            }
+                        }
+                    },
+                    {
+                        "m": 4,
+                        "eur": 379.56,
+                        "co2_kg": 379.0,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 118.35,
+                                "qty": 1121.8
+                            },
+                            "strom": {
+                                "eur": 158.3,
+                                "qty": 494.6
+                            },
+                            "wasser": {
+                                "eur": 102.91,
+                                "qty": 13.3
+                            }
+                        }
+                    },
+                    {
+                        "m": 5,
+                        "eur": 320.52,
+                        "co2_kg": 249.5,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 53.25,
+                                "qty": 429.2
+                            },
+                            "strom": {
+                                "eur": 154.46,
+                                "qty": 481.5
+                            },
+                            "wasser": {
+                                "eur": 112.81,
+                                "qty": 16.3
+                            }
+                        }
+                    },
+                    {
+                        "m": 6,
+                        "eur": 289.22,
+                        "co2_kg": 183.0,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 23.74,
+                                "qty": 115.4
+                            },
+                            "strom": {
+                                "eur": 145.53,
+                                "qty": 451.1
+                            },
+                            "wasser": {
+                                "eur": 119.94,
+                                "qty": 19.4
+                            }
+                        }
+                    },
+                    {
+                        "m": 7,
+                        "eur": 308.55,
+                        "co2_kg": 194.1,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 27.94,
+                                "qty": 160.0
+                            },
+                            "strom": {
+                                "eur": 146.69,
+                                "qty": 455.1
+                            },
+                            "wasser": {
+                                "eur": 133.93,
+                                "qty": 23.9
+                            }
+                        }
+                    },
+                    {
+                        "m": 8,
+                        "eur": 228.24,
+                        "co2_kg": 162.6,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 28.11,
+                                "qty": 161.8
+                            },
+                            "strom": {
+                                "eur": 123.73,
+                                "qty": 377.0
+                            },
+                            "wasser": {
+                                "eur": 76.4,
+                                "qty": 9.9
+                            }
+                        }
+                    },
+                    {
+                        "m": 9,
+                        "eur": 302.81,
+                        "co2_kg": 220.7,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 41.02,
+                                "qty": 299.1
+                            },
+                            "strom": {
+                                "eur": 150.26,
+                                "qty": 467.2
+                            },
+                            "wasser": {
+                                "eur": 111.53,
+                                "qty": 15.9
+                            }
+                        }
+                    },
+                    {
+                        "m": 10,
+                        "eur": 368.22,
+                        "co2_kg": 343.8,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 97.57,
+                                "qty": 900.7
+                            },
+                            "strom": {
+                                "eur": 162.38,
+                                "qty": 508.4
+                            },
+                            "wasser": {
+                                "eur": 108.27,
+                                "qty": 14.2
+                            }
+                        }
+                    },
+                    {
+                        "m": 11,
+                        "eur": 458.36,
+                        "co2_kg": 521.7,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 187.84,
+                                "qty": 1861.1
+                            },
+                            "strom": {
+                                "eur": 165.13,
+                                "qty": 517.8
+                            },
+                            "wasser": {
+                                "eur": 105.38,
+                                "qty": 13.7
+                            }
+                        }
+                    },
+                    {
+                        "m": 12,
+                        "eur": 543.64,
+                        "co2_kg": 674.5,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 259.63,
+                                "qty": 2624.8
+                            },
+                            "strom": {
+                                "eur": 176.9,
+                                "qty": 557.8
+                            },
+                            "wasser": {
+                                "eur": 107.11,
+                                "qty": 14.0
+                            }
+                        }
+                    }
+                ],
+                "reason_code": null
+            },
+            "invested": {
+                "key": "invested",
+                "eur_year": 3037.43,
+                "eur_year_low": 3026.07,
+                "eur_year_high": 3145.37,
+                "eur_month": 253,
+                "co2_kg": 2355.9,
+                "by_carrier": [
+                    {
+                        "key": "gas",
+                        "role": "heat",
+                        "unit": "kWh",
+                        "eur_year": 0.0,
+                        "eur_month": 0,
+                        "qty": 0.0,
+                        "co2_kg": 0.0,
+                        "behind": null
+                    },
+                    {
+                        "key": "strom",
+                        "role": "power",
+                        "unit": "kWh",
+                        "eur_year": 2114.07,
+                        "eur_month": 176,
+                        "qty": 6664.2,
+                        "co2_kg": 2292.5,
+                        "behind": null
+                    },
+                    {
+                        "key": "wasser",
+                        "role": "water",
+                        "unit": "m3",
+                        "eur_year": 1288.44,
+                        "eur_month": 107,
+                        "qty": 180.9,
+                        "co2_kg": 63.4,
+                        "behind": null
+                    },
+                    {
+                        "key": "pv_einspeisung",
+                        "role": "feed_in",
+                        "unit": "kWh",
+                        "eur_year": -365.08,
+                        "eur_month": -30,
+                        "qty": 4867.8,
+                        "co2_kg": 0.0,
+                        "behind": null
+                    }
+                ],
+                "months": [
+                    {
+                        "m": 1,
+                        "eur": 523.78,
+                        "co2_kg": 477.4,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 0.0,
+                                "qty": 0.0
+                            },
+                            "strom": {
+                                "eur": 416.67,
+                                "qty": 1373.4
+                            },
+                            "wasser": {
+                                "eur": 107.11,
+                                "qty": 14.0
+                            },
+                            "pv_einspeisung": {
+                                "eur": 0.0,
+                                "qty": 0.0
+                            }
+                        }
+                    },
+                    {
+                        "m": 2,
+                        "eur": 401.24,
+                        "co2_kg": 348.6,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 0.0,
+                                "qty": 0.0
+                            },
+                            "strom": {
+                                "eur": 307.18,
+                                "qty": 1000.9
+                            },
+                            "wasser": {
+                                "eur": 97.09,
+                                "qty": 12.3
+                            },
+                            "pv_einspeisung": {
+                                "eur": -3.02,
+                                "qty": 40.3
+                            }
+                        }
+                    },
+                    {
+                        "m": 3,
+                        "eur": 292.45,
+                        "co2_kg": 225.5,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 0.0,
+                                "qty": 0.0
+                            },
+                            "strom": {
+                                "eur": 201.47,
+                                "qty": 641.4
+                            },
+                            "wasser": {
+                                "eur": 105.96,
+                                "qty": 13.8
+                            },
+                            "pv_einspeisung": {
+                                "eur": -14.98,
+                                "qty": 199.7
+                            }
+                        }
+                    },
+                    {
+                        "m": 4,
+                        "eur": 170.22,
+                        "co2_kg": 121.4,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 0.0,
+                                "qty": 0.0
+                            },
+                            "strom": {
+                                "eur": 112.64,
+                                "qty": 339.3
+                            },
+                            "wasser": {
+                                "eur": 102.91,
+                                "qty": 13.3
+                            },
+                            "pv_einspeisung": {
+                                "eur": -45.33,
+                                "qty": 604.4
+                            }
+                        }
+                    },
+                    {
+                        "m": 5,
+                        "eur": 118.53,
+                        "co2_kg": 72.5,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 0.0,
+                                "qty": 0.0
+                            },
+                            "strom": {
+                                "eur": 69.97,
+                                "qty": 194.1
+                            },
+                            "wasser": {
+                                "eur": 112.81,
+                                "qty": 16.3
+                            },
+                            "pv_einspeisung": {
+                                "eur": -64.25,
+                                "qty": 856.6
+                            }
+                        }
+                    },
+                    {
+                        "m": 6,
+                        "eur": 101.3,
+                        "co2_kg": 50.6,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 0.0,
+                                "qty": 0.0
+                            },
+                            "strom": {
+                                "eur": 50.36,
+                                "qty": 127.4
+                            },
+                            "wasser": {
+                                "eur": 119.94,
+                                "qty": 19.4
+                            },
+                            "pv_einspeisung": {
+                                "eur": -69.0,
+                                "qty": 919.9
+                            }
+                        }
+                    },
+                    {
+                        "m": 7,
+                        "eur": 121.94,
+                        "co2_kg": 56.5,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 0.0,
+                                "qty": 0.0
+                            },
+                            "strom": {
+                                "eur": 53.99,
+                                "qty": 139.8
+                            },
+                            "wasser": {
+                                "eur": 133.93,
+                                "qty": 23.9
+                            },
+                            "pv_einspeisung": {
+                                "eur": -65.98,
+                                "qty": 879.7
+                            }
+                        }
+                    },
+                    {
+                        "m": 8,
+                        "eur": 68.49,
+                        "co2_kg": 48.8,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 0.0,
+                                "qty": 0.0
+                            },
+                            "strom": {
+                                "eur": 51.68,
+                                "qty": 131.9
+                            },
+                            "wasser": {
+                                "eur": 76.4,
+                                "qty": 9.9
+                            },
+                            "pv_einspeisung": {
+                                "eur": -59.58,
+                                "qty": 794.5
+                            }
+                        }
+                    },
+                    {
+                        "m": 9,
+                        "eur": 161.84,
+                        "co2_kg": 87.5,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 0.0,
+                                "qty": 0.0
+                            },
+                            "strom": {
+                                "eur": 82.96,
+                                "qty": 238.3
+                            },
+                            "wasser": {
+                                "eur": 111.53,
+                                "qty": 15.9
+                            },
+                            "pv_einspeisung": {
+                                "eur": -32.64,
+                                "qty": 435.2
+                            }
+                        }
+                    },
+                    {
+                        "m": 10,
+                        "eur": 230.69,
+                        "co2_kg": 145.1,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 0.0,
+                                "qty": 0.0
+                            },
+                            "strom": {
+                                "eur": 132.6,
+                                "qty": 407.2
+                            },
+                            "wasser": {
+                                "eur": 108.27,
+                                "qty": 14.2
+                            },
+                            "pv_einspeisung": {
+                                "eur": -10.19,
+                                "qty": 135.8
+                            }
+                        }
+                    },
+                    {
+                        "m": 11,
+                        "eur": 355.46,
+                        "co2_kg": 282.5,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 0.0,
+                                "qty": 0.0
+                            },
+                            "strom": {
+                                "eur": 250.2,
+                                "qty": 807.1
+                            },
+                            "wasser": {
+                                "eur": 105.38,
+                                "qty": 13.7
+                            },
+                            "pv_einspeisung": {
+                                "eur": -0.12,
+                                "qty": 1.6
+                            }
+                        }
+                    },
+                    {
+                        "m": 12,
+                        "eur": 491.47,
+                        "co2_kg": 439.5,
+                        "by_carrier": {
+                            "gas": {
+                                "eur": 0.0,
+                                "qty": 0.0
+                            },
+                            "strom": {
+                                "eur": 384.35,
+                                "qty": 1263.4
+                            },
+                            "wasser": {
+                                "eur": 107.11,
+                                "qty": 14.0
+                            },
+                            "pv_einspeisung": {
+                                "eur": 0.0,
+                                "qty": 0.0
+                            }
+                        }
+                    }
+                ],
+                "reason_code": null
+            }
+        },
+        "stairs": [
+            {
+                "key": "today",
+                "kind": "level",
+                "stage": "today",
+                "eur_month": 365,
+                "eur_year": 4382.67
+            },
+            {
+                "key": "room",
+                "kind": "step",
+                "stage": "saved",
+                "eur_month": -13,
+                "eur_year": -160.5
+            },
+            {
+                "key": "saved",
+                "kind": "level",
+                "stage": "saved",
+                "eur_month": 352,
+                "eur_year": 4222.17
+            },
+            {
+                "key": "ev",
+                "kind": "step",
+                "stage": "reference",
+                "eur_month": 44,
+                "eur_year": 529.2
+            },
+            {
+                "key": "reference",
+                "kind": "level",
+                "stage": "reference",
+                "eur_month": 396,
+                "eur_year": 4751.37
+            },
+            {
+                "key": "heating",
+                "kind": "step",
+                "stage": "invested",
+                "eur_month": -23,
+                "eur_year": -275.19
+            },
+            {
+                "key": "pv",
+                "kind": "step",
+                "stage": "invested",
+                "eur_month": -99,
+                "eur_year": -1189.49
+            },
+            {
+                "key": "battery",
+                "kind": "step",
+                "stage": "invested",
+                "eur_month": -21,
+                "eur_year": -249.26
+            },
+            {
+                "key": "invested",
+                "kind": "level",
+                "stage": "invested",
+                "eur_month": 253,
+                "eur_year": 3037.43
+            }
+        ],
+        "heating": {
+            "fuel_kwh": 16770.7,
+            "room_heat_kwh": 13501.2,
+            "hot_water_kwh": 1592.5,
+            "load_kw": 7.0,
+            "design_c": -12.0,
+            "limit_c": 15.0,
+            "surface": "old",
+            "surface_new": "large",
+            "quality": 0.3817,
+            "break_even_cop": 2.81,
+            "break_even_cop_today": 2.81,
+            "switch_c": 0.0,
+            "days": {
+                "source": "measured",
+                "years": [
+                    2023,
+                    2024,
+                    2025
+                ]
+            },
+            "curve": [
+                {
+                    "t": -12,
+                    "flow": 75.0,
+                    "return": 65.0,
+                    "cop": 1.53
+                },
+                {
+                    "t": -10,
+                    "flow": 72.3,
+                    "return": 62.9,
+                    "cop": 1.6
+                },
+                {
+                    "t": -8,
+                    "flow": 69.5,
+                    "return": 60.7,
+                    "cop": 1.69
+                },
+                {
+                    "t": -6,
+                    "flow": 66.7,
+                    "return": 58.6,
+                    "cop": 1.78
+                },
+                {
+                    "t": -4,
+                    "flow": 63.8,
+                    "return": 56.3,
+                    "cop": 1.9
+                },
+                {
+                    "t": -2,
+                    "flow": 60.9,
+                    "return": 54.0,
+                    "cop": 2.03
+                },
+                {
+                    "t": 0,
+                    "flow": 58.0,
+                    "return": 51.7,
+                    "cop": 2.18
+                },
+                {
+                    "t": 2,
+                    "flow": 54.9,
+                    "return": 49.3,
+                    "cop": 2.37
+                },
+                {
+                    "t": 4,
+                    "flow": 51.8,
+                    "return": 46.8,
+                    "cop": 2.59
+                },
+                {
+                    "t": 6,
+                    "flow": 48.7,
+                    "return": 44.3,
+                    "cop": 2.88
+                },
+                {
+                    "t": 8,
+                    "flow": 45.4,
+                    "return": 41.6,
+                    "cop": 3.25
+                },
+                {
+                    "t": 10,
+                    "flow": 42.0,
+                    "return": 38.9,
+                    "cop": 3.76
+                },
+                {
+                    "t": 12,
+                    "flow": 38.5,
+                    "return": 36.0,
+                    "cop": 4.5
+                },
+                {
+                    "t": 14,
+                    "flow": 34.7,
+                    "return": 32.9,
+                    "cop": 5.67
+                }
+            ],
+            "options": [
+                {
+                    "key": "stay",
+                    "surface": "old",
+                    "jaz": null,
+                    "hp_share": 0.0,
+                    "fuel_kwh": 15063.3,
+                    "power_kwh": 0.0,
+                    "fuel_saved_pct": 0.0,
+                    "eur_year": 4751.37,
+                    "delta_eur_year": 0.0,
+                    "reason_code": null,
+                    "rod_kwh": 0.0,
+                    "sun_share": null,
+                    "break_even_cop": null
+                },
+                {
+                    "key": "heat_pump",
+                    "surface": "old",
+                    "jaz": 2.49,
+                    "hp_share": 1.0,
+                    "fuel_kwh": 0.0,
+                    "power_kwh": 5438.0,
+                    "fuel_saved_pct": 100.0,
+                    "eur_year": 4779.38,
+                    "delta_eur_year": 28.01,
+                    "reason_code": null,
+                    "rod_kwh": 0.0,
+                    "sun_share": null,
+                    "break_even_cop": 2.81
+                },
+                {
+                    "key": "heat_pump",
+                    "surface": "large",
+                    "jaz": 3.08,
+                    "hp_share": 1.0,
+                    "fuel_kwh": 0.0,
+                    "power_kwh": 4406.7,
+                    "fuel_saved_pct": 100.0,
+                    "eur_year": 4476.18,
+                    "delta_eur_year": -275.19,
+                    "reason_code": null,
+                    "rod_kwh": 0.0,
+                    "sun_share": null,
+                    "break_even_cop": 2.81
+                },
+                {
+                    "key": "hybrid_cheapest",
+                    "surface": "old",
+                    "jaz": 3.5,
+                    "hp_share": 0.2767,
+                    "fuel_kwh": 10894.7,
+                    "power_kwh": 1070.9,
+                    "fuel_saved_pct": 27.7,
+                    "eur_year": 4674.37,
+                    "delta_eur_year": -77.0,
+                    "reason_code": null,
+                    "rod_kwh": 0.0,
+                    "sun_share": null,
+                    "break_even_cop": 2.81
+                },
+                {
+                    "key": "hybrid_cheapest",
+                    "surface": "large",
+                    "jaz": 3.56,
+                    "hp_share": 0.6057,
+                    "fuel_kwh": 5938.8,
+                    "power_kwh": 2309.2,
+                    "fuel_saved_pct": 60.6,
+                    "eur_year": 4572.56,
+                    "delta_eur_year": -178.81,
+                    "reason_code": null,
+                    "rod_kwh": 0.0,
+                    "sun_share": null,
+                    "break_even_cop": 2.81
+                },
+                {
+                    "key": "hybrid_max",
+                    "surface": "old",
+                    "jaz": 2.68,
+                    "hp_share": 0.7989,
+                    "fuel_kwh": 3029.5,
+                    "power_kwh": 4048.5,
+                    "fuel_saved_pct": 79.9,
+                    "eur_year": 4810.45,
+                    "delta_eur_year": 59.08,
+                    "reason_code": null,
+                    "rod_kwh": 0.0,
+                    "sun_share": null,
+                    "break_even_cop": 2.81
+                },
+                {
+                    "key": "hybrid_max",
+                    "surface": "large",
+                    "jaz": 3.08,
+                    "hp_share": 1.0,
+                    "fuel_kwh": 0.0,
+                    "power_kwh": 4406.7,
+                    "fuel_saved_pct": 100.0,
+                    "eur_year": 4630.98,
+                    "delta_eur_year": -120.39,
+                    "reason_code": null,
+                    "rod_kwh": 0.0,
+                    "sun_share": null,
+                    "break_even_cop": 2.81
+                },
+                {
+                    "key": "district",
+                    "surface": "old",
+                    "jaz": null,
+                    "hp_share": 0.0,
+                    "fuel_kwh": null,
+                    "power_kwh": null,
+                    "fuel_saved_pct": null,
+                    "eur_year": null,
+                    "delta_eur_year": null,
+                    "reason_code": "district_price_open",
+                    "rod_kwh": 0.0,
+                    "sun_share": null,
+                    "break_even_cop": null
+                },
+                {
+                    "key": "pellets",
+                    "surface": "old",
+                    "jaz": null,
+                    "hp_share": 0.0,
+                    "fuel_kwh": 0.0,
+                    "power_kwh": 0.0,
+                    "fuel_saved_pct": 100.0,
+                    "eur_year": 4633.6,
+                    "delta_eur_year": -117.77,
+                    "reason_code": null,
+                    "rod_kwh": 0.0,
+                    "sun_share": null,
+                    "break_even_cop": null
+                }
+            ],
+            "existing": null,
+            "chosen": {
+                "key": "heat_pump",
+                "jaz": 3.08,
+                "hp_share": 1.0,
+                "power_kwh": 4406.7,
+                "fuel_kwh": 0.0,
+                "rod_kwh": 0.0,
+                "sun_share": null,
+                "break_even_cop": 2.81
+            }
+        },
+        "ev": {
+            "kwh": 1800.0,
+            "eur_year": 529.2,
+            "fuel_saved_eur_year": 1200.0,
+            "net_eur_year": 670.8,
+            "invest_eur": 1500.0,
+            "paid_month": 27,
+            "paid_years": 2,
+            "paid_rest_months": 3,
+            "reason_code": null
+        },
+        "solar": {
+            "kwp": 8.0,
+            "plug": false,
+            "battery_kwh": 5.0,
+            "profile": "shapes",
+            "year": 2025,
+            "extends": false,
+            "yield_kwh": 8651.2,
+            "yield_per_kwp": 1081.4,
+            "self_kwh": 3651.9,
+            "self_kwh_low": 3161.7,
+            "self_kwh_high": 3703.5,
+            "self_pct": 42.2,
+            "feed_kwh": 4867.8,
+            "autarky_pct": 35.4,
+            "reason_code": null,
+            "self_kwh_by_profile": {
+                "even": 3703.5,
+                "evening": 3600.4,
+                "away": 3161.7
+            },
+            "cut_kwh": 0.0,
+            "cut_kwh_high": 0.0,
+            "feed_cap": null,
+            "inverter_va": null,
+            "clipped_kwh": 0.0
+        },
+        "money": {
+            "against": "saved",
+            "mode": "mix",
+            "items": [
+                {
+                    "key": "heat_pump",
+                    "eur": 28000.0
+                },
+                {
+                    "key": "surface",
+                    "eur": 6000.0
+                },
+                {
+                    "key": "pv",
+                    "eur": 12000.0
+                },
+                {
+                    "key": "battery",
+                    "eur": 3000.0
+                }
+            ],
+            "cost_eur": 49000.0,
+            "subsidy_eur": 9000.0,
+            "avoided_eur": 11000.0,
+            "net_eur": 29000.0,
+            "reason_code": null,
+            "reference_eur_year": 4751.37,
+            "with_eur_year": 3037.43,
+            "saving_eur_year": 1713.94,
+            "prices": {
+                "power_pct_year": 2.0,
+                "fuel_pct_year": 3.0,
+                "water_pct_year": 0.0,
+                "feed_in_pct_year": 0.0
+            },
+            "loan_interest_pct": 4.0,
+            "maintenance_eur_year": 60.0,
+            "replacements": [
+                {
+                    "key": "battery",
+                    "after_years": 15,
+                    "eur": 3000.0
+                }
+            ],
+            "discount_pct": 3.0,
+            "own_eur": 5000.0,
+            "loan_eur": 24000.0,
+            "rate_eur_month": 177.53,
+            "loan_months": 180,
+            "paid_month": 227,
+            "paid_years": 18,
+            "paid_rest_months": 11,
+            "relief_month": 121,
+            "dearer_months": 120,
+            "never": false,
+            "beyond_horizon": false,
+            "horizon_years": 20,
+            "plus_eur": 2962.27,
+            "npv_eur": -1195.53,
+            "years": [
+                {
+                    "year": 0,
+                    "reference_eur": 0.0,
+                    "with_eur": 0.0,
+                    "rate_eur": 0.0,
+                    "maintenance_eur": 0.0,
+                    "replacement_eur": 0.0,
+                    "sum_eur": -5000.0
+                },
+                {
+                    "year": 1,
+                    "reference_eur": 4751.37,
+                    "with_eur": 3037.43,
+                    "rate_eur": 2130.3,
+                    "maintenance_eur": 60.0,
+                    "replacement_eur": 0.0,
+                    "sum_eur": -5476.36
+                },
+                {
+                    "year": 2,
+                    "reference_eur": 4836.33,
+                    "with_eur": 3079.71,
+                    "rate_eur": 2130.3,
+                    "maintenance_eur": 60.0,
+                    "replacement_eur": 0.0,
+                    "sum_eur": -5910.04
+                },
+                {
+                    "year": 3,
+                    "reference_eur": 4923.47,
+                    "with_eur": 3122.84,
+                    "rate_eur": 2130.3,
+                    "maintenance_eur": 60.0,
+                    "replacement_eur": 0.0,
+                    "sum_eur": -6299.72
+                },
+                {
+                    "year": 4,
+                    "reference_eur": 5012.84,
+                    "with_eur": 3166.83,
+                    "rate_eur": 2130.3,
+                    "maintenance_eur": 60.0,
+                    "replacement_eur": 0.0,
+                    "sum_eur": -6644.01
+                },
+                {
+                    "year": 5,
+                    "reference_eur": 5104.49,
+                    "with_eur": 3211.7,
+                    "rate_eur": 2130.3,
+                    "maintenance_eur": 60.0,
+                    "replacement_eur": 0.0,
+                    "sum_eur": -6941.52
+                },
+                {
+                    "year": 6,
+                    "reference_eur": 5198.49,
+                    "with_eur": 3257.47,
+                    "rate_eur": 2130.3,
+                    "maintenance_eur": 60.0,
+                    "replacement_eur": 0.0,
+                    "sum_eur": -7190.81
+                },
+                {
+                    "year": 7,
+                    "reference_eur": 5294.9,
+                    "with_eur": 3304.15,
+                    "rate_eur": 2130.3,
+                    "maintenance_eur": 60.0,
+                    "replacement_eur": 0.0,
+                    "sum_eur": -7390.36
+                },
+                {
+                    "year": 8,
+                    "reference_eur": 5393.78,
+                    "with_eur": 3351.76,
+                    "rate_eur": 2130.3,
+                    "maintenance_eur": 60.0,
+                    "replacement_eur": 0.0,
+                    "sum_eur": -7538.64
+                },
+                {
+                    "year": 9,
+                    "reference_eur": 5495.21,
+                    "with_eur": 3400.33,
+                    "rate_eur": 2130.3,
+                    "maintenance_eur": 60.0,
+                    "replacement_eur": 0.0,
+                    "sum_eur": -7634.07
+                },
+                {
+                    "year": 10,
+                    "reference_eur": 5599.24,
+                    "with_eur": 3449.87,
+                    "rate_eur": 2130.3,
+                    "maintenance_eur": 60.0,
+                    "replacement_eur": 0.0,
+                    "sum_eur": -7675.0
+                },
+                {
+                    "year": 11,
+                    "reference_eur": 5705.95,
+                    "with_eur": 3500.4,
+                    "rate_eur": 2130.3,
+                    "maintenance_eur": 60.0,
+                    "replacement_eur": 0.0,
+                    "sum_eur": -7659.75
+                },
+                {
+                    "year": 12,
+                    "reference_eur": 5815.41,
+                    "with_eur": 3551.94,
+                    "rate_eur": 2130.3,
+                    "maintenance_eur": 60.0,
+                    "replacement_eur": 0.0,
+                    "sum_eur": -7586.59
+                },
+                {
+                    "year": 13,
+                    "reference_eur": 5927.69,
+                    "with_eur": 3604.51,
+                    "rate_eur": 2130.3,
+                    "maintenance_eur": 60.0,
+                    "replacement_eur": 0.0,
+                    "sum_eur": -7453.71
+                },
+                {
+                    "year": 14,
+                    "reference_eur": 6042.87,
+                    "with_eur": 3658.14,
+                    "rate_eur": 2130.3,
+                    "maintenance_eur": 60.0,
+                    "replacement_eur": 0.0,
+                    "sum_eur": -7259.28
+                },
+                {
+                    "year": 15,
+                    "reference_eur": 6161.03,
+                    "with_eur": 3712.83,
+                    "rate_eur": 2130.3,
+                    "maintenance_eur": 60.0,
+                    "replacement_eur": 0.0,
+                    "sum_eur": -7001.38
+                },
+                {
+                    "year": 16,
+                    "reference_eur": 6282.24,
+                    "with_eur": 3768.62,
+                    "rate_eur": 0.0,
+                    "maintenance_eur": 60.0,
+                    "replacement_eur": 3000.0,
+                    "sum_eur": -7547.77
+                },
+                {
+                    "year": 17,
+                    "reference_eur": 6406.59,
+                    "with_eur": 3825.53,
+                    "rate_eur": 0.0,
+                    "maintenance_eur": 60.0,
+                    "replacement_eur": 0.0,
+                    "sum_eur": -5026.71
+                },
+                {
+                    "year": 18,
+                    "reference_eur": 6534.15,
+                    "with_eur": 3883.57,
+                    "rate_eur": 0.0,
+                    "maintenance_eur": 60.0,
+                    "replacement_eur": 0.0,
+                    "sum_eur": -2436.13
+                },
+                {
+                    "year": 19,
+                    "reference_eur": 6665.03,
+                    "with_eur": 3942.77,
+                    "rate_eur": 0.0,
+                    "maintenance_eur": 60.0,
+                    "replacement_eur": 0.0,
+                    "sum_eur": 226.13
+                },
+                {
+                    "year": 20,
+                    "reference_eur": 6799.3,
+                    "with_eur": 4003.16,
+                    "rate_eur": 0.0,
+                    "maintenance_eur": 60.0,
+                    "replacement_eur": 0.0,
+                    "sum_eur": 2962.27
+                }
+            ]
+        },
+        "search": null,
+        "values": [
+            {
+                "key": "surface",
+                "value": "old",
+                "used": "old",
+                "unit": null,
+                "origin": "entered",
+                "suggested_from": "house",
+                "basis": "year_built",
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "efficiency",
+                "value": 0.9,
+                "used": 0.9,
+                "unit": "factor",
+                "origin": "assumption",
+                "suggested_from": "assumption",
+                "basis": "app",
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "jaz_reference",
+                "value": 3.0,
+                "used": 3.0,
+                "unit": "factor",
+                "origin": "assumption",
+                "suggested_from": "assumption",
+                "basis": "surface_large",
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "jaz",
+                "value": null,
+                "used": null,
+                "unit": "factor",
+                "origin": "open",
+                "suggested_from": null,
+                "basis": null,
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "jaz_field_test",
+                "value": 3.4,
+                "used": null,
+                "unit": "factor",
+                "origin": "source",
+                "suggested_from": "source",
+                "basis": "comparison_only",
+                "source": "de.ise.wp_qs_bestand",
+                "as_of": "2024",
+                "low": 2.6,
+                "high": 4.9,
+                "source_name": "Fraunhofer ISE",
+                "source_url": "https://www.ise.fraunhofer.de/de/forschungsprojekte/wp-qs-im-bestand.html",
+                "checked_on": "2026-12-10",
+                "source_status": "W",
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "hp_flow_max",
+                "value": 55.0,
+                "used": 55.0,
+                "unit": "°C",
+                "origin": "assumption",
+                "suggested_from": "assumption",
+                "basis": "app",
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "design_temperature",
+                "value": -12.0,
+                "used": -12.0,
+                "unit": "°C",
+                "origin": "assumption",
+                "suggested_from": "assumption",
+                "basis": "app",
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "hp_kw",
+                "value": 7.0,
+                "used": null,
+                "unit": "kW",
+                "origin": "measured",
+                "suggested_from": "measured",
+                "basis": "heat_load_from_consumption",
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "pellet_eur_per_kg",
+                "value": 0.463,
+                "used": 0.463,
+                "unit": "EUR/kg",
+                "origin": "source",
+                "suggested_from": "source",
+                "basis": "monthly_average",
+                "source": "de.depi.pellet_price",
+                "as_of": "2026-12",
+                "low": null,
+                "high": null,
+                "source_name": "Deutsches Pelletinstitut (DEPI)",
+                "source_url": "https://www.depi.de/pelletpreis-wirtschaftlichkeit/",
+                "checked_on": "2026-12-22",
+                "source_status": "W",
+                "derived": false,
+                "hint": null,
+                "detail": {
+                    "period": "2026-12",
+                    "kwh_per_kg": 4.8
+                }
+            },
+            {
+                "key": "pellets_efficiency",
+                "value": 0.9,
+                "used": 0.9,
+                "unit": "factor",
+                "origin": "assumption",
+                "suggested_from": "assumption",
+                "basis": "app",
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "model",
+                "value": "standard",
+                "used": "standard",
+                "unit": null,
+                "origin": "default",
+                "suggested_from": "default",
+                "basis": "app",
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "regression",
+                "value": "auto",
+                "used": "auto",
+                "unit": null,
+                "origin": "default",
+                "suggested_from": "default",
+                "basis": "app",
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "room_effect_pct",
+                "value": 10.2,
+                "used": 10.2,
+                "unit": "%",
+                "origin": "assumption",
+                "suggested_from": "assumption",
+                "basis": "heat_model",
+                "source": null,
+                "as_of": null,
+                "low": 9.3,
+                "high": 11.3,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": null,
+                "detail": {
+                    "carrier": "gas",
+                    "room_delta": -1.0,
+                    "limit_c": 15.0,
+                    "limit_spread_c": 1.0,
+                    "saved_kwh": 1707.5,
+                    "saved_kwh_low": 1553.5,
+                    "saved_kwh_high": 1890.2,
+                    "qty_kwh": 16770.7,
+                    "heat_kwh": 15476.9,
+                    "base_kwh_day": null,
+                    "summer_months": null,
+                    "cop_unchanged": false
+                }
+            },
+            {
+                "key": "pv_yield_per_kwp",
+                "value": 1081.0,
+                "used": 1081.0,
+                "unit": "kWh/kWp",
+                "origin": "assumption",
+                "suggested_from": "assumption",
+                "basis": "radiation_normal",
+                "source": "de.ise.lcoe_2024",
+                "as_of": "2024-07",
+                "low": null,
+                "high": 1184.0,
+                "source_name": "Fraunhofer ISE",
+                "source_url": "https://www.ise.fraunhofer.de/content/dam/ise/de/documents/publications/studies/DE2024_ISE_Studie_Stromgestehungskosten_Erneuerbare_Energien.pdf",
+                "checked_on": "2026-12-21",
+                "source_status": "W",
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "load_profile",
+                "value": "shapes",
+                "used": "shapes",
+                "unit": null,
+                "origin": "assumption",
+                "suggested_from": "assumption",
+                "basis": "two_shapes",
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "battery_efficiency",
+                "value": 0.9,
+                "used": 0.9,
+                "unit": "factor",
+                "origin": "source",
+                "suggested_from": "source",
+                "basis": "app",
+                "source": "de.ise.lcoe_2024",
+                "as_of": "2024-07",
+                "low": null,
+                "high": null,
+                "source_name": "Fraunhofer ISE",
+                "source_url": "https://www.ise.fraunhofer.de/content/dam/ise/de/documents/publications/studies/DE2024_ISE_Studie_Stromgestehungskosten_Erneuerbare_Energien.pdf",
+                "checked_on": "2026-12-21",
+                "source_status": "W",
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "battery_replacement_share",
+                "value": 0.45,
+                "used": null,
+                "unit": "factor",
+                "origin": "entered",
+                "suggested_from": "source",
+                "basis": "after_life_years",
+                "source": "de.ise.lcoe_2024",
+                "as_of": "2024-07",
+                "low": 0.4,
+                "high": 0.5,
+                "source_name": "Fraunhofer ISE",
+                "source_url": "https://www.ise.fraunhofer.de/content/dam/ise/de/documents/publications/studies/DE2024_ISE_Studie_Stromgestehungskosten_Erneuerbare_Energien.pdf",
+                "checked_on": "2026-12-21",
+                "source_status": "W",
+                "derived": true,
+                "hint": null,
+                "detail": {
+                    "life_years": 15
+                }
+            },
+            {
+                "key": "maintenance_eur_year",
+                "value": 208.0,
+                "used": 60.0,
+                "unit": "EUR/year",
+                "origin": "entered",
+                "suggested_from": "source",
+                "basis": "pv_per_kwp",
+                "source": "de.ise.lcoe_2024",
+                "as_of": "2024-07",
+                "low": null,
+                "high": null,
+                "source_name": "Fraunhofer ISE",
+                "source_url": "https://www.ise.fraunhofer.de/content/dam/ise/de/documents/publications/studies/DE2024_ISE_Studie_Stromgestehungskosten_Erneuerbare_Energien.pdf",
+                "checked_on": "2026-12-21",
+                "source_status": "W",
+                "derived": false,
+                "hint": null,
+                "detail": {
+                    "eur_per_kwp_year": 26.0,
+                    "life_years": 30
+                }
+            },
+            {
+                "key": "plug_factor",
+                "value": 0.7,
+                "used": 0.7,
+                "unit": "factor",
+                "origin": "assumption",
+                "suggested_from": "assumption",
+                "basis": "app",
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "plug_yield_per_kwp",
+                "value": 700.0,
+                "used": null,
+                "unit": "kWh/kWp",
+                "origin": "source",
+                "suggested_from": "source",
+                "basis": "comparison_only",
+                "source": "de.vz.plug_in_solar",
+                "as_of": "2026-07-24",
+                "low": null,
+                "high": null,
+                "source_name": "Verbraucherzentrale",
+                "source_url": "https://www.verbraucherzentrale.de/wissen/energie/erneuerbare-energien/balkonkraftwerk-solarstrom-vom-balkon-direkt-in-die-steckdose-44715",
+                "checked_on": "2026-12-21",
+                "source_status": "W",
+                "derived": true,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "plug_kwp_max",
+                "value": 2.0,
+                "used": null,
+                "unit": "kWp",
+                "origin": "source",
+                "suggested_from": "source",
+                "basis": "legal_limit",
+                "source": "de.eeg.8.5a",
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": "EEG",
+                "source_url": "https://www.gesetze-im-internet.de/eeg_2014/__8.html",
+                "checked_on": "2026-12-21",
+                "source_status": "W",
+                "derived": false,
+                "hint": null,
+                "detail": {
+                    "inverter_va": 800.0
+                }
+            },
+            {
+                "key": "feed_in_ct",
+                "value": null,
+                "used": 7.5,
+                "unit": "ct/kWh",
+                "origin": "entered",
+                "suggested_from": null,
+                "basis": null,
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": "feed_in_rate_at_commissioning",
+                "detail": null
+            },
+            {
+                "key": "district_ct",
+                "value": null,
+                "used": null,
+                "unit": "ct/kWh",
+                "origin": "open",
+                "suggested_from": null,
+                "basis": null,
+                "source": "de.avbfernwaermev.1a",
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": "AVBFernwärmeV",
+                "source_url": "https://www.gesetze-im-internet.de/avbfernw_rmev/__1a.html",
+                "checked_on": "2026-12-21",
+                "source_status": "W",
+                "derived": false,
+                "hint": "published_by_supplier",
+                "detail": null
+            },
+            {
+                "key": "district_base_eur_month",
+                "value": null,
+                "used": null,
+                "unit": "EUR/Monat",
+                "origin": "open",
+                "suggested_from": null,
+                "basis": null,
+                "source": "de.avbfernwaermev.1a",
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": "AVBFernwärmeV",
+                "source_url": "https://www.gesetze-im-internet.de/avbfernw_rmev/__1a.html",
+                "checked_on": "2026-12-21",
+                "source_status": "W",
+                "derived": false,
+                "hint": "published_by_supplier",
+                "detail": null
+            },
+            {
+                "key": "roof_heat_pct",
+                "value": 15.8,
+                "used": null,
+                "unit": "%",
+                "origin": "house",
+                "suggested_from": "house",
+                "basis": "insulation_physics",
+                "source": "de.banz.datenaufnahme_wg_2020",
+                "as_of": "2020-12-04",
+                "low": 15.8,
+                "high": 80.0,
+                "source_name": "BMWi und BMI (Bundesanzeiger)",
+                "source_url": "https://www.bundesanzeiger.de/pub/publication/qzQUGd8A3unSCCbVMcf/content/qzQUGd8A3unSCCbVMcf/BAnz%20AT%2004.12.2020%20B1.pdf",
+                "checked_on": "2026-12-21",
+                "source_status": "W",
+                "derived": false,
+                "hint": null,
+                "detail": {
+                    "area_m2": [
+                        93.1,
+                        93.1,
+                        186.2
+                    ],
+                    "u_before": [
+                        0.52,
+                        0.52,
+                        2.1
+                    ],
+                    "u_table": [
+                        0.7,
+                        2.1
+                    ],
+                    "calibration": 0.743,
+                    "u_after": 0.24,
+                    "thickness_cm": [
+                        9.0,
+                        9.0,
+                        14.8
+                    ],
+                    "saving_kwh": [
+                        2135.0,
+                        2135.0,
+                        28374.0
+                    ],
+                    "heat_kwh": 13501.0,
+                    "degree_days": 3414.0,
+                    "price_factor": 1.1471,
+                    "capped": true,
+                    "needed": true,
+                    "floors_assumed": 2,
+                    "ask": [],
+                    "reason_code": null,
+                    "sources": [
+                        "de.banz.datenaufnahme_wg_2020",
+                        "de.gmodg.anlage7",
+                        "de.iwu.kurzverfahren_2005",
+                        "de.iwu.kostenfunktionen_2024",
+                        "de.destatis.bpi_maintenance"
+                    ]
+                }
+            },
+            {
+                "key": "wall_heat_pct",
+                "value": 13.1,
+                "used": null,
+                "unit": "%",
+                "origin": "house",
+                "suggested_from": "house",
+                "basis": "comparison_only",
+                "source": "de.banz.datenaufnahme_wg_2020",
+                "as_of": "2020-12-04",
+                "low": 9.1,
+                "high": 80.0,
+                "source_name": "BMWi und BMI (Bundesanzeiger)",
+                "source_url": "https://www.bundesanzeiger.de/pub/publication/qzQUGd8A3unSCCbVMcf/content/qzQUGd8A3unSCCbVMcf/BAnz%20AT%2004.12.2020%20B1.pdf",
+                "checked_on": "2026-12-21",
+                "source_status": "W",
+                "derived": false,
+                "hint": null,
+                "detail": {
+                    "area_m2": [
+                        164.4,
+                        114.4,
+                        184.0
+                    ],
+                    "u_before": [
+                        0.371,
+                        0.371,
+                        1.4
+                    ],
+                    "u_table": [
+                        0.5,
+                        1.4
+                    ],
+                    "calibration": 0.743,
+                    "u_after": 0.24,
+                    "thickness_cm": [
+                        5.9,
+                        5.9,
+                        13.8
+                    ],
+                    "saving_kwh": [
+                        1770.0,
+                        1232.0,
+                        17487.0
+                    ],
+                    "heat_kwh": 13501.0,
+                    "degree_days": 3414.0,
+                    "price_factor": 1.1471,
+                    "capped": true,
+                    "needed": true,
+                    "floors_assumed": 2,
+                    "ask": [],
+                    "reason_code": null,
+                    "sources": [
+                        "de.banz.datenaufnahme_wg_2020",
+                        "de.gmodg.anlage7",
+                        "de.iwu.kurzverfahren_2005",
+                        "de.iwu.kostenfunktionen_2024",
+                        "de.destatis.bpi_maintenance"
+                    ]
+                }
+            },
+            {
+                "key": "wall_eur",
+                "value": 33442.0,
+                "used": null,
+                "unit": "EUR",
+                "origin": "house",
+                "suggested_from": "house",
+                "basis": "comparison_only",
+                "source": "de.iwu.kostenfunktionen_2024",
+                "as_of": "2024-08-08",
+                "low": 7806.0,
+                "high": 44761.0,
+                "source_name": "IWU",
+                "source_url": "https://iwu.de/fileadmin/publikationen/energie/2024_IWU_MuellerEtAl_WorkingPaper-Anpassung-Kostenfunktionen-2022-2023.pdf",
+                "checked_on": "2026-12-21",
+                "source_status": "W",
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "cellar_heat_pct",
+                "value": 16.6,
+                "used": null,
+                "unit": "%",
+                "origin": "house",
+                "suggested_from": "house",
+                "basis": "comparison_only",
+                "source": "de.banz.datenaufnahme_wg_2020",
+                "as_of": "2020-12-04",
+                "low": 16.6,
+                "high": 79.1,
+                "source_name": "BMWi und BMI (Bundesanzeiger)",
+                "source_url": "https://www.bundesanzeiger.de/pub/publication/qzQUGd8A3unSCCbVMcf/content/qzQUGd8A3unSCCbVMcf/BAnz%20AT%2004.12.2020%20B1.pdf",
+                "checked_on": "2026-12-21",
+                "source_status": "W",
+                "derived": false,
+                "hint": null,
+                "detail": {
+                    "area_m2": [
+                        93.1,
+                        93.1,
+                        186.2
+                    ],
+                    "u_before": [
+                        0.594,
+                        0.594,
+                        1.0
+                    ],
+                    "u_table": [
+                        0.8,
+                        1.0
+                    ],
+                    "calibration": 0.743,
+                    "u_after": 0.3,
+                    "thickness_cm": [
+                        6.6,
+                        6.6,
+                        9.3
+                    ],
+                    "saving_kwh": [
+                        2244.0,
+                        2244.0,
+                        10678.0
+                    ],
+                    "heat_kwh": 13501.0,
+                    "degree_days": 3414.0,
+                    "price_factor": 1.1471,
+                    "capped": false,
+                    "needed": true,
+                    "floors_assumed": 2,
+                    "ask": [],
+                    "reason_code": null,
+                    "sources": [
+                        "de.banz.datenaufnahme_wg_2020",
+                        "de.gmodg.anlage7",
+                        "de.iwu.kurzverfahren_2005",
+                        "de.iwu.kostenfunktionen_2024",
+                        "de.destatis.bpi_maintenance"
+                    ]
+                }
+            },
+            {
+                "key": "cellar_eur",
+                "value": 11023.0,
+                "used": null,
+                "unit": "EUR",
+                "origin": "house",
+                "suggested_from": "house",
+                "basis": "comparison_only",
+                "source": "de.iwu.kostenfunktionen_2024",
+                "as_of": "2024-08-08",
+                "low": 3395.0,
+                "high": 23493.0,
+                "source_name": "IWU",
+                "source_url": "https://iwu.de/fileadmin/publikationen/energie/2024_IWU_MuellerEtAl_WorkingPaper-Anpassung-Kostenfunktionen-2022-2023.pdf",
+                "checked_on": "2026-12-21",
+                "source_status": "W",
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "dryer_kwh_per_load",
+                "value": null,
+                "used": null,
+                "unit": "kWh",
+                "origin": "open",
+                "suggested_from": null,
+                "basis": null,
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "heat_pump_eur",
+                "value": 34898.0,
+                "used": 28000.0,
+                "unit": "EUR",
+                "origin": "entered",
+                "suggested_from": "source",
+                "basis": null,
+                "source": "de.vz_rlp.heat_pump_offers",
+                "as_of": "2026-07",
+                "low": 21099.0,
+                "high": 54168.0,
+                "source_name": "Verbraucherzentrale Rheinland-Pfalz",
+                "source_url": "https://www.verbraucherzentrale-rlp.de/media/34390/download",
+                "checked_on": "2026-12-21",
+                "source_status": "W",
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "hybrid_eur",
+                "value": null,
+                "used": 12000.0,
+                "unit": "EUR",
+                "origin": "entered",
+                "suggested_from": null,
+                "basis": null,
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "district_eur",
+                "value": null,
+                "used": 15000.0,
+                "unit": "EUR",
+                "origin": "entered",
+                "suggested_from": null,
+                "basis": null,
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "surface_eur",
+                "value": null,
+                "used": 6000.0,
+                "unit": "EUR",
+                "origin": "entered",
+                "suggested_from": null,
+                "basis": null,
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "roof_eur",
+                "value": 7836.0,
+                "used": 20000.0,
+                "unit": "EUR",
+                "origin": "entered",
+                "suggested_from": "house",
+                "basis": "insulation_physics",
+                "source": "de.iwu.kostenfunktionen_2024",
+                "as_of": "2024-08-08",
+                "low": 2359.0,
+                "high": 19344.0,
+                "source_name": "IWU",
+                "source_url": "https://iwu.de/fileadmin/publikationen/energie/2024_IWU_MuellerEtAl_WorkingPaper-Anpassung-Kostenfunktionen-2022-2023.pdf",
+                "checked_on": "2026-12-21",
+                "source_status": "W",
+                "derived": false,
+                "hint": null,
+                "detail": {
+                    "area_m2": [
+                        93.1,
+                        93.1,
+                        186.2
+                    ],
+                    "u_before": [
+                        0.52,
+                        0.52,
+                        2.1
+                    ],
+                    "u_table": [
+                        0.7,
+                        2.1
+                    ],
+                    "calibration": 0.743,
+                    "u_after": 0.24,
+                    "thickness_cm": [
+                        9.0,
+                        9.0,
+                        14.8
+                    ],
+                    "saving_kwh": [
+                        2135.0,
+                        2135.0,
+                        28374.0
+                    ],
+                    "heat_kwh": 13501.0,
+                    "degree_days": 3414.0,
+                    "price_factor": 1.1471,
+                    "capped": true,
+                    "needed": true,
+                    "floors_assumed": 2,
+                    "ask": [],
+                    "reason_code": null,
+                    "sources": [
+                        "de.banz.datenaufnahme_wg_2020",
+                        "de.gmodg.anlage7",
+                        "de.iwu.kurzverfahren_2005",
+                        "de.iwu.kostenfunktionen_2024",
+                        "de.destatis.bpi_maintenance"
+                    ]
+                }
+            },
+            {
+                "key": "pv_eur_per_kwp",
+                "value": 1820.0,
+                "used": 1500.0,
+                "unit": "EUR/kWp",
+                "origin": "entered",
+                "suggested_from": "source",
+                "basis": "by_size",
+                "source": "de.vz_nrw.pv_offers",
+                "as_of": "2026-11-03",
+                "low": 1000.0,
+                "high": 2090.0,
+                "source_name": "Verbraucherzentrale NRW",
+                "source_url": "https://www.verbraucherzentrale.de/wissen/energie/erneuerbare-energien/was-kostet-eine-photovoltaikanlage-49155",
+                "checked_on": "2026-12-21",
+                "source_status": "W",
+                "derived": false,
+                "hint": null,
+                "detail": {
+                    "bands": [
+                        [
+                            4.0,
+                            6.0,
+                            2090.0
+                        ],
+                        [
+                            6.0,
+                            8.0,
+                            1820.0
+                        ],
+                        [
+                            8.0,
+                            9.0,
+                            1520.0
+                        ],
+                        [
+                            9.0,
+                            10.0,
+                            1410.0
+                        ],
+                        [
+                            10.0,
+                            12.0,
+                            1290.0
+                        ],
+                        [
+                            12.0,
+                            14.0,
+                            1240.0
+                        ],
+                        [
+                            14.0,
+                            16.0,
+                            1220.0
+                        ],
+                        [
+                            16.0,
+                            30.0,
+                            1010.0
+                        ]
+                    ],
+                    "range_source": "de.ise.lcoe_2024"
+                }
+            },
+            {
+                "key": "battery_eur_per_kwh",
+                "value": 510.0,
+                "used": 600.0,
+                "unit": "EUR/kWh",
+                "origin": "entered",
+                "suggested_from": "source",
+                "basis": "by_size",
+                "source": "de.vz_nrw.pv_offers",
+                "as_of": "2026-11-03",
+                "low": 360.0,
+                "high": 1000.0,
+                "source_name": "Verbraucherzentrale NRW",
+                "source_url": "https://www.verbraucherzentrale.de/wissen/energie/erneuerbare-energien/was-kostet-eine-photovoltaikanlage-49155",
+                "checked_on": "2026-12-21",
+                "source_status": "W",
+                "derived": false,
+                "hint": null,
+                "detail": {
+                    "bands": [
+                        [
+                            4.0,
+                            6.0,
+                            510.0
+                        ],
+                        [
+                            6.0,
+                            8.0,
+                            480.0
+                        ],
+                        [
+                            8.0,
+                            10.0,
+                            410.0
+                        ],
+                        [
+                            10.0,
+                            12.0,
+                            390.0
+                        ],
+                        [
+                            12.0,
+                            16.0,
+                            360.0
+                        ]
+                    ],
+                    "range_source": "de.ise.lcoe_2024"
+                }
+            },
+            {
+                "key": "plug_eur",
+                "value": 400.0,
+                "used": 600.0,
+                "unit": "EUR",
+                "origin": "entered",
+                "suggested_from": "source",
+                "basis": null,
+                "source": "de.vz.plug_in_solar",
+                "as_of": "2026-07-24",
+                "low": 300.0,
+                "high": 500.0,
+                "source_name": "Verbraucherzentrale",
+                "source_url": "https://www.verbraucherzentrale.de/wissen/energie/erneuerbare-energien/balkonkraftwerk-solarstrom-vom-balkon-direkt-in-die-steckdose-44715",
+                "checked_on": "2026-12-21",
+                "source_status": "W",
+                "derived": true,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "boiler_new_eur",
+                "value": null,
+                "used": 11000.0,
+                "unit": "EUR",
+                "origin": "entered",
+                "suggested_from": null,
+                "basis": null,
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "disconnect_eur",
+                "value": null,
+                "used": null,
+                "unit": "EUR",
+                "origin": "open",
+                "suggested_from": null,
+                "basis": null,
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "subsidy_eur",
+                "value": null,
+                "used": 9000.0,
+                "unit": "EUR",
+                "origin": "entered",
+                "suggested_from": null,
+                "basis": "depends_on_household",
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": "subsidy_by_application",
+                "detail": null
+            },
+            {
+                "key": "pellets_eur",
+                "value": null,
+                "used": null,
+                "unit": "EUR",
+                "origin": "open",
+                "suggested_from": null,
+                "basis": null,
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "loan_interest_pct",
+                "value": 4.3,
+                "used": 4.0,
+                "unit": "%",
+                "origin": "entered",
+                "suggested_from": "source",
+                "basis": "new_housing_loans",
+                "source": "de.bbk.sud119",
+                "as_of": "2026-12-02",
+                "low": 3.72,
+                "high": 4.3,
+                "source_name": "Deutsche Bundesbank",
+                "source_url": "https://api.statistiken.bundesbank.de/rest/data/BBIM1/M.DE.B.A2C.P.R.A.2250.EUR.N",
+                "checked_on": "2026-12-21",
+                "source_status": "W",
+                "derived": false,
+                "hint": null,
+                "detail": {
+                    "period": "2026-10"
+                }
+            },
+            {
+                "key": "loan_years",
+                "value": 10,
+                "used": 15,
+                "unit": "years",
+                "origin": "entered",
+                "suggested_from": "default",
+                "basis": "app",
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "power_pct_year",
+                "value": 0.0,
+                "used": 2.0,
+                "unit": "%/year",
+                "origin": "entered",
+                "suggested_from": "default",
+                "basis": "neutral",
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "fuel_pct_year",
+                "value": 0.0,
+                "used": 3.0,
+                "unit": "%/year",
+                "origin": "entered",
+                "suggested_from": "default",
+                "basis": "neutral",
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "water_pct_year",
+                "value": 0.0,
+                "used": 0.0,
+                "unit": "%/year",
+                "origin": "default",
+                "suggested_from": "default",
+                "basis": "neutral",
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "feed_in_pct_year",
+                "value": 0.0,
+                "used": 0.0,
+                "unit": "%/year",
+                "origin": "default",
+                "suggested_from": "default",
+                "basis": "neutral",
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "co2_scenario_eur_t",
+                "value": null,
+                "used": null,
+                "unit": "EUR/t",
+                "origin": "open",
+                "suggested_from": null,
+                "basis": "forecast_scenario",
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": null,
+                "detail": {
+                    "assumed_from": 2028,
+                    "assumed_eur_t": 65.0
+                }
+            },
+            {
+                "key": "co2_scenario_from",
+                "value": 2028,
+                "used": null,
+                "unit": "year",
+                "origin": "default",
+                "suggested_from": "default",
+                "basis": "forecast_scenario",
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": null,
+                "detail": null
+            },
+            {
+                "key": "ev_km",
+                "value": 11312.0,
+                "used": 10000.0,
+                "unit": "km/year",
+                "origin": "entered",
+                "suggested_from": "source",
+                "basis": "battery_electric_average",
+                "source": "de.kba.vk_2025",
+                "as_of": "2026-09-09",
+                "low": null,
+                "high": null,
+                "source_name": "Kraftfahrt-Bundesamt",
+                "source_url": "https://www.kba.de/DE/Presse/Pressemitteilungen/Allgemein/2026/pm38_2026_verkehr_in_kilometern.html",
+                "checked_on": "2026-12-21",
+                "source_status": "W",
+                "derived": false,
+                "hint": null,
+                "detail": {
+                    "year": 2025
+                }
+            },
+            {
+                "key": "ev_kwh_per_100km",
+                "value": null,
+                "used": 18.0,
+                "unit": "kWh/100km",
+                "origin": "entered",
+                "suggested_from": null,
+                "basis": "test_range_only",
+                "source": "de.adac.ecotest",
+                "as_of": "2026-11-05",
+                "low": 13.4,
+                "high": 29.7,
+                "source_name": "ADAC Ecotest",
+                "source_url": "https://www.adac.de/rund-ums-fahrzeug/elektromobilitaet/elektroauto/stromverbrauch-elektroautos-adac-test/",
+                "checked_on": "2026-12-21",
+                "source_status": "S",
+                "derived": false,
+                "hint": "vehicle_data_sheet",
+                "detail": null
+            },
+            {
+                "key": "p14a_ap_ct",
+                "value": null,
+                "used": null,
+                "unit": "ct/kWh",
+                "origin": "open",
+                "suggested_from": null,
+                "basis": "module1_amount",
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": "grid_price_sheet",
+                "detail": {
+                    "module1_eur": null,
+                    "from": null,
+                    "net": false
+                }
+            },
+            {
+                "key": "p14a_install_eur",
+                "value": null,
+                "used": null,
+                "unit": "EUR",
+                "origin": "open",
+                "suggested_from": null,
+                "basis": null,
+                "source": null,
+                "as_of": null,
+                "low": null,
+                "high": null,
+                "source_name": null,
+                "source_url": null,
+                "checked_on": null,
+                "source_status": null,
+                "derived": false,
+                "hint": "second_metering_point",
+                "detail": null
+            }
+        ],
+        "steps": [
+            {
+                "for": "saved",
+                "key": "room",
+                "values": {
+                    "lines": [
+                        {
+                            "carrier": "gas",
+                            "qty_before": 16770.7,
+                            "qty_after": 15063.3,
+                            "ct_before": 9.4,
+                            "ct_after": 9.4,
+                            "fixed_before": 154.8,
+                            "fixed_after": 154.8,
+                            "eur_before": 1731.25,
+                            "eur_after": 1570.75
+                        }
+                    ]
+                },
+                "result": {
+                    "eur_year": -160.5
+                }
+            },
+            {
+                "for": "reference",
+                "key": "ev",
+                "values": {
+                    "lines": [
+                        {
+                            "carrier": "strom",
+                            "qty_before": 4109.4,
+                            "qty_after": 5909.4,
+                            "ct_before": 29.4,
+                            "ct_after": 29.4,
+                            "fixed_before": 154.8,
+                            "fixed_after": 154.8,
+                            "eur_before": 1362.98,
+                            "eur_after": 1892.18
+                        }
+                    ]
+                },
+                "result": {
+                    "eur_year": 529.2
+                }
+            },
+            {
+                "for": "invested",
+                "key": "heating",
+                "values": {
+                    "heat_kwh": 13556.9,
+                    "efficiency": 0.9,
+                    "hp_heat_kwh": 13556.9,
+                    "jaz": 3.08,
+                    "hp_power_kwh": 4406.7,
+                    "surface": "large",
+                    "rod_kwh": 0.0,
+                    "sun_share": null,
+                    "break_even_cop": 2.81,
+                    "lines": [
+                        {
+                            "carrier": "gas",
+                            "qty_before": 15063.3,
+                            "qty_after": 0.0,
+                            "ct_before": 9.4,
+                            "ct_after": null,
+                            "fixed_before": 154.8,
+                            "fixed_after": 0.0,
+                            "eur_before": 1570.75,
+                            "eur_after": 0.0
+                        },
+                        {
+                            "carrier": "strom",
+                            "qty_before": 5909.4,
+                            "qty_after": 10316.1,
+                            "ct_before": 29.4,
+                            "ct_after": 29.4,
+                            "fixed_before": 154.8,
+                            "fixed_after": 154.8,
+                            "eur_before": 1892.18,
+                            "eur_after": 3187.74
+                        }
+                    ]
+                },
+                "result": {
+                    "eur_year": -275.19
+                }
+            },
+            {
+                "for": "invested",
+                "key": "pv",
+                "values": {
+                    "kwp": 8.0,
+                    "yield_kwh": 8651.2,
+                    "lines": [
+                        {
+                            "carrier": "strom",
+                            "qty_before": 10316.1,
+                            "qty_after": 7847.4,
+                            "ct_before": 29.4,
+                            "ct_after": 29.4,
+                            "fixed_before": 154.8,
+                            "fixed_after": 154.8,
+                            "eur_before": 3187.74,
+                            "eur_after": 2461.93
+                        },
+                        {
+                            "carrier": "pv_einspeisung",
+                            "qty_before": 0.0,
+                            "qty_after": 6182.4,
+                            "ct_before": null,
+                            "ct_after": -7.5,
+                            "fixed_before": 0.0,
+                            "fixed_after": 0.0,
+                            "eur_before": 0.0,
+                            "eur_after": -463.68
+                        }
+                    ]
+                },
+                "result": {
+                    "eur_year": -1189.49
+                }
+            },
+            {
+                "for": "invested",
+                "key": "battery",
+                "values": {
+                    "battery_kwh": 5.0,
+                    "lines": [
+                        {
+                            "carrier": "strom",
+                            "qty_before": 7847.4,
+                            "qty_after": 6664.2,
+                            "ct_before": 29.4,
+                            "ct_after": 29.4,
+                            "fixed_before": 154.8,
+                            "fixed_after": 154.8,
+                            "eur_before": 2461.93,
+                            "eur_after": 2114.07
+                        },
+                        {
+                            "carrier": "pv_einspeisung",
+                            "qty_before": 6182.4,
+                            "qty_after": 4867.8,
+                            "ct_before": -7.5,
+                            "ct_after": -7.5,
+                            "fixed_before": 0.0,
+                            "fixed_after": 0.0,
+                            "eur_before": -463.68,
+                            "eur_after": -365.08
+                        }
+                    ]
+                },
+                "result": {
+                    "eur_year": -249.26
+                }
+            },
+            {
+                "for": "money",
+                "key": "net",
+                "values": {
+                    "items": [
+                        {
+                            "key": "heat_pump",
+                            "eur": 28000.0
+                        },
+                        {
+                            "key": "surface",
+                            "eur": 6000.0
+                        },
+                        {
+                            "key": "pv",
+                            "eur": 12000.0
+                        },
+                        {
+                            "key": "battery",
+                            "eur": 3000.0
+                        }
+                    ],
+                    "subsidy_eur": 9000.0,
+                    "avoided_eur": 11000.0
+                },
+                "result": {
+                    "net_eur": 29000.0
+                }
+            },
+            {
+                "for": "money",
+                "key": "rate",
+                "values": {
+                    "loan_eur": 24000.0,
+                    "interest_pct": 4.0,
+                    "months": 180
+                },
+                "result": {
+                    "rate_eur_month": 177.53
+                }
+            },
+            {
+                "for": "money",
+                "key": "paid",
+                "values": {
+                    "own_eur": 5000.0,
+                    "saving_eur_year": 1713.94,
+                    "rate_eur_month": 177.53,
+                    "maintenance_eur_year": 60.0
+                },
+                "result": {
+                    "paid_month": 227
+                }
+            }
+        ],
+        "missing": [
+            {
+                "key": "p14a_ap_ct",
+                "for": "p14a"
+            }
+        ],
+        "not_included": [
+            "tax",
+            "pv_ageing",
+            "negative_price_hours",
+            "norm_heat_load",
+            "hydraulic_balance",
+            "heat_pump_power_limit",
+            "sub_hour_peaks"
+        ],
+        "warnings": [
+            {
+                "code": "interpolated",
+                "carrier": "gas",
+                "months": 3
+            },
+            {
+                "code": "power_meter_ambiguous",
+                "count": 3
+            },
+            {
+                "code": "interpolated",
+                "carrier": "wasser",
+                "months": 2
+            }
+        ],
+        "p14a": {
+            "year": 2027,
+            "ap_ct": null,
+            "ap_origin": "open",
+            "module1_contract": null,
+            "household": {
+                "meter_id": "m_strom_haus",
+                "module": null
+            },
+            "module": "best",
+            "new_point": "cascade",
+            "install_eur": null,
+            "lever_devices": [],
+            "saved": null,
+            "reference": {
+                "total_eur": null,
+                "devices": [],
+                "missing": [
+                    {
+                        "key": "p14a_ap_ct",
+                        "for": "p14a"
+                    }
+                ]
+            },
+            "invested": {
+                "total_eur": null,
+                "devices": [],
+                "missing": [
+                    {
+                        "key": "p14a_ap_ct",
+                        "for": "p14a"
+                    }
+                ]
+            }
+        }
+    }
+}
