@@ -108,6 +108,7 @@ und Gegenprobe; der Länderkern und F1045 werden an echten Rechnungen und mit un
 | — | **Prognose der Wärmepumpe und der PV nach dem Wetter, neuer Anlauf** (#38): Heizgrenze statt zweitem Term, nicht stationäre Grundlast, neues Maß für den Monatsfehler; Schalter `HeatPumpWeather`, `PvWeatherModel` | L | N1028, Daten aus #38 | Vorstudie 2026-11-18 |
 | — | **Home Assistant:** Kosten als eigene Statistik (Menge aus Home Assistant mal Preis aus der App) | M | F1048 | Planung 2026-12-09 |
 | — | **Umzug-Vorlagen** für verbreitete Dateiformate, je Vorlage mit echter Datei | S–M | Umzug-Mechanik (v3.15) | Planung 2026-12-09 |
+| — | **PV-Einspeisung bei „Reicht mein Abschlag?“** ([#132](https://github.com/Bingerminger/energietracker/issues/132)): eigene Zeile in der Übersicht, nur mit Abschlagsplan, Richtung umgekehrt wie beim Bezug | S | Abschlagsplan (#128, v3.15) | Discussion #126, 2026-12-25 |
 | — | **v4.0.0 vorbereiten:** Konzept „Mehrere Objekte“ und Umfrage in Discussions → Polls | S | — | Planung 2026-10-28 |
 
 ### Länder-Release (ohne Nummer)
