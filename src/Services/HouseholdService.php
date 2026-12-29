@@ -825,8 +825,8 @@ final class HouseholdService
      * Elternzähler mit Unterzählern bleibt gesperrt (400 `errors.meter.isParent`, dieselbe Meldung wie ohne
      * `with_data`): Die Unterzähler verlören ihren Bezug, und ihr Verbrauch zählte danach doppelt. Vorher ein Snapshot
      * (Anlass `delete`; ohne ihn 409, nichts gelöscht). Belege an gelöschten Ablesungen, Zeiträumen, Rechnungen und
-     * Verträgen verlieren ihren Verweis (nach 24 h aufgeräumt wie jeder verwaiste Beleg). Termine am Zähler bleiben,
-     * wie beim Löschen ohne Daten.
+     * Verträgen verlieren ihren Verweis und bleiben unter „Dokumente“; nur Fotos von Ablesungen und Zeiträumen gehen
+     * nach 24 h (unlinkAttachments). Termine am Zähler bleiben, wie beim Löschen ohne Daten.
      *
      * @return array{deleted:true, snapshot:string, removed:array<string,int>}
      */
@@ -921,7 +921,7 @@ final class HouseholdService
         }
     }
 
-    /** Belege lösen, deren Verweis `$match` trifft (wie AttachmentService::unlinkRef: ab jetzt 24 h bis zum Aufräumen). */
+    /** Belege lösen, deren Verweis `$match` trifft (wie AttachmentService::unlinkRef). */
     private function unlinkAttachments(callable $match): void
     {
         $all = $this->store->read(AttachmentService::INDEX, []);
@@ -932,8 +932,10 @@ final class HouseholdService
             $all[$i]['ref'] = null;
             $all[$i]['unlinked_at'] = date('c');
             // v3.15.0 (#124) — Unterlagen (PDF) bleiben unter „Dokumente“ ohne Bezug; Fotos von Ständen gehen mit den Werten
-            // (nach 24 h, die Sicherung davor hat sie)
-            if (($a['mime'] ?? '') === 'application/pdf') $all[$i]['unlinked_from'] = (string)($a['ref']['type'] ?? '');
+            // (nach 24 h, die Sicherung davor hat sie). v3.15.1 (#143) — auch ein Foto ist eine Unterlage, wenn es an einer
+            // Rechnung oder einem Vertrag hing: Nur Fotos von Ablesungen und Zeiträumen gehen
+            $from = (string)($a['ref']['type'] ?? '');
+            if (($a['mime'] ?? '') === 'application/pdf' || !in_array($from, ['reading', 'period'], true)) $all[$i]['unlinked_from'] = $from;
             $changed = true;
         }
         if ($changed) $this->store->write(AttachmentService::INDEX, array_values($all));

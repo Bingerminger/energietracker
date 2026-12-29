@@ -105,6 +105,17 @@ the limits of half a year. Example (made up): 75 m², moving in on 1 July,
 0.18139 kg ÷ 75 m² = 12.1 kg per m², **stage 4, 30 %** (before: 26.6 kg per m²,
 stage 10, 95 %).
 
+<!-- doc-claim: co2-one-amount (OneAmountPerYearTest) -->
+*(v3.15.1)* **The same amount for a whole year and a part of it:** if you rarely
+read your gas meter, the app splits the amount between two readings over the
+years by degree days, as for your contract
+([basics](../verstehen/00-overview.md#split-at-a-price-change-since-v3150)). This
+now also applies to the whole year. Up to v3.15.0 a whole year counted the
+consumption by days, and moving in on 2 instead of 1 January could change the
+stage. Example (made up): 68 m², gas only read on 1 May, first 13,000 kWh, in the
+year after 8,000 kWh: the calendar year in between has 27.7 kg per m²,
+**stage 5, 40 %** (before: 25.7 kg per m², stage 4, 30 %).
+
 ## 5. Self-contained heating: work it out and claim it
 
 **1. Record consumption.** Gas as usual with readings and a contract, heating
@@ -118,6 +129,20 @@ card **“According to the bill”**
 — the supplier states the amount including VAT (§ 3(3)) — and the **bill
 date**. The app then uses the
 supplier’s figures, and the deadline follows from the bill date.
+
+<!-- doc-claim: co2-two-bills (Co2TwoBillsInAYearTest) -->
+*(v3.15.1)* **Two bills in one year** (change of supplier): if one is still
+missing or carries no CO₂ information, the app works out **the remaining days from
+your consumption** and says on the card for how many kg. Up to v3.15.0 the
+emissions of the first bill counted as those of the whole year. Example (made up):
+72 m², change on 1 May 2025, first bill 1,124.6 kg, then 5,300 kWh on the meter:
+29.0 kg per m², **stage 5, 40 %, refund 54.61 €** (before: 15.6 kg per m²,
+stage 2, 10 %, 7.36 €).
+
+Nothing is filled in where days could count twice: if a bill starts before the
+year or the next one also covers the remaining days. If the days then differ by
+more than two weeks, the card says: “The emissions cover … instead of … days”.
+<!-- /doc-claim -->
 
 **3. Enter reductions.** In the “Edit tenancy” dialog, field group **“CO₂ costs
 (CO2KostAufG)”**:
@@ -168,7 +193,9 @@ form **within twelve months of the date the supplier billed you** (§ 6(2),
 third sentence) — an email counts as text form. The app takes the gas bill’s
 **bill date** as the billing date, without a date the day after the billing
 period, and puts the deadline in the agenda and calendar
-([section 7](#7-deadline-in-the-calendar)).
+([section 7](#7-deadline-in-the-calendar)). *(v3.15.1)* If two gas bills ended in
+the year, each has its own deadline; the app names **the next one that is still
+open**. Up to v3.15.0 it only named that of the last bill.
 
 ## 6. Central heating: check the statement
 
@@ -212,6 +239,10 @@ more deadline:
 Without a recorded gas bill for the year there is no deadline — the app does not
 know the billing date then. A click leads to the Tenancy page.
 
+*(v3.15.1)* With two bills in the year there is one entry, first with the earlier
+deadline. Once you tick it off or the deadline has passed, the next one follows.
+Only bills from the time of the tenancy count.
+
 ## 8. Limits
 
 - **The case is inferred.** If you cook with gas but heat through central
@@ -221,6 +252,11 @@ know the billing date then. A click leads to the Tenancy page.
 - **Standard factor and calendar year.** Without a gas bill the app uses the
   standard factor and the calendar year’s consumption. What counts is the
   supplier’s bill — record it when money is at stake.
+- **Bills across the turn of the year** count in full for the year in which they
+  end ([CO₂ price, limits](../verstehen/16-co2-preis.md#7-limits)). An annual bill
+  from October to September is thus a whole year. If a short one is added, for
+  example after a change of supplier, more days stand against the limits of one
+  year; the card then names both numbers.
 - **Heating oil** is included in the calculation, but a deadline only arises
   from a gas bill.
 - **District heating and heat** are not calculated in the self-contained case;

@@ -354,6 +354,37 @@ final class McpKnownNumbersInNamesTest extends McpReadTestCase
         }
     }
 
+    /** v3.15.1 — Härtung der Maske für Kennnummern: Namen und Titel an jeder Stelle der Nummer, bekannt oder nicht. */
+    public function testHardeningOfTheMaskEveryPosition(): void
+    {
+        $long = '2236067977499789';
+        $m = IdentifierMask::of([self::CUSTOMER, $long]);
+        $n = 0;
+        foreach ([...array_merge(...array_values(self::INVISIBLE_BY_KIND)), 0xE000, 0x0332, 0x20E3] as $cp) {
+            $c = mb_chr($cp, 'UTF-8');
+            $why = sprintf('U+%04X', $cp);
+            for ($i = 1; $i < strlen(self::CUSTOMER); $i++) {
+                $split = fn(string $number): string => substr($number, 0, $i) . $c . substr($number, $i);
+                self::assertSame('Rückruf […]', $m->name('Rückruf ' . $split(self::CUSTOMER)), "$why, Stelle $i");
+                self::assertSame('Rückruf […]', $m->name('Rückruf ' . $split('9876543210')), "$why, Stelle $i: eine Nummer, die der Haushalt nicht kennt");
+                $n++;
+            }
+            self::assertSame('Rückruf […] prüfen', $m->name('Rückruf ' . implode($c, [substr($long, 0, 5), substr($long, 5, 6), substr($long, 11)]) . ' prüfen'), "$why, zweimal");
+        }
+        self::assertSame(36 * 9, $n, 'alle Zeichen und Stellen geprüft');
+        for ($i = 1; $i < strlen(self::CUSTOMER); $i++) {
+            self::assertSame('Rückruf […]', $m->name('Rückruf ' . substr(self::CUSTOMER, 0, $i) . "\u{2800}" . substr(self::CUSTOMER, $i)), "leeres Zeichen, Stelle $i");
+        }
+        // mit einem Trennzeichen daneben, und eine Nummer mit Buchstaben
+        $m = IdentifierMask::of([self::CUSTOMER, 'ABCD1234567EFGH']);
+        self::assertSame('Rückruf […] prüfen', $m->name("Rückruf 3141\u{200B} 592653 prüfen"));
+        self::assertSame('Rückruf […] prüfen', $m->name("Rückruf 3141-\u{00AD}592653 prüfen"));
+        foreach ([2, 4, 6, 11, 13] as $i) {
+            self::assertSame('Zähler […]', $m->name('Zähler ' . substr('ABCD1234567EFGH', 0, $i) . "\u{200B}" . substr('ABCD1234567EFGH', $i)), "Stelle $i");
+        }
+        self::assertSame('Rückruf ' . self::CUSTOMER, IdentifierMask::off()->name("Rückruf 3141\u{200B}592653"), 'mit dem Schalter, wie sie zu sehen ist');
+    }
+
     /**
      * Gegenprobe: Namen mit Umlauten, Akzenten, Bindestrichen, andere Schriften und Emojis bleiben, wie sie sind. Die
      * Paare darunter zeigen, warum ganze Kategorien nicht taugen: Das sichtbare Zeichen bleibt, das ignorierbare

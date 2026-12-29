@@ -135,7 +135,12 @@ erfassen“ nennt die Gutschriften, die als Posten in die Rechnung gehen.
   Belegstelle, gilt er auch aus derselben Textzeile, wenn das Modell genau ihn
   nennt, aus einer Steuerspalte (Kopf „USt %“ über der Zeile, die Zahl ohne
   „%“) oder aus der einen Umsatzsteuerzeile der Rechnung; weist sie zwei Sätze
-  aus, rechnet die App nicht um. *(v3.15.0)* Steht im Kopf der Preistabelle
+  aus, rechnet die App nicht um. *(v3.15.1)* Auf einer Wasserrechnung mit
+  mehreren Sparten zählt diese Zeile nicht für Nettopreise: Der Satz kann zu
+  einer anderen Sparte gehören (etwa Trinkwasser mit 7 %, Abwasser ohne
+  Umsatzsteuer). Steht er nicht beim Preis selbst oder steht dort „0 %“, bleibt
+  der Preis offen; mit „Stimmt“ gilt er wie gedruckt. *(v3.15.0)* Steht im Kopf
+  der Preistabelle
   „netto“, das Modell sagt aber „brutto“ (oder umgekehrt), bleibt die Marke, und
   der Preis geht nicht in einen Vertrag aus der Rechnung. Das prüft erst ein
   neues Auslesen.
@@ -283,7 +288,10 @@ Ein neuer Vertrag braucht Beginn, Versorger und Preise, nicht den Abschlag.
 Fehlt der Abschlag, entsteht der Vertrag ohne ihn; ist er unsicher gelesen,
 übernimmt der Vertrag ihn nicht. Beides steht unter dem Vorschlag als offener
 Punkt („Fehlt im Dokument, später nachtragen: Abschlag“), bis du den Wert
-bestätigst oder korrigierst. **„Übernehmen“** schreibt genau das Angehakte —
+bestätigst oder korrigierst. *(v3.15.1)* **Nichts fällt still weg:** Jeder Preis
+und jeder Abschlag der Rechnung steht im Vorschlag oder dort als offener Punkt,
+auch ein Abschlag ohne lesbaren Beginn und ein unsicher gelesener Fälligkeitstag.
+**„Übernehmen“** schreibt genau das Angehakte —
 über dieselben Dienste und Prüfungen wie die Handeingabe. Was es gibt:
 
 | Dokument | Vorschläge |
@@ -323,7 +331,15 @@ auch für Wasser, und hakt ihn vorab an. Er übernimmt:
 - **Bestandteile als ein Preis**: Basis- und Bereitstellungspreis einer Sparte
   ergeben zusammen den Grundpreis je Monat (ein Jahrespreis geteilt durch 12),
   Arbeitspreis, Energiesteuer und CO₂-Preis desselben Tags zusammen den
-  Arbeitspreis. Unter dem Vorschlag steht, woraus jeder Preis entsteht,
+  Arbeitspreis. Unter dem Vorschlag steht, woraus jeder Preis entsteht.
+  *(v3.15.1)* Lassen sich mehrere Arbeitspreise desselben Tags nicht
+  zusammenzählen (etwa Tag- und Nachttarif an einem Zähler), wählt die App
+  keinen: Der Preis bleibt offen, und der Vertrag ist nicht vorab angehakt.
+  Verwirf die Zeile, die nicht gilt, oder trag den Preis selbst ein.
+  Ebenso bleibt ein Preis offen, bei dem die App Einheit, Tag oder Sparte nicht
+  erkannt hat, und ein Grundpreis ohne „je Monat“ oder „je Jahr“: Unter dem
+  Vorschlag steht „Unsicher gelesen, nicht übernommen“ mit dem Feld, auch nach
+  „Stimmt“. Mit „Korrigieren“ trägst du die Angabe nach,
 - bei Wasser **alle drei Sparten**: Trinkwasser und Schmutzwasser je m³ und mit
   ihrem Grundpreis, Niederschlagswasser je m² und Jahr mit der Fläche laut
   Rechnung,
@@ -374,7 +390,9 @@ Monate oder an den genannten Terminen; nach dem letzten genannten Termin geht
 es jährlich zu denselben Tagen weiter. *(v3.14.0)* Decken die Termine kein
 ganzes Jahr (etwa nach einem Einzug), geht es im Takt des Plans weiter, als
 „angenommen“, bis du den neuen Plan einträgst. Ohne „ab“ beginnt der Plan am ersten
-Termin. Unsicher gelesene Termine zählen nicht. Den Rhythmus nimmt die App aus
+Termin. *(v3.15.1)* Nennt die Rechnung nur **einen** Termin („130 € monatlich,
+erstmals fällig am 01.04.“), ist er der Beginn: Danach geht es im Rhythmus der
+Rechnung weiter, ohne Angabe monatlich. Unsicher gelesene Termine zählen nicht. Den Rhythmus nimmt die App aus
 den Terminen, wenn mindestens zwei gleichmäßig auseinanderliegen (ein, zwei oder
 drei Monate, ein Termin darf bis zu drei Tage verschoben sein, etwa wegen eines
 Wochenendes); sonst aus der Angabe der Rechnung, gelesen in jeder Sprache der
@@ -385,6 +403,14 @@ die Kernaussage beurteilt den neuen Abschlag dann je Termin, nicht je Monat. Wie
 Saldo, Vorschlag und Prognose damit rechnen, steht unter
 [Wasser](../verstehen/03-wasser.md#abschläge-alle-zwei-oder-drei-monate-v390);
 das gilt für jede Verbrauchsart.
+
+**Verträge aus Rechnungen vor v3.15.1:** Bis v3.15.0 zählte ein monatlicher
+Abschlag mit nur einem Termin **einmal im Jahr**. Diese Zeilen ändert die App
+nicht von selbst. Du erkennst sie am Vertrag: Unter der Abschlagszeile steht ein
+einzelner Tag, etwa „Termine laut Rechnung: 01.04.2026, danach jährlich zu
+denselben Tagen“. Zahlst du monatlich, stell den Rhythmus der Zeile auf „alle 2
+Monate“, gleich wieder auf „jeden Monat“ und speichere: Der Termin entfällt, und
+der Saldo stimmt.
 
 ### Preisänderung: deine Rechte *(v3.11.0)*
 
@@ -419,7 +445,9 @@ endet mit „Hinweis, keine Rechtsberatung“, die Quellen stehen als Links daru
   Fehlt er, behandelt sie die Änderung wie eine Erhöhung.
 - **Grundversorgung oder Sondervertrag.** Die Art steht am Vertrag; fehlt sie
   dort, nimmt die App die Angabe aus dem Schreiben. Ohne beides nennt sie beide
-  Wege kurz.
+  Wege kurz. *(v3.15.1)* Die Angabe gilt nur mit Belegstelle: Schreiben oder
+  Rechnung müssen Grundversorgung oder Sondervertrag nennen. Steht nichts dazu
+  da, bleibt die Versorgungsart am Vertrag leer.
 - **Zweitarif (HT/NT).** Hat der Vertrag Arbeitspreise je Zähler, schreibt der
   Vorschlag den Preis in die Liste des zugeordneten Zählers und ist nicht vorab
   angehakt: Welches Zählwerk der Preis meint, sagt das Schreiben nicht sicher.
@@ -453,13 +481,23 @@ Nummer trägt:
 - **Die schon gezahlten Abschläge** der Vergütung, wenn die Abrechnung aufgeht.
   Was du für den Zeitraum schon von Hand erfasst hast, zieht die App ab.
 
-Übernimmst du beide, zeigt die Saldo-Karte für den Zeitraum genau das als
-„Auszahlungen“, was die Gutschrift abrechnet.
+<!-- doc-claim: feed-in-credit-exceptions (InboxFeedInCreditTest) -->
+Übernimmst du beide, stehen sie unter der Saldo-Karte in der Liste **„Auszahlungen
+und Rückforderungen“**. Rechnet die Gutschrift das laufende Abrechnungsjahr ab,
+zeigt die Karte genau diesen Betrag als „Auszahlungen“. **Zwei Ausnahmen:**
+
+- **Gutschrift für das Vorjahr**, etwa die Jahresabrechnung im Januar: Sie zählt
+  für das Vorjahr. Die Karte rechnet das laufende Jahr und bleibt, wie sie ist.
+- **Abschlagsplan am Vertrag:** In den Monaten des Plans zählt der Plan die
+  Abschläge schon ([Abschlagsplan des Netzbetreibers](../verstehen/12-pv.md#13a-abschlagsplan-des-netzbetreibers-v3150)).
+  Die Gutschrift bleibt in der Liste, zählt aber nicht noch einmal. Die Karte
+  sagt das in einem Hinweis.
+<!-- /doc-claim -->
 
 > **Beispiel (erfunden).** 2.500 kWh zu 7,94 ct ergeben 198,50 €. Der
 > Netzbetreiber zieht 14,28 € für die Messung ab, 160,00 € hat er schon als
 > Abschläge gezahlt: Er überweist noch **24,22 €**. Nach dem Übernehmen stehen
-> 184,22 € als ausgezahlt an der Karte. Offen bleiben 14,28 €, das Entgelt für
+> ohne Abschlagsplan 184,22 € als ausgezahlt an der Karte. Offen bleiben 14,28 €, das Entgelt für
 > die Messung.
 
 **Gut zu wissen:**
@@ -777,7 +815,7 @@ alle Stellen, an denen es hängt.
   der Adresse: „Alle Dokumente“ in der Akte führt gleich zu diesem Vertrag oder Zähler.
 - **Fotos von Zählerständen** sind anfangs ausgeblendet, ein Haken zeigt sie.
 - **An mehreren Stellen:** Unter **Einzelheiten** legst du ein Dokument zusätzlich an einem Vertrag, einem Zähler oder
-  einer Rechnung ab oder löst es dort. Die Datei bleibt dabei.
+  einer Rechnung ab (Stelle wählen, dann **Ablegen**) oder löst es dort. Die Datei bleibt dabei.
 - **Ohne Bezug:** was an keiner Stelle hängt, mit dem Grund, etwa „hing an einer gelöschten Rechnung“. **Von selbst
   verschwindet nichts:** Auch ein PDF, dessen Rechnung du löschst, bleibt hier liegen, bis du es löschst.
 

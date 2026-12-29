@@ -279,8 +279,8 @@ unterschätzte einen Haushalt außerhalb ihrer Herleitung ebenfalls. Darum gibt
 es keinen Hinweis aus der Datenmenge; die Doku nennt die Messwerte und das
 Zeichen im Protokoll der App ([Webserver](../betrieb/webserver.md#upload-grenzen-und-php-speicher-v310)).
 *(v3.15.0)* **Gemessen statt geschätzt:** Die Diagnose warnt, sobald die
-höchste gemessene Spitze einer Anfrage der letzten Tage („Speicher je Anfrage“)
-<!-- doc-claim: memory-tight -->75 %<!-- /doc-claim --> der heutigen Grenze
+höchste gemessene Spitze einer Anfrage der letzten Tage („Speicher je
+Anfrage“) <!-- doc-claim: memory-tight -->75 %<!-- /doc-claim --> der heutigen Grenze
 erreicht; bis 72 % kam oben jede Folge durch, ab 81 % nicht. Eine angehobene
 Grenze beendet die Warnung.
 Die **75 Jahre** des Schaufensters bleiben eine Bekannte Grenze.

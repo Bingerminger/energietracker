@@ -100,7 +100,9 @@ Erwartet am Ende  = Saldo heute + (Kosten je Monat im Schnitt − aktueller Absc
 ```
 
 Die Übersicht, die Seite *Verträge & Abschläge* und die Verbrauchsansicht
-Wasser zeigen beide Werte.
+Wasser zeigen beide Werte. *(v3.15.1)* Ist im Abrechnungsjahr noch kein Tag
+gemessen, etwa vom 1. Januar bis zur ersten Ablesung, steht dort „Noch zu wenig
+Ablesungen“ statt „ausgeglichen“.
 
 ## Abschläge alle zwei oder drei Monate *(v3.9.0)*
 
@@ -119,6 +121,10 @@ jede Verbrauchsart, nicht nur für Wasser.
 - Mit Terminen: an den genannten Tagen, danach jährlich zu denselben Tagen. Die
   Rechnung nennt oft fünf Termine, weil die sechste Rate in die nächste Rechnung
   fällt; ohne neuen Plan geht es im selben Takt weiter.
+- *(v3.15.1)* **Ein einzelner Termin** alle zwei oder drei Monate ist der erste,
+  nicht der einzige im Jahr: Von ihm aus geht es im Rhythmus der Zeile weiter.
+  Beispiel (erfunden): 140 € alle zwei Monate, Termin 15.02.: Raten am 15.02.,
+  15.04., 15.06. und so weiter, 840 € im Jahr; bis v3.15.0 zählte die App 140 €.
 - *(v3.14.0)* **Kurzer Plan**, etwa der erste nach einem Einzug: Decken die
   Termine kein ganzes Jahr, rechnet die App nach dem letzten Termin im Takt des
   Plans weiter (Abstand der letzten zwei Termine, ein bis drei Monate, alle

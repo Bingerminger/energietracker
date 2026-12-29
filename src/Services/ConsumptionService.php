@@ -400,6 +400,12 @@ final class ConsumptionService
             if ($firstMemo === false) $firstMemo = $this->billingPeriods()->firstReading($utility, $meter, $today);
             return $firstMemo;
         };
+        // v3.15.1 (#136) — ebenso für die Einspeisung (firstReading kennt sie nicht)
+        $feedInMemo = false;
+        $feedInFirstOf = function () use (&$feedInMemo, $utility, $meter): ?string {
+            if ($feedInMemo === false) $feedInMemo = $this->feedInFirstReading($utility, $meter);
+            return $feedInMemo;
+        };
         // v3.14.0 (Paket N, K1-F3) — Zähler mit Verbrauch je Zeitraum: Der früheste Zeitraum gilt wie die erste Ablesung
         // (periodStart). firstReading() kennt nur Stände; die Karte hielt einen beendeten Vertrag darum für „ganz vor der ersten
         // Ablesung“ und zeigte seit v3.13 keinen Saldo. Ebenso (W2-10, Maintainer) ein laufender Vertrag, der vor dem ersten
@@ -513,6 +519,18 @@ final class ConsumptionService
             // offen seit (BillingPeriodService::runningPeriodFor): Periodenbeginn, oder der Tag
             // nach der letzten Rechnung, wenn der Stichtag nicht zu ihr passt
             $openFrom = $running !== null ? (string)($running['open_from'] ?? $running['from']) : null;
+            // v3.15.1 (#136) — Einspeisung mit Abschlagsplan: Abschläge und Vergütung zählen ab demselben Tag, frühestens ab der ersten
+            // Ablesung wie bei Strom und Gas (dort beginnt die Periode schon an ihr). Bis dahin standen die Abschläge der Monate davor
+            // gegen eine Vergütung, die erst mit ihr beginnt. Ohne Plan bleibt der Beginn: Der Anspruch vor ihr ist null, und
+            // FeedInPayoutService zählt die Auszahlungen ab `balance_from`. `$feedInFrom` ist die erste Ablesung, sonst null.
+            $feedInFrom = null;
+            if ($isFeedIn && $balanceFrom !== '') {
+                $planFrom = $cEnd !== null && $cEnd < $openFrom ? $balanceFrom : max($balanceFrom, (string)$openFrom);
+                if (self::advanceInWindow($this->contracts->effectiveAdvanceSchedule($c), $planFrom, min($cEnd ?? '9999-12-31', (string)$running['until']))) {
+                    $feedInFrom = $feedInFirstOf();
+                }
+                if ($feedInFrom !== null && $feedInFrom > $openFrom) $openFrom = $feedInFrom;
+            }
             if ($running !== null && $balanceFrom !== '' && $balanceFrom <= $running['until'] && ($cEnd === null || $cEnd >= $openFrom)) {
                 $period = $running;
                 // eigener Teil bis zum Ende des Vertrags, höchstens bis zum Ende der Periode
@@ -545,6 +563,12 @@ final class ConsumptionService
             // Rand davor: ein beendeter Vertrag ganz vor der ersten Ablesung (oder ohne jede Ablesung) hat keinen gemessenen Tag
             $beforeData = $isPast && !$isFeedIn && $period === null && !$windowed && Utilities::supportsBillCheck($utility)
                 && ($firstOf() === null || ($cEnd !== null && $firstOf() > $cEnd));
+            // v3.15.1 (#136) — dasselbe für einen beendeten Einspeisevertrag mit Plan außerhalb der laufenden Periode: ab der ersten
+            // Ablesung; ganz davor hat er keinen gemessenen Tag und keinen Saldo
+            if ($feedInFrom !== null && $period === null) {
+                $dataFrom = $feedInFrom;
+                $beforeData = $isPast && $cEnd !== null && $feedInFrom > $cEnd;
+            }
             if ($dataFrom !== null && ($dataFrom <= $balanceFrom || ($cEnd !== null && $dataFrom > $cEnd) || $dataFrom > $today)) $dataFrom = null;
             if ($dataFrom !== null) $windowed = true;
             // v3.13.0 — ein früherer Vertrag rechnet seinen Saldo wie ein laufender ab dem Tag nach seiner letzten gebuchten
@@ -716,6 +740,8 @@ final class ConsumptionService
             // v3.10.0 — nach der laufenden Periode beginnend: kein erwarteter Saldo (s. oben, `$laterPeriod`)
             $projected = $laterPeriod ? null : $currentBalance;
             $projection = null;
+            $feedInOutlookMissing = false;   // v3.15.1 (#136) — zu wenige gemessene Tage für eine Erwartung (s. unten)
+            $flatUnmeasured = false;         // v3.15.1 (#136) — Wasser ohne Abschlag, noch kein gemessener Tag (s. unten)
             $feedInWindow = null;   // v3.15.0 (#128, L-SK3) — Einspeisung ohne Wettermodell, Ablesung vor heute (s. unten)
             // v3.7.0 (#34-Nachzug) — auch Wasser mit Abschlägen: Saldo nach Kalender mit
             // Abschlagsvorschlag und Saldo-Verlauf (Jahresbericht: Saldo und Abschlags-Rat)
@@ -768,6 +794,21 @@ final class ConsumptionService
                 } else {
                     $monthlyAdvance = (float)($curAp ?? 0);
                     $projected = round($currentBalance + ($avgMonthlyCost - $monthlyAdvance) * $restMonths, 2);
+                }
+                // v3.15.1 (#136) — Einspeisung mit Abschlagsplan: Das Mittel weniger Wintertage trägt den Sommer nicht, und alle
+                // Abschläge des Jahres stehen dagegen („Abschlag zu hoch“, obwohl er passt). Kein erwarteter Betrag und kein Urteil,
+                // solange weniger Tage gemessen als bis zur Abrechnung offen sind. Der Stand bis heute bleibt.
+                if ($isFeedIn && self::advanceInWindow($plan, $flatFrom, $settleOn ?? self::lastDayOf($effEnd, $hasEnd ? (string)$c['end'] : null))
+                    && $this->measuredLessThanOpen($utility, $meter, $flatFrom, $restFrom, $flatEnd)) {
+                    $projected = null;
+                    $feedInOutlookMissing = true;
+                }
+                // v3.15.1 (#136) — Wasser ohne Abschlag: Ist in diesem Zeitraum noch kein Tag gemessen, gibt es kein Mittel. Bis dahin
+                // stand vom 01.01. bis zur ersten Ablesung 0,00 € und „ausgeglichen“ da. Wie bei einem Vertrag ohne gemessenen
+                // Verbrauch (`projection_missing`), ab dem ersten gemessenen Tag wie bisher
+                if (!$isFeedIn && $restFrom <= $flatFrom && $restFrom < $flatEnd) {
+                    $projected = null;
+                    $flatUnmeasured = true;
                 }
             }
 
@@ -931,11 +972,18 @@ final class ConsumptionService
             // Saldo und erwarteter Saldo sind dann 0,00 €, `verdict` ausgeglichen, `balance_from` der Tag danach.
             if ($settledUntil !== null) $row['settled_until'] = $settledUntil;
             // v3.15.0 (E79, additiv, nur wenn gesetzt) — laufender Vertrag einer Art mit Abschlägen, für dessen laufenden
-            // Zeitraum (ab `balance_from` bis heute) kein Abschlag über 0 € eingetragen ist: Ohne Abschlag gibt es keinen
-            // Saldo, die Zahlen sind die Kosten (weder Guthaben noch Nachzahlung, wie `price_missing`). Die Zahlen bleiben.
+            // Zeitraum kein Abschlag über 0 € eingetragen ist: Ohne Abschlag gibt es keinen Saldo, die Zahlen sind die Kosten
+            // (weder Guthaben noch Nachzahlung, wie `price_missing`). Die Zahlen bleiben.
+            // v3.15.1 (#137) — bis zum Abrechnungstag, wie bei der Einspeisung: Die Erwartung zählt einen künftigen Abschlag schon.
+            // Bis dahin nur bis heute; mit dem ersten Abschlag im Februar hieß im Januar der Rest nach Abzug der Abschläge „Kosten“.
             if (!$isFeedIn && ($isCur || $renewed) && Utilities::hasAdvancePaymentContracts($utility)
-                && !self::advanceInWindow($plan, $balanceFrom !== '' ? $balanceFrom : (string)($c['start'] ?? $today), $today)) {
+                && !self::advanceInWindow($plan, $balanceFrom !== '' ? $balanceFrom : (string)($c['start'] ?? $today), (string)$row['settle_on'])) {
                 $row['advance_missing'] = true;
+            }
+            // v3.15.1 (#137, additiv, nur wenn gesetzt) — heute gilt noch kein Abschlag, bis zur Abrechnung ist einer eingetragen
+            if (($isCur || $renewed) && (float)($curAp ?? 0) <= 0) {
+                $next = self::nextAdvance($plan, $today, (string)$row['settle_on']);
+                if ($next !== null) $row['next_advance'] = $next;
             }
             // v3.15.0 (#128, E99, additiv, nur wenn gesetzt) — laufender Einspeisevertrag mit Abschlagsplan des Netzbetreibers
             // (§ 26 Abs. 1 EEG) im laufenden Abrechnungsjahr: Saldo und Erwartung sind Vergütung minus Abschläge, nicht der ganze
@@ -950,6 +998,11 @@ final class ConsumptionService
                 // Fenster zusammenfallen (mit Wettermodell oder mit einer Ablesung heute).
                 if ($feedInWindow !== null) $row['feed_in_window'] = $feedInWindow;
             }
+            // v3.15.1 (#136, additiv, nur wenn gesetzt) — ohne Wettermodell sind im Abrechnungsjahr weniger Tage gemessen als offen:
+            // `projected_end_balance` und `verdict` sind null. Nicht `projection_missing`: Das heißt „ohne gemessenen Verbrauch“ und
+            // nähme /api/summary und KI auch den Stand bis heute, der hier stimmt.
+            if ($feedInOutlookMissing) $row['feed_in_outlook_missing'] = true;
+            if ($flatUnmeasured) $row['projection_missing'] = 'too_few_readings';   // v3.15.1 (#136)
             // v3.15.0 (E76 R6, additiv, nur wenn gesetzt) — beendet, ohne gebuchte Schlussrechnung, im Abrechnungsjahr seines
             // Endes bzw. in der laufenden Periode (dort zählen Rück- und Nachzahlungen nie, E74 F4): die von Hand erfassten
             // Rück- bzw. Nachzahlungen nach dem Ende gegen das Ergebnis. Die Zahl der Karte bleibt; nur der Vermerk.
@@ -2739,6 +2792,32 @@ final class ConsumptionService
     }
 
     /**
+     * v3.15.1 (#136) — Erste Ablesung eines Zählers der Einspeisung, dieselben Stände wie lastReadingDate(): bei einer Gruppe die
+     * früheste ihrer Mitglieder, bei Mengen je Zeitraum der Beginn des ersten Zeitraums. BillingPeriodService::firstReading kennt
+     * nur Arten mit Rechnungen und gibt für die Einspeisung null.
+     */
+    private function feedInFirstReading(string $utility, array $meter): ?string
+    {
+        if (!empty($meter['is_group'])) {
+            $dates = array_filter(array_map(fn($m) => $this->feedInFirstReading($utility, $m), $this->meters->groupSumMembers($utility, (string)$meter['id'])));
+            return $dates ? min($dates) : null;
+        }
+        if (($meter['capture'] ?? 'counter') === 'period') return $this->periodStart($utility, $meter);
+        [$kept] = $this->plausibleReadings($this->readings->list($utility, (string)($meter['id'] ?? '')), $meter);
+        return $kept ? (string)reset($kept)['date'] : null;
+    }
+
+    /**
+     * v3.15.1 (#136) — Sind im Zeitraum [von, bis) weniger Tage gemessen als offen? Gemessen von der ersten Ablesung (frühestens
+     * `$from`) bis zur letzten (`$measuredTo`), offen von dort bis zum Ende.
+     */
+    private function measuredLessThanOpen(string $utility, array $meter, string $from, string $measuredTo, string $toExcl): bool
+    {
+        $days = static fn(string $a, string $b): int => $a < $b ? (int)(new \DateTimeImmutable($a))->diff(new \DateTimeImmutable($b))->days : 0;
+        return $days(max($from, $this->feedInFirstReading($utility, $meter) ?? $measuredTo), $measuredTo) < $days($measuredTo, $toExcl);
+    }
+
+    /**
      * v3.12.0 (Nachprüfung A3) — frühester und spätester letzter Stand der Mitglieder einer Gruppe,
      * wenn sie auseinanderliegen; sonst (keine Gruppe, alle am selben Tag) null.
      *
@@ -2886,6 +2965,9 @@ final class ConsumptionService
     /**
      * v3.12.0 (Skeptiker M6) — Arbeitskosten dieses Vertrags bis zu einem Tag (ausschließlich): die Kosten
      * der Monatszeile im Verhältnis der Menge vor dem Tag, nach den Tagesabschnitten der Monatsrechnung.
+     * v3.15.1 — in einem Monat, den der Vertrag nur zum Teil deckt (Wechsel oder Ende mitten im Monat), im Verhältnis zur Menge
+     * seiner eigenen Tage (contractShare): Die Zeile trägt schon nur deren Kosten. Bis dahin kürzte der Anteil am ganzen Monat sie
+     * ein zweites Mal, „Saldo am …“ eines beendeten Vertrags lag unter „Rechnung prüfen“.
      *
      * @param list<array<string,mixed>> $monthly
      */
@@ -2906,6 +2988,7 @@ final class ConsumptionService
             // v3.12.0 — die Menge in [from, until) nach den Tagesabschnitten, auch wenn beide im selben Monat liegen
             $share = $this->quantityShare($utility, $meter, $ym, $from, $until);
             if ($share <= 0.0) continue;
+            if ($share < 1.0) $share = $this->contractShare($utility, $meter, $c, $ym, $from, $until) ?? $share;
             if (!empty($m['contract_parts'])) {
                 foreach ($m['contract_parts'] as $p) {
                     if ($p['contract_id'] === $c['id']) $sum += (float)$p['kwh_cost'] * $share;
@@ -2915,6 +2998,24 @@ final class ConsumptionService
             }
         }
         return $sum;
+    }
+
+    /**
+     * v3.15.1 — Anteil der Menge, die ein Vertrag in einem Monat rechnet, in [from, until): nur seine Tage, im Verhältnis zu allen
+     * seinen Tagen des Monats. Null, wenn er den ganzen Monat deckt (dann gilt quantityShare) oder dort keinen Tag oder keine Menge hat.
+     */
+    private function contractShare(string $utility, array $meter, array $c, string $ym, ?string $from, string $until): ?float
+    {
+        $first = "$ym-01";
+        $next = date('Y-m-d', (int)strtotime("$first +1 month"));
+        [$contracts] = $this->contractScope($utility, $meter);
+        $own = array_values(array_filter($this->contracts->segmentsBetween($contracts, $first, $next),
+            fn($seg) => ($seg['contract']['id'] ?? null) === ($c['id'] ?? '')));
+        if ($own === []) return null;
+        [$a, $b] = [(string)$own[0]['from'], (string)end($own)['to']];
+        if ($a === $first && $b === $next) return null;
+        $all = $this->quantityShare($utility, $meter, $ym, $a, $b);
+        return $all > 0.0 ? $this->quantityShare($utility, $meter, $ym, max($from ?? $a, $a), min($until, $b)) / $all : null;
     }
 
     /**
@@ -2948,7 +3049,7 @@ final class ConsumptionService
     {
         $all = 0.0; $before = 0.0; $seen = false;
         foreach ($members as $member) {
-            foreach ($this->meterCoverage($utility, $member)[$ym] ?? [] as $span) {
+            foreach ($this->shareSpans($utility, $member, $ym) as $span) {
                 $seen = true;
                 [$a, $b] = $span;
                 $qty = (float)($span[2] ?? 0.0);
@@ -2962,6 +3063,23 @@ final class ConsumptionService
         if ($ym < substr($until, 0, 7)) return 1.0;
         if ($ym > substr($until, 0, 7)) return 0.0;
         return ((int)substr($until, 8, 2) - 1) / max(1, (int)date('t', (int)strtotime("$ym-01")));
+    }
+
+    /**
+     * Tagesabschnitte eines Monats, nach denen shareBefore() Menge und Kosten der Zeile teilt: die Messung. v3.15.1 (#153) — in einem
+     * Monat mit verrechneten Tagen (settledRest) die Menge, die der Vertrag an jedem Tag rechnet. Sonst zählte ein Saldo ab der
+     * Monatsmitte Tage mit, an denen der Vertrag nichts rechnet, und die Karte läge neben „Rechnung prüfen“.
+     *
+     * @return list<array{0:string,1:string,2?:float}>
+     */
+    private function shareSpans(string $utility, array $member, string $ym): array
+    {
+        $spans = $this->meterCoverage($utility, $member)[$ym] ?? [];
+        $subs = $spans === [] ? [] : $this->deductingSubmeters($utility, $member);
+        $settled = $this->settledRest($utility, $member, $subs);
+        if ($settled === [] || self::settledWithin($settled, "$ym-01", date('Y-m-d', (int)strtotime("$ym-01 +1 month")))[2] === 0) return $spans;
+        [, $billed] = $this->deductSubmeters([$ym => []], [$ym => $spans], $subs, $settled);
+        return array_map(fn($x) => [$x[0], $x[1], max(0.0, (float)($x[2] ?? 0.0))], $billed[$ym]);
     }
 
     /** @var array<string,?string> v3.7.0 — lastReadingDate() je Anfrage */
@@ -3236,6 +3354,28 @@ final class ConsumptionService
             if ($f > $from && $f <= $to && is_numeric($e['amount_eur'] ?? null) && (float)$e['amount_eur'] > 0) return true;
         }
         return false;
+    }
+
+    /**
+     * v3.15.1 (#137) — Der erste Abschlag über 0 € des Plans, der bis `$until` beginnt und heute noch nicht als laufender gilt: nach
+     * `$today` oder an einem Tag im laufenden Monat (`current_advance_amount` gilt ab dem Monatsersten, valueValidOn).
+     *
+     * @param list<array<string,mixed>> $plan  ContractService::effectiveAdvanceSchedule
+     * @return array{from:string, amount_eur:float, every_months?:int, dates_per_year?:int}|null
+     */
+    private static function nextAdvance(array $plan, string $today, string $until): ?array
+    {
+        $next = null;
+        foreach ($plan as $e) {
+            $f = (string)($e['from'] ?? '');
+            if ($f < substr($today, 0, 7) . '-01' || $f > $until || !is_numeric($e['amount_eur'] ?? null) || (float)$e['amount_eur'] <= 0) continue;
+            if ($next === null || $f < (string)$next['from']) $next = $e;
+        }
+        if ($next === null) return null;
+        $every = ContractService::everyMonths($next);
+        $perYear = ContractService::datesPerYear($next);
+        return ['from' => (string)$next['from'], 'amount_eur' => (float)$next['amount_eur']]
+            + ($every > 1 ? ['every_months' => $every] : []) + ($perYear !== null ? ['dates_per_year' => $perYear] : []);
     }
 
     /** v3.15.0 — Spielraum des Urteils: bis ± 5 € gilt ein erwarteter Saldo als ausgeglichen. */
@@ -3699,6 +3839,8 @@ final class ConsumptionService
                 $d = ($i + 2 < $n && $dev($kept[$i + 2]) === $devB) ? $kept[$i + 2] : null;
                 $bSpike = $a !== null && $vc >= (float)$a['counter'];
                 $cDip   = $d !== null && (float)$d['counter'] >= $vb;
+                // v3.15.1 (#152) — passen beide Stände eines Tages, fällt keiner als Ausreißer: Welcher zählt, sagt readingsOf()
+                if ($bSpike && $cDip && $b['date'] === $c['date']) continue;
                 if ($bSpike && $cDip) {
                     $pick = $spread($rate($a, $c), $rate($c, $d)) <= $spread($rate($a, $b), $rate($b, $d)) ? 'b' : 'c';
                 } elseif ($bSpike) {
@@ -3716,6 +3858,49 @@ final class ConsumptionService
             array_splice($kept, $remove, 1);
         }
         return [$kept, $warnings];
+    }
+
+    /**
+     * v3.15.1 (#152) — Je Tag und Gerät ein Stand, für jede Rechnung aus aufeinanderfolgenden Ständen. Stehen zwei da, hebt sich
+     * der Verbrauch zwischen ihnen nur auf, wenn der Abstand davor mit demselben Stand endet, mit dem der danach beginnt. Bis
+     * v3.15.0 endete der eine mit dem ersten und begann der andere mit dem zweiten; der Verbrauch dazwischen fehlte überall.
+     *
+     *  - Der zuletzt angelegte gilt (der letzte in der Liste).
+     *  - Ein Stand „nur für die Abrechnung“ neben dem eigenen: `$billing` nimmt ihn (Kosten, Saldo, Abrechnungsjahr, „Rechnung
+     *    prüfen“), sonst gilt der eigene (Monatswerte, Heizmodell). Steht nur einer da, gilt er in beiden Sichten; was die
+     *    Monatswerte überspringen, entscheidet billingOnlyBridges().
+     *  - Ein Preis je Ablesung, den nur ein anderer Stand des Tages nennt, bleibt.
+     *  - Am Tauschtag bleibt je Gerät einer, das alte zuerst. Liegt zwischen beiden Verbrauch (der alte Stand unter seinem Endstand
+     *    oder der neue über seinem Anfangsstand), zählt nur der des alten: Der Abstand danach überbrückt den Tausch dann ganz.
+     *
+     * Ohne zwei Stände an einem Tag die Liste, wie sie ist.
+     *
+     * @param list<array<string,mixed>> $readings plausible Ablesungen, nach Datum (plausibleReadings)
+     * @return list<array<string,mixed>>
+     */
+    private function readingsOf(array $readings, array $meter, bool $billing): array
+    {
+        $twice = false;
+        for ($i = 1, $n = count($readings); $i < $n && !$twice; $i++) $twice = $readings[$i]['date'] === $readings[$i - 1]['date'];
+        if (!$twice) return $readings;
+        $devicesById = [];
+        foreach ($meter['devices'] ?? [] as $d) $devicesById[(string)($d['id'] ?? '')] = $d;
+        $days = [];
+        foreach ($readings as $r) $days[(string)$r['date']][(string)$this->deviceOf($meter, $r)][] = $r;
+        $out = [];
+        foreach ($days as $byDevice) {
+            // das alte Gerät zuerst; Ausbau und Einbau liegen am selben Tag
+            uksort($byDevice, fn($a, $b) => strcmp((string)($devicesById[$a]['installed_on'] ?? ''), (string)($devicesById[$b]['installed_on'] ?? '')));
+            $before = null;
+            foreach ($byDevice as $list) {
+                $one = end($list);
+                foreach ($list as $r) if (!empty($r['is_billing_only']) === $billing) $one = $r;
+                foreach ($list as $r) if (!isset($one['price_cents']) && isset($r['price_cents'])) $one['price_cents'] = $r['price_cents'];
+                if ($before !== null && ($this->consumptionBetween($before, $one, $devicesById, $meter) ?? 0.0) > 1e-9) continue;
+                $out[] = $before = $one;
+            }
+        }
+        return $out;
     }
 
     /**
@@ -3780,6 +3965,9 @@ final class ConsumptionService
         foreach (MeterService::swapRoundingHints($meter, $actual) as $h) $warnings[] = $h;
         $this->readingWarnings[$warnKey] = $warnings;
         $this->readingWarningsGen[$warnKey] = $this->store->generation();
+        // v3.15.1 (#152) — je Tag und Gerät ein Stand: `$own` die Sicht der Monatswerte, `$actual` die der Abrechnung
+        $own = $this->readingsOf($actual, $meter, false);
+        $actual = $this->readingsOf($actual, $meter, true);
         if (count($actual) < 2) return [];
 
         // Forward-fill prices (v3.13.0, Paket K3 — eine Funktion mit „Rechnung prüfen“: readingPrices)
@@ -3793,15 +3981,28 @@ final class ConsumptionService
 
         // v2.8.0 — ym → abgedeckte Tagesspannen (`$coverage`)
         [$monthly, $coverage] = $this->readingMonths($actual, $prices, $devicesById, $meter, $factorOn, $factorBoundaries, $warnKey);
+        // v3.15.1 (#152) — steht neben einem Stand „nur für die Abrechnung“ ein eigener am selben Tag, kommen die Monatswerte aus
+        // dem eigenen, als gäbe es den anderen nicht; Tagesabschnitte, Kosten und die Menge der Verträge (`$billedOf`, unten als
+        // `_bill_kwh`) bleiben bei dem der Abrechnung
+        $billedOf = [];
+        if ($own !== $actual) {
+            [$ownMonthly] = $this->readingMonths($own, $prices, $devicesById, $meter, $factorOn, $factorBoundaries, null);
+            foreach ($ownMonthly as $ym => $row) {
+                $billed = $monthly[$ym] ?? ['kwh' => 0.0, 'raw' => 0.0, 'cost' => 0.0];
+                if ($row['kwh'] === $billed['kwh'] && $row['raw'] === $billed['raw']) continue;
+                $monthly[$ym] = ['cost' => $billed['cost']] + $row;
+                $billedOf[$ym] = $billed['kwh'];
+            }
+        }
 
         // v3.9.0 (ablesung-pruefen) — Stände „nur für die Abrechnung“ (`is_billing_only`):
         // Rechnung, Saldo und Kosten rechnen mit ihnen wie bisher (`$coverage` und `cost`
         // dieser Rechnung), die Monatswerte überspringen sie. Der Abstand von der Ablesung
         // davor bis zur nächsten ohne Merker wird nach dem Wetter verteilt; die Monatszeile
         // trägt dann `bridged` und für die Verträge `_bill_kwh` (s. finishMonthly).
-        $bridges = $this->billingOnlyBridges($actual, $devicesById, $meter);
-        $analysis = $bridges['skip'] === [] ? $actual
-            : array_values(array_filter($actual, fn($r, $i) => !isset($bridges['skip'][$i]), ARRAY_FILTER_USE_BOTH));
+        $bridges = $this->billingOnlyBridges($own, $devicesById, $meter);
+        $analysis = $bridges['skip'] === [] ? $own
+            : array_values(array_filter($own, fn($r, $i) => !isset($bridges['skip'][$i]), ARRAY_FILTER_USE_BOTH));
         $exclusionMemo = null;
         $excluded = function () use (&$exclusionMemo, $monthly, $meter): array {
             return $exclusionMemo ??= $this->markBaselineMonths(array_map(fn($ym) => ['ym' => $ym], array_keys($monthly)), $meter);
@@ -3846,6 +4047,7 @@ final class ConsumptionService
             }
             unset($row);
         }
+        foreach ($billedOf as $ym => $kwh) $monthly[$ym]['_bill_kwh'] = $kwh;   // v3.15.1 (#152)
 
         // v3.15.0 (F1045) — die Menge der Verträge nach der Mengenaufteilung des Lands (Heizgas: Gradtagzahlen). Nur
         // `_bill_kwh` und die Tagesabschnitte ändern sich; `kwh` und `raw` (Anzeige, Modelle) bleiben, wie sie sind
@@ -4938,7 +5140,8 @@ final class ConsumptionService
      * Abschnitt zieht die Menge der Subzähler mit eigenem Vertrag ab (tagesgenau wie
      * die Monatsrechnung). `kwh` ist danach die Menge des Vertrags (nie unter null),
      * `measured_kwh` die Messung, `submeter_kwh` der Abzug; die Summen ebenso, dazu
-     * der Hinweis `rest_of`. Ohne solche Subzähler unverändert.
+     * der Hinweis `rest_of`. Ohne solche Subzähler unverändert. v3.15.1 (#153) — in einem verrechneten
+     * Ableseabstand (settledRest) dazu `settled_kwh`: `kwh` = `measured_kwh` − `submeter_kwh` + `settled_kwh`.
      *
      * @param array<string,mixed> $out Ergebnis von gasBillBreakdown()/genericBillRows()
      * @return array<string,mixed>
@@ -4955,20 +5158,23 @@ final class ConsumptionService
         // „Rest unter null“, sobald der Prüfzeitraum einen Tag länger war
         [$parentReadings] = $this->billBasis($utility, $meter);
         $parentEnd = $parentReadings !== [] ? (string)end($parentReadings)['date'] : null;
+        $settled = $this->settledRest($utility, $meter, $subs);   // v3.15.1 (#153)
         foreach ($out['rows'] as &$row) {
             $q = $row['kwh'] ?? null;
             if ($q === null) continue;
             $measured += (float)$q;
             $dTo = $parentEnd !== null && $parentEnd < (string)$row['to'] ? max((string)$row['from'], $parentEnd) : (string)$row['to'];
             $d = $this->submeterDeduction($subs, (string)$row['from'], $dTo);
-            if ($d['by'] === []) { $billed += (float)$q; continue; }
-            $rest = (float)$q - $d['total'];
+            [$moved, $missing] = self::settledWithin($settled, (string)$row['from'], $dTo);
+            if ($d['by'] === [] && $moved === 0.0) { $billed += (float)$q; continue; }
+            $rest = (float)$q - $d['total'] + $moved;
             $row['measured_kwh'] = $q;
             $row['submeter_kwh'] = round($d['total'], 1);
             $row['kwh'] = round(max(0.0, $rest), 1);
+            if (abs($moved - $missing) > 0.05) $row['settled_kwh'] = round($moved - $missing, 1);
             $billed += max(0.0, $rest);
             $acc = SubmeterRest::mergeRestOf($acc, SubmeterRest::restOf((float)$q, $d['by'], $names, $d['estimated'],
-                $d['open'] === [] ? 0 : max($d['open']), $rest < 0 ? -$rest : 0.0));
+                $d['open'] === [] ? 0 : max($d['open']), $moved !== 0.0 ? $missing : ($rest < 0 ? -$rest : 0.0), $moved - $missing));
         }
         unset($row);
         if ($acc === null) return $out;
@@ -5005,7 +5211,8 @@ final class ConsumptionService
             $tot['gaps'] += (int)($t['gaps'] ?? 0);
             $tot['decreases'] += (int)($t['decreases'] ?? 0);   // v3.12.0
             $tot['price_missing'] = $tot['price_missing'] || !empty($t['price_missing']);
-            foreach ((array)($t['price_months'] ?? []) as $kind => $rows) foreach ((array)$rows as $r) $priceMonths[$kind][] = $r;
+            // v3.15.1 (#154) — eigener Name: `$rows` sind die gesammelten Zeilen der Gruppe
+            foreach ((array)($t['price_months'] ?? []) as $kind => $list) foreach ((array)$list as $r) $priceMonths[$kind][] = $r;
             foreach ($b['warnings'] ?? [] as $w) $warnings[] = $w;
         }
         $tot['kwh'] = round($tot['kwh'], 1);
@@ -5125,6 +5332,7 @@ final class ConsumptionService
         $key = $utility . '|' . md5(serialize($meter)) . '|' . $this->memoGen();   // v3.12.0 — je Stichtag
         if (isset($this->billBasisMemo[$key])) return $this->billBasisMemo[$key];
         [$actual, $warnings] = $this->plausibleReadings($this->readings->list($utility, (string)($meter['id'] ?? '')), $meter, $utility);
+        $actual = $this->readingsOf($actual, $meter, true);   // v3.15.1 (#152)
         $devicesById = [];
         foreach ($meter['devices'] ?? [] as $d) $devicesById[$d['id']] = $d;
         $intervals = [];
@@ -6061,6 +6269,7 @@ final class ConsumptionService
         }
 
         [$actual] = $this->plausibleReadings($this->readings->list($utility, (string)$meter['id']), $meter);
+        $actual = $this->readingsOf($actual, $meter, false);   // v3.15.1 (#152)
         $devicesById = [];
         foreach ($meter['devices'] ?? [] as $d) $devicesById[$d['id'] ?? ''] = $d;
         $dev = fn(array $r): ?string => $this->deviceOf($meter, $r);
@@ -6707,11 +6916,43 @@ final class ConsumptionService
         $partA = max(0.0, $finalOldF - $prevCtr);
         $partB = (float)$curr['counter'] - (float)$initNew;
         if ($partB < 0 && (string)$curr['date'] === (string)($newDev['installed_on'] ?? '') && $partB >= -MeterService::SWAP_ROUNDING) $partB = 0.0;
-        $total = $partA + $partB;
+        // v3.15.1 (#152) — Geräte, die zwischen den beiden ein- und wieder ausgebaut wurden, ohne eine Ablesung dazwischen
+        $between = self::usedInBetween($devicesById, (string)$prevDev, (string)$currDev);
+        if ($between === null) return null;
+        $total = $partA + $partB + $between;
 
         if ($total < 0) return null;
 
         return $total;
+    }
+
+    /**
+     * v3.15.1 (#152) — Verbrauch der Geräte zwischen zwei Geräten einer Kette: je Gerät Endstand minus Anfangsstand (mit
+     * Überlauf des Zählwerks). Dazwischen liegt ein Gerät, das nicht vor dem Ausbau des alten eingebaut und nicht nach dem
+     * Einbau des neuen ausgebaut wurde; die Reihenfolge der Liste entscheidet nichts. Der gewöhnliche Tausch hat keines: 0.
+     * Null, wenn eines keinen Endstand hat (nur aus alten Daten möglich) oder einer unter dem Anfangsstand liegt: Die Menge ist
+     * dann unbekannt, der Abstand fällt weg wie beim einfachen Tausch ohne Endstand. Bis v3.15.0 fehlten diese Geräte still.
+     *
+     * @param array<array-key,array<string,mixed>> $devicesById
+     */
+    private static function usedInBetween(array $devicesById, string $oldId, string $newId): ?float
+    {
+        $from = (string)($devicesById[$oldId]['removed_on'] ?? '');
+        $to = (string)($devicesById[$newId]['installed_on'] ?? '');
+        if ($from === '' || $to === '') return 0.0;
+        $sum = 0.0;
+        foreach ($devicesById as $id => $d) {
+            $in = (string)($d['installed_on'] ?? '');
+            $out = (string)($d['removed_on'] ?? '');
+            if ((string)$id === $oldId || (string)$id === $newId || $in === '' || $out === '' || $in < $from || $out > $to) continue;
+            $final = \Energietracker\Support\FieldRules::counter($d['final_counter'] ?? null);
+            $initial = \Energietracker\Support\FieldRules::counter($d['initial_counter'] ?? null) ?? 0.0;
+            if ($final === null) return null;
+            $used = $final >= $initial ? $final - $initial : self::rolloverAmount($initial, $final, $d);
+            if ($used === null) return null;
+            $sum += $used;
+        }
+        return $sum;
     }
 
     /**
@@ -6966,7 +7207,7 @@ final class ConsumptionService
         // v3.9.0 (F1032, #40) — Subzähler mit eigenem Vertrag: Der Vertrag dieses Zählers rechnet
         // nur den Rest. Die Abschnitte tragen danach die Restmenge, die Zeile `rest_of`.
         $subs = $this->deductingSubmeters($utility, $meter);
-        if ($subs !== []) [$monthly, $coverage] = $this->deductSubmeters($monthly, $coverage, $subs);
+        if ($subs !== []) [$monthly, $coverage] = $this->deductSubmeters($monthly, $coverage, $subs, $this->settledRest($utility, $meter, $subs));
         if (empty($contracts)) {
             return $this->applyEmptyContractFields($monthly, $utility);
         }
@@ -7141,7 +7382,7 @@ final class ConsumptionService
         $cuts = $this->contracts->cutDates($contracts);
         $coverage = $this->meterCoverage($utility, $meter);
         $subs = $this->deductingSubmeters($utility, $meter);
-        if ($subs !== []) [, $coverage] = $this->deductSubmeters($partial, $coverage, $subs);
+        if ($subs !== []) [, $coverage] = $this->deductSubmeters($partial, $coverage, $subs, $this->settledRest($utility, $meter, $subs));
         $vf = (Utilities::get($utility)['consumption_unit'] ?? 'kWh') === 'kWh' ? 'kwh' : 'm3';
         $out = [];
         foreach ($partial as $ym => $r) {
@@ -7574,26 +7815,201 @@ final class ConsumptionService
         return $out;
     }
 
+    /** @var array<string,array<int,array{0:float,1:float,2:float}>> v3.15.1 (#153) — settledRest() je Zähler und Anfrage */
+    private array $settledRestMemo = [];
+
+    /**
+     * v3.15.1 (#153) — Ableseabstände, in denen das Minus eines Teils mit den übrigen Tagen verrechnet wird: je Tag
+     * [Menge, die der Vertrag rechnet; Rest nach der Aufteilung; davon über den ganzen Abstand fehlend]. Die eine Stelle für
+     * Monatszeilen (deductSubmeters), „Rechnung prüfen“ und Abrechnungsjahr (restBillRows) und den Hinweis (restBreakdownWith).
+     *
+     * Nur wo die App selbst zwei Zähler verschieden aufteilt: In diesem Abstand liegt die Menge des Elternzählers oder eines
+     * Subzählers nach Gradtagzahlen (BillingSplit), also bei Gas und bei Fernwärme mit dieser Wahl am Vertrag. Ein Heizgaszähler
+     * bekommt im Sommer wenig, ein Zähler „nur Warmwasser“ jeden Tag gleich viel; der Rest ist im Sommer unter null, obwohl jede
+     * Ablesung stimmt. Bis v3.15.0 fiel dieses Minus weg, die Summe über den Abstand war zu hoch. Strom (Wärmepumpe, Wallbox,
+     * HT/NT) teilt immer nach Tagen und läuft nie hier hinein. Leer heißt: rechnen wie bisher.
+     *
+     * Und nur, wenn ein Teil des Abstands wirklich unter null fällt, während ein anderer etwas übrig hat: ein Monat eines Vertrags
+     * (wie applyStandardContracts) oder eine Zeile zwischen zwei Preisen (wie restBillRows), ab der Schwelle, ab der die App
+     * `short_kwh` nennt.
+     *
+     * @param list<array<string,mixed>> $subs deductingSubmeters()
+     * @return array<int,array{0:float,1:float,2:float}> Tagesnummer (SubmeterRest::day) → Menge, Rest, fehlend
+     */
+    private function settledRest(string $utility, array $meter, array $subs): array
+    {
+        if ($subs === [] || !ContractService::offersQuantitySplit($utility)) return [];
+        $key = $this->coverageKey($utility, $meter) . '|' . implode(',', array_map(fn($s) => (string)$s['meter']['id'], $subs));
+        return $this->settledRestMemo[$key] ??= $this->computeSettledRest($utility, $meter, $subs);
+    }
+
+    /** @param list<array<string,mixed>> $subs @return array<int,array{0:float,1:float,2:float}> */
+    private function computeSettledRest(string $utility, array $meter, array $subs): array
+    {
+        [$contracts] = $this->contractScope($utility, $meter);
+        if ($contracts === []) return [];
+        $intervals = [];   // Ableseabstände, in denen eine der beiden Mengen nach Gradtagzahlen geteilt ist
+        $subSplits = [];
+        foreach ($subs as $s) $subSplits = array_merge($subSplits, $this->degreeDayIntervals($utility, $s['meter']));
+        $ownSplits = array_column($this->degreeDayIntervals($utility, $meter), 1, 0);
+        foreach ($this->billBasis($utility, $meter)[2] as $iv) {
+            [$s, $e] = [(string)$iv['start'], (string)$iv['end']];
+            if (SubmeterRest::day($e) - SubmeterRest::day($s) < 2) continue;
+            if (isset($ownSplits[$s]) || array_filter($subSplits, fn($x) => $x[0] < $e && $x[1] > $s) !== []) $intervals[] = [$s, $e];
+        }
+        if ($intervals === []) return [];
+        $cuts = $this->contracts->cutDates($contracts);
+        $coverage = $this->meterCoverage($utility, $meter);
+        // je Monat und Vertrag die Restmenge, wie applyStandardContracts sie zusammenzählt, dazu der Beitrag jedes Abstands
+        $part = []; $share = [];
+        foreach ($coverage as $ym => $list) {
+            $next = date('Y-m-d', (int)strtotime("$ym-01 +1 month"));
+            if (array_filter($intervals, fn($x) => $x[0] < $next && $x[1] > "$ym-01") === []) continue;
+            foreach ($list as $span) {
+                [$a, $b] = [(string)$span[0], (string)$span[1]];
+                $rest = (float)($span[2] ?? 0.0) - $this->submeterDeduction($subs, $a, $b)['total'];
+                $days = max(1, SubmeterRest::day($b) - SubmeterRest::day($a));
+                $k = null;
+                foreach ($intervals as $i => $x) if ($x[0] <= $a && $b <= $x[1]) { $k = $i; break; }
+                foreach ($this->contracts->segmentsWithin($contracts, $cuts, $a, $b) as $seg) {
+                    if ($seg['contract'] === null) continue;
+                    $id = $ym . '|' . $seg['contract']['id'];
+                    $part[$id] = ($part[$id] ?? 0.0) + $rest * $seg['days'] / $days;
+                    if ($k !== null) $share[$k][$id] = ($share[$k][$id] ?? 0.0) + $rest * $seg['days'] / $days;
+                }
+            }
+        }
+        $spans = SubmeterRest::prepare($coverage);
+        $out = [];
+        // Zwei Abstände teilen sich den Monat der Ablesung dazwischen. Nimmt der eine dort etwas weg, kann der Anteil des anderen erst
+        // dadurch unter null fallen: prüfen, bis sich nichts mehr ändert (jeder Abstand höchstens einmal)
+        do {
+            $changed = false;
+            foreach ($intervals as $k => [$s, $e]) {
+                if (!$this->restNeedsSettling($utility, $subs, $contracts, $cuts, $spans, $s, $e, $share[$k] ?? [], $part)) continue;
+                $first = SubmeterRest::day($s);
+                $rest = [];
+                for ($d = $first, $end = SubmeterRest::day($e); $d < $end; $d++) {
+                    $rest[] = SubmeterRest::between($spans, $d, $d + 1, 0)[0] - $this->submeterDeduction($subs, SubmeterRest::date($d), SubmeterRest::date($d + 1))['total'];
+                }
+                [$billed, $short] = SubmeterRest::settle($rest);
+                foreach ($rest as $i => $r) $out[$first + $i] = [$billed[$i], $r, $short[$i]];
+                foreach ($share[$k] ?? [] as $id => $v) $part[$id] -= $v;
+                foreach ($this->contracts->segmentsWithin($contracts, $cuts, $s, $e) as $seg) {
+                    if ($seg['contract'] === null) continue;
+                    for ($d = SubmeterRest::day((string)$seg['from']), $end = SubmeterRest::day((string)$seg['to']); $d < $end; $d++) {
+                        $id = substr(SubmeterRest::date($d), 0, 7) . '|' . $seg['contract']['id'];
+                        $part[$id] = ($part[$id] ?? 0.0) + $billed[$d - $first];
+                    }
+                }
+                unset($intervals[$k]);
+                $changed = true;
+            }
+        } while ($changed);
+        return $out;
+    }
+
+    /**
+     * v3.15.1 (#153) — Fällt im Abstand [$s, $e) ein Teil unter null, während ein anderer etwas übrig hat? Teile sind die Monate je
+     * Vertrag (`$share` der Beitrag dieses Abstands, `$part` der ganze Monat, wie applyStandardContracts ihn auf null setzt) und die
+     * Zeilen von „Rechnung prüfen“ über den Abstand (restBillRows: Schnitte an Preisen und Umrechnungsfaktoren).
+     *
+     * @param list<array<string,mixed>> $subs
+     * @param list<array<string,mixed>> $contracts
+     * @param list<string> $cuts
+     * @param list<array{0:int,1:int,2:float}> $spans
+     * @param array<string,float> $share
+     * @param array<string,float> $part
+     */
+    private function restNeedsSettling(string $utility, array $subs, array $contracts, array $cuts, array $spans, string $s, string $e, array $share, array $part): bool
+    {
+        $below = false; $above = false;
+        foreach ($share as $id => $v) {
+            $below = $below || ($v < 0.0 && $part[$id] < -0.05);
+            $above = $above || $v > 0.05;
+        }
+        $bounds = [$s => true, $e => true];
+        foreach ($this->contracts->segmentsWithin($contracts, $cuts, $s, $e) as $seg) $bounds[(string)$seg['from']] = true;
+        if ($utility === 'gas') foreach ($this->factors()->boundariesBetween($s, $e) as $d) $bounds[(string)$d] = true;
+        ksort($bounds);
+        $bounds = array_map('strval', array_keys($bounds));
+        for ($i = 1; $i < count($bounds); $i++) {
+            [$a, $b] = [$bounds[$i - 1], $bounds[$i]];
+            $v = round(SubmeterRest::between($spans, SubmeterRest::day($a), SubmeterRest::day($b), 0)[0], 1) - $this->submeterDeduction($subs, $a, $b)['total'];
+            $below = $below || $v < -0.05;
+            $above = $above || $v > 0.05;
+        }
+        return $below && $above;
+    }
+
+    /**
+     * v3.15.1 (#153) — Ableseabstände eines Zählers, die seine Verträge nach Gradtagzahlen teilen.
+     *
+     * @return list<array{0:string,1:string}>
+     */
+    private function degreeDayIntervals(string $utility, array $meter): array
+    {
+        $split = $this->billingSplit($utility, $meter);
+        $out = [];
+        foreach ($this->billBasis($utility, $meter)[2] as $iv) {
+            if (($split->interval((string)$iv['start'], (string)$iv['end'])['prefix'] ?? null) !== null) $out[] = [(string)$iv['start'], (string)$iv['end']];
+        }
+        return $out;
+    }
+
+    /**
+     * v3.15.1 (#153) — verrechnete Menge in [from, toExcl): was der Vertrag dort mehr oder weniger rechnet als „gemessen minus
+     * Subzähler“, wie viel davon über den Abstand fehlt und an wie vielen Tagen sich die Menge ändert. Alles 0 außerhalb eines
+     * verrechneten Abstands.
+     *
+     * @param array<int,array{0:float,1:float,2:float}> $settled
+     * @return array{0:float,1:float,2:int}
+     */
+    private static function settledWithin(array $settled, string $from, string $toExcl): array
+    {
+        $moved = 0.0; $short = 0.0; $days = 0;
+        if ($settled === []) return [$moved, $short, $days];
+        for ($d = SubmeterRest::day($from), $end = SubmeterRest::day($toExcl); $d < $end; $d++) {
+            if (!isset($settled[$d])) continue;
+            $moved += $settled[$d][0] - $settled[$d][1];
+            $short += $settled[$d][2];
+            if ($settled[$d][0] !== $settled[$d][1]) $days++;
+        }
+        return [$moved, $short, $days];
+    }
+
     /**
      * Zieht die Subzähler von den Tagesabschnitten eines Elternzählers ab
      * (Monatszeilen nach Monat geschlüsselt) und setzt je betroffenem Monat
      * den Hinweis `rest_of`. Ein Rest unter null bleibt hier stehen; die
      * Vertragsrechnung rechnet ihn nicht negativ ab (applyStandardContracts).
+     * v3.15.1 (#153) — außer in einem verrechneten Ableseabstand (`$settled`, settledRest): Dort trägt
+     * jeder Tag die Menge, die der Vertrag rechnet, und die Zeile sagt es (`rest_of.settled_kwh`).
      *
      * @param list<array<string,mixed>> $subs
+     * @param array<int,array{0:float,1:float,2:float}> $settled
      * @return array{0:array<string,array<string,mixed>>,1:array<string,list<array>>}
      */
-    private function deductSubmeters(array $monthly, array $coverage, array $subs): array
+    private function deductSubmeters(array $monthly, array $coverage, array $subs, array $settled = []): array
     {
         $names = [];
         foreach ($subs as $s) $names[(string)$s['meter']['id']] = (string)($s['meter']['name'] ?? $s['meter']['id']);
         foreach ($coverage as $ym => $list) {
             if (!isset($monthly[$ym])) continue;
             $measured = 0.0; $by = []; $est = 0.0; $open = []; $hit = false;
+            $moved = 0.0; $short = 0.0; $byDay = [];
             foreach ($list as $i => $span) {
                 $q = (float)($span[2] ?? 0.0);
                 $measured += $q;
                 $d = $this->submeterDeduction($subs, (string)$span[0], (string)$span[1]);
+                $first = SubmeterRest::day((string)$span[0]);
+                if (isset($settled[$first])) {
+                    for ($x = $first, $end = SubmeterRest::day((string)$span[1]); $x < $end; $x++) {
+                        $byDay[$i][] = [SubmeterRest::date($x), SubmeterRest::date($x + 1), $settled[$x][0]];
+                        $moved += $settled[$x][0] - $settled[$x][1];
+                        $short += $settled[$x][2];
+                    }
+                }
                 if ($d['by'] === []) continue;
                 $hit = true;
                 foreach ($d['by'] as $id => $k) $by[$id] = ($by[$id] ?? 0.0) + $k;
@@ -7601,7 +8017,10 @@ final class ConsumptionService
                 $est += $d['estimated'];
                 $coverage[$ym][$i][2] = $q - $d['total'];
             }
-            if ($hit) $monthly[$ym]['rest_of'] = SubmeterRest::restOf($measured, $by, $names, $est, $open === [] ? 0 : max($open));
+            if ($byDay !== []) $coverage[$ym] = array_merge(...array_map(fn($i, $span) => $byDay[$i] ?? [$coverage[$ym][$i]], array_keys($list), $list));
+            if ($hit || $moved !== 0.0) {
+                $monthly[$ym]['rest_of'] = SubmeterRest::restOf($measured, $by, $names, $est, $open === [] ? 0 : max($open), $short, $moved - $short);
+            }
         }
         return [$monthly, $coverage];
     }
@@ -7693,6 +8112,8 @@ final class ConsumptionService
         $f = SubmeterRest::day($from); $t = SubmeterRest::day($toExcl);
         $measured = 0.0; $by = []; $est = 0.0; $open = []; $hit = false;
         $restYm = [];   // Rest je Monat: ein Monat unter null wird nicht abgerechnet (wie applyStandardContracts)
+        $settled = $this->settledRest($utility, $meter, $subs);   // v3.15.1 (#153)
+        [$moved, $missing] = [0.0, 0.0];
         foreach (SubmeterRest::prepare($this->meterCoverage($utility, $meter)) as [$a, $b, $rate]) {
             $x = max($a, $f); $y = min($b, $t);
             if ($y <= $x) continue;
@@ -7701,6 +8122,8 @@ final class ConsumptionService
             $ym = substr(SubmeterRest::date($x), 0, 7);
             $restYm[$ym] = ($restYm[$ym] ?? 0.0) + $q;
             $d = $this->submeterDeduction($subs, SubmeterRest::date($x), SubmeterRest::date($y));
+            [$m, $s] = self::settledWithin($settled, SubmeterRest::date($x), SubmeterRest::date($y));
+            if ($m !== 0.0) { $restYm[$ym] += $m; $moved += $m; $missing += $s; $hit = true; }
             if ($d['by'] === []) continue;
             $hit = true;
             foreach ($d['by'] as $id => $k) $by[$id] = ($by[$id] ?? 0.0) + $k;
@@ -7710,7 +8133,7 @@ final class ConsumptionService
         }
         if (!$hit) return null;
         $short = array_sum(array_map(fn($r) => $r < 0 ? -$r : 0.0, $restYm));
-        return SubmeterRest::restOf($measured, $by, $names, $est, $open === [] ? 0 : max($open), $short);
+        return SubmeterRest::restOf($measured, $by, $names, $est, $open === [] ? 0 : max($open), $short + $missing, $moved - $missing);
     }
 
     /**
@@ -8134,6 +8557,7 @@ final class ConsumptionService
                 $m['monthly_balance'] = null; $m['cumulative_balance'] = null;
                 $m['contract_assumed'] = false;
                 if (isset($m['rest_of'])) $m['billed_kwh'] = max(0.0, (float)$m['rest_of']['rest']);   // v3.9.0 (F1032)
+                if (isset($m['rest_of']['settled_kwh'])) $m['billed_kwh'] = (float)$m['rest_of']['billed'];   // v3.15.1 (#153)
                 continue;
             }
 
@@ -8203,7 +8627,8 @@ final class ConsumptionService
             // (`kwh` bleibt die Messung). Nur an Zeilen mit Hinweis `rest_of`, sonst unverändert.
             if (isset($m['rest_of'])) {
                 $m['billed_kwh'] = round($sum['kwh'], 1);
-                if ($short > 0.05) $m['rest_of']['short_kwh'] = round($short, 1);
+                // v3.15.1 (#153) — dazu, was über einen verrechneten Abstand fehlt (deductSubmeters)
+                if ($short > 0.05) $m['rest_of']['short_kwh'] = round($short + (float)($m['rest_of']['short_kwh'] ?? 0.0), 1);
             }
             // v3.9.0 (F1032) — Kosten an Tagen ohne Vertrag (aus dem Ablesepreis), additiv: Summen
             // über Zähler zählen beim Subzähler nur das Geld seiner Verträge (addSubmeterMoney)

@@ -60,6 +60,59 @@ final class InvoicePrices
                 'net' => $tax !== null && $tax['net'], 'vat_pct' => $tax['vat_pct'] ?? null, 'gross' => Evidence::grossOf($price, $tax)];
     }
 
+    /** Sparten der Wasserpreise, in der Reihenfolge des Vertrags. */
+    private const SECTIONS = ['trinkwasser', 'schmutzwasser', 'niederschlagswasser'];
+
+    /**
+     * Was eine Zeile der Wasserpreise im Vertrag wird (WATER_KIND). null: ohne Preis, Tag, Sparte oder Einheit, oder ohne
+     * Platz im Vertrag (Niederschlagswasser rechnet er nur nach Fläche ab). water() lässt sie aus, waterOpen() nennt sie.
+     */
+    private static function waterKind(array $v): ?string
+    {
+        $kind = self::WATER_KIND[(string)($v['unit'] ?? '')] ?? null;
+        $section = $v['section'] ?? null;
+        if ($kind === null || !in_array($section, self::SECTIONS, true) || !is_numeric($v['price'] ?? null) || !is_string($v['from'] ?? null)) return null;
+        return ($section === 'niederschlagswasser') === ($kind === 'rate') ? $kind : null;
+    }
+
+    /**
+     * v3.15.1 (#140) — die Wasserpreise der Rechnung, die water() nicht übernehmen kann (etwa ohne gelesene Einheit), damit
+     * der Vorschlag sie nennt. Bis 3.15.0 fehlten sie still im Vertrag, auch nach „Stimmt“. `working`: Die Zeile kann der
+     * Preis je m³ ihrer Sparte sein.
+     *
+     * @param array<string,array<string,mixed>> $fields
+     * @return list<array{section: ?string, from: ?string, working: bool}>
+     */
+    public static function waterOpen(array $fields): array
+    {
+        $out = [];
+        foreach ((array)($fields['water_prices']['items'] ?? []) as $it) {
+            $v = (array)($it['value'] ?? []);
+            if (self::waterKind($v) !== null) continue;
+            $section = in_array($v['section'] ?? null, self::SECTIONS, true) ? (string)$v['section'] : null;
+            $out[] = ['section' => $section, 'from' => is_string($v['from'] ?? null) ? (string)$v['from'] : null,
+                'working' => $section !== 'niederschlagswasser' && in_array((string)($v['unit'] ?? ''), ['', 'm3'], true)];
+        }
+        return $out;
+    }
+
+    /**
+     * v3.15.1 (#140) — wie waterOpen() für die Arbeitspreise je kWh: Zeilen ohne lesbaren Preis oder ohne Tag.
+     *
+     * @param array<string,array<string,mixed>> $fields
+     * @return list<array{section: null, from: ?string, working: true}>
+     */
+    public static function workingOpen(array $fields): array
+    {
+        $out = [];
+        foreach ((array)($fields['working_prices']['items'] ?? []) as $it) {
+            $v = (array)($it['value'] ?? []);
+            if (is_numeric($v['ct'] ?? null) && is_string($v['from'] ?? null)) continue;
+            $out[] = ['section' => null, 'from' => is_string($v['from'] ?? null) ? (string)$v['from'] : null, 'working' => true];
+        }
+        return $out;
+    }
+
     /**
      * Wasserpreise je Sparte und Abschnitt.
      *
@@ -74,17 +127,12 @@ final class InvoicePrices
         $groups = [];
         foreach ((array)($fields['water_prices']['items'] ?? []) as $i => $it) {
             $v = (array)($it['value'] ?? []);
-            $section = (string)($v['section'] ?? '');
-            $unit = (string)($v['unit'] ?? '');
-            $kind = self::WATER_KIND[$unit] ?? null;
-            if ($kind === null || !in_array($section, ['trinkwasser', 'schmutzwasser', 'niederschlagswasser'], true)
-                || !is_numeric($v['price'] ?? null) || !is_string($v['from'] ?? null)) continue;
-            if ($section === 'niederschlagswasser' && $kind !== 'rate') continue;   // ein Grund- oder Mengenpreis dort hat keinen Platz im Vertrag
-            if ($section !== 'niederschlagswasser' && $kind === 'rate') continue;
-            $groups[$section][$kind][(string)$v['from']][] = [(int)$i, $it, $unit];
+            $kind = self::waterKind($v);
+            if ($kind === null) continue;   // genannt über waterOpen()
+            $groups[(string)$v['section']][$kind][(string)$v['from']][] = [(int)$i, $it, (string)$v['unit']];
         }
         $out = [];
-        foreach (['trinkwasser', 'schmutzwasser', 'niederschlagswasser'] as $section) {
+        foreach (self::SECTIONS as $section) {
             $out[$section] = ['working' => [], 'base' => [], 'rate' => []];
             foreach ((array)($groups[$section] ?? []) as $kind => $byFrom) {
                 ksort($byFrom);
@@ -121,9 +169,13 @@ final class InvoicePrices
      * energy`) und daneben Energiesteuer, CO₂-Preis oder ein Aufschlag je kWh —,
      * ergeben einen Arbeitspreis; ohne diese Angabe bleibt jede Zeile für sich
      * (wie bis v3.8).
+     * v3.15.1 (#140) — Zeilen desselben Tags, die sich nicht zusammenzählen lassen und verschiedene Preise nennen (Tag- und
+     * Nachttarif, Stromsteuer ohne erkannten Bestandteil), tragen `ambiguous`: Welcher Preis gilt, sagt die Rechnung nicht,
+     * und nur einer passte an diesen Tag des Vertrags. Derselbe Preis mehrfach (auf Rundung, Proposals::PRICE_TOL, etwa
+     * netto und brutto gedruckt) ist einer: eine Gruppe mit allen Zeilen.
      *
      * @param array<string,array<string,mixed>> $fields
-     * @return list<array{from: string, value: float, items: list<int>, parts: list<array<string,mixed>>, merged: bool}>
+     * @return list<array{from: string, value: float, items: list<int>, parts: list<array<string,mixed>>, merged: bool, ambiguous?: true}>
      */
     public static function workingGroups(array $fields): array
     {
@@ -139,10 +191,15 @@ final class InvoicePrices
             $merge = count($list) > 1 && !in_array('', $partsOf, true)
                 && count(array_keys($partsOf, 'energy', true)) === 1 && count(array_unique($partsOf)) === count($partsOf);
             if (!$merge) {
+                $rows = [];
                 foreach ($list as [$i, $it]) {
                     $p = self::part($it, 'ct', 'kwh');
-                    $out[] = ['from' => (string)$from, 'value' => $p['gross'], 'items' => [$i], 'parts' => [$p + ['part' => (string)($it['value']['part'] ?? '')]], 'merged' => false];
+                    $rows[] = ['from' => (string)$from, 'value' => $p['gross'], 'items' => [$i], 'parts' => [$p + ['part' => (string)($it['value']['part'] ?? '')]], 'merged' => false];
                 }
+                $values = array_column($rows, 'value');
+                if (count($rows) > 1 && max($values) - min($values) <= Proposals::PRICE_TOL) $rows = [['items' => array_column($list, 0)] + $rows[0]];
+                elseif (count($rows) > 1) $rows = array_map(fn(array $r): array => $r + ['ambiguous' => true], $rows);
+                array_push($out, ...$rows);
                 continue;
             }
             $parts = []; $sum = 0.0;
@@ -180,9 +237,11 @@ final class InvoicePrices
      * belegt dann nicht vor). Unsichere Termine (markiert, nicht bestätigt) zählen
      * nicht. Ohne Betrag null; ohne Beginn `from` null (der Aufrufer nimmt dann
      * wie bisher den Monat nach dem Zeitraum an).
+     * v3.15.1 (#139) — genau ein sicherer Termin („monatlich, erstmals fällig am 01.04.“) ist der Beginn der Raten, keine
+     * Zahlung im Jahr: singleDuePlan().
      *
      * @param array<string,mixed> $entry Eintrag des Posteingangs
-     * @return array{from: ?string, amount_eur: float, every_months?: int, due_dates?: list<string>, rhythm_conflict?: true}|null
+     * @return array{from: ?string, amount_eur: float, every_months?: int, due_dates?: list<string>, rhythm_conflict?: true, start_from_date?: true}|null
      */
     public static function advancePlan(array $entry): ?array
     {
@@ -204,19 +263,55 @@ final class InvoicePrices
         $every = self::everyOf(Proposals::value($entry, 'advance_new_every'));
         $row = ['from' => $from, 'amount_eur' => (float)$amount];
         $conflict = false;
+        if (count($dates) === 1) {
+            return self::singleDuePlan((float)$amount, Proposals::flagged($entry, 'advance_new_from') ? null : $from, $dates[0], $every ?? 1);
+        }
         if ($dates !== []) {
             $row['from'] = $from === null ? $dates[0] : min($from, $dates[0]);
             $due = array_values(array_filter($dates, fn($d) => $d >= $row['from']));
-            $n = self::rhythmOfDates($due);
-            // ein Termin allein sagt keinen Rhythmus: dann der laut Rechnung
-            $rhythm = count($due) >= 2 ? $n : $every;
+            $rhythm = self::rhythmOfDates($due);
             if ($rhythm !== null && $rhythm > 1) $row['every_months'] = $rhythm;
             $row['due_dates'] = $due;
-            $conflict = $every !== null && count($due) >= 2 && $n !== $every;
+            $conflict = $every !== null && $rhythm !== $every;
         } elseif ($every !== null && $every > 1) {
             $row['every_months'] = $every;
         }
         return $row + ($conflict ? ['rhythm_conflict' => true] : []);
+    }
+
+    /**
+     * v3.15.1 (#140) — Nennt die Rechnung zum neuen Abschlag Fälligkeitstage, die unsicher gelesen sind? advancePlan() lässt
+     * sie aus; der Vorschlag nennt sie als offenen Punkt.
+     *
+     * @param array<string,mixed> $entry Eintrag des Posteingangs
+     */
+    public static function unsureDates(array $entry): bool
+    {
+        if (array_key_exists('advance_new_dates', (array)($entry['edits'] ?? [])) || !is_numeric(Proposals::value($entry, 'advance_new'))) return false;
+        $items = (array)($entry['extraction']['fields']['advance_new_dates']['items'] ?? []);
+        return array_filter($items, fn($it) => ($it['status'] ?? '') === 'check') !== [];
+    }
+
+    /**
+     * v3.15.1 (#139) — der neue Abschlag mit genau einem Fälligkeitstag: Er ist der Beginn, danach geht es im Rhythmus
+     * laut Rechnung weiter, ohne Angabe monatlich. Bis 3.15.0 stand er als einziger Termin im Vertrag, und
+     * ContractService::installments() wiederholte ihn jährlich: „130 € monatlich“ zählte einmal im Jahr.
+     *   - monatlich: ab dem Termin. Nennt die Rechnung ein „ab“ im selben Monat („ab 01.04., fällig am 15.04.“), gilt der
+     *     Abschlag ab dem früheren der beiden Tage, denn dieser Monat hat eine ganze Rate;
+     *   - alle zwei oder drei Monate: Raten am Termin und dann im Rhythmus. Liegt das „ab“ davor, beginnt die Zeile dort
+     *     und nennt den Termin (der Abschlag davor endet mit dem „ab“, ContractService::anchorDate()).
+     * `start_from_date` sagt dem Aufrufer, dass der Beginn sicher ist, auch ohne sicheres „ab“ (`$from` null).
+     *
+     * @return array{from: string, amount_eur: float, every_months?: int, due_dates?: list<string>, start_from_date: true}
+     */
+    private static function singleDuePlan(float $amount, ?string $from, string $date, int $every): array
+    {
+        $before = $from !== null && $from < $date;
+        $start = $every > 1 ? $before : $before && substr($from, 0, 7) === substr($date, 0, 7);
+        return ['from' => $start ? $from : $date, 'amount_eur' => $amount]
+            + ($every > 1 ? ['every_months' => $every] : [])
+            + ($every > 1 && $before ? ['due_dates' => [$date]] : [])
+            + ['start_from_date' => true];
     }
 
     /**

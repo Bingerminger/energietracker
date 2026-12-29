@@ -159,7 +159,8 @@
                 "meter_id": "m_gas_haus",
                 "name": "Gaszähler",
                 "unit": "kWh",
-                "behind": null
+                "behind": null,
+                "base_eur_month": 12.9
             },
             {
                 "key": "strom",
@@ -168,7 +169,8 @@
                 "meter_id": "m_strom_haus",
                 "name": "Hauptzähler Strom",
                 "unit": "kWh",
-                "behind": null
+                "behind": null,
+                "base_eur_month": 12.9
             },
             {
                 "key": "wasser",
@@ -177,7 +179,8 @@
                 "meter_id": "m_wasser_haupt",
                 "name": "Hauptzähler",
                 "unit": "m3",
-                "behind": null
+                "behind": null,
+                "base_eur_month": null
             },
             {
                 "key": "pv_einspeisung",
@@ -186,7 +189,8 @@
                 "meter_id": null,
                 "name": null,
                 "unit": "kWh",
-                "behind": null
+                "behind": null,
+                "base_eur_month": null
             }
         ],
         "uncounted": [
@@ -3952,7 +3956,14 @@
                     "own_eur": 10500.0,
                     "saving_eur_year": 947.41,
                     "rate_eur_month": 0.0,
-                    "maintenance_eur_year": 130.0
+                    "maintenance_eur_year": 130.0,
+                    "replacements": [
+                        {
+                            "key": "battery",
+                            "after_years": 15,
+                            "eur": 1350.0
+                        }
+                    ]
                 },
                 "result": {
                     "paid_month": 155

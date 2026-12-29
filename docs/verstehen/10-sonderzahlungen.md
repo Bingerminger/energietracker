@@ -119,8 +119,9 @@ Beispiel: Jahresabrechnung 2023 ergibt 142,50 € Guthaben; der Abschlag
 sinkt zum 01.04.2024 von 110 € auf 95 €.
 
 → Eine Sonderzahlung „Rückzahlung (mit Auswirkung)" mit Betrag 142,50,
-  neuem Abschlag 95 € und Stichtag 2024-04-01. Der Saldo verbucht das
-  Guthaben, und ab April rechnet die App mit 95 €/Monat weiter.
+  neuem Abschlag 95 € und Stichtag 2024-04-01. Ab April rechnet die App mit
+  95 €/Monat weiter. Den Saldo des laufenden Abrechnungsjahrs ändert die
+  Rückzahlung nicht ([oben](#welche-sonderzahlungen-im-saldo-zählen)).
 
 *(v3.14.0)* **Abschlag mit Terminen:** Nennt der Plan Termine (etwa elf im
 Jahr, 15.02. bis 15.12.), gilt der neue Abschlag an denselben Terminen.

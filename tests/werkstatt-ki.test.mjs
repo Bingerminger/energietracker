@@ -61,7 +61,15 @@ const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && 
     const tech = W.techList(after.custom).map(x => x.key);
     t(`${c.name}: Kacheln der gewählten Technik an`, tech.every(k => after.allow[k] === true), tech.join(','));
     t(`${c.name}: Stufe nach dem Übernehmen`, W.proposalStage(c.selection) === (tech.length ? 3 : 2));
+    // v3.15.1 (#146) — zur Miete rechnet Stufe 3 nur ein Balkonkraftwerk: Technik fürs eigene Haus rechnet und übernimmt die Seite als
+    // „Eigenheim“, sonst stünde sie in der Variante, ohne gerechnet zu sein. Derselbe Körper wie der Server
+    const rent = W.initialState({ tenant: true });
+    const house = tech.some(k => k !== 'plug');
+    t(`${c.name}: zur Miete ${house ? 'als Eigenheim gerechnet' : 'bleibt es bei der Miete'}`, W.withProposal(rent, c.selection).tenant === !house
+      && (!house || canon(W.proposalBody(rent, c.carriers, c.selection)) === canon(c.body)));
   }
+  t('Übernehmen zur Miete: ein Balkonkraftwerk und Hebel lassen die Miete stehen', W.withProposal(W.initialState({ tenant: true }), { choice: { heating: 'stay', plug: true } }).tenant === true
+    && W.withProposal(W.initialState({ tenant: true }), { saving: { room: 1 } }).tenant === true);
   // nicht genannte Hebel sind 0, der Vertrag aus (Lead F3 A)
   const zero = W.withProposal(W.initialState(), { saving: { room: 1 } });
   t('Übernehmen: nicht genannte Hebel 0, Vertrag aus', zero.saving.room === 1 && zero.saving.hot_water === 0 && zero.saving.standby === 0 && zero.saving.contract === false);

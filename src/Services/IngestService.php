@@ -173,10 +173,7 @@ final class IngestService
         // selben Tag, wird sie aktualisiert; sonst neu angelegt.
         // v3.13.0 (K2d) — gesucht unter allem Gespeicherten: Ein Stand desselben Tags, den die Rechnung auslässt
         // (etwa 10³⁰⁰ aus einer älteren Version), wird ersetzt statt verdoppelt
-        $existing = null;
-        foreach ($this->readings->stored($utility, $meterId) as $r) {
-            if (($r['date'] ?? null) === $date) { $existing = $r; break; }
-        }
+        $existing = ReadingService::onDay($this->readings->stored($utility, $meterId), $date);
         $readings = $this->readings->list($utility, $meterId);
         // v3.15.0 (B-12) — mit `day: midnight` schreibt nur ein Push im Fenster, und nur, wenn er näher an Mitternacht liegt
         // als der gespeicherte Stand des Tags (bei Gleichstand der spätere); sonst füttert er nur die Viertelstunden
@@ -411,14 +408,15 @@ final class IngestService
     private function previousOnSameDevice(array $readings, ?string $deviceId, string $date): ?array
     {
         // v3.15.0 (#111) — das Gerät kommt von ingest() (nach Tag und Stand), bis v3.14 hier nur nach dem Datum
-        $prev = null;
-        foreach ($readings as $r) {
-            if (($r['date'] ?? '') > $date) break;   // nach Datum sortiert; derselbe Tag zählt mit
+        // v3.15.1 (#160) — vom Ende her: Die Liste ist nach dem Tag geordnet, gesucht ist die letzte, die passt
+        for ($i = count($readings) - 1; $i >= 0; $i--) {
+            $r = $readings[$i];
+            if (($r['date'] ?? '') > $date) continue;   // derselbe Tag zählt mit
             if (!empty($r['is_suspect']) || !empty($r['is_future'])) continue;
             if ($deviceId !== null && ($r['device_id'] ?? null) !== $deviceId) continue;
-            $prev = $r;
+            return $r;
         }
-        return $prev;
+        return null;
     }
 
     /**

@@ -208,6 +208,7 @@ final class App
         ErrorHandler::attachTranslator(fn(string $key, array $params): string => $this->i18n->t($key, $params),
             fn(string $key, array $params): string => $this->i18n->catalogText($key, $params));
         $this->meters       = new MeterService($this->store, $this->i18n);
+        $this->meters->attachCreateRule(fn(): bool => $this->role !== 'member');   // v3.15.1 — wie adminOnly() für `POST …/meters`
         $this->readings     = new ReadingService($this->store, $this->meters, $this->i18n);
         $this->contracts    = new ContractService($this->store, $this->meters, $this->i18n);
         $this->regression   = new RegressionService();
@@ -239,7 +240,7 @@ final class App
         $this->benchmark    = new BenchmarkService($this->consumption, $this->meters, $this->settings, $this->i18n, $this->climate);
         // v3.3.0 (F1021) — Werte je Viertelstunde und was das Verschieben gebracht hat
         $this->intervals    = new IntervalService($this->store, $this->settings);
-        $this->flexibility  = new FlexibilityService($this->intervals, $this->meters, $this->contracts);
+        $this->flexibility  = new FlexibilityService($this->intervals, $this->meters, $this->contracts, $this->consumption);
         $this->flexInsights = new FlexibilityInsightService($this->intervals, $this->meters, $this->contracts, $this->flexibility, $this->settings);
         $this->energyFlowDay = new EnergyFlowDayService($this->intervals, $this->meters);   // v3.5.0 (F1027) — Tagesfilm
         $this->marketPrices = new MarketPriceService($this->store, $this->i18n, null, $this->intervals);   // v3.1.0 (H6)
@@ -407,6 +408,7 @@ final class App
         $this->agenda->attachRights($this->rights);
         // v3.15.0 (#112, E78) — Hinweis „Klimanormal stammt vermutlich aus dem Beispielhaushalt“ unter „Zu tun“
         $this->agenda->attachSampleNormal(fn(): ?string => $this->demo->sampleClimateNormal());
+        $this->agenda->attachAttachmentCheck(new \Energietracker\Services\AttachmentCheck($this->store));   // v3.15.1 (#142)
 
         // v3.15.0 (N1027, Welle 2) — Welche Prüfungen und in welcher Reihenfolge, sagt der Länderkern
         // (RightsCatalog::checks(), für Deutschland DeRights::CHECKS); hier steht je Name seine Prüfmaschine. Angemeldet

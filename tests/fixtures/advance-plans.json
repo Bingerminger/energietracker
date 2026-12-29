@@ -31,5 +31,16 @@
       "rates_from": "2027-01-01", "rates_to": "2028-03-01", "rates": ["2027-02-15", "2027-03-15", "2027-04-15", "2027-05-15", "2027-06-15", "2027-07-15", "2027-08-15", "2027-09-15", "2027-10-15", "2027-11-15", "2027-12-15", "2028-02-15"] },
     { "name": "kurzer Plan bleibt kurz", "from": "2026-07-01", "dates": ["2026-07-15", "2026-08-15", "2026-09-15", "2026-10-15", "2026-11-15"], "advance_from": "2026-09-01", "every": 1,
       "rates_from": "2026-09-01", "rates_to": "2027-01-01", "rates": ["2026-09-15", "2026-10-15", "2026-11-15", "2026-12-15"] }
+  ],
+  "_comment_single_dates": "v3.15.1 (#139) — Zeile mit genau einem Termin: mit einem Rhythmus von zwei oder drei Monaten ist er der erste (goes_on, ContractService::anchorDate, contracts.js dueDatesText), sonst zählt er einmal im Jahr. Von Hand aufgeschrieben.",
+  "single_dates": [
+    { "name": "alle zwei Monate ab dem Termin", "from": "2026-04-01", "date": "2026-04-01", "every_months": 2, "goes_on": true,
+      "until": "2027-03-01", "rates": ["2026-04-01", "2026-06-01", "2026-08-01", "2026-10-01", "2026-12-01", "2027-02-01"] },
+    { "name": "vierteljährlich, Termin nach dem Beginn", "from": "2026-01-01", "date": "2026-02-15", "every_months": 3, "goes_on": true,
+      "until": "2027-03-01", "rates": ["2026-02-15", "2026-05-15", "2026-08-15", "2026-11-15", "2027-02-15"] },
+    { "name": "Monatsende im Schaltjahr", "from": "2027-12-01", "date": "2027-12-31", "every_months": 2, "goes_on": true,
+      "until": "2028-07-01", "rates": ["2027-12-31", "2028-02-29", "2028-04-30", "2028-06-30"] },
+    { "name": "ohne Rhythmus einmal im Jahr", "from": "2026-07-01", "date": "2026-07-01", "every_months": 1, "goes_on": false,
+      "until": "2028-07-02", "rates": ["2026-07-01", "2027-07-01", "2028-07-01"] }
   ]
 }

@@ -9,7 +9,7 @@ einreichen.
 *In English:* [roadmap.en.md](roadmap.en.md). Für Mitwirkende: die [Planung](roadmap-planung.md) mit
 allen offenen Punkten und Regeln, frühere Konzepte im [Archiv](roadmap-archiv.md).
 
-**Stand:** 24.12.2026 · **Aktuelle Version:** v3.15.0
+**Stand:** 29.12.2026 · **Aktuelle Version:** v3.15.1
 
 ---
 
@@ -66,6 +66,7 @@ erscheint, wenn es fertig und geprüft ist, in der Regel nach zwei bis vier Woch
 
 | Version | Datum | Thema |
 |---|---|---|
+| v3.15.1 | 29.12.2026 | **Fehlerkorrekturen.** **Für dich:** Vergleiche mit gleichen Seiten (#134, #135), der Jahreswechsel bei Abschlag und Einspeisung (#136, #137, #138), unklare Preise bleiben im Posteingang offen (#139, #140), Sicherungen auch mit beschädigtem Beleg (#142), die Werkstatt bei Gruppen, Förderung und langen Krediten (#144 bis #148), kein Verbrauch geht mehr verloren (#141, #152, #153), CO₂-Kosten nach einem Lieferantenwechsel (#151). |
 | v3.15.0 | 24.12.2026 | **Was können wir sparen?** **Für dich:** die Werkstatt rechnet in drei Stufen mit deinen Daten, was du heute zahlst, was ohne Geld geht und was Solar, Speicher, Wärmepumpe oder Dämmung bringen, mit Bericht als PDF; Dokumente zuordnen und im Archiv wiederfinden (#123, #124); lohnt sich ein dynamischer Tarif (#88) und Modul 1, 2 oder 3 nach § 14a (#89); Preise mitten im Jahr aufgeteilt wie beim Versorger; Preise für das Energie-Dashboard von Home Assistant (#84), dazu Kalender, Aufgaben und Diagnose (#83, #86); das Balkonkraftwerk als eigener Fall (#100); die Gutschrift des Netzbetreibers im Posteingang (#82, experimentell); der Abschlagsplan der Einspeisung (#128). **Unter der Haube:** die deutschen Regeln in einem eigenen Länder-Modul, PHP 8.6. |
 | v3.14.0 | 08.12.2026 | Neuer Einstieg, Umzug aus anderen Apps, Monate nach dem Wetter: leer anfangen, einen Beispielhaushalt ansehen und wieder verlassen, neu anfangen mit einer Sicherung davor, Zähler nur für die gewählten Arten und eine Liste „Erste Schritte“ (#94), Zähler und Stände aus dem Verlauf von Home Assistant oder einer Tabelle, Monatswerte nach Gradtagen und Sonne, ein Hinweis bei stehenden Ständen aus Home Assistant (#69), lange Verläufe schneller, ein Saldo, der am Vertragsende stehen bleibt, die Grundversorgung mit zwei Wochen Frist |
 | v3.13.0 | 17.11.2026 | Speicher, Wallbox und HT/NT in der Prognose: die Einspeisung nach der Sonne, ein neuer Speicher und eine neue Wallbox in der Prognose, HT und NT als ein Vertrag (#40), die Rückfrage beim Eintragen kennt die Jahreszeit (#65), die Integration aus dem Marketplace (ehemals HACS) |

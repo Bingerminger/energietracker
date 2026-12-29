@@ -165,8 +165,9 @@ a credit, as on the bill. The sign follows the customer's side: + is credit,
 
 If the amount differs, it is almost always one of these: a missing factor, a
 price with a different date, an advance that was not paid every month, or a
-refund or back-payment from the previous year that has not been booked yet
-(step 6 of the last bill).
+settlement date that does not match the period of the bill. A refund or
+back-payment from the previous year is not the reason: it belongs to that year’s
+bill and does not count here ([Special payments](../verstehen/10-sonderzahlungen.md)).
 
 **A bonus counts on its day** in the billing year that contains this day, as long as
 the contract still bills there. Balance, months, forecast and tariff comparison
@@ -182,21 +183,25 @@ cases:
 
 - **The contract continues** (the same contract across the turn of the year):
   kind **“Refund (affecting advances)”**, amount 145.00 €, plus the **new
-  advance** 140 € from 01.03.2026. The balance settles the credit, and from
-  March the app continues with 140 €. *(v3.14.0)* If the plan lists due dates
+  advance** 140 € from 01.03.2026. From March the app continues with 140 €. **The
+  refund does not change the current balance:** it belongs to the billed year.
+  *(v3.14.0)* If the plan lists due dates
   (about eleven a year), the new advance applies on the same dates: from March
   on the remaining ones, **in the year after on all dates of the plan**.
 - **The contract ends with the bill** and a new one starts: in the old contract
-  **“Refund (not affecting advances)”** of 145.00 € — its balance is then at
-  zero —, and in the new contract the advance of 140 € from 01.03.2026 as an
-  ordinary advance row.
+  **“Refund (not affecting advances)”** of 145.00 €, and in the new contract the
+  advance of 140 € from 01.03.2026 as an ordinary advance row. **The result of the
+  old contract stays.** Next to it the app says “settled on … (refund entered by
+  hand)”, or “partly settled: … of …” if the amount differs from the app’s balance.
 
 A **back-payment** is booked the same way, with the kind “Back-payment …”. Do not
 do both: if you have already entered the new advance as an advance row, use the
 kind “not affecting advances” ([Special payments](../verstehen/10-sonderzahlungen.md)).
 
 Since v3.1.0 this also works with one button from the recorded bill (step 7) —
-then always as the kind “not affecting advances”.
+then always as the kind “not affecting advances”. **This is the better way:** an
+ended contract only stands at 0.00 € once the bill is booked (“Settled: billed with
+the bill up to …”).
 
 ## 7. On the bill: enter, compare, book
 
@@ -261,7 +266,10 @@ quantities, “Check a bill” calculates **with them**:
 
 - one row per partial quantity with the quantity on the bill, the price on the
   bill and in the contract, the amount on the bill and recalculated (quantity on
-  the bill × price of your contract); net only counts with a VAT rate;
+  the bill × price of your contract); net only counts with a VAT rate.
+  *(v3.15.1)* The price in the contract is shown even if you have not read the
+  meter in this part yet, for example after the price change; the app only says
+  “matches” with a measurement of your own;
 - **“Your readings suggest”** next to it: the estimate from your own readings
   over the days of the partial quantity, the same split as in the balance;
 - below, the sum of the partial quantities against your measurement over the

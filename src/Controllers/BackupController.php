@@ -99,7 +99,10 @@ final class BackupController
 
     public function snapshot(Request $req): never
     {
-        Response::json(['file' => $this->backups->saveSnapshot()]);
+        // v3.15.1 (#142) — `attachments_damaged`: Belege, die wegen einer beschädigten Datei fehlen (nur, wenn es welche gibt)
+        $file = $this->backups->saveSnapshot();
+        $leftOut = $this->backups->leftOut();
+        Response::json(['file' => $file] + ($leftOut !== [] ? [BackupService::LEFT_OUT => $leftOut] : []));
     }
 
     public function listSnapshots(Request $req): never

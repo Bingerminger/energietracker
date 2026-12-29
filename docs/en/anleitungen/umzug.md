@@ -47,7 +47,8 @@ long-term statistics as soon as your period reaches back before the kept states.
 - The columns are fixed: `entity_id,state,last_changed`. **One series per `entity_id`.**
 - The time is in UTC. The app converts it to the **day of your time zone**. On the day the clocks go
   back in autumn this day has 25 hours.
-- <!-- doc-claim: ha-history-midnight -->**Per day the reading at midnight counts** *(v3.15.0)*: the latest reading up
+- <!-- doc-claim: ha-history-midnight -->
+  **Per day the reading at midnight counts** *(v3.15.0)*: the latest reading up
   to the midnight at the start of the day. A reading at exactly 00:00 belongs to the day that begins then. This is how the
   bill reads a meter reading too. Values from today make up tomorrow’s reading; it comes once its midnight has passed.
   **If the file only contains values from today, the app says so.** Up to v3.14 the reading from the end of a day landed
@@ -71,7 +72,8 @@ Values as **meter readings** or as **consumption per interval** (then with a sta
 date, time and numbers as in the [time series import](daten-aus-portalen.md): decimal comma or point,
 `DD.MM.YYYY`, `YYYY-MM-DD` and ISO 8601.
 
-<!-- doc-claim: latest-clock-per-day -->**Several readings on one day** *(v3.15.0)*: the reading with the **latest time**
+<!-- doc-claim: latest-clock-per-day -->
+**Several readings on one day** *(v3.15.0)*: the reading with the **latest time**
 counts (of 07:10 and 22:40, that is 22:40), however the file is sorted, also with the newest line first. Two readings
 without a time on the same day are equally late; then the later line counts. Up to v3.14 the last line of the file
 always counted.<!-- /doc-claim -->
@@ -100,7 +102,8 @@ says **“Recognised: …”**.
 
 - The move takes the **meter from the column “Zaehler”** (its name), the date from “Datum” and the reading from
   “Zaehlerstand”. If two meters of the file have the same name, choose “Zaehler-ID” as the meter column.
-- <!-- doc-claim: move-flags -->**All flags come along:** note, price, “estimated”, “Only for the bill”, “the reading is
+- <!-- doc-claim: move-flags -->
+  **All flags come along:** note, price, “estimated”, “Only for the bill”, “the reading is
   correct”, “reported on”, “Zukunft” (future) and *(v3.15.0)* the **time** of the value that the push at midnight
   writes. The moved reading counts in totals, balance and checks as in the
   source. A **planned reading** (column “Zukunft” = ja) stays planned even when its day has passed and does not count
@@ -170,7 +173,8 @@ correct a wrong reading afterwards under **Meter readings**.
   consumption per period. The move creates no quarter-hour values; use the
   [time series import](daten-aus-portalen.md) for that.
 - **A file names at most 50 meters.** Split larger files.
-- <!-- doc-claim: impossible-timestamps -->**A timestamp that does not exist in the calendar** (such as
+- <!-- doc-claim: impossible-timestamps -->
+  **A timestamp that does not exist in the calendar** (such as
   30/02, 31/04 or 24:30) counts as a row without a date, in the history from Home Assistant too. 24:00 is
   the end of the day.<!-- /doc-claim -->
 

@@ -107,8 +107,8 @@ final class PriceChange
         $termin = $legal === null ? null : ($open !== [] ? min($open) : $legal);
 
         $kind = in_array($ct['supply_kind'] ?? null, Rights::SUPPLY_KINDS, true) ? (string)$ct['supply_kind'] : null;
-        $basic = Proposals::value($entry, 'basic_supply');
-        if ($kind === null && is_bool($basic) && !Proposals::flagged($entry, 'basic_supply')) $kind = $basic ? 'basic' : 'special';
+        $basic = Evidence::basicSupply($entry);   // v3.15.1 (#140) — nur mit Beleg
+        if ($kind === null && $basic !== null) $kind = $basic ? 'basic' : 'special';
 
         $announcement = null;
         if ($energy && $increase && $announced !== null && ($a = Rights::announcement($country, $announced, $from)) !== null) {

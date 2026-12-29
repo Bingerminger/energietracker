@@ -129,7 +129,7 @@ fragt die Erfassung — Karte wie Ablese-Dialog der Verbrauchsansicht —
 | **Komma vergessen?** | noch kein typischer Wert bekannt und neuer Stand > 10 × der letzte | nur ohne Vergleichswert, sonst greift der Sprung |
 | **Rückgang** | kleiner als der letzte Stand — außer dazwischen wurde ein neues Gerät eingebaut | mit Link zum Zählertausch |
 | **Zukunft** | Datum nach heute | Tippfehler im Jahr? |
-| **Gleicher Tag** | für den Tag gibt es schon einen Stand | Knopf „Ersetzen": der vorhandene Stand wird aktualisiert statt ein zweiter angelegt |
+| **Gleicher Tag** | für den Tag gibt es schon einen Stand | Knopf „Ersetzen": der vorhandene Stand wird aktualisiert statt ein zweiter angelegt. *(v3.15.1)* Auch beim Bearbeiten: Der bearbeitete Stand bleibt, der andere entfällt |
 | **Über dem nächsten** *(v3.12.0)* | ein Nachtrag liegt über dem nächsten Stand | die Verbrauchsrechnung ließe ihn sonst aus |
 
 **Nachtrag** *(v3.12.0)*: Liegt das Datum am oder vor dem letzten Stand, prüfen Karte und Dialog gegen den

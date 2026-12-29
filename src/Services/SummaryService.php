@@ -140,11 +140,13 @@ final class SummaryService
         // Messentgelt nach dem Jahresverbrauch), erst am Ende gerundet. Bis dahin summierte sie die je Monat auf 0,1
         // gerundeten Zeilen und wich um bis zu 0,1 je Monat von der Messung ab. Nur, wenn die Abschnitte die
         // Zeilen bis auf deren Rundung tragen (sonst bleibt die Summe der Zeilen).
+        // v3.15.1 (#150) — oder der Vertrag dieses Jahr nach Gradtagzahlen teilt: Dann ist sie die Menge des Abrechnungsjahrs und der
+        // CO₂-Aufteilung. Bis v3.15.0 verwarf die Schranke sie gerade dann, und die Monatswerte zählten.
         if ($hasYear && !$isPeriod) {
             try {
                 $exact = (float)$this->consumption->amountBetween($u, $m, sprintf('%04d-01-01', $year), sprintf('%04d-01-01', $year + 1))['kwh'];
-                $rowsInYear = count(array_filter($monthly, fn($r) => (int)($r['year'] ?? 0) === $year));
-                if (abs($exact - $ytd) <= 0.05 * $rowsInYear + 1e-6) $ytd = $exact;
+                $inYear = array_filter($monthly, fn($r) => (int)($r['year'] ?? 0) === $year);
+                if (abs($exact - $ytd) <= 0.05 * count($inYear) + 1e-6 || BillingSplit::appliedIn($inYear)) $ytd = $exact;
             } catch (\Throwable) { /* Summe der Zeilen */ }
         }
 
@@ -316,6 +318,11 @@ final class SummaryService
                 // v3.15.0 (E79, #122, additiv, nur wenn wahr) — für den laufenden Zeitraum ist kein Abschlag eingetragen: Die
                 // Salden sind die Kosten, kein Guthaben und keine Nachzahlung. Die Übersicht sagt „Kein Abschlag eingetragen“.
                 'advance_missing'           => true,
+            ] : []) + (!empty($c['feed_in_outlook_missing']) ? [
+                // v3.15.1 (#136, additiv, nur wenn wahr) — Einspeisung mit Abschlagsplan ohne Wettermodell, im Abrechnungsjahr noch
+                // weniger Tage gemessen als offen: `projected_end_balance`, `verdict` und `payouts_open_at_settle` sind null
+                // (Home Assistant: unbekannt), `balance` bleibt der Stand
+                'feed_in_outlook_missing'   => true,
             ] : []) + (isset($c['payouts']['paid_to_date']) ? [
                 // v3.15.0 (#128, additiv, nur mit Abschlagsplan der Einspeisung) — „Bereits ausgezahlt“ wie die Saldo-Karte: die
                 // Abschläge für die Monate bis heute und die Auszahlungen außerhalb des Plans (`payouts_received` zählt nur diese)

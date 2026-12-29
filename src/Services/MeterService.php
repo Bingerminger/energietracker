@@ -111,6 +111,15 @@ final class MeterService
         return null;
     }
 
+    /** @var (callable(): bool)|null v3.15.1 — darf diese Anfrage einen Zähler anlegen? (App: nicht als Mitglied) */
+    private $mayCreate = null;
+
+    /** v3.15.1 — die Regel für den Zähler, den ein Schreibvorgang ohne `meter_id` anlegt: dieselbe wie für `POST …/meters`. */
+    public function attachCreateRule(callable $mayCreate): void
+    {
+        $this->mayCreate = $mayCreate;
+    }
+
     /** Returns the default meter id (first active one, or first if none active). */
     public function defaultId(string $utility): string
     {
@@ -132,6 +141,9 @@ final class MeterService
         // ersetzt werden
         $meters = $this->stored($utility);
         if (!empty($meters)) return;
+        if ($this->mayCreate !== null && !($this->mayCreate)()) {
+            throw new \Energietracker\Http\HttpStatusException(403, 'errors.auth.adminOnly', logMessage: "default meter for $utility: admins only");
+        }
         $u = Utilities::get($utility);
         $meterId = 'm_' . $utility . '_default';
         $this->store->write("$utility/meters.json", [[

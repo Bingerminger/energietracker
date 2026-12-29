@@ -19,7 +19,7 @@ use Energietracker\Support\Dates;
 final class DeRules extends BaseRules
 {
     public const FEATURES = ['rights', 'letters', 'basic_supply', 'heat_renewal', 'bill_deadline', 'co2_price', 'co2_split',
-        'ev_flat_rate', 'efficiency_class', 'reference_links', 'negative_price_hint', 'market_prices'];
+        'ev_flat_rate', 'feed_in_cap', 'efficiency_class', 'reference_links', 'negative_price_hint', 'market_prices', 'feed_in_rate'];
 
     public function code(): ?string
     {
@@ -540,7 +540,8 @@ final class DeRules extends BaseRules
      *   module1_eur, module1_net Betrag des Moduls 1 in € im Jahr; ohne Arbeitspreis wird dieser daraus zurückgerechnet:
      *                            AP = (Betrag − 80) / (3.750 × 0,2)
      *   kwh                      Netzbezug des Geräts im Jahr (E); leer: nur „lohnt ab“
-     *   module3_eur              Ersparnis aus Modul 3 im Jahr (gibt es nur zusammen mit Modul 1)
+     *   module3_eur              Ersparnis aus Modul 3 im Jahr (gibt es nur zusammen mit Modul 1); v3.15.1 (#149) unter 0, wenn
+     *                            es mehr kostet, als es spart (viel Verbrauch im Hochtarif)
      *   supplier_base_eur_month, metering_eur, install_eur
      *                            nur ohne eigenen Zählpunkt: Grundpreis des zweiten Vertrags je Monat, Messentgelt des
      *                            zweiten Zählpunkts je Jahr, Umbau einmalig
@@ -562,7 +563,9 @@ final class DeRules extends BaseRules
      *        Sonnenstrom, der bisher das Gerät deckte, geht ins Netz, das Gerät kauft ihn zu; gleicher Lieferpreis an
      *        beiden Zählpunkten wie im Rest der Rechnung). Mit Speicher eine Obergrenze
      *   Modul 2 gesamt = (d + u) × E − K − L · Vorteil Modul 2 = Modul 2 gesamt − Modul 1 gesamt
-     *   lohnt ab E* = (Modul 1 gesamt + K + L) / (d + u), aufgerundet auf volle kWh · Umbau zurück nach Umbau / Vorteil Jahren
+     *   lohnt ab E* = (Modul 1 gesamt + K + L) / (d + u), aufgerundet auf volle kWh, nie unter 0 · Umbau zurück nach Umbau / Vorteil Jahren
+     * v3.15.1 (#149) — kostet Modul 3 mehr, als es spart, zählt der Verlust, und `without_module3` trägt daneben Modul 1 gesamt,
+     * Vorteil und „lohnt ab“ ohne Modul 3 (sonst fehlt es).
      * Hinweise (`flags`): without_grid_base_price (am eigenen Zählpunkt entfällt mit Modul 2 auch ein Netz-Grundpreis,
      * Tenor 2.d: Der Vorteil ist mindestens so groß), module1_floor_possible (Tenor 1.c: Modul 1 senkt das Netzentgelt
      * einer Marktlokation nicht unter 0, am eigenen Zählpunkt mit AP × E < R1 kann R1 kleiner ausfallen),
@@ -609,7 +612,8 @@ final class DeRules extends BaseRules
         $formula = $p['flat_eur'] + $perAp * $ap;
         $r1 = $m1In ?? $formula;
         if ($m1In !== null && $apSource === 'input' && abs($formula - $m1In) > 1.0) $flags[] = 'module1_mismatch';
-        $m3 = $num('module3_eur') ?? 0.0;
+        // v3.15.1 (#149) — die einzige Eingabe mit Vorzeichen: ein Verlust aus Modul 3 zählt (bis v3.15.0 wurde er 0)
+        $m3 = is_int($in['module3_eur'] ?? null) || is_float($in['module3_eur'] ?? null) ? (float)$in['module3_eur'] : 0.0;
         $d = (1 - $p['module2_share']) * $ap;
         $u = $levyApplies ? ($levies['kwkg_ct'] + $levies['offshore_ct']) / 100 * $gross : 0.0;
         $k = $own ? 0.0 : 12 * ($num('supplier_base_eur_month') ?? 0.0) + ($num('metering_eur') ?? 0.0);
@@ -634,6 +638,7 @@ final class DeRules extends BaseRules
         $l = $loss ?? 0.0;
         $m2Total = $kwh !== null && $lossKnown ? ($d + $u) * $kwh - $k - $l : null;
         $adv = $m2Total !== null ? $m2Total - $m1Total : null;
+        $breakEven = static fn(float $m1): int => (int)max(0, ceil(round(($m1 + $k + $l) / ($d + $u), 6)));
         $install = $own ? null : $num('install_eur');
         return array_merge($out, [
             'status' => 'ok',
@@ -646,7 +651,7 @@ final class DeRules extends BaseRules
             'levy_saving_eur' => $kwh !== null ? round($u * $kwh, 2) : null,
             'module2_total_eur' => $m2Total !== null ? round($m2Total, 2) : null,
             'advantage_eur' => $adv !== null ? round($adv, 2) : null,
-            'break_even_kwh' => (int)ceil(round(($m1Total + $k + $l) / ($d + $u), 6)),
+            'break_even_kwh' => $breakEven($m1Total),
             'install_eur' => $install,
             'payback_years' => $install !== null && $install > 0 && $adv !== null && $adv > 0 ? round($install / $adv, 1) : null,
             'flags' => $flags,
@@ -656,6 +661,9 @@ final class DeRules extends BaseRules
             'household_ct' => $hh,
             'feed_in_ct' => $feedIn,
             'self_use_loss_eur' => $loss !== null ? round($loss, 2) : null,
+            // v3.15.1 (#149, additiv, nur wenn gesetzt) — bei einem Verlust aus Modul 3 dieselbe Rechnung ohne es
+            ...(round($m3, 2) < 0 ? ['without_module3' => ['module1_total_eur' => round($r1, 2),
+                'advantage_eur' => $m2Total !== null ? round($m2Total - $r1, 2) : null, 'break_even_kwh' => $breakEven($r1)]] : []),
         ]);
     }
 

@@ -320,8 +320,8 @@ final class Gist
         }
         $adv = self::num(Proposals::value($e, 'advance_new'));
         if ($adv !== null) {
-            // v3.9.0 (F1034) — ohne „ab“ beginnt ein Plan mit Terminen am ersten Termin
-            $advFrom = self::str(Proposals::value($e, 'advance_new_from')) ?? self::str(InvoicePrices::advancePlan($e)['from'] ?? null);
+            // v3.9.0 (F1034) — ohne „ab“ beginnt ein Plan mit Terminen am ersten Termin; v3.15.1 (#139): derselbe Beginn wie im Vorschlag
+            $advFrom = self::str(InvoicePrices::advancePlan($e)['from'] ?? null) ?? self::str(Proposals::value($e, 'advance_new_from'));
             $details[] = ['key' => 'inbox.gist.detail.newAdvance', 'params' => ['amount' => $adv, 'date' => $advFrom]];
             if ($advFrom !== null) {
                 $v = $this->advanceVerdict($c, $adv, $advFrom);

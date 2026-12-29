@@ -72,7 +72,9 @@ Beispiel ohne Grundpreis:
 Die festen Kosten gehen wie der Grundpreis überall ein: in die Monatskosten,
 den Saldo, die Prognose und die Rechnungsprüfung — nach Kalendertagen des
 Monats. Ein Stichtag in einer der Listen teilt den Monat wie eine
-Preisänderung. Ein Leistungspreis ohne Anschlussleistung lehnt die App ab
+Preisänderung. Unter **Wechsel prüfen** zählen sie *(v3.15.1)* bei deinem Vertrag
+und beim Angebot: Nennt ein Angebot keinen Leistungs- oder Messpreis, gelten die
+heutigen, denn sie fallen beim Wechsel nicht weg. Ein Leistungspreis ohne Anschlussleistung lehnt die App ab
 („Ein Leistungspreis braucht die Anschlussleistung in kW“), ebenso ungültige
 Werte.
 

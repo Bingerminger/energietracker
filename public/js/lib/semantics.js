@@ -366,6 +366,36 @@ export function netCostText(v, money = fmt.eur) {
 }
 
 /**
+ * v3.15.1 (#155) — worauf Ersparnis und Amortisation der PV rechnen (`payback` bzw. eine Jahreszeile aus GET /api/pv-summary).
+ * Übersicht, Kachel und Karte sagen dasselbe:
+ *   projected  „aus n Monaten hochgerechnet“, wenn der Nutzen je Jahr auf weniger als zwölf Monaten steht, sonst ''
+ *   unknown    kein Monat ist bekannt, weil Preis oder Ablesung fehlt: kein Betrag statt 0 €
+ *   gaps       fertiges HTML je Lücke, als Satz: „Ohne n Monate: Strompreis fehlt.“ mit dem Weg zum Vertrag, „… Stromzähler
+ *              nicht abgelesen.“ Mit `short` (Kachel) eine kurze Zeile, die selbst der Link ist.
+ * @param {object|null|undefined} p
+ * @param {{short?: boolean}} [o]
+ * @returns {{projected: string, unknown: boolean, gaps: string[]}}
+ */
+export function paybackNotes(p, { short = false } = {}) {
+  const price = Number(p?.months_without_price) || 0;
+  const readings = Number(p?.months_without_readings) || 0;
+  const months = Number(p?.months) || 0;
+  const line = (s) => escapeHtml(short ? s : `${s.charAt(0).toLocaleUpperCase(getLocale())}${s.slice(1)}.`);
+  const link = (inner) => `<a href="#/utility/strom/contracts" data-role="payback-add-price">${inner}</a>`;
+  const gaps = [];
+  if (price > 0) {
+    const text = line(tp('pv.payback.withoutPrice', price));
+    gaps.push(`<span data-role="payback-without-price">${short ? link(text) : `${text} ${link(escapeHtml(t('priceMissing.add')))}`}</span>`);
+  }
+  if (readings > 0) gaps.push(`<span data-role="payback-without-readings">${line(tp('pv.payback.withoutReadings', readings))}</span>`);
+  return {
+    projected: p?.avg_benefit_12m_eur != null && months > 0 && months < 12 ? tp('pv.payback.fromMonths', months) : '',
+    unknown: p?.months === 0 && gaps.length > 0,
+    gaps,
+  };
+}
+
+/**
  * v3.15.0 (E76 R6) — Vermerk an einem beendeten Vertrag, den eine Rück- oder Nachzahlung von Hand nach dem Ende ausgleicht
  * (Vertragsstatus `settled_by_hand`, ConsumptionService::settledByHand): „ausgeglichen am … (Rückzahlung von Hand)“, bei
  * anderem Betrag „teilweise ausgeglichen: … von …“. Die Zahl daneben bleibt das Ergebnis. Ohne Feld ''.

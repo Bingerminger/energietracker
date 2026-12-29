@@ -106,6 +106,8 @@ final class DynamicTariffTool extends ToolGroup
             $o['profile'] === 'shapes'  => $t('driver.profileShapes', $factors) . ' ' . $t('shapes.text'),
             default                     => $t('driver.profileUnknown'),
         }];
+        // v3.15.1 (#135) — die Zähler mit ihrer ID wie überall in den Werkzeugen, nicht mit ihrem Namen (Text des Nutzers)
+        if (($d['series_missing'] ?? []) !== []) $out[] = $t('driver.seriesMissing', ['list' => implode(', ', array_column($d['series_missing'], 'id'))]);
         if ($c['own'] > 0) $out[] = $t('driver.resolution', ['date' => $i18n->date((string)$d['quarter_hour_from'])]);
         $basis = $o['totals']['metering_basis'] ?? null;
         if ($basis === 'entered') {

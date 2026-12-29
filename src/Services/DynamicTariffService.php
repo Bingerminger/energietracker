@@ -22,7 +22,8 @@ use Energietracker\Http\NotFoundException;
  *                  „gleichmäßig über den Tag“.
  *   previous_year  Monatsmittel desselben Monats eines Vorjahres (bis drei Jahre), Annahme.
  *   missing        kein Börsenpreis: genannt, nicht in der Summe (bis v3.14 still der Vormonat).
- *   no_real        kein abgerechneter Betrag zum Vergleich: genannt, nicht in der Summe.
+ *   no_real        nicht oder nur zum Teil abgerechnet (kein Vertrag, Beginn, Ende oder Lücke im Monat, Preis fehlt):
+ *                  genannt, nicht in der Summe (v3.15.1, #134: ComparableMonths::fullyBilled).
  *
  * Was die Spanne treibt:
  *   Tagesverlauf   Monate mit Monatsmittel liegen zwischen kleinstem und größtem eigenem Profilfaktor (eigener gewichteter
@@ -83,10 +84,13 @@ final class DynamicTariffService
                          'months' => count($monthly)],
             'quarter_hour_from' => $quarterFrom,
             'attribution' => $this->market->get()['attribution'],
-            'offers' => [], 'metering' => null, 'load_months' => [], 'load_for' => null,
+            'offers' => [], 'metering' => null, 'load_months' => [], 'load_for' => null, 'series_missing' => [],
         ];
         if ($monthly === []) return $out;
 
+        // v3.15.1 (#135) — der Lastgang, den der Vertrag dieses Ziels rechnet (ohne Subzähler mit eigenem Vertrag, Gruppe
+        // summiert); fehlt dafür eine Reihe, steht hier welche (additiv)
+        $out['series_missing'] = $this->flex->missingSeries('strom', $meterId, $fromYm, $toYm);
         $weighted = $this->flex->weightedSpot('strom', $meterId, $fromYm, $toYm);
         $coverage = $this->flex->monthCoverage('strom', $meterId, $fromYm, $toYm);
         // Viertelstundenpreise, die sich zu laden lohnen: eigener Verbrauch da, Preise fehlen
@@ -130,11 +134,15 @@ final class DynamicTariffService
         $kwhYear = $kwhYear / count($monthly) * 12;
         $out['metering'] = $this->metering($meter, $today, $kwhYear);
 
+        // v3.15.1 (#134) — nur Monate, die ganz abgerechnet sind, und dieselben festen Kosten auf beiden Seiten
+        $same = new ComparableMonths($this->consumption, $this->contracts, $this->meters);
+        $billed = $same->fullyBilled('strom', $meter, $monthly, $today);
         $offers = array_values(array_filter($this->contracts->list('strom', $meterId),
             fn($c) => !empty($c['is_shadow']) && ($c['price_model'] ?? null) === 'dynamic'));
         foreach ($offers as $c) {
             $c = $this->consumption->contractView('strom', $meter, $c);
-            $out['offers'][] = $this->offer($c, $monthly, $weighted, $coverage, $band, $shapes, $out['metering'], $quarterFrom);
+            $out['offers'][] = $this->offer($c, $monthly, $billed, $same->offerExtras('strom', $meter, $c, array_keys($billed)),
+                $weighted, $coverage, $band, $shapes, $out['metering'], $quarterFrom);
         }
         // v3.15.0 (b4c, #88, additiv, nur wenn gesetzt) — ein Börsenpreis der Karte stammt (auch nur zum Teil) aus der
         // Ausweichquelle Energy-Charts: Die Karte nennt dann beide Quellen
@@ -146,6 +154,8 @@ final class DynamicTariffService
 
     /**
      * @param list<array<string,mixed>> $monthly
+     * @param array<string,true> $billed ganz abgerechnete Monate (ComparableMonths::fullyBilled)
+     * @param array<string,float> $extras feste Kosten neben dem Grundpreis je Monat (ComparableMonths::offerExtras)
      * @param array<string,float> $weighted
      * @param array<string,array<string,mixed>> $coverage
      * @param array{low:float,high:float,months:int}|null $band
@@ -153,7 +163,7 @@ final class DynamicTariffService
      * @param array<string,mixed> $metering
      * @return array<string,mixed>
      */
-    private function offer(array $c, array $monthly, array $weighted, array $coverage, ?array $band, array $shapes, array $metering, string $quarterFrom): array
+    private function offer(array $c, array $monthly, array $billed, array $extras, array $weighted, array $coverage, ?array $band, array $shapes, array $metering, string $quarterFrom): array
     {
         $usedShapes = [];
         $d = (array)($c['dynamic'] ?? []);
@@ -188,16 +198,17 @@ final class DynamicTariffService
                 $row += $mc['assumed'] ? ['basis' => 'previous_year', 'from' => $mc['from']] : ['basis' => 'month_mean'];
                 if ($shape !== null && $spot > 0) $row['shape_factor'] = round($shape, 4);
             }
-            // ein Vergleichsbetrag braucht einen Vertrag mit Arbeitspreis im Monat (ohne Vertrag steht dort 0 €)
-            $hasReal = isset($m['cost']) && is_numeric($m['cost']) && empty($m['price_missing'])
-                && (($m['contract_id'] ?? null) !== null || !empty($m['contract_parts']));
-            if (!$hasReal) {
+            // ein Vergleichsbetrag braucht einen Vertrag mit Arbeitspreis im ganzen Monat (ohne Vertrag steht dort 0 €, mit
+            // einem Teil des Monats die Rechnung dieser Tage; bis v3.15.0 zählte ein solcher Monat gegen das volle Angebot)
+            if (!isset($billed[$ym])) {
                 $counts['no_real']++; $noReal[] = $ym; $months[] = ['ym' => $ym, 'kwh' => round($kwh, 1), 'basis' => 'no_real']; continue;
             }
             if (isset($row['shape_factor'])) $usedShapes[] = $row['shape_factor'];
             $counts[$row['basis']]++;
             $bonus = $this->contracts->bonusForMonth($c, (int)substr($ym, 0, 4), (int)substr($ym, 5, 2));
-            $cost = fn(float $p): float => $kwh * ($p * (1 + $vat) + $markup) / 100.0 + $base - $bonus;
+            // v3.15.1 (#134) — `cost` der Rechnung ist schon um Modul 1 (§ 14a) gemindert; es bleibt bei jedem Lieferanten
+            $fixed = $base + ($extras[$ym] ?? 0.0);
+            $cost = fn(float $p): float => $kwh * ($p * (1 + $vat) + $markup) / 100.0 + $fixed - $bonus;
             $dyn = $cost($spot);
             $real = (float)$m['cost'];
             $row += ['spot_ct' => round($spot, 3), 'spot_ct_low' => round($lo, 3), 'spot_ct_high' => round($hi, 3),
@@ -256,13 +267,16 @@ final class DynamicTariffService
     /**
      * Mehrkosten des intelligenten Messsystems aus den Obergrenzen im Länderkern (MsbG), je Jahr; dazu der Einmalbetrag
      * beim Einbau auf Wunsch. Hat der Zähler schon ein intelligentes Messsystem, entfällt beides.
+     * v3.15.1 (#135) — eine Gruppe hat das Gerät, das alle ihre Zählwerke haben; sonst ist es unbekannt.
      *
      * @param array<string,mixed> $meter
      * @return array<string,mixed>
      */
     private function metering(array $meter, string $today, float $kwhYear): array
     {
-        $device = is_string($meter['metering_device'] ?? null) ? $meter['metering_device'] : null;
+        $devices = array_unique(array_map(fn($m) => is_string($m['metering_device'] ?? null) ? $m['metering_device'] : null,
+            empty($meter['is_group']) ? [$meter] : $this->meters->groupSumMembers('strom', (string)$meter['id'])), SORT_REGULAR);
+        $device = count($devices) === 1 ? reset($devices) : null;
         $base = ['device' => $device, 'kwh_year' => round($kwhYear), 'case' => null, 'cap_eur' => null, 'current_cap_eur' => null,
                  'rule' => null, 'extra_eur_year' => 0.0, 'one_off_eur' => 0.0];
         if ($device === 'imsys') return $base;

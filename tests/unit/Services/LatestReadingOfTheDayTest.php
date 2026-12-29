@@ -247,6 +247,33 @@ final class LatestReadingOfTheDayTest extends TestCase
         self::assertSame(['2026-03-01' => 20.0], self::stored($app, 'strom'), $rel);
     }
 
+    /**
+     * v3.15.1 (#159) — Die API-Referenz nennt beim Umzug aus Home Assistant dieselbe Regel wie die Anleitung. Von Hand: stündliche
+     * Werte ab 14.04.2026 00:00 (2.500, je Stunde + 0,4) bis 16.04. 00:00, Zeit in UTC. Der Wert um 00:00 gehört zu dem Tag, der
+     * dann beginnt: 14.04. 2.500, 15.04. 2.500 + 24 × 0,4 = 2.509,6, 16.04. 2.519,2 (nach der alten Regel lägen sie am 13., 14. und 15.).
+     */
+    public function testTheApiReferenceStatesTheMidnightRuleOfTheMove(): void
+    {
+        $csv = "entity_id,state,last_changed\n";
+        $t = (new \DateTimeImmutable('2026-04-14 00:00', new \DateTimeZone('Europe/Berlin')))->setTimezone(new \DateTimeZone('UTC'));
+        for ($i = 0; $i <= 48; $i++) $csv .= sprintf("sensor.strom,%.1f,%s\n", 2500 + $i * 0.4, $t->modify("+$i hours")->format('Y-m-d\TH:i:s.000\Z'));
+        $app = $this->app();
+        $series = [['key' => 'sensor.strom', 'utility' => 'strom', 'meter_id' => (string)$app->meters->defaultId('strom')]];
+        $app->householdImport->import(['csv' => $csv, 'preset' => 'home_assistant', 'series' => $series], false, self::TODAY);
+        self::assertSame(['2026-04-14' => 2500.0, '2026-04-15' => 2509.6, '2026-04-16' => 2519.2], self::stored($app, 'strom'));
+        foreach (['docs/referenz/api.md' => ['ein Stand genau um 00:00 Ortszeit gehört zu dem Tag, der dann beginnt', 'Stand um 0 Uhr', 'ist der Stand am Ende des Vortags'],
+                  'docs/en/referenz/api.md' => ['a value at exactly 00:00 local time belongs to the day that begins then', 'reading at midnight', 'reading at the end of the day before']]
+                 as $rel => [$rule, $name, $old]) {
+            $md = (string)preg_replace('/\s+/u', ' ', (string)file_get_contents(dirname(__DIR__, 3) . '/' . $rel));
+            $a = strpos($md, '### ' . (str_contains($rel, '/en/') ? 'Move from another app' : 'Umzug aus einer anderen App'));
+            self::assertNotFalse($a, "$rel: Abschnitt fehlt");
+            $part = substr($md, $a, (int)strpos($md, ' ### ', $a + 10) - $a);
+            self::assertStringContainsString($rule, $part, $rel);
+            self::assertStringContainsString($name, $part, $rel);
+            self::assertStringNotContainsString($old, $part, $rel);
+        }
+    }
+
     /** @return array<string, array{0:string}> */
     public static function portalDocs(): array
     {

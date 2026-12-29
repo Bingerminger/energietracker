@@ -503,7 +503,9 @@ Im Niedrigtarif / Hochtarif / Standardtarif = kWh mit Netzentgelt unter / über 
 Ersparnis gegen Standard in €   = Σ kWh × (Standardtarif − Netzentgelt der Viertelstunde) ÷ 100
 ```
 
-Je Monat gilt der Vertrag, der am Monatsersten läuft. Verbrauch im Hochtarif
+Je Monat gilt der Vertrag, der am Monatsersten läuft; stehen die Zeitfenster am
+Vertrag einer Zählergruppe (HT und NT), gelten sie für jedes Zählwerk
+*(v3.15.1)*. Verbrauch im Hochtarif
 senkt die Ersparnis; sie kann auch negativ werden. Was mehr Verbrauch im
 Niedrigtarif zusätzlich brächte, steht unter „Dein Hebel“ (§ 4); ohne
 Börsenpreise färben die Zeitfenster die Ampel.
@@ -530,8 +532,20 @@ Börsenpreis des Monats = Σ (kWh × Preis) ÷ Σ kWh      wenn mindestens 90 % 
 Arbeitspreis           = Börsenpreis × (1 + USt) + Aufschlag
 ```
 
-- Der Lastgang muss vom **Zähler** stammen, den du vergleichst — meist dem
-  Hausanschluss. Viertelstunden eines Subzählers zählen dort nicht.
+<!-- doc-claim: billed-load-profile (BilledLoadProfileTest) -->
+- Der Lastgang ist der Verbrauch, **den der Vertrag rechnet** *(v3.15.1)*, wie die
+  Menge daneben. Hat eine Wärmepumpe oder Wallbox hinter dem Hausanschluss einen
+  **eigenen Vertrag**, zieht die App ihre Viertelstunden vom Hausanschluss ab, an
+  den Tagen, an denen dieser Vertrag gilt. Dafür brauchen beide Zähler
+  Viertelstunden. Fehlen sie am Subzähler, rechnet der Monat mit dem Monatsmittel,
+  und die Karte „Lohnt sich ein dynamischer Tarif?“ nennt den Zähler. Bis v3.15.0
+  zählte der Tagesverlauf des ganzen Hauses: Der Nachtstrom der Wärmepumpe machte
+  das Angebot für den Haushalt zu günstig.
+- Ein Subzähler **ohne** eigenen Vertrag ändert nichts, der Vertrag des
+  Hausanschlusses rechnet ihn mit.
+- Bei zwei Zählwerken in einer **Gruppe** (HT und NT) zählt die Summe ihrer
+  Viertelstunden *(v3.15.1)*; jedes Zählwerk braucht seine Reihe.
+<!-- /doc-claim -->
 - Unter dem Angebot steht dann „Börsenpreis mit deinem Lastgang je
   Viertelstunde in {N} Monaten, sonst Monatsmittel.“
 - Für die übrigen Monate braucht es wie bisher die Monatsmittel der Karte

@@ -101,7 +101,8 @@ Vorschau und Übernehmen.
 Ohne Anfangsstand fragt die App danach: „Für Verbrauchswerte braucht es einen
 Anfangsstand: eine Ablesung am … oder einen Startwert“.
 
-<!-- doc-claim: counter-midnight -->**Zählerstände mit Uhrzeit** *(v3.15.0)*: Welcher Wert der Stand eines Tags ist, hängt
+<!-- doc-claim: counter-midnight -->
+**Zählerstände mit Uhrzeit** *(v3.15.0)*: Welcher Wert der Stand eines Tags ist, hängt
 davon ab, wie dicht die Werte in der Datei stehen. Die Reihenfolge der Zeilen spielt keine Rolle. Dateien nur mit dem
 Datum bleiben, wie sie waren.
 
@@ -145,7 +146,8 @@ sie sich auch löschen, ohne die Tageswerte anzutasten. Ein Jahr Viertelstunden 
   ISO 8601 mit Zeitzone, etwa `2025-03-30T01:00:00+01:00` oder `…Z`. Datum
   allein geht auch (Tageswerte) — dann „den Beginn des Intervalls“ wählen,
   sonst landet jeder Wert am Vortag.
-- <!-- doc-claim: impossible-timestamps -->**Einen Stempel, den es nicht gibt**
+- <!-- doc-claim: impossible-timestamps -->
+  **Einen Stempel, den es nicht gibt**
   (etwa 30.02., 31.04. oder 24:30), zählt die App als Zeile ohne Datum, auch
   mit Zeitzone. 24:00 gilt als Ende des Tages, also 0:00 des
   Folgetags.<!-- /doc-claim -->

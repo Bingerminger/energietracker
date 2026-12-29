@@ -113,8 +113,9 @@ Example: the 2023 annual statement yields €142.50 credit; the advance drops fr
 €110 to €95 on 01/04/2024.
 
 → A special payment "Refund (with effect)" with amount 142.50, new advance €95 and
-  effective date 2024-04-01. The balance books the credit, and from April the app
-  continues to calculate with €95/month.
+  effective date 2024-04-01. From April the app continues to calculate with
+  €95/month. The refund does not change the balance of the current billing year
+  ([above](#which-special-payments-count-in-the-balance)).
 
 *(v3.14.0)* **Advance payment with due dates:** if the plan lists due dates
 (about eleven a year, 15 Feb to 15 Dec), the new advance applies on the same

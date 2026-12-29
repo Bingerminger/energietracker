@@ -24,7 +24,8 @@ use Energietracker\Support\Dates;
  *
  * **Neuer Preis** heißt: irgendein Preiseintrag des Vertrags ab dem ersten Tag des Fensters (Arbeits-, Grund-,
  * Leistungs- und Messpreis, Preise je Mitglied einer Gruppe, Wasser je Sparte). Ein Preiswechsel im Dezember und ein im
- * Dezember begonnener Vertrag zählen als gepflegt.
+ * Dezember begonnener Vertrag zählen als gepflegt. v3.15.1 (#138) — nicht der Betrag für Modul 1 (`grid_reduction`, § 14a EnWG):
+ * Er kommt vom Netzbetreiber und sagt nichts über den Preis des Lieferanten.
  *
  * **Nicht gefragt:** Angebote, Einspeisung (feste Vergütung), Monatspreise und dynamischer Tarif, ein Vertrag ganz ohne
  * Preis (dafür gibt es „Preis fehlt“), eine Preisgarantie über den 01.01. hinaus, ein Zähler außer Betrieb und ein
@@ -162,7 +163,8 @@ final class NewYearPrice
         $tax = $this->taxChangeOn($utility, $newYear);
         $guarantee = $tax === null ? ($contract['price_guarantee_until'] ?? null) : null;
         if (is_string($guarantee) && $guarantee >= $newYear) return null;
-        $dates = self::priceDates($contract);
+        // v3.15.1 (#138) — ohne Modul 1 (priceDates bleibt bei allen Listen von ContractService::cutDates)
+        $dates = self::priceDates(array_diff_key($contract, ['grid_reduction' => true]));
         if ($dates === []) return null;
         $last = $dates[count($dates) - 1];
         // v3.15.0 (st27, L-ST27-1 F5.1) — mit Steueränderung ist erst ein Preis ab dem Tag der Änderung der neue

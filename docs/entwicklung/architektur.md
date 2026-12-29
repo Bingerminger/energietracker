@@ -139,6 +139,7 @@ und kennt **kein HTTP**.
 | `AnomalyService` | Ausreißer gegen die Erwartung je Monat, robuste Streuung (v2.8.0) |
 | `BenchmarkService` | Effizienzklasse **pro Heizquelle** + kombiniert; seit v2.10.0 Abdeckung je Quelle, Klassen nur für ganze Jahre, energieausweis-nahe Kennzahl (`certificate`), Wärmepumpen-Strom |
 | `TariffComparisonService` | echte + Schattenverträge auf Ist-Verbrauch |
+| `ComparableMonths` | *(v3.15.1)* gleiche Tage und gleiche feste Kosten für Angebot und Rechnung (Rückblick, dynamischer Tarif, Wechsel prüfen) |
 | `TariffSwitchService` | Wechselentscheidung ab Wechseltermin (Bindungskette, Break-even) |
 | `RecommendationService` | 7 statistische Regelfamilien, Dismiss-State |
 | `ReminderService` | Termine/Wartung, Recurrence-Fortschreibung |

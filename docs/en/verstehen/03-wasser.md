@@ -99,7 +99,9 @@ expected at end   = balance today + (average cost per month − current advance)
 ```
 
 The overview, the page *Contracts & payments* and the water consumption view
-show both values.
+show both values. *(v3.15.1)* If no day has been measured in the billing year yet,
+for example from 1 January to the first reading, they say “Not enough readings
+yet” instead of “balanced”.
 
 ## Advance payments every two or three months *(v3.9.0)*
 
@@ -117,6 +119,11 @@ when you change the rhythm. This applies to every utility, not only to water.
 - With due dates: on the days listed, then yearly on the same days. A bill often
   lists five dates because the sixth instalment falls into the next bill; without
   a new plan it continues at the same pace.
+- *(v3.15.1)* **A single due date** every two or three months is the first one,
+  not the only one in the year: from it the plan goes on in the rhythm of the row.
+  Example (made up): €140 every two months, due date 15 February: instalments on
+  15 February, 15 April, 15 June and so on, €840 a year; up to v3.15.0 the app
+  counted €140.
 - *(v3.14.0)* **Short plan**, for example the first one after moving in: if the
   dates do not cover a whole year, the app continues after the last date at the
   pace of the plan (gap between the last two dates, one to three months, all

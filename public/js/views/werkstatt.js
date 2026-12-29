@@ -12,7 +12,7 @@
 // Je Weg zählt nur die neueste Antwort (latestOnly), eine laufende Suche bricht ab.
 // =====================================================================
 import { api } from '../api.js';
-import { getUtilities, saveSettings } from '../state.js';
+import { getUtilities, getCountries, saveSettings } from '../state.js';
 import { fmt, escapeHtml as esc, parseDecimal, formatForInput, todayIso } from '../lib/format.js';
 import { DEMO } from '../lib/demo-mode.js';
 import { t, tp, hasTranslation, getCurrencySymbol, getCurrencyMinor } from '../lib/i18n.js';
@@ -23,6 +23,7 @@ import { foldHtml, wireFolds } from '../lib/blocks.js';
 import { progressHtml, progressOf } from '../components/progress.js';
 import { makeChart, tokenColor, chartTableHtml, withAlpha, themeColors } from '../components/chart.js';
 import { latestOnly } from '../lib/scenario-household.js';
+import { focusKeeper } from '../lib/focus-keep.js';   // v3.15.1 (#148) — Tastaturfokus über das Neuzeichnen
 import * as W from '../lib/werkstatt.js';
 import { sureController, sureLineHtml, sureCardHtml } from './werkstatt-sure.js';   // v3.15.0 (K4) — Wie sicher ist das?
 import { dimText } from '../lib/werkstatt-sure.js';   // v3.15.0 (K3b) — Namen der Größen wie die Karte
@@ -52,8 +53,12 @@ const cssColor = (name, alpha) => { const v = getComputedStyle(document.document
 
 /** Zustand über das Neuzeichnen der Ansicht hinaus (Rückkehr auf die Seite): je Sitzung. */
 let kept = null;
+/** v3.15.1 (#146) — die Wahl „Wohnen“ dieser Sitzung, auch wenn der Browser nichts speichert; null: noch keine. */
+let tenantChoice = null;
 // Neue Daten (Vertrag, Ablesung, Import, anderer Beispielhaushalt): gemerkte Varianten rechneten mit dem alten Stand
-if (typeof window !== 'undefined') window.addEventListener('et:data-written', () => { if (kept) kept.variants = []; });
+// v3.15.1 (#148) — die Rechnungen der Werkstatt gehen per POST und schreiben nichts (alle Routen unter diesem Pfad): kein Grund
+const CALC_PATH = '/api/forecast/scenario';
+if (typeof window !== 'undefined') window.addEventListener('et:data-written', (e) => { if (kept && !String(e.detail?.path || '').startsWith(CALC_PATH)) kept.variants = []; });
 
 /** Maße aus den Daten (Balken, Anteile, Farben der Energie) setzen; im Markup stehen sie als data-*, nie als style. */
 function applyData(scope) {
@@ -79,8 +84,14 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
   // der Posten § 14a (W4) heißt wie im Bericht, nicht „Strom“
   const carrierName = (k) => (k === P14A_KEY ? nameOf(k) : W.carrierLabel(R, k, nameOf, t('report.page.role.heat_pump')));
   const carriers = W.TARIFF_CARRIERS.filter(k => utilities.some(u => u.key === k));
+  // v3.15.1 (#148) — kennt der Länderkern eine Grenze der Einspeisung (Länderprofil)? Nur dort ändert ein Smart Meter etwas
+  const feedInCap = (await getCountries()).find(c => c.code === (settings.country || 'DE'))?.feed_in_cap === true;
 
-  const st = kept?.st || W.initialState({ tenant: stored(TENANT_KEY) === '1' });
+  // v3.15.1 (#146) — ohne eigene Wahl gilt die Einstellung „Ich wohne“, auch über einen gemerkten Zustand (Einstellung oder Haushalt
+  // inzwischen geändert)
+  const tenant = W.startTenant(tenantChoice ?? stored(TENANT_KEY), settings);
+  const st = kept?.st || W.initialState({ tenant });
+  if (st.tenant !== tenant) { st.tenant = tenant; st.custom = null; }
   // v3.15.0 (K3b) — ein gemerkter Zustand von vorher bekommt die neuen Teile (Experte, Hebel aus K1-2) mit ihren Vorgaben
   for (const [k, v] of Object.entries(W.initialState())) if (!(k in st)) st[k] = v;
   // v3.15.0 (K3b, E91) — ein Winter aus der Adresse gilt auch über einen gemerkten Zustand
@@ -89,11 +100,23 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
   let reportDetail = stored(REPORT_KEY) === 'short' ? 'short' : 'full';
   let R = null;                 // letzte Antwort (schnell oder Suche)
   // die Vorschläge rechnet jeder Aufruf der Seite neu: Sie hängen auch an Daten, die der Körper der Anfrage nicht kennt
-  let search = { key: null, data: null };
+  // v3.15.1 (#148) — `stopped`: der Stand, zu dem jemand die Suche abgebrochen hat (sucht erst auf „Erneut versuchen“ oder neu gefragt)
+  let search = { key: null, data: null, stopped: null };
   let variants = kept?.variants || [];
   let off = false, timer = null, sTimer = null, ctl = null, chart = null, frontierChart = null;
   const fast = latestOnly(), slow = latestOnly();
   const remember = () => { kept = { st, variants }; };
+
+  // v3.15.1 (#148) — jedes Neuzeichnen behält den Tastaturfokus. Verschwindet das Element mit der Eingabe selbst, geht er hierhin,
+  // sonst auf die offene Stufe der Treppe; „Wie sicher ist das?“ kommt mit der nächsten Rechnung wieder
+  const focus = focusKeeper(root, {
+    standIn: (el) => { const d = el.dataset; return [d.go && `[data-stage="${d.go}"]`, d.reset && `[data-entered="${d.reset}"]`, d.sdReset && `[data-sd="${d.sdReset}"]`,
+      d.act === 'reset-all' && '[data-seg="expert"][aria-pressed="true"]', d.act === 'measure-drop' && '[data-act="measure-add"]', d.act === 'measure-add' && '[data-measure="4"] [data-m="label"]',
+      d.drop && '[data-act="keep"]', d.wayFor && `[data-lever="${d.wayFor.split(':')[1]}"]`, d.pick && '.wk-pick', d.act === 'search-again' && '[data-role="wk-progress-cancel"]',
+      (d.house || el.type === 'submit') && 'a[href="#/household/building"]', d.kiDrop && '[data-ki-view]']; },
+    last: () => `[data-stage="${st.stage}"]`,
+    later: (el) => !!el.closest('[data-role="wk-sure"], [data-role="wk-sure-box"]'),
+  });
 
   root.classList.add('wk');
   root.innerHTML = `
@@ -114,9 +137,10 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
   const $ = (role) => root.querySelector(`[data-role="${role}"]`);
   const progress = progressOf(root, 'wk-progress');
   // v3.15.0 (K3b, Auftrag 1a) — die Streuungen der Antwort im Experten einstellbar (eigene Werte markiert wie die übrigen)
-  const sure = sureController(root, { eur, sdHtml: (data) => sdHtml(data), sdOpen: () => W.ownSdCount(st) > 0, utilName: (u) => nameOf(u) });
+  const sure = sureController(root, { eur, sdHtml: (data, shown) => sdHtml(data, shown), sdOpen: () => W.ownSdCount(st) > 0, utilName: (u) => nameOf(u),
+    keep: focus.keep, gone: focus.settle, parked: () => focus.parked, pressed: (el) => !!pressed && el.contains(pressed) });
   // v3.15.0 (W5, E61) — Vorschlag der KI: Ansehen als Variante, Übernehmen setzt die Eingaben, nichts ohne Klick
-  const ki = kiController(root, { eur, techText: (x) => techText(x), paidValue: (p) => paidValue(p), onView: viewProposal, onAdopt: adoptProposal });
+  const ki = kiController(root, { eur, techText: (x) => techText(x), paidValue: (p) => paidValue(p), onView: viewProposal, onAdopt: adoptProposal, keep: focus.keep });
 
   const seg = (name, opts, value, labelledby) => `<div class="seg wk-seg" role="group" aria-labelledby="${labelledby}">${opts.map(([k, text]) =>
     `<button type="button" class="btn btn--sm seg__btn${String(value) === String(k) ? ' active' : ''}" aria-pressed="${String(value) === String(k)}" data-seg="${name}" data-v="${esc(k)}">${esc(text)}</button>`).join('')}</div>`;
@@ -141,7 +165,7 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
     ${ks.length > 1 ? `<small class="wk-sub">${esc(t('werkstatt.report.detail.note'))}</small>` : ''}`;
   };
   const reportHtml = () => `<div class="wk-report" data-role="wk-report">${reportInner()}</div>`;
-  const paintReport = () => { for (const el of root.querySelectorAll('[data-role="wk-report"]')) if (!el.querySelector('[aria-busy="true"]')) el.innerHTML = reportInner(); };
+  const paintReport = () => focus.keep(() => { for (const el of root.querySelectorAll('[data-role="wk-report"]')) if (!el.querySelector('[aria-busy="true"]')) el.innerHTML = reportInner(); });
 
   async function downloadReport(btn) {
     if (btn.getAttribute('aria-busy') === 'true') return;
@@ -151,10 +175,11 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
     const save = (href) => { const a = document.createElement('a'); a.href = href; a.download = name; document.body.appendChild(a); a.click(); a.remove(); };
     if (DEMO) {
       // Die Demo hat kein PHP: der Bericht liegt nur für den Start der Seite bereit, als fertige Datei (wie der Jahresbericht)
-      if (!W.isStartState(st, carriers) || !W.DEMO_REPORT_DETAILS.includes(detail)) { $('wk-alerts').innerHTML = `<p class="infobox infobox--info">${esc(t('werkstatt.report.demoOnly'))}</p>`; return; }
+      if (!W.isStartState(st, carriers, { tenant: W.startTenant(null, settings) }) || !W.DEMO_REPORT_DETAILS.includes(detail)) { $('wk-alerts').innerHTML = `<p class="infobox infobox--info">${esc(t('werkstatt.report.demoOnly'))}</p>`; return; }
       return save(api.workshopReportFileUrl(detail));
     }
     const label = btn.innerHTML;
+    const focused = document.activeElement === btn;   // ein gesperrter Knopf gibt den Fokus ab
     btn.setAttribute('aria-busy', 'true'); btn.disabled = true;
     btn.textContent = t('werkstatt.report.running');
     try {
@@ -167,10 +192,12 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
       if (!off) $('wk-alerts').innerHTML = `<p class="infobox infobox--achtung">${esc(e?.message || t('werkstatt.error'))}</p>`;
     } finally {
       btn.removeAttribute('aria-busy'); btn.disabled = false; btn.innerHTML = label;
+      if (focused && !off) focus.hand(['[data-act="pdf"]']);
     }
   }
 
-  function paintHead() {
+  const paintHead = () => focus.keep(drawHead);
+  function drawHead() {
     $('wk-winter').innerHTML = seg('winter', W.WINTERS.map(k => [k, t(`werkstatt.winter.${k}`)]), st.winter === 'year' ? '' : st.winter, 'wk-cap-winter');
     $('wk-live').innerHTML = seg('tenant', [['false', t('werkstatt.live.own')], ['true', t('werkstatt.live.tenant')]], st.tenant, 'wk-cap-live');
     $('wk-view').innerHTML = seg('expert', [['false', t('werkstatt.view.simple')], ['true', t('werkstatt.view.expert')]], expert, 'wk-cap-view');
@@ -181,6 +208,8 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
   }
 
   // ── Anfragen ───────────────────────────────────────────────────────
+  /** Kommen noch Vorschläge? Nach „Abbrechen“ nicht: Dann steht die Seite mit der eigenen Wahl oder ohne Investition da. */
+  const waitingForSearch = () => !search.data && search.stopped == null;
   const choiceNow = () => { const c = W.currentChoice(st, search.data); return st.tenant && !c?.plug ? null : c; };
 
   /** Schnell: das Haus mit der gewählten Kombination, ohne Suche. */
@@ -208,11 +237,13 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
     const key = W.searchKey(st, carriers);
     const choice = choiceNow();
     const my = ++asked;
-    progress.start({ text: t('werkstatt.search.running'), onCancel: () => { ctl?.abort(); slow.cancel(); progress.stop(); $('wk-stage').setAttribute('aria-busy', 'false'); } });
+    // die Demo hat fertige Antworten: Es rechnet nichts, das man abbrechen könnte
+    progress.start({ text: t('werkstatt.search.running'), onCancel: DEMO ? null : () => { ctl?.abort(); slow.cancel(); searchStopped(key); endProgress('[data-act="search-again"]'); } });
+    if (search.stopped != null) { search = { key: null, data: null, stopped: null }; paint(); }   // ein neuer Versuch: „Die Vorschläge kommen gleich“
     $('wk-stage').setAttribute('aria-busy', 'true');
     const res = await slow.run(() => api.scenarioStages(W.stagesBody(st, { carriers, search: true, choice }), { signal: ctl?.signal }));
     if (off || res.stale) return;
-    progress.stop();
+    endProgress();
     $('wk-stage').setAttribute('aria-busy', 'false');
     if (res.error) return failed(res.error);
     // Die Vorschläge gelten nur für den Stand, mit dem sie gerechnet sind; hat er sich inzwischen geändert, rechnet Stufe 3 neu
@@ -224,6 +255,24 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
     R = res.value;
     if (!W.sameChoice(choiceNow(), choice)) return runFast();
     paint();
+  }
+
+  /**
+   * v3.15.1 (#148) — „Abbrechen“: Vorschläge zu einem anderen Stand (altes Budget) gelten nicht mehr und mit ihnen die Wahl daraus. Die
+   * Seite rechnet schnell mit der eigenen Wahl, sonst ohne Investition, und sagt unter „Vorschläge“, dass die Suche abgebrochen ist.
+   */
+  function searchStopped(key) {
+    search = { key: null, data: null, stopped: key };
+    paint();
+    runFast();
+  }
+
+  /** Den Fortschritt beenden; stand der Fokus auf „Abbrechen“, geht er auf `to`, sonst auf die offene Stufe der Treppe. */
+  function endProgress(to = '') {
+    const a = document.activeElement;
+    const had = $('wk-progress').contains(a);
+    progress.stop();
+    if (had) { a.blur(); focus.hand([to]); }
   }
 
   function failed(e) {
@@ -239,7 +288,8 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
     remember(); paintHead();
     $('wk-alerts').innerHTML = '';
     clearTimeout(timer); clearTimeout(sTimer);
-    if (st.stage === 3 && W.searchKey(st, carriers) !== search.key) {
+    const key = W.searchKey(st, carriers);
+    if (st.stage === 3 && key !== search.key && key !== search.stopped) {
       sTimer = setTimeout(() => { if (!off) runSearch(); }, frame ? SEARCH_DEBOUNCE_MS : DEBOUNCE_MS);
       return;
     }
@@ -250,7 +300,7 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
    * v3.15.0 (K3b, Auftrag 1a, L-K4 F6) — die Streuungen von „Wie sicher ist das?“ zum Einstellen (Experte): je Größe der Antwort ein
    * Feld; lognormale Größen (Arbeitszahl, Wartung) in Prozent. Eigene Werte gehen als `uncertainty.sd` mit, markiert und mit „zurück“.
    */
-  function sdHtml(data) {
+  function sdHtml(data, open = null) {
     const dims = (data?.dims || []).filter(d => d.key in W.SD_MAX && d.active !== false);
     if (!dims.length) return '';
     const name = (k) => { const n = dimText(data, k); return n.carrier ? t(n.key, { carrier: nameOf(n.carrier) }) : (hasTranslation(`werkstatt.sure.dim.${k}`) ? t(`werkstatt.sure.dim.${k}`) : t('werkstatt.sure.dim.other', { key: k })); };
@@ -264,7 +314,7 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
         <td>${own != null ? `${mark('entered')} <button type="button" class="btn btn--ghost btn--sm" data-sd-reset="${d.key}">${esc(t('werkstatt.values.back'))}</button>` : mark(W.ORIGINS.includes(d.origin?.origin) ? d.origin.origin : 'assumption')}</td></tr>`;
     }).join('');
     // mit eigenen Werten offen (nach der neuen Rechnung bleibt sie so stehen); in der Demo ohne Eingabe (nichts vorgerechnet)
-    return foldHtml({ id: 'wk-sure-sd', level: 4, flat: true, title: t('werkstatt.sure.x.sdTitle'), data: { sure: 'sd' }, open: W.ownSdCount(st) > 0,
+    return foldHtml({ id: 'wk-sure-sd', level: 4, flat: true, title: t('werkstatt.sure.x.sdTitle'), data: { sure: 'sd' }, open: open ?? W.ownSdCount(st) > 0,
       body: `<p class="wk-sub">${esc(t('werkstatt.sure.x.sdLead'))}${DEMO ? ` ${esc(t('werkstatt.demoOnly'))}` : ''}</p><div class="table-wrap"><table class="table table--compact"><caption class="sr-only">${esc(t('werkstatt.sure.x.sdTitle'))}</caption>
         <thead><tr><th scope="col">${esc(t('werkstatt.sure.way.colDim'))}</th><th scope="col" class="num">${esc(t('werkstatt.sure.way.colSd'))}</th><th scope="col">${esc(t('werkstatt.sure.way.colFrom'))}</th></tr></thead><tbody>${rows}</tbody></table></div>` });
   }
@@ -273,7 +323,7 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
   function paintStairs() {
     const list = W.stairsView(R, st);
     const box = $('wk-stairs');
-    const waiting = !search.data;   // Stufe 3 wartet auf die erste Suche
+    const waiting = !search.data && !(search.stopped != null && st.custom);   // Stufe 3 wartet auf die erste Suche (oder sie ist abgebrochen, ohne eigene Wahl)
     const top = Math.max(1, ...list.map(s => Math.max(s.eur_month + (s.rate || 0), s.prev || 0)));
     box.style.setProperty('--n', String(list.length));
     box.innerHTML = list.map((s) => {
@@ -282,7 +332,7 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
       const label = s.stage ? t(`werkstatt.stage.${s.stage}`) : t('werkstatt.stage.reference');
       const wait = s.key === 'invested' && waiting;
       const sub = s.skip ? esc(t('werkstatt.stairs.skip'))
-        : wait ? esc(t('werkstatt.stairs.waiting'))
+        : wait ? esc(t(waitingForSearch() ? 'werkstatt.stairs.waiting' : 'werkstatt.search.stopped'))
         : s.rate ? `<span class="wk-warn">${esc(t('werkstatt.stairs.rate', { amount: eur(s.rate) }))}</span>`
         : s.prev == null ? esc(t('werkstatt.stairs.today'))
         : s.less > 0 ? `<span class="wk-good">${esc(t('werkstatt.less', { amount: eur(s.less) }))}</span>${s.net > 0 ? ` <span class="wk-nb">${esc(t('werkstatt.stairs.for', { amount: eur(s.net) }))}</span>` : ''}`
@@ -467,6 +517,8 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
     // v3.15.0 (wkf) — „Preis von Hand“ als Raster mit festen Spalten (Art | Angebot | Arbeitspreis | Grundpreis): Ohne Angebot bleibt
     // die Zelle leer, die Spalten fluchten. Breit steht die Beschriftung einmal im Kopf, am Handy je Feld (ein Block je Art).
     const anyOffer = W.tariffCarriers(R).some(u => (offersBy[u] || []).length);
+    // v3.15.1 (#146) — leer bleibt der Grundpreis wie heute: der heutige steht blass im Feld
+    const baseNow = (u) => (R.carriers || []).find(c => c.key === u)?.base_eur_month ?? null;
     const cell = (label, control) => `<label class="wk-field wk-price__cell"><span class="wk-price__label">${esc(label)}</span>${control}</label>`;
     const prices = W.tariffCarriers(R).map(u => {
       const p = st.prices[u] || {};
@@ -477,7 +529,7 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
         : '<span class="wk-price__cell wk-price__cell--none"></span>';
       return `<div class="wk-price" data-price="${u}"><span class="wk-price__name">${esc(nameOf(u))}</span>${offer}
         ${cell(t('werkstatt.x.priceWork'), `<span class="wk-input"><input class="input num" inputmode="decimal" data-p="working_price_ct" value="${p.working_price_ct != null ? esc(formatForInput(p.working_price_ct)) : ''}"><em>${esc(`${getCurrencyMinor()}/kWh`)}</em></span>`)}
-        ${cell(t('werkstatt.x.priceBase'), `<span class="wk-input"><input class="input num" inputmode="decimal" data-p="base_eur_month" value="${p.base_eur_month != null ? esc(formatForInput(p.base_eur_month)) : ''}"><em>${esc(t('werkstatt.unit.eurMonth'))}</em></span>`)}</div>`;
+        ${cell(t('werkstatt.x.priceBase'), `<span class="wk-input"><input class="input num" inputmode="decimal" data-p="base_eur_month" value="${p.base_eur_month != null ? esc(formatForInput(p.base_eur_month)) : ''}"${baseNow(u) != null ? ` placeholder="${esc(formatForInput(baseNow(u)))}"` : ''}><em>${esc(t('werkstatt.unit.eurMonth'))}</em></span>`)}</div>`;
     }).join('');
     const head = `<div class="wk-price wk-price--head" aria-hidden="true"><span></span><span>${anyOffer ? esc(t('werkstatt.x.offer.label')) : ''}</span><span>${esc(t('werkstatt.x.priceWork'))}</span><span>${esc(t('werkstatt.x.priceBase'))}</span></div>`;
     return `<div class="wk-x wk-deeper">
@@ -550,7 +602,7 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
   function frameExpertHtml() {
     const parts = [];
     if (R.heating && st.allow.hybrid) parts.push(`<div><h4 class="wk-h4" id="wk-cap-hmode">${esc(t('werkstatt.x.hybridMode'))}</h4>${seg('hmode', W.HYBRID_MODES.map(k => [k, t(`werkstatt.techValue.hybrid.${k}`)]), st.hybridMode, 'wk-cap-hmode')}</div>`);
-    if (st.allow.pv) parts.push(`<div><h4 class="wk-h4" id="wk-cap-smart">${esc(t('werkstatt.x.smartMeter.label'))}</h4>${seg('smart', W.SMART_METER.map(k => [k, t(`werkstatt.x.smartMeter.${k}`)]), st.smartMeter || 'open', 'wk-cap-smart')}
+    if (st.allow.pv && feedInCap) parts.push(`<div><h4 class="wk-h4" id="wk-cap-smart">${esc(t('werkstatt.x.smartMeter.label'))}</h4>${seg('smart', W.SMART_METER.map(k => [k, t(`werkstatt.x.smartMeter.${k}`)]), st.smartMeter || 'open', 'wk-cap-smart')}
       <small class="wk-note">${esc(t('werkstatt.x.smartMeter.note'))}</small></div>`);
     if (st.allow.ev) {
       const ev = R.ev;
@@ -617,7 +669,9 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
     ? `<small class="wk-note"><a href="#/settings/calculation?field=${esc(W.VALUE_SETTING[v.key])}">${esc(t('werkstatt.x.money.co2Settings'))}</a></small>` : '');
   /** v3.15.0 (K3b, F9 aus K2) — warum ein Wert fehlt (`detail.reason_code`) und wo man ihn findet (`hint`). */
   // v3.15.0 (eeg2) — Vergütung neuer PV: der Monat der Inbetriebnahme, ab dem der vorgeschlagene Satz gilt
+  // v3.15.1 (#144) — Förderung: wofür sie zählt (dieselbe Regel in Suche und Stufe 3, ScenarioStages::fundable)
   const noteText = (v) => [v.reason ? t(`werkstatt.code.${v.reason}`, { carrier: '', n: '', lever: '', code: v.reason }) : '', v.hint ? t(`werkstatt.hint.${v.hint}`) : '',
+    v.key === 'subsidy_eur' ? t('werkstatt.values.subsidyFor') : '',
     v.commissioned && !v.own ? t('werkstatt.values.fromCommissioning', { month: fmt.month(v.commissioned) }) : ''].filter(Boolean).join(' ');
   const noteHtml = (v) => { const s = noteText(v); return s ? `<small class="wk-note" data-note="${esc(v.key)}">${esc(s)}</small>` : ''; };
 
@@ -636,6 +690,8 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
   }
 
   function proposalsHtml() {
+    if (!search.data && !waitingForSearch()) return `<section class="card wk-card"><h3 class="wk-h">${esc(t('werkstatt.proposals.title'))}</h3>
+      <p class="wk-sub">${esc(t('werkstatt.search.stopped'))}</p><div class="wk-next wk-next--in"><button type="button" class="btn" data-act="search-again">${esc(t('app.retry'))}</button></div></section>`;
     if (!search.data) return `<section class="card wk-card"><h3 class="wk-h">${esc(t('werkstatt.proposals.title'))}</h3><p class="wk-sub">${esc(t('werkstatt.proposals.waiting'))}</p></section>`;
     const pv = W.proposalsView(search.data);
     const chosen = W.currentChoice(st, search.data);
@@ -761,7 +817,7 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
     const v = W.resultView(R);
     const box = $('wk-answer');
     if (!box) return;
-    const waiting = !search.data;
+    const waiting = waitingForSearch();
     // Sätze der Zustände dearer, own, loan aus lib (W.answerParts, Bericht gleich); v3.15.0 (co2w, Lead F7 A) mit CO₂-Preis ab einem
     // Jahr „zu Preisen von heute“ und der Monat ab dem Szenariojahr
     const money = (k, x) => (k === 'year' || k === 'years' ? x : k === 'eurT' ? x : eur(x));
@@ -796,7 +852,7 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
     paintFrontier();
     // v3.15.0 (K4) — Wie sicher ist das? Nach den Stufen, für die gezeigte Wahl (derselbe Körper wie die schnelle Anfrage)
     if (!waiting && !v.reason && v.net > 0 && R.money && !R.money.reason_code) sure.schedule(W.withUncertainty(W.stagesBody(st, { carriers, choice: choiceNow() }), st));
-    else sure.clear();
+    else { sure.clear(); focus.settle(); }
     $('wk-how').innerHTML = howHtml();
     const pro = $('wk-pro'); if (pro) pro.innerHTML = proHtml();
   }
@@ -826,17 +882,24 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
   function way3Html() {
     const steps = W.stepsOf(R, 'invested');
     const keys = Object.keys(steps);
-    if (!keys.length || !search.data) return '';
-    const name = (k) => (k === 'heating' ? t('werkstatt.x.way3.heating') : t(`werkstatt.tech.${k}`));
+    if (!keys.length || waitingForSearch()) return '';
+    // v3.15.1 (#148) — jeder Schritt und Posten mit Namen wie im Bericht; ein unbekannter heißt „Weitere Änderung“
+    const name = (k) => (hasTranslation(W.techNameKey(k)) ? t(W.techNameKey(k)) : t('werkstatt.report.stepOther'));
     const m = (x) => fmt.eur(Number(x) || 0);
+    // v3.15.1 (#144) — was „wann es sich trägt“ sonst noch bewegt, wie im Bericht: Ersatz, Preisentwicklung je Energie, Restschuld
+    const paidMore = (v) => [
+      v.replacements?.length ? esc(t('werkstatt.report.way.money.paidReplace', { list: v.replacements.map(x => `${t('werkstatt.report.money.replacement', { what: name(x.key), years: x.after_years })} ${m(x.eur)}`).join('; ') })) : '',
+      v.growth?.length ? esc(t('werkstatt.report.way.money.paidGrowth', { list: v.growth.map(g => `${valueLabel(`${g.key}_pct_year`)} ${fmt.num(g.pct_year, Number.isInteger(g.pct_year) ? 0 : 2)} %: ${m(g.saving_eur_year)}`).join('; ') })) : '',
+      v.rest_debt_eur > 0 ? rich('werkstatt.result.restDebt', { years: v.horizon_years, rest: m(v.rest_debt_eur) }) : '',
+    ].filter(Boolean).map(x => ` ${x}`).join('');
     const money = (R.steps || []).filter(s => s.for === 'money').map(s => {
       const v = s.values || {}, res = s.result || {};
-      const items = (v.items || []).map(i => `${hasTranslation(`werkstatt.tech.${i.key}`) ? t(`werkstatt.tech.${i.key}`) : name(i.key)} ${m(i.eur)}`).join(' + ') || m(0);
+      const items = (v.items || []).map(i => `${name(i.key)} ${m(i.eur)}`).join(' + ') || m(0);
       if (s.key === 'net') return rich('werkstatt.report.way.money.net', { items, subsidy: m(v.subsidy_eur), avoided: m(v.avoided_eur), net: m(res.net_eur) });
       if (s.key === 'rate') return rich('werkstatt.report.way.money.rate', { loan: m(v.loan_eur), pct: fmt.num(v.interest_pct ?? 0, 2), duration: tp('werkstatt.paid.monthsN', v.months || 0, { count: v.months || 0 }), rate: m(res.rate_eur_month) });
       if (s.key === 'paid') return rich(res.paid_month == null ? 'werkstatt.report.way.money.paidNever' : 'werkstatt.report.way.money.paid', { own: m(v.own_eur), saving: m(v.saving_eur_year), rate: m(v.rate_eur_month), maint: m(v.maintenance_eur_year), month: res.paid_month ?? 0 })
         // v3.15.0 (co2w) — wie der Bericht: ab dem Szenariojahr wächst die Ersparnis um den Unterschied der Aufschläge
-        + (W.co2View(R) ? ` ${esc(t('werkstatt.report.way.money.paidCo2', { year: W.co2View(R).year }))}` : '');
+        + (W.co2View(R) ? ` ${esc(t('werkstatt.report.way.money.paidCo2', { year: W.co2View(R).year }))}` : '') + paidMore(v);
       // v3.15.0 (co2w) — der CO₂-Preis ab einem Jahr: dieselben Zeilen wie unter „Unser Monat“ (je Jahr im Bericht, Kapitel 7)
       if (s.key === 'co2') return co2Lines().map(esc).join('<br>');
       return '';
@@ -860,7 +923,7 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
     if (!canvas) return;
     // ohne Anschaffung gibt es keine Durststrecke: das Bild weicht, „Unser Monat“ bleibt
     const fig = $('wk-dry-fig');
-    const none = !(v.net > 0) || !!v.reason || !search.data;
+    const none = !(v.net > 0) || !!v.reason || waitingForSearch();
     if (fig) fig.hidden = none;
     if (none) { $('wk-dry-data').innerHTML = ''; return; }
     const pts = W.dryPoints(R);
@@ -947,7 +1010,8 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
     return `<ul class="wk-list">${kw != null ? `<li>${rich('werkstatt.pro.load', { kw: fmt.num(kw, 1) })}</li>` : ''}<li>${rich('werkstatt.pro.balance')}</li><li>${rich('werkstatt.pro.subsidy')}</li><li>${rich('werkstatt.pro.roof')}</li></ul>`;
   }
 
-  function paintKept() {
+  const paintKept = () => focus.keep(drawKept);
+  function drawKept() {
     const box = $('wk-kept');
     if (!box) return;
     if (!variants.length) { box.innerHTML = ''; return; }
@@ -1001,7 +1065,9 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
   }
   /** v3.15.0 (W5, Lead F3 A) — „Übernehmen“: die Eingaben der Seite aus dem Vorschlag, dann rechnen wie nach jeder Eingabe. */
   function adoptProposal(sel) {
+    const rented = st.tenant;
     Object.assign(st, W.withProposal(st, sel));
+    if (st.tenant !== rented) tenantChoice = '0';   // v3.15.1 (#146) — Technik fürs eigene Haus: „Eigenheim“ gilt für diese Sitzung
     show(W.proposalStage(sel));
     changed({ frame: true });
   }
@@ -1009,9 +1075,11 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
   // ── Malen ──────────────────────────────────────────────────────────
   // Eine Antwort zeichnet nie unter dem Finger neu: Ein Teil mit einem gezogenen Regler oder einem Feld, in dem jemand
   // tippt, wartet (`stale`) und folgt beim Loslassen bzw. Verlassen des Felds. Die Beträge der Hebel ändern sich an Ort und Stelle.
-  let dragging = null;
-  const typing = () => { const a = document.activeElement; return a && a.matches?.('input:not([type="range"]):not([type="checkbox"]), select, textarea') ? a : null; };
-  const busy = (el) => !!el && ((dragging && el.contains(dragging)) || (typing() && el.contains(typing())));
+  // v3.15.1 (#148) — ebenso wenig unter einem gedrückten Knopf: Wer aus einem Feld heraus klickt, verlässt es zwischen Drücken und
+  // Loslassen; ein Neuzeichnen dazwischen nähme dem Klick sein Ziel
+  let dragging = null, pressed = null;
+  const typing = () => { const a = document.activeElement; return a && root.contains(a) && a !== focus.parked && a.matches?.('input:not([type="range"]):not([type="checkbox"]), select, textarea') ? a : null; };
+  const busy = (el) => !!el && ((dragging && el.contains(dragging)) || (pressed && el.contains(pressed)) || (typing() && el.contains(typing())));
   function swap(el, html) {
     if (!el) return false;
     if (busy(el)) { el.dataset.stale = '1'; return false; }
@@ -1047,7 +1115,8 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
     if (st.stage === 2 && Object.keys(out).length) paint();
   }
 
-  function paint() {
+  const paint = () => focus.keep(drawAll);
+  function drawAll() {
     if (!R) return;
     loadOffers();
     paintHead();
@@ -1068,7 +1137,7 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
     }
     if (st.stage === 3) {
       swap($('wk-frame-box'), frameHtml());
-      swap($('wk-props-box'), st.tenant ? '' : proposalsHtml());
+      swap($('wk-props-box'), st.tenant && search.stopped == null ? '' : proposalsHtml());
       swap($('wk-tune-box'), tuneHtml());
       const rb = $('wk-result-box');
       if (!rb.firstChild || rb.dataset.tenant !== String(st.tenant)) { chart = null; frontierChart = null; rb.innerHTML = resultHtml(); rb.dataset.tenant = String(st.tenant); wireFolds(rb); }
@@ -1102,6 +1171,7 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
 
   // ── Ereignisse ─────────────────────────────────────────────────────
   const onClick = (e) => {
+    if (!focus.drawing) pressed = null;   // beim Zeichnen klappt `swap` offene Abschnitte mit einem eigenen Klick wieder auf
     const b = e.target.closest('button');
     if (!b || !root.contains(b)) return;
     const d = b.dataset;
@@ -1140,6 +1210,7 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
     if (d.act === 'reset-all') { Object.assign(st, W.resetOwn(st)); st.custom = null; paint(); return changed({ frame: true }); }
     if (d.sdReset) { delete st.sd[d.sdReset]; paint(); return changed(); }
     if (d.act === 'zero') { Object.assign(st, W.zeroSaving(st)); paint(); return changed(); }
+    if (d.act === 'search-again') return runSearch();
     if (d.act === 'keep') return keepNow();
     if (d.act === 'measure-add') { st.measures.push({ label: '', heat_pct: 0, base_pct: 0, power_pct: 0 }); remember(); return paint(); }
     if (d.act === 'measure-drop') { st.measures.splice(Number(d.i), 1); paint(); return changed(); }
@@ -1150,7 +1221,7 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
       const v = d.v;
       if (d.seg === 'expert') { expert = v === 'true'; store(EXPERT_KEY, expert ? '1' : '0'); return paintHead(); }
       if (d.seg === 'winter') { st.winter = v; st.year = null; }
-      if (d.seg === 'tenant') { st.tenant = v === 'true'; store(TENANT_KEY, st.tenant ? '1' : '0'); st.custom = null; }
+      if (d.seg === 'tenant') { st.tenant = v === 'true'; tenantChoice = st.tenant ? '1' : '0'; store(TENANT_KEY, tenantChoice); st.custom = null; }
       if (d.seg === 'basis') st.basis = v;
       if (d.seg === 'mode') st.money = { ...st.money, mode: v };
       if (d.seg === 'due') st.boilerDue = v === 'true';
@@ -1294,14 +1365,24 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
     try {
       const s = await saveSettings(patch);
       Object.assign(settings, s || patch);
+      variants = [];   // v3.15.1 (#148) — neue Angaben zum Haus: gemerkte Varianten rechneten ohne sie
       paint(); changed();
     } catch (err) { $('wk-alerts').innerHTML = `<p class="infobox infobox--achtung">${esc(err?.message || t('werkstatt.error'))}</p>`; }
   };
   // v3.15.0 (wkf) — „Alle Kombinationen“ auf oder zu merken (lib/blocks.js setFold meldet `fold-toggle`), für das nächste Neuzeichnen
   const onFold = (e) => { if (e.target?.getAttribute?.('aria-labelledby') === COMBOS_FOLD) combosOpen = !!e.detail?.open; };
-  const onDown = (e) => { if (e.target.matches?.('input[type="range"]')) dragging = e.target; };
-  const onUp = () => { if (!dragging) return; dragging = null; if (root.querySelector('[data-stale="1"]')) settle(); };
-  const onLeave = () => { setTimeout(() => { if (!off && !typing() && root.querySelector('[data-stale="1"]')) settle(); }, 0); };
+  // gedrückt zählt nur, was ein Klick trifft: Bei einem Auswahlfeld kann die Liste des Systems das Loslassen verschlucken
+  const onDown = (e) => { if (e.target.matches?.('input[type="range"]')) dragging = e.target; else if (!(e.button > 0)) pressed = e.target.closest?.('button, .wk-switch') || null; };
+  const onUp = () => {
+    // der Klick folgt dem Loslassen, am Touchgerät einen Augenblick später; erst danach zeichnet, was wartet
+    const was = pressed;
+    if (was) setTimeout(() => { if (pressed === was) pressed = null; sure.follow(); if (!off && !pressed && !typing() && root.querySelector('[data-stale="1"]')) settle(); }, 50);
+    if (!dragging) return;
+    dragging = null;
+    if (root.querySelector('[data-stale="1"]')) settle();
+  };
+  // v3.15.1 (#148) — nur wenn ein Mensch das Feld verlässt: Auch das Neuzeichnen löst in manchen Browsern `focusout` aus
+  const onLeave = () => { if (!focus.drawing) setTimeout(() => { if (!off && !pressed && !typing() && root.querySelector('[data-stale="1"]')) settle(); }, 0); };
   root.addEventListener('click', onClick);
   root.addEventListener('input', onInput);
   root.addEventListener('change', onChange);
@@ -1314,7 +1395,7 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
   // v3.15.0 (K3b, E91) — nach dem täglichen Wetterabgleich (app.js, `et:weather-synced`) neu rechnen, wie bis dahin die Werkstatt je
   // Zähler (v3.13.0, Paket waermepumpe): am selben Tag dieselbe Zahl wie in der Prognose und auf der Saldo-Karte. Die Vorschläge
   // hängen an denselben Tageswerten und rechnen mit.
-  const onWeather = () => { if (off) return; sure.clear(); search = { key: null, data: null }; runSearch(); };
+  const onWeather = () => { if (off) return; sure.clear(); variants = []; search = { key: null, data: null }; runSearch(); };
   window.addEventListener('et:weather-synced', onWeather);
 
   paintHead();
@@ -1323,7 +1404,7 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
   await runSearch();
 
   return () => {
-    off = true; clearTimeout(timer); clearTimeout(sTimer); ctl?.abort(); fast.cancel(); slow.cancel(); sure.destroy(); ki.destroy();
+    off = true; clearTimeout(timer); clearTimeout(sTimer); ctl?.abort(); fast.cancel(); slow.cancel(); sure.destroy(); ki.destroy(); focus.destroy();
     root.removeEventListener('click', onClick); root.removeEventListener('input', onInput);
     root.removeEventListener('change', onChange); root.removeEventListener('submit', onSubmit); root.removeEventListener('fold-toggle', onFold);
     root.removeEventListener('pointerdown', onDown); root.removeEventListener('focusout', onLeave);
@@ -1333,4 +1414,4 @@ export async function mountWerkstatt(root, { utilities, settings, winter = null 
 }
 
 /** Für Tests: den Zustand der Sitzung vergessen. */
-export function forgetWerkstatt() { kept = null; }
+export function forgetWerkstatt() { kept = null; tenantChoice = null; }

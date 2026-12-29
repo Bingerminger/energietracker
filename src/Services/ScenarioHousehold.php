@@ -1331,7 +1331,27 @@ final class ScenarioHousehold
             if ($mem === $ids) return $this->meters->groupTarget('strom', (string)$g['id']);
         }
         $warnings[] = ['code' => 'power_meter_ambiguous', 'count' => count($roots)];
-        return $roots[0];
+        return $this->billedAs('strom', $roots[0]);   // v3.15.1 (#145) — HT und NT mit gemeinsamem Vertrag: die Gruppe, nicht nur HT
+    }
+
+    /**
+     * v3.15.1 (#145) — womit die Werkstatt für diesen Zähler rechnet: Zähler einer Gruppe mit gemeinsamem Vertrag (HT und NT, zwei
+     * Gaszähler; ConsumptionService::contractScope) sind ein Zähler, denn ihr Grundpreis steht nur an der Gruppe. Einzeln
+     * gerechnet fehlte er, und eine neue Heizung ersetzte nur das erste Zählwerk. Zähler verschiedener Aufgaben (Haushalt und
+     * Wallbox in einem Vertrag) und Subzähler bleiben einzeln, sonst der Zähler selbst.
+     *
+     * @param array<string,mixed> $meter
+     * @return array<string,mixed> Zähler oder Gruppe (MeterService::groupTarget)
+     */
+    public function billedAs(string $utility, array $meter): array
+    {
+        $gid = (string)($meter['meter_group_id'] ?? '');
+        if ($gid === '' || !empty($meter['is_group']) || !Utilities::hasAdvancePaymentContracts($utility)) return $meter;
+        if ($this->consumption->contractScope($utility, $meter)[1] === null) return $meter;
+        foreach ($this->meters->groupSumMembers($utility, $gid) as $x) {
+            if (!MeterService::countsInTotals($x) || ($utility === 'strom' && Utilities::roleOf($utility, $x) !== Utilities::roleOf($utility, $meter))) return $meter;
+        }
+        return $this->meters->groupTarget($utility, $gid) ?? $meter;
     }
 
     /**

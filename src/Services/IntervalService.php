@@ -74,6 +74,12 @@ final class IntervalService
         return 'p-' . strtolower(self::AREA) . '-' . $year;
     }
 
+    /** v3.15.1 (#135) — Schreibgeneration des Speichers: Ein daraus gerechnetes Zwischenergebnis gilt bis zum nächsten Schreiben. */
+    public function generation(): int
+    {
+        return $this->store->generation();
+    }
+
     // ── Lesen ────────────────────────────────────────────────────────────
 
     /** @return array{series: list<array<string,mixed>>, samples: array<string,mixed>} */
@@ -128,6 +134,43 @@ final class IntervalService
         if (!$this->known($id) || !$this->store->exists(self::DIR . "/$id.json")) return null;
         $d = $this->store->read(self::DIR . "/$id.json", []);
         return is_array($d) ? $d : null;
+    }
+
+    /** v3.15.1 (#160) — ein einzelner Platz einer Reihe, ohne die Reihe umzuwandeln. */
+    private function valueAt(string $id, int $i): ?float
+    {
+        if (!$this->known($id) || !$this->store->exists(self::DIR . "/$id.json")) return null;
+        $v = $this->store->read(self::DIR . "/$id.json", [])['values'][$i] ?? null;
+        return $v === null ? null : (float)$v;
+    }
+
+    /**
+     * v3.15.1 (#160) — die zuletzt geschriebene Reihe mit der Zahl ihrer Werte, dem ersten und dem letzten belegten Platz.
+     * Ein Stapel aus Home Assistant schreibt hunderte Stände nacheinander in dieselbe Reihe: Ohne sie ging die App je Stand
+     * mehrfach durch alle 35.040 Plätze. Gilt nur, solange der Store genau diese Werte liefert.
+     *
+     * @var array{id:string, values:list<?float>, filled:int, first:?int, last:?int}|null
+     */
+    private ?array $open = null;
+
+    /** v3.15.1 (#160) — wie oft eine ganze Reihe durchgesehen wurde, für Tests des Aufwands (wie JsonStore::diskWrites) */
+    private int $scans = 0;
+
+    public function scans(): int
+    {
+        return $this->scans;
+    }
+
+    /** Reihe zum Schreiben öffnen (leer, wenn es sie noch nicht gibt). @return array{id:string, values:list<?float>, filled:int, first:?int, last:?int} */
+    private function openSeries(string $id, int $year): array
+    {
+        if ($this->open !== null && $this->open['id'] === $id && $this->known($id) && $this->store->exists(self::DIR . "/$id.json")
+            && ($this->store->read(self::DIR . "/$id.json", [])['values'] ?? null) === $this->open['values']) return $this->open;
+        $this->scans++;
+        $values = $this->values($id) ?? array_fill(0, $this->slots($year), null);
+        $filled = array_keys(array_filter($values, fn($v) => $v !== null));
+        return ['id' => $id, 'values' => $values, 'filled' => count($filled),
+            'first' => $filled ? (int)$filled[0] : null, 'last' => $filled ? (int)end($filled) : null];
     }
 
     // ── Schreiben ────────────────────────────────────────────────────────
@@ -213,19 +256,25 @@ final class IntervalService
         $total = 0; $series = 0;
         foreach ($byYear as $year => $vals) {
             $m = $meta((int)$year);
-            $values = $this->values($m['id']) ?? array_fill(0, $this->slots((int)$year), null);
+            $open = $this->openSeries($m['id'], (int)$year);
+            $this->open = null;   // sonst hielte sie die Werte fest, und jede Änderung kopierte sie
+            $slotCount = count($open['values']);
             $start = $this->yearStart((int)$year);
             $written = [];   // v3.15.0 (b4c) — geschriebene Plätze, für die Herkunft je Tag
             foreach ($vals as $ts => $v) {
                 $i = intdiv($ts - $start, self::STEP);
-                if ($i < 0 || $i >= count($values)) continue;
-                if ($onlyGaps && $values[$i] !== null) continue;   // v3.15.0 (b4c) — Ausweichquelle: Vorhandenes bleibt
-                $values[$i] = round($v, $decimals);
+                if ($i < 0 || $i >= $slotCount) continue;
+                if ($onlyGaps && $open['values'][$i] !== null) continue;   // v3.15.0 (b4c) — Ausweichquelle: Vorhandenes bleibt
+                if ($open['values'][$i] === null) $open['filled']++;
+                $open['first'] = min($i, $open['first'] ?? $i);
+                $open['last'] = max($i, $open['last'] ?? $i);
+                $open['values'][$i] = round($v, $decimals);
                 $written[$i] = true;
                 $total++;
             }
             if ($onlyGaps && $written === []) continue;   // nichts zu füllen: Reihe und Index bleiben, wie sie sind
-            $this->write($idx, $m, $values, $source, (int)$year, $written, $onlyGaps);
+            $this->write($idx, $m, $open, $source, (int)$year, $written, $onlyGaps);
+            $this->open = $open;
             $series++;
         }
         if ($series > 0 || !$onlyGaps) $this->store->write(self::INDEX, $idx);
@@ -235,24 +284,24 @@ final class IntervalService
     /**
      * Reihe schreiben und ihren Indexeintrag nachführen.
      *
+     * @param array{values:list<?float>, filled:int, first:?int, last:?int} $open v3.15.1 (#160) — openSeries() mit den neuen Werten
      * @param array<int,true> $written v3.15.0 (b4c) — die in diesem Schritt geschriebenen Plätze
      */
-    private function write(array &$idx, array $meta, array $values, string $source, int $year, array $written = [], bool $onlyGaps = false): void
+    private function write(array &$idx, array $meta, array $open, string $source, int $year, array $written = [], bool $onlyGaps = false): void
     {
         $start = $this->yearStart($year);
-        $filled = array_keys(array_filter($values, fn($v) => $v !== null));
         $this->store->write(self::DIR . '/' . $meta['id'] . '.json', [
             'id' => $meta['id'], 'kind' => $meta['kind'], 'year' => $year, 'step' => self::STEP,
             'start' => (new \DateTimeImmutable('@' . $start))->setTimezone($this->tz())->format('c'),
-            'values' => $values,
+            'values' => $open['values'],
         ]);
         $old = null;
         foreach ($idx['series'] as $e) if (($e['id'] ?? null) === $meta['id']) { $old = $e; break; }
         $days = $this->sourceDays($old, $written, $source, $onlyGaps, $year);
         $iso = fn(int $i) => (new \DateTimeImmutable('@' . ($start + $i * self::STEP)))->setTimezone($this->tz())->format('c');
         $entry = $meta + [
-            'step' => self::STEP, 'slots' => count($values), 'filled' => count($filled),
-            'from' => $filled ? $iso((int)$filled[0]) : null, 'to' => $filled ? $iso((int)end($filled) + 1) : null,
+            'step' => self::STEP, 'slots' => count($open['values']), 'filled' => $open['filled'],
+            'from' => $open['first'] !== null ? $iso($open['first']) : null, 'to' => $open['last'] !== null ? $iso($open['last'] + 1) : null,
             // v3.15.0 (b4c) — die Ausweichquelle ändert die Quelle einer vorhandenen Reihe nicht
             'source' => $onlyGaps && is_string($old['source'] ?? null) ? $old['source'] : $source, 'updated_at' => date('c'),
         ] + ($days !== [] ? ['source_days' => $days] : []);   // v3.15.0 (b4c, #88, additiv, nur wenn gesetzt)
@@ -345,7 +394,7 @@ final class IntervalService
         // ihren ersten Teil — dazu addieren statt ersetzen
         if ($t0 > $first && isset($slots[$first])) {
             $y = $this->yearOf($first);
-            $old = ($this->energy($utility, $meterId, $y) ?? [])[intdiv($first - $this->yearStart($y), self::STEP)] ?? null;
+            $old = $this->valueAt(self::energyId($utility, $meterId, $y), intdiv($first - $this->yearStart($y), self::STEP));
             if ($old !== null) $slots[$first] += (float)$old;
         }
         $this->mergeEnergy($utility, $meterId, $slots, 'ingest');

@@ -664,6 +664,32 @@ final class WorkshopReportTest extends ServiceTestCase
         $this->check($svc, $m, 'unbekannte Schlüssel');
     }
 
+    /**
+     * v3.15.1 (#148) — jeder Schritt der Stufe 3 und jeder Posten der Anschaffung heißt im Bericht wie auf der Seite; „Weitere
+     * Änderung“ bleibt unbekannten Schlüsseln. Der Hebel „§ 14a anmelden“ (Stufe 2) behält seinen Namen, der Umbau hat seinen eigenen.
+     */
+    public function testEveryStepAndEveryPurchaseHasItsName(): void
+    {
+        $this->services();
+        $svc = $this->report();
+        $r = json_decode((string)file_get_contents(__DIR__ . '/../../fixtures/scenario-stages/answer-p14a.json'), true, 512, JSON_THROW_ON_ERROR)['response'];
+        $r['money']['items'][] = ['key' => 'disconnect', 'eur' => 400.0];
+        foreach ($r['steps'] as &$s) if ($s['key'] === 'net') $s['values']['items'][] = ['key' => 'disconnect', 'eur' => 400.0];
+        unset($s);
+        foreach (['de', 'en', 'fr', 'it', 'es', 'pt', 'nl'] as $lang) {
+            $this->lang($lang);
+            $text = json_encode($svc->modelOf($r, null, 'full')['chapters'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            self::assertStringContainsString('3 ' . $this->i18n->t('werkstatt.stage.3') . ': ' . $this->i18n->t('werkstatt.x.way3.heating'), $text, "$lang: Schritt der neuen Heizung");
+            foreach (['werkstatt.p14a.stepNew', 'werkstatt.value.disconnect_eur', 'werkstatt.value.p14a_install_eur'] as $k) self::assertStringContainsString($this->i18n->t($k), $text, "$lang: $k");
+            self::assertStringNotContainsString($this->i18n->t('werkstatt.report.stepOther'), $text, "$lang: kein allgemeiner Name");
+        }
+        $this->lang('de');
+        $lever = json_decode((string)file_get_contents(__DIR__ . '/../../fixtures/scenario-stages/answer-p14a-lever.json'), true, 512, JSON_THROW_ON_ERROR)['response'];
+        $text = json_encode($svc->modelOf($lever, null, 'full')['chapters'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        self::assertStringContainsString('2 ' . $this->i18n->t('werkstatt.stage.2') . ': ' . $this->i18n->t('werkstatt.lever.p14a.title'), $text, 'der Hebel heißt wie in Stufe 2');
+        self::assertStringNotContainsString($this->i18n->t('werkstatt.value.p14a_install_eur') . '"', json_encode($svc->modelOf($lever, null, 'full')['chapters'][2], JSON_UNESCAPED_UNICODE), 'Kapitel „Sofort sparen“ ohne Umbau');
+    }
+
     /** Fußzeile jeder Seite: Name, „Beispielhaushalt“ (Markierung) oder der Ort, Datum der Rechnung (Lead, F1 A). */
     public function testFooterNamesTheSampleHouseholdAndTheDate(): void
     {

@@ -91,7 +91,8 @@ Utility total                        500 kWh                                140 
   contract for a submeter, one sentence says that from its start the parent
   contract only bills the remainder.
 - **Different reading days:** both meters are aligned through the daily
-  distribution (evenly per day between two readings). If the parent meter has
+  distribution (evenly per day between two readings, heating gas by degree
+  days). If the parent meter has
   been read more recently than the submeter, the app carries the submeter’s
   latest daily rate forward for up to 92 days and says so (`estimated_kwh`). If
   a reading is missing altogether, nothing is subtracted (`open_days`).
@@ -104,6 +105,31 @@ Utility total                        500 kWh                                140 
   submeter measures in one month above the meter in front of it. Up to v3.11 it
   said 238 kWh, less than was billed. If a check period ends after the parent
   meter's last reading, the app deducts the submeter only up to that reading.
+- <!-- doc-claim: rest-settled (SubmeterRestSettledTest) -->
+  **Offset between the same two readings** *(v3.15.1)*: between two readings the
+  app splits heating gas by degree days and a meter “hot water only” evenly by
+  day. If you read both only once a year, the split gives the hot water more in
+  summer than the meter in front of it, although every reading is correct. This
+  deficit is taken from the days directly before it, at the start of the interval
+  from the days after it. In summer the contract bills 0 kWh, over
+  the whole interval exactly “measured − submeter”. Example: from October to
+  September the gas meter measures 25,500 kWh, the hot water 10,950 kWh. The
+  remainder is 16,380 kWh in winter and −1,830 kWh in summer, 14,550 kWh are
+  billed. Up to v3.15.0 it was 16,380 kWh. If a period is placed so that the amount does
+  not cancel out within it, the note names it (`settled_kwh`). Only what is
+  missing over the whole interval is `short_kwh`. This applies to gas, and to
+  district heating if a contract splits by degree days. <!-- /doc-claim -->
+- <!-- doc-claim: rest-electricity (SubmeterRestSettledTest) -->
+  **Electricity: read both meters on the same days.** For electricity it stays
+  with the remainder per month. If you read the main meter once a year and the
+  heat pump every month, the split gives the heat pump more in winter than the
+  main meter. These months count as 0, and the main contract bills too much over
+  the year. Example: the main meter measures 5,475 kWh, the heat pump 4,200 kWh.
+  The main contract bills 2,145 kWh instead of 1,275 kWh. If you always read both
+  meters on the same days, every month or once a year, the amount is correct.
+  **With PV** the remainder can fall below zero even then: the heat pump uses
+  solar power that the main meter does not measure. That is why the app does not
+  offset a deficit against other months for electricity. <!-- /doc-claim -->
 - **Per register** *(v3.10.0)*: if the parent meter has several registers (HT
   and NT, each a meter in a group), the app bills the remainder per register as
   the supplier does: HT minus HT, NT minus NT, each at its own price. A register
@@ -112,7 +138,8 @@ Utility total                        500 kWh                                140 
   300 kWh − 100 kWh”, `rest_of.registers`). The group’s blended price for
   forecast, balance estimate and tariff comparison is weighted with the
   remainder per register, not with the measurement.
-- <!-- doc-claim: submeter-forecast-rate --> **Submeter without a forecast of its own**
+- <!-- doc-claim: submeter-forecast-rate -->
+  **Submeter without a forecast of its own**
   *(v3.14.0)*: if the submeter does not yet have six months with values,
   the parent meter’s forecast deducts it at its average consumption per day. Its
   money counts in the expected costs of the annual report at the same rate and
@@ -242,7 +269,8 @@ Example: peak 2,000 kWh × 30 ct + off-peak 1,000 kWh × 22 ct + 12 × €12 sta
   recalculated by `GET …/meter-groups/{id}/bill-check`
   ([API](../referenz/api.md#group-contract-v310)).
 
-<!-- doc-claim: group-incomplete --> **A member is missing** *(v3.14.0)*. A month
+<!-- doc-claim: group-incomplete -->
+**A member is missing** *(v3.14.0)*. A month
 of the group is **incomplete** when a member should count in it and has no
 values: for instance because NT was last read earlier than HT, or a meter
 replacement was entered without a final reading. A member counts from its own

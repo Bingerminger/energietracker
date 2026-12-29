@@ -243,6 +243,40 @@ final class Co2CostTest extends ServiceTestCase
         self::assertFalse($this->split()->forYear(2025)['supported']);
     }
 
+    /**
+     * v3.15.1 (#150) — Der Aufschlag je kWh wird nur einmal gerundet: Die Seite zeigt zwei Stellen, die API genug für genau diese
+     * Rundung. Von Hand: (150 − 65) × 0,18139 / 10 × 1,19 = 1,83476 ct → 1,83 (über drei Stellen wären es 1,835 → 1,84). Dieselbe
+     * Zahl nennen Anleitung, Ansichten und API-Beispiele, die Beispielantwort der API den vollen Wert.
+     */
+    public function testTheSurchargePerKwhIsRoundedOnce(): void
+    {
+        $this->settings->set(['co2_price_eur_t_years' => ['2027' => 65, '2028' => 65]]);
+        $id = (string)$this->meters->defaultId('gas');
+        $rows = [];
+        for ($i = 0; $i <= 24; $i++) $rows[] = ['date' => date('Y-m-d', (int)mktime(12, 0, 0, 12 - $i, 1, 2026)), 'counter' => 5000.0 - 120 * $i];
+        $this->setReadings('gas', $id, array_reverse($rows));
+        $fc = new ForecastService($this->consumption, new RegressionService(), $this->settings, $this->contracts, $this->i18n);
+        $delta = fn(float $eur): float => $this->consumption->atDate('2026-12-15', fn() => $fc->forMeter('gas', $this->meters->get('gas', $id),
+            ['co2_scenario_eur_t' => $eur, 'co2_scenario_from' => 2027]))['co2_scenario']['delta_ct_per_kwh'];
+        self::assertSame(1.83476, $delta(150.0));
+        foreach (range(140, 160) as $eur) {
+            $exact = ($eur - 65) * 0.18139 / 10 * 1.19;
+            self::assertSame(number_format($exact, 2), number_format($delta((float)$eur), 2), "$eur €/t: zwei Stellen wie von Hand");
+        }
+        $root = dirname(__DIR__, 3);
+        foreach (['verstehen/16-co2-preis.md', 'referenz/ansichten.md', 'referenz/api-beispiele.md', 'referenz/api.md'] as $file) {
+            foreach (['docs' => ',', 'docs/en' => '.'] as $dir => $dec) {
+                $text = (string)file_get_contents("$root/$dir/$file");
+                if ($file === 'referenz/api.md') {
+                    self::assertStringContainsString('"delta_ct_per_kwh": 1.83476,', $text, "$dir/$file");
+                    continue;
+                }
+                self::assertMatchesRegularExpression('/(?<![\d.,])1' . preg_quote($dec, '/') . '83(?!\d)\s*ct/u', $text, "$dir/$file");
+                self::assertDoesNotMatchRegularExpression('/(?<![\d.,])1' . preg_quote($dec, '/') . '84(?!\d)\s*ct/u', $text, "$dir/$file");
+            }
+        }
+    }
+
     public function testTheScenarioIsOnlyAnAddOnToTheForecast(): void
     {
         $id = (string)$this->meters->defaultId('gas');

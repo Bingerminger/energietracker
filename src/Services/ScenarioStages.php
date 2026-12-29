@@ -61,8 +61,8 @@ final class ScenarioStages
     public const SEARCH_BATTERIES = [0, 5, 10];
     /**
      * v3.15.0 (k7b, Konzept 7b, L-K7b2) — Bis zu so vielen Kombinationen rechnet die Suche alle (Vorgabe der Seite und Suche bis
-     * 10 kWp bleiben vollständig). Darüber erst grob, dann fein: PV in Schritten von SEARCH_COARSE_KWP kWp, dann um die Kombinationen
-     * der Vorschläge und ihrer Gründe jede Größe. Zum Vergleich: 30 kWp mit allen Heizungen sind über 1.200 Kombinationen, die
+     * 10 kWp bleiben vollständig). Darüber erst grob, dann fein: PV in Schritten von SEARCH_COARSE_KWP kWp, dann die besten Größen
+     * dazwischen und ihre Nachbarn (v3.15.1, #147). Zum Vergleich: 30 kWp mit allen Heizungen sind über 1.200 Kombinationen, die
      * Vorgabe der Seite rund 130.
      */
     public const SEARCH_FULL_MAX = 400;
@@ -166,6 +166,9 @@ final class ScenarioStages
         foreach ($obj($s, 'tariffs', 'saving.tariffs') as $u => $t) {
             if (!in_array($u, ['gas', 'strom', 'fernwaerme'], true) || !is_array($t)) $bad('saving.tariffs', $u, 'gas, strom, fernwaerme');
             $tariffs[$u] = ScenarioService::normalize(['utility' => $u, 'meter_id' => 'x', 'tariff' => $t])['tariff'];
+            // v3.15.1 (#146) — ein Preis von Hand ohne Grundpreis: offen (null), er bleibt wie heute. Eine eingetragene 0 bleibt 0 (die
+            // Rechnung je Zähler nimmt ohne Angabe weiter 0)
+            if ($tariffs[$u]['kind'] === 'custom' && in_array($t['base_eur_month'] ?? null, [null, ''], true)) $tariffs[$u]['base_eur_month'] = null;
         }
         // v3.15.0 (K1-2, Punkt 7) — Preis von Heizöl (€/l) und Pellets (€/kg) wie im Tankbuch
         $fuelPrices = [];
@@ -262,6 +265,8 @@ final class ScenarioStages
             // wenn angegeben: Anfragen ohne ihn bleiben byte-gleich
             if (($rp = $num($q, 'search.roof_heat_pct', 0, 80)) !== null) $out['search']['roof_heat_pct'] = $rp;
         }
+        // v3.15.1 (#144) — zur Miete, für Anfragen ohne Suche (die Förderung zählt dort für das Balkonkraftwerk); nur gesetzt, wenn wahr
+        if ($flag($in, 'tenant')) $out['tenant'] = true;
         return $out;
     }
 
@@ -370,6 +375,7 @@ final class ScenarioStages
         $missing = $h['missing'];
         // v3.15.0 (co2w) — Rechenweg des CO₂-Szenarios je Jahr (aus `years` und dem Fahrplan, vor dem Entfernen von `over`)
         $co2Way = isset($money['co2']) && $money['reason_code'] === null ? $this->co2Way($h, $ref, $inv, $money) : null;
+        $paidWay = self::paidWay($money);   // v3.15.1 (#144) — ebenso Ersatz, Preisentwicklung und Restschuld für „wann es sich trägt“
         // v3.15.0 (W4) — offene Werte von § 14a auch aus Stufe 2 (Hebel), wenn gegen heute investiert wird
         foreach ([$saved['missing'] ?? [], $inv['missing'] ?? [], $money['missing'] ?? []] as $list) foreach ($list as $x) $missing[] = $x;
         unset($money['missing'], $money['over']);
@@ -417,7 +423,7 @@ final class ScenarioStages
             'money' => $money,
             'search' => $search,
             'values' => $this->values($s, $h),
-            'steps' => $this->steps($h, $path, $money, $co2Way),
+            'steps' => $this->steps($h, $path, $money, $co2Way, $paidWay),
             'missing' => array_values(array_unique($missing, SORT_REGULAR)),
             // v3.15.0 (K1-2, Punkt 4) — die Leistungsgrenze ist drin, sobald eine Leistung gilt (eingegeben oder die vorhandene)
             'not_included' => $ni,
@@ -594,6 +600,12 @@ final class ScenarioStages
         $warnings = []; $uncounted = []; $carriers = []; $days = [];
         $ok = fn(?array $rows): bool => $rows !== null && array_filter($rows, fn($r) => $r['unit'] !== null && $r['unit'] > 0) !== [];
         $roots = fn(string $u) => Utilities::exists($u) ? array_values(array_filter($this->meters->list($u), fn($m) => MeterService::countsInTotals($m) && MeterService::inService($m))) : [];
+        // v3.15.1 (#145) — Zähler einer Gruppe mit gemeinsamem Vertrag einmal als Gruppe (ScenarioHousehold::billedAs)
+        $units = function (string $u, array $list): array {
+            $out = [];
+            foreach ($list as $m) { $x = $this->household->billedAs($u, $m); $out[(string)$x['id']] ??= $x; }
+            return array_values($out);
+        };
         // v3.15.0 (wkf, L-WKF2) — ein nicht gezählter Zähler mit seinem Namen (additiv `name`, null ohne Namen oder ohne eigenen Zähler),
         // wie `carriers[].name`: Die Seite zeigte bisher die Kennung („m_strom_einlieger_ht“)
         $unc = fn(string $key, string $u, ?array $meter, string $code): array => ['key' => $key, 'utility' => $u, 'meter_id' => $meter !== null ? (string)$meter['id'] : null,
@@ -609,7 +621,7 @@ final class ScenarioStages
         $found = false;
         foreach (self::HEAT_UTILITIES as $u) {
             if ($s['heat']['utility'] !== null && $s['heat']['utility'] !== $u) continue;
-            $list = $s['heat']['meter_id'] !== null ? array_filter([$this->meters->target($u, $s['heat']['meter_id'])]) : $roots($u);
+            $list = $s['heat']['meter_id'] !== null ? array_filter([$this->meters->target($u, $s['heat']['meter_id'])]) : $units($u, $roots($u));
             if ($list !== []) $found = true;
             foreach (array_values($list) as $i => $m) $add($u . ($i > 0 ? '_' . ($i + 1) : ''), 'heat', $u, $m, $this->household->meterMonths($u, $m, $warnings, $s['model'], $s['regression']));
         }
@@ -628,11 +640,15 @@ final class ScenarioStages
             $add($key, $x['role'], 'strom', $x['meter'], ['co2' => 0.0] + $x['d']);
             if (isset($carriers[$key])) $carriers[$key]['behind'] = 'strom';
         }
+        $seen = [];
         foreach ($roots('strom') as $m) {
             $role = (string)Utilities::roleOf('strom', $m);
             if ($pm !== null && ((string)$m['id'] === (string)$pm['id'] || (!empty($pm['is_group']) && ($m['meter_group_id'] ?? null) === $pm['id']))) continue;
             // weitere Haushaltszähler (Einliegerwohnung, Garten) gehören nicht zu diesem Anschluss: genannt, nicht gezählt
             if ($role === 'household') { $uncounted[] = $unc('strom', 'strom', $m, 'other_household_meter'); continue; }
+            $m = $this->household->billedAs('strom', $m);   // v3.15.1 (#145) — HT und NT einer Wärmepumpe: die Gruppe, einmal
+            if (isset($seen[(string)$m['id']])) continue;
+            $seen[(string)$m['id']] = true;
             $d = $this->household->meterMonths('strom', $m, $warnings, $s['model'], $s['regression']);
             if ($d !== null) $d['co2'] = $power['co2'];
             $key = 'strom_' . $role;
@@ -643,6 +659,17 @@ final class ScenarioStages
         $list = $s['water']['meter_id'] !== null ? [$this->meters->target('wasser', $s['water']['meter_id'])] : $roots('wasser');
         if ($list === [null]) throw new NotFoundException('meter not found');
         foreach ($list as $m) $add(isset($carriers['wasser']) ? 'wasser_' . count($carriers) : 'wasser', 'water', 'wasser', $m, $this->household->meterMonths('wasser', $m, $warnings, $s['model'], $s['regression']));
+        // v3.15.1 (#145) — ein gemeinsamer Vertrag über Zähler mit verschiedenen Aufgaben (Haushalt und Wallbox): Sie bleiben einzeln, sein
+        // fester Betrag zählt einmal, am ersten gezählten Zähler (wie ConsumptionService::contractScope, `primary`)
+        $shared = [];
+        foreach ($carriers as $k => $c) {
+            $gid = (string)($c['meter']['meter_group_id'] ?? '');
+            if ($gid === '' || isset($shared[$gid]) || $this->consumption->contractScope($c['utility'], $c['meter'])[1] === null) continue;
+            $shared[$gid] = true; $w = [];
+            $g = $this->household->meterMonths($c['utility'], $this->meters->groupTarget($c['utility'], $gid) ?? $c['meter'], $w, $s['model'], $s['regression']);
+            foreach ($c['rows'] as $m => $_) $carriers[$k]['rows'][$m]['fixed'] += (float)($g['m'][$m]['fixed'] ?? 0.0);
+            $carriers[$k]['meter']['shared_contract'] = $gid;   // ein Angebot vergleicht seine festen Kosten mit diesem Vertrag (#134)
+        }
 
         for ($m = 1; $m <= 12; $m++) {
             foreach ($carriers as $c) $days[$m] ??= (int)$c['rows'][$m]['days'];
@@ -703,12 +730,15 @@ final class ScenarioStages
         if ($heatKey !== null && $days_ !== null) {
             $q = $this->fuelOf($h, $carriers[$heatKey], self::levers());
             $h['quality'] = HeatingPhysics::quality($days_['days'], array_map(fn($x) => $x * $eff, $q['heat']), array_map(fn($x) => $x * $eff, $q['base']), ScenarioDelivery::ASSUMED['jaz']);
+            // v3.15.1 (#147) — die Güte der neuen Wärmepumpe (`quality_new`) getrennt: Die Arbeitszahl aus einem Angebot ändert weder die
+            // Heizkurve von heute noch eine vorhandene Hybridheizung
+            $h['quality_new'] = $h['quality'];
             $jaz = $s['invest']['jaz'];
             if ($jaz !== null) {
                 // eine eingegebene Jahresarbeitszahl gilt für die gewählte Heizfläche, nur Wärmepumpe
                 for ($i = 0; $i < 3; $i++) {
-                    $got = HeatingPhysics::split($days_['days'], array_map(fn($x) => $x * $eff, $q['heat']), array_map(fn($x) => $x * $eff, $q['base']), 'heat_pump', $s['invest']['surface_new'] ?? $h['surface'], $h['quality'])['jaz'];
-                    if ($got > 0) $h['quality'] *= $jaz / $got;
+                    $got = HeatingPhysics::split($days_['days'], array_map(fn($x) => $x * $eff, $q['heat']), array_map(fn($x) => $x * $eff, $q['base']), 'heat_pump', $s['invest']['surface_new'] ?? $h['surface'], $h['quality_new'])['jaz'];
+                    if ($got > 0) $h['quality_new'] *= $jaz / $got;
                 }
             }
         }
@@ -1430,7 +1460,10 @@ final class ScenarioStages
             // v3.15.0 (K1-2, L-K1 F4, Lead F1 B) — Heizung im Hausanschluss (Gradtagweg): Raum, Winter, Maßnahmen und Dach auf
             // ihren Anteil; gleichmäßig über die Stunden des Monats verteilt (wie Dauerverbrauch und Trockner)
             if ($ddHouse !== null) $cut -= $this->householdHeatChange($h, $ddHouse, $lv, $m);
-            $factor[$m] = $use > 0 ? max(0.0, 1.0 - $cut / $use) * $powerF : 1.0;
+            // v3.15.1 (#147) — „Strom“ meint den Haushalt: Was ein Subzähler mit eigenem Vertrag misst (`deduct`, etwa eine Wärmepumpe),
+            // steckt in dieser Menge, spart aber nicht mit (wie am eigenen Zählpunkt); darunter fällt der Hausanschluss nie
+            $sub = min($use, (float)$rows[$m]['deduct']);
+            $factor[$m] = $use <= 0 ? 1.0 : ($sub > 0 ? ($sub + max(0.0, $use - $sub - $cut) * $powerF) / $use : max(0.0, 1.0 - $cut / $use) * $powerF);
             $ev[$m] = $lv['ev'] * $n / array_sum($days);
         }
         return [$factor, $ev];
@@ -1571,7 +1604,8 @@ final class ScenarioStages
             return $out;
         }
         if (!isset($h['carriers']['strom'])) return ['reason_code' => 'no_power_price'] + $out;
-        if (!isset($h['quality']) || $h['quality'] <= 0) return ['reason_code' => 'no_day_temperatures'] + $out;
+        if (!isset($h['quality_new']) || $h['quality_new'] <= 0) return ['reason_code' => 'no_day_temperatures'] + $out;
+        $quality = $h['quality_new'];   // v3.15.1 (#147)
         $be = [];
         // v3.15.0 (W4, Lead F6 A) — mit Modul 2 kostet der Strom der Wärmepumpe d + u weniger (zweiter Durchgang, `p14a_ct` in €/kWh)
         $less = (float)($lv['p14a_ct'] ?? 0.0);
@@ -1581,9 +1615,9 @@ final class ScenarioStages
         // v3.15.0 (K1-2, Punkt 4) — mit eingegebener Leistung: im Hybrid übernimmt der Kessel, allein der Heizstab. Die Aufteilung nach
         // dem Netzpreis hängt nicht an der Sonne: in der Suche einmal je Heizung und Dach, nicht je Größe der PV (Laufzeit)
         // v3.15.0 (k7b) — Vorlauf und Arbeitszahlen je Tag einmal je Heizfläche, Dach und Raum (für alle Größen der PV dieselben)
-        $tab = $h['memo']['dt|' . md5(serialize([$surface, $h['quality'], $t['roof'], $lv['room']]))]
-            ??= HeatingPhysics::dayTable($d, $surface, $h['quality'], 1.0 - $t['roof'] / 100.0, HeatingPhysics::ROOM + $lv['room']);
-        $r = $h['memo']['s1|' . self::heatKey($lv, false)] ??= HeatingPhysics::split($d, $heat, $water, $mode, $surface, $h['quality'], 1.0 - $t['roof'] / 100.0,
+        $tab = $h['memo']['dt|' . md5(serialize([$surface, $quality, $t['roof'], $lv['room']]))]
+            ??= HeatingPhysics::dayTable($d, $surface, $quality, 1.0 - $t['roof'] / 100.0, HeatingPhysics::ROOM + $lv['room']);
+        $r = $h['memo']['s1|' . self::heatKey($lv, false)] ??= HeatingPhysics::split($d, $heat, $water, $mode, $surface, $quality, 1.0 - $t['roof'] / 100.0,
             HeatingPhysics::ROOM + $lv['room'], $be, $h['s']['invest']['hp_kw'], $tab);
         // v3.15.0 (k7b) — `$firstOnly` (nur für die Frage „heizt die Wärmepumpe überhaupt?“, Modul 2 in yearOf): Der Strom der ersten
         // Aufteilung reicht, wenn die zweite nicht nötig ist (ohne Preis der Sonne) oder den Umschaltpunkt nur senken kann (eigene Sonne
@@ -1603,7 +1637,7 @@ final class ScenarioStages
         $out['sun_share'] = null;
         if ($mode === 'hybrid_cheapest' && ($ct = $this->sunCt($h, $t)) !== null && ($cov = $this->sunShare($h, $lv, $r)) !== null) {
             foreach ($be as $m => $_) $be[$m] = HeatingPhysics::breakEvenWithSun((float)($price('strom', $m) ?? 0.0) - $less, (float)($price($h['heat_key'], $m) ?? 0.0), $eff, $cov[$m], $ct[$m] / 100.0);
-            $r = HeatingPhysics::split($d, $heat, $water, $mode, $surface, $h['quality'], 1.0 - $t['roof'] / 100.0, HeatingPhysics::ROOM + $lv['room'], $be, $h['s']['invest']['hp_kw'], $tab);
+            $r = HeatingPhysics::split($d, $heat, $water, $mode, $surface, $quality, 1.0 - $t['roof'] / 100.0, HeatingPhysics::ROOM + $lv['room'], $be, $h['s']['invest']['hp_kw'], $tab);
             $out['sun_share'] = $cov;
         }
         $out['power'] = $r['power']; $out['fuel'] = array_map(fn($x) => $x / $eff, $r['boiler']); $out['jaz'] = $r['jaz']; $out['share'] = $r['share']; $out['break_even'] = $be;
@@ -1836,6 +1870,9 @@ final class ScenarioStages
             if ($battery !== null && isset($wd['BATTERY'])) {
                 $m['replacements'][] = ['key' => 'battery', 'after_years' => (int)$wd['BATTERY']['life_years'], 'eur' => round($battery * (float)$wd['BATTERY']['replacement_share'], 2)];
             }
+        } elseif ($tech['battery'] <= 0) {
+            // v3.15.1 (#144) — auch der eigene Betrag für den Speicher zählt nur mit einem Speicher (wie der Richtwert)
+            $m['replacements'] = array_values(array_filter($m['replacements'], fn($x) => $x['key'] !== 'battery'));
         }
         return $m;
     }
@@ -1873,6 +1910,20 @@ final class ScenarioStages
         return ['degree_days' => $g, 'heated_basement' => $basement === 1] + $out;
     }
 
+    /**
+     * v3.15.1 (#144) — wofür die eingetragene Förderung höchstens zählt: neue Heizung mit allem, was dazugehört (Heizflächen, Abmelden
+     * des Gasanschlusses, Umbau für § 14a), und das Dach; zur Miete das Balkonkraftwerk. Nicht für PV, Speicher und, im
+     * Eigenheim, das Balkonkraftwerk: Eine Zusage für die Wärmepumpe machte sonst eine kleine PV zum Geschenk. Eine Regel für
+     * Suche, gewählte Lösung und „Wie sicher“.
+     *
+     * @param list<array{key:string,eur:float}> $items
+     */
+    private static function fundable(array $items, array $tech, bool $tenant): float
+    {
+        $keys = [...($tech['heating'] !== 'stay' ? [$tech['heating'], 'surface', 'disconnect', 'p14a'] : []), 'roof', ...($tenant ? ['plug'] : [])];
+        return (float)array_sum(array_column(array_filter($items, fn($i) => in_array($i['key'], $keys, true)), 'eur'));
+    }
+
     /** Geld einer Auswahl gegen den Vergleich; `reason_code`, wenn etwas fehlt. @return array<string,mixed> */
     private function money(array $s, array $h, array $ref, array $inv, array $tech): array
     {
@@ -1883,7 +1934,7 @@ final class ScenarioStages
         foreach ($inv['p14a']['missing'] ?? [] as $o) if ($o['key'] === 'p14a_install_eur') $missing[] = $o;
         $m = $this->moneyFor($h, $tech, $x['items']);
         $cost = array_sum(array_column($x['items'], 'eur'));
-        $subsidy = min($cost, (float)($s['costs']['subsidy_eur'] ?? 0.0));
+        $subsidy = min(self::fundable($x['items'], $tech, !empty($s['tenant']) || !empty($s['search']['tenant'])), (float)($s['costs']['subsidy_eur'] ?? 0.0));
         $avoided = 0.0;
         // „Heizung ohnehin fällig“: gegen einen neuen Kessel, nicht gegen nichts
         if ($s['boiler_due'] && $tech['heating'] !== 'stay' && $tech['heating'] !== 'hybrid') {
@@ -1929,7 +1980,8 @@ final class ScenarioStages
             'plus_eur' => self::r($f['plus_eur'] ?? null, 2), 'npv_eur' => self::r($f['npv_eur'] ?? null, 2),
             'years' => array_map(fn($y) => array_map(fn($v) => is_float($v) ? self::r($v, 2) : $v, $y), $f['years'] ?? []),
             'over' => $over,
-        ];
+            // v3.15.1 (#144, E125) — was von einem Kredit nach dem Verlauf noch offen ist, vom Plus schon abgezogen (nur dann das Feld)
+        ] + (isset($f['rest_debt_eur']) ? ['rest_debt_eur' => self::r($f['rest_debt_eur'], 2)] : []);
     }
 
     /**
@@ -1986,19 +2038,24 @@ final class ScenarioStages
         // Kombinationen in fester Reihenfolge (Heizung, Dach, Sonne); bei Gleichstand gewinnt die frühere
         $cand = [];
         foreach ($heat as $x) foreach ($roofs as $roof) foreach ($solar as [$pv, $b, $plug]) $cand[] = [$x, $roof, $pv, $b, $plug];
+        $techOf = function (int $i) use ($cand): array {
+            [$x, $roof, $pv, $b, $plug] = $cand[$i];
+            return self::tech($x + ['roof_heat_pct' => $roof, 'pv_kwp' => $pv, 'battery_kwh' => $b, 'plug_kwp' => $plug]);
+        };
+        $coarse = $this->searchFullMax !== null ? count($cand) > $this->searchFullMax : self::coarse(count($cand));
         $done = [];
-        $run = function (array $idx) use ($cand, $h, $refLv, $s, $ref, &$done): void {
+        $run = function (array $idx) use ($techOf, $h, $refLv, $s, $ref, $coarse, &$done): void {
             foreach ($idx as $i) {
                 if (isset($done[$i])) continue;
-                [$x, $roof, $pv, $b, $plug] = $cand[$i];
-                $tech = self::tech($x + ['roof_heat_pct' => $roof, 'pv_kwp' => $pv, 'battery_kwh' => $b, 'plug_kwp' => $plug]);
+                $tech = $techOf($i);
                 // nur die Mitte: Geld und Vorschläge brauchen keine Grenzen der Spanne (Laufzeit, Punkt 5)
                 $inv = $this->yearOf($h, ['tech' => $tech, 'mid_only' => true] + $refLv);
                 if ($inv['total'] === null) { $done[$i] = false; continue; }
                 $m = $this->money($s, $h, $ref, $inv, $tech);
                 if ($m['reason_code'] !== null) { $done[$i] = $m['reason_code']; continue; }
                 // vom Jahr bleibt nur, was die Vorschläge zeigen (CO₂): nicht die Tage der Heizung je Kombination (Speicher)
-                $done[$i] = ['i' => $i, 'tech' => $tech, 'm' => $m, 'inv' => ['co2' => $inv['co2']], 'none' => $tech === self::tech([])] + self::p14aPart($inv);
+                $done[$i] = ['i' => $i, 'tech' => $tech, 'm' => $m, 'inv' => ['co2' => $inv['co2']], 'none' => $tech === self::tech([])] + self::p14aPart($inv)
+                    + ($coarse ? ['sum' => $this->yearSum($h, $inv)] : []);
             }
         };
         // die gerechneten Kombinationen in der festen Reihenfolge
@@ -2050,10 +2107,9 @@ final class ScenarioStages
         };
 
         // v3.15.0 (k7b, Konzept 7b, L-K7b2) — bis SEARCH_FULL_MAX Kombinationen alle. Darüber erst grob, dann fein: die Größen der
-        // PV in Schritten von SEARCH_COARSE_KWP (dazu die größte), dann um jede Kombination, die in den Vorschlägen und ihren Gründen
-        // steht, alle Größen bis knapp vor den nächsten groben Schritt, bis keine neue mehr dazukommt. Ob grob gesucht wird, hängt
+        // PV in Schritten von SEARCH_COARSE_KWP (dazu die größte), dann die Größen, die in den Vorschlägen und ihren Gründen stehen
+        // (v3.15.1 geschätzt, s. unten), mit ihren Nachbarn, bis keine neue mehr dazukommt. Ob grob gesucht wird, hängt
         // nur an der Zahl, nie an der Uhr: Jeder Rechner schlägt für dasselbe Haus dasselbe vor
-        $coarse = $this->searchFullMax !== null ? count($cand) > $this->searchFullMax : self::coarse(count($cand));
         if (!$coarse) $run(array_keys($cand));
         else {
             $step = self::SEARCH_COARSE_KWP;
@@ -2066,16 +2122,33 @@ final class ScenarioStages
                 $fam[$f][$j] = $i; $pos[$i] = [$f, $j];
             }
             $next = [];
-            foreach ($cand as $i => $_) if (!isset($pos[$i]) || $pos[$i][1] % $step === 0 || $pos[$i][1] === array_key_last($fam[$pos[$i][0]])) $next[] = $i;
+            foreach ($cand as $i => $_) if (!isset($pos[$i])) $next[] = $i;
+            foreach ($fam as $row) array_push($next, ...$this->pivots($h, array_map($techOf, $row), $row, $step));
+            // v3.15.1 (#147) — dazwischen schätzt die Suche, statt zu simulieren: Mengen und Kosten zwischen den gerechneten Nachbarn der
+            // Reihe, Anschaffung, Ersatz und Wartung genau. Die Auswahl läuft über Gerechnete und Geschätzte zugleich; was
+            // sie nennt, wird gerechnet, dazu seine Nachbarn, bis sie nur noch Gerechnete nennt. Bis dahin nahm sie nur die groben
+            // Schritte: Wo der Preis je kWp in Stufen fällt oder das Budget knapp ist, fehlte die beste Größe
+            $guess = [];
             while ($next !== []) {
-                $run($next);
-                $refs = []; $select($collect(), $refs);
-                $next = [];
-                // um jede genannte Kombination ihrer Reihe alle Größen bis knapp vor den nächsten groben Schritt
-                foreach (array_unique($refs) as $i) {
-                    if (!isset($pos[$i])) continue;
-                    [$f, $j] = $pos[$i];
-                    for ($d = 1 - $step; $d < $step; $d++) { $n = $fam[$f][$j + $d] ?? null; if ($n !== null && !isset($done[$n])) $next[] = $n; }
+                $run(array_unique($next));
+                $list = $done;
+                foreach ($fam as $row) {
+                    $at = array_keys(array_filter($row, fn($i) => is_array($done[$i] ?? null)));
+                    for ($n = 1; $n < count($at); $n++) for ($j = $at[$n - 1] + 1; $j < $at[$n]; $j++) {
+                        $i = $row[$j];
+                        if (isset($done[$i])) continue;
+                        if (($guess[$i]['between'] ?? null) !== [$at[$n - 1], $at[$n]]) $guess[$i] = ['between' => [$at[$n - 1], $at[$n]]]
+                            + ($this->between($s, $h, $ref, $done[$row[$at[$n - 1]]], $done[$row[$at[$n]]], $techOf($i)) ?? []);
+                        if (isset($guess[$i]['m'])) $list[$i] = ['i' => $i] + $guess[$i];
+                    }
+                }
+                ksort($list);
+                $refs = []; $select(array_values(array_filter($list, 'is_array')), $refs);
+                $refs = array_unique($refs);
+                $next = array_values(array_filter($refs, fn($i) => !isset($done[$i])));
+                if ($next === []) foreach ($refs as $i) if (isset($pos[$i])) foreach ([-1, 1] as $d) {
+                    $n = $fam[$pos[$i][0]][$pos[$i][1] + $d] ?? null;
+                    if ($n !== null && !isset($done[$n])) $next[] = $n;
                 }
             }
         }
@@ -2115,6 +2188,57 @@ final class ScenarioStages
                 // v3.15.0 (k7b, L-K7b2) — grob gesucht: Schritt der PV in kWp und Zahl aller möglichen Kombinationen (`evaluated` sind die
                 // gerechneten; Liste, Linie und Zähler zeigen nur sie). Nur dann das Feld: Antworten ohne grobe Suche bleiben gleich
                 + ($coarse ? ['coarse' => ['step_kwp' => self::SEARCH_COARSE_KWP, 'of' => count($cand)]] : []);
+    }
+
+    /**
+     * v3.15.1 (#147) — Stützstellen einer Reihe der groben Suche: jeder grobe Schritt (`$step`) und die größte Größe, dazu die
+     * kleinste und größte mit bekanntem Preis und bekannter Vergütung (außerhalb ist nichts zu schätzen).
+     *
+     * @param array<int,array<string,mixed>> $techs Stelle in der Reihe → Technik, die PV wächst
+     * @param array<int,int> $row Stelle → Nummer der Kombination
+     * @return list<int> Nummern der Kombinationen
+     */
+    private function pivots(array $h, array $techs, array $row, int $step): array
+    {
+        $known = array_keys(array_filter($techs, fn($t) => self::items($this->costsFor($h, $t), $t, $h['surface'])['missing'] === [] && $this->newFeedCt($h, $t['pv']) !== null));
+        $ends = [array_key_last($row), ...($known !== [] ? [$known[0], $known[count($known) - 1]] : [])];
+        return array_values(array_filter($row, fn($j) => $j % $step === 0 || in_array($j, $ends, true), ARRAY_FILTER_USE_KEY));
+    }
+
+    /**
+     * v3.15.1 (#147) — was die grobe Suche von einem Jahr behält, um die Größen dazwischen zu schätzen (between): Euro im Jahr je
+     * Energieträger, die Monatsmengen der Brennstoffe mit CO₂-Szenario und § 14a der neuen Wärmepumpe.
+     *
+     * @return array<string,mixed>
+     */
+    private function yearSum(array $h, array $inv): array
+    {
+        $co2 = array_keys(array_filter($h['carriers'], fn($c) => isset($h['co2s']['ct'][$c['utility']])));
+        return ['eur' => array_map(array_sum(...), $inv['eur']), 'qty' => array_intersect_key($inv['qty'], array_flip($co2)),
+                'co2' => $inv['co2'], 'install_eur' => $inv['p14a']['install_eur'] ?? null];
+    }
+
+    /**
+     * v3.15.1 (#147) — eine Kombination zwischen zwei gerechneten Größen der PV, ohne Stundenlauf geschätzt: Kosten und Mengen je
+     * Energieträger liegen auf der Geraden zwischen den Nachbarn (die Vergütung je kWh hängt nicht an der Größe, sie endet nur an
+     * einer: pivots); Anschaffung, Wartung, Ersatz, Kredit und der Verlauf sind genau (money). Nur zum Aussuchen: Was gewählt
+     * wird, rechnet die Suche.
+     *
+     * @param array<string,mixed> $a gerechnet (kleinere PV) @param array<string,mixed> $b gerechnet (größere PV)
+     * @return array<string,mixed>|null wie ein gerechneter Eintrag, null ohne Geld
+     */
+    private function between(array $s, array $h, array $ref, array $a, array $b, array $tech): ?array
+    {
+        $w = ($tech['pv'] - $a['tech']['pv']) / ($b['tech']['pv'] - $a['tech']['pv']);
+        $mix = fn(float $x, float $y): float => $x + ($y - $x) * $w;
+        $eur = [];
+        foreach ($a['sum']['eur'] + $b['sum']['eur'] as $k => $_) $eur[$k] = $mix($a['sum']['eur'][$k] ?? 0.0, $b['sum']['eur'][$k] ?? 0.0);
+        $qty = [];
+        foreach ($a['sum']['qty'] as $k => $list) foreach ($list as $m => $q) $qty[$k][$m] = $mix($q, $b['sum']['qty'][$k][$m] ?? 0.0);
+        $inv = ['total' => array_sum($eur), 'reason_code' => null, 'eur' => array_map(fn($x) => [1 => $x], $eur), 'qty' => $qty, 'p14a' => ['install_eur' => $a['sum']['install_eur'], 'missing' => []]];
+        $m = $this->money($s, $h, $ref, $inv, $tech);
+        if ($m['reason_code'] !== null) return null;
+        return ['tech' => $tech, 'm' => $m, 'inv' => ['co2' => $a['sum']['co2']], 'none' => false, 'p14a' => $mix($a['p14a'], $b['p14a']), 'p14a_install' => $a['p14a_install']];
     }
 
     /** v3.15.0 (k7b, L-K7b2) — Sucht die Werkstatt bei so vielen Kombinationen erst grob? Nur die Zahl entscheidet, nie die Uhr. */
@@ -2237,9 +2361,21 @@ final class ScenarioStages
                       'utility' => $c['utility'] ?? ($k === self::P14A_KEY ? 'strom' : (self::NEW_HEAT[$k] ?? 'pv_einspeisung')),
                       'meter_id' => $c !== null ? (string)$c['meter']['id'] : null, 'name' => $c !== null ? (string)($c['meter']['name'] ?? '') : null, 'unit' => str_starts_with($k, 'wasser') ? 'm3' : 'kWh',
                       // v3.15.0 (K1-2) — hinter welchem Zähler gemessen (Subzähler mit eigenem Vertrag): Geld zählt, Menge und CO₂ dort
-                      'behind' => $c['behind'] ?? null];
+                      'behind' => $c['behind'] ?? null,
+                      // v3.15.1 (#146) — der Grundpreis von heute je Monat, für das leere Feld „Preis von Hand“
+                      'base_eur_month' => $c !== null ? $this->baseToday($c, $h['today']) : null];
         }
         return $out;
+    }
+
+    /** v3.15.1 (#146) — Grundpreis je Monat des Vertrags, der heute gilt (ohne die festen Kosten daneben); null ohne Vertrag oder Grundpreis. */
+    private function baseToday(array $c, string $today): ?float
+    {
+        if (!Utilities::hasAdvancePaymentContracts($c['utility'])) return null;
+        $svc = $this->consumption->contractService();
+        $list = array_values(array_filter($svc->list($c['utility'], (string)($c['meter']['shared_contract'] ?? $c['meter']['id'])), fn($x) => empty($x['is_shadow'])));
+        $now = $svc->resolveForDate($list, $today)['contract'] ?? null;
+        return $now !== null ? $svc->valueOnDate((array)($now['base_prices'] ?? []), 'eur_per_month', $today) : null;
     }
 
     /**
@@ -2343,7 +2479,7 @@ final class ScenarioStages
             'load_kw' => self::r($this->heatLoad($h), 1), 'design_c' => HeatingPhysics::DESIGN, 'limit_c' => $h['limit'],
             'surface' => $h['surface'], 'surface_new' => $s['invest']['surface_new'], 'quality' => self::r($h['quality'] ?? null, 4), 'break_even_cop' => $be !== null && is_finite($be) ? self::r($be, 2) : null,
             'break_even_cop_today' => $beNow !== null && is_finite($beNow) ? self::r($beNow, 2) : null,
-            'switch_c' => $be !== null && isset($h['quality']) ? HeatingPhysics::switchTemperature($surface, $h['quality'], $be, 1.0, $room) : null,
+            'switch_c' => $be !== null && isset($h['quality_new']) ? HeatingPhysics::switchTemperature($surface, $h['quality_new'], $be, 1.0, $room) : null,
             'days' => $h['phys'] !== null ? ['source' => $h['phys']['source'], 'years' => $h['phys']['years']] : null, 'curve' => $curve, 'options' => $options, 'existing' => $existing,
             // v3.15.0 (K1-2, Punkte 3 und 4) — die gewählte neue Heizung mit allem, was dazu gewählt ist (Sonne, Speicher, Leistung)
             'chosen' => ($x = $inv['heating'] ?? null) !== null && ($x['jaz'] ?? null) !== null ? ['key' => $s['invest']['heating'] . ($s['invest']['heating'] === 'hybrid' ? '_' . $s['invest']['hybrid_mode'] : ''),
@@ -2531,7 +2667,8 @@ final class ScenarioStages
         $pvInCalc = (float)$s['invest']['pv_kwp'] > 0 || (($s['search']['allow']['pv'] ?? false) && !$this->noOwnRoof($s));
         $add('feed_in_ct', $tariff ? (float)$fi['ct'] : null, $s['invest']['feed_in_ct'], 'ct/kWh', 'source', $tariff ? 'at_commissioning' : null,
             $tariff ? ((int)$fi['degression_steps'] > 0 ? 'de.eeg.49' : 'de.eeg.48.2') : null,
-            ($kind === 'market_value' ? ['hint' => 'market_value'] : ['hint' => !$tariff ? 'feed_in_rate_at_commissioning' : null]) +
+            // v3.15.1 (#148) — der Hinweis nennt den Satz der Bundesnetzagentur: nur in einem Land, dessen Kern eine Vergütung kennt
+            ($kind === 'market_value' ? ['hint' => 'market_value'] : ['hint' => !$tariff && Registry::current($this->settings)->has('feed_in_rate') ? 'feed_in_rate_at_commissioning' : null]) +
             ['used' => $s['invest']['feed_in_ct'] ?? ($pvInCalc && $tariff ? (float)$fi['ct'] : null),
              'detail' => ($fi['status'] ?? null) === 'in_force' ? ['commissioned_on' => (string)$fi['commissioned_on'], 'kind' => $kind,
                  'kw_below' => $fi['kw_below'] ?? null, 'state_aid' => (string)$fi['state_aid'], 'degression_steps' => $fi['degression_steps'] ?? null,
@@ -2659,7 +2796,7 @@ final class ScenarioStages
      *
      * @return list<array<string,mixed>>
      */
-    private function steps(array $h, array $path, ?array $money, ?array $co2Way = null): array
+    private function steps(array $h, array $path, ?array $money, ?array $co2Way = null, array $paidWay = []): array
     {
         $out = []; $prev = null;
         foreach ($path as $p) {
@@ -2697,9 +2834,33 @@ final class ScenarioStages
             // v3.15.0 (co2w, E90) — CO₂-Preis ab einem Jahr: je Jahr des Zeitraums der Aufschlag beider Seiten (vor „bezahlt“, das ihn enthält)
             if ($co2Way !== null) $out[] = ['for' => 'money', 'key' => 'co2', 'values' => ['eur_t' => $co2Way['eur_t'], 'from' => $co2Way['from'], 'lines' => $co2Way['lines']],
                 'result' => ['reference_eur_year' => $co2Way['reference_eur_year'], 'with_eur_year' => $co2Way['with_eur_year']]];
-            $out[] = ['for' => 'money', 'key' => 'paid', 'values' => ['own_eur' => $money['own_eur'], 'saving_eur_year' => $money['saving_eur_year'], 'rate_eur_month' => $money['rate_eur_month'], 'maintenance_eur_year' => $money['maintenance_eur_year']], 'result' => ['paid_month' => $money['paid_month']]];
+            $out[] = ['for' => 'money', 'key' => 'paid', 'values' => ['own_eur' => $money['own_eur'], 'saving_eur_year' => $money['saving_eur_year'], 'rate_eur_month' => $money['rate_eur_month'], 'maintenance_eur_year' => $money['maintenance_eur_year']] + $paidWay, 'result' => ['paid_month' => $money['paid_month']]];
         }
         return $out;
+    }
+
+    /**
+     * v3.15.1 (#144) — was der Satz „wann es sich trägt“ sonst noch braucht, damit er sich nachrechnen lässt (`steps[key=paid].values`),
+     * jedes Feld nur, wenn es zählt:
+     *   replacements  Ersatz mit Jahr und Betrag, im ersten Monat nach so vielen Jahren abgezogen
+     *   growth        je Energie die Ersparnis im ersten Jahr und ihre Preisentwicklung in % im Jahr (nur mit einer Preisentwicklung)
+     *   rest_debt_eur, horizon_years  Restschuld nach dem Verlauf, vom Plus abgezogen
+     *
+     * @return array<string,mixed>
+     */
+    private static function paidWay(?array $money): array
+    {
+        $over = $money['over'] ?? null;
+        if ($over === null) return [];
+        [$ref, $with, , $f] = $over;
+        $growth = [];
+        foreach (array_keys($f['growth']) as $k) {
+            $d = (float)($ref[$k] ?? 0.0) - (float)($with[$k] ?? 0.0);
+            if (abs($d) >= 0.005) $growth[] = ['key' => $k, 'saving_eur_year' => self::r($d, 2), 'pct_year' => (float)$f['growth'][$k]];
+        }
+        if (array_filter($growth, fn($g) => $g['pct_year'] != 0.0) === []) $growth = [];
+        return ($f['replacements'] !== [] ? ['replacements' => $f['replacements']] : []) + ($growth !== [] ? ['growth' => $growth] : [])
+            + (isset($money['rest_debt_eur']) ? ['rest_debt_eur' => $money['rest_debt_eur'], 'horizon_years' => $money['horizon_years']] : []);
     }
 
     /**
@@ -2771,7 +2932,8 @@ final class ScenarioStages
                 $hn['memo'] = new \ArrayObject();
                 if ($h['memo']->offsetExists('grid')) $hn['memo']['grid'] = $h['memo']['grid'];
                 if (isset($node['winter_pct'])) $hn['winter_pct'] = (float)$node['winter_pct'];
-                if (isset($node['quality'], $h['quality'])) $hn['quality'] = $h['quality'] * (float)$node['quality'];
+                // v3.15.1 (#147) — beide Güten: die neue Wärmepumpe und eine vorhandene Hybridheizung
+                if (isset($node['quality'], $h['quality'])) { $hn['quality'] = $h['quality'] * (float)$node['quality']; $hn['quality_new'] = $h['quality_new'] * (float)$node['quality']; }
                 if (isset($node['yield'])) $hn['s']['invest']['pv_yield_per_kwp'] = (float)$node['yield'];
                 $saving = $this->savingLevers($s, $hn);
                 $refLv = ['ev' => $evKwh] + ($s['basis'] === 'today' ? self::levers() : $saving);

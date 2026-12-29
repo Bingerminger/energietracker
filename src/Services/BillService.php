@@ -268,6 +268,8 @@ final class BillService
             'eur_pct'        => isset($inv['amount_eur']) && $ours['total'] != 0 ? round(((float)$inv['amount_eur'] - $ours['total']) / $ours['total'] * 100, 2) : null,
         ];
         $qtyOk = $delta[$qtyKey . '_pct'] === null || abs($delta[$qtyKey . '_pct']) <= self::OK_PCT;
+        // v3.15.1 (#154) — Teilmengen rechnen auch ohne eigene Ablesung; ohne jede Messung ist die Menge aber ungeprüft
+        if (!empty($parts['used']) && empty($ours[$qtyKey])) $qtyOk = false;
         $eurOk = $delta['eur'] === null || abs($delta['eur']) <= self::OK_EUR || ($delta['eur_pct'] !== null && abs($delta['eur_pct']) <= self::OK_PCT);
         $reasons = [];
         // v3.7.0 (treffsicher) — Einstufung, nicht Rechnung: Die Zeilen bleiben, wie
@@ -333,7 +335,8 @@ final class BillService
      * v3.15.0 (E15) — Teilmengen der Rechnung (`quantity_parts`) gegen die eigene Rechnung, je Teil:
      *   - Preis laut Rechnung (brutto; netto nur mit Steuersatz) gegen den Arbeitspreis des Vertrags in diesem Teil
      *     (`price_ok`); wechselt der Vertragspreis im Teil, das Mittel der eigenen Abschnitte und kein Vergleich
-     *     (`contract_ct_mixed`, `price_ok` null),
+     *     (`contract_ct_mixed`, `price_ok` null); v3.15.1 (#154) ohne eine eigene Menge in diesem Teil der Preis aus dem
+     *     Vertrag, wenn es über alle Tage derselbe ist (unmeasuredPrice),
      *   - Rechenprobe Menge × Preis = Betrag in der Basis der Zeile (`amount_ok`),
      *   - nachgerechnet: Menge der Rechnung × Preis des Vertrags (`ours_amount_eur`),
      *   - daneben die eigene Schätzung aus den Ablesungen über die Tage des Teils (`estimate_kwh`, billBreakdown: dieselbe
@@ -368,6 +371,8 @@ final class BillService
             $own = $this->consumption->billBreakdown($utility, $meter, $pf, $next($pt));
             $cts = [];
             foreach ($own['rows'] as $r) if (($r['kwh'] ?? null) !== null && ($r['ct_per_kwh'] ?? null) !== null) $cts[(string)round((float)$r['ct_per_kwh'], 4)] = (float)$r['ct_per_kwh'];
+            $measured = array_filter($own['rows'], fn($r) => ($r['kwh'] ?? null) !== null) !== [];
+            if (!$measured) $cts = array_filter([self::unmeasuredPrice(array_map(fn($r) => $r['ct_per_kwh'] ?? null, $own['rows']))], fn($v) => $v !== null);
             $mixed = count($cts) > 1;
             $ownKwh = (float)($own['totals']['kwh'] ?? 0);
             $ownCost = !empty($own['totals']['price_missing']) ? null : ($own['totals']['energy_cost'] ?? null);
@@ -394,7 +399,7 @@ final class BillService
                 'gross_ct' => $grossCt, 'gross_amount_eur' => $amount !== null && $factor !== null ? round($amount * $factor, 4) : null,
                 'contract_ct' => $contractCt, 'contract_ct_mixed' => $mixed,
                 'ours_amount_eur' => $oursAmount,
-                'estimate_kwh' => $own['totals']['kwh'] ?? null,
+                'estimate_kwh' => $measured ? ($own['totals']['kwh'] ?? null) : null,   // v3.15.1 (#154) — ohne eigene Menge keine 0
                 'price_ok' => $priceOk, 'amount_ok' => $amountOk,
             ];
         }
@@ -409,6 +414,19 @@ final class BillService
                 'out' => ['covers' => $covers, 'used' => $used, 'sum_kwh' => round($sum, 4),
                           'invoice_kwh' => is_numeric($inv['energy_kwh'] ?? null) ? (float)$inv['energy_kwh'] : null,
                           'ours_kwh' => $oursQty, 'parts' => $rows]];
+    }
+
+    /**
+     * v3.15.1 (#154) — Arbeitspreis des Vertrags für einen Teil der Rechnung, in dem kein Abschnitt eine eigene Menge hat (noch nicht
+     * wieder abgelesen oder erst später begonnen): der Preis der Abschnitte, wenn jeder einen hat und es derselbe ist. Bei zwei
+     * Preisen fehlt die Menge für das Mittel, null. Bis v3.15.0 galt der Preis dann als fehlend, obwohl er im Vertrag steht.
+     *
+     * @param list<?float> $prices Preis je Abschnitt (ct)
+     */
+    private static function unmeasuredPrice(array $prices): ?float
+    {
+        if ($prices === [] || in_array(null, $prices, true)) return null;
+        return count(array_unique(array_map(fn($p) => (string)round((float)$p, 4), $prices))) === 1 ? (float)$prices[0] : null;
     }
 
     /**
@@ -473,6 +491,7 @@ final class BillService
         $missing = array_values(array_filter(self::WATER_PART_SECTIONS, function (string $s) use ($bySection, $billRows, $contracts): bool {
             if (isset($bySection[$s])) return false;
             $sec = self::waterSectionCost($s, $billRows, $contracts, $this->contracts);
+            if ($sec['m3'] === null && $sec['priced']) return true;   // v3.15.1 (#154) — nichts gemessen, aber im Vertrag bepreist
             // Trinkwasser rechnet die eigene Rechnung auch ohne Preis im Vertrag (Preis je Ablesung) oder meldet ihn als
             // fehlend: mit gemessener Menge braucht es immer seine Teilmengen; Schmutzwasser nur, wenn der Vertrag es bepreist
             return $sec['cost'] > 0 || ($s === 'trinkwasser' && ($sec['m3'] ?? 0.0) > 0);
@@ -509,7 +528,7 @@ final class BillService
                 'contract_ct' => $contract, 'contract_ct_mixed' => $sec['mixed'],
                 'ours_amount_eur' => $recalc,
                 // Trinkwasser: die Menge der eigenen Rechnung über die Tage des Teils, Schmutzwasser nach seiner Basis
-                'estimate_m3' => $s === 'trinkwasser' ? ($own['totals']['m3'] ?? null) : $sec['m3'],
+                'estimate_m3' => $s === 'trinkwasser' && $sec['m3'] !== null ? ($own['totals']['m3'] ?? null) : $sec['m3'],
                 'price_ok' => $priceOk, 'amount_ok' => $amountOk,
             ];
         }
@@ -528,33 +547,36 @@ final class BillService
      * Vertrags an seinem ersten Tag (`ct_per_m3` des Blocks `trinkwasser` bzw. `schmutzwasser`), gewichtet mit der Menge
      * der Sparte im Abschnitt (`tw_m3`, `sw_m3`). Zählen nur Abschnitte mit Menge, wie bei Gas und Strom. Ein Preis: `ct`;
      * mehrere: das Mittel nach Menge und `mixed`; fehlt einer: `ct` null. `cost` in ct (Menge × Preis), `m3` die Menge
-     * der Sparte (null, wenn unbekannt).
+     * der Sparte (null, wenn unbekannt). v3.15.1 (#154) — hat kein Abschnitt eine Menge, ist `ct` der eine Preis des Vertrags
+     * (unmeasuredPrice); `cost` bleibt 0. `priced`: Der Vertrag nennt für die Sparte einen Preis.
      *
      * @param list<array<string,mixed>> $rows
      * @param array<string,array<string,mixed>> $contracts Wasserverträge nach ID
-     * @return array{ct: ?float, mixed: bool, cost: float, m3: ?float}
+     * @return array{ct: ?float, mixed: bool, cost: float, m3: ?float, priced: bool}
      */
     private static function waterSectionCost(string $section, array $rows, array $contracts, ContractService $cs): array
     {
         $qtyKey = $section === 'trinkwasser' ? 'tw_m3' : 'sw_m3';
-        $prices = []; $cost = 0.0; $m3 = null; $missing = false;
+        $prices = []; $cost = 0.0; $m3 = null; $missing = false; $open = [];
         foreach ($rows as $r) {
             $q = $r[$qtyKey] ?? null;
-            if ($q === null) continue;
-            $m3 = ($m3 ?? 0.0) + (float)$q;
             $c = $contracts[(string)($r['contract_id'] ?? '')] ?? null;
             $price = $c === null ? null : $cs->valueOnDate((array)($c[$section]['working_prices'] ?? []), 'ct_per_m3', (string)$r['from']);
+            if ($q === null) { $open[] = $price; continue; }
+            $m3 = ($m3 ?? 0.0) + (float)$q;
             if ($price === null) { $missing = true; continue; }
             $prices[(string)round($price, 4)] = $price;
             $cost += (float)$q * $price;
         }
         $mixed = count($prices) > 1;
         $ct = match (true) {
+            $m3 === null => self::unmeasuredPrice($open),
             $missing, $prices === [] => null,
             $mixed => $m3 > 0 ? $cost / $m3 : null,
             default => array_values($prices)[0],
         };
-        return ['ct' => $ct, 'mixed' => $mixed, 'cost' => $cost, 'm3' => $m3 === null ? null : round($m3, 2)];
+        return ['ct' => $ct, 'mixed' => $mixed, 'cost' => $cost, 'm3' => $m3 === null ? null : round($m3, 2),
+                'priced' => array_filter([...$prices, ...$open], fn($p) => (float)$p > 0) !== []];
     }
 
     /**

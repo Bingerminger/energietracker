@@ -462,6 +462,11 @@ async function renderView(modPath, params = [], ctx = {}) {
       set('ap_ct', '9,52');
       set('kwh', '4500');
       set('module1_eur', '151,40');   // unabhängig vom Beispielhaushalt
+      // v3.15.1 (#149) — nur dieses Feld nimmt ein Minus (Tastatur mit Minus), die übrigen bleiben ab 0
+      const bad = (key, v) => { set(key, v); return card.querySelector(`[data-p14="${key}"]`).getAttribute('aria-invalid') === 'true'; };
+      t('§ 14a (#149): Modul 3 darf unter 0 liegen, Netzbezug nicht', !bad('module3_eur', '-20,5') && bad('kwh', '-1')
+        && card.querySelector('[data-p14="module3_eur"]').getAttribute('inputmode') === 'text' && card.querySelector('[data-p14="kwh"]').getAttribute('inputmode') === 'decimal');
+      set('kwh', '4500');
       set('module3_eur', '0');
       await new Promise(r => setTimeout(r, 1200));
       const res = card.querySelector('[data-role="p14-result"]');
@@ -537,6 +542,19 @@ async function renderView(modPath, params = [], ctx = {}) {
     host.innerHTML = p14m.resultHtml({ result: okR, module3_assumed: { value: null, year: 2025, label: 'Preisblatt 2027', reason: 'no_intervals' }, dynamic: { basis: null } });
     t('§ 14a (b3b): ohne Viertelstunden sagt die Karte, was fehlt', /fehlen Viertelstunden/.test(txt('p14-assumed')) && /Viertelstunden des Geräts/.test(txt('p14-dynamic'))
       && !host.querySelector('[data-role="p14-dynamic-source"]'));
+    // v3.15.1 (#149) — Modul 3 kostet mehr, als es spart: Verlust in der Kachel, daneben das Ergebnis ohne Modul 3
+    const lossR = { ...okR, own_point: true, module3_eur: -70.08, module1_total_eur: 81.32, module2_total_eur: 257.04, advantage_eur: 175.72, break_even_kwh: 1424,
+      self_use_loss_eur: null, without_module3: { module1_total_eur: 151.4, advantage_eur: 105.64, break_even_kwh: 2651 } };
+    host.innerHTML = p14m.resultHtml({ result: lossR });
+    t('§ 14a (#149): Verlust aus Modul 3 steht in der Kachel Modul 1', /81,32/.test(txt('p14-m1')) && /Darin Modul 3: [-−]70,08/.test(txt('p14-m1')), txt('p14-m1'));
+    t('§ 14a (#149): daneben das Ergebnis ohne Modul 3', /Modul 3 kostet dich unterm Strich 70,08/.test(txt('p14-module3-loss'))
+      && /Ohne Modul 3 gerechnet: Modul 2 spart 105,64\s€ im Jahr mehr\./.test(txt('p14-module3-loss')), txt('p14-module3-loss'));
+    host.innerHTML = p14m.resultHtml({ result: { ...lossR, without_module3: { module1_total_eur: 300, advantage_eur: -42.96, break_even_kwh: 5253 } } });
+    t('§ 14a (#149): ohne Modul 3 kann Modul 1 vorn liegen', /Modul 1 spart 42,96\s€ im Jahr mehr\./.test(txt('p14-module3-loss')), txt('p14-module3-loss'));
+    host.innerHTML = p14m.resultHtml({ result: { ...okR, module3_eur: 40, without_module3: null } });
+    t('§ 14a (#149): bei einem Gewinn kein Satz daneben', /Darin Modul 3: 40,00/.test(txt('p14-m1')) && !host.querySelector('[data-role="p14-module3-loss"]'), txt('p14-m1'));
+    host.innerHTML = p14m.resultHtml({ result: okR, module3_assumed: { value: -17.52, year: 2025, label: 'Preisblatt' }, result_assumed: { status: 'ok', module1_total_eur: 133.88, advantage_eur: 123.16, break_even_kwh: 2344 } });
+    t('§ 14a (#149): angenommenes Modul 3 mit Verlust heißt „kostet“', /Modul 3 kostet unterm Strich 17,52/.test(txt('p14-assumed')), txt('p14-assumed'));
     host.innerHTML = p14m.wayHtml({ result: okR, prefill: { kwh: { basis: 'intervals', year: 2025, grid_kwh: 3500, consumption_kwh: 4000 } } });
     const ib = host.querySelector('.info-btn[data-info-text]');
     t('§ 14a (b3b): Rechenweg nennt die Regel, ⓘ mit Rn. 117 und Z1 − Z2', /Sonne deckt zuerst den Haushalt/.test(host.textContent)
@@ -1580,6 +1598,22 @@ async function renderView(modPath, params = [], ctx = {}) {
       dyn.length === 3 && ['s-markup', 's-vat', 's-metering'].every(id => dyn.some(el => el.querySelector(`#${id}`))) && dyn.every(el => el.hidden && el.matches('.fgrid > .field')) && !body.querySelector('.form-grid'), `${dyn.length} Felder`);
     t('N1021 Angebot: Kästchen in Satzschreibung', !!body && caseOk(body));
   } catch (e) { t('N1021 Angebot', false, e.message); }
+  // v3.15.1 — ein Angebot gehört zu einem Zähler: ohne einen ist „Angebot erfassen“ gesperrt wie „Neuer Vertrag“ unter Verträge
+  {
+    const realFetch = global.fetch;
+    try {
+      const button = async () => {
+        const { view } = await renderView(`${ROOT}/views/tariff.js`, [], { query: new URLSearchParams('utility=strom') });
+        return view.querySelector('#t-addshadow');
+      };
+      const withMeter = await button();
+      global.fetch = async (input, init) => (/\/api\/utility\/strom\/(meters|groups|meter-groups)$/.test(String(input))
+        ? new Response(JSON.stringify({ success: true, data: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }) : realFetch(input, init));
+      const without = await button();
+      t('Wechsel prüfen: „Angebot erfassen“ nur mit einem Zähler', !!withMeter && !withMeter.disabled && !!without && without.disabled, `${withMeter?.disabled} / ${without?.disabled}`);
+    } catch (e) { t('Wechsel prüfen: „Angebot erfassen“ nur mit einem Zähler', false, e.message); }
+    finally { global.fetch = realFetch; }
+  }
 
   try {
     const { view } = await renderView(`${ROOT}/views/reminders.js`);
@@ -2574,6 +2608,36 @@ async function renderView(modPath, params = [], ctx = {}) {
         await settle3();
         t('CO₂: leer zurück, keine Zeilen, der Satz oben wie bisher', K.querySelector('[data-role="wk-co2"]')?.textContent === ''
           && !/zu Preisen von heute|mit dem CO₂-Preis/.test(K.querySelector('[data-role="wk-answer"]')?.textContent || ''));
+        // v3.15.1 (#144) — Speicher, Kredit über 25 Jahre und Preisentwicklung: Der Rechenweg nennt Ersatz, Ersparnis je Energie und
+        // Restschuld in Worten, der Satz oben die Restschuld auf den Euro gerundet
+        {
+          const enter = async (key, value) => {
+            const i = K.querySelector(`[data-entered="${key}"]`);
+            i.value = value; i.dispatchEvent(new global.window.Event('input', { bubbles: true }));
+            await new Promise(r => setTimeout(r, 700)); await settle3();
+          };
+          const slide = async (key, value) => {
+            const i = K.querySelector(`[data-num="${key}"]`);
+            i.value = value; i.dispatchEvent(new global.window.Event('input', { bubbles: true }));
+            await new Promise(r => setTimeout(r, 700)); await settle3();
+          };
+          K.querySelector('[data-seg="mode"][data-v="loan"]')?.click();
+          await new Promise(r => setTimeout(r, 700)); await settle3();
+          for (const [key, value] of [['loan_interest_pct', '4'], ['loan_years', '25'], ['power_pct_year', '2,5'], ['feed_in_ct', '7']]) await enter(key, value);
+          await slide('c-pv', '8'); await slide('c-bat', '5');
+          const text = (r) => (K.querySelector(`[data-role="${r}"]`)?.textContent || '').replace(/\s+/g, ' ');
+          const way = text('wk-way3'), says = text('wk-answer');
+          t('Rechenweg Stufe 3: Ersatz des Speichers mit Jahr und Betrag', /Dazu geht ab: Ersatz Speicher nach \d+ Jahren [\d.]+,\d\d €\./.test(way), way.slice(-700));
+          t('Rechenweg Stufe 3: Ersparnis je Energie mit Preisentwicklung', /Im ersten Jahr besteht sie aus: (\S.*?)?Strompreis, Änderung im Jahr 2,50 %: −?[\d.]+,\d\d €/.test(way) && !/undefined|NaN|werkstatt\.|&[a-z]+;|_pct_year/.test(way), way.slice(-700));
+          const cents = /Nach 20 Jahren sind noch ([\d.]+),(\d\d) € vom Kredit offen/.exec(way), euros = /Nach 20 Jahren sind noch ([\d.]+) € vom Kredit offen/.exec(says);
+          t('Restschuld: im Rechenweg auf den Cent, im Satz oben gerundet', !!cents && !!euros
+            && Math.round(Number(cents[1].replace(/\./g, '')) + Number(cents[2]) / 100) === Number(euros[1].replace(/\./g, '')), `${cents?.[0]} / ${euros?.[0]} / ${says}`);
+          await slide('c-bat', '0'); await slide('c-pv', '0');
+          for (const key of ['feed_in_ct', 'power_pct_year', 'loan_years', 'loan_interest_pct']) await enter(key, '');
+          K.querySelector('[data-seg="mode"][data-v="own"]')?.click();
+          await new Promise(r => setTimeout(r, 700)); await settle3();
+          t('Restschuld: ohne Kredit kein Satz', !/vom Kredit offen/.test(text('wk-way3') + text('wk-answer')));
+        }
         K.querySelector('[data-seg="expert"][data-v="false"]').click();
       }
       // v3.15.0 (wkf, E108) — „Alle Kombinationen“ als Aufklapper wie „Daten als Tabelle“: zu beim ersten Aufruf, rechts die Zahl; das
@@ -2840,6 +2904,56 @@ async function renderView(modPath, params = [], ctx = {}) {
     three.cleanup?.();
     WK.forgetWerkstatt();
   } catch (e) { t('?preset=: render', false, e.stack || e.message); }
+
+  // v3.15.1 (#146) — „Wohnen“ beginnt mit der Einstellung „Ich wohne“, auch wenn sie sich ändert, solange die Seite ihren Zustand
+  // gemerkt hat; ein Klick auf dem Gerät geht vor
+  {
+    const WK = await import(`${ROOT}/views/werkstatt.js`);
+    const state = await import(`${ROOT}/state.js`);
+    const setHome = async (v) => { await fetch(`${HOST}/api/settings`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ wohnverhaeltnis: v }) }); state.invalidateSettings(); };
+    const before = (await (await fetch(`${HOST}/api/settings`)).json()).data.wohnverhaeltnis;
+    // JSDOM gibt je Seite einen neuen Speicher, und die Module sehen nur den von Node: hier einer für alle Aufrufe dieses Blocks
+    const had = Object.getOwnPropertyDescriptor(global, 'localStorage');
+    const mem = new Map();
+    const store = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k), key: (i) => [...mem.keys()][i] ?? null, get length() { return mem.size; } };
+    const useStore = (value) => Object.defineProperty(global, 'localStorage', { value, configurable: true, writable: true });
+    const live = (v) => v.querySelector('#ws-stages [data-seg="tenant"][aria-pressed="true"]')?.dataset.v;
+    const open = async () => { const r = await renderView(`${ROOT}/views/forecast.js`); return { ...r, live: live(r.view) }; };
+    try {
+      useStore(store);
+      WK.forgetWerkstatt();
+      const own = await open(); own.cleanup?.();
+      await setHome('miete');
+      const kept = await open();
+      kept.view.querySelector('#ws-stages [data-stage="3"]')?.click();
+      await new Promise(r => setTimeout(r, 300));
+      const tiles = kept.view.querySelectorAll('#ws-stages [data-tech]').length, plug = !!kept.view.querySelector('#ws-stages [data-seg="plug"]');
+      kept.cleanup?.();
+      WK.forgetWerkstatt();
+      const fresh = await open();
+      fresh.view.querySelector('#ws-stages [data-seg="tenant"][data-v="false"]')?.click();
+      fresh.cleanup?.();
+      WK.forgetWerkstatt();
+      const chosen = await open(); chosen.cleanup?.();
+      // ein Browser, der nichts speichert: die Wahl hält für die Sitzung
+      useStore({ getItem() { throw new Error('gesperrt'); }, setItem() { throw new Error('gesperrt'); } });
+      WK.forgetWerkstatt();
+      const locked = await open();
+      locked.view.querySelector('#ws-stages [data-seg="tenant"][data-v="false"]')?.click();
+      locked.cleanup?.();
+      const again = await open(); again.cleanup?.();
+      t('Wohnen: Eigentum beginnt mit „Eigenheim“', own.live === 'false', own.live);
+      t('Wohnen: Einstellung inzwischen „zur Miete“, die Seite mit gemerktem Zustand folgt', kept.live === 'true', kept.live);
+      t('Wohnen: zur Miete Stufe 3 mit Balkonkraftwerk, ohne PV, Speicher und Dach', plug && tiles === 0, `${plug} · ${tiles} Kacheln`);
+      t('Wohnen: frische Seite zur Miete beginnt mit „Miete“', fresh.live === 'true', fresh.live);
+      t('Wohnen: die eigene Wahl „Eigenheim“ auf dem Gerät geht vor', chosen.live === 'false' && store.getItem('et-wk-tenant') === '0', chosen.live);
+      t('Wohnen: ohne Speicher im Browser hält die Wahl für die Sitzung', locked.live === 'true' && again.live === 'false', `${locked.live} → ${again.live}`);
+    } catch (e) { t('Wohnen: render', false, e.stack || e.message); } finally {
+      if (had) Object.defineProperty(global, 'localStorage', had); else delete global.localStorage;
+      await setHome(before);
+      WK.forgetWerkstatt();
+    }
+  }
 
   // v3.15.0 (K3b, E91) — gespeicherte Szenarien (Werkstatt je Zähler bis v3.15.0) bleiben lesbar: Der Jahresbericht hängt eines an
   // („Szenario anhängen“) mit Annahmen, Vergleich und Kurven. Bis dahin prüfte das die eigene Druckansicht #/forecast/print (?s=).
@@ -7722,6 +7836,27 @@ async function renderView(modPath, params = [], ctx = {}) {
           !!b?.hasAttribute('data-no-advance') && /^Kein Abschlag eingetragen · Voraussichtliche Kosten bis zur Abrechnung \(31\.12\.2026\): 412,50\s€ · Abschlag eintragen$/.test(txt(b))
           && b.querySelector('[data-role="fc-add-advance"]')?.getAttribute('href') === '#/utility/gas/contracts'
           && !/fehlen|zu viel|Nachzahlung|Guthaben/.test(txt(b)) && !b.querySelector('.ton-ok, .ton-info, .ton-fehler') && b.classList.contains('infobox--info'), `${b?.className} | ${txt(b).slice(0, 160)}`);
+        // v3.15.1 (#136) — Einspeisung mit Abschlagsplan ohne Erwartung (`feed_in_outlook_missing`): „Noch keine Erwartung“ wie die
+        // Karte, nicht ersatzweise der Saldo der Prognosemonate
+        global.fetch = realFetch;
+        stubBalance(null);
+        const realFetch3 = global.fetch;
+        global.fetch = async (input, init) => {
+          const res = await realFetch3(input, init);
+          if (!/\/api\/utility\/gas\/meters\/[^/?]+\/contract-status/.test(String(input))) return res;
+          const body = await res.json();
+          for (const c of body?.data?.contracts || []) if (c.is_current) Object.assign(c, noOutlook);
+          return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        };
+        let noOutlook = { projection_missing: 'too_few_readings' };   // Wasser ohne Abschlag vor der ersten Ablesung des Jahrs
+        b = await box();
+        t('Prognose ohne Erwartung der Karte: „Noch zu wenig Ablesungen“, kein Betrag und kein Urteil (#136)',
+          !!b?.hasAttribute('data-no-outlook') && /wie die Saldo-Karte: Noch zu wenig Ablesungen ·/.test(txt(b)) && !/€|fehlen|zu viel|ausgeglichen/.test(txt(b)), `${b?.className} | ${txt(b).slice(0, 160)}`);
+        noOutlook = { feed_in_outlook_missing: true };
+        b = await box();
+        t('Prognose ohne Erwartung der Karte: „Noch keine Erwartung“, kein Betrag und kein Urteil (#136)',
+          !!b?.hasAttribute('data-no-outlook') && /^Saldo zur Abrechnung am 31\.12\.2026, wie die Saldo-Karte: Noch keine Erwartung ·/.test(txt(b))
+          && !/€|fehlen|zu viel|ausgeglichen/.test(txt(b)) && !b.closest('#fc-table')?.querySelector('[data-role="fc-end-balance"]') && b.classList.contains('infobox--info'), `${b?.className} | ${txt(b).slice(0, 160)}`);
       } catch (e) { t('Prognose: Saldo wie die Karte', false, e.stack || e.message); }
       finally { global.fetch = realFetch; }
     }
@@ -8082,6 +8217,79 @@ async function renderView(modPath, params = [], ctx = {}) {
     finally {
       global.fetch = origFetch;
       if (mid) await send('DELETE', `/utility/gas/meters/${mid}`).catch(() => null);
+      global.document.querySelectorAll('.toast').forEach(el => el.remove());
+    }
+  }
+
+  // ── v3.15.1 (#141, #152) — zwei Stände am selben Tag. Erfundener Gaszähler: 01.03.2025 4.000, 01.04. 4.100, 02.04. 4.106 und
+  // 01.05. 4.180 m³. Der Stand vom 02.04. wird auf den 01.04. gestellt: Die App fragt „Ersetzen“ wie beim Anlegen, danach steht
+  // für den Tag nur er da (4.106). Dann eine Tabelle mit zwei Zeilen am 01.04. („früh“ 4.102, „spät“ 4.106).
+  {
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    const txt = (el) => (el?.textContent || '').replace(/\s+/g, ' ').trim();
+    const send = async (method, path, body) => (await fetch(`${HOST}/api${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })).json();
+    const until = async (fn, n = 80) => { let v; for (let i = 0; i < n; i++) { v = await fn(); if (v) return v; await sleep(25); } return v; };
+    const click = (el) => el.dispatchEvent(new global.window.MouseEvent('click', { bubbles: true }));
+    let mid = null;
+    try {
+      mid = (await send('POST', '/utility/gas/meters', { name: 'Doppeltag', installed_on: '2025-01-01' }))?.data?.id;
+      if (!mid) throw new Error('Zähler nicht angelegt');
+      const ids = {};
+      for (const [date, counter] of [['2025-03-01', 4000], ['2025-04-01', 4100], ['2025-04-02', 4106], ['2025-05-01', 4180]]) {
+        ids[date] = (await send('POST', '/utility/gas/readings', { meter_id: mid, date, counter }))?.data?.id;
+      }
+      const stands = async () => ((await send('GET', `/utility/gas/readings?meter_id=${encodeURIComponent(mid)}`)).data || []).map(r => [r.date, r.counter, r.id]);
+      const { view } = await renderView(`${ROOT}/views/utility.js`, ['gas'], { query: new URLSearchParams(`meter=${mid}&year=2025`) });
+      const open = async (id) => {
+        click(await until(() => view.querySelector(`[data-action="edit-reading"][data-id="${id}"]`)));
+        const form = await until(() => global.document.querySelector('.modal #reading-form'));
+        // jsdom kennt form.<name> nicht
+        for (const el of form.elements) {
+          if (el.name && !(el.name in form)) Object.defineProperty(form, el.name, { get: () => form.elements.namedItem(el.name), configurable: true });
+        }
+        return form.closest('.modal');
+      };
+      const question = () => [...global.document.querySelectorAll('.modal')].find(m => m.querySelector('.check-list'));
+
+      // nur die Notiz geändert: keine Rückfrage
+      let modal = await open(ids['2025-04-02']);
+      modal.querySelector('input[name="note"]').value = 'abends';
+      click(modal.querySelector('[data-act="save"]'));
+      const noted = await until(async () => ((await send('GET', `/utility/gas/readings?meter_id=${encodeURIComponent(mid)}`)).data || []).some(r => r.note === 'abends'));
+      t('#152 Bearbeiten ohne anderen Stand am Tag: keine Rückfrage', noted === true && !question(), txt(question()));
+
+      // Datum auf den 01.04.: Rückfrage; abgebrochen bleibt alles
+      modal = await open(ids['2025-04-02']);
+      modal.querySelector('input[name="date"]').value = '2025-04-01';
+      click(modal.querySelector('[data-act="save"]'));
+      let q = await until(question);
+      t('#152 Bearbeiten: Datum auf einen Tag mit Stand fragt „Ersetzen“ und nennt ihn', /Für den 01\.04\.2025 gibt es schon einen Stand \(4\.100 m³\)/.test(txt(q)) && txt(q?.querySelector('[data-act="ok"]')) === 'Ersetzen', txt(q));
+      if (!q) throw new Error('keine Rückfrage');
+      click(q.querySelector('[data-act="cancel"]'));
+      await until(() => !question());
+      t('#152 Bearbeiten: abgebrochen ändert nichts', (await stands()).length === 4);
+      click(modal.querySelector('[data-act="save"]'));
+      q = await until(question);
+      click(q.querySelector('[data-act="ok"]'));
+      const after = await until(async () => { const s = await stands(); return s.length === 3 ? s : null; });
+      t('#152 Bearbeiten: „Ersetzen“ lässt am Tag nur den bearbeiteten Stand', JSON.stringify(after?.[1]) === JSON.stringify(['2025-04-01', 4106, ids['2025-04-02']]), JSON.stringify(after));
+
+      // CSV mit zwei Zeilen am 01.04.: die letzte gilt, Vorschau und Bestand sagen dasselbe
+      const mv = await renderView(`${ROOT}/views/meters.js`, ['gas']);
+      click(await until(() => mv.view.querySelector(`[data-import-readings="${mid}"]`)));
+      const input = await until(() => global.document.querySelector('.modal #import-csv-input'));
+      Object.defineProperty(input, 'files', { value: [{ name: 'doppelt.csv', text: async () => 'datum;zählerstand\n01.03.2025;4000\n01.04.2025;4102\n01.04.2025;4106\n01.05.2025;4180\n01.06.2025;4230\n' }], configurable: true });
+      input.dispatchEvent(new global.window.Event('change', { bubbles: true }));
+      const sum = await until(() => global.document.querySelector('.modal .import-preview__summary'), 120);
+      t('#141 CSV-Vorschau: 1 neu, 4 unverändert, nichts ersetzt', /Gelesen: 5 · neu: 1 · ersetzt vorhandene: 0 · unverändert: 4/.test(txt(sum)), txt(sum));
+      click(global.document.querySelector('.modal .import-preview [data-act="import"]'));
+      const done = await until(async () => { const s = await stands(); return s.length === 4 ? s : null; }, 120);
+      t('#141 CSV-Import: der Stand vom 01.04. bleibt die letzte Zeile', JSON.stringify(done?.map(x => x[1])) === '[4000,4106,4180,4230]', JSON.stringify(done));
+      global.document.querySelectorAll('.modal [data-act="cancel"]').forEach(b => b.click());
+    } catch (e) { t('#141/#152: zwei Stände am selben Tag', false, e.stack || e.message); }
+    finally {
+      if (mid) await send('DELETE', `/utility/gas/meters/${mid}`).catch(() => null);
+      global.document.querySelectorAll('.modal [data-act="cancel"]').forEach(b => b.click());
       global.document.querySelectorAll('.toast').forEach(el => el.remove());
     }
   }

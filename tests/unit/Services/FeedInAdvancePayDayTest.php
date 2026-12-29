@@ -198,13 +198,22 @@ final class FeedInAdvancePayDayTest extends ServiceTestCase
      * ausgezahlt“ ist trotzdem das Geld auf dem Konto bis heute, dieselbe Regel (L-SK2: einheitlich für jedes Modell).
      * „Noch offen“ rechnet über dasselbe Fenster wie die Vergütung: die Abschläge, die vor dem Ablesetag gezahlt sind
      * (L-SK3 F-SK1-3). Liegt die Ablesung vor heute, nennt `feed_in_window` beide; die Erwartung zählt alle zwölf Abschläge.
+     * v3.15.1 (#136) — sind im Abrechnungsjahr weniger Tage gemessen als offen, gibt es keine Erwartung (FeedInOutlookTest).
      */
     public function testAlreadyPaidWithoutTheWeatherModel(): void
     {
         $this->showcase();
         $this->consumption->setPvWeather(null, null, false);
-        $windows = 0;
-        foreach (self::days() as [$day, $paid]) {
+        // v3.15.1 (#136) — zwei Ablesungen nach dem Stand der Beispieldaten (31.05.), damit es Tage mit Erwartung gibt
+        $readings = $this->store->read(self::U . '/readings.json', []);
+        $last = array_values(array_filter($readings, fn($r) => ($r['meter_id'] ?? null) === self::PV));
+        $last = end($last);
+        foreach ([['2026-08-01', 900.0], ['2026-12-01', 1700.0]] as [$date, $more]) {
+            $readings[] = ['id' => "r_test_$date", 'date' => $date, 'counter' => (float)$last['counter'] + $more] + $last;
+        }
+        $this->store->write(self::U . '/readings.json', $readings);
+        $windows = 0; $withOutlook = 0; $withoutOutlook = 0;
+        foreach ([...self::days(), ['2026-08-20', 245.0]] as [$day, $paid]) {   // 20.08.: Januar bis Juli gezahlt
             $r = $this->row($day);
             self::assertSame('flat_average', $r['projection_method'], $day);
             self::assertSame($paid, (float)$r['payouts']['paid_to_date'], "Bereits ausgezahlt am $day");
@@ -222,6 +231,14 @@ final class FeedInAdvancePayDayTest extends ServiceTestCase
             self::assertSame(35.0 * $before, (float)$r['advance_paid'], "Abschläge bis zur Ablesung am $day");
             self::assertEqualsWithDelta((float)$r['actual_cost'] - 35.0 * $before, (float)$r['current_balance'], 0.005, "Noch offen bis zur Ablesung am $day");
             self::assertEqualsWithDelta((float)$r['current_balance'], (float)$r['payouts']['open'], 0.005, $day);
+            // v3.15.1 (#136) — weniger Tage gemessen (01.01. bis zur Ablesung) als offen (bis 31.12.): kein Betrag
+            $days = fn(string $a, string $b): int => (int)(new \DateTimeImmutable($a))->diff(new \DateTimeImmutable($b))->days;
+            if ($days('2026-01-01', max('2026-01-01', $win['until'])) < $days(max('2026-01-01', $win['until']), '2027-01-01')) {
+                $withoutOutlook++;
+                self::assertSame([null, null, true], [$r['projected_end_balance'], $r['verdict'], $r['feed_in_outlook_missing'] ?? null], "keine Erwartung am $day");
+                continue;
+            }
+            $withOutlook++;
             // Erwartung: Vergütung der abgelesenen Monate + Mittel je Monat × Rest ab der Ablesung (tagesgenau) − zwölf Abschläge
             $rest = 0.0;
             for ($m = new \DateTimeImmutable(substr($win['until'], 0, 7) . '-01'); $m->format('Y') === '2026'; $m = $m->modify('+1 month')) {
@@ -232,5 +249,7 @@ final class FeedInAdvancePayDayTest extends ServiceTestCase
             self::assertEqualsWithDelta((float)$r['actual_cost'] + $avg * $rest - 420.0, (float)$r['projected_end_balance'], 0.02, "erwartet am $day");
         }
         self::assertGreaterThan(0, $windows, 'mindestens ein Tag mit Ablesung vor heute');
+        self::assertGreaterThan(1, $withOutlook, 'mindestens zwei Tage mit Erwartung nachgerechnet');
+        self::assertGreaterThan(1, $withoutOutlook, 'mindestens zwei Tage ohne');
     }
 }

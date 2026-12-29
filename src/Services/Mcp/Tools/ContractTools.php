@@ -108,7 +108,9 @@ final class ContractTools extends ToolGroup
             'quantity_split'        => \Energietracker\Services\BillingSplit::choiceOf($raw),
             // v3.15.0 (B3, E55) — lesend: § 14a EnWG am Vertrag, `module1` (Rabatt) oder `module2` (eigener Zählpunkt), sonst
             // fehlt es; ein Wort statt einer Zahl (keine Größe, also ohne Herkunft)
-            'grid_module'           => ($gm = ContractService::gridModuleOf($raw)) !== null ? "module$gm" : null,
+            // v3.15.1 (#149) — heute; bei einem künftigen Vertrag an seinem ersten, bei einem vergangenen an seinem letzten Tag
+            'grid_module'           => ($gm = ContractService::gridModuleOf($raw, match ($c['phase'] ?? '') {
+                'past' => self::lastDay($c, $today), 'future' => (string)($raw['start'] ?? $today), default => $today })) !== null ? "module$gm" : null,
             'start'                 => $c['start'] ?? null,
             'end'                   => $c['end'] ?? null,
             'settle_on'             => $c['settle_on'] ?? null,

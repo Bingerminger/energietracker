@@ -1276,7 +1276,7 @@ function renderEntryRow(g, e, entries = []) {
       ${advance ? advanceEveryHtml(every) : ''}
       <button type="button" class="btn btn--sm btn--ghost" data-action="copy-start" title="${t('contracts.row.copyStartTitle')}">${t('contracts.row.copyStart')}</button>
       <button type="button" class="btn btn--sm btn--danger btn--icon rowlist__del" data-action="remove-row" title="${t('contracts.row.removeRow')}" aria-label="${t('contracts.row.removeRow')}"><span aria-hidden="true">×</span></button>
-      ${advance ? advanceDueHtml(e.due_dates) : ''}
+      ${advance ? advanceDueHtml(e.due_dates, every) : ''}
       ${advance ? advanceGapHtml(entries, e) : ''}
       ${shown ? priceOriginHtml(e) : ''}
     </div>
@@ -1292,15 +1292,20 @@ function advanceEveryHtml(every) {
 }
 
 /** v3.9.0 (F1034) — genannte Termine (etwa aus der Rechnung): bleiben beim Speichern erhalten, sichtbar unter der Zeile. */
-function advanceDueHtml(dates) {
+function advanceDueHtml(dates, every = 1) {
   const list = (Array.isArray(dates) ? dates : []).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(String(d)));
   if (!list.length) return '';
-  return `<p class="muted small rowlist__sub" data-role="due-note"><input type="hidden" data-role="due" value="${escapeHtml(list.join(','))}">${escapeHtml(dueDatesText(list))}</p>`;
+  return `<p class="muted small rowlist__sub" data-role="due-note"><input type="hidden" data-role="due" value="${escapeHtml(list.join(','))}">${escapeHtml(dueDatesText(list, every))}</p>`;
 }
 
-/** v3.14.0 — „danach jährlich zu denselben Tagen“, bei einem kurzen Plan „danach im Takt des Plans (angenommen)“. */
-export function dueDatesText(list) {
-  return t(shortPlanEvery(list) !== null ? 'contracts.advance.dueDatesShort' : 'contracts.advance.dueDates', { dates: list.map(fmt.date).join(', ') });
+/**
+ * v3.14.0 — „danach jährlich zu denselben Tagen“, bei einem kurzen Plan „danach im Takt des Plans (angenommen)“.
+ * v3.15.1 (#139) — ein einzelner Termin alle zwei oder drei Monate ist der erste, nicht der einzige im Jahr
+ * (ContractService::anchorDate).
+ */
+export function dueDatesText(list, every = 1) {
+  const goesOn = shortPlanEvery(list) !== null || (new Set(list).size === 1 && Number(every) > 1);
+  return t(goesOn ? 'contracts.advance.dueDatesShort' : 'contracts.advance.dueDates', { dates: list.map(fmt.date).join(', ') });
 }
 
 /** Skeptiker R2-8 — eine Zeile mit 0 €: in diesem Zeitraum ist kein Abschlag eingetragen (sichtbar, nicht still). */
@@ -1998,7 +2003,7 @@ function renderWaterEntryGroup(groupKey, title, entries, fields, labels) {
           ${i === 0
             ? `<input class="input" type="date" data-field="${escapeHtml(f)}" value="${escapeHtml(e[f] ?? '')}" aria-label="${escapeHtml(waterCellLabel(title, labels[i]))}">`
             : f === 'every_months'   // v3.9.0 (F1034) — Rhythmus des Abschlags, die genannten Termine bleiben erhalten
-              ? waterEverySelect(Number(e.every_months) || 1, waterCellLabel(title, labels[i])) + waterDueHidden(e.due_dates)
+              ? waterEverySelect(Number(e.every_months) || 1, waterCellLabel(title, labels[i])) + waterDueHidden(e.due_dates, e.every_months)
               : waterNumberInput(f, e[f], waterCellLabel(title, labels[i])) + (groupKey === 'ap' && f === 'amount_eur' ? waterGapNote(entries, e) : '')}
         </td>
       `).join('')}
@@ -2028,9 +2033,9 @@ function waterGapNote(entries, e) {
   const text = zeroAdvanceText(zeroAdvanceSpan(entries, e));
   return text ? `<span class="muted small" data-role="gap-note">${escapeHtml(text)}</span>` : '';
 }
-function waterDueHidden(dates) {
+function waterDueHidden(dates, every = 1) {
   const list = (Array.isArray(dates) ? dates : []).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(String(d)));
-  return list.length ? `<input type="hidden" data-field="due_dates" value="${escapeHtml(list.join(','))}"><span class="muted small" data-role="due-note">${escapeHtml(dueDatesText(list))}</span>` : '';
+  return list.length ? `<input type="hidden" data-field="due_dates" value="${escapeHtml(list.join(','))}"><span class="muted small" data-role="due-note">${escapeHtml(dueDatesText(list, every))}</span>` : '';
 }
 
 // Zahlenfeld der Wasser-Tabellen — Text mit Dezimaltastatur wie im

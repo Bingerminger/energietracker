@@ -127,6 +127,13 @@ for (const name of FIX) {
   t('Körper: Balkonkraftwerk mit Leistung der Suche', W.choiceToInvest({ heating: 'stay', plug: true }, s0).plug_kwp === W.PLUG_KWP);
   const custom = { ...s0, prices: { gas: { working_price_ct: 8.5, base_eur_month: 12 } } };
   t('Körper: Preis von Hand vor dem Angebot', eq(W.stagesBody(custom, { carriers: ['gas', 'strom'] }).saving.tariffs.gas, { kind: 'custom', working_price_ct: 8.5, base_eur_month: 12 }));
+  // v3.15.1 (#146) — ein leerer Grundpreis bleibt wie heute (null), eine eingetragene 0 ist 0
+  const handPrice = (p) => W.stagesBody({ ...s0, prices: { gas: { working_price_ct: 8.5, ...p } } }, { carriers: ['gas'] }).saving.tariffs.gas.base_eur_month;
+  t('Körper: leerer Grundpreis ist offen, 0 ist 0', handPrice({}) === null && handPrice({ base_eur_month: null }) === null && handPrice({ base_eur_month: 0 }) === 0);
+  // v3.15.1 (#144) — zur Miete steht es in der Suche oder, ohne Suche, am Körper; im Eigenheim nirgends (Körper wie bisher)
+  const rent = W.initialState({ tenant: true });
+  t('Körper: Miete ohne Suche mit Angabe, mit Suche dort, Eigenheim ohne', W.stagesBody(rent, { choice: { plug: true } }).tenant === true && !('tenant' in W.stagesBody(rent, { search: true }))
+    && W.stagesBody(rent, { search: true }).search.tenant === true && !('tenant' in W.stagesBody(s0, { carriers: ['gas'] })));
   t('Körper: „Weiß nicht“ rechnet wie alte Heizkörper', W.stagesBody({ ...s0, surface: 'unsure' }).heat.surface === 'old');
   t('Körper: Wetterjahr', eq(W.stagesBody({ ...s0, winter: 'year', year: 2024 }).weather, { kind: 'year', year: 2024 }));
   t('Körper: alles auf null, Vertrag heute', eq(W.stagesBody(W.zeroSaving(s0), { carriers: ['gas'] }).saving, { room_delta: 0, hot_water_pct: 0, standby_watt: 0, dryer_loads_week: 0, water_pct: 0, tariffs: {} }));
@@ -176,6 +183,20 @@ for (const name of FIX) {
   t('Demo-Weg: jeder Vorschlag angetippt', r.search.proposals.every(p => bodies.includes(JSON.stringify(W.stagesBody(s0, { carriers: ['gas', 'strom'], choice: p.choice })))));
   const plug = tenantR.search.proposals[0]?.choice;
   t('Demo-Weg: Miete mit Balkonkraftwerk', !plug || bodies.includes(JSON.stringify(W.stagesBody(W.initialState({ tenant: true }), { carriers: ['gas', 'strom'], choice: plug }))));
+  // v3.15.1 (#146) — ein Miethaushalt beginnt zur Miete: Start, Wahl, Winter, „alles auf null“, „ohne Sparen“ von dort aus, dazu der
+  // Klick auf „Eigenheim“ (erst schnell mit der alten Wahl, dann mit Suche, dann jeder Vorschlag)
+  {
+    const cs = ['gas', 'strom'], rent = W.initialState({ tenant: true });
+    const walk = (await W.demoWalk(cs, async (b) => (b.search ? (b.search.tenant ? tenantR : r) : { stairs: [] }), { tenant: true })).map(([b]) => JSON.stringify(b));
+    const has = (st, o) => walk.includes(JSON.stringify(W.stagesBody(st, { carriers: cs, ...o })));
+    t('Demo-Weg zur Miete: der Start zuerst, jeder Körper einmal', walk[0] === JSON.stringify(W.stagesBody(rent, { carriers: cs, search: true })) && new Set(walk).size === walk.length);
+    t('Demo-Weg zur Miete: Wahl und die üblichen Schalter von diesem Start aus', plug?.plug === true && has(rent, { choice: plug })
+      && has({ ...rent, winter: 'cold' }, { choice: plug }) && has({ ...rent, winter: 'cold' }, { search: true, choice: plug }) && has({ ...rent, winter: 'mild' }, { search: true, choice: plug })
+      && has(W.zeroSaving(rent), { search: true, choice: plug }) && has({ ...rent, basis: 'today' }, { search: true, choice: plug }));
+    t('Demo-Weg zur Miete: Klick auf „Eigenheim“ und jeder Vorschlag dort', has(s0, { choice: plug }) && has(s0, { search: true, choice: plug })
+      && r.search.proposals.every(p => has(s0, { choice: p.choice })));
+    t('Demo-Weg zur Miete: keine Heizung zur Wahl (die Seite bietet keine an)', !walk.some(b => /"tenant":true/.test(b) && /"heating":"(heat_pump|hybrid|district|pellets)"/.test(b)));
+  }
   // v3.15.0 (W4) — § 14a: Hebel an (Vorgabe K0-Stil), aus nicht im Körper; Expertenwahl; Demo mit je einem Fall
   t('§ 14a: Hebel an im Körper, aus nicht', b1.saving.p14a === true && !('p14a' in W.stagesBody({ ...s0, saving: { ...s0.saving, p14a: false } }, { carriers: ['gas'] }).saving));
   t('§ 14a: Vorgaben der Wahl gehen nicht mit, eine andere schon', !('p14a' in b1)
@@ -219,6 +240,24 @@ function sameOrHas(list, body, same) { return same || list.includes(JSON.stringi
   t('Werte: „fehlen noch“ zählt nur, was eine Wahl ausfallen lässt', W.missingCount(own) === 1 && own.filter(x => x.optional).map(x => x.key).sort().join() === 'disconnect_eur,jaz,subsidy_eur', own.map(x => `${x.key}:${x.optional}`).join(' '));
   t('Haus: fehlende Wohnfläche und Baujahr', eq(W.houseFacts({ wohnflaeche_m2: 100, assumed_keys: ['wohnflaeche_m2'], baujahr: null }).map(f => f.missing), [true, true]));
   t('Haus: eingetragen', eq(W.houseFacts({ wohnflaeche_m2: 140, assumed_keys: [], baujahr: 1978 }).map(f => f.value), [140, 1978]));
+}
+
+// ── v3.15.1 (#148) — jeder Schritt der Stufe 3 und jeder Posten der Anschaffung hat auf Seite und Bericht denselben Namen ──
+{
+  const php = read('src/Services/ScenarioStages.php');
+  const list = (name) => (new RegExp(`const ${name} = \\[([^\\]]*)\\]`).exec(php)?.[1].match(/'[a-z_0-9]+'/g) || []).map(x => x.slice(1, -1));
+  const items = /private static function items\([\s\S]*?\n {4}\}/.exec(php)?.[0] || '';
+  // was die Rechnung liefern kann: Schritte der Stufe 3, neue Heizungen, Posten aus items() und die, die money() anhängt
+  const keys = new Set([...list('INVEST_STEPS'), ...list('HEATINGS').filter(k => k !== 'stay'), ...[...php.matchAll(/\['step', '([a-z_0-9]+)', \$inv/g)].map(m => m[1]),
+    ...[...items.matchAll(/\$add\('([a-z_]+)'|\['key' => '([a-z_]+)'/g)].map(m => m[1] || m[2]), ...[...php.matchAll(/\$x\['items'\]\[\] = \['key' => '([a-z_0-9]+)'/g)].map(m => m[1])]);
+  t('Namen: Schlüssel aus dem Quelltext gefunden', ['heating', 'p14a_new', 'disconnect', 'p14a', 'heat_pump', 'pellets', 'surface', 'roof', 'pv', 'battery', 'plug'].every(k => keys.has(k)), [...keys].join(' '));
+  for (const l of ['de', 'en', 'fr', 'it', 'es', 'pt', 'nl']) {
+    const cat = JSON.parse(read(`public/locales/${l}.json`));
+    const none = [...keys].filter(k => typeof W.techNameKey?.(k)?.split('.').reduce((o, p) => o?.[p], cat) !== 'string');
+    t(`Namen (${l}): jeder Schritt und Posten steht im Katalog`, none.length === 0, none.join(', '));
+  }
+  const phpNames = Object.fromEntries([...(/const TECH_NAMES = \[([^\]]*)\]/.exec(read('src/Services/WorkshopReportModel.php'))?.[1] || '').matchAll(/'([a-z_0-9]+)' => '([\w.]+)'/g)].map(m => [m[1], m[2]]));
+  t('Namen: Seite und Bericht nehmen dieselben', Object.keys(phpNames).length === 4 && eq(phpNames, W.TECH_NAMES), JSON.stringify(phpNames));
 }
 
 // ── Varianten merken ────────────────────────────────────────────────────
@@ -409,6 +448,9 @@ function sameOrHas(list, body, same) { return same || list.includes(JSON.stringi
   const res = W.resultView(r);
   t('Unser Monat: 7 € weniger, auffüllen mit 7 €', res.less === 7 && res.back === 7 && res.during === 348, JSON.stringify(res));
   const views = read('public/js/views/werkstatt.js');
+  // v3.15.1 (#146) — im leeren Feld steht der Grundpreis von heute blass; ohne ihn bleibt das Feld ohne Platzhalter
+  t('Stufe 2: Grundpreis von heute blass im leeren Feld', views.includes("const baseNow = (u) => (R.carriers || []).find(c => c.key === u)?.base_eur_month ?? null;")
+    && views.includes('baseNow(u) != null ? ` placeholder="${esc(formatForInput(baseNow(u)))}"` : \'\''));
   t('Stufe 2: die Summe nimmt W.monthDelta', /const less = today && saved \? -W\.monthDelta\(today\.eur_year, saved\.eur_year\)/.test(views));
 }
 

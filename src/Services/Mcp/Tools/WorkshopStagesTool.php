@@ -133,6 +133,8 @@ final class WorkshopStagesTool extends ToolGroup
             'rate_month' => (float)($m['rate_eur_month'] ?? 0) > 0 ? $eur($m['rate_eur_month']) : null,
             'paid_after_months' => $m['paid_month'] !== null ? Num::of((int)$m['paid_month'], 'months', 'estimated', ['decimals' => 0, 'derived' => true]) : null,
             'plus_at_end' => $eur($m['plus_eur'], ['derived' => true]), 'never' => $m['never'] ?: null,
+            // v3.15.1 (#144) — was von einem Kredit am Ende noch offen ist; `plus_at_end` zieht es schon ab
+            'rest_debt' => isset($m['rest_debt_eur']) ? $eur((float)$m['rest_debt_eur'], ['derived' => true]) : null,
         ]);
         $choice = fn(array $c): array => self::compact(['heating' => (string)$c['heating'], 'hybrid_mode' => $c['hybrid_mode'], 'surface_new' => $c['surface_new'],
             'roof' => $c['roof'] ?: null, 'plug' => $c['plug'] ?: null,
@@ -212,7 +214,7 @@ final class WorkshopStagesTool extends ToolGroup
             'solar' => self::obj(['yield' => $num, 'self_use' => $num, 'feed_in' => $num, 'extends_existing' => self::bool(), 'curtailed' => $num, 'inverter_clipped' => $num,
                 'daily_pattern' => self::str(['measured', 'shapes'])]),
             'money' => self::obj(['reason' => self::str(), 'purchase' => $num, 'saving_year' => $num, 'rate_month' => $num, 'paid_after_months' => $num, 'plus_at_end' => $num,
-                'never' => self::bool()]),
+                'never' => self::bool(), 'rest_debt' => $num]),
             'proposals' => self::arr(self::obj(['tags' => self::arr(self::str()), 'choice' => self::obj(['heating' => self::str(ScenarioStages::HEATINGS),
                 'hybrid_mode' => self::str(ScenarioStages::HYBRID_MODES), 'surface_new' => self::str(['large', 'floor']), 'roof' => self::bool(), 'plug' => self::bool(),
                 'pv_kwp' => $num, 'battery_kwh' => $num], ['heating']), 'purchase' => $num, 'saving_year' => $num,

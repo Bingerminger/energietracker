@@ -10,7 +10,7 @@
 // =====================================================================
 
 import { readFileSync } from 'node:fs';
-import { typicalPerDay, checkReading, deviceChangedBetween, neighbours, JUMP_FACTOR, issueText, weatherExpectations, readingPreview, readingWarningsHtml, warningLabelKey } from '../public/js/lib/plausibility.js';
+import { typicalPerDay, checkReading, deviceChangedBetween, neighbours, sameDayOthers, JUMP_FACTOR, issueText, weatherExpectations, readingPreview, readingWarningsHtml, warningLabelKey } from '../public/js/lib/plausibility.js';
 import { fmt } from '../public/js/lib/format.js';
 
 let failed = 0, passed = 0;
@@ -88,6 +88,25 @@ eq(deviceChangedBetween({}, '2026-01-01', '2026-12-31'), false, 'ohne Geräte');
     'Endstand unter dem letzten Stand des alten Zählers: Rückgang');
   const plain = neighbours([w('2021-05-20', 1116)], m, '2021-06-08');
   eq(plain.deviceChanged, true, 'ohne Stand wie bisher nach dem Datum');
+}
+
+// ── v3.15.1 (#152) — Bearbeiten: welche Stände des Tages ein geänderter Stand ersetzt ──
+// Tausch am 10.05. (Endstand 3.290, das neue Gerät beginnt bei 5)
+{
+  const m = { devices: [{ id: 'a', installed_on: '2024-01-01', initial_counter: 0, removed_on: '2025-05-10', final_counter: 3290 },
+    { id: 'b', installed_on: '2025-05-10', initial_counter: 5, removed_on: null }] };
+  const s = (id, date, counter, extra = {}) => ({ id, date, counter, ...extra });
+  const list = [s('r1', '2025-04-10', 3000), s('own', '2025-05-02', 3200), s('bill', '2025-05-02', 3206, { is_billing_only: true }),
+    s('old', '2025-05-10', 3290), s('new', '2025-05-10', 5), s('r2', '2025-06-10', 261)];
+  const ids = (edited) => sameDayOthers(list, m, edited).map(x => x.id).join(',');
+  eq(ids({ id: 'r1', date: '2025-05-02', counter: 3195 }), 'own', 'auf einen Tag mit Stand verschoben: ersetzt den eigenen, nicht den der Rechnung');
+  eq(ids({ id: 'r1', date: '2025-05-02', counter: 3195, billingOnly: true }), 'bill', '„nur für die Abrechnung“ ersetzt den der Rechnung');
+  eq(ids({ id: 'own', date: '2025-05-02', counter: 3201 }), '', 'der Stand selbst und der der Rechnung daneben: keine Rückfrage');
+  eq(ids({ id: 'old', date: '2025-05-10', counter: 3289 }), '', 'Tauschtag: der Endstand ersetzt den Anfangsstand des neuen Zählers nicht');
+  eq(ids({ id: 'r1', date: '2025-05-10', counter: 3288 }), 'old', 'Tauschtag: ein Stand des alten Zählers ersetzt dessen Stand');
+  eq(ids({ id: 'r2', date: '2025-05-10', counter: 6 }), 'new', 'Tauschtag: ein Stand des neuen Zählers ersetzt dessen Stand');
+  eq(ids({ id: 'r1', date: '2025-04-11', counter: 3000 }), '', 'freier Tag');
+  eq(sameDayOthers(null, null, { id: 'x', date: '2025-05-02', counter: 1 }).length, 0, 'ohne Stände und Geräte');
 }
 
 // ── v3.12.0 — voriger und nächster Stand zum gewählten Datum (Dialog „+ Ablesung“ und Seite „Zählerstände“) ──

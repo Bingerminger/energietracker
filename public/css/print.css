@@ -63,9 +63,10 @@
 .report-print__task-head { display: flex; gap: var(--sp-2); align-items: baseline; }
 .report-print__prio {
   display: inline-grid; place-items: center; min-width: 1.4em; height: 1.4em; border-radius: 50%;
-  font-size: .8rem; font-weight: 600; color: #fff; background: var(--text-2);
+  /* v3.15.1 (#156) — Schrift in der Farbe der Seite: im Dunkeln dunkel, dort sind Gelb und Grau hell (weiß 1,7 und 2,7:1) */
+  font-size: .8rem; font-weight: 600; color: var(--bg-1); background: var(--text-2);
 }
-.report-print__task--p1 .report-print__prio { background: var(--danger-strong); }
+.report-print__task--p1 .report-print__prio { background: var(--danger-strong); color: var(--on-danger); }
 .report-print__task--p2 .report-print__prio { background: var(--warning); }
 .report-print__meta { font-weight: 600; color: var(--text-2); margin: var(--sp-0) 0 var(--sp-1); }
 .report-print__task--p1 .report-print__meta { color: var(--danger); }

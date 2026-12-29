@@ -115,6 +115,29 @@ console.log('Mit Angebot: Kacheln, Satz, Spanne');
   t('Knopf „Angebot bearbeiten“ mit Vertrag', h.querySelector('[data-act="dyn-edit"]')?.dataset.id === 'c-dyn');
 }
 
+console.log('Rückblick: über wie viele Monate der Unterschied zählt (v3.15.1, #134)');
+{
+  const { retroRowHtml } = await import(`${JS}/views/tariff.js`);
+  const row = (r) => { const el = document.createElement('table'); el.innerHTML = `<tbody>${retroRowHtml({ contract_id: 'c', label: 'Angebot', is_shadow: true, months_covered: 14,
+    covers_full_period: true, consumption: 4200, total_eur: 1428, unit_cost_ct: 34, vs_real_eur: -18, vs_real_pct: -2, vs_real_months: 14, ...r }, 'kWh')}</tbody>`; return el; };
+  const note = (r) => txt(row(r).querySelector('[data-role="tariff-vs-months"]'));
+  t('weniger Monate als in der Summe: genannt', note({ vs_real_months: 9 }) === 'verglichen über 9 ganz abgerechnete Monate', note({ vs_real_months: 9 }));
+  t('ein Monat (Einzahl)', note({ vs_real_months: 1 }) === 'verglichen über 1 ganz abgerechneten Monat', note({ vs_real_months: 1 }));
+  t('alle Monate: kein Zusatz', note({}) === '');
+  t('kein Monat: „–“ statt eines Unterschieds, ohne Zusatz', note({ vs_real_months: 0, vs_real_eur: null, vs_real_pct: null }) === ''
+    && /–/.test(txt(row({ vs_real_months: 0, vs_real_eur: null, vs_real_pct: null }).querySelector('td:last-child'))));
+  t('echter Vertrag: kein Zusatz', note({ is_shadow: false, vs_real_months: 9 }) === '');
+}
+
+console.log('Ergebniskarte der Flexibilität: Modul 3 mit Verlust (v3.15.1, #149)');
+{
+  const { cardSpec } = await import(`${JS}/views/flexibility.js`);
+  const m3 = (eur) => cardSpec({ summary: { eur: 100, real: true, action: null }, actions: [], achieved: { module3_eur: eur }, signal: 'tou' }, 2025).facts.map(f => `${f.label}: ${norm(f.value)}`).join('|');
+  t('Verlust heißt „kostete mehr“, ohne Minus', m3(-70.08) === 'Modul 3 kostete mehr: 70 €', m3(-70.08));
+  t('Gewinn bleibt „schon gespart“', m3(70.08) === 'Modul 3 schon gespart: 70 €', m3(70.08));
+  t('ohne Modul 3 keine Zeile', m3(null) === '' && m3(0) === '');
+}
+
 console.log('Ursachen: Tagesverlauf und Messsystem');
 {
   const unknown = { ...offer, profile: 'unknown', profile_band: null, counts: { ...offer.counts, own: 0, month_mean: 11 } };
@@ -129,6 +152,10 @@ console.log('Ursachen: Tagesverlauf und Messsystem');
   t('Lastformen: „gleichmäßig“ bis „abends doppelt“, Faktor 1 bis 1,14, mit ⓘ', /Tagesverlauf angenommen/.test(txt(li)) && /„gleichmäßig“/.test(txt(li))
     && /„abends doppelt“/.test(txt(li)) && /Faktor 1 bis 1,14/.test(txt(li))
     && /von 17 bis 21 Uhr doppelt/.test(li.querySelector('.info-btn')?.dataset.infoText || ''), txt(li));
+  // v3.15.1 (#135) — der Satz nennt den Zähler, dem die Viertelstunden fehlen (Name entschärft)
+  d = [...html({ ...base, series_missing: [{ id: 'm2', name: 'Wärmepumpe <b>' }], offers: [unknown] }).querySelectorAll('[data-role="dyn-drivers"] li')].map(txt);
+  t('fehlende Viertelstunden eines Subzählers genannt', d[1] === 'Für deinen ganzen Tagesverlauf fehlen die Viertelstunden von Wärmepumpe <b>.', d.join(' | '));
+  t('ohne fehlende Reihe kein Satz', !/fehlen die Viertelstunden/.test(txt(html({ ...base, series_missing: [], offers: [unknown] }))));
   const own = { ...offer, profile: 'own', counts: { own: 11, month_mean: 0, previous_year: 0, missing: 1, no_real: 0 } };
   d = [...html({ ...base, offers: [own] }).querySelectorAll('[data-role="dyn-drivers"] li')].map(txt);
   t('alle Monate mit Viertelstunden', /In allen 11 Monaten/.test(d[0]), d[0]);
@@ -154,6 +181,11 @@ console.log('Ohne Spanne, ohne Preise, Laden');
   t('ohne Spanne kein „Je nach Annahmen“', !/Je nach Annahmen/.test(txt(h)) && /mit Grundpreis und Messsystem/.test(txt(h.querySelectorAll('.tile')[1])), txt(h.querySelectorAll('.tile')[1]));
   const none = html({ ...base, offers: [{ ...offer, totals: null }] });
   t('ohne Preis in allen Monaten: Hinweis, keine Kacheln', !!none.querySelector('[data-role="dyn-none"]') && !none.querySelector('.tile'));
+  t('ohne Preis: der Satz fragt nach den Börsenpreisen', /Lade die Börsenpreise/.test(txt(none.querySelector('[data-role="dyn-none"]'))));
+  // v3.15.1 (#134) — Preise da, aber der Vertrag beginnt erst in diesem Monat: nicht nach Preisen fragen
+  const noBill = html({ ...base, offers: [{ ...offer, totals: null, counts: { own: 0, month_mean: 0, previous_year: 0, missing: 0, no_real: 2 }, missing_months: [], no_real_months: ['2025-11', '2025-12'] }] });
+  t('kein Monat ganz abgerechnet: eigener Satz', /Keiner der Monate ist ganz abgerechnet/.test(txt(noBill.querySelector('[data-role="dyn-none"]'))) && !/Lade die Börsenpreise/.test(txt(noBill)), txt(noBill));
+  t('… und die Monate sind genannt', /Nicht oder nur zum Teil abgerechnet: Nov\.? 2025, Dez\.? 2025\. Diese Monate zählen nicht mit\./.test(txt(noBill)), txt(noBill));
   const load = html({ ...base, load_months: [{ year: 2025, month: 2 }, { year: 2025, month: 3 }], offers: [offer] });
   t('Hinweis auf fehlende Viertelstundenpreise (Plural)', /Für 2 Monate mit deinen Viertelstunden fehlen/.test(txt(load.querySelector('[data-role="dyn-load-hint"]'))));
   const shapes = html({ ...base, load_months: [{ year: 2025, month: 2 }, { year: 2025, month: 3 }], load_for: 'shapes', offers: [offer] });

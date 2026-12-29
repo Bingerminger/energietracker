@@ -6,6 +6,8 @@ namespace Energietracker\Services;
 use Energietracker\Config\Utilities;
 use Energietracker\Support\Csv;
 use Energietracker\Support\Dates;
+use Energietracker\Support\DaySlots;
+use Energietracker\Support\FieldRules;
 use Energietracker\Http\NotFoundException;
 use Energietracker\Support\Encoding;
 
@@ -198,11 +200,12 @@ final class ReadingImportService
         if ($rows === [] && $errors === [] && $skipped === 0 && $otherMeter === 0) {
             throw new \InvalidArgumentException($this->i18n->t('errors.import.noRows'));
         }
-        if (!$this->meters->get($utility, $meterId)) {
+        $meter = $this->meters->get($utility, $meterId);
+        if (!$meter) {
             throw new NotFoundException($this->i18n->t('errors.common.meterNotFound', ['id' => $meterId]));
         }
         // v3.15.0 — gespeicherte Stände schützen, wie der Umzug seit v3.14 (im Trockenlauf dieselbe Rechnung)
-        [$write, $unchanged] = $this->protectStored($utility, $meterId, $rows, $has);
+        [$write, $unchanged, $effects] = $this->protectStored($utility, $meter, $rows, $has);
 
         if ($dryRun) {
             $report = [
@@ -211,7 +214,8 @@ final class ReadingImportService
                 'skipped'     => $skipped,
                 'errors'      => $errors,
                 'dry_run'     => true,
-                'rows'        => $rows,
+                // v3.15.1 (#141) — additiv je Zeile: die Wirkung, die der Import hat, und der Stand, den sie trifft
+                'rows'        => array_map(fn(array $row, array $e): array => $row + $e, $rows, $effects),
                 'unchanged'   => $unchanged,   // v3.15.0 — additiv: Zeilen, die einen gleichen Stand nicht anfassen
             ];
             if ($convertedFrom !== null) $report['encoding_converted_from'] = $convertedFrom;
@@ -289,29 +293,53 @@ final class ReadingImportService
      * Bis v3.14 leerte der Import Notiz und „geschätzt“, auch an unveränderten Tagen.
      * Nur für den CSV-Import je Zähler: evcc und Zeitreihen schreiben über importRows() wie bisher.
      *
+     * v3.15.1 (#141) — Hat die Datei mehrere Zeilen für denselben Stand (DaySlots: Tag, am Tauschtag Tag und Gerät), gilt
+     * die letzte, wie die Vorschau sagt. Erst sie bestimmen, dann mit dem Bestand vergleichen: Verglichen je Zeile, entfiel
+     * die letzte als unverändert, die frühere blieb übrig und überschrieb den Stand. Die abgelösten Zeilen ändern nichts und
+     * zählen als `unchanged`. Eine Zeile, deren Stand das Speichern nicht annimmt, löst keine ab.
+     *
+     * @param array<string,mixed> $meter
      * @param list<array<string,mixed>> $rows
      * @param array<int,array{note:bool,estimated:bool}> $has Spalten der Datei je Zeile
-     * @return array{0:list<array<string,mixed>>,1:int} [zu schreibende Zeilen, unveränderte]
+     * @return array{0:list<array<string,mixed>>,1:int,2:list<array{effect:string,replaces:?string}>}
+     *         [zu schreibende Zeilen, unveränderte, Wirkung je Zeile: new, overwrite, same, superseded]
      */
-    private function protectStored(string $utility, string $meterId, array $rows, array $has): array
+    private function protectStored(string $utility, array $meter, array $rows, array $has): array
     {
-        $byDate = [];
-        foreach ($this->readings->list($utility, $meterId) as $old) {
-            if (is_string($old['date'] ?? null) && ($old['meter_id'] ?? $meterId) === $meterId) $byDate[$old['date']] = $old;
+        $slots = new DaySlots($meter, $rows);
+        foreach ($this->readings->list($utility, (string)$meter['id']) as $old) {
+            if (is_string($old['date'] ?? null)) $slots->put($old, $old);
+        }
+        $last = [];
+        $price = [];   // der Preis bleibt, wenn ihn nur eine abgelöste Zeile nennt (ein leeres Feld lässt ihn, wie er ist)
+        foreach ($rows as $i => $row) {
+            if (FieldRules::counter($row['counter']) === null) continue;
+            $last[$slots->key($row)] = $i;
+            if (isset($row['price_cents'])) $price[$slots->key($row)] = $row['price_cents'];
         }
         $write = [];
+        $effects = [];
         $unchanged = 0;
         foreach ($rows as $i => $row) {
-            $old = $byDate[(string)$row['date']] ?? null;
+            $key = $slots->key($row);
+            if (isset($last[$key]) && $last[$key] !== $i && FieldRules::counter($row['counter']) !== null) {
+                $effects[$i] = ['effect' => 'superseded', 'replaces' => null];
+                $unchanged++;
+                continue;
+            }
+            if (isset($price[$key])) $row['price_cents'] ??= $price[$key];
+            $old = $slots->get($row);
+            $effects[$i] = ['effect' => $old === null ? 'new' : 'same', 'replaces' => isset($old['id']) ? (string)$old['id'] : null];
             if ($old !== null) {
                 $noteInFile = ($has[$i]['note'] ?? false) && (string)($row['note'] ?? '') !== '';
                 if (!$noteInFile) $row['note'] = is_string($old['note'] ?? null) ? $old['note'] : '';
                 if (!($has[$i]['estimated'] ?? false)) $row['is_estimated'] = !empty($old['is_estimated']);
                 if (self::changesNothing($old, $row)) { $unchanged++; continue; }
+                $effects[$i]['effect'] = 'overwrite';
             }
             $write[] = $row;
         }
-        return [$write, $unchanged];
+        return [$write, $unchanged, $effects];
     }
 
     /**

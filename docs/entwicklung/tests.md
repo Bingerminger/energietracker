@@ -247,6 +247,12 @@ Programme und gegen die Anleitung, DE und EN),
   `<summary>`, verschachtelte Dialoge, Auslöser nach Neuaufbau). Port aus
   `ET_A11Y_PORT`, sonst ein freier; `A11Y_DEBUG=1` listet alle Befunde, die
   Auslöser je Seite und alle Dialoge.
+- **`tests/werkstatt-seite.test.mjs`** (v3.15.1) — die Seite der Werkstatt über
+  mehrere Aufrufe, ohne Server (Antworten aus den Fixtures): gemerkte Varianten,
+  Namen in Stufe 3, „Abbrechen“, Tastaturfokus. Für den Fokus sucht der Test jede
+  Art von Regler, Feld und Knopf selbst auf der Seite und bedient sie, in jeder
+  Stufe, einfach und als Experte; `WK_ALLE=1` nimmt jedes einzelne Element (rund
+  eine Minute länger).
 - **`tests/large-data.test.mjs`** (v3.7.0) — Grenzen mit großen Datenmengen:
   baut mit `tools/large-household.mjs` den Haushalt aus der
   [Messung](messung-grosse-daten.md) (zehn Jahre Tageswerte, zwei Jahre

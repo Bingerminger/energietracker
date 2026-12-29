@@ -92,6 +92,8 @@ globalThis.fetch = async (url, init) => {
     const tc = await j(`/api/utility/gas/meters/${gMeters[0].id}/tariff-comparison?year=2024`);
     check('Tarifvergleich liefert supported+rows',
       tc.supported === true && Array.isArray(tc.rows), `${tc.rows.length} Tarife`);
+    // v3.15.1 (#134) — über wie viele Monate der Unterschied zählt (views/tariff.js)
+    check('Tarifvergleich: rows[] → vs_real_months', tc.rows.every(r => Number.isInteger(r.vs_real_months) && r.vs_real_months <= r.months_covered));
     // v2.12.0 — Jahre mit Daten für die Jahresauswahl
     check('Tarifvergleich liefert years[] (Zahlen, neueste zuerst)',
       Array.isArray(tc.years) && tc.years.length > 0 && tc.years.every(Number.isInteger)
@@ -161,6 +163,7 @@ globalThis.fetch = async (url, init) => {
       && Array.isArray(o.no_real_months) && ['own', 'own_band', 'unknown'].includes(o.profile)
       && (o.totals === null || ['real_eur', 'dynamic_eur', 'dynamic_eur_low', 'dynamic_eur_high', 'metering_eur', 'metering_eur_low',
         'metering_eur_high', 'one_off_eur', 'delta_eur', 'delta_eur_low', 'delta_eur_high', 'months', 'kwh'].every(k => typeof o.totals[k] === 'number'));
+    check('GET …/dynamic-tariff-check → series_missing[] {id, name} (v3.15.1, #135)', Array.isArray(dt.series_missing) && dt.series_missing.every(x => typeof x.id === 'string' && typeof x.name === 'string'));
     check('GET …/strom/meters/{id}/dynamic-tariff-check → supported, period, quarter_hour_from, attribution, load_months[], metering, offers[]',
       dt.supported === true && dt.period && typeof dt.period.months === 'number' && /^\d{4}-\d{2}-\d{2}$/.test(dt.quarter_hour_from) && /SMARD/.test(dt.attribution)
         && Array.isArray(dt.load_months) && Array.isArray(dt.offers) && dt.offers.every(offerOk)

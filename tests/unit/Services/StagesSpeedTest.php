@@ -95,10 +95,16 @@ final class StagesSpeedTest extends ServiceTestCase
         $saving = $inYear($ref, [], $last, $cr) - $inYear($with, [], $last, $cw);
         $nothing = $net <= 0.005;
         $never = !$nothing && $paid === null && $saving - $f['maintenance_eur_year'] <= 0.005;
+        // v3.15.1 (#144) — Restschuld eines Kredits über den Verlauf hinaus (die Formel prüft WorkshopMoneyRulesTest Monat für Monat)
+        $rest = $n > $horizon ? ScenarioMoney::restDebt($rate, (float)$f['loan_interest_pct'], $n, $horizon) : 0.0;
+        if ($rest > 0.005) {
+            $plus -= $rest; $years[count($years) - 1]['sum_eur'] -= $rest; $years[count($years) - 1]['rest_debt_eur'] = $rest;
+            if ($npv !== null) $npv -= $rest / (1.0 + $f['discount_pct'] / 100.0) ** $f['years'];
+        }
         return ['own_eur' => $own, 'loan_eur' => $loan, 'rate_eur_month' => $rate, 'loan_months' => $n,
                 'paid_month' => $paid === null ? null : ($nothing ? 0 : max(1, $paid)), 'relief_month' => $relief, 'dearer_months' => $dearer, 'never' => $never,
                 'beyond_horizon' => !$nothing && !$never && ($paid === null || $paid > $horizon), 'horizon_years' => $f['years'],
-                'plus_eur' => $plus ?? $sum, 'npv_eur' => $npv, 'years' => $years];
+                'plus_eur' => $plus ?? $sum, 'npv_eur' => $npv, 'years' => $years] + ($rest > 0.005 ? ['rest_debt_eur' => $rest] : []);
     }
 
     /** Geld über die Zeit: die schnelle Fassung gleicht dem langen Weg auf das Bit, mit Kredit, Ersatz, Abzinsung und CO₂-Fahrplan. */
@@ -106,7 +112,7 @@ final class StagesSpeedTest extends ServiceTestCase
     {
         mt_srand(15);
         $rnd = fn(float $a, float $b): float => $a + ($b - $a) * mt_rand() / mt_getrandmax();
-        $seen = ['paid' => 0, 'never' => 0, 'loan' => 0, 'replace' => 0, 'co2' => 0];
+        $seen = ['paid' => 0, 'never' => 0, 'loan' => 0, 'replace' => 0, 'co2' => 0, 'rest' => 0];
         for ($i = 0; $i < 600; $i++) {
             $ref = ['fuel' => $rnd(0, 3000), 'power' => $rnd(-500, 2500), 'water' => $rnd(0, 600), 'feed_in' => $rnd(-900, 0)];
             if ($i % 3 === 0) unset($ref['water']);
@@ -129,6 +135,7 @@ final class StagesSpeedTest extends ServiceTestCase
             self::assertSame(serialize(self::overMonthly($ref, $with, $net, $f)), serialize($fast), "Fall $i");
             $seen['paid'] += (int)($fast['paid_month'] !== null); $seen['never'] += (int)$fast['never']; $seen['loan'] += (int)($fast['loan_months'] > 0);
             $seen['replace'] += (int)($f['replacements'] !== []); $seen['co2'] += (int)isset($f['co2']);
+            $seen['rest'] += (int)isset($fast['rest_debt_eur']);
         }
         // die Fälle decken alle Wege ab (sonst prüft der Vergleich weniger, als er verspricht)
         foreach ($seen as $k => $n) self::assertGreaterThan(30, $n, $k);

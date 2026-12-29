@@ -82,8 +82,14 @@ null —, dafür sinkt das Netzentgelt. Drei Module:
 | **2** | ein eigener Zähler für Wärmepumpe oder Wallbox; dessen Netz-Arbeitspreis sinkt auf 40 % | ein eigener Stromzähler mit der Rolle „Wärmepumpe (Heizstrom)“ bzw. „Wallbox“ und ein eigener Vertrag mit dem niedrigeren Arbeitspreis. Hängt er hinter dem Haushaltszähler, als Subzähler ([Meter-Topologie](13-meter-topologie.md#modul-2-ein-eigener-zähler-mit-eigenem-vertrag-v310)). *(v3.15.0)* Am Vertrag (Stufe „Experte“) die Kennung **„§ 14a Modul 2: eigener Zählpunkt“**: Die Prüfung des Messentgelts rechnet dann mit der Grenze für steuerbare Verbrauchseinrichtungen |
 | **3** | zeitvariable Netzentgelte zusätzlich zu Modul 1, je Viertelstunde | *(v3.3.0)* im Stromvertrag (Stufe „Experte“) die Zeitfenster aus dem Preisblatt des Netzbetreibers: Standard-Netzentgelt und Fenster mit eigenem Preis je Quartal. Mit Viertelstundenwerten rechnet [Flexibilität bewerten](../anleitungen/flexibilitaet.md#6--14a-modul-3-zeitvariables-netzentgelt) die Ersparnis gegen das Standard-Netzentgelt aus; Kosten, Saldo und Rechnungsprüfung rechnen weiter ohne sie |
 
-Im Tarifvergleich und in der Wechselentscheidung bleibt die Reduzierung außen
-vor: Sie gilt für jeden Lieferanten gleich.
+<!-- doc-claim: same-sides (SameSidesComparisonTest) -->
+Im Tarifvergleich und in der Wechselentscheidung steht die Reduzierung **auf
+beiden Seiten gleich** *(v3.15.1)*: Sie kommt vom Netzbetreiber, egal bei welchem
+Lieferanten du bist. Ein Angebot mit den Preisen deines heutigen Vertrags kostet
+deshalb überall gleich viel; am Angebot musst du Modul 1 nicht eintragen. Bis
+v3.15.0 zählte sie im Rückblick und in der Karte zum dynamischen Tarif nur bei
+deinem Vertrag, das Angebot sah um diesen Betrag zu teuer aus.
+<!-- /doc-claim -->
 
 ## Modul 1 oder 2? *(v3.15.0)*
 
@@ -141,7 +147,10 @@ Fehlt ein Jahr, rechnet die Karte mit dem letzten und sagt es.
 brutto, E = Netzbezug des Geräts):
 
 - **Modul 1** = Betrag laut Preisblatt, sonst 80 € + 3.750 kWh × AP × 0,2; dazu
-  die Ersparnis aus Modul 3, wenn der Vertrag Zeitfenster hat. Ohne
+  die Ersparnis aus Modul 3, wenn der Vertrag Zeitfenster hat. Fällt viel
+  Verbrauch in den Hochtarif, kostet Modul 3 mehr, als es spart: Dann zählt der
+  Verlust *(v3.15.1)*, und ein Satz daneben nennt das Ergebnis ohne Modul 3 (bis
+  v3.15.0 stand dort 0 €). Ohne
   Arbeitspreis rechnet die App ihn aus dem Betrag zurück: AP = (Betrag − 80 €) ÷
   750 kWh.
 - **Modul 2** = (0,6 × AP + Umlagen) × E − Zusatzkosten. Umlagen und
@@ -301,6 +310,10 @@ das Angebot mit Grundpreis und Messsystem, der Unterschied in Worten wie
 
 - **Tagesverlauf.** Monate mit mindestens 90 % deiner Viertelstunden rechnen
   mit deinem Verbrauch je Viertelstunde gegen den Börsenpreis je Viertelstunde.
+  Gemeint ist der Verbrauch, den der Vertrag rechnet *(v3.15.1)*: ohne eine
+  Wärmepumpe oder Wallbox mit eigenem Vertrag dahinter, bei HT und NT beide
+  Zählwerke zusammen
+  ([Einzelheiten](../anleitungen/flexibilitaet.md#7-dynamik-check-mit-eigenem-lastgang)).
   Die Börse handelt Deutschland/Luxemburg **seit dem 01.10.2025 in
   Viertelstunden**; davor gab es Stundenpreise, und SMARD liefert dort in allen
   vier Viertelstunden den Stundenpreis. Die Tabelle „Je Monat“ nennt, was galt.
@@ -319,10 +332,14 @@ das Angebot mit Grundpreis und Messsystem, der Unterschied in Worten wie
   (moderne Messeinrichtung 25 €; bei einem anderen oder unbekannten Gerät die
   ganze Obergrenze); beim **Einbau auf Wunsch** kommen einmalig bis 100 €
   (§ 35 Abs. 1 Nr. 1 MsbG) ins obere Ende. Obergrenzen, nicht der echte Preis;
-  ein Betrag am Angebot gilt statt ihrer.
+  ein Betrag am Angebot gilt statt ihrer. Haben HT und NT einer Gruppe dasselbe
+  Gerät, gilt es für die Gruppe *(v3.15.1)*.
 - **Monate ohne Börsenpreis** (auch nicht in den drei Vorjahren) werden genannt
   und **nicht mitgezählt**; bis v3.14 bekamen sie still den Preis des Vormonats.
-  Monate ohne Rechnungsbetrag zum Vergleich ebenso.
+  Ebenso Monate, die **nicht oder nur zum Teil abgerechnet** sind *(v3.15.1)*: ohne
+  Vertrag, mit Beginn, Ende oder einer Lücke im Monat oder ohne Arbeitspreis an
+  einem Teil der Tage. Deine Rechnung kennt dort nur diese Tage, das Angebot den
+  ganzen Monat.
 <!-- /doc-claim -->
 
 Quelle der Börsenpreise: „Bundesnetzagentur | SMARD.de“, CC BY 4.0; die Nennung

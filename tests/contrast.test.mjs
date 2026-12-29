@@ -234,6 +234,36 @@ const utilColors = [...php.matchAll(/'key'\s*=>\s*'([a-z_]+)'[\s\S]*?'color'\s*=
     t(`${name}: Verlauf: zurückgenommener Titel auf der Karte (--${titleTok}, Deckkraft ${titleOp})`, r >= AA, `${r.toFixed(2)}:1`);
   }
 }
+
+// ── v3.15.1 (#156) — Druckansicht: Zahl der Priorität auf ihrer Fläche; Posteingang: vorhandene Einträge und die Belegstelle
+// auf der gelben Fläche „prüfen“. Aus den Regeln gelesen: Fläche und Schrift je Priorität, und eine Deckkraft am Eintrag zählt
+// mit (sie macht alles darin blasser, auch Abzeichen und Links).
+{
+  const rulesOf = (file) => [...readFileSync(`${root}/public/css/${file}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .flatMap(m => m[1].trim().replace(/\s+/g, ' ').split(/\s*,\s*/).map(sel => ({ sel, body: m[2] })));
+  const get = (rules, sel, prop) => rules.filter(r => r.sel === sel).map(r => r.body.match(new RegExp(`(?:^|[;{\\s])${prop}:\\s*([^;]+)`))?.[1].trim()).filter(Boolean).at(-1);
+  const print = rulesOf('print.css'), boxes = { ...Object.fromEntries(['inbox-draft.css', 'inbox.css'].map(f => [f, rulesOf(f)])) };
+  for (const [name, set] of Object.entries(themes)) {
+    const bg1 = color(set, set['bg-1']);
+    for (const p of [1, 2, 3]) {
+      const own = `.report-print__task--p${p} .report-print__prio`;
+      const fg = color(set, get(print, own, 'color') ?? get(print, '.report-print__prio', 'color'));
+      const bg = color(set, get(print, own, 'background') ?? get(print, '.report-print__prio', 'background'));
+      const r = contrast(fg, bg);
+      t(`${name}: Jahresbericht, Priorität „${p}“`, r >= AA, `${r.toFixed(2)}:1`);
+    }
+    for (const [file, sel] of [['inbox-draft.css', '.draft-item--exists'], ['inbox.css', '.inbox-proposal--exists']]) {
+      const op = Number(get(boxes[file], sel, 'opacity') ?? 1);
+      const on = (fg, bg) => contrast(mix(fg, bg1, op), mix(bg, bg1, op));
+      const ratios = [['Abzeichen', on(color(set, set.success), color(set, set['success-soft'], set['bg-1']))], ['Link', on(color(set, set.accent), bg1)],
+        ['Zitat', on(color(set, set['text-2']), color(set, set['bg-2']))]];
+      t(`${name}: ${sel}: Abzeichen, Link und Zitat eines vorhandenen Eintrags`, ratios.every(x => x[1] >= AA), ratios.map(x => `${x[0]} ${x[1].toFixed(2)}`).join(' / '));
+    }
+    const link = get(boxes['inbox-draft.css'], '.draft-field--check .draft-src a', 'color') ?? 'var(--accent)';
+    const r = contrast(color(set, link), color(set, set['warning-soft'], set['bg-1']));
+    t(`${name}: Entwurf: Link der Belegstelle auf „prüfen“`, r >= AA, `${r.toFixed(2)}:1`);
+  }
+}
 t('Verbrauchsarten mit Farbe gefunden', utilColors.length >= 8, utilColors.map(u => u[0]).join(','));
 for (const [key, raw] of utilColors) {
   for (const [name, set] of Object.entries(themes)) {

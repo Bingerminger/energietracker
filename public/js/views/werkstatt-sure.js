@@ -28,6 +28,15 @@ export const sureCardHtml = () => '<div class="wk-x" data-role="wk-sure-box"></d
  */
 export function sureController(root, o) {
   const { eur } = o;   // v3.15.0 (K3b) — dazu wahlfrei `sdHtml(data)`: Streuungen zum Einstellen unter der Karte
+  const keep = o.keep || ((draw) => draw());   // v3.15.1 (#148) — Tastaturfokus über das Neuzeichnen (lib/focus-keep.js)
+  let late = false, entered = null;
+  let shown = null;      // die Gruppe, die jemand aufgeklappt hat, bleibt über das Neuzeichnen offen ('': keine; null: die Vorgabe)
+  const opens = (id, preset) => (shown === null ? preset : shown === id);
+  /**
+   * Steht jemand in einem Feld (bis er es verlässt oder die Eingabetaste drückt) oder hält er gerade einen Knopf gedrückt? Dann wartet
+   * dieser Teil wie die übrige Seite, `follow` holt es nach.
+   */
+  const busyIn = (box) => { const a = document.activeElement; return !!o.pressed?.(box) || (!!a && box.contains(a) && a.matches('input') && a !== entered && a !== o.parked?.()); };
   const run = latestOnly();
   let key = null, data = null, busy = false, timer = null, ctl = null, off = false;
   const $ = (role) => root.querySelector(`[data-role="${role}"]`);
@@ -47,6 +56,7 @@ export function sureController(root, o) {
       busy = false;
       data = res.error ? null : res.value;   // fehlgeschlagen: kein Satz, das Ergebnis bleibt
       paint();
+      if (S.sureView(data).state !== 'ok') o.gone?.();   // kein Satz: Der Fokus wartet nicht länger auf ihn
     }, WAIT_MS);
   }
   function stop() { clearTimeout(timer); ctl?.abort(); run.cancel(); }
@@ -55,15 +65,16 @@ export function sureController(root, o) {
   function destroy() { off = true; stop(); }
 
   // ── Malen ──────────────────────────────────────────────────────────
-  function paint() { paintLine(); paintCard(); }
+  function paint() { late = false; keep(() => { paintLine(); paintCard(); }); }
 
   function paintLine() {
     const box = $('wk-sure');
     if (!box) return;
+    if (busyIn(box)) { late = true; return; }
     if (busy) { box.innerHTML = `<p class="wk-sure__line" role="status"><b>${esc(t('werkstatt.sure.title'))}</b> ${esc(t('werkstatt.sure.running'))}</p>`; return; }
     const v = S.sureView(data);
     if (v.state !== 'ok') { box.innerHTML = ''; return; }
-    const text = rich(v.pct > 0 ? 'werkstatt.sure.sentence' : 'werkstatt.sure.sentenceNever', { pct: fmt.int(v.pct), years: v.years, from: eur10(v.from), to: eur10(v.to) });
+    const text = rich(v.share > 0 ? 'werkstatt.sure.sentence' : 'werkstatt.sure.sentenceNever', { pct: fmt.int(v.pct), years: v.years, from: eur10(v.from), to: eur10(v.to) });
     box.innerHTML = `<p class="wk-sure__line"><button type="button" class="wk-sure__btn" data-sure-way aria-expanded="false" aria-controls="wk-sure-way">
       <b class="wk-sure__q">${esc(t('werkstatt.sure.title'))}</b> <span>${text}</span><span class="sr-only"> ${esc(t('werkstatt.sure.wayHint'))}</span></button></p>
       <div class="wk-way wk-sure__way" id="wk-sure-way" hidden></div>`;
@@ -106,6 +117,7 @@ export function sureController(root, o) {
   function paintCard() {
     const box = $('wk-sure-box');
     if (!box) return;
+    if (busyIn(box)) { late = true; return; }
     const v = S.sureView(data);
     if (v.state !== 'ok') { box.innerHTML = ''; delete box.dataset.key; return; }
     if (box.dataset.key === key) return;
@@ -124,10 +136,10 @@ export function sureController(root, o) {
       rows: paid.map(p => [p.years == null ? t('werkstatt.sure.x.later') : p.years === 0 ? t('werkstatt.sure.x.firstYear') : tp('werkstatt.sure.x.afterYears', p.years, { count: p.years }),
         fmt.int(Math.round(100 * p.share))]) });
     box.innerHTML = `<section class="card wk-card"><h3 class="wk-h">${esc(t('werkstatt.sure.title'))}</h3><p class="wk-sub">${esc(t('werkstatt.sure.x.lead', { years: v.years }))}</p>
-      ${torn.length ? fold('tornado', t('werkstatt.sure.x.tornado'), t('werkstatt.sure.x.tornadoLead', { years: v.years }), t('werkstatt.sure.x.tornadoAlt'), torTable, !o.sdOpen?.()) : ''}
-      ${fan.length ? fold('fan', t('werkstatt.sure.x.fan'), t('werkstatt.sure.x.fanLead'), t('werkstatt.sure.x.fanAlt'), fanTable, !torn.length) : ''}
-      ${paid.length ? fold('paid', t('werkstatt.sure.x.paid'), t('werkstatt.sure.x.paidLead'), t('werkstatt.sure.x.paidAlt'), paidTable, false) : ''}
-      ${typeof o.sdHtml === 'function' ? o.sdHtml(data) : ''}</section>`;
+      ${torn.length ? fold('tornado', t('werkstatt.sure.x.tornado'), t('werkstatt.sure.x.tornadoLead', { years: v.years }), t('werkstatt.sure.x.tornadoAlt'), torTable, opens('tornado', !o.sdOpen?.())) : ''}
+      ${fan.length ? fold('fan', t('werkstatt.sure.x.fan'), t('werkstatt.sure.x.fanLead'), t('werkstatt.sure.x.fanAlt'), fanTable, opens('fan', !torn.length)) : ''}
+      ${paid.length ? fold('paid', t('werkstatt.sure.x.paid'), t('werkstatt.sure.x.paidLead'), t('werkstatt.sure.x.paidAlt'), paidTable, opens('paid', false)) : ''}
+      ${typeof o.sdHtml === 'function' ? o.sdHtml(data, opens('sd', null)) : ''}</section>`;
     wireFolds(box);
     for (const f of box.querySelectorAll('[data-sure]')) if (isOpen(f)) draw(f.dataset.sure);
   }
@@ -179,12 +191,22 @@ export function sureController(root, o) {
   };
   const onFold = (e) => {
     const f = e.target.closest?.('[data-sure]');
+    if (f && e.detail?.open) shown = f.dataset.sure; else if (f && shown === f.dataset.sure) shown = '';
     if (!f || !e.detail?.open) return;
     for (const g of f.parentElement.querySelectorAll(':scope > [data-sure]')) if (g !== f && isOpen(g)) setFold(g, false);
     draw(f.dataset.sure);
   };
+  // v3.15.1 (#148) — die wartende Karte folgt beim Verlassen des Felds; die Eingabetaste übernimmt den Wert, ohne es zu verlassen
+  const follow = () => { if (!off && late) paint(); };   // auch die Seite, nach dem Loslassen eines Knopfs
+  const onLeave = () => { setTimeout(follow, 0); };
+  const onKey = (e) => { if (e.key === 'Enter' && e.target.dataset?.sd) entered = e.target; };
+  const onInput = (e) => { if (e.target === entered) entered = null; };
+  root.addEventListener('focusout', onLeave);
+  root.addEventListener('keydown', onKey);
+  root.addEventListener('input', onInput);
   root.addEventListener('click', onClick);
   root.addEventListener('fold-toggle', onFold);
 
-  return { schedule, clear, paint, destroy: () => { destroy(); root.removeEventListener('click', onClick); root.removeEventListener('fold-toggle', onFold); } };
+  return { schedule, clear, paint, follow, destroy: () => { destroy(); root.removeEventListener('click', onClick); root.removeEventListener('fold-toggle', onFold);
+    root.removeEventListener('focusout', onLeave); root.removeEventListener('keydown', onKey); root.removeEventListener('input', onInput); } };
 }

@@ -105,6 +105,17 @@ Jahres gegen die Grenzen eines halben. Beispiel (erfunden): 75 m², Einzug 01.07
 im Jahr 1.100 m³ Gas, davon 500 m³ ab dem Einzug: 5.000 kWh × 0,18139 kg ÷ 75 m² =
 12,1 kg je m², **Stufe 4, 30 %** (bisher 26,6 kg je m², Stufe 10, 95 %).
 
+<!-- doc-claim: co2-one-amount (OneAmountPerYearTest) -->
+*(v3.15.1)* **Ganzes Jahr und Teiljahr nach derselben Menge:** Liest du Gas
+selten ab, teilt die App die Menge zwischen zwei Ablesungen nach Gradtagzahlen
+auf die Jahre auf, wie bei deinem Vertrag
+([Grundlagen](../verstehen/00-overview.md#mengenaufteilung-bei-preisänderung-seit-v3150)).
+Das gilt jetzt auch für das ganze Jahr. Bis v3.15.0 zählte dort der Verbrauch
+nach Tagen, und ein Einzug am 2. statt am 1. Januar konnte die Stufe ändern.
+Beispiel (erfunden): 68 m², Gas nur am 1. Mai abgelesen, erst 13.000 kWh, im Jahr
+danach 8.000 kWh: Im Kalenderjahr dazwischen sind es 27,7 kg je m²,
+**Stufe 5, 40 %** (bisher 25,7 kg je m², Stufe 4, 30 %).
+
 ## 5. Etagenheizung: selbst ausrechnen und einfordern
 
 **1. Verbrauch erfassen.** Gas wie gewohnt mit Zählerständen und Vertrag,
@@ -118,6 +129,21 @@ dort **„Emissionen (kg CO₂)“** und **„CO₂-Kosten laut Rechnung“** so
 auf der Rechnung stehen — der Lieferant weist den Betrag mit Umsatzsteuer aus
 (§ 3 Abs. 3) —, und das **Rechnungsdatum**. Dann rechnet die App mit den Werten des Lieferanten, und
 aus dem Rechnungsdatum entsteht die Frist.
+
+<!-- doc-claim: co2-two-bills (Co2TwoBillsInAYearTest) -->
+*(v3.15.1)* **Zwei Rechnungen in einem Jahr** (Lieferantenwechsel): Fehlt eine
+noch oder trägt sie keine CO₂-Angaben, rechnet die App **die übrigen Tage aus
+deinem Verbrauch** und nennt auf der Karte, für wie viele kg. Bis v3.15.0 galt der
+Ausstoß der ersten Rechnung als der des ganzen Jahres. Beispiel (erfunden): 72 m²,
+Wechsel zum 01.05.2025, erste Rechnung 1.124,6 kg, danach 5.300 kWh am Zähler:
+29,0 kg je m², **Stufe 5, 40 %, Erstattung 54,61 €** (bisher 15,6 kg je m²,
+Stufe 2, 10 %, 7,36 €).
+
+Nicht aufgefüllt wird, wo Tage doppelt zählen könnten: wenn eine Rechnung schon
+vor dem Jahr beginnt oder die nächste die übrigen Tage mit abrechnet. Weichen die
+Tage dann um mehr als zwei Wochen ab, sagt die Karte: „Der Ausstoß umfasst … statt
+… Tage“.
+<!-- /doc-claim -->
 
 **3. Kürzungen eintragen.** Im Dialog „Mietverhältnis bearbeiten“, Feldgruppe
 **„CO₂-Kosten (CO2KostAufG)“**:
@@ -170,7 +196,9 @@ Lieferant abgerechnet hat,** in Textform beim Vermieter geltend gemacht werden
 (§ 6 Abs. 2 Satz 3) — eine E-Mail genügt der Textform. Die App nimmt das
 **Rechnungsdatum** der Gasrechnung als Tag der Abrechnung, ohne Datum den Tag
 nach dem Abrechnungszeitraum, und trägt die Frist in Agenda und Kalender ein
-([Abschnitt 7](#7-frist-im-kalender)).
+([Abschnitt 7](#7-frist-im-kalender)). *(v3.15.1)* Endeten im Jahr zwei
+Gasrechnungen, läuft für jede eine eigene Frist; die App nennt **die nächste, die
+noch offen ist**. Bis v3.15.0 nannte sie nur die der letzten Rechnung.
 
 ## 6. Zentralheizung: die Abrechnung prüfen
 
@@ -214,6 +242,10 @@ die Agenda eine weitere Frist:
 Ohne erfasste Gasrechnung des Jahres gibt es keine Frist — die App kennt dann
 das Abrechnungsdatum nicht. Ein Klick führt zur Seite Mietverhältnis.
 
+*(v3.15.1)* Bei zwei Rechnungen im Jahr steht ein Eintrag da, erst mit der
+früheren Frist. Hakst du ihn ab oder ist die Frist vorbei, folgt die nächste. Es
+zählen nur Rechnungen aus der Zeit des Mietverhältnisses.
+
 ## 8. Grenzen
 
 - **Der Fall wird geraten.** Kochst du mit Gas, heizt aber über eine
@@ -223,6 +255,11 @@ das Abrechnungsdatum nicht. Ein Klick führt zur Seite Mietverhältnis.
 - **Standardfaktor und Kalenderjahr.** Ohne Gasrechnung rechnet die App mit
   dem Standardfaktor und dem Verbrauch des Kalenderjahres. Maßgeblich ist die
   Abrechnung des Lieferanten — erfasse sie, wenn es um Geld geht.
+- **Rechnungen quer zum Jahr** zählen ganz zu dem Jahr, in dem sie enden
+  ([CO₂-Preis, Grenzen](../verstehen/16-co2-preis.md#7-grenzen)). Eine
+  Jahresrechnung von Oktober bis September ist damit ein ganzes Jahr. Kommt eine
+  kurze dazu, etwa nach einem Wechsel, stehen mehr Tage gegen die Grenzen eines
+  Jahres; die Karte nennt dann beide Zahlen.
 - **Heizöl** fließt in die Rechnung ein, eine Frist entsteht aber nur aus einer
   Gasrechnung.
 - **Fernwärme und Heizwärme** rechnet die App im eigenen Fall nicht; dort

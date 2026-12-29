@@ -453,6 +453,8 @@ final class BillChecks
      * `grid_module2` eines eigenen Zählpunkts; ContractService::gridModuleOf) und der
      * Leistung der PV-Anlage (Summe `pv_kw` der Einspeisezähler). Geprüft nur die Tage ab dem
      * Beginn der hinterlegten Tabelle (2026-01-01, Entscheidung 4a), je Tabelle anteilig.
+     * v3.15.1 (#149) — beginnt oder endet Modul 1 im Zeitraum, ebenso: je Tag die Grenze, die dann galt. Ändert das die Grenze,
+     * nennen Text und Brief die Tage (`module_days`).
      * Ein intelligentes Messsystem ohne bekannten Verbrauch und das „angemessene Entgelt“
      * prüft die App nicht. Tauscht der Zähler im Zeitraum, bleibt ein Mehrbetrag bis
      * METERING_ONE_OFF_EUR still (Einbau auf Wunsch, § 35 Abs. 1 Nr. 1 MsbG).
@@ -491,23 +493,29 @@ final class BillChecks
             if ($dm === null || ($dm['msb_basic'] ?? null) === false) continue;
             $device = (string)$dm['metering_device'];
             $contract = $this->contractOfBill($u, $b);
-            // v3.15.0 (B3, E55) — auch Modul 2 (eigener Zählpunkt, Kennung am Vertrag): eine Stelle, ContractService::gridModuleOf
-            $para14a = $contract !== null && ContractService::gridModuleOf($contract) !== null;
             [$kwhYear, $kwhBasis] = $device === 'imsys' ? $this->annualKwh($meters, $b, $today) : [null, null];
             if ($device === 'imsys' && $kwhYear === null) continue;
             // Tage je Tabelle (Fassung), nur ab dem Beginn der hinterlegten Tabellen
-            $starts = array_values(array_unique(array_filter(array_column(Rights::METERING_CAPS[$country], 'from'), fn($d) => $d > $from && $d <= $to)));
+            // v3.15.1 (#149) — dazu die Tage, an denen Modul 1 beginnt oder endet
+            $starts = array_values(array_unique(array_filter([...array_column(Rights::METERING_CAPS[$country], 'from'), ...array_column((array)($contract['grid_reduction'] ?? []), 'from')],
+                fn($d) => $d > $from && $d <= $to)));
             sort($starts);
             $cut = [$from, ...$starts, self::dayAfter($to)];
             $capDays = 0.0; $checked = 0; $case = null;
+            $para14a = false; $raised = 0; $caseRules = [];   // Tage, an denen § 14a die Grenze hebt
             for ($i = 0; $i < count($cut) - 1; $i++) {
-                $cap = Rights::meteringCap($country, $cut[$i], $device, $kwhYear, $pvKw, $para14a);
+                // v3.15.0 (B3, E55) — auch Modul 2 (eigener Zählpunkt, Kennung am Vertrag): eine Stelle, ContractService::gridModuleOf
+                $module = $contract !== null && ContractService::gridModuleOf($contract, $cut[$i]) !== null;
+                $cap = Rights::meteringCap($country, $cut[$i], $device, $kwhYear, $pvKw, $module);
                 if ($cap === null) continue;
                 if ($cap['cap_eur'] === null) continue 2;   // angemessenes Entgelt: kein Betrag zum Vergleich
                 $n = Rights::daysBetween($cut[$i], $cut[$i + 1]);
                 $capDays += $cap['cap_eur'] * $n;
                 $checked += $n;
                 $case = $cap;
+                $para14a = $para14a || $module;
+                $caseRules[] = (string)$cap['rule'];
+                if ($module && $cap['cap_eur'] !== (Rights::meteringCap($country, $cut[$i], $device, $kwhYear, $pvKw)['cap_eur'] ?? null)) $raised += $n;
             }
             if ($checked === 0 || $case === null) continue;
             // v3.13.0 — Betrag und Menge nach derselben Regel aufs Jahr (perYear): ein Zeitraum von genau einem Jahr bleibt
@@ -524,24 +532,27 @@ final class BillChecks
             if ($installed && $oneOff !== null && $excessInPeriod <= $oneOff) continue;
             $over = round($year - $capYear, 2);
             $date = self::presentedOn($b) ?? self::dayAfter($to);
+            $split = $raised > 0 && $raised < $checked;   // zwei Fallgruppen im Zeitraum: beide nennen, im Brief § 30 MsbG allgemein
             $rules = $device === 'mme'
                 ? ['de.msbg.32.1', 'de.bnetza.msb_costs', 'de.msbg.35.1', 'de.enwg.40.3.4']
-                : array_values(array_unique([(string)$case['rule'], 'de.msbg.30.4', 'de.bnetza.msb_costs', 'de.msbg.35.1', 'de.enwg.40.3.4']));
+                : array_values(array_unique([...($split ? $caseRules : [(string)$case['rule']]), 'de.msbg.30.4', 'de.bnetza.msb_costs', 'de.msbg.35.1', 'de.enwg.40.3.4']));
             // Namen wie im Brief „Beanstandung“ (Paket briefe): annual_eur, cap_eur, cap_rule, device
             $facts = self::billFacts($b) + ['days' => $days, 'checked_days' => $checked, 'billed_eur' => round($gross, 2),
-                      'annual_eur' => $year, 'cap_eur' => $capYear, 'cap_rule' => (string)$case['rule'], 'over_eur' => $over,
+                      'annual_eur' => $year, 'cap_eur' => $capYear, 'cap_rule' => $split ? 'de.msbg.30' : (string)$case['rule'], 'over_eur' => $over,
                       'case' => (string)$case['case'], 'table_from' => (string)$case['from'],
                       'device' => $device, 'msb_basic' => $dm['msb_basic'] ?? null, 'kwh_year' => $kwhYear !== null ? round($kwhYear) : null,
                       'kwh_basis' => $kwhBasis, 'pv_kw' => $pvKw, 'para_14a' => $para14a,
-                      'provider' => $contract !== null ? (string)($contract['provider'] ?? '') : null];
+                      'provider' => $contract !== null ? (string)($contract['provider'] ?? '') : null]
+                + ($split ? ['module_days' => $raised] : []);
             $out[] = [
                 'severity' => 'warning', 'utility' => $u, 'meter_id' => (string)$dm['id'],
                 'contract_id' => $contract !== null ? (string)$contract['id'] : null, 'bill_id' => (string)$b['id'],
                 'date' => $date, 'amount_eur' => $over, 'facts' => $facts,
                 'params' => ['year_eur' => $year, 'cap_eur' => $capYear, 'over_eur' => $over, 'kwh_year' => $facts['kwh_year'],
-                             'period_from' => $from, 'period_to' => $to],
+                             'period_from' => $from, 'period_to' => $to] + ($split ? ['module_days' => $raised, 'checked_days' => $checked] : []),
                 'rules' => Rights::applicable($country, $rules, $u),
-                'title_key' => 'rights.metering.title', 'text_key' => $device === 'mme' ? 'rights.metering.textMme' : 'rights.metering.textImsys',
+                'title_key' => 'rights.metering.title', 'text_key' => $device === 'mme' ? 'rights.metering.textMme'
+                    : ($split ? 'rights.metering.textImsysSplit' : 'rights.metering.textImsys'),
                 'letter' => 'complaint',
             ];
         }

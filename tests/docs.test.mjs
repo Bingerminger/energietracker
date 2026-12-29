@@ -144,6 +144,37 @@ t('jedes Bild ist freigegeben', badImages.length === 0 && images > 20, badImages
 t('nur erlaubte Tags und Attribute, extern mit rel="noopener noreferrer"', unsafeOut.length === 0, unsafeOut.slice(0, 5).join(' | '));
 t('keine Markdown-Reste', artefacts.length === 0, artefacts.slice(0, 5).join(' · '));
 
+// v3.15.1 (#159) — Ein Kommentar am Anfang einer Zeile (auch nach „- “, „1. “ oder „> “) nimmt in der Hilfe den Rest der Zeile mit, auf
+// GitHub steht der Rest dann ohne Auszeichnung da. Marken wie `<!-- doc-claim: … -->` stehen deshalb allein in ihrer Zeile oder am Ende der
+// Zeile davor. Geprüft an jeder Seite der Hilfe: mit und ohne Kommentare gerendert stehen dieselben Wörter da.
+const wordsOf = (md, links = {}) => {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = renderMarkdown(md, links).html.replace(/<(?=[a-z/])/g, ' <');
+  return tpl.content.textContent.split(/\s+/).filter(Boolean);
+};
+/** Der erste Satzteil, den ein Kommentar verschluckt, sonst null. Codeblöcke dürfen Kommentare zeigen, sie bleiben außen vor. */
+function swallowed(md) {
+  let fence = null;
+  const lines = md.replace(/\r\n?/g, '\n').split('\n').filter(l => {
+    const f = /^\s*(?:>\s?)*(?:(?:[-*+]|\d+[.)])\s+)?(`{3,}|~{3,})/.exec(l);
+    if (f && fence === null) { fence = f[1]; return false; }
+    if (fence !== null) { if (l.replace(/^[\s>]*/, '').startsWith(fence)) fence = null; return false; }
+    return true;
+  });
+  const shown = wordsOf(lines.join('\n'));
+  const all = wordsOf(lines.join('\n').replace(/<!--[\s\S]*?-->/g, ' '));
+  if (shown.join('') === all.join('')) return null;
+  const at = all.findIndex((w, i) => w !== shown[i]);
+  return all.slice(at, at + 8).join(' ');
+}
+const lost = Object.entries(pages).filter(([k]) => k.endsWith('.md'))
+  .map(([k, p]) => [k, swallowed(readFileSync(`${ROOT}/${p.file}`, 'utf8'))]).filter(([, w]) => w !== null).map(([k, w]) => `${k}: „${w}“`);
+t('kein Kommentar verschluckt Text einer Doku-Zeile', lost.length === 0, lost.slice(0, 5).join(' · '));
+const CUT = ['<!-- doc-claim: x -->**Anfang** der Zeile', '- <!-- doc-claim: x --> **Punkt** der Liste', '1. <!-- x -->Punkt eins', '> <!-- x --> Zitat', 'Absatz\n<!-- x -->mitten darin'];
+const KEPT = ['<!-- doc-claim: x -->\n**Anfang** der Zeile', '- <!-- doc-claim: x -->\n  **Punkt** der Liste', 'Absatz <!-- x -->\nmitten darin <!-- /x --> und weiter', '```html\n<!-- x -->Code\n```'];
+t('die Prüfung findet verschluckten Text und lässt richtige Marken gelten', CUT.every(m => swallowed(m) !== null) && KEPT.every(m => swallowed(m) === null),
+  JSON.stringify([CUT.map(swallowed), KEPT.map(swallowed)]));
+
 // ── 2. Anwendungsfälle: jeder Kurztext springt in seinen Abschnitt (DE und EN) ──
 const PAGE_OF = { useCases: 'anleitungen/anwendungsfaelle.md', setup: 'einstieg/einrichtung.md' };
 const caseMiss = [];

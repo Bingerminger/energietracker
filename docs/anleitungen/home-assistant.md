@@ -941,7 +941,8 @@ doppelt. Mit dem Energietracker 3.15.0 bekommt jeder Zähler mit Vertrag in der 
   keine Kosten und meldet die Einheit.
 - **Einspeisung:** bei der Rückgabe ins Netz die **Einspeisevergütung**.
 - **HT und NT:** je Zählwerk ein Netzbezug mit dem Preis seines Zählwerks.
-- <!-- doc-claim: garden-price -->**Gartenwasser** *(v3.15.0)*: Der Arbeitspreis des Hauptzählers enthält das Abwasser.
+- <!-- doc-claim: garden-price -->
+  **Gartenwasser** *(v3.15.0)*: Der Arbeitspreis des Hauptzählers enthält das Abwasser.
   Ein **Gartenzähler**, den der Vertrag des Hauptzählers vom Abwasser abzieht, bekommt als Arbeitspreis **nur den
   Trinkwasserpreis** aus diesem Vertrag, ohne Abwasser und ohne Grundpreis. Trägst du ihn als eigene Wasserquelle ein,
   nimm für das Haus einen Sensor **„Hauptzähler minus Garten“** (eine Vorlage in Home Assistant) mit dem Arbeitspreis

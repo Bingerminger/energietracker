@@ -100,7 +100,11 @@ Was sich damit ändert:
 **Passwort vergessen?** Auf dem Server in `data/auth.json` den Wert von
 `"mode"` auf `"off"` setzen — dann ist die Anmeldung aus, und du kannst in
 den Einstellungen ein neues Passwort setzen. Im Docker-Container geht es
-einfacher: den Container mit `ET_AUTH=off` starten.
+einfacher: den Container mit `ET_AUTH=off` starten (das Passwort setzt du dann
+[über die API](../anleitungen/benutzer.md#5-passwort-vergessen), denn die Variable
+sperrt das Formular). *(v3.15.1)* Das neue Passwort gehört **„admin“**: Hattest du ihn
+gelöscht, legt die App ihn beim Einschalten wieder an. Bis v3.15.0 galt das neue
+Passwort dann für niemanden.
 
 ### Über Umgebungsvariablen (Docker)
 

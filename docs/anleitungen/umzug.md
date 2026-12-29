@@ -47,7 +47,8 @@ Langzeitstatistik, sobald dein Zeitraum vor die aufgehobenen Zustände reicht.
 - Die Spalten sind fest: `entity_id,state,last_changed`. **Eine Reihe je `entity_id`.**
 - Die Zeit steht in UTC. Die App rechnet sie in den **Tag deiner Zeitzone** um. Am Tag der
   Zeitumstellung im Herbst hat dieser Tag 25 Stunden.
-- <!-- doc-claim: ha-history-midnight -->**Je Tag zählt der Stand um 0 Uhr** *(v3.15.0)*: der späteste Stand bis zur
+- <!-- doc-claim: ha-history-midnight -->
+  **Je Tag zählt der Stand um 0 Uhr** *(v3.15.0)*: der späteste Stand bis zur
   Mitternacht zu Beginn des Tags. Ein Stand genau um 00:00 gehört zu dem Tag, der dann beginnt. So liest auch die
   Abrechnung einen Zählerstand. Werte von heute bilden den Stand von morgen; er kommt erst, wenn seine Mitternacht vorbei
   ist. **Enthält die Datei nur Werte von heute, sagt die App das.** Bis v3.14 lag der Stand vom Ende eines Tags auf
@@ -71,7 +72,8 @@ Zähler. Werte als **Zählerstände** oder als **Verbrauch je Intervall** (dann 
 Uhrzeit und Zahlen liest die App wie beim [Zeitreihen-Import](daten-aus-portalen.md): Dezimalkomma oder
 -punkt, `TT.MM.JJJJ`, `JJJJ-MM-TT` und ISO 8601.
 
-<!-- doc-claim: latest-clock-per-day -->**Mehrere Stände an einem Tag** *(v3.15.0)*: Es zählt der Stand mit der
+<!-- doc-claim: latest-clock-per-day -->
+**Mehrere Stände an einem Tag** *(v3.15.0)*: Es zählt der Stand mit der
 **spätesten Uhrzeit** (von 07:10 und 22:40 also 22:40), egal wie die Datei sortiert ist, auch mit der neuesten Zeile
 zuerst. Zwei Stände ohne Uhrzeit am selben Tag sind gleich spät; dann zählt die spätere Zeile. Bis v3.14 zählte immer
 die letzte Zeile der Datei.<!-- /doc-claim -->
@@ -100,7 +102,8 @@ Einstellungen → Daten und Sicherung als „CSV-Format 1“ herausgibt: eine Da
 
 - Der Umzug nimmt den **Zähler aus der Spalte „Zaehler“** (dem Namen), das Datum aus „Datum“ und den Stand aus
   „Zaehlerstand“. Tragen zwei Zähler der Datei denselben Namen, wähle als Zählerspalte „Zaehler-ID“.
-- <!-- doc-claim: move-flags -->**Alle Merker kommen mit:** Notiz, Preis, „geschätzt“, „Nur für die Abrechnung“, „Stand
+- <!-- doc-claim: move-flags -->
+  **Alle Merker kommen mit:** Notiz, Preis, „geschätzt“, „Nur für die Abrechnung“, „Stand
   ist richtig“, „gemeldet am“, „Zukunft“ und *(v3.15.0)* die **Uhrzeit** des Werts, die der Push um Mitternacht
   schreibt. Der umgezogene Stand zählt in Summen, Saldo und Prüfungen wie in der
   Quelle. Ein **vorgemerkter Stand** (Spalte „Zukunft“ = ja) bleibt vorgemerkt, auch wenn sein Tag schon vorbei ist,
@@ -169,7 +172,8 @@ Einen falschen Stand korrigierst du danach unter **Zählerstände**.
   Zeitraum. Werte je Viertelstunde legt der Umzug nicht an; dafür gibt es den
   [Zeitreihen-Import](daten-aus-portalen.md).
 - **Eine Datei nennt höchstens 50 Zähler.** Größere Dateien teilst du auf.
-- <!-- doc-claim: impossible-timestamps -->**Einen Zeitstempel, den es im Kalender nicht gibt** (etwa 30.02.,
+- <!-- doc-claim: impossible-timestamps -->
+  **Einen Zeitstempel, den es im Kalender nicht gibt** (etwa 30.02.,
   31.04. oder 24:30), zählt die App als Zeile ohne Datum, auch im Verlauf aus Home Assistant. 24:00 gilt
   als Ende des Tages.<!-- /doc-claim -->
 

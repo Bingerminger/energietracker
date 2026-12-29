@@ -420,6 +420,36 @@ final class BillWaterQuantityPartsTest extends ServiceTestCase
         }
     }
 
+    /**
+     * v3.15.1 (#154) — Letzter eigener Stand am Preiswechsel 01.07.2025 (1.045 m³): Die Preise ab Juli stehen im Vertrag, je Sparte.
+     * 527,50 € wie mit allen Ständen; der Versorger verlangt beim Trinkwasser 240 statt 220 ct (132,00 €), das fällt auf.
+     */
+    public function testAPartWithoutAnOwnReadingTakesThePriceOfEachSection(): void
+    {
+        $this->contract();
+        $this->setReadings('wasser', $this->meterId, [['date' => '2025-01-01', 'counter' => 1000.0, 'device_id' => 'd_w'], ['date' => '2025-07-01', 'counter' => 1045.0, 'device_id' => 'd_w']]);
+        $c = $this->bills->compare('wasser', (string)$this->bill(['quantity_parts' => self::parts(240.0, 132.0)])['id']);
+        $q = $c['quantity_parts'];
+        self::assertSame([200.0, 220.0, 300.0, 330.0], array_column($q['parts'], 'contract_ct'));
+        self::assertSame([true, false, true, true], array_column($q['parts'], 'price_ok'));
+        self::assertSame([45.0, null, 45.0, null], array_column($q['parts'], 'estimate_m3'), 'ohne eigene Menge nichts, nicht 0');
+        self::assertSame([true, [], 527.5], [$q['used'], $q['missing_sections'], $c['ours']['energy_cost']]);
+        self::assertSame('check', $c['verdict'], 'gemessen sind erst 45 von 100 m³');
+    }
+
+    /** v3.15.1 (#154) — Ohne jede Messung fehlt eine Sparte weiter: Das Schmutzwasser steht im Vertrag, die Rechnung hat dafür keine Teile. */
+    public function testAMissingSectionIsNamedWithoutAnyMeasurement(): void
+    {
+        $this->contract();
+        $this->setReadings('wasser', $this->meterId, [['date' => '2026-01-01', 'counter' => 1100.0, 'device_id' => 'd_w']]);
+        $tw = array_values(array_filter(self::parts(), fn($p) => $p['section'] === 'trinkwasser'));
+        $c = $this->bills->compare('wasser', (string)$this->bill(['quantity_parts' => $tw])['id']);
+        self::assertSame([['schmutzwasser'], false], [$c['quantity_parts']['missing_sections'], $c['quantity_parts']['used']]);
+        self::assertSame([200.0, 220.0], array_column($c['quantity_parts']['parts'], 'contract_ct'));
+        $all = $this->bills->compare('wasser', (string)$this->bill(['quantity_parts' => self::parts()])['id']);
+        self::assertSame([true, 683.5, 'check'], [$all['quantity_parts']['used'], $all['ours']['total'], $all['verdict']], 'der Betrag passt, die Menge ist ungeprüft');
+    }
+
     public function testWaterPartsSurviveExportAndImport(): void
     {
         $this->contract();

@@ -226,13 +226,19 @@ final class JsonStore
     {
         if ($this->buffer !== null) return $fn();
         $this->buffer = [];
+        $pending = null;
+        $done = false;
         try {
             $result = $fn();
             $pending = $this->buffer;
             $this->buffer = null;
             foreach ($pending as $relative => $data) $this->writeNow($relative, $data);
+            $done = true;
             return $result;
         } finally {
+            // v3.15.1 (#160) — abgebrochen: Es gilt wieder, was in den Dateien steht. Wer sich die gepufferte Fassung gemerkt
+            // hat (generationOf), liest neu
+            if (!$done) foreach (array_keys($pending ?? $this->buffer ?? []) as $relative) $this->changed((string)$relative);
             $this->buffer = null;
         }
     }
@@ -319,7 +325,7 @@ final class JsonStore
         if ($this->buffer !== null) {
             $this->path($relative);   // Pfadprüfung wie beim echten Schreiben
             $this->buffer[$relative] = $data;
-            $this->generation++;      // Zwischenergebnisse (forMeter-Memo) verfallen trotzdem
+            $this->changed($relative);      // Zwischenergebnisse (forMeter-Memo) verfallen trotzdem
             return;
         }
         $this->writeNow($relative, $data);
@@ -369,7 +375,7 @@ final class JsonStore
         }
         // v3.12.0 — Härtung: 0600 für Geheimnisse (SECRET_FILES), sonst 0644
         @chmod($path, self::modeFor($relative));
-        $this->generation++;
+        $this->changed($relative);
         $this->diskWrites++;
     }
 
@@ -386,6 +392,25 @@ final class JsonStore
 
     private int $generation = 0;
 
+    /**
+     * v3.15.1 (#160) — wie generation(), für eine Datei: Wer nur aus dieser Datei liest (Support\FieldRules::view,
+     * SettingsService), muss nach dem Schreiben einer anderen nichts neu lesen. Ein Stapel mit tausend Ständen las und
+     * prüfte sonst nach jedem Stand Zähler und Einstellungen neu.
+     */
+    public function generationOf(string $relative): int
+    {
+        return $this->generations[$relative] ?? 0;
+    }
+
+    /** @var array<string,int> */
+    private array $generations = [];
+
+    private function changed(string $relative): void
+    {
+        $this->generation++;
+        $this->generations[$relative] = ($this->generations[$relative] ?? 0) + 1;
+    }
+
     public function exists(string $relative): bool
     {
         if ($this->buffer !== null && array_key_exists($relative, $this->buffer)) return true;
@@ -397,7 +422,7 @@ final class JsonStore
         $path = $this->path($relative);
         if ($this->buffer !== null) unset($this->buffer[$relative]);
         if (is_file($path)) $this->lock();
-        $this->generation++;
+        $this->changed($relative);
         return is_file($path) ? @unlink($path) : true;
     }
 

@@ -4,7 +4,7 @@
 // =====================================================================
 import { api } from '../api.js';
 import { fmt, escapeHtml, todayIso, stampText } from '../lib/format.js';
-import { toastOk, toastErr, toastAfterReload } from '../components/toast.js';
+import { toast, toastOk, toastErr, toastAfterReload } from '../components/toast.js';
 import { confirmModal, openModal } from '../components/modal.js';
 import { t, tp, getLocale, getLanguages } from '../lib/i18n.js';
 // v3.14.0 (O5) — „Beispielhaushalt ansehen“: dieselbe Wahl wie Startbildschirm und Übersicht (bis O5 lud der Knopf ohne Wahl
@@ -281,6 +281,9 @@ export function wireDataPage(container, utilities, rerender, query = null) {
     try {
       const r = await api.snapshotBackup();
       toastOk(t('settings.backup.snapshotToast', { file: r.file || r.path || 'ok' }));
+      // v3.15.1 (#142) — beschädigte Belege fehlen in der Sicherung: gleich gesagt, danach unter „Zu tun“
+      for (const a of (r.attachments_damaged || []).slice(0, 3)) toast(t('calendar.event.attachmentDamaged', { name: a.name }), 'warning', 12000);
+      if (r.attachments_damaged?.length) window.dispatchEvent(new CustomEvent('et:badges-refresh'));
       refreshSnapshots();
     } catch (e) { toastErr(e.message); }
   });

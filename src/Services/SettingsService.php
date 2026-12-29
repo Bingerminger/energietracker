@@ -582,7 +582,13 @@ final class SettingsService
         // Tag und Segment neu aus settings.json geholt: 44.000 Dateizugriffe
         // für einen PDF-Bericht über zehn Jahre. Jeder Schreibvorgang über den
         // Store (auch set()) macht das Memo ungültig.
-        if ($this->memo !== null && $this->memoGen === $this->store->generation()) {
+        // v3.15.1 (#160) — ein Schreibvorgang an einer anderen Datei nicht mehr: Ein Stapel mit tausend Ständen las die
+        // Einstellungen sonst nach jedem Stand mehrfach neu. Ändert ein anderer Prozess die Datei, fällt es dabei wie bisher auf
+        $gen = $this->store->generation();
+        if ($this->memo !== null && $this->memoGen === $gen) return $this->memo;
+        $key = $this->fileKey();
+        if ($this->memo !== null && $this->memoKey === $key) {
+            $this->memoGen = $gen;
             return $this->memo;
         }
         $user = $this->store->read('settings.json', []);
@@ -629,7 +635,8 @@ final class SettingsService
         } finally {
             $this->i18n = $i18n;
         }
-        $this->memoGen = $this->store->generation();
+        $this->memoGen = $gen;
+        $this->memoKey = $key;
         $this->memoUser = $user;
         $all = array_merge(self::DEFAULTS, $user);
         // v3.14.0 — die Nutzungsstufe ohne gespeicherte Wahl: Solange die Einrichtung offen ist (`setup_pending`: erster
@@ -638,6 +645,8 @@ final class SettingsService
         // (DemoService::isEmptyApartFromMeters). Bestand ohne gespeicherte Stufe bleibt bei der Vorgabe „Experte“ (DEFAULTS,
         // die bisherige Oberfläche): Update aus 3.13 ohne `setup_pending`, und mit Werten auch dann, wenn der Assistent
         // unter 3.13 nur geschlossen wurde (× oder Escape ließen `setup_pending` wahr). Ohne angehängte Quelle die Vorgabe.
+        // v3.15.1 (#160) — hängt die Stufe an den Werten des Hauses, zählt für das Memo jeder Schreibvorgang
+        if (!isset($user['ui_level']) && $all['setup_pending'] === true) $this->memoKey = null;
         if (!isset($user['ui_level']) && $all['setup_pending'] === true
             && $this->withoutValues !== null && ($this->withoutValues)() === true) $all['ui_level'] = 'beginner';
         return $this->memo = $all;
@@ -648,6 +657,17 @@ final class SettingsService
     /** @var array<string,mixed> v3.6.0 — der gespeicherte Teil (ohne Defaults) zum Memo */
     private array $memoUser = [];
     private int $memoGen = -1;
+    /** @var string|null v3.15.1 (#160) — fileKey() zum Memo; null: das Memo hängt an mehr als settings.json */
+    private ?string $memoKey = null;
+
+    /** Stand von settings.json: eigene Schreibvorgänge und die Datei selbst (Inode, Größe, Zeit) */
+    private function fileKey(): string
+    {
+        $path = $this->store->path('settings.json');
+        clearstatcache(true, $path);
+        $st = @stat($path);
+        return $this->store->generationOf('settings.json') . '|' . ($st === false ? '-' : $st['ino'] . '|' . $st['size'] . '|' . $st['mtime']);
+    }
 
     /**
      * v3.6.0 — Hat jemand die Angabe eingetragen? Wahr, wenn `settings.json`

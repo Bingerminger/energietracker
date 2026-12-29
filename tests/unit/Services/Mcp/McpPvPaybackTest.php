@@ -76,6 +76,39 @@ final class McpPvPaybackTest extends McpReadTestCase
         self::assertSame(['value' => 108.0, 'unit' => 'EUR', 'basis' => 'estimated', 'uncertain' => ['annualised'], 'derived' => true], $out['benefit_per_year']);
     }
 
+    /**
+     * v3.15.1 (#155) — Monate ohne Strompreis zählen nicht als 0 €: Ihre Zahl steht dabei, und die Ersparnis nennt den Grund.
+     * Ohne einen einzigen bekannten Monat gibt es keinen Nutzen je Jahr und kein Datum.
+     */
+    public function testMonthsWithoutAPriceAreCountedAndNamed(): void
+    {
+        $this->store->write('pv_einspeisung/meters.json', []);
+        $gen = (string)$this->meters->create('pv_erzeugung', ['name' => 'Balkon', 'installed_on' => '2025-01-01', 'plug_in' => true,
+            'investment_eur' => '700', 'commissioned_on' => '2025-02-01'])['id'];
+        $strom = (string)$this->meters->defaultId('strom');
+        foreach (['pv_erzeugung' => [$gen, 40], 'strom' => [$strom, 160]] as $u => [$id, $perMonth]) {
+            $dev = $this->meters->get($u, $id)['devices'][0]['id'];
+            $this->store->write("$u/readings.json", array_map(fn(int $i) => ['id' => "$u$i", 'meter_id' => $id, 'device_id' => $dev,
+                'date' => date('Y-m-d', (int)strtotime("2025-02-01 +$i months")), 'counter' => (float)($i * $perMonth)], range(0, 14)));
+        }
+        $this->settings->set(['pv_assumed_self_consumption_pct' => 75]);
+        $pb = fn(): array => $this->callTool('get_overview', [], $this->context('mcp', '2026-04-02'))['pv_payback'] ?? self::fail('pv_payback fehlt');
+
+        $out = $pb();
+        self::assertSame(14, $out['months_without_price'], 'kein Vertrag: Februar 2025 bis März 2026');
+        self::assertSame(['price_missing'], $out['benefit_since_commissioning']['uncertain'], 'die 0 ist keine Aussage');
+        foreach (['benefit_per_year', 'break_even', 'months_without_readings'] as $k) self::assertArrayNotHasKey($k, $out);
+
+        // Vertrag ab 01.11.2025: fünf Monate × 40 kWh × 75 % × 32 ct = 48 €, aufs Jahr 115,20 €. Erfasst sind 14 Monate, bekannt
+        // fünf: Der Wert je Jahr bleibt eine Hochrechnung
+        $this->contracts->create('strom', ['meter_id' => $strom, 'provider' => 'Netz', 'start' => '2025-11-01',
+            'working_prices' => [['from' => '2025-11-01', 'ct_per_kwh' => 32.0]]]);
+        $out = $pb();
+        self::assertSame(9, $out['months_without_price']);
+        self::assertSame([48.0, ['price_missing']], [$out['benefit_since_commissioning']['value'], $out['benefit_since_commissioning']['uncertain']]);
+        self::assertSame([115.2, 'estimated', ['annualised']], [$out['benefit_per_year']['value'], $out['benefit_per_year']['basis'], $out['benefit_per_year']['uncertain']]);
+    }
+
     /** Eine Anlage mit Investition, aber ohne Einspeisezähler und ohne Haken: nichts gemessen, nichts angenommen. */
     public function testWithoutFeedInMeterAndWithoutTickNothingIsMeasured(): void
     {

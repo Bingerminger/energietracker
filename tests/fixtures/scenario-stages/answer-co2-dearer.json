@@ -138,7 +138,8 @@
                 "meter_id": "m_gas_haus",
                 "name": "Gaszähler",
                 "unit": "kWh",
-                "behind": null
+                "behind": null,
+                "base_eur_month": 12.9
             },
             {
                 "key": "strom",
@@ -147,7 +148,8 @@
                 "meter_id": "m_strom_haus",
                 "name": "Hauptzähler Strom",
                 "unit": "kWh",
-                "behind": null
+                "behind": null,
+                "base_eur_month": 12.9
             },
             {
                 "key": "wasser",
@@ -156,7 +158,8 @@
                 "meter_id": "m_wasser_haupt",
                 "name": "Hauptzähler",
                 "unit": "m3",
-                "behind": null
+                "behind": null,
+                "base_eur_month": null
             }
         ],
         "uncounted": [

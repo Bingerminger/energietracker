@@ -752,6 +752,29 @@ function serve(dir, port) {
       } else if (leverTiles.some(Boolean)) {
         errors.push(`${persona}: Kachel „Dein Hebel“ ohne Viertelstunden`);
       }
+      // v3.15.1 (#146) — ein Miethaushalt beginnt in der Werkstatt zur Miete: Start, Stufe 3 und der Klick auf „Eigenheim“ sind vorgerechnet
+      if (pSettings.wohnverhaeltnis === 'miete') {
+        const wk = await import(pathToFileURL(join(out, 'public/js/views/werkstatt.js')).href);
+        wk.forgetWerkstatt();
+        w.localStorage.removeItem('et-wk-tenant');
+        w.location.hash = `#/forecast?p=${persona}`;
+        await settle();
+        const K = () => w.document.querySelector('#ws-stages');
+        const live = () => K()?.querySelector('[data-seg="tenant"][aria-pressed="true"]')?.dataset.v;
+        const hint = () => K()?.querySelector('[data-role="wk-alerts"] .infobox')?.textContent || '';
+        const at = [`Start ${live()}${hint()}`];
+        K()?.querySelector('[data-stage="3"]')?.click();
+        await settle();
+        const plug = !!K()?.querySelector('[data-seg="plug"]');
+        at.push(`Stufe 3 ${hint()}`);
+        K()?.querySelector('[data-seg="tenant"][data-v="false"]')?.click();
+        await settle(); await sleep(700); await settle();
+        at.push(`Eigenheim ${live()}${hint()}`);
+        t(`Beispielhaushalt ${persona}: Werkstatt beginnt zur Miete, Stufe 3 und „Eigenheim“ ohne „nur Beispiele“`,
+          plug && at.join(' · ') === 'Start true · Stufe 3  · Eigenheim false', at.join(' · '));
+        wk.forgetWerkstatt();
+        w.localStorage.removeItem('et-wk-tenant');
+      }
       const pMisses = [...(w.__etDemoMisses || [])];
       t(`Beispielhaushalt ${persona}: ${pRoutes.length} Seiten × 2 Stufen ohne Lücke`,
         pMisses.length === 0 && errors.length === pErrors, [...pMisses.slice(0, 5), ...errors.slice(pErrors, pErrors + 3)].join(' · '));

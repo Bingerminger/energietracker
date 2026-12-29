@@ -1298,6 +1298,8 @@ async function openImportPeriodsModal(u, meter) {
 /**
  * v3.13.0 (Paket K1) — die gelesenen Zeilen nach Datum, je Zeile der vorige und der nächste Stand aus Bestand und
  * Datei: eine Regel für die Rückfragen der Vorschau und die Abstände der Erwartung nach dem Wetter.
+ * v3.15.1 (#141) — welchen gespeicherten Stand eine Zeile trifft, sagt der Server je Zeile (`effect`, `replaces`): am
+ * Tauschtag der desselben Geräts, bei mehreren Zeilen eines Tages nur die letzte.
  */
 export function previewRows(preview, existing) {
   const rows = [...(preview?.rows || [])].map((r, i) => ({ ...r, i })).sort((a, b) => a.date.localeCompare(b.date) || a.i - b.i);
@@ -1308,12 +1310,12 @@ export function previewRows(preview, existing) {
     const prev = [prevExisting, prevFile].filter(Boolean).sort((a, b) => a.date.localeCompare(b.date)).pop() || null;
     // v3.12.0 (Skeptiker M7) — der nächste Stand aus Bestand und Datei
     const nextExisting = existing.filter(e => e.date > r.date && !e.is_future && !e.is_suspect).sort((a, b) => a.date.localeCompare(b.date))[0] || null;
-    const nextFile = rows.slice(idx + 1).filter(p => p.date > r.date)[0] || null;
+    const nextFile = rows.slice(idx + 1).filter(p => p.date > r.date && p.effect !== 'superseded')[0] || null;
     const next = [nextExisting, nextFile].filter(Boolean).sort((a, b) => a.date.localeCompare(b.date))[0] || null;
     // v3.13.0 (Paket K2e) — der gespeicherte Stand dieses Tags, den die Zeile mit einem anderen Wert überschreibt
-    const same = existing.find(e => e.date === r.date && e.id) || null;
+    const same = existing.find(e => e.id && (r.effect ? e.id === r.replaces : e.date === r.date)) || null;
     const replaces = same && Number(same.counter) !== Number(r.counter) ? same : null;
-    return { r, prev, next, replaces };
+    return { r, prev, next, replaces, same };
   });
 }
 
@@ -1371,16 +1373,20 @@ export function importResultText(res) {
   return t('meters.import.result', { imported: n(res?.imported), overwritten: n(res?.overwritten), unchanged: n(res?.unchanged), skipped: n(res?.skipped) });
 }
 
-function previewHtml(u, meter, preview, existing, weather = new Map(), sorted = previewRows(preview, existing)) {
+export function previewHtml(u, meter, preview, existing, weather = new Map(), sorted = previewRows(preview, existing)) {
   const unit = u.unit || '';
   const today = todayIso();
   const byDate = new Map(existing.map(e => [e.date, e]));
   const typical = typicalPerDay(existing.filter(e => (e.meter_id ?? meter.id) === meter.id));
   const dates = sorted.map(x => x.r.date);
+  // v3.15.1 (#141) — die Wirkung, die der Import hat (Server, Trockenlauf): Vorschau und Ergebnis nennen dieselben Zahlen.
+  // Eine Zeile, die eine spätere desselben Tages ablöst (superseded), ändert nichts; am Tauschtag zählen beide Zeilen
+  const superseded = new Set(sorted.filter(x => x.r.effect === 'superseded').map(x => x.r.date));
   let counts = { new: 0, overwrite: 0, same: 0, flagged: 0 };
-  const items = sorted.map(({ r, prev, next }) => {
-    const old = byDate.get(r.date) || null;
-    const effect = !old ? 'new' : Number(old.counter) === Number(r.counter) ? 'same' : 'overwrite';
+  const items = sorted.map(({ r, prev, next, same }) => {
+    const old = r.effect ? same : byDate.get(r.date) || null;
+    const effect = r.effect ? (r.effect === 'superseded' ? 'same' : r.effect)
+      : !old ? 'new' : Number(old.counter) === Number(r.counter) ? 'same' : 'overwrite';
     const issues = checkReading({
       value: Number(r.counter), date: r.date, today, prev, typical,
       // v3.15.0 (#111) — mit den Ständen: am Tauschtag entscheidet der Stand das Gerät (lib/plausibility.js)
@@ -1389,7 +1395,7 @@ function previewHtml(u, meter, preview, existing, weather = new Map(), sorted = 
       expected: prev ? weather.get(`${prev.date}|${r.date}`) ?? null : null,
     });
     const notes = issues.map(i => issueText(i, { unit, date: r.date }));
-    if (dates.indexOf(r.date) !== dates.lastIndexOf(r.date)) notes.push(t('meters.import.duplicate'));
+    if (r.effect ? superseded.has(r.date) : dates.indexOf(r.date) !== dates.lastIndexOf(r.date)) notes.push(t('meters.import.duplicate'));
     counts[effect]++;
     if (notes.length) counts.flagged++;
     return { r, effect, old, notes };
@@ -1403,7 +1409,7 @@ function previewHtml(u, meter, preview, existing, weather = new Map(), sorted = 
   const errs = preview.errors || [];
   const importable = counts.new + counts.overwrite + counts.same;
   const effectText = (x) => x.effect === 'overwrite'
-    ? t('meters.import.effect.overwrite', { counter: `${fmt.dec(x.old.counter, 3)} ${unit}` })
+    ? t('meters.import.effect.overwrite', { counter: `${fmt.dec(x.old?.counter, 3)} ${unit}` })
     : t('meters.import.effect.' + x.effect);
   return `
     <div class="import-preview">

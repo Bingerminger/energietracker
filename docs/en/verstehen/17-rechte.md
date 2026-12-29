@@ -328,11 +328,16 @@ it finds the group from annual consumption (mean of up to the last three full
 calendar years, otherwise projected from the bill, otherwise no check), from the
 capacity of the feed-in meters and from an agreement under § 14a EnWG on the
 contract: a module 1 reduction or *(v3.15.0)* the mark “§ 14a module 2: separate
-metering point” on the contract of a separate metering point. More than 1 € above
+metering point” on the contract of a separate metering point. Module 1 counts
+*(v3.15.1)* from the day it starts on the contract until an entry with €0; if it
+starts or ends within the period of the bill, the app splits the cap by days and
+says so (from 1 October: 273 days at €30 and 92 at €50 are €35.04). Up to v3.15.0
+any entry was enough, even one for next year. More than 1 € above
 the cap gives a note. Only the days from
 2026-01-01 are checked; the amounts of older versions are not documented.
 
-<!-- doc-claim: metering-one-year --> **A year stays a year** *(v3.13.0)*: a bill
+<!-- doc-claim: metering-one-year -->
+**A year stays a year** *(v3.13.0)*: a bill
 covering **exactly one year** (anniversary to anniversary, 365 or 366 days) and
 a calendar year from your readings are taken as they are; only a shorter or
 longer period is converted to 365 days, quantity and amount alike (366 days

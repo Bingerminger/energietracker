@@ -166,4 +166,106 @@ final class BalanceMeasuredTest extends ServiceTestCase
         self::assertEqualsWithDelta(292.0 + 108.0 + 12.0 * 19 / 31 - 900.0 - 100.0 * 19 / 31 - 80.0, $c['balance_measured']['balance'], 0.01);
         self::assertEqualsWithDelta(-633.94, $c['balance_measured']['balance'], 0.005);
     }
+
+    // ── v3.15.1 — ein Vertrag, der mitten im Monat endet oder beginnt ──
+    //
+    // Die Monatszeile trägt je Vertrag nur die Kosten seiner Tage. Reicht das Gemessene nicht so weit wie die Zeilen (letzter Stand
+    // geschätzt) oder ist der Zähler eine Gruppe (HT/NT), teilte die Karte diesen Anteil noch einmal nach den Tagen des ganzen
+    // Monats. Bis v3.15.0 fehlten so Kosten, die „Rechnung prüfen“ mitzählt.
+    //
+    // Erfundenes Haus, 10 kWh am Tag (Gruppe: HT 10, NT 5), 30 ct, Vertragswechsel am 16.06.2025. Von Hand:
+    //   Vertrag A 01.01. bis 15.06.: 166 Tage × 10 × 0,30 = 498,00 €, in der Gruppe × 15 = 747,00 €.
+
+    private const CHANGE_DAYS = ['2025-01-01' => 0, '2025-06-01' => 151, '2025-07-01' => 181, '2025-08-01' => 212];
+
+    /**
+     * @param array<string,float> $perDay Zählername → kWh am Tag
+     * @param array<string,int> $days Ablesetag → Tage seit dem 01.01.2025
+     * @param list<string> $estimated geschätzte Stände
+     * @return array<string,mixed> Zähler oder Gruppe
+     */
+    private function changeHouse(array $perDay, array $days = self::CHANGE_DAYS, array $estimated = []): array
+    {
+        foreach (['meters', 'readings', 'contracts', 'meter_groups'] as $pot) $this->store->write("strom/$pot.json", []);
+        $group = count($perDay) > 1 ? (string)$this->meters->createGroup('strom', ['name' => 'HT/NT'])['id'] : null;
+        $all = []; $id = '';
+        foreach ($perDay as $name => $kwh) {
+            $m = $this->meters->create('strom', ['name' => $name, 'installed_on' => '2025-01-01']);
+            $id = (string)$m['id'];
+            if ($group !== null) $this->meters->update('strom', $id, ['meter_group_id' => $group]);
+            foreach ($days as $d => $n) {
+                $all[] = ['id' => "r_{$id}_$d", 'meter_id' => $id, 'device_id' => $m['devices'][0]['id'], 'date' => $d, 'counter' => $n * $kwh,
+                          'price_cents' => null, 'note' => '', 'is_estimated' => in_array($d, $estimated, true), 'is_future' => false];
+            }
+        }
+        $this->store->write('strom/readings.json', $all);
+        return $group !== null ? $this->meters->groupTarget('strom', $group) : $this->meters->get('strom', $id);
+    }
+
+    /** Verträge A bis 15.06. und B ab 16.06. (ohne B endet der Zähler ohne Nachfolger). */
+    private function changeContracts(array $target, bool $successor = true): void
+    {
+        $of = !empty($target['is_group']) ? ['meter_group_id' => $target['id']] : ['meter_id' => $target['id']];
+        $this->contracts->create('strom', $of + ['provider' => 'A', 'start' => '2025-01-01', 'end' => '2025-06-15', 'auto_renews' => false,
+            'working_prices' => [['from' => '2025-01-01', 'ct_per_kwh' => 30.0]]]);
+        if ($successor) $this->contracts->create('strom', $of + ['provider' => 'B', 'start' => '2025-06-16', 'working_prices' => [['from' => '2025-06-16', 'ct_per_kwh' => 30.0]]]);
+    }
+
+    /** @return array<string,array{0:string,1:string,2:float,3:float}> Versorger → [von, bis, Arbeitskosten der Karte, dieselben in „Rechnung prüfen“] */
+    private function cards(array $target): array
+    {
+        $out = [];
+        foreach ($this->consumption->contractStatus('strom', $target, '2025-08-10')['contracts'] as $c) {
+            $b = $c['balance_measured'];
+            $out[(string)$c['provider']] = [$b['from'], $b['until'], (float)$b['energy_cost'],
+                (float)$this->consumption->billBreakdown('strom', $target, $b['from'], $b['until'])['totals']['energy_cost']];
+        }
+        return $out;
+    }
+
+    /** Mit echtem letztem Stand stimmte es schon; mit geschätztem zählten vom Juni 15 × 15 ÷ 30 statt 15 Tage (475,50 €). */
+    public function testTheEndedContractWithAnEstimatedLastReading(): void
+    {
+        $m = $this->changeHouse(['Haus' => 10.0]);
+        $this->changeContracts($m);
+        self::assertSame(['2025-01-01', '2025-06-16', 498.0, 498.0], $this->cards($m)['A']);
+        $m = $this->changeHouse(['Haus' => 10.0], self::CHANGE_DAYS, ['2025-08-01']);
+        $this->changeContracts($m);
+        self::assertSame(['A' => ['2025-01-01', '2025-06-16', 498.0, 498.0], 'B' => ['2025-06-16', '2025-07-01', 45.0, 45.0]], $this->cards($m));
+    }
+
+    /** Eine Gruppe rechnet immer je Mitglied bis zum letzten gemeinsamen Stand, auch mit echten Ständen (bis v3.15.0 713,25 €). */
+    public function testTheEndedGroupContract(): void
+    {
+        $g = $this->changeHouse(['HT' => 10.0, 'NT' => 5.0]);
+        $this->changeContracts($g);
+        self::assertSame(['A' => ['2025-01-01', '2025-06-16', 747.0, 747.0], 'B' => ['2025-06-16', '2025-08-01', 207.0, 207.0]], $this->cards($g));
+    }
+
+    /** Ohne Nachfolger trägt die Zeile die Vertragstage selbst (`contract_from`, `contract_until`): dieselbe Rechnung. */
+    public function testAContractEndingWithoutSuccessor(): void
+    {
+        $g = $this->changeHouse(['HT' => 10.0, 'NT' => 5.0]);
+        $this->changeContracts($g, false);
+        self::assertSame(['A' => ['2025-01-01', '2025-06-16', 747.0, 747.0]], $this->cards($g));
+    }
+
+    /** Endet das Gemessene im selben Monat (20.06.), zählen von B die vier Tage 16. bis 19.: 4 × 10 × 0,30 = 12,00 € (bis v3.15.0 28,50 €). */
+    public function testTheNewContractUntilTheLastRealReadingOfTheSameMonth(): void
+    {
+        $m = $this->changeHouse(['Haus' => 10.0], ['2025-01-01' => 0, '2025-06-01' => 151, '2025-06-20' => 170, '2025-07-01' => 181], ['2025-07-01']);
+        $this->changeContracts($m);
+        self::assertSame(['A' => ['2025-01-01', '2025-06-16', 498.0, 498.0], 'B' => ['2025-06-16', '2025-06-20', 12.0, 12.0]], $this->cards($m));
+    }
+
+    /** Wechsel zum Monatsersten: kein geteilter Monat, wie bisher. 151 Tage × 15 × 0,30 = 679,50 €, danach 61 Tage = 274,50 €. */
+    public function testAChangeOnTheFirstOfAMonth(): void
+    {
+        $g = $this->changeHouse(['HT' => 10.0, 'NT' => 5.0]);
+        foreach ([['A', '2025-01-01', '2025-05-31'], ['B', '2025-06-01', null]] as [$p, $from, $to]) {
+            $this->contracts->create('strom', ['meter_group_id' => $g['id'], 'provider' => $p, 'start' => $from, 'end' => $to, 'auto_renews' => false,
+                'working_prices' => [['from' => $from, 'ct_per_kwh' => 30.0]]]);
+        }
+        self::assertSame(['A' => ['2025-01-01', '2025-06-01', 679.5, 679.5], 'B' => ['2025-06-01', '2025-08-01', 274.5, 274.5]], $this->cards($g));
+    }
 }

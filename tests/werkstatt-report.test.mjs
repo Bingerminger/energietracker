@@ -91,6 +91,13 @@ for (const name of FIX) {
     + 'Danach sind es **142\u00A0€ weniger**, zu Preisen von heute. Ab 2028 mit dem CO₂-Preis (150\u00A0€/t): jeden Monat **23\u00A0€ weniger** als zu Preisen von heute.', upToPaid(fx('answer-co2-loan').response));
   t('CO₂ (F8): gleicher Aufschlag auf beiden Seiten ohne Zusatz', upToPaid(fx('answer-co2-pv').response) === '**10.500\u00A0€** vom Ersparten. Dafür zahlt ihr **79\u00A0€ weniger** im Monat.'
     && W.co2MonthView(fx('answer-co2-pv').response) === null && W.co2View(fx('answer-co2-pv').response) !== null, upToPaid(fx('answer-co2-pv').response));
+  // v3.15.1 (#144) — ein Kredit über den Verlauf hinaus: die Restschuld im selben Absatz, nach dem Satz zu „bezahlt“ (Bericht gleich,
+  // WorkshopMoneyRulesTest); ohne Restschuld kein Satz
+  const long = structuredClone(fx('answer-heat-pump').response); long.money.rest_debt_eur = 4321.4;
+  const last = (r) => { const p = W.answerParts(r) || []; return p[p.length - 1]; };
+  t('Restschuld: Satz nach „bezahlt“', last(long).key === 'werkstatt.result.restDebt' && (W.answerParts(long) || []).at(-2).paid === true
+    && fill(last(long).key, last(long).params) === 'Nach 20 Jahren sind noch **4.321\u00A0€** vom Kredit offen, im Plus sind sie schon abgezogen.', JSON.stringify(last(long)));
+  t('Restschuld: ohne sie kein Satz', last(fx('answer-heat-pump').response).paid === true);
   // Grenze „unter 1 €/Monat“ ungerundet: 0,60 € im Monat entfällt (gerundet stünde „1 €“ da), 1,00 € bleibt (Bericht gleich)
   const edge = (perMonth) => { const r = structuredClone(fx('answer-co2-loan').response); r.money.co2.with_eur_year = r.money.co2.reference_eur_year - perMonth * 12; return r; };
   t('CO₂ (F8): 0,60 € im Monat ohne Zusatz', W.co2MonthView(edge(0.6)) === null && !upToPaid(edge(0.6)).includes('CO₂'), upToPaid(edge(0.6)));
@@ -138,6 +145,19 @@ for (const name of FIX) {
   t('Demo: mit dem Vorschlag des Starts, wie die Seite ihn wählt', eq(bodies[0], W.reportBody(s0, carriers, c0, 'full')) && c0 != null);
   t('Demo: Datei je Umfang', demoFileName(`${W.REPORT_PATH}?detail=full`) === 'api/forecast/scenario/stages/report-detail-full.pdf'
     && demoFileName(`${W.REPORT_PATH}?detail=short`) === 'api/forecast/scenario/stages/report-detail-short.pdf');
+
+  // v3.15.1 (#146) — Wohnen am Anfang: ohne eigene Wahl die Einstellung „Ich wohne“; Start und fertiger Bericht eines Miethaushalts
+  const at = (chosen, set) => W.startTenant?.(chosen, set);
+  t('Wohnen: ohne eigene Wahl gilt die Einstellung', at(null, { wohnverhaeltnis: 'miete' }) === true && at(null, { wohnverhaeltnis: 'eigentum' }) === false && at(null, {}) === false && at(undefined, null) === false);
+  t('Wohnen: die eigene Wahl auf dem Gerät geht vor', at('0', { wohnverhaeltnis: 'miete' }) === false && at('1', { wohnverhaeltnis: 'eigentum' }) === true);
+  const rent = W.initialState({ tenant: true });
+  t('Anfang zur Miete: der Start des Haushalts, nicht „Eigenheim“', W.isStartState(rent, carriers, { tenant: true }) && !W.isStartState(s0, carriers, { tenant: true })
+    && !W.isStartState(rent, carriers) && W.isStartState({ ...rent, stage: 3 }, carriers, { tenant: true }));
+  const rentStart = fx('answer-tenant').response;
+  const rentBodies = W.demoReportBodies(['strom'], rentStart, { tenant: true });
+  const plug = W.currentChoice(rent, rentStart.search);
+  t('Demo zur Miete: der Bericht mit dem Balkonkraftwerk des Starts', plug?.plug === true && rentBodies.length === W.DEMO_REPORT_DETAILS.length
+    && eq(rentBodies[0], W.reportBody(rent, ['strom'], plug, 'full')) && rentBodies[0].search.tenant === true && rentBodies[0].invest.plug_kwp === W.PLUG_KWP, JSON.stringify(rentBodies[0]));
 }
 
 // ── Knopf auf jeder Stufe (views/werkstatt.js) ───────────────────────
@@ -145,7 +165,15 @@ for (const name of FIX) {
   const src = read('public/js/views/werkstatt.js');
   t('Knopf: in Stufe 1, Stufe 2 und im Ergebnis von Stufe 3', (src.match(/\$\{reportHtml\(\)\}/g) || []).length === 3);
   t('Knopf: kein versteckter Platzhalter mehr', !/data-role="wk-pdf"/.test(src));
-  t('Knopf: Demo nur am Anfang, sonst ein Satz', /isStartState\(st, carriers\)/.test(src) && /werkstatt\.report\.demoOnly/.test(src));
+  // v3.15.1 (#146) — verglichen wird mit dem Start des Haushalts (Einstellung „Ich wohne“), nicht mit der Wahl auf der Seite
+  t('Knopf: Demo nur am Anfang, sonst ein Satz', /isStartState\(st, carriers, \{ tenant: W\.startTenant\(null, settings\) \}\)/.test(src) && /werkstatt\.report\.demoOnly/.test(src));
+  const build = read('tools/build-demo.mjs');
+  t('Demo: der Bau nimmt den Start des Haushalts für Wege und Bericht', build.includes('const tenant = startTenant(null, settingsNow);')
+    && /demoWalk\([\s\S]*?\{ example: persona === 'showcase', tenant \}\)/.test(build) && /demoReportBodies\([^;]*, \{ tenant \}\)/.test(build));
+  // v3.15.1 (#144) — der Rechenweg von Stufe 3 nennt Ersatz, Preisentwicklung und Restschuld wie der Bericht (WorkshopReportModel::paidMore)
+  t('Rechenweg: Ersatz, Preisentwicklung und Restschuld stehen hinter „bezahlt“', /\+ paidMore\(v\);/.test(src)
+    && ['paidReplace', 'paidGrowth'].every(k => src.includes(`t('werkstatt.report.way.money.${k}', { list: `)) && src.includes("rich('werkstatt.result.restDebt', { years: v.horizon_years"));
+  t('Rechenweg: Leerzeichen zwischen Prozent und Betrag', src.includes('%: ${m(g.saving_eur_year)}'));
 }
 
 console.log(`\n  werkstatt-report: ${pass} bestanden, ${fail} fehlgeschlagen`);

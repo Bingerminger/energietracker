@@ -27,6 +27,10 @@ use Energietracker\Config\Utilities;
  *
  * weightedSpot() liefert den Dynamik-Check mit eigenem Lastgang: je Monat das
  * nach Verbrauch gewichtete Börsenmittel statt des einfachen Monatsmittels.
+ * v3.15.1 (#135) — Lastgang ist der Verbrauch, den der Vertrag des Ziels rechnet
+ * (billedSeries()): ohne Subzähler mit eigenem Vertrag, bei einer Gruppe die
+ * Summe ihrer Zählwerke. Bis v3.15.0 meinte die Menge den Rest und der
+ * Börsenpreis das ganze Haus.
  */
 final class FlexibilityService
 {
@@ -39,6 +43,7 @@ final class FlexibilityService
         private IntervalService $intervals,
         private MeterService $meters,
         private ContractService $contracts,
+        private ?ConsumptionService $consumption = null,   // v3.15.1 (#135) — Subzähler mit eigenem Vertrag
     ) {}
 
     /** @return array<string,mixed> */
@@ -106,7 +111,7 @@ final class FlexibilityService
     {
         $out = [];
         for ($y = (int)substr($fromYm, 0, 4); $y <= (int)substr($toYm, 0, 4); $y++) {
-            $e = $this->intervals->energy($utility, $meterId, $y);
+            $e = $this->billedSeries($utility, $meterId, $y);
             $p = $this->intervals->prices($y);
             if ($e === null || $p === null) continue;
             $month = $this->intervals->localClock($y)['month'];
@@ -140,7 +145,7 @@ final class FlexibilityService
     {
         $out = [];
         for ($y = (int)substr($fromYm, 0, 4); $y <= (int)substr($toYm, 0, 4); $y++) {
-            $e = $this->intervals->energy($utility, $meterId, $y);
+            $e = $this->billedSeries($utility, $meterId, $y);
             if ($e === null) continue;
             $p = $this->intervals->prices($y);
             $month = $this->intervals->localClock($y)['month'];
@@ -206,7 +211,114 @@ final class FlexibilityService
         return $out;
     }
 
+    /**
+     * v3.15.1 (#135) — Zähler, deren Viertelstunden für den Lastgang des Ziels fehlen, obwohl andere da sind: ein Subzähler
+     * mit eigenem Vertrag oder ein Zählwerk der Gruppe ohne eine Reihe im Zeitraum. Dann rechnet der Monat mit dem
+     * Monatsmittel, und die Karte nennt sie.
+     *
+     * @return list<array{id:string,name:string}>
+     */
+    public function missingSeries(string $utility, string $targetId, string $fromYm, string $toYm): array
+    {
+        [$own, $subs] = $this->billedMeters($utility, $targetId);
+        if ($subs === [] && count($own) < 2) return [];
+        $has = function (array $m) use ($utility, $fromYm, $toYm): bool {
+            for ($y = (int)substr($fromYm, 0, 4); $y <= (int)substr($toYm, 0, 4); $y++) {
+                if ($this->intervals->energy($utility, (string)$m['id'], $y) !== null) return true;
+            }
+            return false;
+        };
+        if (array_filter($own, $has) === []) return [];
+        // ein Subzähler nur, wenn sein Vertrag im Zeitraum rechnet
+        $until = date('Y-m-d', (int)strtotime("$toYm-01 +1 month"));
+        $subs = array_filter($subs ?? [], fn($s) => array_filter($this->contracts->segmentsWithin($s['contracts'], $s['cuts'], "$fromYm-01", $until),
+            fn($seg) => $seg['contract'] !== null) !== []);
+        $out = [];
+        foreach ([...$own, ...array_column($subs, 'meter')] as $m) {
+            if (!$has($m)) $out[] = ['id' => (string)$m['id'], 'name' => (string)(($m['name'] ?? '') ?: $m['id'])];
+        }
+        return $out;
+    }
+
     // ── intern ───────────────────────────────────────────────────────────
+
+    /**
+     * v3.15.1 (#135) — die Zähler hinter der Menge eines Ziels: der Zähler bzw. die Zählwerke der Gruppe, die zählen, und die
+     * Subzähler, die nach eigenem Vertrag rechnen (die eine Regel: ConsumptionService::deductingSubmeters).
+     *
+     * @return array{0:list<array<string,mixed>>,1:?list<array<string,mixed>>} Subzähler null: nicht bekannt
+     */
+    private function billedMeters(string $utility, string $targetId): array
+    {
+        $target = $this->meters->target($utility, $targetId);
+        if ($target === null) return [[['id' => $targetId]], []];
+        $own = empty($target['is_group']) ? [$target] : $this->meters->groupSumMembers($utility, $targetId);
+        $ids = array_map(fn($m) => (string)$m['id'], $own);
+        $behind = array_filter($this->meters->list($utility), fn($m) => in_array((string)($m['parent_meter_id'] ?? ''), $ids, true));
+        if ($behind === []) return [$own, []];
+        return [$own, $this->consumption?->deductingSubmeters($utility, $target)];
+    }
+
+    /**
+     * v3.15.1 (#135) — Viertelstunden, die der Vertrag des Ziels rechnet, passend zur Menge der Monatszeile
+     * (ConsumptionService::billedQuantity): die Reihe des Zählers, bei einer Gruppe die Summe ihrer Zählwerke, minus die
+     * Subzähler an den Tagen, an denen sie nach eigenem Vertrag rechnen; je Viertelstunde nicht unter 0. Fehlt einer der
+     * nötigen Werte, ist die Viertelstunde nicht bekannt (null), und der Monat fällt unter MIN_COVERAGE auf das Monatsmittel.
+     * Ein Zähler ohne Subzähler: genau seine Reihe.
+     *
+     * @return list<?float>|null
+     */
+    private function billedSeries(string $utility, string $targetId, int $year): ?array
+    {
+        [$own, $subs] = $this->billedMeters($utility, $targetId);
+        if ($subs === null || $own === []) return null;
+        if ($subs === [] && count($own) === 1) return $this->intervals->energy($utility, (string)$own[0]['id'], $year);
+        // Preis und Abdeckung lesen dieselbe Reihe: einmal je Anfrage zusammensetzen
+        $gen = $this->intervals->generation();
+        if ($this->billedMemo['gen'] !== $gen) $this->billedMemo = ['gen' => $gen, 'series' => []];
+        $key = "$utility|$targetId|$year";
+        if (!array_key_exists($key, $this->billedMemo['series'])) $this->billedMemo['series'][$key] = $this->composeSeries($utility, $own, $subs, $year);
+        return $this->billedMemo['series'][$key];
+    }
+
+    /** @var array{gen:int,series:array<string,?list<?float>>} zusammengesetzte Reihen einer Schreibgeneration */
+    private array $billedMemo = ['gen' => -1, 'series' => []];
+
+    /**
+     * @param list<array<string,mixed>> $own  Zähler bzw. Zählwerke
+     * @param list<array<string,mixed>> $subs Subzähler mit eigenem Vertrag (ConsumptionService::deductingSubmeters)
+     * @return list<?float>|null
+     */
+    private function composeSeries(string $utility, array $own, array $subs, int $year): ?array
+    {
+        $out = $this->intervals->energy($utility, (string)$own[0]['id'], $year);
+        foreach (array_slice($own, 1) as $m) {
+            $e = $out === null ? null : $this->intervals->energy($utility, (string)$m['id'], $year);
+            if ($e === null) return null;
+            foreach ($out as $i => $v) $out[$i] = $v === null || $e[$i] === null ? null : $v + $e[$i];
+        }
+        if ($out === null || $subs === []) return $out;
+        $day = $this->intervals->localClock($year)['day'];
+        $touched = false;
+        foreach ($subs as $s) {
+            // Tage mit eigenem Vertrag je Abschnitt, nicht je Viertelstunde
+            $on = [];
+            foreach ($this->contracts->segmentsWithin($s['contracts'], $s['cuts'], "$year-01-01", ($year + 1) . '-01-01') as $seg) {
+                if ($seg['contract'] === null) continue;
+                $from = (int)date('z', (int)strtotime($seg['from']));
+                for ($d = $from; $d < $from + $seg['days']; $d++) $on[$d] = true;
+            }
+            if ($on === []) continue;
+            $touched = true;
+            $e = $this->intervals->energy($utility, (string)$s['meter']['id'], $year);
+            foreach ($out as $i => $v) {
+                if ($v === null || !isset($on[$day[$i]])) continue;
+                $out[$i] = ($e[$i] ?? null) === null ? null : $v - $e[$i];
+            }
+        }
+        // erst nach allen Subzählern: Rest unter 0 zählt nicht (wie die Rest-Abrechnung)
+        return $touched ? array_map(fn($v) => $v === null ? null : max(0.0, $v), $out) : $out;
+    }
 
     /** @return array<int,float> Monat → einfaches Börsenmittel */
     private function monthMeans(array $prices, array $month): array
@@ -405,12 +517,17 @@ final class FlexibilityService
      * Zeitfenster für Modul 3 je Monat: `grid_tou` des echten Vertrags, der am
      * Monatsersten gilt (Schattenverträge zählen nicht). v3.6.0 — öffentlich,
      * damit Ampel und Hebel (FlexibilityInsightService) dieselben Fenster lesen.
+     * v3.15.1 (#149) — für ein Zählwerk (HT, NT) auch der Vertrag seiner Gruppe, nach
+     * der Regel der Abrechnung (ConsumptionService::contractScope). Bis v3.15.0 fand die
+     * Suche nur Verträge am Zähler selbst; Modul 3 am Gruppenvertrag galt als nicht da.
      *
      * @return array<int,array<string,mixed>> Monat (1–12) → grid_tou
      */
     public function gridTouByMonth(string $meterId, int $year): array
     {
-        $list = array_values(array_filter($this->contracts->list('strom', $meterId), fn($c) => empty($c['is_shadow'])));
+        $list = $this->consumption !== null
+            ? $this->consumption->contractScope('strom', $this->meters->get('strom', $meterId) ?? ['id' => $meterId])[0]
+            : array_values(array_filter($this->contracts->list('strom', $meterId), fn($c) => empty($c['is_shadow'])));
         if ($list === []) return [];
         $byMonth = [];
         $vat = null;

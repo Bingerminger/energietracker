@@ -4,7 +4,8 @@
 //     bei einem noch nicht veröffentlichten Preis der Hinweis; bei „Weiß nicht“ die Spanne mit der Bitte nachzusehen;
 //     bei Rechnungen ohne CO₂-Betrag, für wie viele kg der Betrag gerechnet ist; eine Gaszeile bleibt, wie sie war.
 //   - Vertrag: Auswahl Ja, Nein, Weiß nicht; „Weiß nicht“ wird null.
-// Die Zeilen entsprechen dem, was Co2HeatEts1Test am Server prüft.
+// v3.15.1 (#151) — Karte „CO₂-Kosten teilen“: der gerechnete Teil und der Hinweis, wenn die Rechnungen nicht zum Zeitraum passen.
+// Die Zeilen entsprechen dem, was Co2HeatEts1Test und Co2TwoBillsInAYearTest am Server prüfen.
 //
 // Aufruf: node tests/co2-ets1.test.mjs
 // =====================================================================
@@ -39,6 +40,7 @@ const { initI18n, t: tr } = await import(`${JS}/lib/i18n.js`);
 const { setBillContext, countryValueHtml } = await import(`${JS}/components/info.js`);
 const U = await import(`${JS}/views/utility.js`);
 const C = await import(`${JS}/views/contracts.js`);
+const T = await import(`${JS}/views/tenancy.js`);
 await initI18n('de');
 // Länderwerte wie GET /api/countries (DE) sie trägt: je eine Zeile genügt für das ⓘ
 const yearRow = (y, v) => ({ valid_from: `${y}-01-01`, valid_to: `${y}-12-31`, value: v, utilities: null, sources: [] });
@@ -103,6 +105,18 @@ t('ab Experte wie der CO₂-Faktor und die Karte', form(null).querySelector('[da
 t('gespeichertes „ja“ ist gewählt', sel(form("yes")).value === 'yes');
 t('„Weiß nicht“ wird null', C.heatEts1Value(form('unknown')) === null);
 t('„Nein“ bleibt nein', C.heatEts1Value(form('no')) === 'no');
+
+console.log('Mietverhältnis: CO₂-Kosten teilen (#151)');
+const split = (r) => { const d = document.createElement('div'); d.innerHTML = T.co2Card({ supported: true, year: 2025, case: 'self_supplied', tenancy_id: 't_1', area_m2: 72,
+  days: 365, emissions_kg: 2086, kg_per_m2: 29, stage: 5, landlord_share_pct: 40, landlord_amount_eur: 54.61, checks: [], reductions: [], ...r }, 2025); return d; };
+let s = split({});
+t('ohne gerechneten Teil und Hinweis keine der beiden Zeilen', !s.querySelector('[data-role="co2-estimated"]') && !s.querySelector('[data-role="co2-checks"]'));
+s = split({ estimated_emissions_kg: 961.4 });
+t('gerechneter Teil genannt', s.querySelector('[data-role="co2-estimated"]')?.textContent === tr('co2cost.estimatedPart', { kg: '961' }));
+s = split({ checks: ['bill_days'], emission_days: 457 });
+t('Hinweis nennt beide Zahlen von Tagen', /(?<!\d)457 statt 365 Tage(?!\p{L})/u.test(s.querySelector('[data-role="co2-checks"]')?.textContent ?? ''), all(s));
+s = split({ case: 'central', checks: ['stage', 'amount'] });
+t('Hinweise der Zentralheizung wie bisher', s.querySelector('[data-role="co2-checks"]')?.innerHTML.split('<br>').length === 2 && !/undefined|\{/.test(all(s)));
 
 console.log(`\n${pass} bestanden, ${fail} fehlgeschlagen`);
 process.exit(fail ? 1 : 0);

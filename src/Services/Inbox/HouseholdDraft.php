@@ -2383,7 +2383,8 @@ final class HouseholdDraft
                         // ab dem ersten Termin, wenn kein Beginn genannt ist (wie Proposals über InvoicePrices::advancePlan)
                         $plan = InvoicePrices::advancePlan($this->docs[$id]['entry']);
                         $rhythm = $plan !== null ? array_intersect_key($plan, ['every_months' => 1, 'due_dates' => 1]) : [];
-                        $f = $this->date($id, 'advance_new_from') ?? ($rhythm !== [] ? $plan['from'] : null);
+                        // v3.15.1 (#139) — der Beginn aus dem Plan, auch wenn ein einzelner Termin ihn nennt
+                        $f = $plan['from'] ?? $this->date($id, 'advance_new_from');
                         $assumed = $f === null;
                         $to = $this->date($id, 'period_to');
                         if ($assumed && $to !== null) $f = InvoicePrices::assumedAdvanceFrom($to);   // v3.15.0 (N4, Lektion 26)

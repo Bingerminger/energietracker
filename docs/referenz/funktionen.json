@@ -1,6 +1,6 @@
 {
  "hinweis": "Quelle der Funktionsliste, von Hand gepflegt. Daraus schreibt tools/build-funktionen.mjs die Handbuchseite (docs/referenz/funktionsliste.md, deutsch und englisch), die Daten der Ansicht in der Hilfe (public/data/) und den Abschnitt der Projektseite (site/src/funktionen.mjs). tests/unit/Docs/FunktionslisteTest.php hält sie gegen den Code.",
- "version": "3.15.0",
+ "version": "3.15.1",
  "titel": {
   "de": "Funktionsliste: Was Energietracker kann",
   "en": "Feature list: What Energietracker can do"

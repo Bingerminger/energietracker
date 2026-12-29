@@ -108,6 +108,30 @@ final class HouseholdUsersTest extends ServiceTestCase
         self::assertSame('ok', $this->auth->checkLogin('', 'verwalter-neu')['status']);
     }
 
+    /**
+     * v3.15.1 (#157) — vom Proxy zurück zum Passwort: Personen gibt es, „admin“ gab es nie. Das neue Passwort gehört ihm,
+     * die Rollen aus dem Proxy-Betrieb bleiben. Legt die Umgebung den Proxy fest, bleibt er an und niemand kommt dazu.
+     */
+    public function testSwitchingFromTheProxyToAPasswordBringsTheAdmin(): void
+    {
+        $this->auth->proxyUserRecord('Nora');
+        $this->auth->proxyUserRecord('Till');
+        $before = $this->store->read(AuthService::FILE, []);
+        putenv('ET_AUTH=proxy');
+        try {
+            $this->auth->setPassword('neues-tor-2026');
+            self::assertSame(['Nora', 'Till'], array_column($this->auth->users(), 'name'), 'der Proxy bleibt an');
+        } finally {
+            putenv('ET_AUTH');
+        }
+        $this->store->write(AuthService::FILE, ['mode' => 'proxy'] + $before);
+        self::assertSame('u_admin', $this->auth->setPassword('neues-tor-2026'));
+        self::assertSame('password', $this->auth->mode());
+        self::assertSame(['status' => 'ok', 'user' => 'u_admin'], $this->auth->checkLogin('admin', 'neues-tor-2026'));
+        self::assertSame([['Nora', 'admin'], ['Till', 'member'], ['admin', 'admin']],
+            array_map(fn($u) => [$u['name'], $u['role']], $this->auth->users()));
+    }
+
     public function testProxyPeopleAreRecognizedByName(): void
     {
         $first = $this->auth->proxyUserRecord('Anna');

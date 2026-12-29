@@ -40,7 +40,7 @@ import { normalizeAnchor, exclusiveEnd as addDay } from '../public/js/lib/billin
 // v3.15.0 (W1) — Haushaltsrechnung: die Beispiel-Anfragen der Oberfläche, hier vorgerechnet
 import { STAGES_PATH, TARIFF_CARRIERS, demoWalk } from '../public/js/lib/werkstatt.js';   // v3.15.0 (K3) Werkstatt in drei Stufen
 import { UNCERTAINTY_PATH } from '../public/js/lib/werkstatt-sure.js';   // v3.15.0 (K4) Wie sicher ist das?
-import { REPORT_PATH, demoReportBodies } from '../public/js/lib/werkstatt.js';   // v3.15.0 (K5) Bericht der Werkstatt als PDF
+import { REPORT_PATH, demoReportBodies, startTenant } from '../public/js/lib/werkstatt.js';   // v3.15.0 (K5) Bericht der Werkstatt als PDF
 // v3.9.0 (F1032) — Assistent „Messkonzept“: dieselben Körper wie die Oberfläche (vorberechnete Vorschau)
 import { setupFromHousehold, conceptFromHousehold, conceptPayload, suggestAssignments, initialInput, wizardPayload } from '../public/js/lib/metering-concepts.js';
 
@@ -423,6 +423,8 @@ export async function buildDemo({ out = join(ROOT, 'dist', 'demo'), port = 8896,
       // v3.15.0 (K3) — Werkstatt in drei Stufen: die üblichen Wege der Seite (lib/werkstatt.js, demoWalk), im selben Index
       const settingsNow = (await get('/api/settings')).json?.data ?? {};
       const active = Array.isArray(settingsNow.active_utilities) ? settingsNow.active_utilities : [];
+      // v3.15.1 (#146) — ein Miethaushalt beginnt zur Miete (Einstellung „Ich wohne“), Wege und Bericht ebenso
+      const tenant = startTenant(null, settingsNow);
       let sure = 0;
       const walk = await demoWalk(TARIFF_CARRIERS.filter(k => active.includes(k)), async (body) => {
         const r = await post(STAGES_PATH, body);
@@ -434,12 +436,12 @@ export async function buildDemo({ out = join(ROOT, 'dist', 'demo'), port = 8896,
           sure++;
         }
         return r.json?.data ?? null;
-      }, { example: persona === 'showcase' });   // v3.15.0 (W5, Lead F8) — Beispielvorschlag der KI nur im Schaufenster
+      }, { example: persona === 'showcase', tenant });   // v3.15.0 (W5, Lead F8) — Beispielvorschlag der KI nur im Schaufenster
       writeFileSync(join(dir, 'scenarios.json'), JSON.stringify(scenarioIndex));
       stats.scenarios = (stats.scenarios || 0) + walk.length + sure;
       // v3.15.0 (K5) — Bericht der Werkstatt: wie der Jahresbericht eine fertige Datei je Sprache, für den Start der Seite
       // (die erste Antwort des Wegs ist der Start mit Suche), kurz und ausführlich; die Seite bietet ihn nur dort an
-      const reportBodies = demoReportBodies(TARIFF_CARRIERS.filter(k => active.includes(k)), walk[0]?.[1] ?? null);
+      const reportBodies = demoReportBodies(TARIFF_CARRIERS.filter(k => active.includes(k)), walk[0]?.[1] ?? null, { tenant });
       if (persona === 'showcase') ({ keys, files, years } = found);
       found.keys.forEach(k => allKeys.add(k));
 

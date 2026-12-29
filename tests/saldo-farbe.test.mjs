@@ -259,6 +259,45 @@ const FELD = /\b(current_balance|projected_end_balance|settle_balance|balance_ru
   t('… ohne Anschaffungspreis der Satz mit Link in den Zählerdialog', viewNoPrice.querySelector('[data-role="plug-in-add-price"]')?.getAttribute('href')
     === '#/household/meters?art=pv_erzeugung&edit=m_pv_balkon');
   t('… ohne den Fall nichts', U.plugInPaybackHtml(pvs({ plug_in: undefined })) === '');
+
+  // ── v3.15.1 (#155) — aus wie vielen Monaten hochgerechnet, welche Monate ohne Strompreis fehlen, mit dem Weg zum Vertrag
+  const gapsOf = (o, m = {}) => ({ ...pb, months: 12, months_without_price: 0, months_without_readings: 0, ...o, ...m });
+  const role = (el, r) => norm(el.querySelector(`[data-role="${r}"]`)?.textContent ?? '');
+  const linkOf = (el) => el.querySelector('[data-role="payback-add-price"]')?.getAttribute('href') ?? '';
+  const few = gapsOf({ months: 5 });
+  const fA = frag(D.plugInAnswerHtml(pvs({ payback: few }))), fT = frag(D.plugInTileHtml(pvs({ payback: few }))), fC = frag(U.paybackCardHtml(few));
+  t('Weniger als zwölf Monate: „aus 5 Monaten hochgerechnet“ in Antwort, Kachel und Karte',
+    role(fA, 'plug-in-months') === 'aus 5 Monaten hochgerechnet' && role(fT, 'tile-plug-in-months') === 'aus 5 Monaten hochgerechnet'
+    && role(fC, 'payback-months') === 'aus 5 Monaten hochgerechnet', [fA, fT, fC].map(x => norm(x.textContent)).join(' | '));
+  t('… ein Monat in der Einzahl', role(frag(U.paybackCardHtml(gapsOf({ months: 1 }))), 'payback-months') === 'aus 1 Monat hochgerechnet');
+  const full = gapsOf({});
+  t('… zwölf Monate ohne Lücke: kein Hinweis', ![frag(D.plugInAnswerHtml(pvs({ payback: full }))), frag(D.plugInTileHtml(pvs({ payback: full }))), frag(U.paybackCardHtml(full))]
+    .some(x => x.querySelector('[data-role$="-months"], [data-role^="payback-without"], [data-role$="-gaps"]')));
+  const done = gapsOf({ months: 5, break_even_projected: false, break_even_ym: '2026-03' });
+  t('… schon zurück: Antwort und Kachel rechnen nichts hoch', !role(frag(D.plugInAnswerHtml(pvs({ payback: done }))), 'plug-in-months')
+    && !role(frag(D.plugInTileHtml(pvs({ payback: done }))), 'tile-plug-in-months'));
+  const gap = gapsOf({ months: 10, months_without_price: 8 });
+  const gA = frag(D.plugInAnswerHtml(pvs({ payback: gap }))), gT = frag(D.plugInTileHtml(pvs({ payback: gap }))), gC = frag(U.paybackCardHtml(gap));
+  t('Monate ohne Strompreis: Satz und Weg zum Vertrag in Antwort und Karte', [gA, gC].every(x =>
+    role(x, 'payback-without-price') === 'Ohne 8 Monate: Strompreis fehlt. Arbeitspreis im Vertrag eintragen' && linkOf(x) === '#/utility/strom/contracts'),
+    `${role(gA, 'payback-without-price')} | ${role(gC, 'payback-without-price')}`);
+  t('… in der Kachel eine kurze Zeile, die selbst der Link ist', role(gT, 'payback-without-price') === 'ohne 8 Monate: Strompreis fehlt'
+    && norm(gT.querySelector('[data-role="payback-add-price"]')?.textContent) === 'ohne 8 Monate: Strompreis fehlt' && linkOf(gT) === '#/utility/strom/contracts');
+  const unread = frag(U.paybackCardHtml(gapsOf({ months: 10, months_without_readings: 8 })));
+  t('Vor der ersten Stromablesung: der andere Grund, ohne den Weg zum Vertrag', role(unread, 'payback-without-readings') === 'Ohne 8 Monate: Stromzähler nicht abgelesen.'
+    && !linkOf(unread) && !unread.querySelector('[data-role="payback-without-price"]'));
+  const none = gapsOf({ months: 0, months_without_price: 14, benefit_to_date_eur: 0, avg_benefit_12m_eur: null, years_to_break_even: null, break_even_ym: null, break_even_projected: false });
+  const nA = frag(D.plugInAnswerHtml(pvs({ payback: none }))), nT = frag(D.plugInTileHtml(pvs({ payback: none }))), nC = frag(U.paybackCardHtml(none));
+  t('Kein Monat bekannt: kein „0,00 €“, der Grund und der Weg zum Vertrag stehen da', !nA.querySelector('[data-role="plug-in-saved"]')
+    && [nA, nT, nC].every(x => !/(?<![\d.,])0,00/.test(norm(x.textContent)) && linkOf(x) === '#/utility/strom/contracts')
+    && norm(nT.querySelector('.kpi__value')?.textContent) === '–', [nA, nT, nC].map(x => norm(x.textContent)).join(' | '));
+  const zero = gapsOf({ months: 0, benefit_to_date_eur: 0, avg_benefit_12m_eur: null, years_to_break_even: null, break_even_ym: null, break_even_projected: false });
+  t('… noch gar keine Ablesung: 0,00 € wie bisher', /(?<![\d.,])0,00/.test(norm(frag(U.paybackCardHtml(zero)).textContent)));
+  const yr = { year: new Date().getFullYear(), savings_eur: null, months_without_price: 3 };
+  const yA = frag(D.plugInAnswerHtml(pvs({ payback: null, yearly: [yr] }))), yT = frag(D.plugInTileHtml(pvs({ payback: null, yearly: [yr] })));
+  t('Ohne Anschaffungspreis: die Lücke des Jahres, daneben weiter „Anschaffungspreis eintragen“', role(yA, 'payback-without-price').startsWith('Ohne 3 Monate: Strompreis fehlt.')
+    && !!yA.querySelector('[data-role="plug-in-add-price"]') && role(yT, 'payback-without-price') === 'ohne 3 Monate: Strompreis fehlt', norm(yA.textContent));
+
   // die Antwort steht in allen Stufen (Antworten der Übersicht) und die Karte vor dem Monatsbild, ohne Stufe
   const dsrc = readFileSync(resolve(JS, 'views', 'dashboard.js'), 'utf8');
   const usrc = readFileSync(resolve(JS, 'views', 'utility.js'), 'utf8');

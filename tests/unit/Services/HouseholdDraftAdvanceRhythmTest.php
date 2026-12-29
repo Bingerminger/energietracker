@@ -102,6 +102,20 @@ final class HouseholdDraftAdvanceRhythmTest extends ServiceTestCase
         self::assertSame([2, false], [$g['row']['every_months'] ?? null, $g['check']]);
     }
 
+    /** v3.15.1 (#139) — nur ein Fälligkeitstag: Er ist der Beginn, monatlich ohne Rhythmus an der Zeile, sonst im Rhythmus. */
+    public function testOneDueDateIsTheStartOfTheRow(): void
+    {
+        $this->invoice(['advance_new' => '55,00', 'advance_new_every' => 'monthly', 'advance_new_dates' => [['date' => '15.03.2026']]]);
+        $f = $this->advances($this->draft->draft(null, self::TODAY))['fields'][0];
+        self::assertSame(['ap:2026-03-15', 55.0, false], [$f['name'], (float)$f['value'], $f['check']]);
+        self::assertArrayNotHasKey('row', $f);
+        self::assertNotContains('assumed_date', $f['reasons'], 'der Beginn steht auf der Rechnung');
+        $this->store->write('inbox.json', []);
+        $this->invoice(['advance_new' => '110,00', 'advance_new_every' => 'bimonthly', 'advance_new_dates' => [['date' => '15.03.2026']]]);
+        $g = $this->advances($this->draft->draft(null, self::TODAY))['fields'][0];
+        self::assertSame(['ap:2026-03-15', ['every_months' => 2]], [$g['name'], $g['row'] ?? null]);
+    }
+
     public function testWithoutRhythmTheRowStaysMonthly(): void
     {
         $this->invoice(['advance_new' => '55,00', 'advance_new_from' => '01.02.2026']);

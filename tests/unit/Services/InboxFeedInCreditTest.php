@@ -484,6 +484,38 @@ final class InboxFeedInCreditTest extends ServiceTestCase
         self::assertSame([24.22, 160.0, 184.22, 14.28], [$r['data']['amount'], $a['data']['amount'], $p['received'], $p['open']]);
     }
 
+    /**
+     * v3.15.1 (#159) — die zwei Ausnahmen der Anleitung, DE und EN: Eine Gutschrift für 2025 ändert die Karte des Jahres 2026 nicht,
+     * und mit Abschlagsplan zählt eine in dessen Monaten nicht noch einmal (`in_plan`, der Hinweis der Karte). Beide stehen in der Liste.
+     */
+    public function testTheTwoExceptionsOfTheGuide(): void
+    {
+        $before = $this->card();
+        $id = $this->read(F::signedTablePages(), F::signedTableAnswer());
+        $this->inbox->apply($id, array_column($this->inbox->preview($id)['proposals'], 'id'));
+        self::assertSame($before['payouts'], $this->card()['payouts'], 'Vorjahr: die Karte bleibt, wie sie ist');
+        self::assertCount(2, $this->payouts->list($this->pv), 'steht in der Liste');
+
+        $c = $this->contracts->list('pv_einspeisung', $this->pv)[0];
+        $this->contracts->update('pv_einspeisung', (string)$c['id'], ['advance_payments' => [['from' => '2026-04-01', 'amount_eur' => 32.0]]]);
+        $plan = $this->card();
+        $id = $this->read(F::blocksPages(), F::blocksAnswer(), 'b');
+        $this->inbox->apply($id, array_column($this->inbox->preview($id)['proposals'], 'id'));
+        $after = $this->card();
+        self::assertCount(4, $this->payouts->list($this->pv));
+        self::assertSame([0.0, 0, 2], [$after['payouts']['received'], $after['payouts']['count'], $after['payouts']['in_plan'] ?? null]);
+        self::assertSame([$plan['current_balance'], $plan['payouts']['open'], $plan['payouts']['paid_to_date']],
+            [$after['current_balance'], $after['payouts']['open'], $after['payouts']['paid_to_date']], 'mit Plan ändert sich kein Betrag der Karte');
+
+        $root = dirname(__DIR__, 3);
+        foreach (['de' => ['docs', '„', '“', 'Vorjahr', 'Abschlagsplan'], 'en' => ['docs/en', '“', '”', 'previous year', 'Advance plan']] as $lang => [$dir, $q0, $q1, $year, $planName]) {
+            $text = (string)file_get_contents("$root/$dir/anleitungen/posteingang.md");
+            self::assertSame(1, preg_match('/<!-- doc-claim: feed-in-credit-exceptions \(InboxFeedInCreditTest\) -->([\s\S]*?)<!-- \/doc-claim -->/', $text, $m), $lang);
+            $claim = (string)preg_replace('/\s+/', ' ', $m[1]);
+            foreach ([$q0 . $this->i18n->t('feedInPayouts.title', [], $lang) . $q1, $year, $planName] as $s) self::assertStringContainsString($s, $claim, $lang);
+        }
+    }
+
     public function testItSurvivesTheBackup(): void
     {
         $id = $this->read(F::blocksPages(), F::blocksAnswer());

@@ -70,7 +70,7 @@
 .inbox-proposals { list-style: none; margin: 0 0 var(--sp-3); padding: 0; display: grid; gap: var(--sp-2); }
 .inbox-proposal { border: 1px solid var(--border-1); border-radius: var(--r-sm); padding: var(--sp-2) var(--sp-3); }
 .inbox-proposal label { display: inline-flex; gap: var(--sp-2); align-items: baseline; cursor: pointer; }
-.inbox-proposal--exists { opacity: .75; }
+.inbox-proposal--exists { border-style: dotted; border-color: var(--border-strong); color: var(--text-2); }   /* v3.15.1 (#156) — wie .draft-item--exists */
 .inbox-proposal--check { border-color: var(--warning); }
 .inbox-proposal--conflict { border-color: var(--danger); }
 .inbox-proposal__detail { margin: var(--sp-1) 0 0 calc(var(--sp-2) + 16px); font-size: var(--fs-sm); color: var(--text-2); }
@@ -167,7 +167,7 @@ body.doc-dock-open .modal-backdrop { right: var(--doc-dock-w); }
   .documents__chev { display: inline-flex; }
 }
 .documents__rename { display: flex; gap: var(--sp-2); }
-.documents__rename .input { min-width: 0; flex: 1; }
+.documents__rename .input, .documents__rename .select { min-width: 0; flex: 1; }
 .documents__facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); margin: var(--sp-3) 0; overflow-wrap: anywhere; }
 .documents__facts dd { margin: 0; }
 .documents__places { list-style: none; margin: 0 0 var(--sp-3); padding: 0; }

@@ -775,6 +775,9 @@ trait ReadSupport
             'verdict'           => !$noPrice && !$noAdv && is_string($c['verdict'] ?? null) ? $c['verdict'] : null,
             // v3.15.0 (E79, additiv, nur wenn gesetzt) — kein Abschlag im laufenden Zeitraum: kein Saldo, die Zahlen sind Kosten
             'advance_missing'   => $noAdv ? true : null,
+            // v3.15.1 (#136, additiv, nur wenn gesetzt) — Einspeisung mit Plan: noch weniger Tage gemessen als offen, darum kein
+            // `expected_balance` und kein `verdict`
+            'feed_in_outlook_missing' => !empty($c['feed_in_outlook_missing']) ? true : null,
             // v3.14.0 (Paket D4b, W2-31, additiv, nur wenn größer 0) — Tage ohne Arbeitspreis in diesem Saldo (Vertragsstatus
             // `price_missing_days`, über eine Abrechnung mehrerer Verträge `settle_price_missing_days`)
             'price_missing_days' => $missingDays > 0 ? $missingDays : null,
@@ -1031,6 +1034,7 @@ trait ReadSupport
             'months_left' => ['type' => 'integer', 'minimum' => 0], 'suggestion_withheld' => ['type' => 'string'], 'verdict' => ['type' => 'string'],
             'price_missing_days' => self::int(1),   // v3.14.0 (Paket D4b, W2-31)
             'advance_missing' => self::bool(),   // v3.15.0 (E79) — kein Abschlag im laufenden Zeitraum
+            'feed_in_outlook_missing' => self::bool(),   // v3.15.1 (#136) — Einspeisung: noch zu wenig gemessen für eine Erwartung
             // v3.15.0 (E76 R6) — von Hand ausgeglichen: Tag, Rück- oder Nachzahlung, Summe, Ergebnis, ganz
             'settled_by_hand' => self::obj(['date' => self::date(), 'kind' => ['type' => 'string', 'enum' => ['refund', 'surcharge']],
                 'amount' => $num, 'of' => $num, 'full' => self::bool()], ['date', 'kind', 'amount', 'of', 'full']),

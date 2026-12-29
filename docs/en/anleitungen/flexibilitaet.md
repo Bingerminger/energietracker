@@ -498,7 +498,9 @@ in the low / high / standard tariff = kWh with a grid fee below / above / equal 
 saving vs. standard in €   = Σ kWh × (standard tariff − grid fee of the quarter hour) ÷ 100
 ```
 
-Each month uses the contract running on the first of the month. Consumption in
+Each month uses the contract running on the first of the month; if the time windows
+are on the contract of a meter group (day and night rate), they apply to every
+register *(v3.15.1)*. Consumption in
 the high tariff lowers the saving; it can also turn negative. What more use in
 the low tariff would add is under “Your lever” (§ 4); without wholesale prices
 the time windows colour the traffic light.
@@ -525,8 +527,20 @@ wholesale price of the month = Σ (kWh × price) ÷ Σ kWh   if at least 90 % of
 unit price                   = wholesale price × (1 + VAT) + mark-up
 ```
 
-- The load profile must come from the **meter** you are comparing — usually the
-  house connection. Quarter hours of a sub-meter do not count there.
+<!-- doc-claim: billed-load-profile (BilledLoadProfileTest) -->
+- The load profile is the consumption **the contract bills** *(v3.15.1)*, like the
+  quantity next to it. If a heat pump or wallbox behind the house connection has a
+  **contract of its own**, the app subtracts its quarter hours from the house
+  connection on the days that contract applies. Both meters need quarter hours for
+  this. If the sub-meter has none, the month uses the monthly average, and the card
+  “Is a dynamic tariff worth it?” names the meter. Up to v3.15.0 the daily pattern of
+  the whole house counted: the heat pump’s night-time power made the offer for the
+  household look too cheap.
+- A sub-meter **without** a contract of its own changes nothing, the contract of the
+  house connection bills it too.
+- With two registers in a **group** (day and night rate) the sum of their quarter
+  hours counts *(v3.15.1)*; every register needs its series.
+<!-- /doc-claim -->
 - Below the offer it then says “Wholesale price with your quarter-hour load
   profile in {N} months, otherwise the monthly average.”
 - For the remaining months the monthly averages of the card “Wholesale

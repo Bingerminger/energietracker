@@ -14,7 +14,7 @@ Selbst gehostet, ohne Konto und ohne Datenbank. Und auf Wunsch mit deiner KI im 
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-3.15.0-blue.svg" alt="Version 3.15.0"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-3.15.1-blue.svg" alt="Version 3.15.1"></a>
   <a href="https://github.com/Bingerminger/energietracker/actions/workflows/ci.yml"><img src="https://github.com/Bingerminger/energietracker/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/Lizenz-AGPL--3.0--or--later-success.svg" alt="Lizenz: AGPL-3.0-or-later"></a>
   <a href="docs/betrieb/docker.md"><img src="https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ed.svg" alt="Docker: amd64 und arm64"></a>
@@ -163,7 +163,7 @@ er nicht um. [Länderprofile](docs/verstehen/14-laenderprofile.md)
 
 ## Stand
 
-**v3.15.0** ist die aktuelle Version, was sich geändert hat, steht im [CHANGELOG](CHANGELOG.md).
+**v3.15.1** ist die aktuelle Version, was sich geändert hat, steht im [CHANGELOG](CHANGELOG.md).
 **Schnittstellen, CSV-Formate und das Sicherungsformat ändern sich nur additiv;** entfernt wird erst mit einer
 neuen Hauptversion und nach Ankündigung. Was als Nächstes kommt, steht in der [Roadmap](roadmap.md). Wer von
 einer privaten v0.9.0 kommt: Seit 3.4.0 liest keine Version deren Sicherungen mehr ein; 3.3.0 installieren, dort

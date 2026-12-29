@@ -594,11 +594,12 @@ final class Proposals
         // v3.9.0 (F1034) — „Rechnung buchen“ am Vertrag aus dieser Rechnung geht nur mit ihm (`requires`,
         // wie der Entwurf): ohne seinen Haken gesperrt, mit ihm wieder wie vorbelegt (`checked_with`).
         // Seine Preise und sein Abschlagsplan stehen im Vorschlag selbst, nie ohne ihn.
-        $forBill = array_values(array_filter($out, fn($x) => $x['kind'] === 'contract_create' && !empty($x['data']['for_bill'])))[0]['id'] ?? null;
+        $forBill = array_values(array_filter($out, fn($x) => $x['kind'] === 'contract_create' && !empty($x['data']['for_bill'])))[0] ?? null;
         foreach ($out as &$p) {
             if ($p['kind'] === 'bill_book' && !empty($p['data']['contract_new']) && $forBill !== null) {
-                $p['requires'] = $forBill;
+                $p['requires'] = $forBill['id'];
                 $p['checked_with'] = $p['checked'];
+                $p['checked'] = $p['checked'] && $forBill['checked'];   // v3.15.1 (#140) — ist der Vertrag nicht vorab angehakt, das Buchen auch nicht
             }
         }
         unset($p);
@@ -762,11 +763,12 @@ final class Proposals
      * v3.11.0 (integration) — Versorgungsart laut Rechnung: Die Rechnung muss nennen, ob Grundversorgung
      * vorliegt (§ 40 Abs. 2 Satz 1 Nr. 13 EnWG, Prüfbericht 6; Hilfsfeld `basic_supply`). Nur Strom und
      * Gas in einem Land mit Regeln, nur sicher gelesen; sonst null.
+     * v3.15.1 (#140) — nur mit Beleg (Evidence::basicSupply).
      */
     private function supplyKindOf(array $c): ?string
     {
-        $basic = self::value($c['entry'], 'basic_supply');
-        if (!is_bool($basic) || self::flagged($c['entry'], 'basic_supply')) return null;
+        $basic = Evidence::basicSupply($c['entry']);
+        if ($basic === null) return null;
         if (!\Energietracker\Config\Rights::isEnergy((string)$this->settings->get('country', 'DE'), (string)$c['u'])) return null;
         return $basic ? 'basic' : 'special';
     }
@@ -863,7 +865,7 @@ final class Proposals
                 ['from' => $from, 'to' => $to, 'result' => $inv['result_eur'] ?? null] + ($correction !== null ? ['before' => $before] : []),
                 $data, ['period_from', 'period_to', 'consumption', 'total_amount', 'result_amount', 'result_kind', 'advances_total', 'advances_paid', 'kind',
                     ...($parts !== null ? ['quantity_parts'] : [])], $status,   // v3.15.0 (E15) — Herkunft der Teilmengen
-                ['core' => $core, 'open' => [...self::openPoints($e, ['consumption', 'total_amount'], $withheld), ...$partsOpen]]
+                ['core' => $core, 'open' => [...self::openPoints($e, ['consumption', 'total_amount'], $withheld), ...$partsOpen, ...self::unreadPrices($c, $created)]]
                 + ($correction !== null ? ['replaces' => true, 'correction' => $correction] : []));
             $bill['detail'] = $detail;
             // v3.11.0 (Nachprüfung NP5, additiv) — schon in der Prüfansicht: Der geschätzte Endstand liefe gegen eine
@@ -916,8 +918,14 @@ final class Proposals
                 $target = $this->advanceTarget($u, $m, $ct, $advFrom);
                 if ($target !== null) {
                     $out[] = $this->withRhythm($this->priceEntry('contract_advance', 'advance', $target, 'advance_payments', 'amount_eur', $advFrom, (float)$adv,
-                        ['advance_new', 'advance_new_from'], $assumed ? ['check' => true, 'assumed' => 'date',
-                            'reasons' => [['field' => 'advance_new_from', 'reasons' => ['assumed']]]] : []), $target, $plan);
+                        ['advance_new', 'advance_new_from'], ($assumed ? ['check' => true, 'assumed' => 'date',
+                            'reasons' => [['field' => 'advance_new_from', 'reasons' => ['assumed']]]] : [])
+                            // v3.15.1 (#140) — ein unsicherer Fälligkeitstag zählt nicht und bleibt genannt
+                            + (InvoicePrices::unsureDates($e) ? ['open' => [['field' => 'advance_new_dates', 'reason' => 'unsure']]] : [])), $target, $plan);
+                } else {
+                    // v3.15.1 (#140) — ab dann liefert ein anderer Versorger: kein Vorschlag, die Rechnung nennt den Abschlag
+                    foreach ($out as &$x) if ($x['kind'] === 'bill') $x['open'][] = ['field' => 'advance_new', 'reason' => 'unsure'];
+                    unset($x);
                 }
             }
         }
@@ -938,15 +946,20 @@ final class Proposals
             $taxHints = fn(array $reasons, string $field): array => array_values(array_map(fn($r) => ['field' => $field, 'reason' => $r],
                 array_intersect(['net_price', 'vat_changed'], $reasons)));
             // v3.9.0 (F1034) — Bestandteile eines Arbeitspreises (Energiesteuer, CO₂-Preis) als ein Preis
-            $groups = array_values(array_filter(InvoicePrices::workingGroups($fields), fn($g) => $g['merged']));
+            $all = InvoicePrices::workingGroups($fields);
+            $groups = array_values(array_filter($all, fn($g) => $g['merged']));
             $inGroup = array_fill_keys(array_merge([], ...array_column($groups, 'items')), true);
+            // v3.15.1 (#140) — mehrere Preise am selben Tag: jeder bleibt zu prüfen, auch wenn alle bestätigt sind
+            $ambiguous = array_fill_keys(array_merge([], ...array_column(array_filter($all, fn($g) => !empty($g['ambiguous'])), 'items')), true);
             foreach ($fields['working_prices']['items'] ?? [] as $idx => $item) {
                 $v = $item['value'] ?? [];
                 if (!is_numeric($v['ct'] ?? null) || !is_string($v['from'] ?? null) || isset($inGroup[$idx])) continue;
+                $open = isset($ambiguous[$idx]) && !in_array('price_matches', (array)($item['reasons'] ?? []), true);
                 $p = $this->priceEntry('contract_price', 'workingPrice', $ct, 'working_prices', 'ct_per_kwh', (string)$v['from'],
                     Evidence::grossOf((float)$v['ct'], Evidence::itemTax($item)),
-                    ['working_prices'], ['core' => [], 'check' => ($item['status'] ?? '') === 'check',
-                        'reasons' => ($item['status'] ?? '') === 'check' ? [['field' => 'working_prices', 'reasons' => array_values((array)($item['reasons'] ?? []))]] : [],
+                    ['working_prices'], ['core' => [], 'check' => ($item['status'] ?? '') === 'check' || $open,
+                        'reasons' => ($item['status'] ?? '') === 'check' ? [['field' => 'working_prices', 'reasons' => array_values((array)($item['reasons'] ?? []))]]
+                            : ($open ? [['field' => 'working_prices', 'reasons' => ['price_from_invoice']]] : []),
                         'hints' => $taxHints((array)($item['reasons'] ?? []), 'working_prices')]);
                 if (in_array('price_matches', (array)($item['reasons'] ?? []), true)) { $p['status'] = 'exists'; $p['detail'] = null; }
                 $out[] = $p;
@@ -980,6 +993,27 @@ final class Proposals
         array_push($out, ...$created);
         array_push($out, ...$this->identifiers($c));
         return $out;
+    }
+
+    /**
+     * v3.15.1 (#140) — Preise der Rechnung, aus denen kein Vorschlag wird, als offener Punkt an der Rechnung: am bestehenden
+     * Vertrag die Zeilen ohne Einheit, Tag oder Sparte; ohne Vertrag und ohne Versorger, aus dem einer entstünde
+     * (`$created` leer), alle Preise und der neue Abschlag. Sonst nennt sie der Vertrag aus der Rechnung selbst.
+     *
+     * @param list<array<string,mixed>> $created Verträge aus dieser Rechnung
+     * @return list<array{field: string, reason: string}>
+     */
+    private static function unreadPrices(array $c, array $created): array
+    {
+        if (Utilities::isFeedIn($c['u']) || !Utilities::hasContracts($c['u'])) return [];
+        $fields = (array)$c['entry']['extraction']['fields'];
+        $water = $c['u'] === 'wasser';
+        if ($c['contract'] !== null) $open = ($water ? InvoicePrices::waterOpen($fields) : InvoicePrices::workingOpen($fields)) !== [] ? [$water ? 'water_prices' : 'working_prices'] : [];
+        elseif ($created !== []) return [];
+        else $open = array_filter($water ? ['water_prices', 'advance_new'] : ['working_prices', 'base_price', 'advance_new'],
+            fn(string $f): bool => !empty($fields[$f]['items']) || is_numeric(self::value($c['entry'], $f)));
+        return [...($c['contract'] === null && $open !== [] ? [['field' => 'supplier', 'reason' => 'missing']] : []),
+                ...array_map(fn(string $f): array => ['field' => $f, 'reason' => 'unsure'], array_values($open))];
     }
 
     /**
@@ -1129,6 +1163,8 @@ final class Proposals
      * Abschlagsplan mit Rhythmus. Ein Rechnungspreis kommt ohne Rückfrage
      * hinein, wenn netto oder brutto belegt erkannt ist (InvoicePrices::sure,
      * wie im Entwurf des Haushalts); sonst bleibt er ein offener Punkt.
+     * v3.15.1 (#140) — auch, wenn mehrere Arbeitspreise am selben Tag stehen, die sich nicht zusammenzählen lassen, oder einer
+     * Zeile Einheit, Tag oder Sparte fehlt. Fehlt dem Vertrag deshalb ein Arbeitspreis, ist er nicht vorab angehakt.
      * Vorbelegt ist der Vertrag nur, wenn am Zähler im Zeitraum kein Vertrag
      * gilt (`$opt['offer']` erzwingt ein Angebot); `params.lines` schlüsselt die
      * Preise für die Oberfläche auf.
@@ -1161,6 +1197,20 @@ final class Proposals
         // v3.11.0 (integration) — die Versorgungsart, die die Rechnung nennt
         $kind = $this->supplyKindOf($c);
         if ($kind !== null) $data['supply_kind'] = $kind;
+        // v3.15.1 (#140) — das Feld, dessen Arbeitspreis im Vertrag fehlt, weil die Rechnung ihn nicht eindeutig nennt
+        $priceMissing = null;
+        // Preiszeilen, die sich nicht zuordnen lassen (ohne Einheit, Tag oder Sparte), werden offene Punkte. true: Eine davon
+        // kann ein Arbeitspreis sein, den der Vertrag an ihrem Tag sonst nicht hat
+        $unread = function (array $rows, string $field, \Closure $taken) use ($from, $end, &$withheld): bool {
+            $missing = false;
+            foreach ($rows as $x) {
+                if ($end !== null && $x['from'] !== null && $x['from'] > $end) continue;   // gilt erst nach diesem Vertrag
+                $withheld[] = $field;
+                $have = array_column($taken($x['section']), 'from');
+                if ($x['working']) $missing = $missing || ($x['from'] === null ? $have === [] : !in_array(max($from, $x['from']), $have, true));
+            }
+            return $missing;
+        };
         if ($u === 'wasser') {
             $water = InvoicePrices::water($fields, $edited('water_prices'));
             $comp = [];
@@ -1179,18 +1229,24 @@ final class Proposals
             }
             $data += ['trinkwasser' => $comp['trinkwasser'] ?? [], 'schmutzwasser' => ['basis' => 'trinkwasser'] + ($comp['schmutzwasser'] ?? []),
                       'niederschlagswasser' => $comp['niederschlagswasser'] ?? []];
+            if ($unread(InvoicePrices::waterOpen($fields), 'water_prices', fn(?string $s): array => (array)($comp[(string)$s]['working_prices'] ?? []))) $priceMissing = 'water_prices';
         } else {
             $wp = [];
             foreach (InvoicePrices::workingGroups($fields) as $g) {
                 $items = array_map(fn($i) => (array)($fields['working_prices']['items'][$i] ?? []), $g['items']);
-                $sure = $edited('working_prices') || array_filter($items, fn($it) => !InvoicePrices::sure($it, Evidence::itemTax($it))) === [];
-                if (!$sure) { $withheld[] = 'working_prices'; continue; }
-                $wp[] = ['from' => $g['from'], 'ct_per_kwh' => $g['value'], 'parts' => $g['parts']];
+                $unsure = array_filter($items, fn($it) => !InvoicePrices::sure($it, Evidence::itemTax($it)));
+                // v3.15.1 (#140) — derselbe Preis mehrfach: eine sichere Zeile genügt; Bestandteile müssen alle sicher sein
+                $sure = $edited('working_prices') || ($g['merged'] ? $unsure === [] : count($unsure) < count($items));
+                $open = !empty($g['ambiguous']);   // auch nach „Stimmt“ an beiden: Ein Tag trägt nur einen Preis
+                if (!$sure || $open) $withheld[] = 'working_prices';
+                if ($sure || $open) $wp[] = ['from' => $g['from'], 'ct_per_kwh' => $g['value'], 'parts' => $g['parts'], 'open' => $open];
             }
             foreach ($clip($wp) as $r) {
+                if ($r['open']) { $priceMissing = 'working_prices'; continue; }
                 $data['working_prices'][] = ['from' => $r['from'], 'ct_per_kwh' => $r['ct_per_kwh']];
                 $lines[] = ['section' => null, 'kind' => 'working', 'from' => $r['from'], 'value' => $r['ct_per_kwh'], 'parts' => $r['parts']];
             }
+            if ($unread(InvoicePrices::workingOpen($fields), 'working_prices', fn(): array => (array)($data['working_prices'] ?? []))) $priceMissing = 'working_prices';
             // der Grundpreis gilt ab dem Beginn des Zeitraums; sicher wie die Arbeitspreise
             $bp = self::value($e, 'base_price');
             if (is_numeric($bp) && !$edited('base_price') && !InvoicePrices::sure((array)($fields['base_price'] ?? []), Evidence::fieldTax($fields, 'base_price'))) {
@@ -1200,6 +1256,9 @@ final class Proposals
             $raw = $bp;
             if (is_numeric($bp)) $bp = Evidence::grossOf((float)$bp, Evidence::fieldTax((array)$e['extraction']['fields'], 'base_price'));   // Nachbesserung 2 — brutto
             $per = self::sure($e, 'base_price_period', $withheld);
+            // v3.15.1 (#140) — ohne sichere Angabe „je Monat“ oder „je Jahr“ bleibt er offen: Als Monatspreis gelesen, zählte
+            // ein Jahrespreis zwölffach
+            if (is_numeric($bp) && $per === null) { $withheld[] = 'base_price'; $bp = null; }
             if (is_numeric($bp) && !Utilities::isFeedIn($u)) {
                 $month = $per === 'year' ? round((float)$bp / 12, 4) : (float)$bp;
                 $data['base_prices'] = [['from' => $from, 'eur_per_month' => $month]];
@@ -1211,8 +1270,8 @@ final class Proposals
         // der neue Abschlagsplan: am Vertrag, der nach der Rechnung weiterläuft (nicht am Vorvertrag)
         $adv = self::sure($e, 'advance_new', $withheld);
         $plan = is_numeric($adv) ? InvoicePrices::advancePlan($e) : null;
-        // ohne (sichere) Termine: nur ein sicherer Beginn; die Termine selbst prüft advancePlan
-        if ($plan !== null && !isset($plan['due_dates'])) $plan['from'] = self::sure($e, 'advance_new_from', $withheld);
+        // ohne (sichere) Termine: nur ein sicherer Beginn; die Termine selbst prüft advancePlan (v3.15.1: auch einen einzelnen)
+        if ($plan !== null && !isset($plan['due_dates']) && empty($plan['start_from_date'])) $plan['from'] = self::sure($e, 'advance_new_from', $withheld);
         $advFrom = $plan['from'] ?? null;
         $rhythmConflict = false;
         $planRows = [];
@@ -1257,7 +1316,16 @@ final class Proposals
         $data = array_filter($data, fn($v) => $v !== null && $v !== '' && $v !== []);
         [$status, $detail] = $this->compareContract($u, (string)$m['id'], $from, $supplier);
         $priceFields = $u === 'wasser' ? ['water_prices'] : ['working_prices', 'base_price'];
-        $open = self::openPoints($e, array_merge($priceFields, $final || $end !== null ? [] : ['advance_new']), array_values(array_unique($withheld)));
+        // v3.15.1 (#140) — der neue Abschlag bleibt genannt, wenn der Vertrag ihn nicht übernimmt: kein sicherer Beginn, ein
+        // Beginn vor dem Vertrag oder eine Schlussrechnung, die trotzdem einen nennt. Gibt es schon einen Vertrag, gehört er
+        // dorthin (contract_advance)
+        $advanceFields = $final || $end !== null ? [] : ['advance_new'];
+        if ($c['contract'] === null && !$newPlan && is_numeric(self::value($e, 'advance_new')) && !Utilities::isFeedIn($u)) {
+            $withheld[] = 'advance_new';
+            $advanceFields = ['advance_new', ...($plan !== null && !is_string($advFrom) ? ['advance_new_from'] : [])];
+        }
+        if ($c['contract'] === null && InvoicePrices::unsureDates($e)) { $withheld[] = 'advance_new_dates'; $advanceFields[] = 'advance_new_dates'; }
+        $open = self::openPoints($e, array_merge($priceFields, $advanceFields), array_values(array_unique($withheld)));
         $offer = !empty($opt['offer']) || $this->contractTouches($u, (string)$m['id'], $from, $to);
         $p = self::p('contract_create', $end !== null && !$final ? 'contractSpanFromInvoice' : 'contractFromInvoice',
             ['provider' => $supplier, 'from' => $from] + ($end !== null ? ['to' => $end] : []) + ['lines' => $lines], $data,
@@ -1265,6 +1333,10 @@ final class Proposals
             $status, ['core' => ['supplier', 'period_from', 'period_to'], 'detail' => $detail, 'open' => $open] + ($offer ? ['optional' => true] : [])
             + ($rhythmConflict ? self::RHYTHM_CONFLICT : []));
         if ($paidUnclear) $p['hints'] = [...(array)($p['hints'] ?? []), self::PAID_UNCLEAR];
+        if ($priceMissing !== null) {
+            $p['check'] = true;
+            $p['reasons'] = [...(array)($p['reasons'] ?? []), ['field' => $priceMissing, 'reasons' => ['price_from_invoice']]];
+        }
         return $p;
     }
 

@@ -1164,7 +1164,9 @@
       "payoutsInPlan": {
         "one": "{count} Auszahlung liegt in den Monaten des Abschlagsplans. Sie bleibt in der Liste, zählt aber nicht zusätzlich: Der Plan zählt diesen Abschlag schon.",
         "other": "{count} Auszahlungen liegen in den Monaten des Abschlagsplans. Sie bleiben in der Liste, zählen aber nicht zusätzlich: Der Plan zählt diese Abschläge schon."
-      }
+      },
+      "noOutlook": "Noch keine Erwartung",
+      "noOutlookNote": "<strong>Noch zu wenig gemessen:</strong> Im Sommer speist deine Anlage viel mehr ein als im Winter. Einen Betrag zur Abrechnung nennt die App deshalb erst, wenn mindestens so viele Tage gemessen sind, wie bis dahin noch fehlen. Früher geht es mit Wetterabgleich und Zählerständen über mindestens ein halbes Jahr: Dann rechnet sie nach der Sonne."
     }
   },
   "contracts": {
@@ -3665,7 +3667,8 @@
         "module2Better": "Modul 2 spart dann {amount} im Jahr mehr.",
         "module1Better": "Modul 1 und 3 sparen dann {amount} im Jahr mehr.",
         "breakEven": "Modul 2 lohnt sich dann ab {kwh} kWh Netzbezug im Jahr.",
-        "noIntervals": "Modul 3 laut Schattenvertrag „{label}“: Für {year} fehlen Viertelstunden am Zähler. Ohne sie rechnet die App die Zeitfenster nicht nach."
+        "noIntervals": "Modul 3 laut Schattenvertrag „{label}“: Für {year} fehlen Viertelstunden am Zähler. Ohne sie rechnet die App die Zeitfenster nicht nach.",
+        "headLoss": "Angenommen mit Modul 3 laut Schattenvertrag „{label}“ (Zeitfenster auf {year} angewandt): Modul 3 kostet unterm Strich {module3}, Modul 1 und 3 zusammen sparen {total} im Jahr."
       },
       "dynamic": {
         "intro": "Mit eigenem Zählpunkt kann das Gerät auch einen dynamischen Tarif nur für sich bekommen, mit Modul 2 und ebenso mit Modul 1 (BK8-22/010-A Rn. 118).",
@@ -3680,6 +3683,11 @@
         "profileCheaper": "Netzbezug des Geräts {year}: an der Börse im Mittel {own} statt {market} {minor}/kWh, also {amount} im Jahr günstiger als das Monatsmittel. Nur der Börsenanteil, ohne Steuern und Aufschlag.",
         "profileDearer": "Netzbezug des Geräts {year}: an der Börse im Mittel {own} statt {market} {minor}/kWh, also {amount} im Jahr teurer als das Monatsmittel. Nur der Börsenanteil, ohne Steuern und Aufschlag.",
         "none": "Für einen Betrag braucht die App die Viertelstunden des Geräts und die Börsenpreise."
+      },
+      "module3Loss": {
+        "head": "Modul 3 kostet dich unterm Strich {amount} im Jahr, weil viel Verbrauch in den Hochtarif fällt. Ohne Modul 3 gerechnet:",
+        "module2Better": "Modul 2 spart {amount} im Jahr mehr.",
+        "module1Better": "Modul 1 spart {amount} im Jahr mehr."
       }
     },
     "dyn": {
@@ -3732,8 +3740,9 @@
           "one": "1 Monat ohne eigenen Börsenpreis rechnet mit demselben Monat eines Vorjahres (Annahme).",
           "other": "{count} Monate ohne eigenen Börsenpreis rechnen mit demselben Monat eines Vorjahres (Annahme)."
         },
-        "noReal": "Ohne abgerechneten Betrag zum Vergleich: {list}. Diese Monate zählen nicht mit.",
-        "profileShapes": "Tagesverlauf angenommen: Ohne deine Viertelstunden reicht die Spanne vom Monatsmittel („gleichmäßig“) bis zum Börsenpreis bei „abends doppelt“, Faktor {low} bis {high}."
+        "noReal": "Nicht oder nur zum Teil abgerechnet: {list}. Diese Monate zählen nicht mit.",
+        "profileShapes": "Tagesverlauf angenommen: Ohne deine Viertelstunden reicht die Spanne vom Monatsmittel („gleichmäßig“) bis zum Börsenpreis bei „abends doppelt“, Faktor {low} bis {high}.",
+        "seriesMissing": "Für deinen ganzen Tagesverlauf fehlen die Viertelstunden von {list}."
       },
       "basis": {
         "own15": "deine Viertelstunden, Viertelstundenpreis",
@@ -3759,7 +3768,12 @@
         "one": "Für 1 Monat fehlen die Börsenpreise je Viertelstunde. „Börsenpreise laden“ holt sie.",
         "other": "Für {count} Monate fehlen die Börsenpreise je Viertelstunde. „Börsenpreise laden“ holt sie."
       },
-      "fromEnergyCharts": "aus Energy-Charts"
+      "fromEnergyCharts": "aus Energy-Charts",
+      "noBill": "Keiner der Monate ist ganz abgerechnet. Der Vergleich braucht mindestens einen vollen Monat mit Vertrag und Arbeitspreis."
+    },
+    "vsRealMonths": {
+      "one": "verglichen über {count} ganz abgerechneten Monat",
+      "other": "verglichen über {count} ganz abgerechnete Monate"
     }
   },
   "analysis": {
@@ -4553,7 +4567,8 @@
         "row": "{share} günstig · Profilfaktor {pf}",
         "module3": "Zeitvariables Netzentgelt (Modul 3) brachte {amount}.",
         "battery": "Der Speicher lud eher in billigen und entlud in teuren Stunden: Wert {amount} (Börsenanteil netto, ohne USt).",
-        "note": "Profilfaktor unter 1: Der Strom lief in günstigeren Stunden als im Mittel. Beträge zählen nur den Börsenanteil des Preises, netto ohne USt."
+        "note": "Profilfaktor unter 1: Der Strom lief in günstigeren Stunden als im Mittel. Beträge zählen nur den Börsenanteil des Preises, netto ohne USt.",
+        "module3Loss": "Zeitvariables Netzentgelt (Modul 3) kostete {amount} mehr als der Standardtarif, weil viel Verbrauch in den Hochtarif fiel."
       },
       "tenancy": {
         "budget": "Abrechnungszeitraum {from} bis {to}: erwartete Nebenkosten {expected}, Vorauszahlungen {prepaid}.",
@@ -6445,7 +6460,8 @@
       "readingCatchUp": "{label}: Stand aus Home Assistant vom {date} bis {until} unverändert ({meter})",
       "priceChangeReading": "{label}: Stand am Preiswechsel ablesen, {date} ({provider})",
       "newYearPrice": "{label}: Preis ab {date} fehlt ({provider})",
-      "climateNormalSample": "Das Klimanormal stammt vermutlich aus dem Beispielhaushalt. Bitte Standort prüfen."
+      "climateNormalSample": "Das Klimanormal stammt vermutlich aus dem Beispielhaushalt. Bitte Standort prüfen.",
+      "attachmentDamaged": "Der Beleg „{name}“ ist beschädigt und fehlt in neuen Sicherungen. Bitte neu hochladen oder löschen."
     },
     "subscribe": "Im Kalender abonnieren",
     "intro": "Termine, Kündigungsstichtage, Vertragsenden, Preisgarantien und fällige Ablesungen als Kalender-Abo. Der Kalender holt sie alle 12 Stunden neu.",
@@ -6651,7 +6667,7 @@
       "assumed": "Der Preis für Rechnungen aus {year} steht noch nicht fest; angesetzt ist der zuletzt bekannte.",
       "unknown": "<strong>Kommt die Wärme aus einer Anlage im EU-Emissionshandel (EU-ETS 1)?</strong> Am Vertrag steht dazu nichts. Gerechnet ist mit dem CO₂-Preis des BEHG; je nach Anlage liegt der Betrag zwischen {min} und {max}. Sieh bitte auf der Rechnung nach oder frag den Versorger und trag es am Fernwärmevertrag ein."
     },
-    "estimatedPart": "Für {kg} kg ohne CO₂-Betrag auf der Rechnung ist der Betrag gerechnet."
+    "estimatedPart": "Für {kg} kg ohne CO₂-Betrag auf einer Rechnung ist der Betrag gerechnet."
   },
   "co2split": {
     "title": "CO₂-Kosten teilen {year}",
@@ -6671,7 +6687,8 @@
       "share": "Der Anteil des Vermieters in der Abrechnung weicht von der Tabelle ab.",
       "amount": "Der Betrag des Vermieters in der Abrechnung weicht vom nachgerechneten ab.",
       "missing_values": "In der Abrechnung fehlen Emissionen oder Fläche. So lässt sich nichts nachrechnen.",
-      "area_missing": "Ohne Wohnfläche keine Stufe. Bitte im Mietverhältnis oder unter Haushalt eintragen."
+      "area_missing": "Ohne Wohnfläche keine Stufe. Bitte im Mietverhältnis oder unter Haushalt eintragen.",
+      "bill_days": "Der Ausstoß umfasst {days} statt {of} Tage, weil die Rechnungen mit CO₂-Angaben nicht genau zum Zeitraum passen. Stufe und Erstattung können deshalb zu hoch oder zu niedrig sein."
     },
     "reduction": {
       "own_appliances": "−5 %: Gas auch für eigene Geräte (z. B. Gasherd)",
@@ -6783,7 +6800,19 @@
       "expected": "Zurück voraussichtlich",
       "reached": "Zurück seit",
       "years": "rund {years} Jahre",
-      "hint": "Nutzen = vermiedener Netzbezug (Eigenverbrauch × Arbeitspreis) + Einspeisevergütung seit der Inbetriebnahme. Wartung, Ersatz des Wechselrichters und Zinsen sind nicht eingerechnet."
+      "hint": "Nutzen = vermiedener Netzbezug (Eigenverbrauch × Arbeitspreis) + Einspeisevergütung seit der Inbetriebnahme. Wartung, Ersatz des Wechselrichters und Zinsen sind nicht eingerechnet.",
+      "fromMonths": {
+        "one": "aus {count} Monat hochgerechnet",
+        "other": "aus {count} Monaten hochgerechnet"
+      },
+      "withoutPrice": {
+        "one": "ohne {count} Monat: Strompreis fehlt",
+        "other": "ohne {count} Monate: Strompreis fehlt"
+      },
+      "withoutReadings": {
+        "one": "ohne {count} Monat: Stromzähler nicht abgelesen",
+        "other": "ohne {count} Monate: Stromzähler nicht abgelesen"
+      }
     },
     "plugIn": {
       "assumed": "Balkonkraftwerk: Eigenverbrauch angenommen mit {pct} % der Erzeugung (Einstellungen).",
@@ -7503,7 +7532,8 @@
       "footer": "Börsenpreise {year} je Viertelstunde: Bundesnetzagentur | SMARD.de (CC BY 4.0) · Beträge inkl. USt · Beispielwerte gekennzeichnet · Stand {date}",
       "footerOwn": "Aus deinen Viertelstunden {year} · Beträge inkl. USt · Beispielwerte gekennzeichnet · Stand {date}",
       "image": "Als Bild speichern",
-      "filename": "flexibilitaet"
+      "filename": "flexibilitaet",
+      "factModule3Loss": "Modul 3 kostete mehr"
     },
     "missing": {
       "title": "Was die Seite noch zeigen kann",
@@ -9305,7 +9335,8 @@
     "registerPart": "{name} {rest} = {measured} − {deducted}",
     "formulaRegisters": "{rest}, je Zählwerk {parts}",
     "formulaShort": "{rest} = {measured} gemessen − {parts} + {short}",
-    "registerPartShort": "{name} {rest} = {measured} − {deducted} + {short}"
+    "registerPartShort": "{name} {rest} = {measured} − {deducted} + {short}",
+    "settled": "{kwh} sind mit anderen Tagen zwischen denselben zwei Ablesungen verrechnet, weil sich beide Zähler verschieden auf die Monate verteilen."
   },
   "concept": {
     "slotName": {
@@ -9587,7 +9618,8 @@
     "metering": {
       "title": "{label}: Messentgelt über der Obergrenze, rund {over_eur} im Jahr",
       "textMme": "Für den Messstellenbetrieb berechnet die Rechnung für {period_from} bis {period_to} umgerechnet {year_eur} im Jahr (brutto). Für eine moderne Messeinrichtung nennt das Messstellenbetriebsgesetz eine Obergrenze von {cap_eur} im Jahr. Sie gilt für den grundzuständigen Messstellenbetreiber; ein frei gewählter ist an sie nicht gebunden. Zusatzleistungen, etwa ein Einbau auf deinen Wunsch, dürfen extra kosten. Frag beim Messstellenbetreiber nach.",
-      "textImsys": "Für den Messstellenbetrieb berechnet die Rechnung für {period_from} bis {period_to} umgerechnet {year_eur} im Jahr (brutto). Für ein intelligentes Messsystem nennt das Messstellenbetriebsgesetz in deiner Fallgruppe eine Obergrenze von {cap_eur} im Jahr. Die App ordnet ein nach rund {kwh_year} kWh im Jahr, einer Steuerung nach § 14a EnWG und der Leistung deiner PV-Anlage; der Messstellenbetreiber kann mit anderen Werten rechnen. Die Grenze gilt für den grundzuständigen Messstellenbetreiber; ein frei gewählter ist an sie nicht gebunden. Zusatzleistungen, etwa ein Einbau auf deinen Wunsch, dürfen extra kosten. Frag beim Messstellenbetreiber nach."
+      "textImsys": "Für den Messstellenbetrieb berechnet die Rechnung für {period_from} bis {period_to} umgerechnet {year_eur} im Jahr (brutto). Für ein intelligentes Messsystem nennt das Messstellenbetriebsgesetz in deiner Fallgruppe eine Obergrenze von {cap_eur} im Jahr. Die App ordnet ein nach rund {kwh_year} kWh im Jahr, einer Steuerung nach § 14a EnWG und der Leistung deiner PV-Anlage; der Messstellenbetreiber kann mit anderen Werten rechnen. Die Grenze gilt für den grundzuständigen Messstellenbetreiber; ein frei gewählter ist an sie nicht gebunden. Zusatzleistungen, etwa ein Einbau auf deinen Wunsch, dürfen extra kosten. Frag beim Messstellenbetreiber nach.",
+      "textImsysSplit": "Für den Messstellenbetrieb berechnet die Rechnung für {period_from} bis {period_to} umgerechnet {year_eur} im Jahr (brutto). Für ein intelligentes Messsystem nennt das Messstellenbetriebsgesetz in deiner Fallgruppe eine Obergrenze von {cap_eur} im Jahr. Modul 1 nach § 14a EnWG gilt laut deinem Vertrag nur an {module_days} von {checked_days} Tagen, an den übrigen gilt die niedrigere Grenze; {cap_eur} sind beide nach Tagen geteilt. Die App ordnet ein nach rund {kwh_year} kWh im Jahr, einer Steuerung nach § 14a EnWG und der Leistung deiner PV-Anlage; der Messstellenbetreiber kann mit anderen Werten rechnen. Die Grenze gilt für den grundzuständigen Messstellenbetreiber; ein frei gewählter ist an sie nicht gebunden. Zusatzleistungen, etwa ein Einbau auf deinen Wunsch, dürfen extra kosten. Frag beim Messstellenbetreiber nach."
     },
     "feeNotice": {
       "title": "{label}: Gebührenbescheid vom {dated_on}, Rechtsbehelf bis {deadline}",
@@ -11479,7 +11511,8 @@
       "reference": "mit E-Auto"
     },
     "search": {
-      "running": "Die App rechnet alle Kombinationen in eurem Rahmen durch …"
+      "running": "Die App rechnet alle Kombinationen in eurem Rahmen durch …",
+      "stopped": "Suche abgebrochen"
     },
     "next": {
       "2": "Weiter: Sofort sparen",
@@ -11793,7 +11826,8 @@
         "maintenance_eur_year": "Leer: zählt nur, wenn eingetragen. Den Betrag nennt der Fachbetrieb, etwa im Wartungsvertrag."
       },
       "missingValue": "Fehlt: Ohne diesen Wert rechnet die App diese Wahl nicht.",
-      "fromCommissioning": "Satz des EEG 2027 bei Inbetriebnahme ab {month}."
+      "fromCommissioning": "Satz des EEG 2027 bei Inbetriebnahme ab {month}.",
+      "subsidyFor": "Die Förderung zählt nur bei einer neuen Heizung und beim Dach, zur Miete beim Balkonkraftwerk."
     },
     "origin": {
       "measured": "gemessen",
@@ -12013,7 +12047,8 @@
       "co2More": "Ab {year} mit dem CO₂-Preis ({price}/t): **{more} mehr**.",
       "co2Same": "Ab {year} mit dem CO₂-Preis ({price}/t): gleich viel.",
       "co2LoanLess": "Ab {year} mit dem CO₂-Preis ({price}/t): jeden Monat **{less} weniger** als zu Preisen von heute.",
-      "co2LoanMore": "Ab {year} mit dem CO₂-Preis ({price}/t): jeden Monat **{more} mehr** als zu Preisen von heute."
+      "co2LoanMore": "Ab {year} mit dem CO₂-Preis ({price}/t): jeden Monat **{more} mehr** als zu Preisen von heute.",
+      "restDebt": "Nach {years} Jahren sind noch **{rest}** vom Kredit offen, im Plus sind sie schon abgezogen."
     },
     "kept": {
       "title": "Gemerkte Varianten",
@@ -12039,7 +12074,7 @@
       "fromValues": "Jeder Wert mit Herkunft unter Preise und Werte",
       "notes": "Hinweise",
       "notIn": "Nicht dabei",
-      "coarse": "Von {total} möglichen Kombinationen sind {n} gerechnet: die PV erst in Schritten von {step} kWp, dann um die besten Vorschläge herum jede Größe."
+      "coarse": "Von {total} möglichen Kombinationen sind {n} gerechnet: die PV erst in Schritten von {step} kWp, dann die besten Größen dazwischen und ihre Nachbarn."
     },
     "pro": {
       "title": "Was ein Fachbetrieb klären muss",
@@ -12281,7 +12316,8 @@
         "colWith": "Mit Investition",
         "colRate": "Raten",
         "colUpkeep": "Wartung und Ersatz",
-        "yearsNote": "Kosten für Energie im Jahr. Die Summe beginnt mit dem Ersparten, das in die Anschaffung geht, und wächst jedes Jahr um die Ersparnis abzüglich Rate, Wartung und Ersatz."
+        "yearsNote": "Kosten für Energie im Jahr. Die Summe beginnt mit dem Ersparten, das in die Anschaffung geht, und wächst jedes Jahr um die Ersparnis abzüglich Rate, Wartung und Ersatz.",
+        "restDebt": "Restschuld nach {years} Jahren, im Plus abgezogen"
       },
       "unc": {
         "none": "Für diesen Bericht fehlt die Rechnung, wie sicher das Ergebnis ist: Alle Zahlen gelten genau für die Annahmen in Kapitel 8.",
@@ -12352,7 +12388,9 @@
             "other": "{count} Monate"
           },
           "co2Year": "Jahr {n}: {parts}. Aufschlag **{ref}** ohne, **{with}** mit Investition.",
-          "paidCo2": "Ab {year} wächst die Ersparnis um den Unterschied der CO₂-Aufschläge oben."
+          "paidCo2": "Ab {year} wächst die Ersparnis um den Unterschied der CO₂-Aufschläge oben.",
+          "paidReplace": "Dazu geht ab: {list}.",
+          "paidGrowth": "Die Ersparnis ändert sich jedes Jahr mit den Preisen. Im ersten Jahr besteht sie aus: {list}."
         },
         "p14aModule1": "{device}: Modul 1 = {flat} + {kwh} kWh × {ap} {minor}/kWh = {amount} im Jahr",
         "p14aShared": "{device}: Modul 1 gilt je Zählpunkt nur einmal und ist am Haushaltszähler schon gezählt, hier kommt nichts dazu.",

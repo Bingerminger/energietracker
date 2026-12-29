@@ -48,6 +48,7 @@ data/
 ├── recommendations_dismissed.json
 ├── attachments.json          # Index der Belege (v3.1.0, Schema 1.7.0)
 ├── attachments/              # Belegdateien <id>.<jpg|png|webp|pdf> (v3.1.0)
+├── attachments_check.json    # { damaged }: beschädigte Belege, die eine Sicherung an der Prüfsumme fand (v3.15.1) — nur solange es welche gibt, nicht im Backup
 ├── tenancies.json            # Mietverhältnisse (v3.1.0, Schema 1.7.0)
 ├── tenancy_statements.json   # Nebenkostenabrechnungen (v3.1.0, Schema 1.7.0)
 ├── market_prices.json        # Börsenstrompreise als Monatsmittel (v3.1.0, Schema 1.7.0)
@@ -517,7 +518,8 @@ Liste):
   beim nächsten Hochladen und beim Rotieren der Snapshots. *(v3.15.0)* Ein Beleg,
   dessen Datensatz gelöscht wurde, bleibt: `unlinked_at` nennt den Zeitpunkt,
   `unlinked_from` die Art des Datensatzes, und er steht unter „Dokumente“ ohne
-  Bezug. Ausnahme: Fotos gelöschter Ablesungen bei „Werte löschen“ und beim
+  Bezug, *(v3.15.1)* auch Fotos von Rechnungen und Verträgen. Ausnahme: Fotos
+  gelöschter Ablesungen und Zeiträume bei „Werte löschen“ und beim
   Löschen eines Zählers samt Daten gehen nach 24 Stunden. Dateien in `attachments/` ohne
   Indexeintrag ebenso. *(v3.15.0)* Nie aufgeräumt wird ein Beleg, den noch
   **irgendein** Datensatz nennt (Posteingang, Vertrag, Rechnung, Ablesung,
@@ -796,7 +798,9 @@ optional `every_months` (`2` oder `3`, monatlich fehlt das Feld) und
 nach dem letzten Termin geht es jährlich zu denselben Tagen weiter. *(v3.14.0)*
 Decken die Termine kein ganzes Jahr (etwa der erste Plan nach einem Einzug),
 geht es stattdessen im Takt des Plans weiter, als „angenommen“ gerechnet und
-nicht gespeichert ([Nach dem letzten Termin](api.md)). *(v3.14.0)* Die Zeile
+nicht gespeichert ([Nach dem letzten Termin](api.md)). *(v3.15.1)* Steht genau
+ein Termin neben `every_months` `2` oder `3`, ist er der erste: Von ihm aus geht
+es alle N Monate weiter. *(v3.14.0)* Die Zeile
 einer Sonderzahlung „mit Auswirkung“ erbt die Termine des Plans: Im Jahr der
 Sonderzahlung gilt ihr Betrag an den Terminen ab `advance_from`, im Jahr danach
 an allen Terminen des Plans ([Sonderzahlungen](../verstehen/10-sonderzahlungen.md));

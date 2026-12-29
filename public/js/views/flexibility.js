@@ -154,15 +154,17 @@ const LEVEL_SYMBOL = { cheap: icon('haken', { size: 16 }), mid: icon('achtung', 
 
 // ── Sätze aus den Daten des Servers (lib/flex-text.js) ───────────────
 
-/** v3.6.0 — Ergebniskarte aus `insights.summary`: dieselbe Zahl und Regel wie die Kachel der Übersicht. */
-function cardSpec(ins, year) {
+/** v3.6.0 — Ergebniskarte aus `insights.summary`: dieselbe Zahl und Regel wie die Kachel der Übersicht (exportiert für die Tests). */
+export function cardSpec(ins, year) {
   const s = ins.summary;
   if (!s) return null;
   const best = s.action || (ins.actions || [])[0];
   const facts = best ? [{ label: t('flex.card.factBest', { name: leverLabel(best) }), value: fmt.eur0(best.eur) }] : [];
   if (s.dynamic_eur != null) facts.push({ label: t('flex.card.factDynamic'), value: t('flex.card.upTo', { eur: fmt.eur0(s.dynamic_eur) }) });
   if (ins.solar) facts.push({ label: t('flex.card.factSelf'), value: fmt.pct(ins.solar.self_share, 0) });
-  if (ins.achieved?.module3_eur) facts.push({ label: t('flex.card.factModule3'), value: fmt.eur0(ins.achieved.module3_eur) });
+  // v3.15.1 (#149) — kostete Modul 3 mehr, heißt es nicht „schon gespart“
+  const m3 = ins.achieved?.module3_eur;
+  if (m3) facts.push({ label: t(m3 < 0 ? 'flex.card.factModule3Loss' : 'flex.card.factModule3'), value: fmt.eur0(Math.abs(m3)) });
   return {
     brand: t('flex.card.brand'), title: t('flex.card.title', { year }), tone: 'less',
     big: fmt.eur0(s.eur),

@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Energietracker\Tests\Country;
 
+use Energietracker\Config\Countries;
 use Energietracker\Config\Rights;
 use Energietracker\Country\BaseRules;
 use Energietracker\Country\De\DeData;
@@ -75,6 +76,22 @@ final class DeEeg2027Test extends TestCase
             self::assertNull(Registry::for($c)->charges()->newPvFeedInCap('2027-06-01'), $c);
             self::assertNull(Registry::for($c)->charges()->newPvFeedIn('2027-06-01', 9.9), $c);
         }
+    }
+
+    /**
+     * v3.15.1 (#148) — die Oberfläche fragt nach dem Smart Meter nur, wo es eine Grenze der Einspeisung gibt: Merkmal `feed_in_cap` des
+     * Länderkerns, am Länderprofil (GET /api/countries) nur dort, wo der Kern eine Grenze nennt.
+     */
+    public function testOnlyACountryWithALimitSaysSoInItsProfile(): void
+    {
+        $with = [];
+        foreach (Countries::all() as $p) {
+            $r = Registry::for($p['code']);
+            self::assertSame($r->charges()->newPvFeedInCap('2027-06-01') !== null, $r->has('feed_in_cap'), $p['code'] . ': Merkmal und Regel');
+            self::assertSame($r->has('feed_in_cap'), $p['feed_in_cap'] ?? false, $p['code'] . ': Profil');
+            if (array_key_exists('feed_in_cap', $p)) $with[] = $p['code'];
+        }
+        self::assertSame(['DE'], $with, 'andere Profile ohne das Feld');
     }
 
     /** Wer die Grenze hat: unter 20 kW bis zum Smart Meter, 20 bis unter 100 kW immer, ab 100 kW und Steckersolar nie. */

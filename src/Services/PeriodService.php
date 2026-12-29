@@ -98,8 +98,18 @@ final class PeriodService
     /** v3.12.0 — Textfelder eines Zeitraums (Liste oder Objekt statt Text: 400, s. Support\Input) */
     private const TEXT_FIELDS = ['meter_id', 'client_ref', 'attachment_id', 'month', 'from', 'to', 'note', 'value_unit', 'source'];
 
-    /** @return array<string,mixed> */
+    /**
+     * v3.15.1 (#158) — im Stapel (JsonStore::batch) wie eine Ablesung: Wird die Anfrage abgewiesen, entsteht auch kein Zähler.
+     *
+     * @return array<string,mixed>
+     */
     public function create(string $utility, array $input): array
+    {
+        return $this->store->batch(fn(): array => $this->createNow($utility, $input));
+    }
+
+    /** @return array<string,mixed> */
+    private function createNow(string $utility, array $input): array
     {
         $this->assertUtility($utility);
         Input::assertTexts($input, self::TEXT_FIELDS);

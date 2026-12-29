@@ -52,6 +52,13 @@ use Energietracker\Http\NotFoundException;
  * Andernfalls müsste der Nutzer das Startdatum exakt auf den Wechseltermin
  * setzen, den die App ihm gerade erst ausgerechnet hat.
  *
+ * **Feste Kosten auf beiden Seiten gleich** (v3.15.1, #134). Leistungs- und
+ * Messpreis der Fernwärme und die Reduzierung nach § 14a (Modul 1) zählen beim
+ * Bestandsvertrag und beim Angebot nach einer Regel, je Monat gegen den
+ * Vertrag, der dann läuft (ContractService::comparableExtrasPerMonthOn). Bis
+ * v3.15.0 fehlten sie auf beiden Seiten; ein Angebot mit doppeltem
+ * Leistungspreis sah gleich teuer aus.
+ *
  * Wasser (Drei-Komponenten-Tarif) und die lieferbasierten Arten bleiben außen
  * vor — dort ist die Fragestellung eine andere.
  */
@@ -211,7 +218,7 @@ final class TariffSwitchService
         // v3.15.0 — angenommen heißt: in den 24 Monaten des Vergleichs (bis dahin alle Monate des geladenen Zeitraums, ± 36)
         $compared = array_map(fn($m) => (string)$m['ym'], array_merge($window, $window2));
         foreach ($shadow as $s) {
-            $candidates[] = $this->evaluate($s, $window, $window2, $unit, false)
+            $candidates[] = $this->evaluate($s, $window, $window2, $unit, false, $chain)
                 + (($s['price_model'] ?? '') === 'dynamic' ? ['price_model' => 'dynamic',
                     'dynamic_assumed_months' => count(array_intersect($compared, (array)($s['dynamic_assumed'] ?? [])))] : []);
         }
@@ -432,14 +439,23 @@ final class TariffSwitchService
      * Arbeitspreis + Grundpreis, mit den Preisen, die in diesem Monat gelten. Eine Rechnung für Jahr 1 und Jahr 2.
      * Mit `$chain` gilt je Monat der Vertrag der Kette, der dann läuft, sonst ihr letzter (fortgeschrieben).
      * Null, wenn ein Monat keinen Arbeitspreis hat.
+     * v3.15.1 (#134) — dazu die festen Kosten neben dem Grundpreis (Leistungs- und Messpreis, Modul 1), nach Tagen. Für ein
+     * Angebot nennt `$current` die Kette der heutigen Verträge, gegen die es steht.
      *
      * @param array<int,array<string,mixed>> $window
      * @param array<int,array<string,mixed>>|null $chain
+     * @param array<int,array<string,mixed>> $current
      * @return array{total:float,consumption:float,monthly:list<array<string,mixed>>,beyond:bool,used:array<string,bool>}|null
      */
-    private function costOver(array $c, array $window, ?array $chain = null): ?array
+    private function costOver(array $c, array $window, ?array $chain = null, array $current = []): ?array
     {
         $out = ['total' => 0.0, 'consumption' => 0.0, 'monthly' => [], 'beyond' => false, 'used' => []];
+        $run = $chain ?? $current;
+        $cuts = ComparableMonths::cuts($chain !== null ? $run : [...$run, $c]);
+        $extras = function (string $day) use ($run, $chain, $c): float {
+            $now = $run === [] ? null : ($this->contracts->findActiveForDate($run, $day) ?? $run[count($run) - 1]);
+            return $this->contracts->comparableExtrasPerMonthOn($chain !== null ? ($now ?? $c) : $c, $now, $day);
+        };
         foreach ($window as $m) {
             $first = sprintf('%04d-%02d-01', $m['year'], $m['month']);
             // v3.12.0 — tagesgenau wie Prognose und Rechnung: der Monat geteilt an den Preisstufen (und mit `$chain` an
@@ -456,6 +472,7 @@ final class TariffSwitchService
                 $cost += $m['consumption'] * $days / $dim * $p / 100.0 + $b * $days / $dim;
                 $wpDays += $p * $days / $dim;
             }
+            $cost += ComparableMonths::perMonth($cuts, substr($first, 0, 7), $extras);
             // Preis des Monats nach Tagen: Menge × Preis bleibt der Arbeitspreisanteil (costAtScale, Werkstatt)
             $wp = $wpDays;
             $out['total'] += $cost;
@@ -587,9 +604,10 @@ final class TariffSwitchService
      *
      * @param array<int,array<string,mixed>> $window
      * @param array<int,array<string,mixed>> $window2
+     * @param array<int,array<string,mixed>> $chain heutige Verträge (Bindungskette), gegen die das Angebot steht
      * @return array<string,mixed>
      */
-    private function evaluate(array $c, array $window, array $window2, string $unit, bool $isReference): array
+    private function evaluate(array $c, array $window, array $window2, string $unit, bool $isReference, array $chain): array
     {
         $guaranteeUntil = $c['price_guarantee_until'] ?? null;
         // v3.15.0 (B4, E56) — ein dynamisches Angebot ohne Börsenpreis in einem Monat des Vergleichs (auch nicht in den
@@ -612,8 +630,8 @@ final class TariffSwitchService
                 'dynamic_missing_months' => $gap,
             ];
         }
-        $y1 = $this->costOver($c, $window);
-        $y2 = $y1 !== null ? $this->costOver($c, $window2) : null;
+        $y1 = $this->costOver($c, $window, null, $chain);
+        $y2 = $y1 !== null ? $this->costOver($c, $window2, null, $chain) : null;
 
         if ($y1 === null || $y2 === null) {
             return [

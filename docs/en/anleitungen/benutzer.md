@@ -57,7 +57,10 @@ previous password.
 
 Prefer a name of your own? Add yourself as a person with the role “Admin”,
 sign in with it and delete “admin”. After that, signing in without a name no
-longer works.
+longer works. *(v3.15.1)* If you later switch sign-in off and on again, the new password
+belongs to “admin” again: the app creates that person anew, everyone else keeps their role
+and password. If someone already manages under the name “admin”, the new password is
+theirs; if a member has that name, the new account is called “admin 2”.
 
 If the password is set in the environment variable `ET_ADMIN_PASSWORD_HASH`,
 it belongs to “admin” as well. The app cannot change it then, and “admin”
@@ -259,6 +262,17 @@ helps:
    ```
 
 3. Set `"mode"` back to `"password"` (or remove `ET_AUTH=off`).
+
+**Shorter** *(v3.15.1)*: after step 1, enter a new password under
+Settings → Access and security and choose **“Switch sign-in on”**. It belongs to “admin”, even if
+you had deleted that person; as “admin” you then reset the others. With `ET_AUTH=off` this form is missing; there
+the same works like this, then remove the variable:
+
+```bash
+curl -X POST -H "Content-Type: application/json" \
+  -d '{"password": "new-password"}' \
+  https://energie.example.org/api.php/api/session/password
+```
 
 ---
 

@@ -165,8 +165,9 @@ Kundensicht: + ist Guthaben, − Nachzahlung.
 
 Weicht der Betrag ab, ist es fast immer eines davon: ein fehlender Faktor, ein
 anders datierter Preis, ein Abschlag, der nicht in jedem Monat gezahlt wurde,
-oder eine Rück- oder Nachzahlung aus dem Vorjahr, die noch nicht gebucht ist
-(Schritt 6 der letzten Abrechnung).
+oder ein Stichtag, der nicht zum Zeitraum der Rechnung passt. Eine Rück- oder
+Nachzahlung aus dem Vorjahr ist es nicht: Sie gehört zu dessen Abrechnung und
+zählt hier nicht mit ([Sonderzahlungen](../verstehen/10-sonderzahlungen.md)).
 
 **Ein Bonus zählt an seinem Tag** in dem Abrechnungsjahr, in dem dieser Tag liegt,
 solange der Vertrag dort noch rechnet. Saldo, Monate, Prognose und Tarifvergleich
@@ -182,21 +183,26 @@ Fälle:
 
 - **Der Vertrag läuft weiter** (derselbe Vertrag über den Jahreswechsel):
   Art **„Rückzahlung (mit Auswirkung auf Abschläge)“**, Betrag 145,00 €, dazu
-  der **neue Abschlag** 140 € ab 01.03.2026. Der Saldo verrechnet das Guthaben,
-  und ab März rechnet die App mit 140 € weiter. *(v3.14.0)* Hat der Plan Termine
+  der **neue Abschlag** 140 € ab 01.03.2026. Ab März rechnet die App mit 140 €
+  weiter. **Den laufenden Saldo ändert die Rückzahlung nicht:** Sie gehört zum
+  abgerechneten Jahr. *(v3.14.0)* Hat der Plan Termine
   (etwa elf im Jahr), gilt der neue Abschlag an denselben Terminen: ab März an
   den restlichen, **im Jahr danach an allen Terminen des Plans**.
 - **Mit der Rechnung endet der Vertrag**, und ein neuer beginnt: im alten
-  Vertrag **„Rückzahlung (ohne Auswirkung auf Abschläge)“** über 145,00 € — sein
-  Saldo steht danach bei null —, und im neuen Vertrag den Abschlag 140 € ab
-  01.03.2026 als gewöhnliche Abschlagszeile.
+  Vertrag **„Rückzahlung (ohne Auswirkung auf Abschläge)“** über 145,00 € und im
+  neuen Vertrag den Abschlag 140 € ab 01.03.2026 als gewöhnliche Abschlagszeile.
+  **Das Ergebnis des alten Vertrags bleibt stehen.** Daneben steht „ausgeglichen
+  am … (Rückzahlung von Hand)“, bei einem anderen Betrag als dem Saldo der App
+  „teilweise ausgeglichen: … von …“.
 
 Eine **Nachzahlung** bucht sich genauso, mit der Art „Nachzahlung …“. Nicht
 beides tun: Wer den neuen Abschlag schon als Abschlagszeile eingetragen hat,
 nimmt die Art „ohne Auswirkung“ ([Sonderzahlungen](../verstehen/10-sonderzahlungen.md)).
 
 Seit v3.1.0 geht das auch mit einem Knopf aus der erfassten Rechnung
-(Schritt 7) — dann immer als Art „ohne Auswirkung“.
+(Schritt 7) — dann immer als Art „ohne Auswirkung“. **Das ist der bessere Weg:**
+Erst mit der gebuchten Rechnung steht ein beendeter Vertrag bei 0,00 €
+(„Ausgeglichen: abgerechnet mit der Rechnung bis …“).
 
 ## 7. „Laut Rechnung“: erfassen, vergleichen, buchen
 
@@ -263,7 +269,10 @@ Hast du die Teilmengen eingetragen, rechnet „Rechnung prüfen“ **mit ihnen**
 
 - je Teilmenge eine Zeile mit der Menge laut Rechnung, dem Preis laut Rechnung
   und laut Vertrag, dem Betrag laut Rechnung und nachgerechnet (Menge der
-  Rechnung × Preis deines Vertrags); netto zählt nur mit Steuersatz;
+  Rechnung × Preis deines Vertrags); netto zählt nur mit Steuersatz.
+  *(v3.15.1)* Der Preis laut Vertrag steht auch da, wenn du in diesem Teil noch
+  nicht abgelesen hast, etwa nach dem Preiswechsel; „passt“ sagt die App erst mit
+  einer eigenen Messung;
 - **„Deine Stände sagen“** daneben: die Schätzung aus deinen eigenen
   Ablesungen über die Tage der Teilmenge, dieselbe Aufteilung wie im Saldo;
 - darunter die Summe der Teilmengen gegen deine Messung über den ganzen

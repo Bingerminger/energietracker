@@ -40,6 +40,9 @@ Verbrauch = (final_alt - prev) + (curr - initial_neu)
             \__ Restweg altes Gerät __/  \__ neues Gerät __/
 ```
 
+*(v3.15.1)* Wurde zwischen zwei Ablesungen mehr als einmal getauscht, kommt für
+jedes Gerät dazwischen sein Endstand minus sein Anfangsstand dazu.
+
 Zukunfts-Ablesungen (`is_future`) werden ignoriert. Bei lieferbasierten
 Arten (Heizöl/Pellets) entfällt die Zähler-Differenz — dort wird der
 Verbrauch energetisch bilanziert (siehe [Heizöl](05-heizoel.md)).
@@ -127,7 +130,8 @@ Verteilung setzt die eingestellte Heizgrenze voraus.
 
 - wenn der Abstand in einem Monat liegt (Ablesung am Ersten, tägliche Stände);
 - wenn das Heizmodell weniger als acht Abstände hat oder kein Heizsignal;
-- <!-- doc-claim: weather-gaps (WeatherDocsTest) -->bei Gas, Fernwärme und Heizwärme, wenn für
+- <!-- doc-claim: weather-gaps (WeatherDocsTest) -->
+  bei Gas, Fernwärme und Heizwärme, wenn für
   **mehr als ein Zehntel der Tage** eines Abstands weder eine Temperatur noch ein Normal vorliegt (das Klimanormal,
   sonst das Mittel aus der eigenen Temperaturhistorie). Fehlt nur die Temperatur, zählen für den Tag die Gradtage des
   Normals;
@@ -265,6 +269,13 @@ des Jahres auseinander; ein Satz unter der Tabelle nennt den Unterschied und war
 doppelt eingetragen“ mit „Eine löschen“ (behalten wird die mit Foto, sonst die mit
 Notiz); der Eintrag steht in „Zu tun“ vor „prüfen“. „Stand ist richtig“ und „Nur für die
 Abrechnung“ gelten für beide gleichen Stände zugleich.
+
+**Zwei verschiedene Stände am selben Tag** *(v3.15.1)*: Kein Verbrauch geht verloren, es
+gilt der **zuletzt angelegte**. Steht neben deinem eigenen Stand einer „nur für die
+Abrechnung“, etwa der von der Rechnung, rechnen Kosten, Saldo, Abrechnungsjahr und
+„Rechnung prüfen“ mit dem der Abrechnung, Monatswerte und Heizmodell mit deinem eigenen.
+Am Tag eines Zählertauschs sind beide richtig: der Endstand des alten und der Anfangsstand
+des neuen Zählers. Bis v3.15.0 fehlte der Verbrauch zwischen den beiden Ständen.
 
 **Anderes Niveau, kein Ablesefehler:** Lag der Verbrauch mindestens ein Jahr am Stück
 gleichbleibend weit über bzw. unter heute (jeder nennenswerte Abstand mindestens ein
@@ -1676,8 +1687,9 @@ Teilmenge  = Menge des Ableseabstands × Σ Gt,m (Teil) / Σ Gt,m (Abstand)
 - **Jeder Schnitt in einem Ableseabstand:** Preis- und Vertragsstichtag,
   Brennwertstichtag, Grenze des Abrechnungsjahrs, die Menge der Verträge je Monat
   (`billed_kwh`, `billed_by: degree_days`), Saldo-Fenster, Abzug der Subzähler,
-  die Menge eines Jahres und die CO₂-Aufteilung im Mietzeitraum. **Rückwirkend für
-  alle Jahre.** Die Summe über einen ganzen Ableseabstand bleibt immer gleich.
+  die Menge eines Jahres und die CO₂-Aufteilung, *(v3.15.1)* auch für das ganze
+  Jahr und als CO₂ des Abrechnungsjahrs. **Rückwirkend für alle Jahre.** Die Summe
+  über einen ganzen Ableseabstand bleibt immer gleich.
 - **Nicht geteilt** wird ohne Vertrag im Abstand, an einem Tag ohne Abstand
   (tägliche Stände) und in einem Abstand ganz im Sommer (alle Tage gleich, also
   nach Tagen). Die Monatswerte (Spalte „Verbrauch“), Heizmodell, Kalibrierung und

@@ -107,6 +107,9 @@ final class ReportAdviceService
         foreach ((array)($f['flex'] ?? []) as $fx) $add($this->flexRule($fx));
         if (($f['module3_eur'] ?? 0) > 0) $add($this->success('module3', null, 'report.advice.module3.title', [],
             'report.advice.module3.reason', [], $this->euro((float)$f['module3_eur'], 'year', 'measured', 'earned')));
+        // v3.15.1 (#149) — kostete Modul 3 mehr als der Standardtarif, ist es ein Hinweis (derselbe Satz wie im Abschnitt Flexibilität)
+        elseif (($f['module3_eur'] ?? 0) <= -1.0) $add($this->info('module3', null, 'report.advice.module3.title', [],
+            'report.topic.flex.module3Loss', ['amount' => $this->approx(-(float)$f['module3_eur'])], false));
         if (!empty($f['tenancy'])) $add($this->tenancyRule((array)$f['tenancy']));
         if (!empty($f['co2_claim'])) $add($this->co2Rule((array)$f['co2_claim'], $f));
         foreach ($this->agendaRules((array)($f['agenda'] ?? []), (string)$f['today']) as $it) $add($it);
@@ -329,6 +332,8 @@ final class ReportAdviceService
         // schlecht): keine Aufgabe mit Betrag und Priorität, sondern ein Hinweis mit der
         // Spanne. Bei echten Daten wurde aus einem zu niedrigen Vorschlag Aufgabe Nr. 1.
         $unc = $c['projection_uncertain'] ?? null;
+        // v3.15.1 (#137) — ohne Abschlag kein Rat zum Abschlag, wie die Ampel (lights): Bis dahin stand „Abschlag anpassen“ da
+        if (!empty($c['advance_missing'])) $c['has_advance'] = false;
         if (!empty($c['has_advance']) && is_array($unc) && !empty($c['is_current'])) {
             $date = $this->i18n->date((string)($c['settle_date'] ?? $c['effective_end'] ?? $today));
             [$text, $adv] = $this->uncertainBalance($unc, $date);
@@ -366,6 +371,7 @@ final class ReportAdviceService
                     // Mangel 11 — Vorschlag ≤ 0: keine Zahl, nur „senken lassen“
                     $steps[] = $this->i18n->t('report.advice.advance.stepLowerNoAmount');
                 }
+                if (!empty($c['advance_upcoming']) && $sugg === null) $steps = [];   // v3.15.1 (#137) — noch keiner gezahlt
                 $out[] = $this->task('advance', $c['utility'] ?? null, 'advance|' . ($c['key'] ?? ''),
                     'report.advice.advance.title', ['label' => $label],
                     ($due ? 'report.advice.advance.reasonDue' : 'report.advice.advance.reasonCredit') . $ev,

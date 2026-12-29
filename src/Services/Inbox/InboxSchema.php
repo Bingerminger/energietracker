@@ -327,6 +327,9 @@ final class InboxSchema
      * `supply_kind` am Vertrag (Entscheidung 6a).
      */
     private const BASIC_SUPPLY = ['kind' => 'bool', 'aux' => true,
+        // v3.15.1 (#140) — Wörter, die die Angabe im Zitat belegen (Evidence::basicSupply), wie sie die Beschreibung nennt
+        'hints' => ['true' => ['grundversorg', 'ersatzversorg', 'allgemeine preise', 'allgemeinen preise'],
+                    'false' => ['sondervertr', 'sonderkund', 'sondertarif', 'grundversorg', 'ersatzversorg']],
         'desc' => 'true if the document says you are supplied under basic supply (Grundversorgung, Grundversorgungstarif, allgemeine Preise der Grundversorgung); false if it says the contract is outside basic supply (Sondervertrag, Sonderkunde, außerhalb der Grundversorgung); null if it does not say; put the words into the quote'];
 
     /**

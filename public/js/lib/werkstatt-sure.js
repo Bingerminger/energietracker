@@ -57,7 +57,8 @@ export function sureView(u, key = 'chosen') {
   if (!v || v.reason_code || !v.saving_eur || !v.pays_off) return { state: 'none', reason: v?.reason_code ?? null };
   const s = v.saving_eur;
   return {
-    state: 'ok', key, pct: Math.round(100 * v.pays_off.share), lo: Math.round(100 * v.pays_off.lo), hi: Math.round(100 * v.pays_off.hi),
+    // v3.15.1 (#148) — `share` ungerundet: „in keinem der Fälle“ steht nur, wenn es wirklich keiner ist
+    state: 'ok', key, share: v.pays_off.share, pct: Math.round(100 * v.pays_off.share), lo: Math.round(100 * v.pays_off.lo), hi: Math.round(100 * v.pays_off.hi),
     from: round10(s.p10), to: round10(s.p90), mid: round10(s.p50), mean: s.mean, err: s.err, years: u.horizon_years ?? 20,
     paidYear: v.paid_year?.p50 ?? null, month: v.month_eur || null, n: u.n, r: u.r, ms: u.ms ?? null, jaz: v.jaz ?? null,
   };

@@ -235,6 +235,39 @@ final class SpecialPaymentsLikeTheBillingYearTest extends McpHouseholdTestCase
         self::assertStringContainsString('Within a billing year only extra advance payments count among the special payments', $en);
     }
 
+    /**
+     * v3.15.1 (#159) — Die Anleitung zur Jahresabrechnung sagt, was nach dem Buchen von Hand dasteht: Das Ergebnis des beendeten Vertrags
+     * bleibt (40,00 € Nachzahlung), daneben der Vermerk; bei einem anderen Betrag „teilweise“. Bis v3.15.0 versprach sie „bei null“.
+     */
+    public function testTheAnnualBillGuideSaysThatTheResultStays(): void
+    {
+        foreach ([[40.0, true], [41.0, false]] as [$paid, $full]) {
+            $this->endedHome([['id' => 'sp_a', 'date' => '2026-06-15', 'kind' => 'abschlagszahlung', 'amount_eur' => 5.0],
+                ['id' => 'sp_n', 'date' => '2026-12-20', 'kind' => 'nachzahlung_ohne', 'amount_eur' => $paid]]);
+            $c = $this->statusOf('2027-02-15', '2026-03-01');
+            self::assertSame(40.0, (float)$c['current_balance'], 'das Ergebnis bleibt');
+            self::assertSame([$full, $paid, 40.0], [$c['settled_by_hand']['full'], (float)$c['settled_by_hand']['amount'], (float)$c['settled_by_hand']['of']]);
+            $this->store->write('strom/contracts.json', []);
+        }
+        $root = dirname(__DIR__, 3);
+        $flat = fn(string $rel): string => (string)preg_replace('/\s+/', ' ', (string)file_get_contents("$root/$rel"));
+        foreach (['de' => ['docs/anleitungen/jahresabrechnung.md', 'docs/verstehen/10-sonderzahlungen.md', '**Das Ergebnis des alten Vertrags bleibt stehen.**',
+                      '**Den laufenden Saldo ändert die Rückzahlung nicht:**', ['steht danach bei null', 'Der Saldo verrechnet das Guthaben', 'Der Saldo verbucht das Guthaben']],
+                  'en' => ['docs/en/anleitungen/jahresabrechnung.md', 'docs/en/verstehen/10-sonderzahlungen.md', '**The result of the old contract stays.**',
+                      '**The refund does not change the current balance:**', ['balance is then at zero', 'The balance settles the credit', 'The balance books the credit']]]
+                 as $l => [$guide, $basics, $stays, $running, $old]) {
+            $text = $flat($guide);
+            self::assertStringContainsString($stays, $text, $guide);
+            self::assertStringContainsString($running, $text, $guide);
+            foreach ($old as $o) self::assertStringNotContainsString($o, $text . $flat($basics), "$l: $o");
+            // der Wortlaut der Vermerke kommt aus dem Katalog, Platzhalter als „…“
+            $cat = json_decode((string)file_get_contents("$root/public/locales/$l.json"), true);
+            foreach (['refund', 'partial'] as $k) {
+                self::assertStringContainsString((string)preg_replace('/\{\w+\}/', '…', (string)$cat['contractsPast']['byHand'][$k]), $text, "$guide: Vermerk $k");
+            }
+        }
+    }
+
     /** Lektion 31 — die Zusagen in API-Referenz, Grundlagen und Sonderzahlungen (DE und EN) halten die Regel fest. */
     public function testTheDocsStateTheRule(): void
     {

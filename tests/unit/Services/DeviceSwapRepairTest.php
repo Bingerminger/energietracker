@@ -265,4 +265,26 @@ final class DeviceSwapRepairTest extends TestCase
         self::assertSame(0, $res['series'][0]['flagged']);
         self::assertSame([], array_merge(...array_column($res['series'][0]['rows'], 'issues')));
     }
+
+    /**
+     * v3.15.1 (#141) — Tauschtag mit beiden Ständen (Endstand 1.118 am alten, Anfangsstand 0 am neuen Gerät, je mit Notiz):
+     * Eine Datei mit dem Endstand trifft den Stand des alten Geräts, Vorschau und Import gleich. Derselbe Wert ändert
+     * nichts, ein anderer ersetzt ihn mit seiner Notiz; der Anfangsstand bleibt. Bis v3.15.0 traf jede Zeile des Tages den
+     * letzten Stand, also den des neuen Geräts.
+     */
+    public function testTheHouseholdImportReplacesTheReadingOfTheSameDevice(): void
+    {
+        $app = $this->app();
+        $m = $app->meters->create('wasser', ['name' => 'Garten', 'installed_on' => '2020-01-01', 'initial_counter' => 1000]);
+        $app->meters->replaceDevice('wasser', (string)$m['id'], ['date' => '2021-06-08', 'old_final_counter' => 1118, 'new_initial_counter' => 0]);
+        foreach ([[1118, 'Endstand'], [0, 'Anfang']] as [$c, $n]) $app->readings->create('wasser', ['meter_id' => $m['id'], 'date' => '2021-06-08', 'counter' => $c, 'note' => $n]);
+        $stands = fn(): array => array_map(fn($r) => [(float)$r['counter'], $r['note']], $app->readings->stored('wasser', (string)$m['id']));
+        foreach ([['1118', 'same', 'unchanged', 1118.0], ['1117,6', 'overwrite', 'overwritten', 1117.6]] as [$cell, $effect, $count, $counter]) {
+            $req = ['csv' => "Datum;W\n2021-06-08;$cell\n", 'mapping' => ['form' => 'wide', 'skip_rows' => 1, 'date_col' => 0, 'value_cols' => [1]],
+                    'series' => [['key' => 'W', 'utility' => 'wasser', 'meter_id' => $m['id']]]];
+            self::assertSame(1, $app->householdImport->import($req, true, '2026-11-23')['series'][0][$effect], "$cell: Vorschau");
+            self::assertSame(1, $app->householdImport->import($req, false, '2026-11-23')['series'][0][$count], "$cell: Import");
+            self::assertSame([[$counter, 'Endstand'], [0.0, 'Anfang']], $stands(), $cell);
+        }
+    }
 }

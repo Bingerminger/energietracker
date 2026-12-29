@@ -158,6 +158,19 @@ final class BillingSplit
         return $out;
     }
 
+    /**
+     * v3.15.1 (#150) — Teilt der Vertrag in diesen Monatszeilen (ein Zähler, ein Jahr) eine Menge nach Gradtagzahlen? Dann gilt für
+     * das ganze Jahr die Menge der Tagesabschnitte (ConsumptionService::amountBetween), nicht die Summe der Monatswerte. Das Kennzeichen
+     * steht nur an Zeilen, deren gerundete Menge abweicht; eine genügt.
+     *
+     * @param iterable<array<string,mixed>> $rows
+     */
+    public static function appliedIn(iterable $rows): bool
+    {
+        foreach ($rows as $r) if (($r['billed_by'] ?? null) === 'degree_days') return true;
+        return false;
+    }
+
     /** Vertrag, der über das Verfahren des Abstands entscheidet (s. Klassenkommentar) */
     private function contractFor(string $s, string $e): ?array
     {

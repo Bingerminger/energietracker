@@ -74,6 +74,31 @@ final class IntervalServiceTest extends ServiceTestCase
         self::assertStringStartsWith('2025-06-01T12:15', $e['from']);
     }
 
+    /**
+     * v3.15.1 (#160) — Die App hält die eben geschriebene Reihe offen. Hat sie inzwischen jemand anderes geschrieben oder gelöscht,
+     * gilt die Datei, nicht das Gemerkte; Zahl der Werte, Anfang und Ende im Verzeichnis zählen sie frisch.
+     */
+    public function testASeriesChangedElsewhereIsReadAgainBeforeWriting(): void
+    {
+        $entry = fn(): array => array_values(array_filter($this->iv->list(), fn($s) => $s['meter_id'] === 'm_x'))[0];
+        $slot = fn(string $at): ?float => $this->iv->energy('strom', 'm_x', 2025)[$this->slotOf($at)];
+        $this->iv->mergeEnergy('strom', 'm_x', [$this->at('2025-06-01 12:15') => 0.25], 'test');
+        (new IntervalService(new \Energietracker\Storage\JsonStore($this->dataDir), $this->settings))
+            ->mergeEnergy('strom', 'm_x', [$this->at('2025-06-01 12:15') => 1.25, $this->at('2025-02-01 00:00') => 2], 'test');
+        $this->iv->mergeEnergy('strom', 'm_x', [$this->at('2025-09-01 00:00') => 0.5], 'test');
+        self::assertSame([1.25, 2.0, 0.5], [$slot('2025-06-01 12:15'), $slot('2025-02-01 00:00'), $slot('2025-09-01 00:00')]);
+        self::assertSame(3, $entry()['filled']);
+        self::assertStringStartsWith('2025-02-01T00:00', $entry()['from']);
+        self::assertStringStartsWith('2025-09-01T00:15', $entry()['to']);
+
+        $this->iv->mergeEnergy('strom', 'm_x', [$this->at('2025-09-01 00:00') => 0.75, $this->at('2025-09-01 00:15') => 1], 'test');
+        self::assertSame(4, $entry()['filled'], 'ein ersetzter Wert zählt nicht noch einmal');
+
+        $this->iv->delete(IntervalService::energyId('strom', 'm_x', 2025));
+        $this->iv->mergeEnergy('strom', 'm_x', [$this->at('2025-03-01 00:00') => 0.5], 'test');
+        self::assertSame([1, null], [$entry()['filled'], $slot('2025-06-01 12:15')], 'gelöscht heißt leer');
+    }
+
     /** Stände um 10:07, 10:22, 10:37: die Differenzen verteilen sich nach Minuten. */
     public function testCounterSamplesSpreadOverTheQuarterHours(): void
     {

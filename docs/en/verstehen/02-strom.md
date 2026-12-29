@@ -80,8 +80,14 @@ drops. Three modules:
 | **2** | a separate meter for the heat pump or wallbox; its grid unit price drops to 40 % | an electricity meter of its own with the role “Heat pump (heating electricity)” or “Wallbox (EV charger)” and a contract of its own with the lower unit price. If it sits behind the household meter, as a sub-meter ([Meter topology](13-meter-topologie.md#module-2-a-separate-meter-with-its-own-contract-v310)). *(v3.15.0)* On the contract (level “Expert”) the mark **“§ 14a module 2: separate metering point”**: the metering charge check then uses the limit for controllable devices |
 | **3** | time-variable grid fees on top of module 1, per quarter hour | *(v3.3.0)* in the electricity contract (level “Expert”) the time windows from the grid operator’s price sheet: standard grid fee and windows with their own price per quarter. With quarter-hour values, [Valuing flexibility](../anleitungen/flexibilitaet.md#6--14a-module-3-time-variable-grid-fee) works out the saving against the standard grid fee; costs, balance and bill check still calculate without it |
 
-In the tariff comparison and the switch decision the reduction is left out: it
-applies equally to every supplier.
+<!-- doc-claim: same-sides (SameSidesComparisonTest) -->
+In the tariff comparison and the switch decision the reduction counts **equally on
+both sides** *(v3.15.1)*: it comes from the grid operator, whichever supplier you
+are with. An offer with the prices of your current contract therefore costs the same
+everywhere; you do not have to enter module 1 on the offer. Up to v3.15.0 it
+counted only for your contract in the review and on the dynamic tariff card, so the
+offer looked too expensive by that amount.
+<!-- /doc-claim -->
 
 ## Module 1 or 2? *(v3.15.0)*
 
@@ -140,7 +146,10 @@ If a year is missing, the card uses the last one and says so.
 price gross, E = the device’s grid consumption):
 
 - **Module 1** = amount from the price sheet, otherwise €80 + 3,750 kWh × UP ×
-  0.2; plus the savings from module 3 if the contract has time windows. Without
+  0.2; plus the savings from module 3 if the contract has time windows. If much of
+  the consumption falls into the high tariff, module 3 costs more than it saves:
+  then the loss counts *(v3.15.1)*, and a sentence next to it gives the result
+  without module 3 (up to v3.15.0 it said €0). Without
   a unit price the app works it back from the amount: UP = (amount − €80) ÷
   750 kWh.
 - **Module 2** = (0.6 × UP + levies) × E − extra costs. Levies and extra costs
@@ -306,6 +315,10 @@ with standing charge and metering system, the difference in words such as
 
 - **Daily pattern.** Months with at least 90 % of your quarter hours use your
   consumption per quarter hour against the wholesale price per quarter hour.
+  That is the consumption the contract bills *(v3.15.1)*: without a heat pump or
+  wallbox behind it that has its own contract, for day and night rate both registers
+  together
+  ([details](../anleitungen/flexibilitaet.md#7-dynamic-tariff-check-with-your-own-load-profile)).
   The exchange has traded Germany/Luxembourg **in quarter hours since
   01.10.2025**; before that there were hourly prices, and SMARD gives the hourly
   price in all four quarter hours. The table “Per month” says which applied.
@@ -323,10 +336,15 @@ with standing charge and metering system, the difference in words such as
   (§ 30 MsbG) minus the cap of your current device (modern metering device €25;
   for another or unknown device the full cap); for an **installation on request**
   up to €100 once (§ 35 (1) no. 1 MsbG) goes into the upper end. Price caps, not
-  the actual price; an amount on the offer replaces them.
+  the actual price; an amount on the offer replaces them. If the registers of a
+  group (day and night rate) have the same device, it applies to the group
+  *(v3.15.1)*.
 - **Months without a wholesale price** (not even in the three years before) are
   named and **not counted**; up to v3.14 they silently got the previous month’s
-  price. Months without a billed amount to compare with likewise.
+  price. The same goes for months that are **not billed, or only in part**
+  *(v3.15.1)*: without a contract, with a start, an end or a gap within the month,
+  or without a unit price on some of the days. There your bill covers only those
+  days, the offer the whole month.
 <!-- /doc-claim -->
 
 Source of the wholesale prices: “Bundesnetzagentur | SMARD.de”, CC BY 4.0; the

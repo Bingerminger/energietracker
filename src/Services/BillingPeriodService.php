@@ -1145,7 +1145,11 @@ final class BillingPeriodService
                 // fehlte so ein Teil (erste Ablesung am 17.03.: 15/31 von 51,6 kg), und ein am Stichtag geteilter Monat folgte
                 // den Tagen statt der Menge.
                 $rowDays = (int)($row['days'] ?? 0);
-                if (!$moneyOnly) {
+                // v3.15.1 (#150) — teilt der Vertrag den Monat nach Gradtagzahlen, folgt das CO₂ derselben Menge: Menge in der Spanne ×
+                // Faktor der Zeile. Bis v3.15.0 kam es aus den Monatswerten nach Tagen, neben der Menge der Periode nach Gradtagzahlen
+                if (!$moneyOnly && BillingSplit::appliedIn([$row])) {
+                    $t['co2_kg'] += $this->co2OfSplitRow($utility, $m, $row, [$a, $b], $rowDays > 0 && self::days($a, $b) >= $rowDays);
+                } elseif (!$moneyOnly) {
                     $share = $rowDays <= 0 || self::days($a, $b) >= $rowDays ? 1.0
                         : $this->co2Share($utility, $m, [$ms, $me], [$a, $b], [$from, $toExcl, $bt], $rowDays);
                     $t['co2_kg'] += (float)($row['co2_kg'] ?? 0) * $share;
@@ -1199,6 +1203,23 @@ final class BillingPeriodService
         $inMonth = $of($month[0], $month[1]);
         if ($inMonth <= 0.0) return min(1.0, self::days($part[0], $part[1]) / max(1, $rowDays));
         return max(0.0, min(1.0, $inPart / $inMonth));
+    }
+
+    /**
+     * v3.15.1 (#150) — CO₂ einer Monatszeile, deren Menge der Vertrag nach Gradtagzahlen teilt (`billed_by`), in [a, b): die gemessene
+     * Menge dieser Tage × Faktor der Zeile (`co2_kg` ÷ `kwh`). Eine ganze Zeile trägt ihre Menge schon als `billed_kwh`; zieht ein
+     * Subzähler mit eigenem Vertrag ab (`rest_of`), steht dort nur der Rest, dann zählen wie bei einem Teil die Tagesabschnitte.
+     *
+     * @param array<string,mixed> $row
+     * @param array{0:string,1:string} $part [a, b)
+     */
+    private function co2OfSplitRow(string $utility, array $meter, array $row, array $part, bool $whole): float
+    {
+        $kwh = (float)($row['kwh'] ?? 0);
+        if ($kwh <= 0.0) return (float)($row['co2_kg'] ?? 0);
+        $q = $whole && !isset($row['rest_of']) && isset($row['billed_kwh']) ? (float)$row['billed_kwh']
+            : (float)$this->consumption->amountBetween($utility, $meter, $part[0], $part[1])['kwh'];
+        return (float)($row['co2_kg'] ?? 0) * $q / $kwh;
     }
 
     /**

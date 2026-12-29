@@ -60,13 +60,17 @@ final class ReadingService
         return is_array($r) && is_string($r['date'] ?? null) ? $r['date'] : '';
     }
 
-    private static function lastRealDate(array $all, string $meterId): ?string
+    /** @param bool $ordered v3.15.1 (#160) — `$all` ist nach dem Tag geordnet: Der letzte passende vom Ende her ist der späteste */
+    private static function lastRealDate(array $all, string $meterId, bool $ordered = false): ?string
     {
         $last = null;
-        foreach ($all as $r) {
+        $all = array_values($all);
+        for ($i = count($all) - 1; $i >= 0; $i--) {
+            $r = $all[$i];
             if (($r['meter_id'] ?? null) !== $meterId || !empty($r['is_future']) || !empty($r['is_suspect'])) continue;
             $d = self::dateKey($r);   // v3.13.0 (K2d) — ein Tag als Liste aus einer älteren Version zählt nicht
             if ($d !== '' && ($last === null || $d > $last)) $last = $d;
+            if ($ordered && $last !== null) return $last;
         }
         return $last;
     }
@@ -206,7 +210,7 @@ final class ReadingService
         if (!Utilities::exists($utility)) {
             throw new \InvalidArgumentException($this->i18n->t('errors.common.unknownUtility', ['utility' => $utility]));
         }
-        return self::sorted(\Energietracker\Support\FieldRules::view($this->store, "$utility/readings.json", 'readings')[0], $meterId);
+        return $this->sorted(\Energietracker\Support\FieldRules::view($this->store, "$utility/readings.json", 'readings')[0], $meterId);
     }
 
     /**
@@ -221,7 +225,7 @@ final class ReadingService
             throw new \InvalidArgumentException($this->i18n->t('errors.common.unknownUtility', ['utility' => $utility]));
         }
         $all = \Energietracker\Support\FieldRules::stored($this->store, "$utility/readings.json", 'readings');   // v3.13.0 (K2d) — dasselbe gelesene Array wie die Sicht
-        return self::sorted(is_array($all) ? array_values(array_filter($all, 'is_array')) : [], $meterId);
+        return $this->sorted($all, $meterId);
     }
 
     /**
@@ -242,13 +246,79 @@ final class ReadingService
         return $out;
     }
 
-    /** @param list<array<string,mixed>> $all */
-    private static function sorted(array $all, ?string $meterId): array
+    /** @param array<array-key,mixed> $all */
+    private function sorted(array $all, ?string $meterId): array
     {
-        if ($meterId !== null) {
-            $all = array_values(array_filter($all, fn($r) => ($r['meter_id'] ?? null) === $meterId));
+        // v3.15.1 (#160) — dieselben Datensätze noch einmal gefragt (stored() und list() je Stand eines Stapels): dieselbe Antwort
+        if ($this->lastSorted !== null && $this->lastSorted[1] === $meterId && $this->lastSorted[0] === $all) return $this->lastSorted[2];
+        $out = [];
+        foreach ($all as $r) if (is_array($r) && ($meterId === null || ($r['meter_id'] ?? null) === $meterId)) $out[] = $r;
+        if (!$this->isOrdered($all)) $out = self::byDate($out);
+        $this->lastSorted = [$all, $meterId, $out];
+        return $out;
+    }
+
+    /** @var array{0:array<array-key,mixed>, 1:?string, 2:list<array<string,mixed>>}|null v3.15.1 (#160) — letzte Frage an sorted() */
+    private ?array $lastSorted = null;
+
+    /** @var list<mixed>|null v3.15.1 (#160) — die Liste, die dieser Dienst zuletzt nach dem Tag geordnet geschrieben hat */
+    private ?array $ordered = null;
+
+    /** Genau die Liste, die dieser Dienst zuletzt geordnet geschrieben hat? In einem Stapel ist es dasselbe Array. */
+    private function isOrdered(array $all): bool
+    {
+        return $this->ordered !== null && $this->ordered === $all;
+    }
+
+    /**
+     * v3.15.1 (#160) — die erste Ablesung eines Tages in einer nach dem Tag geordneten Liste (stored(), list()), sonst null.
+     *
+     * @param list<array<string,mixed>> $sorted
+     * @return array<string,mixed>|null
+     */
+    public static function onDay(array $sorted, string $date): ?array
+    {
+        [$lo, $hi] = [0, count($sorted)];
+        while ($lo < $hi) {
+            $mid = intdiv($lo + $hi, 2);
+            if (strcmp(self::dateKey($sorted[$mid]), $date) < 0) $lo = $mid + 1; else $hi = $mid;
         }
-        usort($all, fn($a, $b) => strcmp(is_string($a['date'] ?? null) ? $a['date'] : '', is_string($b['date'] ?? null) ? $b['date'] : ''));
+        return isset($sorted[$lo]) && self::dateKey($sorted[$lo]) === $date ? $sorted[$lo] : null;
+    }
+
+    /**
+     * v3.15.1 (#160) — nach dem Tag geordnet, gleiche Tage in der bisherigen Reihenfolge (wie usort mit strcmp, das PHP seit
+     * 8.0 stabil sortiert). Meist ist die Liste schon geordnet oder nur der letzte Eintrag ist neu: Dann reicht ein
+     * Durchgang, statt bei jedem Stand eines Stapels alles zu sortieren.
+     *
+     * @param array<array-key,mixed> $all
+     * @param bool $onlyLast alle bis auf den letzten Eintrag sind schon geordnet
+     * @return list<mixed>
+     */
+    private static function byDate(array $all, bool $onlyLast = false): array
+    {
+        $all = array_values($all);
+        $n = count($all);
+        $last = $onlyLast && $n > 1 ? self::dateKey($all[$n - 2]) : '';
+        foreach ($onlyLast && $n > 1 ? [$n - 1 => $all[$n - 1]] : $all as $i => $r) {
+            $d = is_array($r) && is_string($r['date'] ?? null) ? $r['date'] : '';   // wie dateKey()
+            if (strcmp($d, $last) < 0) {
+                if ($i !== $n - 1) {
+                    usort($all, fn($a, $b) => strcmp(self::dateKey($a), self::dateKey($b)));
+                    return $all;
+                }
+                // nur der letzte steht falsch: hinter den letzten Eintrag, dessen Tag nicht später ist
+                $new = array_pop($all);
+                [$lo, $hi] = [0, $n - 1];
+                while ($lo < $hi) {
+                    $mid = intdiv($lo + $hi, 2);
+                    if (strcmp(self::dateKey($all[$mid]), $d) <= 0) $lo = $mid + 1; else $hi = $mid;
+                }
+                array_splice($all, $lo, 0, [$new]);
+                return $all;
+            }
+            $last = $d;
+        }
         return $all;
     }
 
@@ -389,10 +459,12 @@ final class ReadingService
 
         $all = \Energietracker\Support\FieldRules::stored($this->store, "$utility/readings.json", 'readings');   // v3.13.0 (K2d) — dasselbe gelesene Array wie die Sicht
         if (!is_array($all)) $all = [];
-        $prevLast = self::lastRealDate($all, (string)$meterId);   // v3.4.0 (F1024)
+        $ordered = $this->isOrdered($all);
+        $prevLast = self::lastRealDate($all, (string)$meterId, $ordered);   // v3.4.0 (F1024)
         $all[] = $reading;
-        usort($all, fn($a, $b) => strcmp(self::dateKey($a), self::dateKey($b)));   // v3.13.0 (K2d) — auch neben einem Altwert
+        $all = self::byDate($all, $ordered);   // v3.13.0 (K2d) — auch neben einem Altwert
         $this->store->write("$utility/readings.json", $all);
+        $this->ordered = $all;
         if ($this->activity !== null && empty($reading['is_suspect']) && !$reading['is_future']) {
             $this->activity->readingRecorded($utility, $meter, $date, $prevLast);
         }
@@ -434,9 +506,11 @@ final class ReadingService
         $all = \Energietracker\Support\FieldRules::stored($this->store, "$utility/readings.json", 'readings');   // v3.13.0 (K2d) — dasselbe gelesene Array wie die Sicht
         if (!is_array($all)) $all = [];
         $found = null;
+        $ordered = $this->isOrdered($all);
         $backdated = null;   // v3.15.0 (#111) — der Zähler, dessen erstes Gerät die Änderung vorverlegt hat
-        foreach ($all as &$r) {
-            if (($r['id'] ?? null) !== $id) continue;
+        foreach ($all as $at => $row) {
+            if (($row['id'] ?? null) !== $id) continue;
+            $r = &$all[$at];   // v3.15.1 (#160) — nur diese Zeile als Verweis, nicht jede davor
             $before = $r;
             $counterChanged = array_key_exists('counter', $input) && (float)$input['counter'] !== (float)($r['counter'] ?? 0);
             foreach (['date', 'counter', 'price_cents', 'note', 'is_estimated', 'meter_id'] as $f) {
@@ -528,8 +602,9 @@ final class ReadingService
             }
             unset($t);
         }
-        usort($all, fn($a, $b) => strcmp(self::dateKey($a), self::dateKey($b)));   // v3.13.0 (K2d) — auch neben einem Altwert
+        if (!$ordered || array_key_exists('date', $input)) $all = self::byDate($all);   // v3.13.0 (K2d) — auch neben einem Altwert
         $this->store->write("$utility/readings.json", $all);
+        $this->ordered = $all;
         return $found;
     }
 
@@ -539,6 +614,8 @@ final class ReadingService
      * readings.json: 2.000 Zeilen dauerten 4 s, ein Mehrjahres-Import brach an
      * max_execution_time mittendrin ab. Gleiche Regeln wie create()/update():
      * gleiches Datum → überschreiben, Datum und Stand geprüft, Gerät je Datum.
+     * v3.15.1 (#141) — überschrieben wird der Stand, zu dem die Zeile gehört (DaySlots): am Tauschtag der desselben Geräts,
+     * neben einem Stand „nur für die Abrechnung“ der eigene. Bis v3.15.0 war es immer der letzte des Tages.
      *
      * @param list<array<string,mixed>> $rows je Zeile date, counter, note?,
      *        is_estimated?, line? (Zeilennummer für die Meldung); seit v3.12/v3.13 price_cents?, is_billing_only?,
@@ -564,10 +641,10 @@ final class ReadingService
 
         $all = \Energietracker\Support\FieldRules::stored($this->store, "$utility/readings.json", 'readings');   // v3.13.0 (K2d) — dasselbe gelesene Array wie die Sicht
         if (!is_array($all)) $all = [];
-        $byDate = [];
+        $slots = new \Energietracker\Support\DaySlots($meter, array_filter($rows, fn($r) => is_string($r['date'] ?? null)));
         foreach ($all as $idx => $r) {
             // v3.13.0 (K2d) — nur ein Tag als Text ist ein Schlüssel (eine Liste aus einer älteren Version brach den Import)
-            if (($r['meter_id'] ?? null) === $meterId && self::dateKey($r) !== '') $byDate[self::dateKey($r)] = $idx;
+            if (($r['meter_id'] ?? null) === $meterId && self::dateKey($r) !== '') $slots->put($r, $idx);
         }
 
         $imported = $overwritten = $skipped = 0;
@@ -623,8 +700,9 @@ final class ReadingService
                 elseif ($tod !== null) $r['time_of_day'] = $tod;
                 return $r;
             };
-            if (isset($byDate[$date])) {
-                $r = $all[$byDate[$date]];
+            $at = $slots->get($row);
+            if ($at !== null) {
+                $r = $all[$at];
                 unset($r['is_suspect']);
                 // v3.9.0 (ablesung-pruefen) — ein anderer Stand ist nicht mehr der bestätigte
                 if ((float)($r['counter'] ?? 0) !== $counter) unset($r['is_verified']);
@@ -636,14 +714,15 @@ final class ReadingService
                     if (in_array($source, self::SOURCES, true)) $r['source'] = $source; else unset($r['source']);
                     unset($r['edited']);
                 }
-                $all[$byDate[$date]] = $withMarks(array_merge($r, $fields));
+                $all[$at] = $withMarks(array_merge($r, $fields));
+                $slots->put($row, $at);
                 $overwritten++;
             } else {
                 $new = $withMarks(array_merge(['id' => date('Ymd', strtotime($date) ?: time()) . '-' . bin2hex(random_bytes(4)),
                         'meter_id' => $meterId, 'date' => $date, 'price_cents' => null], $fields));
                 if (in_array($source, self::SOURCES, true)) $new['source'] = $source;
                 $all[] = $new;
-                $byDate[$date] = array_key_last($all);
+                $slots->put($row, array_key_last($all));
                 $imported++;
                 // v3.15.0 (P6) — ein vorgemerkter Stand ist keine neue Ablesung (ohne den Merker wie bisher: bis heute)
                 if (!$fields['is_future'] && ($newest === null || $date > $newest)) $newest = $date;
@@ -942,13 +1021,12 @@ final class ReadingService
         $all = \Energietracker\Support\FieldRules::stored($this->store, "$utility/readings.json", 'readings');
         if (!is_array($all)) return 0;
         $n = 0;
-        foreach ($all as &$r) {
+        foreach ($all as $i => $r) {
             if (!is_array($r) || ($r['meter_id'] ?? null) !== $meterId || empty($r['is_future']) || ($r['source'] ?? null) !== 'ingest'
                 || !is_string($r['time_of_day'] ?? null) || !is_string($r['date'] ?? null) || $r['date'] > $today) continue;
-            $r['is_future'] = false;
+            $all[$i]['is_future'] = false;
             $n++;
         }
-        unset($r);
         if ($n > 0) $this->store->write("$utility/readings.json", $all);
         return $n;
     }

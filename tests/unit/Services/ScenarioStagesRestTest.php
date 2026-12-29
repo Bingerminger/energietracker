@@ -442,6 +442,26 @@ final class ScenarioStagesRestTest extends ServiceTestCase
     }
 
     /**
+     * v3.15.1 (#148) — der Hinweis auf den Satz der Bundesnetzagentur steht nur, wo der Länderkern eine gesetzliche Vergütung kennt
+     * (`feed_in_rate`). In einem anderen Land bleibt das Feld offen, ohne Verweis auf eine deutsche Behörde.
+     */
+    public function testTheFeedInHintNeedsACountryWithSuchARate(): void
+    {
+        $this->load('eigenheim-klassisch');
+        $in = ['heat' => ['surface' => 'old'], 'invest' => ['pv_kwp' => 8, 'pv_yield_per_kwp' => 1000], 'costs' => ScenarioStagesTest::COSTS];
+        self::assertSame('feed_in_rate_at_commissioning', self::values($this->st->compute($in, '2026-06-10'), 'feed_in_ct')[0]['hint']);
+        $this->settings->set(['country' => 'AT']);
+        foreach (['2026-06-10', '2026-12-15'] as $day) {
+            $r = $this->st->compute($in, $day); $v = self::values($r, 'feed_in_ct')[0];
+            self::assertSame([null, null, 'open', null, null, null], [$v['value'], $v['used'], $v['origin'], $v['hint'], $v['source'], $v['detail']], $day);
+            self::assertContains('feed_in_ct', array_column($r['missing'], 'key'), "$day: das Feld bleibt gefragt");
+        }
+        // der eigene Satz rechnet auch dort
+        $own = $this->st->compute(array_replace_recursive($in, ['invest' => ['feed_in_ct' => 6.0]]), '2026-12-15');
+        self::assertSame([6.0, 'entered', null], [self::values($own, 'feed_in_ct')[0]['used'], self::values($own, 'feed_in_ct')[0]['origin'], self::values($own, 'feed_in_ct')[0]['hint']]);
+    }
+
+    /**
      * v3.15.0 (eeg2, L-EEG2-2 F9 A) — eine Wohnung (`gebaeudetyp` `whg`) hat meist kein eigenes Dach: Die Suche nimmt keine PV
      * (Grund `no_own_roof`), außer mit eigenem Satz oder eigener Wahl; das Balkonkraftwerk bleibt, auch zur Miete. Ein Haus
      * (`efh`) bekommt seine PV-Vorschläge (testTheFeedInRateIsSuggestedFromTheCountryCore).

@@ -1164,7 +1164,9 @@
       "payoutsInPlan": {
         "one": "{count} pagamento cai nos meses do plano de adiantamentos. Fica na lista, mas não conta outra vez: o plano já conta este adiantamento.",
         "other": "{count} pagamentos caem nos meses do plano de adiantamentos. Ficam na lista, mas não contam outra vez: o plano já conta estes adiantamentos."
-      }
+      },
+      "noOutlook": "Ainda sem estimativa",
+      "noOutlookNote": "<strong>Ainda há pouco medido:</strong> no verão a instalação injeta muito mais do que no inverno. Por isso a aplicação só indica um montante para o acerto quando há pelo menos tantos dias medidos como os que faltam até lá. Antes disso é possível com a sincronização meteorológica e leituras de pelo menos meio ano: nesse caso a aplicação calcula segundo o sol."
     }
   },
   "contracts": {
@@ -3665,7 +3667,8 @@
         "module2Better": "O módulo 2 poupa então {amount} a mais por ano.",
         "module1Better": "Os módulos 1 e 3 poupam então {amount} a mais por ano.",
         "breakEven": "O módulo 2 compensa então a partir de {kwh} kWh de consumo de rede por ano.",
-        "noIntervals": "Módulo 3 segundo o contrato hipotético «{label}»: faltam os quartos de hora do contador em {year}. Sem eles, a aplicação não recalcula as janelas horárias."
+        "noIntervals": "Módulo 3 segundo o contrato hipotético «{label}»: faltam os quartos de hora do contador em {year}. Sem eles, a aplicação não recalcula as janelas horárias.",
+        "headLoss": "Supondo o módulo 3 segundo o contrato hipotético «{label}» (janelas horárias aplicadas a {year}): o módulo 3 custa no total {module3}, os módulos 1 e 3 juntos poupam {total} por ano."
       },
       "dynamic": {
         "intro": "Com ponto de medição próprio, o aparelho pode também ter uma tarifa dinâmica só para si, com o módulo 2 e também com o módulo 1 (BK8-22/010-A, ponto 118).",
@@ -3680,6 +3683,11 @@
         "profileCheaper": "Consumo de rede do aparelho em {year}: em média {own} em vez de {market} {minor}/kWh na bolsa, ou seja, {amount} por ano mais barato do que a média mensal. Só a parte de bolsa, sem impostos nem margem.",
         "profileDearer": "Consumo de rede do aparelho em {year}: em média {own} em vez de {market} {minor}/kWh na bolsa, ou seja, {amount} por ano mais caro do que a média mensal. Só a parte de bolsa, sem impostos nem margem.",
         "none": "Para um montante, a aplicação precisa dos quartos de hora do aparelho e dos preços da bolsa."
+      },
+      "module3Loss": {
+        "head": "O módulo 3 custa no total {amount} por ano, porque muito consumo cai na tarifa alta. Calculado sem o módulo 3:",
+        "module2Better": "O módulo 2 poupa {amount} a mais por ano.",
+        "module1Better": "O módulo 1 poupa {amount} a mais por ano."
       }
     },
     "dyn": {
@@ -3732,8 +3740,9 @@
           "one": "1 mês sem preço grossista próprio usa o mesmo mês de um ano anterior (pressuposto).",
           "other": "{count} meses sem preço grossista próprio usam o mesmo mês de um ano anterior (pressuposto)."
         },
-        "noReal": "Sem valor faturado para comparar: {list}. Estes meses não são contados.",
-        "profileShapes": "Perfil diário pressuposto: sem quartos de hora próprios, o intervalo vai da média mensal («uniforme») ao preço grossista com «dobro à noite», fator de {low} a {high}."
+        "noReal": "Não faturados ou faturados só em parte: {list}. Estes meses não são contados.",
+        "profileShapes": "Perfil diário pressuposto: sem quartos de hora próprios, o intervalo vai da média mensal («uniforme») ao preço grossista com «dobro à noite», fator de {low} a {high}.",
+        "seriesMissing": "Para o perfil diário completo faltam os quartos de hora de {list}."
       },
       "basis": {
         "own15": "quartos de hora próprios, preço por quarto de hora",
@@ -3759,7 +3768,12 @@
         "one": "Em 1 mês faltam os preços grossistas por quarto de hora. «Carregar preços grossistas» obtém-nos.",
         "other": "Em {count} meses faltam os preços grossistas por quarto de hora. «Carregar preços grossistas» obtém-nos."
       },
-      "fromEnergyCharts": "a partir de Energy-Charts"
+      "fromEnergyCharts": "a partir de Energy-Charts",
+      "noBill": "Nenhum dos meses está faturado por completo. A comparação precisa de pelo menos um mês inteiro com contrato e preço unitário."
+    },
+    "vsRealMonths": {
+      "one": "comparado em {count} mês faturado por completo",
+      "other": "comparado em {count} meses faturados por completo"
     }
   },
   "analysis": {
@@ -4553,7 +4567,8 @@
         "row": "{share} barata · fator de perfil {pf}",
         "module3": "A tarifa de rede variável (módulo 3) rendeu {amount}.",
         "battery": "A bateria carregou sobretudo em horas baratas e descarregou em horas caras: valor {amount} (apenas a parte de mercado, líquida, sem IVA).",
-        "note": "Fator de perfil inferior a 1: a eletricidade foi consumida em horas mais baratas do que a média. Os montantes contam apenas a parte de mercado do preço, líquida, sem IVA."
+        "note": "Fator de perfil inferior a 1: a eletricidade foi consumida em horas mais baratas do que a média. Os montantes contam apenas a parte de mercado do preço, líquida, sem IVA.",
+        "module3Loss": "A tarifa de rede variável (módulo 3) custou {amount} a mais do que a tarifa padrão, porque muito consumo caiu na tarifa alta."
       },
       "tenancy": {
         "budget": "Período de acerto de {from} a {to}: encargos previstos {expected}, adiantamentos {prepaid}.",
@@ -6445,7 +6460,8 @@
       "readingCatchUp": "{label}: leitura do Home Assistant inalterada de {date} a {until} ({meter})",
       "priceChangeReading": "{label}: registar a leitura na alteração de preço, {date} ({provider})",
       "newYearPrice": "{label}: falta o preço a partir de {date} ({provider})",
-      "climateNormalSample": "A normal climática provém provavelmente do agregado de exemplo. Verifique a localização."
+      "climateNormalSample": "A normal climática provém provavelmente do agregado de exemplo. Verifique a localização.",
+      "attachmentDamaged": "O comprovativo «{name}» está danificado e falta nas novas cópias de segurança. É preciso carregá-lo de novo ou eliminá-lo."
     },
     "subscribe": "Subscrever no calendário",
     "intro": "Compromissos, prazos de denúncia, fim de contratos, garantias de preço e leituras pendentes como subscrição de calendário. O calendário atualiza-os a cada 12 horas.",
@@ -6651,7 +6667,7 @@
       "assumed": "O preço para as faturas emitidas em {year} ainda não está fixado; é usado o último conhecido.",
       "unknown": "<strong>O calor provém de uma instalação abrangida pelo CELE 1?</strong> O contrato não o indica. É usado o preço do CO₂ do BEHG; conforme a instalação, o montante fica entre {min} e {max}. Consulte a fatura ou pergunte ao fornecedor e indique-o no contrato de aquecimento urbano."
     },
-    "estimatedPart": "Para {kg} kg sem montante de CO₂ na fatura, o montante é calculado."
+    "estimatedPart": "Para {kg} kg sem montante de CO₂ numa fatura, o montante é calculado."
   },
   "co2split": {
     "title": "Repartição dos custos de CO₂ {year}",
@@ -6671,7 +6687,8 @@
       "share": "A parte do senhorio no acerto difere da tabela.",
       "amount": "O montante do senhorio no acerto difere do recalculado.",
       "missing_values": "Faltam emissões ou área no acerto. Não é possível recalcular.",
-      "area_missing": "Sem área não há escalão. Introduza-a no arrendamento ou em Agregado."
+      "area_missing": "Sem área não há escalão. Introduza-a no arrendamento ou em Agregado.",
+      "bill_days": "As emissões abrangem {days} dias em vez de {of}, porque as faturas com indicações de CO₂ não correspondem exatamente ao período. Por isso, o escalão e o reembolso podem ser demasiado altos ou demasiado baixos."
     },
     "reduction": {
       "own_appliances": "−5%: gás também para aparelhos próprios (p. ex. fogão)",
@@ -6783,7 +6800,19 @@
       "expected": "Amortizada provavelmente",
       "reached": "Amortizada desde",
       "years": "cerca de {years} anos",
-      "hint": "Benefício = compra à rede evitada (autoconsumo × preço unitário) + receita de injeção desde a entrada em funcionamento. Manutenção, substituição do inversor e juros não estão incluídos."
+      "hint": "Benefício = compra à rede evitada (autoconsumo × preço unitário) + receita de injeção desde a entrada em funcionamento. Manutenção, substituição do inversor e juros não estão incluídos.",
+      "fromMonths": {
+        "one": "extrapolado a partir de {count} mês",
+        "other": "extrapolado a partir de {count} meses"
+      },
+      "withoutPrice": {
+        "one": "sem {count} mês: falta o preço da eletricidade",
+        "other": "sem {count} meses: falta o preço da eletricidade"
+      },
+      "withoutReadings": {
+        "one": "sem {count} mês: contador de eletricidade sem leitura",
+        "other": "sem {count} meses: contador de eletricidade sem leitura"
+      }
     },
     "plugIn": {
       "assumed": "Kit solar: autoconsumo assumido em {pct}% da produção (definições).",
@@ -7503,7 +7532,8 @@
       "footer": "Preços grossistas {year} por quarto de hora: Bundesnetzagentur | SMARD.de (CC BY 4.0) · montantes com IVA · valores de exemplo assinalados · em {date}",
       "footerOwn": "A partir dos quartos de hora {year} · montantes com IVA · valores de exemplo assinalados · em {date}",
       "image": "Guardar como imagem",
-      "filename": "flexibilidade"
+      "filename": "flexibilidade",
+      "factModule3Loss": "Custo extra do módulo 3"
     },
     "missing": {
       "title": "O que esta página pode ainda mostrar",
@@ -9305,7 +9335,8 @@
     "registerPart": "{name} {rest} = {measured} − {deducted}",
     "formulaRegisters": "{rest}, por registo {parts}",
     "formulaShort": "{rest} = {measured} medidos − {parts} + {short}",
-    "registerPartShort": "{name} {rest} = {measured} − {deducted} + {short}"
+    "registerPartShort": "{name} {rest} = {measured} − {deducted} + {short}",
+    "settled": "{kwh} são compensados com outros dias entre as mesmas duas leituras, porque os dois contadores se repartem de forma diferente pelos meses."
   },
   "concept": {
     "slotName": {
@@ -9587,7 +9618,8 @@
     "metering": {
       "title": "{label}: encargo de medição acima do limite, cerca de {over_eur} por ano",
       "textMme": "Pela medição, a fatura de {period_from} a {period_to} cobra o equivalente a {year_eur} por ano (bruto). Para um equipamento de medição moderno, a lei alemã de operação dos pontos de medição fixa um limite de {cap_eur} por ano. Aplica-se ao operador de medição por defeito; um escolhido livremente não está vinculado. Serviços adicionais, como uma instalação a pedido do cliente, podem custar à parte. Convém perguntar ao operador de medição.",
-      "textImsys": "Pela medição, a fatura de {period_from} a {period_to} cobra o equivalente a {year_eur} por ano (bruto). Para um sistema de medição inteligente, a lei alemã de operação dos pontos de medição fixa no grupo do cliente um limite de {cap_eur} por ano. A aplicação classifica segundo cerca de {kwh_year} kWh por ano, um controlo segundo o § 14a EnWG e a potência da instalação FV; o operador de medição pode usar outros valores. O limite aplica-se ao operador de medição por defeito; um escolhido livremente não está vinculado. Serviços adicionais, como uma instalação a pedido do cliente, podem custar à parte. Convém perguntar ao operador de medição."
+      "textImsys": "Pela medição, a fatura de {period_from} a {period_to} cobra o equivalente a {year_eur} por ano (bruto). Para um sistema de medição inteligente, a lei alemã de operação dos pontos de medição fixa no grupo do cliente um limite de {cap_eur} por ano. A aplicação classifica segundo cerca de {kwh_year} kWh por ano, um controlo segundo o § 14a EnWG e a potência da instalação FV; o operador de medição pode usar outros valores. O limite aplica-se ao operador de medição por defeito; um escolhido livremente não está vinculado. Serviços adicionais, como uma instalação a pedido do cliente, podem custar à parte. Convém perguntar ao operador de medição.",
+      "textImsysSplit": "Pela medição, a fatura de {period_from} a {period_to} cobra o equivalente a {year_eur} por ano (bruto). Para um sistema de medição inteligente, a lei alemã de operação dos pontos de medição fixa no grupo do cliente um limite de {cap_eur} por ano. Segundo o contrato, o módulo 1 do § 14a EnWG aplica-se apenas em {module_days} de {checked_days} dias, nos restantes vale o limite inferior; {cap_eur} é a repartição de ambos por dias. A aplicação classifica segundo cerca de {kwh_year} kWh por ano, um controlo segundo o § 14a EnWG e a potência da instalação FV; o operador de medição pode usar outros valores. O limite aplica-se ao operador de medição por defeito; um escolhido livremente não está vinculado. Serviços adicionais, como uma instalação a pedido do cliente, podem custar à parte. Convém perguntar ao operador de medição."
     },
     "feeNotice": {
       "title": "{label}: aviso de taxas de {dated_on}, recurso até {deadline}",
@@ -11479,7 +11511,8 @@
       "reference": "com carro elétrico"
     },
     "search": {
-      "running": "A aplicação calcula todas as combinações dentro do enquadramento …"
+      "running": "A aplicação calcula todas as combinações dentro do enquadramento …",
+      "stopped": "Pesquisa cancelada"
     },
     "next": {
       "2": "Seguinte: poupar já",
@@ -11793,7 +11826,8 @@
         "maintenance_eur_year": "Vazio: só conta se for inserido. O instalador indica o montante, por exemplo no contrato de manutenção."
       },
       "missingValue": "Em falta: sem este valor a aplicação não calcula esta escolha.",
-      "fromCommissioning": "Tarifa da EEG 2027 para entrada em funcionamento a partir de {month}."
+      "fromCommissioning": "Tarifa da EEG 2027 para entrada em funcionamento a partir de {month}.",
+      "subsidyFor": "O apoio só conta para um novo aquecimento e para o telhado, em casa arrendada para o painel solar de varanda."
     },
     "origin": {
       "measured": "medido",
@@ -12013,7 +12047,8 @@
       "co2More": "A partir de {year} com o preço do CO₂ ({price}/t): **{more} a mais**.",
       "co2Same": "A partir de {year} com o preço do CO₂ ({price}/t): o mesmo.",
       "co2LoanLess": "A partir de {year} com o preço do CO₂ ({price}/t): todos os meses **{less} a menos** do que a preços de hoje.",
-      "co2LoanMore": "A partir de {year} com o preço do CO₂ ({price}/t): todos os meses **{more} a mais** do que a preços de hoje."
+      "co2LoanMore": "A partir de {year} com o preço do CO₂ ({price}/t): todos os meses **{more} a mais** do que a preços de hoje.",
+      "restDebt": "Ao fim de {years} anos faltam pagar **{rest}** do crédito, já descontados do ganho."
     },
     "kept": {
       "title": "Variantes guardadas",
@@ -12039,7 +12074,7 @@
       "fromValues": "Cada valor com a sua origem em preços e valores",
       "notes": "Notas",
       "notIn": "Não incluído",
-      "coarse": "Das {total} combinações possíveis são calculadas {n}: o solar primeiro em passos de {step} kWp, depois cada dimensão em torno das melhores propostas."
+      "coarse": "Das {total} combinações possíveis são calculadas {n}: o solar primeiro em passos de {step} kWp, depois as melhores dimensões intermédias e as vizinhas."
     },
     "pro": {
       "title": "O que uma empresa especializada tem de verificar",
@@ -12281,7 +12316,8 @@
         "colWith": "Com investimento",
         "colRate": "Prestações",
         "colUpkeep": "Manutenção e substituição",
-        "yearsNote": "Custos de energia por ano. A soma começa com as poupanças usadas na compra e cresce cada ano com a poupança menos prestação, manutenção e substituição."
+        "yearsNote": "Custos de energia por ano. A soma começa com as poupanças usadas na compra e cresce cada ano com a poupança menos prestação, manutenção e substituição.",
+        "restDebt": "Dívida restante ao fim de {years} anos, descontada do ganho"
       },
       "unc": {
         "none": "Falta neste relatório o cálculo da certeza do resultado: todos os números valem exatamente para os pressupostos do capítulo 8.",
@@ -12352,7 +12388,9 @@
             "other": "{count} meses"
           },
           "co2Year": "Ano {n}: {parts}. Acréscimo **{ref}** sem, **{with}** com investimento.",
-          "paidCo2": "A partir de {year}, a poupança cresce com a diferença entre os acréscimos de CO₂ acima."
+          "paidCo2": "A partir de {year}, a poupança cresce com a diferença entre os acréscimos de CO₂ acima.",
+          "paidReplace": "Desconta-se ainda: {list}.",
+          "paidGrowth": "A poupança muda todos os anos com os preços. No primeiro ano é composta por: {list}."
         },
         "p14aModule1": "{device}: módulo 1 = {flat} + {kwh} kWh × {ap} {minor}/kWh = {amount} por ano",
         "p14aShared": "{device}: o módulo 1 só se aplica uma vez por ponto de medição e já está contado no contador da casa, aqui nada se soma.",

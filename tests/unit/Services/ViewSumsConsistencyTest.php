@@ -462,7 +462,9 @@ final class ViewSumsConsistencyTest extends ServiceTestCase
                 self::assertClose($c['cost'], (float)$p['cost'], self::costTol($c['cost'], $c['n']), "$ctx: Kosten");
                 self::assertClose($c['adv'], (float)$p['advances'], 0.01 * $c['n'] + 0.01, "$ctx: Abschläge");
                 self::assertClose($c['cost'] - $c['adv'], (float)$p['cost'] - (float)$p['advances'], self::costTol($c['cost'], $c['n']) + 0.01 * $c['n'], "$ctx: Saldo");
-                self::assertClose($c['co2'], (float)$p['co2_kg'], 0.05 * $c['n'] + 0.1, "$ctx: CO₂");
+                // v3.15.1 (#150) — das CO₂ folgt derselben Menge (Faktor des Jahres aus den Monatszeilen); bis v3.15.0 blieb es nach Tagen
+                $co2 = $c['co2'] + ($c['q'] > 0 ? ($shift[$y] ?? 0.0) * $c['co2'] / $c['q'] : 0.0);
+                self::assertClose($co2, (float)$p['co2_kg'], 0.05 * $c['n'] + 0.1, "$ctx: CO₂");
                 $compared++;
             }
         }

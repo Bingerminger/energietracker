@@ -39,6 +39,13 @@ export const TARIFF_CARRIERS = ['gas', 'strom', 'fernwaerme'];
 
 /** Kacheln „Was kommt infrage?“ → `search.allow` (E-Auto ist kein Teil der Suche, es zählt auf beiden Seiten). */
 export const TECH = ['pv', 'battery', 'heat_pump', 'hybrid', 'surface', 'roof', 'district', 'pellets', 'ev'];
+/**
+ * v3.15.1 (#148) — Schritte der Stufe 3 und Posten der Anschaffung ohne eigene Kachel heißen wie ihr Schritt bzw. ihr Feld. Bericht
+ * gleich (WorkshopReportModel::TECH_NAMES).
+ */
+export const TECH_NAMES = { heating: 'werkstatt.x.way3.heating', p14a_new: 'werkstatt.p14a.stepNew', disconnect: 'werkstatt.value.disconnect_eur', p14a: 'werkstatt.value.p14a_install_eur' };
+/** Katalogschlüssel des Namens eines Schritts (`stairs`, `steps`) der Stufe 3 oder eines Postens (`money.items`). */
+export const techNameKey = (key) => TECH_NAMES[key] || `werkstatt.tech.${key}`;
 /** Kacheln, die eine Heizung mit Brennstoff voraussetzen. */
 export const HEAT_TECH = ['heat_pump', 'hybrid', 'surface', 'district', 'pellets'];
 export const HEATINGS = ['stay', 'hybrid', 'heat_pump', 'district', 'pellets'];
@@ -173,7 +180,7 @@ HINT_CODES.add('market_value');
 export const markOf = (v) => (ORIGINS.includes(v?.origin) ? v.origin : 'assumption');
 
 /**
- * Der Zustand der Seite am Anfang. `tenant` aus der letzten Wahl auf diesem Gerät.
+ * Der Zustand der Seite am Anfang. `tenant` aus der letzten Wahl auf diesem Gerät, sonst aus der Einstellung (startTenant).
  * @param {{tenant?: boolean}} [o]
  */
 export function initialState({ tenant = false } = {}) {
@@ -196,6 +203,14 @@ export function initialState({ tenant = false } = {}) {
     sd: {},                                       // „Wie sicher ist das?“: eigene Streuung je Größe (K4, uncertainty.sd)
   };
 }
+
+/**
+ * v3.15.1 (#146) — „Wohnen“ am Anfang: die eigene Wahl auf diesem Gerät ('1' Miete, '0' Eigenheim); ohne sie die Einstellung des
+ * Haushalts „Ich wohne“ (`wohnverhaeltnis`).
+ * @param {?string} chosen  gemerkte Wahl oder null
+ * @param {?object} settings
+ */
+export const startTenant = (chosen, settings) => (chosen === '1' || chosen === '0' ? chosen === '1' : settings?.wohnverhaeltnis === 'miete');
 
 /**
  * v3.15.0 (skw, L-SK5) — das Budget begrenzt nur die Suche nach Vorschlägen: Eine eigene Wahl („Selbst daran drehen“, ein
@@ -301,7 +316,8 @@ export function stagesBody(st, { carriers = [], search = false, choice = null } 
   for (const u of TARIFF_CARRIERS) {
     if (!carriers.includes(u)) continue;
     const own = st.prices?.[u];
-    if (own && num(own.working_price_ct) != null) tariffs[u] = { kind: 'custom', working_price_ct: own.working_price_ct, base_eur_month: num(own.base_eur_month) ?? 0 };
+    // v3.15.1 (#146) — ohne eigenen Grundpreis null: Er bleibt wie heute; eine eingetragene 0 ist 0
+    if (own && num(own.working_price_ct) != null) tariffs[u] = { kind: 'custom', working_price_ct: own.working_price_ct, base_eur_month: num(own.base_eur_month) };
     else if (sv.contract && st.offers?.[u]) tariffs[u] = { kind: 'contract', contract_id: String(st.offers[u]) };   // K3b: ein bestimmtes Angebot
     else if (sv.contract) tariffs[u] = { kind: 'cheapest' };
   }
@@ -351,7 +367,7 @@ export function stagesBody(st, { carriers = [], search = false, choice = null } 
       : Object.fromEntries(['heat_pump', 'hybrid', 'district', 'surface', 'pv', 'battery', 'roof', 'plug', 'pellets'].filter(k => st.allow[k]).map(k => [k, true]));
     b.search = { budget_eur: st.tenant ? TENANT_BUDGET : st.budget, tenant: !!st.tenant, allow };
     if (!st.tenant && st.allow.roof && num(st.entered.roof_heat_pct) != null) b.search.roof_heat_pct = st.entered.roof_heat_pct;
-  }
+  } else if (st.tenant) b.tenant = true;   // v3.15.1 (#144) — ohne Suche: Die Förderung zählt zur Miete für das Balkonkraftwerk
   return b;
 }
 
@@ -543,7 +559,8 @@ export function resultView(r) {
   const back = !loan && less > 0 ? less : 0;   // so viel geht im Monat aufs Ersparte zurück, bis es wieder voll ist
   return { state: less <= 0 && !loan ? 'dearer' : loan ? 'loan' : 'own', today, ref, after, net, rate, loan, less, during: after + (loan ? rate : back),
     back, own: m.own_eur ?? 0, loanYears: m.loan_months ? Math.round(m.loan_months / 12) : 0, loanMonths: m.loan_months || 0, paid,
-    relief: m.relief_month ?? null, dearer: m.dearer_months ?? 0, plus: m.plus_eur ?? null, horizon: m.horizon_years ?? 20, mode: m.mode };
+    relief: m.relief_month ?? null, dearer: m.dearer_months ?? 0, plus: m.plus_eur ?? null, horizon: m.horizon_years ?? 20, mode: m.mode,
+    rest: m.rest_debt_eur ?? 0 };   // v3.15.1 (#144) — Restschuld nach dem Verlauf, vom Plus schon abgezogen
 }
 
 /**
@@ -792,9 +809,12 @@ function reportBodyPlain(st, carriers, choice, detail) {
   return { ...stagesBody(st, { carriers, search: true, choice: st.tenant && !choice?.plug ? null : choice }), detail: REPORT_DETAILS.includes(detail) ? detail : 'full' };
 }
 
-/** Steht die Seite am Anfang (Eingaben wie beim Start, gewählt ist der Vorschlag des Starts)? Nur dafür hat die Demo einen Bericht. */
-export function isStartState(st, carriers = []) {
-  const s0 = initialState();
+/**
+ * Steht die Seite am Anfang (Eingaben wie beim Start, gewählt ist der Vorschlag des Starts)? Nur dafür hat die Demo einen Bericht.
+ * v3.15.1 (#146) — `tenant`: So beginnt dieser Haushalt (startTenant ohne eigene Wahl).
+ */
+export function isStartState(st, carriers = [], { tenant = false } = {}) {
+  const s0 = initialState({ tenant });
   return !st.custom && st.pick === s0.pick && searchKey(st, carriers) === searchKey(s0, carriers);
 }
 
@@ -820,9 +840,9 @@ export function reportDetailFor(stored, demo, demoDetails = DEMO_REPORT_DETAILS)
 /** v3.15.0 (W4) — Netz-Arbeitspreis des vorgerechneten Wegs mit § 14a in der Pages-Demo (erfunden, wie die Handrechnung). */
 export const DEMO_P14A_AP_CT = 9.52;
 
-/** Pages-Demo: der Körper des Berichts für den Start der Seite, aus der Antwort der ersten Suche (tools/build-demo.mjs). */
-export function demoReportBodies(carriers, startResponse) {
-  const s0 = initialState();
+/** Pages-Demo: der Körper des Berichts für den Start der Seite, aus der Antwort der ersten Suche (tools/build-demo.mjs); `tenant` wie isStartState. */
+export function demoReportBodies(carriers, startResponse, { tenant = false } = {}) {
+  const s0 = initialState({ tenant });
   const choice = currentChoice(s0, startResponse?.search);
   return DEMO_REPORT_DETAILS.map(detail => reportBody(s0, carriers, choice, detail));
 }
@@ -831,35 +851,39 @@ export function demoReportBodies(carriers, startResponse) {
  * Die Wege der Demo so, wie die Seite sie anfragt (views/werkstatt.js): Start mit Suche, dann die Wahl; jeder Vorschlag
  * angetippt; Winter, „alles auf null“ und Miete erst schnell mit der alten Wahl (Stufe 1 oder 2), dann in Stufe 3 mit
  * Suche und, wenn sich die Wahl ändert, mit der neuen; „ohne Sparen“ wird in Stufe 3 gewählt.
+ * v3.15.1 (#146) — `tenant`: Ein Miethaushalt beginnt zur Miete, alle Wege gehen von dort aus; dazu der Klick auf „Eigenheim“
+ * mit jedem Vorschlag (zur Miete bietet die Seite keine Heizung an, der Fall Wärmepumpe entfällt dort).
  * @param {string[]} carriers  vorhandene Verträge (TARIFF_CARRIERS)
  * @param {(body: object) => Promise<object|null>} call  rechnet einen Körper (Antwort `data` oder null)
  * @returns {Promise<Array<[object, object|null]>>} jeder Körper genau einmal, mit Antwort
  */
-export async function demoWalk(carriers, call, { example = false } = {}) {
+export async function demoWalk(carriers, call, { example = false, tenant = false } = {}) {
   const seen = new Map();
   const ask = async (body) => { const k = JSON.stringify(body); if (!seen.has(k)) seen.set(k, [body, await call(body)]); return seen.get(k)[1]; };
-  const s0 = initialState();
+  // die Wahl wie die Seite (views/werkstatt.js choiceNow): zur Miete nur ein Balkonkraftwerk
+  const pickOf = (st, r) => { const c = currentChoice(st, r?.search); return st.tenant && !c?.plug ? null : c; };
+  const s0 = initialState({ tenant });
   const r0 = await ask(stagesBody(s0, { carriers, search: true }));
-  const c0 = currentChoice(s0, r0?.search);
+  const c0 = pickOf(s0, r0);
   if (c0) await ask(stagesBody(s0, { carriers, choice: c0 }));
   for (const p of r0?.search?.proposals || []) await ask(stagesBody(s0, { carriers, choice: p.choice }));
   // v3.15.0 (W4) — je ein Fall mit § 14a: „§ 14a anmelden“ aus (wenn ein Gerät den Hebel trägt) und die Wärmepumpe selbst gewählt
   // (wenn das Haus mit Brennstoff heizt; Schritt „§ 14a für die neue Wärmepumpe“ oder der offene Netz-Arbeitspreis)
   if (r0?.p14a?.lever_devices?.length) await ask(stagesBody({ ...s0, saving: { ...s0.saving, p14a: false } }, { carriers, choice: c0 }));
-  if (r0?.heating) {
+  if (r0?.heating && !tenant) {
     const hp = { ...(c0 || { heating: 'stay' }), heating: 'heat_pump', hybrid_mode: null };
     if (!sameChoice(hp, c0)) await ask(stagesBody(s0, { carriers, choice: hp }));
     // dazu mit dem Netz-Arbeitspreis der Handrechnung (9,52 ct, Lead F1): so zeigt die Demo den Betrag nach § 14a
     await ask(stagesBody({ ...s0, entered: { ...s0.entered, p14a_ap_ct: DEMO_P14A_AP_CT } }, { carriers, choice: hp }));
   }
-  const later =[[{ ...s0, winter: 'cold' }, true], [{ ...s0, winter: 'mild' }, true], [zeroSaving(s0), true], [{ ...s0, basis: 'today' }, false], [initialState({ tenant: true }), true]];
+  const later =[[{ ...s0, winter: 'cold' }, true], [{ ...s0, winter: 'mild' }, true], [zeroSaving(s0), true], [{ ...s0, basis: 'today' }, false], [initialState({ tenant: !tenant }), true]];
   for (const [st, before] of later) {
-    const c = st.tenant ? null : c0;
+    const c = st.tenant && !c0?.plug ? null : c0;
     if (before) await ask(stagesBody(st, { carriers, choice: c }));
     const r = await ask(stagesBody(st, { carriers, search: true, choice: c }));
-    const n = currentChoice(st, r?.search);
-    const next = st.tenant && !n?.plug ? null : n;
+    const next = pickOf(st, r);
     if (!sameChoice(next, c)) await ask(stagesBody(st, { carriers, choice: next }));
+    if (tenant && !st.tenant) for (const p of r?.search?.proposals || []) await ask(stagesBody(st, { carriers, choice: p.choice }));
   }
   // v3.15.0 (W5, Lead F8) — Schaufenster: der Beispielvorschlag, „Ansehen“ (schnell mit seiner Wahl) und nach „Übernehmen“
   // Stufe 3 mit Suche und derselben Wahl
@@ -887,6 +911,8 @@ const TECH_ALLOW = { heat_pump: 'heat_pump', hybrid: 'hybrid', district: 'distri
  * Die Eingaben der Seite mit dem Vorschlag (Lead F3 A): die Hebel von Stufe 2 (nicht genannt 0, Vertrag und Hybrid aus), die
  * Wahl in Stufe 3, Budget und Geld, wenn genannt. Alles andere bleibt (eigene Werte, Winter, Mieter, Experte). Die Kacheln
  * der gewählten Technik gehen an, damit „Selbst daran drehen“ sie zeigt.
+ * v3.15.1 (#146) — Technik fürs eigene Haus stellt „Wohnen“ auf „Eigenheim“: Zur Miete rechnet Stufe 3 nur ein Balkonkraftwerk,
+ * die Technik stünde sonst in der Variante, ohne gerechnet zu sein.
  * @param {object} st  Zustand (initialState)
  * @param {object} sel  Auswahl des Vorschlags (`workshop.selection`)
  */
@@ -903,6 +929,7 @@ export function withProposal(st, sel) {
   const allow = { ...st.allow };
   for (const x of techList(custom)) if (TECH_ALLOW[x.key]) allow[TECH_ALLOW[x.key]] = true;
   const out = { ...st, saving, hybridSet: s.hybrid === true, custom, allow };
+  if (st.tenant && techList(custom).some(x => x.key !== 'plug')) out.tenant = false;
   if (num(sel?.budget_eur) != null) out.budget = sel.budget_eur;
   const m = sel?.money || {};
   if (MONEY_MODES.includes(m.mode)) out.money = { ...st.money, mode: m.mode, ...(m.mode === 'mix' && num(m.own_eur) != null ? { own_eur: m.own_eur } : {}) };
@@ -1007,7 +1034,9 @@ export function answerParts(r) {
       params: { year: cm.year, eurT: cm.eurT, less: Math.abs(cm.delta), more: Math.abs(cm.delta) } }] : [];
     return [v.own > 0 ? { key: 'werkstatt.result.loanOwn', params: { own: v.own } } : null,
       d > 0 ? { key: 'werkstatt.result.loanMore', params: { more: d, years: v.loanYears } } : d < 0 ? { key: 'werkstatt.result.loanLess', params: { less: -d } } : { key: 'werkstatt.result.loanSame', params: {} },
-      v.less > 0 ? { key: cm ? 'werkstatt.result.afterToday' : 'werkstatt.result.after', params: { less: v.less } } : null, ...loanCo2, paid].filter(Boolean);
+      v.less > 0 ? { key: cm ? 'werkstatt.result.afterToday' : 'werkstatt.result.after', params: { less: v.less } } : null, ...loanCo2, paid,
+      // v3.15.1 (#144, E125) — ein Kredit über den Verlauf hinaus: die Restschuld gehört zu „Ihr spart von Anfang an“
+      v.rest > 0 ? { key: 'werkstatt.result.restDebt', params: { rest: v.rest, years: v.horizon } } : null].filter(Boolean);
   }
   return [{ key: cm ? 'werkstatt.result.ownToday' : 'werkstatt.result.own', params: { net: v.net, less: v.less } }, ...co2, paid];
 }

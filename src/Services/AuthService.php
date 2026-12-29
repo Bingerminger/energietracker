@@ -185,20 +185,59 @@ final class AuthService
     /**
      * Setzt (oder ändert) das Passwort und schaltet die Anmeldung ein.
      * Ein neues Sitzungsgeheimnis beendet alle bestehenden Sitzungen.
+     *
+     * v3.15.1 (#157) — beim Einschalten gehört das Passwort immer einer Person, die verwaltet: Ist „admin“ gelöscht, legt die
+     * App ihn wieder an (withAdmin). Ist die Anmeldung schon an, entsteht hier niemand.
+     *
+     * @return string|null die Person, der das Passwort gehört; null, solange es keine Personen gibt (altes Cookie)
      */
-    public function setPassword(string $password): void
+    public function setPassword(string $password): ?string
     {
         if (mb_strlen($password) < self::MIN_PASSWORD) {
             throw new \InvalidArgumentException('password_too_short');
         }
+        $before = $this->mode();
+        $turnsOn = $before === 'off' || ($before === 'proxy' && !$this->modeFixedByEnv());
+        $hash = password_hash($password, PASSWORD_DEFAULT);
         $patch = [
-            'password_hash'  => password_hash($password, PASSWORD_DEFAULT),
+            'password_hash'  => $hash,
             'session_secret' => bin2hex(random_bytes(32)),
             'login_failures' => null,
             'login_throttle' => null,
         ];
         if (!$this->modeFixedByEnv()) $patch['mode'] = 'password';
+        $users = $this->storedUsers();
+        $holder = $users === [] ? null : self::LEGACY_ADMIN;
+        if ($turnsOn && $users !== [] && !in_array(self::LEGACY_ADMIN, array_column($users, 'id'), true)) {
+            [$patch['users'], $holder] = $this->withAdmin($users, $hash);
+            // gehört es einer Person mit eigenem Passwort, gibt es daneben keines der Installation
+            if ($holder !== self::LEGACY_ADMIN) $patch['password_hash'] = null;
+        }
         $this->save($patch);
+        return $holder;
+    }
+
+    /**
+     * v3.15.1 (#157) — die Personen samt der, für die das neue Passwort gilt, wenn „admin“ gelöscht war. Verwaltet schon
+     * jemand mit Passwort unter dem Namen „admin“, ist es diese Person. Sonst kommt „admin“ zurück; trägt ein Mitglied den
+     * Namen, unter dem nächsten freien („admin 2“): Das Mitglied behält Namen, Rolle und Passwort.
+     *
+     * @param non-empty-list<array<string,mixed>> $users
+     * @return array{0: list<array<string,mixed>>, 1: string}
+     */
+    private function withAdmin(array $users, string $hash): array
+    {
+        $named = $this->userByName('admin', 'password');
+        if ($named !== null && ($named['role'] ?? '') === 'admin') {
+            $i = (int)array_search($named['id'], array_column($users, 'id'), true);
+            // wie updateUser(): neues Passwort, alle Sitzungen dieser Person enden
+            $users[$i] = ['password_hash' => $hash, 'session_epoch' => self::epochOf($users[$i]) + 1] + $users[$i];
+            return [$users, (string)$named['id']];
+        }
+        $name = 'admin';
+        for ($n = 2; $this->userByName($name, 'password') !== null; $n++) $name = "admin $n";
+        $users[] = ['id' => self::LEGACY_ADMIN, 'name' => $name, 'role' => 'admin', 'source' => 'password', 'prefs' => [], 'created_at' => date('c')];
+        return [$users, self::LEGACY_ADMIN];
     }
 
     /** Schaltet die Anmeldung aus (Passwort bleibt nicht erhalten). */

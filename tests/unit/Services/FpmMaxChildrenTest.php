@@ -82,6 +82,11 @@ final class FpmMaxChildrenTest extends TestCase
             'Komma'              => ['2,5', '5/2/1/3', true],
             'negativ'            => ['-1', '5/2/1/3', true],
             'führende Null'      => ['05', '5/2/1/3', true],
+            // v3.15.1 (#158) — größer als die Shell rechnen kann: Der Vergleich scheiterte, und die Zahl ging an php-fpm
+            'vier Ziffern'       => ['5000', '5/2/1/3', true],
+            'größte Zahl der Shell' => ['9223372036854775807', '5/2/1/3', true],
+            'eins mehr'          => ['9223372036854775808', '5/2/1/3', true],
+            'dreißig Ziffern'    => [str_repeat('7', 30), '5/2/1/3', true],
         ];
     }
 

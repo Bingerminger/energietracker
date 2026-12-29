@@ -130,7 +130,11 @@ the bill as items.
   only from the parts that stand there). If the rate is not in the quote, it also counts from the same text
   line when the model names exactly that rate, from a tax column (header
   “USt %” above the row, the number without “%”) or from the one VAT line of
-  the bill; if the bill shows two rates, the app does not convert. *(v3.15.0)*
+  the bill; if the bill shows two rates, the app does not convert. *(v3.15.1)*
+  On a water bill with several components this line does not count for net prices:
+  the rate may belong to another component (say drinking water at 7 %, waste water
+  without VAT). If it does not stand with the price itself, or “0 %” stands
+  there, the price stays open; with “Correct” it counts as printed. *(v3.15.0)*
   If the head of the price table says “netto” but the model says gross (or the
   other way round), the flag stays and the price does not go into a contract
   from the bill. Only reading the document again checks this.
@@ -273,6 +277,9 @@ supplier and prices, not the advance payment. If the advance is missing, the
 contract is created without it; if it was read with doubt, the contract does
 not take it over. Both show below the proposal as an open point (“Not in the
 document, add later: Advance payment”) until you confirm or correct the value.
+*(v3.15.1)* **Nothing drops out silently:** every price and every advance payment
+of the bill is in the proposal or shows there as an open point, including an
+advance payment without a readable start and a due date read with doubt.
 **“Take over”** writes exactly what is ticked — through the same services and
 checks as manual entry. What there is:
 
@@ -313,7 +320,15 @@ for water too, and ticks it in advance. It takes over:
 - **components as one price**: basic and provision price of a component
   together give its standing charge per month (a yearly price divided by 12),
   working price, energy tax and CO₂ price of the same day together the working
-  price. Below the proposal it says what each price is made of,
+  price. Below the proposal it says what each price is made of.
+  *(v3.15.1)* If several working prices of the same day cannot be added up (say a
+  day and a night rate at one meter), the app picks none: the price stays open,
+  and the contract is not ticked in advance. Discard the line that does not
+  apply, or enter the price yourself. A price for which the app did not recognise
+  the unit, the day or the component stays open as well, and so does a standing
+  charge without “per month” or “per year”: below the proposal it says “Read with
+  doubt, not taken over” with the field, even after “Correct”. With “Change” you
+  add what is missing,
 - for water **all three components**: drinking water and waste water per m³
   and with their standing charge, rainwater per m² and year with the area
   according to the bill,
@@ -362,6 +377,9 @@ or three months or on the dates listed; after the last date listed it continues
 yearly on the same days. *(v3.14.0)* If the dates do not cover a whole year (for
 example after moving in), it continues at the pace of the plan, as “assumed”,
 until you enter the new plan. Without “from” the plan starts on the first due date.
+*(v3.15.1)* If the bill names only **one** due date (“130 € monatlich, erstmals
+fällig am 01.04.”), it is the start: after it the plan goes on in the rhythm of
+the bill, monthly if none is stated.
 Due dates read with doubt do not count. The app takes the rhythm from the due
 dates when at least two are evenly spaced (one, two or three months; a date may
 be shifted by up to three days, for example because of a weekend); otherwise
@@ -373,6 +391,14 @@ statement then also judges the new advance payment per due date, not per month.
 How balance, suggestion and forecast use it is under
 [Water](../verstehen/03-wasser.md#advance-payments-every-two-or-three-months-v390);
 it applies to every utility.
+
+**Contracts from bills before v3.15.1:** up to v3.15.0 a monthly advance payment
+with only one due date counted **once a year**. The app does not change these rows
+by itself. You recognise them in the contract: below the advance row stands a
+single day, for example “Due dates according to the bill: 01/04/2026, then
+yearly on the same days”. If you pay monthly, set the rhythm of the row to “every
+2 months”, then straight back to “every month”, and save: the due date goes away
+and the balance is right.
 
 ### Price change: your rights *(v3.11.0)*
 
@@ -406,7 +432,9 @@ and ends with “Note, not legal advice”, with the sources as links below.
   change as an increase.
 - **Basic supply or special contract.** The kind is set on the contract; if it
   is missing there, the app takes it from the letter. Without either, it names
-  both ways briefly.
+  both ways briefly. *(v3.15.1)* The statement only counts with a quote: the
+  letter or the bill must name basic supply or a special contract. If it says
+  nothing about it, the type of supply at the contract stays empty.
 - **Two rates (peak/off-peak).** If the contract has energy prices per meter,
   the proposal writes the price into the list of the assigned meter and is not
   ticked in advance: the letter does not say for sure which register it means.
@@ -439,13 +467,24 @@ at the PV feed-in meter, even if the electricity meter has the same number:
 - **The advance payments already received** for the feed-in, if the statement
   adds up. What you already recorded by hand for the period is deducted.
 
-If you take over both, the balance card shows exactly what the statement settles
-for the period as “Payouts”.
+<!-- doc-claim: feed-in-credit-exceptions (InboxFeedInCreditTest) -->
+If you take over both, they are listed below the balance card under **“Payouts and
+repayments”**. If the statement settles the running billing year, the card shows
+exactly this amount as “Payouts”. **Two exceptions:**
+
+- **Statement for the previous year**, such as the annual settlement in January:
+  it counts for the previous year. The card covers the running year and stays as
+  it is.
+- **Advance plan at the contract:** in the months of the plan, the plan already
+  counts the advances ([The grid operator’s advance plan](../verstehen/12-pv.md#13a-the-grid-operators-advance-plan-v3150)).
+  The statement stays in the list but does not count again. The card says so in
+  a note.
+<!-- /doc-claim -->
 
 > **Example (made up).** 2,500 kWh at 7.94 ct make €198.50. The grid operator
 > deducts €14.28 for metering and has already paid €160.00 in advance: it
-> transfers the remaining **€24.22**. After taking over, the card shows €184.22
-> as paid out. €14.28 stay outstanding, the charge for metering.
+> transfers the remaining **€24.22**. After taking over, without an advance plan
+> the card shows €184.22 as paid out. €14.28 stay outstanding, the charge for metering.
 
 **Good to know:**
 
@@ -759,8 +798,8 @@ place it is linked to.
 - **Search and filter** by type, utility, contract (ended ones too), meter, supplier and year. The filter is part of the
   address: “All documents” in the file leads straight to that contract or meter.
 - **Photos of meter readings** are hidden at first, a tick shows them.
-- **In several places:** under **Details** you also file a document with a contract, a meter or a bill, or unlink it there.
-  The file itself stays.
+- **In several places:** under **Details** you also file a document with a contract, a meter or a bill (choose the
+  place, then **File**), or unlink it there. The file itself stays.
 - **Not linked:** whatever is attached to nothing, with the reason, such as “was attached to a deleted bill”. **Nothing
   disappears on its own:** a PDF whose bill you delete stays here until you delete it.
 

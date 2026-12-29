@@ -147,6 +147,41 @@ final class StagesCoarseSearchTest extends ServiceTestCase
         if (in_array($persona, ['showcase', 'eigenheim-klassisch', 'etw-fernwaerme'], true)) self::assertSame(3, $coarseSeen, $persona);
     }
 
+    /** @return array<string,array{string,string,int,?float}> Haushalt, Tag, größte PV, eigene Vergütung */
+    public static function tightBudgets(): array
+    {
+        return ['eigenheim-klassisch, altes Recht' => ['eigenheim-klassisch', '2026-06-10', 19, 7.5], 'eigenheim-klassisch, EEG 2027' => ['eigenheim-klassisch', self::TODAY, 19, null],
+                'showcase, eigener Satz, bis 30 kWp' => ['showcase', self::TODAY, 30, 7.5],
+                'etw-fernwaerme, eigener Satz, bis 30 kWp' => ['etw-fernwaerme', self::TODAY, 30, 7.5]];
+    }
+
+    /**
+     * v3.15.1 (#147) — knappes Budget mit den Richtpreisen der App: Der Preis je kWp fällt mit der Größe, die beste PV liegt oft
+     * zwischen den groben Schritten (3, 7, 11, 15, 19 kWp …). Vorschläge und Gründe sind auch dort die der vollständigen Suche.
+     */
+    #[DataProvider('tightBudgets')]
+    public function testATightBudgetFindsTheSizeBetweenTheSteps(string $persona, string $day, int $max, ?float $feedIn): void
+    {
+        $this->load($persona);
+        $between = 0;
+        foreach ([15000, 17500, 20000, 22500, 30000, 40000] as $budget) {
+            $body = ['heat' => ['surface' => 'old'], 'saving' => ['room_delta' => -1], 'invest' => ['district_ct' => 12, 'district_base_eur_month' => 20] + ($feedIn !== null ? ['feed_in_ct' => $feedIn] : []),
+                'costs' => ['hybrid_eur' => 13000, 'district_eur' => 15000, 'surface_eur' => 5000, 'pellets_eur' => 24000],
+                'search' => ['budget_eur' => $budget, 'allow' => ['heat_pump' => true, 'hybrid' => true, 'district' => true, 'surface' => true, 'pv' => true, 'pv_max_kwp' => $max,
+                    'battery' => true, 'roof' => true, 'pellets' => true, 'plug' => true]]];
+            $c = $this->coarse->compute($body, $day); $f = $this->full->compute($body, $day);
+            self::assertArrayHasKey('coarse', $c['search'], "$budget: grob gesucht");
+            self::assertNotSame([], $c['search']['proposals'], "$budget: es gibt Vorschläge");
+            self::assertSame(json_encode(self::withoutLists($f)), json_encode(self::withoutLists($c)), "$persona, $budget €: Vorschläge und Gründe wie vollständig");
+            self::assertLessThan($f['search']['evaluated'], 2 * $c['search']['evaluated'], "$budget: höchstens die Hälfte simuliert");
+            foreach ($c['search']['proposals'] as $p) {
+                self::assertLessThanOrEqual($budget, $p['net_eur']);
+                if ($p['choice']['pv_kwp'] > 0 && ((int)$p['choice']['pv_kwp'] - 3) % ScenarioStages::SEARCH_COARSE_KWP !== 0) $between++;
+            }
+        }
+        self::assertGreaterThanOrEqual(2, $between, 'die Probe hat Vorschläge zwischen den groben Schritten');
+    }
+
     /** „Wie sicher“ nach der Suche: dieselben Varianten und Zahlen wie mit allen Kombinationen (nur `ms` anders). */
     public function testUncertaintyAfterCoarseSearchIsTheSame(): void
     {

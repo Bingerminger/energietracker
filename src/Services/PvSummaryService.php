@@ -103,6 +103,8 @@ final class PvSummaryService
             }
         }
         $prices = $this->bezugPrices($strom);
+        // v3.15.1 (#155) — Monate, in denen der Arbeitspreis erst an einem späteren Tag beginnt (nur die Tage mit Preis zählen)
+        $priceDays = array_filter(array_column($strom['monthly_total'] ?? [], 'price_missing_days', 'ym'));
         // v3.1.0 (H7, CALC-29) — Balkonkraftwerk ohne Einspeisezähler: Eigenverbrauch
         // nach der Einstellung pv_assumed_self_consumption_pct (leer = wie bisher)
         $genMeters = array_map(fn($pm) => $pm['meter'] ?? [], $erzeugung['meters'] ?? []);
@@ -167,6 +169,7 @@ final class PvSummaryService
                 $row['autarkiequote'] = null;
             }
             $this->addValue($row, $prices[$ym] ?? null);
+            if (isset($priceDays[$ym]) && $row['savings_eur'] !== null) $row['price_missing_days'] = (int)$priceDays[$ym];
             // v3.7.0 (#39) — geschätzt, wenn eine der Reihen dieses Monats aus einem
             // längeren Ablesungsabstand verteilt ist: Dann ist die Aufteilung auf
             // die Monate (Eigenverbrauch, Autarkie, Ersparnis) eine Schätzung
@@ -196,12 +199,14 @@ final class PvSummaryService
                     'heat_pump_kwh' => null, 'ev_charger_kwh' => null,
                     'cascade' => null,            // v3.10.0 (#40)
                     'months_interpolated' => 0,   // v3.7.0 (#39)
+                    'months_without_price' => 0,  // v3.15.1 (#155) — fehlen in `savings_eur`
                     '_period' => ['from' => null, 'to' => null, 'interpolated_months' => 0, 'interpolated_series' => [],
                                   'feed_above_generation' => [], 'partial' => [], 'generation_kwh' => 0.0],
                 ];
             }
             $y = &$yearly[$yr];
             if ($row['interpolated']) $y['months_interpolated']++;
+            if (self::lacksPrice($row)) $y['months_without_price']++;
             // v3.9.0 (V4) — Zeitraum des Energieflusses: die Monate mit Daten aller Reihen
             if ($row['partial_series'] !== []) $y['_period']['partial'][] = $row['ym'];
             if ($row['covered']) {
@@ -287,7 +292,7 @@ final class PvSummaryService
         unset($y);
         ksort($yearly);
 
-        $payback = $this->payback($genMeters, $monthly);
+        $payback = $this->payback($genMeters, $monthly, $seen);
         $since = $payback['commissioned_on'] ?? null;
         foreach ($genMeters as $m) if (!empty($m['commissioned_on']) && ($since === null || $m['commissioned_on'] < $since)) $since = $m['commissioned_on'];
         // v3.15.0 (F1052) — nicht beim Balkonkraftwerk ohne Einspeisezähler: ohne Vergütung fällt bei negativen Preisen nichts weg;
@@ -623,9 +628,19 @@ final class PvSummaryService
      * Inbetriebnahme; ist die Investition noch nicht zurück, die Hochrechnung mit
      * dem Nutzen der letzten zwölf Monate. Ohne Investition null.
      *
+     * v3.15.1 (#155) — ein Monat, dessen Ersparnis unbekannt ist, zählt nicht mehr als 0 €: Für den Nutzen je Jahr gilt je
+     * Kalendermonat der jüngste bekannte (ohne Lücken sind das die letzten zwölf). Ersparnis und Einspeiseerlös haben je
+     * ihr eigenes Mittel, denn der Erlös braucht keinen Strompreis. Additiv dazu:
+     *   months                   Kalendermonate hinter dem Nutzen je Jahr, unter 12 ist er hochgerechnet
+     *   months_without_price     Monate mit Eigenverbrauch, aber ohne Arbeitspreis des Stroms
+     *   months_without_readings  Monate mit Erzeugung, bevor der Strom abgelesen wurde. Monate nach der letzten Ablesung sind
+     *                            keine Lücke (die Ablesung kommt noch).
+     * In `benefit_to_date_eur` fehlen diese Monate, das Datum liegt dann eher zu spät.
+     *
+     * @param array<string,array<string,bool>> $seen ym → Reihen mit Daten in diesem Monat
      * @return array<string,mixed>|null
      */
-    private function payback(array $genMeters, array $monthly): ?array
+    private function payback(array $genMeters, array $monthly, array $seen): ?array
     {
         $inv = 0.0; $since = null;
         foreach ($genMeters as $m) {
@@ -636,15 +651,25 @@ final class PvSummaryService
         }
         if ($inv <= 0) return null;
         $sinceYm = $since !== null ? substr($since, 0, 7) : null;
-        $cum = 0.0; $series = []; $breakEven = null;
+        $cum = 0.0; $breakEven = null;
+        $saved = []; $revenue = [];   // Kalendermonat → jüngster bekannter Betrag
+        $withoutPrice = 0; $withoutReading = []; $lastReading = null;
         foreach ($monthly as $row) {
-            if ($sinceYm !== null && $row['ym'] < $sinceYm) continue;
-            $benefit = (float)($row['savings_eur'] ?? 0) + (float)($row['feed_in_revenue_eur'] ?? 0);
-            $cum += $benefit; $series[] = $benefit;
-            if ($breakEven === null && $cum >= $inv) $breakEven = (string)$row['ym'];
+            $ym = (string)$row['ym'];
+            if ($sinceYm !== null && $ym < $sinceYm) continue;
+            $feedIn = (float)($row['feed_in_revenue_eur'] ?? 0);
+            $cum += (float)($row['savings_eur'] ?? 0) + $feedIn;
+            if ($breakEven === null && $cum >= $inv) $breakEven = $ym;
+            $month = (int)$row['month'];
+            if ($row['savings_eur'] !== null && !isset($row['price_missing_days'])) $saved[$month] = (float)$row['savings_eur'];
+            if (self::lacksPrice($row)) $withoutPrice++;
+            if ($feedIn !== 0.0 || !empty($seen[$ym]['einspeisung_kwh'])) $revenue[$month] = $feedIn;
+            if (!empty($seen[$ym]['bezug_kwh'])) $lastReading = $ym;
+            elseif (!empty($seen[$ym]['erzeugung_kwh'])) $withoutReading[] = $ym;
         }
-        $last = array_slice($series, -12);
-        $perYear = $last !== [] ? array_sum($last) * 12 / count($last) : null;
+        if ($lastReading !== null) $withoutReading = array_filter($withoutReading, fn($ym) => $ym < $lastReading);
+        $parts = array_filter([$saved, $revenue]);
+        $perYear = $parts !== [] ? array_sum(array_map(fn($p) => array_sum($p) * 12 / count($p), $parts)) : null;
         $projected = false;
         if ($breakEven === null && $perYear !== null && $perYear > 0 && $monthly !== []) {
             $left = (int)ceil(($inv - $cum) / ($perYear / 12));
@@ -659,7 +684,16 @@ final class PvSummaryService
             'years_to_break_even' => $perYear !== null && $perYear > 0 ? round($inv / $perYear, 1) : null,
             'break_even_ym'       => $breakEven,
             'break_even_projected' => $projected,
+            'months'               => $parts !== [] ? min(array_map('count', $parts)) : 0,
+            'months_without_price' => $withoutPrice,
+            'months_without_readings' => count($withoutReading),
         ];
+    }
+
+    /** v3.15.1 (#155) — Eigenverbrauch bekannt, Arbeitspreis des Stroms nicht: Die Ersparnis des Monats ist unbekannt. */
+    private static function lacksPrice(array $row): bool
+    {
+        return $row['covered'] && $row['bezug_price_ct'] === null && (float)($row['eigenverbrauch_kwh'] ?? 0) > 0;
     }
 
     /**
@@ -678,7 +712,8 @@ final class PvSummaryService
             if (!MeterService::countsInTotals($pm['meter'] ?? []) && !$this->consumption->isDeductingSubmeter('strom', $pm['meter'] ?? [])) continue;
             foreach ($pm['monthly'] ?? [] as $m) {
                 $wp = $m['working_price_ct'] ?? null;
-                if ($wp === null) continue;
+                // v3.15.1 (#155) — ein Vertrag ohne Arbeitspreis in diesem Monat: Die Zeile trägt 0 ct, bekannt ist nichts
+                if ($wp === null || !empty($m['price_missing'])) continue;
                 $k = max(0.0, ConsumptionService::billedQuantity($m));
                 $ym = (string)$m['ym'];
                 $acc[$ym][0] = ($acc[$ym][0] ?? 0.0) + (float)$wp * ($k > 0 ? $k : 1.0);

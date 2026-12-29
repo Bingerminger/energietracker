@@ -417,7 +417,7 @@ final class ScenarioService
                 throw new LocalizedException('errors.forecast.paramInvalid',
                     ['param' => 'tariff.contract_id', 'value' => mb_substr($tariff['contract_id'], 0, 40), 'range' => 'id'], 'scenario contract');
             }
-            $prices = $this->priceRows($c, $months);
+            $prices = $this->priceRows($utility, $meter, $c, $months);
             if ($prices === null) { $warnings[] = ['code' => 'tariff_no_price']; $tariff = ['kind' => 'current']; }
         }
 
@@ -429,7 +429,8 @@ final class ScenarioService
         }
         $priceRows = match ($tariff['kind']) {
             'contract' => $prices ?? null,
-            'custom'   => array_map(fn() => ['wp' => $tariff['working_price_ct'], 'bp' => $tariff['base_eur_month']], $months),
+            // v3.15.1 (#134) — der Grundpreis von Hand, dazu die festen Kosten von heute daneben (Modul 1, Leistungs- und Messpreis)
+            'custom'   => array_map(fn($x) => ['wp' => $tariff['working_price_ct'], 'bp' => $tariff['base_eur_month'] + $x], $this->extrasPerMonth($utility, $meter, [], $months)),
             'cheapest' => $chosenOffer['prices'] ?? null,
             default    => null,
         };
@@ -1521,7 +1522,7 @@ final class ScenarioService
         foreach ($this->contracts->list($utility, (string)$meter['id']) as $c) {
             if (empty($c['is_shadow']) || ($c['price_model'] ?? null) === 'dynamic') continue;
             $c = $this->forecast->contractView($utility, $meter, $c);
-            $out[] = ['id' => (string)$c['id'], 'prices' => $this->priceRows($c, $months)];
+            $out[] = ['id' => (string)$c['id'], 'prices' => $this->priceRows($utility, $meter, $c, $months)];
         }
         return $out;
     }
@@ -1542,19 +1543,24 @@ final class ScenarioService
      *
      * @param list<array<string,mixed>> $months Monate (ym, month, fixed, unit, deduct)
      * @param list<float> $qty Menge je Monat
-     * @param array<string,mixed> $tariff geprüft (normalize)
+     * @param array<string,mixed> $tariff geprüft (normalize); v3.15.1 (#146) `base_eur_month` null: der feste Betrag bleibt wie heute
      * @return array{rows:?list<array{wp:float,bp:float}>,contract_id:?string,reason_code:?string}
      */
     public function tariffRows(string $utility, array $meter, array $months, array $qty, array $tariff): array
     {
         $months = array_map(fn($m) => $m + ['year' => (int)substr((string)$m['ym'], 0, 4), 'month' => (int)substr((string)$m['ym'], 5, 2)], $months);
         if ($tariff['kind'] === 'custom') {
-            return ['rows' => array_map(fn() => ['wp' => (float)$tariff['working_price_ct'], 'bp' => (float)$tariff['base_eur_month']], $months), 'contract_id' => null, 'reason_code' => null];
+            // v3.15.1 (#146) — ohne Grundpreis (null) bleibt der ganze feste Betrag des Monats wie heute; mit einem (auch 0) zählt er,
+            // dazu die festen Kosten daneben (#134)
+            $base = $tariff['base_eur_month'];
+            $extras = $base === null ? [] : $this->extrasPerMonth($utility, $meter, [], $months);
+            return ['rows' => array_map(fn($m, $i) => ['wp' => (float)$tariff['working_price_ct'], 'bp' => $base === null ? (float)$m['fixed'] : (float)$base + $extras[$i]], $months, array_keys($months)),
+                    'contract_id' => null, 'reason_code' => null];
         }
         if ($tariff['kind'] === 'contract') {
             $c = $this->contractById($utility, $meter, (string)$tariff['contract_id']);
             if ($c === null) throw new LocalizedException('errors.forecast.paramInvalid', ['param' => 'saving.tariffs.' . $utility . '.contract_id', 'value' => mb_substr((string)$tariff['contract_id'], 0, 40), 'range' => 'id'], 'stages contract');
-            $rows = $this->priceRows($c, $months);
+            $rows = $this->priceRows($utility, $meter, $c, $months);
             return ['rows' => $rows, 'contract_id' => (string)$tariff['contract_id'], 'reason_code' => $rows === null ? 'tariff_no_price' : null];
         }
         $best = self::cheapestOffer($this->offers($utility, $meter, $months), $months, $qty);
@@ -1585,14 +1591,48 @@ final class ScenarioService
      *
      * @return list<array{wp:float,bp:float}>|null
      */
-    private function priceRows(array $c, array $months): ?array
+    private function priceRows(string $utility, array $meter, array $c, array $months): ?array
     {
         $out = [];
-        foreach ($months as $m) {
+        $extras = $this->extrasPerMonth($utility, $meter, $c, $months);   // v3.15.1 (#134)
+        foreach (array_values($months) as $i => $m) {
             $wp = $this->tariffSwitch->offerPrice($c, 'working_prices', 'ct_per_kwh', $m['year'], $m['month']);
             if ($wp === null) return null;
             $bp = $this->tariffSwitch->offerPrice($c, 'base_prices', 'eur_per_month', $m['year'], $m['month']) ?? 0.0;
-            $out[] = ['wp' => $wp, 'bp' => $bp];
+            $out[] = ['wp' => $wp, 'bp' => $bp + $extras[$i]];
+        }
+        return $out;
+    }
+
+    /**
+     * v3.15.1 (#134) — feste Kosten eines Angebots neben dem Grundpreis je Monat, gegen den Vertrag von heute
+     * (ContractService::comparableExtrasPerMonthOn, die eine Regel für alle Vergleiche): Modul 1 (§ 14a) bleibt, Leistungs- und
+     * Messpreis des Angebots, sonst die von heute. Tagesgenau wie der feste Teil der Prognose: je Abschnitt des Monats der Vertrag,
+     * der an diesen Tagen gilt. Ein Preis von Hand ist ein Angebot ohne eigene Angaben (`$offer` leer). Eine Gruppe ohne
+     * gemeinsamen Vertrag trägt die Teile der Verträge ihrer Zähler.
+     *
+     * @param array<string,mixed> $offer
+     * @param list<array<string,mixed>> $months mit `year` und `month`
+     * @return list<float> Euro je Monat, zum Grundpreis dazu
+     */
+    private function extrasPerMonth(string $utility, array $meter, array $offer, array $months): array
+    {
+        $real = fn(string $id): array => array_values(array_filter($this->contracts->list($utility, $id), fn($c) => empty($c['is_shadow'])));
+        $sets = array_filter([$real((string)($meter['shared_contract'] ?? $meter['id']))]);
+        if ($sets === [] && !empty($meter['is_group'])) {
+            foreach ($this->meters->groupSumMembers($utility, (string)$meter['id']) as $m) if (MeterService::inService($m)) $sets[] = $real((string)$m['id']);
+        }
+        $out = [];
+        foreach (array_values($months) as $i => $m) {
+            $from = sprintf('%04d-%02d-01', $m['year'], $m['month']);
+            $to = date('Y-m-d', (int)strtotime($from . ' +1 month'));
+            $dim = (int)date('t', (int)strtotime($from));
+            $out[$i] = 0.0;
+            foreach ($sets ?: [[]] as $list) {
+                foreach ($this->contracts->segmentsWithin($list, $this->contracts->cutDates([...$list, $offer]), $from, $to) as $seg) {
+                    $out[$i] += $this->contracts->comparableExtrasPerMonthOn($offer, $seg['contract'], ContractService::priceDate($seg)) * $seg['days'] / $dim;
+                }
+            }
         }
         return $out;
     }

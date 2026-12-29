@@ -35,7 +35,7 @@ final class GridModule2ContractTest extends ServiceTestCase
     {
         $c = $this->create(['grid_module2' => true]);
         self::assertTrue($c['grid_module2']);
-        self::assertSame(2, ContractService::gridModuleOf($c));
+        self::assertSame(2, ContractService::gridModuleOf($c, '2026-06-01'));
         // „ja“ als Text wie jedes andere Schaltfeld (Support\Input::bool), „nein“ und null entfernen das Feld
         self::assertTrue($this->create(['grid_module2' => 'ja'])['grid_module2']);
         foreach ([false, 'nein', null, ''] as $v) {
@@ -53,11 +53,11 @@ final class GridModule2ContractTest extends ServiceTestCase
         $red = ['grid_reduction' => [['from' => '2026-01-01', 'eur_per_year' => 151.4]]];
         self::assertSame('errors.contract.module2WithModule1', $this->code(fn() => $this->create($red + ['grid_module2' => true])));
         $c = $this->create($red);
-        self::assertSame(1, ContractService::gridModuleOf($c));
+        self::assertSame(1, ContractService::gridModuleOf($c, '2026-06-01'));
         self::assertSame('errors.contract.module2WithModule1', $this->code(fn() => $this->contracts->update('strom', (string)$c['id'], ['grid_module2' => true])));
         // Rabatt leeren und Modul 2 setzen geht in einem Schritt
-        self::assertSame(2, ContractService::gridModuleOf($this->contracts->update('strom', (string)$c['id'], ['grid_reduction' => [], 'grid_module2' => true])));
-        self::assertNull(ContractService::gridModuleOf($this->create([])));
+        self::assertSame(2, ContractService::gridModuleOf($this->contracts->update('strom', (string)$c['id'], ['grid_reduction' => [], 'grid_module2' => true]), '2026-06-01'));
+        self::assertNull(ContractService::gridModuleOf($this->create([]), '2026-06-01'));
     }
 
     public function testOnlyElectricityContractsCarryTheMark(): void

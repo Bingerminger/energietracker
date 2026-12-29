@@ -762,6 +762,14 @@ final class ReportModelService
                             ? ['low' => $sr[0], 'high' => $sr[1], 'half' => round(($sr[1] - $sr[0]) / 2, 2)] + (array)($c['projection_band'] ?? []) + ['weather' => 0.0]
                             : null;
                     }
+                    // v3.15.1 (#137) — vor dem ersten Abschlag der nächste eingetragene: Bis dahin rechnete die Ampel gegen 0 €, und die
+                    // Aufgabe nannte „Abschläge von 0 € im Monat“
+                    $next = is_array($c['next_advance'] ?? null) ? $c['next_advance'] : null;
+                    if ($next !== null) {
+                        $c['current_advance_amount'] = $next['amount_eur'];
+                        $c['current_advance_every_months'] = $next['every_months'] ?? 1;
+                        if (isset($next['dates_per_year'])) $c['current_advance_dates_per_year'] = $next['dates_per_year'];
+                    }
                     $row = [
                         'key' => "$u|$mid|$cid", 'utility' => $u, 'label' => $label, 'meter_id' => $mid,
                         'meter_name' => (string)($target['name'] ?? $mid), 'provider' => (string)(($c['provider'] ?? '') ?: ($c['tariff_name'] ?? '')),
@@ -788,12 +796,14 @@ final class ReportModelService
                         'projection_missing' => is_string($c['projection_missing'] ?? null) ? $c['projection_missing'] : null,
                         // v3.15.0 (E79, #122) — kein Abschlag für den laufenden Zeitraum (Vertragsstatus `advance_missing`)
                         'advance_missing' => !empty($c['advance_missing']),
-                    ] + (!empty($c['feed_in_plan']) ? [
+                    ] + ($next !== null ? ['advance_upcoming' => true] : []) + (!empty($c['feed_in_plan']) ? [
                         // v3.15.0 (#128, E99 F5, nur wenn gesetzt) — Einspeisung mit Abschlagsplan (Vertragsstatus `feed_in_plan`): der
                         // Saldo kommt als ein Satz in den Bericht; mit erfassten Auszahlungen vor dem Plan wie die Karte, was offen bleibt
                         'feed_in_plan' => true,
                         'payouts_open_at_settle' => (int)($c['payouts']['count'] ?? 0) > 0 && is_numeric($c['payouts']['open_at_settle'] ?? null)
                             ? (float)$c['payouts']['open_at_settle'] : null,
+                    ] : []) + (!empty($c['feed_in_outlook_missing']) ? [
+                        'feed_in_outlook_missing' => true,   // v3.15.1 (#136, nur wenn gesetzt) — noch zu wenig gemessen für eine Erwartung
                     ] : []) + [
                         'current_advance' => $c['current_advance_amount'] ?? null,
                         'suggested_advance' => $c['suggested_advance'] ?? null,
@@ -1085,7 +1095,9 @@ final class ReportModelService
         foreach ($r['module3'] ?? [] as $x) $m3 += (float)($x['total']['saving_eur'] ?? 0);
         $bat = (float)($r['battery']['total']['value_eur'] ?? 0);
         $this->term('profileFactor');
-        if ($m3 > 0) $this->term('module14a');
+        // v3.15.1 (#149) — ein Verlust ab 1 € steht im Bericht wie ein Gewinn (bis v3.15.0 fehlte er)
+        $m3Loss = $m3 <= -1.0;
+        if ($m3 > 0 || $m3Loss) $this->term('module14a');
         $this->sources['market'] = true;
         if (!empty($r['prices']['energy_charts_days'])) $this->sources['marketEnergyCharts'] = true;   // v3.15.0 (b4c, #88)
         return [
@@ -1095,7 +1107,8 @@ final class ReportModelService
                 'rows' => $rows,
                 'module3_eur' => round($m3, 2), 'battery_value_eur' => round($bat, 2),
                 'sentence' => $this->i18n->t('report.topic.flex.sentence'),
-                'module3_text' => $m3 > 0 ? $this->i18n->t('report.topic.flex.module3', ['amount' => $this->advice->approx($m3)]) : null,
+                'module3_text' => $m3 > 0 ? $this->i18n->t('report.topic.flex.module3', ['amount' => $this->advice->approx($m3)])
+                    : ($m3Loss ? $this->i18n->t('report.topic.flex.module3Loss', ['amount' => $this->advice->approx(-$m3)]) : null),
                 'battery_text' => abs($bat) >= 1 ? $this->i18n->t('report.topic.flex.battery', ['amount' => $this->advice->approx($bat)]) : null,
             ],
         ];
@@ -1455,6 +1468,7 @@ final class ReportModelService
      * und der Nachholverbrauch danach (E11). v3.15.0 (#112, E78) — ebenso der Hinweis auf das Klimanormal der Beispiele.
      */
     public const AGENDA_NOT_DATES = ['climate_normal_sample',
+                                     'attachment_damaged',   // v3.15.1 (#142) — beschädigter Beleg
                                      'heat_limit', 'reading_check', 'reading_duplicate', 'reading_catchup', 'level_shift', 'reading_stale'];
 
     private function agendaSection(array $events, array $contracts): array
@@ -1593,6 +1607,18 @@ final class ReportModelService
             // v3.15.0 (#128, E99 F5) — Einspeisung mit Abschlagsplan: ein Satz wie die Saldo-Karte (Abschläge der Vergütung zu niedrig,
             // zu hoch oder ausgeglichen), ohne Ampel (`has_advance` bleibt falsch), ohne Rat zum Abschlag, ohne Verlauf und ohne
             // „Wohin geht mein Geld?“ (beide sprechen von Kosten). Vorzeichen der Einspeisung: positiv kommt etwas nach.
+            // v3.15.1 (#136) — noch weniger Tage gemessen als offen: kein Betrag, der Satz sagt es (bis dahin „voraussichtlich zu hoch“)
+            if (!empty($c['feed_in_outlook_missing']) && !empty($c['is_current'])) {
+                $balances[] = [
+                    'utility' => $c['utility'], 'label' => $c['label'], 'provider' => $c['provider'], 'meter_name' => $c['meter_name'],
+                    'projected_end_balance' => null, 'current_advance' => (float)($c['current_advance'] ?? 0), 'suggested_advance' => null,
+                    'uncertain' => null, 'band' => null,
+                    'text' => $this->i18n->t('report.money.balanceTooFewReadings', ['date' => $this->i18n->date((string)($c['settle_date'] ?? $this->today))]),
+                    'advance_text' => null, 'path' => [], 'color' => (string)Utilities::get($c['utility'])['color'],
+                    'settle_on' => $c['settle_date'] ?? null, 'explainer' => null, 'feed_in' => true,
+                ];
+                continue;
+            }
             if (!empty($c['feed_in_plan']) && !empty($c['is_current']) && ($c['projected_end_balance'] ?? null) !== null) {
                 $bal = (float)($c['payouts_open_at_settle'] ?? $c['projected_end_balance']);
                 $date = $this->i18n->date((string)($c['settle_date'] ?? $this->today));
@@ -1619,6 +1645,8 @@ final class ReportModelService
                 : $this->i18n->t($bal > 0 ? 'report.money.balanceDue' : 'report.money.balanceCredit', ['date' => $date, 'amount' => $this->advice->approx(abs($bal))]);
             $advText = $show ? $this->i18n->t('report.money.advanceSuggested', ['old' => $this->i18n->money(round($adv), 0), 'new' => $this->i18n->money(round((float)$sugg), 0)])
                 : ($bal < 0 && ($sugg === null || (float)$sugg <= 0) ? $this->i18n->t('report.money.advanceLower') : null);
+            // v3.15.1 (#137) — vor dem ersten Abschlag ist noch keiner gezahlt: nicht „die gezahlten Abschläge reichen schon“
+            if (!empty($c['advance_upcoming']) && !$show) $advText = null;
             // v3.7.0 (wirklichkeit-2) — unsichere Schätzung: Spanne und Grund statt eines Betrags
             $unc = $c['projection_uncertain'] ?? null;
             $band = !is_array($unc) && is_array($c['projection_band'] ?? null) ? $c['projection_band'] : null;
@@ -2165,6 +2193,20 @@ final class ReportModelService
 
     // ── Themenseiten ─────────────────────────────────────────────────────
 
+    /**
+     * v3.15.1 (#155) — worauf die Amortisation rechnet, als Sätze hinter ihrem Text (Ansicht, Druck und PDF): aus wie vielen
+     * Monaten hochgerechnet, wie viele ohne Strompreis und wie viele vor der ersten Stromablesung. Leer ohne Anlass.
+     */
+    private function paybackNotes(array $payback): string
+    {
+        $months = (int)($payback['months'] ?? 0);
+        $counts = ['fromMonths' => !empty($payback['break_even_projected']) && $months < 12 ? $months : 0,
+            'withoutPrice' => (int)($payback['months_without_price'] ?? 0), 'withoutReadings' => (int)($payback['months_without_readings'] ?? 0)];
+        $out = '';
+        foreach (array_filter($counts) as $key => $n) $out .= ' ' . mb_ucfirst($this->i18n->tp("pv.payback.$key", $n, ['count' => $n])) . '.';
+        return $out;
+    }
+
     private function pvTopic(array $pvYear, array $contracts): ?array
     {
         $pv = $pvYear[$this->year] ?? null;
@@ -2207,6 +2249,9 @@ final class ReportModelService
                     'from' => $this->i18n->month((string)$inf['from']), 'to' => $this->i18n->month((string)$inf['to'])]) . ')' : '';
             $notes[] = $this->i18n->t('report.topic.pv.estimated', ['readings' => $readings]);
         }
+        // v3.15.1 (#155) — der Nutzen des Jahres ohne die Monate, deren Strompreis fehlt
+        $unpriced = (int)($pv['months_without_price'] ?? 0);
+        if ($unpriced > 0 && ($pv['pv_benefit_eur'] ?? null) !== null) $notes[] = $this->i18n->t('report.topic.pv.benefit') . ' ' . $this->i18n->tp('pv.payback.withoutPrice', $unpriced, ['count' => $unpriced]) . '.';
         $above = (array)($period['feed_above_generation'] ?? []);
         if ($above !== []) {
             $notes[] = $this->i18n->tp('report.topic.pv.feedAbove', count($above), ['count' => count($above),
@@ -2224,7 +2269,7 @@ final class ReportModelService
                        'paid' => $this->advice->approx((float)($payback['benefit_to_date_eur'] ?? 0)),
                        'investment' => $this->i18n->money(round((float)$payback['investment_eur']), 0),
                        'date' => ($payback['break_even_ym'] ?? null) !== null ? $this->i18n->month((string)$payback['break_even_ym']) : '–',
-                   ]), 'as_of_today' => true];
+                   ]) . $this->paybackNotes($payback), 'as_of_today' => true];
         }
         $battery = null;
         if (is_array($bat) && (float)($bat['charged_kwh'] ?? 0) > 0) {

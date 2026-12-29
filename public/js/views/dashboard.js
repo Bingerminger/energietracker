@@ -19,6 +19,7 @@ import { tankLevel } from '../lib/tank.js';
 import { info, infoNote } from '../components/info.js';
 import { isFeedIn, isGeneration, isPv, moreIsBetter, uncertainRangeHtml, expectedBalance, bandText, costPriceMissing, priceMissingDays } from '../lib/semantics.js';
 import { balanceMissingDays } from '../lib/semantics.js';   // v3.14.0 (Paket D4b, W2-50)
+import { paybackNotes } from '../lib/semantics.js';   // v3.15.1 (#155)
 // v3.14.0 (Onboarding O3) — Erste Schritte: Willkommen, Karte bis die Grundlagen stehen, „Bereit für mehr?“
 import { fillWelcome, fillOnboardingCard, fillMoreHint } from '../components/onboarding-card.js';
 import { periodMode, periodName, pickPeriod, periodsWithData, addDays as addDaysIso, sameSpanTrend, periodWindow } from '../lib/billing-period.js';   // v3.6.0 (F1030), v3.10.0 (#36)
@@ -688,6 +689,10 @@ export function buildTodo(events, recs, keep = () => true) {
   // (Verbindungen → Wetterdaten); abhakbar, wer wirklich am Ort der Beispiele wohnt
   for (const e of due.filter(x => x.kind === 'climate_normal_sample')) {
     items.push({ icon: 'sonne', tone: 'warn', text: e.title, href: e.href, ev: e, action: t('dashboard.todo.locationAction') });
+  }
+  // v3.15.1 (#142) — beschädigter Beleg: Er fehlt in jeder neuen Sicherung; Sprung zum Dokument (neu hochladen oder löschen)
+  for (const e of due.filter(x => x.kind === 'attachment_damaged')) {
+    items.push({ icon: 'dokument', tone: 'warn', text: e.title, href: e.href, ev: e, action: t('documents.title') });
   }
   // Überfälliges zuerst
   const sorted = items.sort((a, b) => (a.tone === 'alert' ? 0 : 1) - (b.tone === 'alert' ? 0 : 1));
@@ -1807,13 +1812,18 @@ export function plugInTileHtml(pv) {
   if (pct === null || pct === undefined) return '';
   const p = pv.payback;
   const y = p ? null : pickYearRow(pv.yearly);
-  if (!p && (!y || y.savings_eur === null || y.savings_eur === undefined)) return '';
+  // v3.15.1 (#155) — Monate ohne Strompreis stehen dabei; ist gar keiner bekannt, steht kein Betrag statt 0 €
+  const notes = paybackNotes(p || y, { short: true });
+  const known = p ? !notes.unknown : y?.savings_eur !== null && y?.savings_eur !== undefined;
+  if (!p && !known && !notes.gaps.length) return '';
   const label = p ? t('dashboard.tile.plugInSaved') : t('dashboard.tile.plugInSavedYear', { year: y.year });
-  const back = p?.break_even_ym
+  const date = p?.break_even_ym
     ? `<div class="kpi__sub" data-role="tile-plug-in-back">${escapeHtml(t(p.break_even_projected ? 'dashboard.tile.plugInExpected' : 'dashboard.tile.plugInBack', { month: fmt.month(p.break_even_ym) }))}</div>` : '';
+  const basis = p?.break_even_projected && notes.projected ? `<div class="kpi__sub" data-role="tile-plug-in-months">${escapeHtml(notes.projected)}</div>` : '';
+  const back = `${date}${basis}${notes.gaps.map(g => `<div class="kpi__sub">${g}</div>`).join('')}`;
   return `<div class="kpi art-kachel__wert" data-role="tile-plug-in">
           <div class="kpi__label">${escapeHtml(label)}${infoNote(label, t('dashboard.plugIn.assumed', { pct: fmt.num(pct, 0) }))}</div>
-          <div class="kpi__value">${escapeHtml(fmt.eur(p ? p.benefit_to_date_eur : y.savings_eur))}</div>
+          <div class="kpi__value">${known ? escapeHtml(fmt.eur(p ? p.benefit_to_date_eur : y.savings_eur)) : '–'}</div>
           ${p ? `<div class="kpi__sub" data-role="tile-plug-in-since">${escapeHtml(t('dashboard.tile.plugInSince'))}</div>` : ''}
           ${back}
         </div>`;
@@ -1845,18 +1855,23 @@ export function plugInAnswerHtml(pv, { admin = true } = {}) {
   const row = (...parts) => `<li class="dash-answer__row">${artIcon('pv_erzeugung', { size: 16 })}${partsHtml(parts)}</li>`;
   const rows = [];
   let after = '';
+  // v3.15.1 (#155) — Monate, die in der Ersparnis fehlen, mit dem Weg zum Vertrag; darunter der übrige Text
+  const gaps = (n) => n.gaps.length ? `<p class="muted small" data-role="plug-in-gaps">${n.gaps.join(' ')}</p>` : '';
   if (pct === null || pct === undefined) {
     after = `<p data-role="plug-in-share-missing">${escapeHtml(t('dashboard.plugIn.shareMissing'))}${link('#/household/utilities?field=pv_assumed_self_consumption_pct', 'onboarding.item.selfConsumption.title', 'plug-in-add-share')}</p>`;
   } else if (p) {
     const back = p.break_even_ym
       ? `<span class="muted small" data-role="plug-in-back">${escapeHtml(t(p.break_even_projected ? 'dashboard.tile.plugInExpected' : 'dashboard.tile.plugInBack', { month: fmt.month(p.break_even_ym) }))}</span>` : '';
-    rows.push(row(`<span class="${tone(p.benefit_to_date_eur)}" data-role="plug-in-saved">${rich('dashboard.plugIn.saved', { amount: fmt.eur(p.benefit_to_date_eur) })}</span>${assumed}`, back));
+    const notes = paybackNotes(p);
+    const basis = p.break_even_projected && notes.projected ? `<span class="muted small" data-role="plug-in-months">${escapeHtml(notes.projected)}</span>` : '';
+    if (!notes.unknown) rows.push(row(`<span class="${tone(p.benefit_to_date_eur)}" data-role="plug-in-saved">${rich('dashboard.plugIn.saved', { amount: fmt.eur(p.benefit_to_date_eur) })}</span>${assumed}`, back, basis));
+    after = gaps(notes);
   } else {
     const y = pickYearRow(pv.yearly);
     if (y && y.savings_eur !== null && y.savings_eur !== undefined) {
       rows.push(row(`<span class="${tone(y.savings_eur)}" data-role="plug-in-saved-year">${rich('dashboard.plugIn.savedYear', { amount: fmt.eur(y.savings_eur), year: y.year })}</span>${assumed}`));
     }
-    after = `<p class="muted small" data-role="plug-in-price-missing">${escapeHtml(t('pv.plugIn.priceMissing'))}${link(`#/household/meters?art=pv_erzeugung&edit=${encodeURIComponent(facts.meter_id || '')}`, 'pv.plugIn.addPrice', 'plug-in-add-price')}</p>`;
+    after = `${gaps(paybackNotes(y))}<p class="muted small" data-role="plug-in-price-missing">${escapeHtml(t('pv.plugIn.priceMissing'))}${link(`#/household/meters?art=pv_erzeugung&edit=${encodeURIComponent(facts.meter_id || '')}`, 'pv.plugIn.addPrice', 'plug-in-add-price')}</p>`;
   }
   return `<section class="card dash-answer" aria-labelledby="dash-a-plugin" data-role="plug-in-answer">
         <h2 class="card__title" id="dash-a-plugin">${icon('sonne')} ${escapeHtml(t('dashboard.plugIn.title'))}</h2>

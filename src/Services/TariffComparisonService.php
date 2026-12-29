@@ -33,7 +33,10 @@ use Energietracker\Http\NotFoundException;
  *     Periode hochgerechnet, damit „was hätte das ganze Jahr gekostet?"
  *     beantwortbar bleibt, ohne die Ist-Zahlen zu verfälschen.
  *   - `vs_real_eur` / `vs_real_pct` — Differenz gegen die real abgerechneten
- *     Kosten **derselben Monate**.
+ *     Kosten **derselben Monate**. v3.15.1 (#134): nur über die Monate, die
+ *     ganz abgerechnet sind (`vs_real_months`); Summe und Menge gelten weiter
+ *     für den ganzen Zeitraum. Leistungs- und Messpreis und die Reduzierung
+ *     nach § 14a stehen auf beiden Seiten gleich (ComparableMonths).
  *
  * ── Bewusst NICHT enthalten ─────────────────────────────────────────────
  *
@@ -74,7 +77,7 @@ final class TariffComparisonService
      *     months_covered: int, covers_full_period: bool,
      *     consumption: float, total_eur: ?float, unit_cost_ct: ?float,
      *     projected_full_eur: ?float,
-     *     vs_real_eur: ?float, vs_real_pct: ?float
+     *     vs_real_eur: ?float, vs_real_pct: ?float, vs_real_months: int
      *   }>
      * }
      */
@@ -135,15 +138,21 @@ final class TariffComparisonService
             if (isset($m['cost'])) $realByYm[(string)$m['ym']] = (float)$m['cost'];
         }
         $realTotal = $realByYm ? array_sum($realByYm) : null;
+        // v3.15.1 (#134) — verglichen wird nur, was ganz abgerechnet ist; ein Monat ohne Vertrag stand mit 0 € Rechnung
+        // gegen das volle Angebot
+        $same = new ComparableMonths($this->consumption, $this->contracts, $this->meters);
+        $billed = $same->fullyBilled($utility, $meter, $monthly);
+        $yms = array_map(fn($m) => (string)$m['ym'], $monthly);
 
         $rows = [];
         $dynamicNoData = false;
+        $weighted = null;   // derselbe Lastgang für jedes dynamische Angebot dieses Ziels
         // v3.12.0 (Nachprüfung B4) — mit `runs_until`: Betrag und `bonus_items` nach derselben Regel wie die Monatszeilen
         foreach (array_map(fn($c) => $this->consumption->contractView($utility, $meter, $c), $this->contracts->withRunsUntil($this->contracts->list($utility, $meterId))) as $c) {
             // v3.1.0 (H6, MKT-12) — dynamischer Schattenvertrag: Monatspreise aus den Marktdaten
             if (($c['price_model'] ?? null) === 'dynamic') {
                 // v3.3.0 (F1021) — mit Viertelstunden: der eigene Lastgang statt des Monatsmittels
-                $weighted = $this->flex?->weightedSpot($utility, $meterId, (string)$from, (string)$to) ?? [];
+                $weighted ??= $this->flex?->weightedSpot($utility, $meterId, (string)$from, (string)$to) ?? [];
                 $c = $this->market?->expand($c, (string)$from, (string)$to, $weighted) ?? $c;
                 if (empty($c['working_prices'])) { $dynamicNoData = true; continue; }
             }
@@ -152,7 +161,7 @@ final class TariffComparisonService
             // die Rechnung wirklich gebucht hat
             $calc = empty($c['is_shadow'])
                 ? $this->actualForContract($c, $monthly)
-                : $this->calculateForContract($c, $monthly);
+                : $this->calculateForContract($c, $monthly, $same->offerExtras($utility, $meter, $c, $yms));
             if ($calc['months'] === 0) {
                 // Vertrag liegt komplett außerhalb des gewählten Zeitraums —
                 // eine Zeile mit lauter „–" ist nur Rauschen.
@@ -170,16 +179,21 @@ final class TariffComparisonService
             // gesamte Periode. Sonst vergleicht ein Halbjahresvertrag seine
             // sechs Monate gegen zwölf reale. Ein echter Vertrag IST die
             // Referenz (bei einem Wechsel im Monat nur sein Teil).
-            $realSame = null;
+            // v3.15.1 (#134) — beim Angebot nur ganz abgerechnete Monate, auf beiden Seiten dieselben.
+            $total    = $calc['total'];
+            $realSame = null; $offerSame = null;
             if (!$isShadow) {
-                $realSame = $calc['total'];
+                $realSame = $offerSame = $total;
+                $sameMonths = count(array_unique($calc['yms']));
             } else {
-                foreach ($calc['yms'] as $ym) {
-                    if (isset($realByYm[$ym])) $realSame = ($realSame ?? 0.0) + $realByYm[$ym];
+                $both = array_intersect_key($calc['by_month'], $billed);
+                $sameMonths = count($both);
+                if ($both !== []) {
+                    $offerSame = array_sum($both);
+                    $realSame = array_sum(array_intersect_key($realByYm, $both));
                 }
             }
 
-            $total   = $calc['total'];
             $consump = $calc['consumption'];
             // v3.7.0 (GitHub #35) — welche Boni im Betrag stecken (Art, Datum, Notiz),
             // je Monat nach derselben Regel wie die Monatszeilen (bonusForMonth)
@@ -211,10 +225,12 @@ final class TariffComparisonService
                 // identisch mit total_eur und wird vom Frontend ausgeblendet.
                 'projected_full_eur' => ($total !== null && $calc['months'] > 0)
                                         ? round($total / $calc['months'] * $totalMonths, 2) : null,
-                'vs_real_eur'        => ($total !== null && $realSame !== null)
-                                        ? round($total - $realSame, 2) : null,
-                'vs_real_pct'        => ($total !== null && $realSame !== null && $realSame != 0.0)
-                                        ? round(($total - $realSame) / $realSame * 100.0, 1) : null,
+                'vs_real_eur'        => ($offerSame !== null && $realSame !== null)
+                                        ? round($offerSame - $realSame, 2) : null,
+                'vs_real_pct'        => ($offerSame !== null && $realSame !== null && $realSame != 0.0)
+                                        ? round(($offerSame - $realSame) / $realSame * 100.0, 1) : null,
+                // v3.15.1 (#134) — additiv: über wie viele Monate der Unterschied zählt
+                'vs_real_months'     => $sameMonths,
                 // v3.7.0 (#35) — additiv: Boni im Betrag, Summe und einzeln
                 'bonus_eur'          => round(array_sum(array_column($bonusItems, 'amount_eur')), 2),
                 'bonus_items'        => $bonusItems,
@@ -289,11 +305,15 @@ final class TariffComparisonService
      * nicht rechenbar machen; sie dürfen dann auch nicht in die Menge
      * einfließen, sonst sinkt der Einheitspreis künstlich.
      *
-     * @return array{total: ?float, consumption: float, months: int, yms: array<int,string>}
+     * v3.15.1 (#134) — dazu die festen Kosten neben dem Grundpreis (`$extras` je Monat) und die Kosten je Monat (`by_month`).
+     *
+     * @param array<string,float> $extras ComparableMonths::offerExtras
+     * @return array{total: ?float, consumption: float, months: int, yms: array<int,string>, by_month: array<string,float>}
      */
-    private function calculateForContract(array $c, array $monthly): array
+    private function calculateForContract(array $c, array $monthly, array $extras): array
     {
         $total = 0.0;
+        $byMonth = [];
         $consumption = 0.0;
         $yms = [];
         // v3.15.0 (B4, E56) — ein dynamisches Angebot ohne Börsenpreis im Monat ist dort nicht rechenbar. Bis v3.14
@@ -316,7 +336,8 @@ final class TariffComparisonService
 
             // v3.9.0 (F1032) — ein Angebot für diesen Zähler rechnet, was sein Vertrag rechnet (den Rest)
             $value = ConsumptionService::billedQuantity($m);
-            $total += $value * $wp / 100.0 + (float)($bp ?? 0) - $bn;
+            $byMonth[$ym] = $value * $wp / 100.0 + (float)($bp ?? 0) - $bn + ($extras[$ym] ?? 0.0);
+            $total += $byMonth[$ym];
             $consumption += $value;
             $yms[] = $ym;
         }
@@ -326,6 +347,7 @@ final class TariffComparisonService
             'consumption' => $consumption,
             'months'      => count($yms),
             'yms'         => $yms,
+            'by_month'    => $byMonth,
         ];
     }
 

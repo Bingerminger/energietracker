@@ -1164,7 +1164,9 @@
       "payoutsInPlan": {
         "one": "{count} pagamento cade nei mesi del piano di acconti. Resta nell’elenco, ma non conta una seconda volta: il piano conta già questo acconto.",
         "other": "{count} pagamenti cadono nei mesi del piano di acconti. Restano nell’elenco, ma non contano una seconda volta: il piano conta già questi acconti."
-      }
+      },
+      "noOutlook": "Ancora nessuna stima",
+      "noOutlookNote": "<strong>Misurato ancora troppo poco:</strong> in estate il tuo impianto immette molto più che in inverno. Per questo l’app indica un importo per il conguaglio solo quando i giorni misurati sono almeno quanti ne mancano fino ad allora. Prima è possibile con la sincronizzazione meteo e letture su almeno sei mesi: allora l’app calcola in base al sole."
     }
   },
   "contracts": {
@@ -3665,7 +3667,8 @@
         "module2Better": "Il modulo 2 fa allora risparmiare {amount} in più all’anno.",
         "module1Better": "I moduli 1 e 3 fanno allora risparmiare {amount} in più all’anno.",
         "breakEven": "Il modulo 2 conviene allora da {kwh} kWh di prelievo all’anno.",
-        "noIntervals": "Modulo 3 secondo il contratto ipotetico «{label}»: per il {year} mancano i quarti d’ora al contatore. Senza di essi l’app non ricalcola le fasce orarie."
+        "noIntervals": "Modulo 3 secondo il contratto ipotetico «{label}»: per il {year} mancano i quarti d’ora al contatore. Senza di essi l’app non ricalcola le fasce orarie.",
+        "headLoss": "Ipotizzando il modulo 3 secondo il contratto ipotetico «{label}» (fasce orarie applicate al {year}): il modulo 3 costa nel complesso {module3}, i moduli 1 e 3 insieme fanno risparmiare {total} all’anno."
       },
       "dynamic": {
         "intro": "Con un punto di prelievo proprio l’apparecchio può avere anche una tariffa dinamica solo per sé, con il modulo 2 e anche con il modulo 1 (BK8-22/010-A, punto 118).",
@@ -3680,6 +3683,11 @@
         "profileCheaper": "Prelievo di rete dell’apparecchio nel {year}: in media {own} invece di {market} {minor}/kWh in borsa, quindi {amount} all’anno in meno della media mensile. Solo la quota di borsa, senza imposte e ricarico.",
         "profileDearer": "Prelievo di rete dell’apparecchio nel {year}: in media {own} invece di {market} {minor}/kWh in borsa, quindi {amount} all’anno in più della media mensile. Solo la quota di borsa, senza imposte e ricarico.",
         "none": "Per un importo l’app ha bisogno dei quarti d’ora dell’apparecchio e dei prezzi di borsa."
+      },
+      "module3Loss": {
+        "head": "Il modulo 3 ti costa nel complesso {amount} all’anno, perché molto consumo cade nella fascia alta. Calcolato senza il modulo 3:",
+        "module2Better": "Il modulo 2 fa risparmiare {amount} in più all’anno.",
+        "module1Better": "Il modulo 1 fa risparmiare {amount} in più all’anno."
       }
     },
     "dyn": {
@@ -3732,8 +3740,9 @@
           "one": "1 mese senza prezzo all’ingrosso proprio usa lo stesso mese di un anno precedente (ipotesi).",
           "other": "{count} mesi senza prezzo all’ingrosso proprio usano lo stesso mese di un anno precedente (ipotesi)."
         },
-        "noReal": "Senza importo fatturato per il confronto: {list}. Questi mesi non vengono contati.",
-        "profileShapes": "Andamento giornaliero ipotizzato: senza i tuoi quarti d’ora l’intervallo va dalla media mensile («uniforme») al prezzo all’ingrosso con «doppio la sera», fattore da {low} a {high}."
+        "noReal": "Non fatturati o fatturati solo in parte: {list}. Questi mesi non vengono contati.",
+        "profileShapes": "Andamento giornaliero ipotizzato: senza i tuoi quarti d’ora l’intervallo va dalla media mensile («uniforme») al prezzo all’ingrosso con «doppio la sera», fattore da {low} a {high}.",
+        "seriesMissing": "Per il tuo andamento giornaliero completo mancano i quarti d’ora di {list}."
       },
       "basis": {
         "own15": "i tuoi quarti d’ora, prezzo per quarto d’ora",
@@ -3759,7 +3768,12 @@
         "one": "Per 1 mese mancano i prezzi all’ingrosso per quarto d’ora. «Carica i prezzi all’ingrosso» li recupera.",
         "other": "Per {count} mesi mancano i prezzi all’ingrosso per quarto d’ora. «Carica i prezzi all’ingrosso» li recupera."
       },
-      "fromEnergyCharts": "da Energy-Charts"
+      "fromEnergyCharts": "da Energy-Charts",
+      "noBill": "Nessuno dei mesi è fatturato per intero. Il confronto ha bisogno di almeno un mese intero con contratto e prezzo unitario."
+    },
+    "vsRealMonths": {
+      "one": "confronto su {count} mese fatturato per intero",
+      "other": "confronto su {count} mesi fatturati per intero"
     }
   },
   "analysis": {
@@ -4553,7 +4567,8 @@
         "row": "{share} conveniente · fattore di profilo {pf}",
         "module3": "La tariffa di rete variabile (modulo 3) ha reso {amount}.",
         "battery": "La batteria ha caricato soprattutto nelle ore economiche e scaricato in quelle care: valore {amount} (solo quota di borsa, netta, IVA esclusa).",
-        "note": "Fattore di profilo inferiore a 1: l’elettricità è stata usata in ore più economiche della media. Gli importi considerano solo la quota di borsa del prezzo, netta, IVA esclusa."
+        "note": "Fattore di profilo inferiore a 1: l’elettricità è stata usata in ore più economiche della media. Gli importi considerano solo la quota di borsa del prezzo, netta, IVA esclusa.",
+        "module3Loss": "La tariffa di rete variabile (modulo 3) è costata {amount} in più della fascia standard, perché molto consumo è caduto nella fascia alta."
       },
       "tenancy": {
         "budget": "Periodo di conguaglio dal {from} al {to}: spese previste {expected}, anticipi {prepaid}.",
@@ -6445,7 +6460,8 @@
       "readingCatchUp": "{label}: lettura da Home Assistant invariata dal {date} al {until} ({meter})",
       "priceChangeReading": "{label}: leggere il contatore alla variazione di prezzo, {date} ({provider})",
       "newYearPrice": "{label}: manca il prezzo dal {date} ({provider})",
-      "climateNormalSample": "La normale climatica proviene probabilmente dalla famiglia di esempio. Controlla la posizione."
+      "climateNormalSample": "La normale climatica proviene probabilmente dalla famiglia di esempio. Controlla la posizione.",
+      "attachmentDamaged": "Il documento «{name}» è danneggiato e manca nei nuovi backup. Caricalo di nuovo o eliminalo."
     },
     "subscribe": "Iscriviti nel calendario",
     "intro": "Appuntamenti, termini di disdetta, fine dei contratti, garanzie di prezzo e letture dovute come abbonamento al calendario. Il calendario li aggiorna ogni 12 ore.",
@@ -6651,7 +6667,7 @@
       "assumed": "Il prezzo per le bollette emesse nel {year} non è ancora fissato; si usa l’ultimo noto.",
       "unknown": "<strong>Il calore proviene da un impianto soggetto all’EU ETS 1?</strong> Il contratto non lo indica. Si usa il prezzo della CO₂ del BEHG; a seconda dell’impianto l’importo è compreso tra {min} e {max}. Controlla la bolletta o chiedi al fornitore e indicalo nel contratto di teleriscaldamento."
     },
-    "estimatedPart": "Per {kg} kg senza importo della CO₂ in bolletta, l’importo è calcolato."
+    "estimatedPart": "Per {kg} kg senza importo della CO₂ in una bolletta, l’importo è calcolato."
   },
   "co2split": {
     "title": "Ripartizione dei costi della CO₂ {year}",
@@ -6671,7 +6687,8 @@
       "share": "La quota del locatore nel rendiconto differisce dalla tabella.",
       "amount": "L’importo del locatore nel rendiconto differisce da quello ricalcolato.",
       "missing_values": "Nel rendiconto mancano emissioni o superficie. Non si può ricalcolare.",
-      "area_missing": "Senza superficie nessuna fascia. Inseriscila nella locazione o in Nucleo."
+      "area_missing": "Senza superficie nessuna fascia. Inseriscila nella locazione o in Nucleo.",
+      "bill_days": "Le emissioni coprono {days} giorni invece di {of}, perché le bollette con indicazioni di CO₂ non corrispondono esattamente al periodo. La fascia e il rimborso possono quindi essere troppo alti o troppo bassi."
     },
     "reduction": {
       "own_appliances": "−5%: gas usato anche per apparecchi propri (ad es. piano cottura)",
@@ -6783,7 +6800,19 @@
       "expected": "Ammortizzato probabilmente",
       "reached": "Ammortizzato dal",
       "years": "circa {years} anni",
-      "hint": "Beneficio = prelievo dalla rete evitato (autoconsumo × prezzo unitario) + ricavi da immissione dalla messa in funzione. Manutenzione, sostituzione dell’inverter e interessi non sono inclusi."
+      "hint": "Beneficio = prelievo dalla rete evitato (autoconsumo × prezzo unitario) + ricavi da immissione dalla messa in funzione. Manutenzione, sostituzione dell’inverter e interessi non sono inclusi.",
+      "fromMonths": {
+        "one": "stimato da {count} mese",
+        "other": "stimato da {count} mesi"
+      },
+      "withoutPrice": {
+        "one": "senza {count} mese: manca il prezzo dell’elettricità",
+        "other": "senza {count} mesi: manca il prezzo dell’elettricità"
+      },
+      "withoutReadings": {
+        "one": "senza {count} mese: contatore elettrico non letto",
+        "other": "senza {count} mesi: contatore elettrico non letto"
+      }
     },
     "plugIn": {
       "assumed": "Impianto plug-in: autoconsumo ipotizzato al {pct}% della produzione (impostazioni).",
@@ -7503,7 +7532,8 @@
       "footer": "Prezzi all’ingrosso {year} per quarto d’ora: Bundesnetzagentur | SMARD.de (CC BY 4.0) · importi IVA inclusa · valori di esempio indicati · al {date}",
       "footerOwn": "Dai tuoi quarti d’ora {year} · importi IVA inclusa · valori di esempio indicati · al {date}",
       "image": "Salva come immagine",
-      "filename": "flessibilita"
+      "filename": "flessibilita",
+      "factModule3Loss": "Costo in più del modulo 3"
     },
     "missing": {
       "title": "Cos’altro può mostrare questa pagina",
@@ -9305,7 +9335,8 @@
     "registerPart": "{name} {rest} = {measured} − {deducted}",
     "formulaRegisters": "{rest}, per registro {parts}",
     "formulaShort": "{rest} = {measured} misurati − {parts} + {short}",
-    "registerPartShort": "{name} {rest} = {measured} − {deducted} + {short}"
+    "registerPartShort": "{name} {rest} = {measured} − {deducted} + {short}",
+    "settled": "{kwh} sono compensati con altri giorni tra le stesse due letture, perché i due contatori si ripartiscono in modo diverso sui mesi."
   },
   "concept": {
     "slotName": {
@@ -9587,7 +9618,8 @@
     "metering": {
       "title": "{label}: corrispettivo di misura oltre il limite, circa {over_eur} all’anno",
       "textMme": "Per la misura, la bolletta dal {period_from} al {period_to} addebita l’equivalente di {year_eur} all’anno (lordo). Per un dispositivo di misura moderno la legge tedesca sulla gestione dei punti di misura fissa un limite di {cap_eur} all’anno. Vale per il gestore della misura di base; uno scelto liberamente non è vincolato. Le prestazioni aggiuntive, per esempio un’installazione su tua richiesta, possono costare a parte. Chiedi al gestore della misura.",
-      "textImsys": "Per la misura, la bolletta dal {period_from} al {period_to} addebita l’equivalente di {year_eur} all’anno (lordo). Per un sistema di misura intelligente la legge tedesca sulla gestione dei punti di misura fissa nella tua fascia un limite di {cap_eur} all’anno. L’app ti classifica in base a circa {kwh_year} kWh all’anno, a un controllo secondo il § 14a EnWG e alla potenza del tuo impianto FV; il gestore della misura può usare altri valori. Il limite vale per il gestore della misura di base; uno scelto liberamente non è vincolato. Le prestazioni aggiuntive, per esempio un’installazione su tua richiesta, possono costare a parte. Chiedi al gestore della misura."
+      "textImsys": "Per la misura, la bolletta dal {period_from} al {period_to} addebita l’equivalente di {year_eur} all’anno (lordo). Per un sistema di misura intelligente la legge tedesca sulla gestione dei punti di misura fissa nella tua fascia un limite di {cap_eur} all’anno. L’app ti classifica in base a circa {kwh_year} kWh all’anno, a un controllo secondo il § 14a EnWG e alla potenza del tuo impianto FV; il gestore della misura può usare altri valori. Il limite vale per il gestore della misura di base; uno scelto liberamente non è vincolato. Le prestazioni aggiuntive, per esempio un’installazione su tua richiesta, possono costare a parte. Chiedi al gestore della misura.",
+      "textImsysSplit": "Per la misura, la bolletta dal {period_from} al {period_to} addebita l’equivalente di {year_eur} all’anno (lordo). Per un sistema di misura intelligente la legge tedesca sulla gestione dei punti di misura fissa nella tua fascia un limite di {cap_eur} all’anno. Secondo il tuo contratto, il modulo 1 del § 14a EnWG vale solo in {module_days} giorni su {checked_days}, negli altri vale il limite più basso; {cap_eur} è la ripartizione dei due per giorni. L’app ti classifica in base a circa {kwh_year} kWh all’anno, a un controllo secondo il § 14a EnWG e alla potenza del tuo impianto FV; il gestore della misura può usare altri valori. Il limite vale per il gestore della misura di base; uno scelto liberamente non è vincolato. Le prestazioni aggiuntive, per esempio un’installazione su tua richiesta, possono costare a parte. Chiedi al gestore della misura."
     },
     "feeNotice": {
       "title": "{label}: avviso di tariffa del {dated_on}, ricorso entro il {deadline}",
@@ -11479,7 +11511,8 @@
       "reference": "con auto elettrica"
     },
     "search": {
-      "running": "L’app calcola tutte le combinazioni nel vostro quadro …"
+      "running": "L’app calcola tutte le combinazioni nel vostro quadro …",
+      "stopped": "Ricerca annullata"
     },
     "next": {
       "2": "Avanti: risparmiare subito",
@@ -11793,7 +11826,8 @@
         "maintenance_eur_year": "Vuoto: conta solo se inserito. L’importo lo indica l’installatore, per esempio nel contratto di manutenzione."
       },
       "missingValue": "Manca: senza questo valore l’app non calcola questa scelta.",
-      "fromCommissioning": "Tariffa dell’EEG 2027 per la messa in servizio da {month}."
+      "fromCommissioning": "Tariffa dell’EEG 2027 per la messa in servizio da {month}.",
+      "subsidyFor": "L’incentivo conta solo per un nuovo riscaldamento e per il tetto, in affitto per il fotovoltaico da balcone."
     },
     "origin": {
       "measured": "misurato",
@@ -12013,7 +12047,8 @@
       "co2More": "Dal {year} con il prezzo della CO₂ ({price}/t): **{more} in più**.",
       "co2Same": "Dal {year} con il prezzo della CO₂ ({price}/t): lo stesso.",
       "co2LoanLess": "Dal {year} con il prezzo della CO₂ ({price}/t): ogni mese **{less} in meno** che ai prezzi di oggi.",
-      "co2LoanMore": "Dal {year} con il prezzo della CO₂ ({price}/t): ogni mese **{more} in più** che ai prezzi di oggi."
+      "co2LoanMore": "Dal {year} con il prezzo della CO₂ ({price}/t): ogni mese **{more} in più** che ai prezzi di oggi.",
+      "restDebt": "Dopo {years} anni restano da pagare **{rest}** del prestito, già detratti dal guadagno."
     },
     "kept": {
       "title": "Varianti ricordate",
@@ -12039,7 +12074,7 @@
       "fromValues": "Ogni valore con la sua origine in prezzi e valori",
       "notes": "Note",
       "notIn": "Non incluso",
-      "coarse": "Delle {total} combinazioni possibili ne sono calcolate {n}: il fotovoltaico prima a passi di {step} kWp, poi ogni taglia intorno alle proposte migliori."
+      "coarse": "Delle {total} combinazioni possibili ne sono calcolate {n}: il fotovoltaico prima a passi di {step} kWp, poi le taglie intermedie migliori e quelle vicine."
     },
     "pro": {
       "title": "Cosa deve chiarire un’impresa specializzata",
@@ -12281,7 +12316,8 @@
         "colWith": "Con investimento",
         "colRate": "Rate",
         "colUpkeep": "Manutenzione e sostituzione",
-        "yearsNote": "Costi dell’energia all’anno. La somma parte dai risparmi spesi per l’acquisto e cresce ogni anno del risparmio meno rata, manutenzione e sostituzione."
+        "yearsNote": "Costi dell’energia all’anno. La somma parte dai risparmi spesi per l’acquisto e cresce ogni anno del risparmio meno rata, manutenzione e sostituzione.",
+        "restDebt": "Debito residuo dopo {years} anni, detratto dal guadagno"
       },
       "unc": {
         "none": "In questo rapporto manca il calcolo di quanto è sicuro il risultato: tutti i numeri valgono esattamente per le ipotesi del capitolo 8.",
@@ -12352,7 +12388,9 @@
             "other": "{count} mesi"
           },
           "co2Year": "Anno {n}: {parts}. Supplemento **{ref}** senza, **{with}** con investimento.",
-          "paidCo2": "Dal {year} il risparmio cresce della differenza tra i supplementi di CO₂ sopra."
+          "paidCo2": "Dal {year} il risparmio cresce della differenza tra i supplementi di CO₂ sopra.",
+          "paidReplace": "Si detrae inoltre: {list}.",
+          "paidGrowth": "Il risparmio cambia ogni anno con i prezzi. Nel primo anno è composto da: {list}."
         },
         "p14aModule1": "{device}: modulo 1 = {flat} + {kwh} kWh × {ap} {minor}/kWh = {amount} all’anno",
         "p14aShared": "{device}: il modulo 1 vale una sola volta per punto di misura ed è già contato al contatore di casa, qui non si aggiunge nulla.",

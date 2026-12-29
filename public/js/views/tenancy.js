@@ -25,6 +25,7 @@ import { areaAssumedHtml } from '../lib/area-assumed.js';   // v3.6.0 (Paket ein
 import { chipHtml, personSelectHtml, personPayload } from '../lib/assignee.js';
 import { icon } from '../lib/icons.js';
 import { maxAttr } from '../lib/text-limits.js';   // v3.13.0 (Paket F) — Höchstlängen
+import { associateFieldLabels } from '../lib/a11y.js';   // v3.15.1 (#156) — Feldnamen in den Zeilen
 
 const CATEGORIES = ['heating', 'warm_water', 'cold_water', 'sewage', 'operating', 'other'];
 let selectedId = null;
@@ -142,8 +143,8 @@ export function budgetCard(b) {
     </div>`;
 }
 
-// v3.1.0 (H4, MKT-15) — CO₂-Kosten zwischen Mieter und Vermieter (CO2KostAufG)
-function co2Card(r, year) {
+// v3.1.0 (H4, MKT-15) — CO₂-Kosten zwischen Mieter und Vermieter (CO2KostAufG); v3.15.1 — exportiert für tests/co2-ets1.test.mjs
+export function co2Card(r, year) {
   if (!r?.supported) return '';
   const head = `<h2 class="card__title">${esc(t('co2split.title', { year }))}${info('co2Split')}</h2>`;
   if (!r.case || r.stage == null) {
@@ -160,7 +161,9 @@ function co2Card(r, year) {
     </div>
     ${r.days != null && r.days < 365 ? `<p class="muted small" data-role="co2-part-year">${tp('co2split.partYear', r.days, { days: r.days })}</p>` : ''}
     ${r.area_assumed ? areaAssumedHtml(r.area_m2, r.tenancy_id ? 'tenancy' : 'household') : ''}
-    ${(r.checks || []).length ? `<div class="infobox infobox--achtung">${r.checks.map(c => esc(t('co2split.check.' + c))).join('<br>')}</div>` : ''}
+    ${/* v3.15.1 (#151) — Tage ohne Rechnung mit CO₂-Angaben kommen aus dem Verbrauch; passen die Rechnungen nicht zum Zeitraum, nennt der Hinweis die Tage */ ''}
+    ${r.estimated_emissions_kg > 0 ? `<p class="muted small" data-role="co2-estimated">${esc(t('co2cost.estimatedPart', { kg: fmt.num(r.estimated_emissions_kg, 0) }))}</p>` : ''}
+    ${(r.checks || []).length ? `<div class="infobox infobox--achtung" data-role="co2-checks">${r.checks.map(c => esc(t('co2split.check.' + c, { days: r.emission_days, of: r.days }))).join('<br>')}</div>` : ''}
     ${(r.reductions || []).length ? `<p class="muted small">${r.reductions.map(x => esc(t('co2split.reduction.' + x))).join(' · ')}</p>` : ''}
     <p class="muted small">${esc(t('co2split.disclaimer'))}</p>
     <a class="btn btn--ghost btn--sm" href="${esc(api.co2SplitPdfUrl(year, { inline: true }))}" target="_blank" rel="noopener">${t('co2split.letter.open')}</a>
@@ -305,9 +308,13 @@ async function openTenancyModal(ten, utilities, done) {
       <button type="button" class="btn btn--primary" data-act="save">${t('common.save')}</button>`,
     onMount({ modalEl, close }) {
       modalEl.querySelector('[data-act="cancel"]').addEventListener('click', () => close(false));
+      associateFieldLabels(modalEl);   // v3.15.1 (#156) — die gespeicherten Zeilen, unten jede neue
       modalEl.addEventListener('click', (e) => {
         const add = e.target.closest('[data-add-row]');
-        if (add) modalEl.querySelector(`[data-rows="${add.dataset.addRow}"]`).insertAdjacentHTML('beforeend', datedRow(add.dataset.addRow, { from: todayIso() }));
+        if (add) {
+          modalEl.querySelector(`[data-rows="${add.dataset.addRow}"]`).insertAdjacentHTML('beforeend', datedRow(add.dataset.addRow, { from: todayIso() }));
+          associateFieldLabels(modalEl);
+        }
         const del = e.target.closest('[data-del-row]');
         if (del) del.closest('.dated-row')?.remove();
       });
@@ -460,7 +467,11 @@ function openStatementModal(ten, st, done) {
       <button type="button" class="btn btn--primary" data-act="save">${t('common.save')}</button>`,
     onMount({ modalEl, close }) {
       modalEl.querySelector('[data-act="cancel"]').addEventListener('click', () => close(false));
-      modalEl.querySelector('[data-add-pos]').addEventListener('click', () => modalEl.querySelector('[data-pos]').insertAdjacentHTML('beforeend', posRow()));
+      associateFieldLabels(modalEl);   // v3.15.1 (#156)
+      modalEl.querySelector('[data-add-pos]').addEventListener('click', () => {
+        modalEl.querySelector('[data-pos]').insertAdjacentHTML('beforeend', posRow());
+        associateFieldLabels(modalEl);
+      });
       modalEl.addEventListener('click', (e) => { const d = e.target.closest('[data-del-row]'); if (d) d.closest('.pos-row')?.remove(); });
       const pdf = modalEl.querySelector('[data-role="pdf"]');
       pdf.addEventListener('change', async () => {

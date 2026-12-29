@@ -125,7 +125,7 @@ export async function render(container, params = [], ctx = {}) {
         <select class="select" id="t-meter">${meters.map(m =>
           `<option value="${esc(m.id)}" ${m.id === sel.meterId ? 'selected' : ''}>${esc(m.name || m.id)}</option>`).join('')}</select>
       </label>
-      <button class="btn btn--primary" id="t-addshadow">${esc(t('tariff.addShadow'))}</button>
+      <button class="btn btn--primary" id="t-addshadow"${sel.meterId ? '' : ' disabled'}>${esc(t('tariff.addShadow'))}</button>
     </div>
 
     <section id="t-switch" aria-live="polite">
@@ -733,7 +733,8 @@ async function loadRetro(container) {
   }
 }
 
-function retroRowHtml(r, unit, higherIsBetter = false) {
+/** Eine Zeile des Rückblicks (exportiert für die Tests). */
+export function retroRowHtml(r, unit, higherIsBetter = false) {
   const vs = r.vs_real_eur;
   const good = higherIsBetter ? vs > 0 : vs < 0;
   const bad  = higherIsBetter ? vs < 0 : vs > 0;
@@ -742,6 +743,9 @@ function retroRowHtml(r, unit, higherIsBetter = false) {
     ? '<span class="dim">–</span>'
     : `${vs > 0 ? '+' : ''}${f.eur(vs)}${r.vs_real_pct != null
         ? ` <span class="muted">(${r.vs_real_pct > 0 ? '+' : ''}${f.pct(r.vs_real_pct / 100, 1)})</span>` : ''}`;
+  // v3.15.1 (#134) — der Unterschied zählt nur ganz abgerechnete Monate; sind es weniger als in der Summe, steht es dabei
+  const vsNote = r.is_shadow && vs != null && r.vs_real_months < r.months_covered
+    ? `<div class="muted small" data-role="tariff-vs-months">${esc(tp('tariff.vsRealMonths', r.vs_real_months, { count: r.vs_real_months }))}</div>` : '';
 
   const monthsLabel = tp('tariff.months', r.months_covered);
   const periodCell = r.covers_full_period
@@ -765,7 +769,7 @@ function retroRowHtml(r, unit, higherIsBetter = false) {
     <td class="num">${f.int(r.consumption)} ${esc(unit)}</td>
     <td class="num"><strong>${r.total_eur != null ? f.eur(r.total_eur) : '<span class="dim">–</span>'}</strong>${projected}${bonusNote}</td>
     <td class="num">${r.unit_cost_ct != null ? f.num(r.unit_cost_ct, 2) : '<span class="dim">–</span>'}</td>
-    <td class="num ${vsCls}">${vsStr}</td>
+    <td class="num ${vsCls}">${vsStr}${vsNote}</td>
   </tr>`;
 }
 

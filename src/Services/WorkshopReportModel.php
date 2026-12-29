@@ -389,6 +389,8 @@ final class WorkshopReportModel
         if ((float)($m['avoided_eur'] ?? 0) > 0) $rows[] = [$this->t('werkstatt.report.money.avoided'), '- ' . $this->eurFig('money.avoided_eur', $m['avoided_eur'], path: 'money.avoided_eur')];
         $b[] = ['t' => 'table', 'head' => [$this->t('werkstatt.report.money.colItem'), $this->t('werkstatt.report.money.colEur')], 'rows' => $rows,
                 'total' => [$this->t('werkstatt.report.money.net'), $this->eurFig('money.net_eur', $m['net_eur'] ?? null, path: 'money.net_eur')], 'widths' => [0.7, 0.3]];
+        // v3.15.1 (#144) — eine eingetragene Förderung: wofür sie zählt (derselbe Satz wie am Feld)
+        if ((float)($r['inputs']['costs']['subsidy_eur'] ?? 0) > 0) $b[] = ['t' => 'p', 'text' => $this->t('werkstatt.values.subsidyFor'), 'small' => true, 'mute' => true];
         if (($m['reason_code'] ?? null) !== null) {
             $b[] = ['t' => 'p', 'text' => $this->code((string)$m['reason_code'])];
             return $this->chapter('money', $b);
@@ -410,6 +412,8 @@ final class WorkshopReportModel
         }
         // v3.15.0 (co2w, E90, Lead F1) — „davon CO₂-Preis ab {year} ({eur} €/t): +x € im Jahr“ ohne und mit der Investition, wie die Seite
         foreach ($this->co2Lines($m) as [$label, $amount]) $kv[] = [$label, $amount];
+        // v3.15.1 (#144, E125) — die Restschuld vor dem Plus, das sie schon abzieht
+        if ((float)($m['rest_debt_eur'] ?? 0) > 0) $kv[] = [$this->t('werkstatt.report.money.restDebt', ['years' => (int)($m['horizon_years'] ?? 20)]), $this->eurFig('money.rest_debt_eur', $m['rest_debt_eur'], path: 'money.rest_debt_eur')];
         $kv[] = [$this->t('werkstatt.proposals.plus', ['years' => (int)($m['horizon_years'] ?? 20)]), $this->eurFig('result.plus', $v['plus'] ?? self::shownInt($m['plus_eur'] ?? null))];
         if (($m['npv_eur'] ?? null) !== null) $kv[] = [$this->t('werkstatt.report.money.npv', ['pct' => $this->num((float)($m['discount_pct'] ?? 0), 1)]), $this->eurFig('money.npv_eur', $m['npv_eur'], path: 'money.npv_eur')];
         $b[] = ['t' => 'kv', 'rows' => $kv];
@@ -435,7 +439,10 @@ final class WorkshopReportModel
             $b[] = ['t' => 'table', 'head' => [$this->t('werkstatt.result.year'), $this->t('werkstatt.report.money.colRef'), $this->t('werkstatt.report.money.colWith'),
                     $this->t('werkstatt.report.money.colRate'), $this->t('werkstatt.report.money.colUpkeep'), $this->t('werkstatt.result.sum')], 'rows' => $rows,
                     'widths' => [0.12, 0.18, 0.18, 0.14, 0.18, 0.2]];
-            $b[] = ['t' => 'p', 'text' => $this->t('werkstatt.report.money.yearsNote'), 'small' => true, 'mute' => true];
+            // v3.15.1 (#144) — im letzten Jahr geht die Restschuld von der Summe ab: sonst ginge die Zeile nicht auf
+            $b[] = ['t' => 'p', 'text' => $this->t('werkstatt.report.money.yearsNote')
+                . ((float)($m['rest_debt_eur'] ?? 0) > 0 ? ' ' . $this->t('werkstatt.report.money.restDebt', ['years' => (int)($m['horizon_years'] ?? 20)]) . ': ' . $this->eurFig('money.rest_debt_eur', $m['rest_debt_eur'], path: 'money.rest_debt_eur') . '.' : ''),
+                'small' => true, 'mute' => true];
         }
         return $this->chapter('money', $b);
     }
@@ -593,6 +600,7 @@ final class WorkshopReportModel
                 if ($line === null) continue;
                 // v3.15.0 (co2w) — die Ersparnis im Satz ist die von heute; ab dem Szenariojahr kommt der Unterschied der Aufschläge dazu
                 if ($key === 'paid' && $co2From !== null) $line .= ' ' . $this->t('werkstatt.report.way.money.paidCo2', ['year' => $co2From]);
+                if ($key === 'paid') $line .= $this->paidMore($v);
                 $b[] = ['t' => 'h3', 'text' => $this->t('werkstatt.report.way.money.' . $key . 'Title')];
                 $b[] = ['t' => 'p', 'text' => $line];
                 $any = true;
@@ -832,7 +840,8 @@ final class WorkshopReportModel
         return ['state' => $less <= 0 && !$loan ? 'dearer' : ($loan ? 'loan' : 'own'), 'reason' => null, 'today' => $today, 'ref' => (int)$ref, 'after' => (int)$after,
                 'net' => self::shownInt($net), 'rate' => $rate, 'loan' => $loan, 'less' => $less, 'during' => (int)$after + ($loan ? $rate : $back), 'back' => $back,
                 'own' => self::shownInt((float)($m['own_eur'] ?? 0)), 'loanYears' => ($m['loan_months'] ?? 0) ? (int)round((int)$m['loan_months'] / 12) : 0,
-                'paid' => self::paidView($m), 'plus' => self::shownInt($m['plus_eur'] ?? null), 'horizon' => (int)($m['horizon_years'] ?? 20)];
+                'paid' => self::paidView($m), 'plus' => self::shownInt($m['plus_eur'] ?? null), 'horizon' => (int)($m['horizon_years'] ?? 20),
+                'rest' => self::shownInt($m['rest_debt_eur'] ?? null) ?? 0];   // v3.15.1 (#144) — Restschuld nach dem Verlauf
     }
 
     /** v3.15.0 (K3b) — „Nach dem Sparen“ in „Unser Monat“, wenn nichts investiert ist und Stufe 2 etwas ändert (lib/werkstatt.js savedRow). */
@@ -919,7 +928,9 @@ final class WorkshopReportModel
             $parts = [$v['own'] > 0 ? $this->t('werkstatt.result.loanOwn', ['own' => $this->eurFig('result.own', $v['own'])]) : '',
                 $d > 0 ? $this->t('werkstatt.result.loanMore', ['more' => $this->eurFig('result.duringMinusRef', $d), 'years' => $v['loanYears']])
                     : ($d < 0 ? $this->t('werkstatt.result.loanLess', ['less' => $this->eurFig('result.duringMinusRef', $d, abs: true)]) : $this->t('werkstatt.result.loanSame')),
-                $v['less'] > 0 ? $this->t($cm !== null ? 'werkstatt.result.afterToday' : 'werkstatt.result.after', ['less' => $this->eurFig('result.less', $v['less'])]) : '', $loanCo2, $paid];
+                $v['less'] > 0 ? $this->t($cm !== null ? 'werkstatt.result.afterToday' : 'werkstatt.result.after', ['less' => $this->eurFig('result.less', $v['less'])]) : '', $loanCo2, $paid,
+                // v3.15.1 (#144, E125) — ein Kredit über den Verlauf hinaus: die Restschuld im selben Absatz (wie die Seite)
+                $v['rest'] > 0 ? $this->t('werkstatt.result.restDebt', ['years' => $v['horizon'], 'rest' => $this->eurFig('result.rest', $v['rest'])]) : ''];
             return [['t' => 'p', 'text' => implode(' ', array_filter($parts))]];
         }
         return [['t' => 'p', 'text' => implode(' ', array_filter([$this->t($cm !== null ? 'werkstatt.result.ownToday' : 'werkstatt.result.own',
@@ -1028,6 +1039,22 @@ final class WorkshopReportModel
                 'saving' => $m($v['saving_eur_year'] ?? 0), 'rate' => $m($v['rate_eur_month'] ?? 0), 'maint' => $m($v['maintenance_eur_year'] ?? 0), 'month' => (int)($res['paid_month'] ?? 0)]),
             default => null,
         };
+    }
+
+    /**
+     * v3.15.1 (#144) — was „wann es sich trägt“ sonst noch bewegt (ScenarioStages::paidWay, wie views/werkstatt.js paidMore): Ersatz,
+     * Preisentwicklung je Energie, Restschuld. Leer, wenn nichts davon zählt.
+     */
+    private function paidMore(array $v): string
+    {
+        $m = fn($x) => $this->money((float)($x ?? 0), 2);
+        $out = '';
+        if (($v['replacements'] ?? []) !== []) $out .= ' ' . $this->t('werkstatt.report.way.money.paidReplace', ['list' => implode('; ', array_map(fn($x) =>
+            $this->t('werkstatt.report.money.replacement', ['what' => $this->techName((string)($x['key'] ?? '')), 'years' => (int)($x['after_years'] ?? 0)]) . ' ' . $m($x['eur'] ?? 0), $v['replacements']))]);
+        if (($v['growth'] ?? []) !== []) $out .= ' ' . $this->t('werkstatt.report.way.money.paidGrowth', ['list' => implode('; ', array_map(fn($g) =>
+            $this->t('werkstatt.value.' . $g['key'] . '_pct_year') . ' ' . $this->num((float)$g['pct_year'], abs($g['pct_year'] - round($g['pct_year'])) > 1e-9 ? 2 : 0) . ' %: ' . $m($g['saving_eur_year'] ?? 0), $v['growth']))]);
+        if ((float)($v['rest_debt_eur'] ?? 0) > 0) $out .= ' ' . $this->t('werkstatt.result.restDebt', ['years' => (int)($v['horizon_years'] ?? 20), 'rest' => $m($v['rest_debt_eur'])]);
+        return $out;
     }
 
     // ══ Texte ══════════════════════════════════════════════════════════════
@@ -1174,8 +1201,7 @@ final class WorkshopReportModel
             $key === 'measures' => $this->t('werkstatt.x.measures'),
             $key === 'p14a_new' => $this->t('werkstatt.p14a.stepNew'),   // v3.15.0 (W4) — § 14a der neuen Wärmepumpe
             $this->has("werkstatt.lever.$key.title") => $this->t("werkstatt.lever.$key.title"),
-            $this->has("werkstatt.tech.$key") => $this->t("werkstatt.tech.$key"),
-            default => $this->t('werkstatt.report.stepOther'),
+            default => $this->techName($key),   // v3.15.1 (#148) — auch der Schritt der neuen Heizung
         };
     }
 
@@ -1202,9 +1228,16 @@ final class WorkshopReportModel
         };
     }
 
+    /**
+     * v3.15.1 (#148) — Schritte der Stufe 3 und Posten der Anschaffung ohne eigene Kachel heißen wie ihr Schritt bzw. ihr Feld. Seite
+     * gleich (lib/werkstatt.js TECH_NAMES).
+     */
+    private const TECH_NAMES = ['heating' => 'werkstatt.x.way3.heating', 'p14a_new' => 'werkstatt.p14a.stepNew', 'disconnect' => 'werkstatt.value.disconnect_eur', 'p14a' => 'werkstatt.value.p14a_install_eur'];
+
     private function techName(string $key): string
     {
-        return $this->has("werkstatt.tech.$key") ? $this->t("werkstatt.tech.$key") : $this->t('werkstatt.report.stepOther');
+        $name = self::TECH_NAMES[$key] ?? "werkstatt.tech.$key";
+        return $this->has($name) ? $this->t($name) : $this->t('werkstatt.report.stepOther');
     }
 
     /** Eine Wahl als Liste ihrer Technik (lib/werkstatt.js techList). @return list<array<string,mixed>> */

@@ -301,6 +301,7 @@ final class CatalogStyleTest extends TestCase
             'analysis.yoy.needTwo',                  // „aktuell 1."
             'analysis.spar.basis',                   // setzt fertige Pluralformen ein
             'analysis.baseline.points',              // Modell braucht mindestens 8 Punkte
+            'co2split.check.bill_days',              // v3.15.1 (#151) — „{days} statt {of} Tage“ (die Einheit gehört zum Zeitraum)
         ];
         $hits = [];
         foreach (self::catalog('de') as $key => $value) {

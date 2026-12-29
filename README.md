@@ -14,7 +14,7 @@ Self-hosted, no account and no database. And, if you like, with your own AI in y
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.en.md"><img src="https://img.shields.io/badge/version-3.15.0-blue.svg" alt="Version 3.15.0"></a>
+  <a href="CHANGELOG.en.md"><img src="https://img.shields.io/badge/version-3.15.1-blue.svg" alt="Version 3.15.1"></a>
   <a href="https://github.com/Bingerminger/energietracker/actions/workflows/ci.yml"><img src="https://github.com/Bingerminger/energietracker/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0--or--later-success.svg" alt="License: AGPL-3.0-or-later"></a>
   <a href="docs/en/betrieb/docker.md"><img src="https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ed.svg" alt="Docker: amd64 and arm64"></a>
@@ -166,7 +166,7 @@ checks under German law. Elsewhere it calculates without classes and says why; i
 
 ## Status
 
-**v3.15.0** is the current version; what changed is in the [CHANGELOG](CHANGELOG.en.md) (German version:
+**v3.15.1** is the current version; what changed is in the [CHANGELOG](CHANGELOG.en.md) (German version:
 [CHANGELOG.md](CHANGELOG.md)). **APIs, CSV formats and the backup format change only additively;** anything is
 removed only with a new major version and after notice. What comes next is in the [roadmap](roadmap.en.md).
 Coming from a private v0.9.0: since 3.4.0 no version reads its backups any more; install 3.3.0, migrate there,

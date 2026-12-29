@@ -9,6 +9,7 @@ use Energietracker\Http\NotFoundException;
 use Energietracker\Storage\JsonStore;
 use Energietracker\Support\Csv;
 use Energietracker\Support\Dates;
+use Energietracker\Support\DaySlots;
 use Energietracker\Support\Encoding;
 use Energietracker\Support\FieldRules;
 use Energietracker\Support\Input;
@@ -646,8 +647,9 @@ final class HouseholdImportService
     private function judge(string $utility, array $meter, bool $isNew, array $rows, string $today): array
     {
         $stored = $isNew ? [] : $this->readings->list($utility, (string)$meter['id']);
-        $byDate = [];
-        foreach ($stored as $r) if (Dates::isIsoDate($r['date'] ?? null)) $byDate[$r['date']] = $r;   // ersetzt wird der letzte des Tages
+        // ersetzt wird der letzte des Tages; v3.15.1 (#141) am Tauschtag der desselben Geräts (wie upsertMany)
+        $slots = new DaySlots($meter, $rows);
+        foreach ($stored as $r) if (Dates::isIsoDate($r['date'] ?? null)) $slots->put($r, $r);
         $real = array_values(array_filter($stored, fn($r) => empty($r['is_future']) && empty($r['is_suspect'])
             && is_numeric($r['counter'] ?? null) && Dates::isIsoDate($r['date'] ?? null)));
         $fileDates = array_flip(array_column($rows, 'date'));
@@ -714,7 +716,7 @@ final class HouseholdImportService
             $exp = $prev !== null && !$swapped ? ($expect[$prev['date'] . '|' . $d] ?? null) : null;
             $issues = ReadingService::plausibilityIssues($v['counter'], $d, $prev, $typical, $swapped, $next, $swappedNext, $exp);
             if ($d > $today) array_unshift($issues, ['type' => 'future']);
-            $old = $byDate[$d] ?? null;
+            $old = $slots->get($rows[$i]);
             $effect = $old === null ? 'new' : ((float)($old['counter'] ?? 0) === $v['counter'] ? 'same' : 'overwrite');
             $count[$effect]++;
             if ($issues !== []) $count['flagged']++;
@@ -788,13 +790,13 @@ final class HouseholdImportService
                     // Gespeicherte Stände an Tagen der Datei: Derselbe Wert bleibt unberührt (Notiz, „geschätzt“, Herkunft;
                     // die Vorschau sagt „unverändert“). Ein anderer Wert ersetzt den Stand wie beim CSV-Import; seine Notiz
                     // bleibt, die Datei hat keine. Ohne das leerte upsertMany beides auch an unveränderten Tagen.
-                    $byDate = [];
+                    $slots = new DaySlots($meter, $rows);
                     foreach ($this->readings->list($p['utility'], (string)$meter['id']) as $old) {
-                        if (is_string($old['date'] ?? null)) $byDate[$old['date']] = $old;
+                        if (is_string($old['date'] ?? null)) $slots->put($old, $old);
                     }
                     $write = [];
                     foreach ($rows as $row) {
-                        $old = $byDate[$row['date']] ?? null;
+                        $old = $slots->get($row);
                         if ($old !== null && (float)($old['counter'] ?? 0) === (float)$row['counter']) { $unchanged++; continue; }
                         // v3.15.0 (P6, E27) — eine Notiz aus der Datei (Merkerspalte) gilt; ohne sie bleibt die gespeicherte
                         if ($old !== null && is_string($old['note'] ?? null) && $old['note'] !== '' && ($row['note'] ?? '') === '') $row['note'] = $old['note'];

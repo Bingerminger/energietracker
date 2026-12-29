@@ -473,6 +473,22 @@ console.log('Klimanormal der Beispiele (v3.15.0, #112)');
   t('… im Verlauf unter „Empfehlungen“', (await import(`${JS}/lib/activity.js`)).AREAS.climate_normal_sample === 'recommendations');
 }
 
+// v3.15.1 (#142) — ein beschädigter Beleg: eine Zeile mit dem Titel des Servers, Sprung zu „Dokumente“ mit gesetzter Suche,
+// kein Haken (erledigt aus den Daten)
+console.log('Beschädigter Beleg (v3.15.1, #142)');
+{
+  const Dash = await import(`${JS}/views/dashboard.js`);
+  const title = tr('calendar.event.attachmentDamaged', { name: 'Vertrag Haus.pdf' });
+  const ev = { uid: 'attachment_damaged-att_0123456789abcdef', kind: 'attachment_damaged', date: '2026-12-29', title, title_key: 'calendar.event.attachmentDamaged',
+    params: { name: 'Vertrag Haus.pdf' }, severity: 'due', due_now: true, href: '#/documents?q=Vertrag%20Haus.pdf', ref: { attachment_id: 'att_0123456789abcdef' },
+    occurrence: 'attachment_damaged-att_0123456789abcdef@att_0123456789abcdef', can_mark_done: false, done: null };
+  const it = Dash.buildTodo([ev], []).find(x => x.ev?.kind === 'attachment_damaged');
+  t('eine Zeile mit dem Namen des Belegs und „Dokumente“', it?.text === 'Der Beleg „Vertrag Haus.pdf“ ist beschädigt und fehlt in neuen Sicherungen. Bitte neu hochladen oder löschen.'
+    && it.action === 'Dokumente', JSON.stringify(it));
+  t('… führt zu „Dokumente“, die Suche findet ihn', routeExists('/documents')
+    && (await import(`${JS}/lib/documents.js`)).filtersFrom(new URLSearchParams(it.href.split('?')[1])).q === 'Vertrag Haus.pdf', it?.href);
+}
+
 console.log('Alte Adressen');
 t('Sprungmarke des Servers kommt an', routeExists('/todo') && redirectFor('/recommendations', q('rec=x')) === '#/todo?art=rec&rec=x');
 const demo = readFileSync(resolve(ROOT, 'public/js/lib/demo-mode.js'), 'utf8');

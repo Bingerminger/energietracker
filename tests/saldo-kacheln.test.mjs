@@ -276,6 +276,29 @@ console.log('Vermerk „ausgeglichen am …“ (E76 R6)');
     && !!notes?.querySelector('[data-role="past-legend"]') && notes.querySelector('.fold__body').hasAttribute('hidden') && !tbl.querySelector(':scope > [data-role="past-legend"]'));
 }
 
+console.log('Wasser ohne Abschlag, noch kein gemessener Tag im Abrechnungsjahr (#136)');
+{
+  const water = { key: 'wasser', label: 'Wasser', unit: 'm³', consumption_unit: 'm³', accounting_kind: 'consumption', has_contracts: true };
+  const h = card({ contract_id: 'w1', provider: 'Wasserwerk', start: '2025-01-01', is_current: true, is_open_ended: true, settle_on: '2027-12-31', current_balance: 0,
+    projected_end_balance: null, verdict: null, projection_missing: 'too_few_readings', current_advance_amount: null, months_actual: 0, actual_m3: 0, actual_cost: 0, advance_paid: 0 }, water);
+  t('„Noch zu wenig Ablesungen“ statt „0,00 €“ und „ausgeglichen“', /Noch zu wenig Ablesungen · nächste Abrechnung: 31\.12\.2027/.test(txt(tile(h, 'result')))
+    && !/ausgeglichen|0,00/.test(txt(h.querySelector('.balance-tiles'))), txt(h.querySelector('.balance-tiles')));
+  t('… nächster Schritt: Ablesung', /Mit der nächsten Ablesung gibt es eine Erwartung/.test(txt(tile(h, 'next'))), txt(tile(h, 'next')));
+}
+
+console.log('Erster Abschlag erst später (#137)');
+{
+  // Vertrag ab 01.01.2027, erster Abschlag ab 01.02.: 139,00 € fehlen, die Kachel nennt den eingetragenen Abschlag
+  const later = { ...base, start: '2027-01-01', end: null, is_open_ended: true, settle_on: '2027-12-31', current_balance: 31.65, projected_end_balance: 139, verdict: 'surcharge',
+    current_advance_amount: null, next_advance_dates: undefined, suggested_advance: null, next_advance: { from: '2027-02-01', amount_eur: 100 } };
+  const h = card(later);
+  t('Kachel Abschlag: „ab 01.02.2027: 100,00 €“ statt „kein Abschlag eingetragen“', /^Abschlag – ab 01\.02\.2027: 100,00\s€$/.test(txt(tile(h, 'advance'))), txt(tile(h, 'advance')));
+  t('… Ergebnis über den Abschlag, nicht „Voraussichtliche Kosten“', /139,00\s€/.test(txt(tile(h, 'result'))) && !h.querySelector('[data-role="verdict-no-advance"]')
+    && !/Kein Abschlag eingetragen/i.test(txt(h.querySelector('.balance-tiles'))), txt(h.querySelector('.balance-tiles')));
+  t('… mit Rhythmus „alle 2 Monate“', /ab 01\.02\.2027: 200,00\s€ alle 2 Monate/.test(txt(tile(card({ ...later, next_advance: { from: '2027-02-01', amount_eur: 200, every_months: 2 } }), 'advance'))));
+  t('ohne künftigen Abschlag bleibt „kein Abschlag eingetragen“', /kein Abschlag eingetragen/.test(txt(tile(card({ ...later, next_advance: undefined }), 'advance'))));
+}
+
 console.log('Einspeisung mit Abschlagsplan (#128, E99)');
 {
   // Vergütung bis heute 257,55 €, Abschläge 230,00 € (30 € Januar, danach 40 €), offen 27,55 €; erwartet 63,79 € kommen dazu
@@ -311,6 +334,21 @@ console.log('Einspeisung mit Abschlagsplan (#128, E99)');
     && /175,00\s€/.test(txt(win.querySelector('[data-role="balance-advances-received"]'))), JSON.stringify(parts(win)));
   t('… und „Noch offen bis 01.05.2026“ über dasselbe Fenster wie die Vergütung', txt(win.querySelector('[data-role="balance-current-label"]')) === 'Noch offen bis 01.05.2026'
     && /60,00\s€/.test(txt(tile(win, 'current'))), txt(tile(win, 'current')));
+  // v3.15.1 (#136) — im Abrechnungsjahr noch weniger Tage gemessen als offen: keine Erwartung, kein Urteil, der Stand bleibt
+  const early = card({ ...plan, settle_on: '2027-12-31', current_balance: 2.88, projected_end_balance: null, verdict: null, feed_in_outlook_missing: true,
+    cost_to_date: undefined, actual_cost: 2.88, advance_paid: 0, payouts: { count: 0, received: 0, open: 2.88, open_at_settle: null, paid_to_date: 0 } }, pv);
+  const earlyRes = tile(early, 'result');
+  t('noch zu wenig gemessen: „Noch keine Erwartung“ mit Abrechnungstag, kein Betrag', txt(earlyRes) === 'Erwartet bei Abrechnung Noch keine Erwartung · nächste Abrechnung: 31.12.2027', txt(earlyRes));
+  t('… weder „ausgeglichen“ noch „Abschlag passt“, ohne Pfeil und Farbe', !/ausgeglichen|passt|zu hoch|zu niedrig|[↑↓→]/.test(txt(early.querySelector('.balance-tiles .balance-verdict')))
+    && earlyRes.classList.contains('balanced') && !earlyRes.classList.contains('refund') && !earlyRes.classList.contains('surcharge'));
+  t('… „Noch offen“ bleibt mit Betrag und Wort stehen', /^Noch offen.* 2,88\s€ bisher offen beim Netzbetreiber$/.test(txt(tile(early, 'current'))), txt(tile(early, 'current')));
+  t('… Hinweis im Aufklapper: warum und ab wann', /Noch zu wenig gemessen: Im Sommer .* mindestens so viele Tage gemessen sind, wie bis dahin noch fehlen\./.test(txt(early.querySelector('[data-role="feed-in-no-outlook"]')))
+    && !/Verbrauch gemessen/.test(txt(early)), txt(early.querySelector('[data-role="feed-in-no-outlook"]')));
+  t('… nicht „Mit der nächsten Ablesung gibt es eine Erwartung“', !/gibt es eine Erwartung/.test(txt(tile(early, 'next'))), txt(tile(early, 'next')));
+  const earlyPo = card({ ...plan, settle_on: '2027-12-31', current_balance: 2.88, projected_end_balance: null, verdict: null, feed_in_outlook_missing: true,
+    payouts: { count: 1, received: 35, open: -32.12, open_at_settle: null, paid_to_date: 35 } }, pv);
+  t('… auch mit einer Auszahlung neben dem Plan', earlyPo.querySelector('[data-role="verdict-no-outlook"]') && /32,12\s€ bisher zu viel erhalten/.test(txt(tile(earlyPo, 'current'))), txt(earlyPo.querySelector('.balance-tiles')));
+  t('mit Erwartung kein Hinweis', !c.querySelector('[data-role="feed-in-no-outlook"]') && !c.querySelector('[data-role="verdict-no-outlook"]'));
   // vor dem Plan erfasste Auszahlungen zählen dazu; die im Plan nennt ein Hinweis, sie bleiben in der Liste
   const mixed = card({ ...plan, payouts: { count: 1, received: 35, open: -7.45, open_at_settle: 28.79, in_plan: 2, paid_to_date: 265 } }, pv);
   t('mit Auszahlung vor dem Plan: erhalten 230 + 35 (vom Server, `paid_to_date`), offen wie der Server', /265,00\s€/.test(txt(mixed.querySelector('[data-role="balance-advances-received"]')))

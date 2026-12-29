@@ -426,6 +426,102 @@ final class BillQuantityPartsTest extends ServiceTestCase
         self::assertSame('Deine Stände sagen (kWh)', $this->i18n->t('billCheck.parts.col.estimate'));
     }
 
+    // ── v3.15.1 (#154) — ein Teil ohne eigene Ablesung ───────────────────
+
+    /** Ablesungen des Gaszählers (Tag → Stand) statt der aus setUp(). */
+    private function stands(array $stands): void
+    {
+        $this->setReadings('gas', $this->meterId, array_map(fn($d, $c) => ['date' => $d, 'counter' => $c, 'device_id' => 'd_g'], array_keys($stands), $stands));
+    }
+
+    /**
+     * Abgelesen am 01.07.2025 (5.000 m³) und am Preiswechsel 01.01.2026 (5.480 m³), danach noch nicht wieder. Der Preis ab
+     * Januar steht im Vertrag: 480,00 € + 864,00 € + 180,00 € wie mit allen Ständen. Der Versorger verlangt 12,50 statt
+     * 12,00 ct (900,00 €): Das fällt auf. Das Urteil bleibt „prüfen“, denn gemessen sind erst 4.800 von 12.000 kWh.
+     */
+    public function testAPartWithoutAnOwnReadingTakesThePriceOfTheContract(): void
+    {
+        $this->stands(['2025-07-01' => 5000.0, '2026-01-01' => 5480.0]);
+        $c = $this->bills->compare('gas', (string)$this->bill(['quantity_parts' => self::parts(12.5, 900.0)])['id']);
+        [$p1, $p2] = $c['quantity_parts']['parts'];
+        self::assertSame([10.0, 12.0], [$p1['contract_ct'], $p2['contract_ct']]);
+        self::assertSame([true, false], [$p1['price_ok'], $p2['price_ok']]);
+        self::assertSame(864.0, $p2['ours_amount_eur'], '7.200 kWh × 12,00 ct');
+        self::assertSame([true, 1344.0, 1524.0], [$c['quantity_parts']['used'], $c['ours']['energy_cost'], $c['ours']['total']]);
+        self::assertContains('part_price_differs', $c['reasons']);
+        self::assertSame([4800.0, null], [$p1['estimate_kwh'], $p2['estimate_kwh']], 'ohne eigene Menge sagen deine Stände nichts, nicht 0');
+        self::assertSame('check', $c['verdict']);
+    }
+
+    /** Erst seit dem Preiswechsel abgelesen: Teil 1 hat keine eigene Menge, sein Preis steht im Vertrag. */
+    public function testTheFirstPartMayBeTheUnmeasuredOne(): void
+    {
+        $this->stands(['2026-01-01' => 5480.0, '2026-07-01' => 6200.0]);
+        $c = $this->bills->compare('gas', (string)$this->bill(['quantity_parts' => self::parts()])['id']);
+        self::assertSame([10.0, 12.0], array_column($c['quantity_parts']['parts'], 'contract_ct'));
+        self::assertSame([true, 1524.0], [$c['quantity_parts']['used'], $c['ours']['total']]);
+    }
+
+    /** Ein neuer Brennwert im Teil ohne Ablesung macht daraus zwei Abschnitte mit einem Preis. */
+    public function testAFactorChangeInTheUnmeasuredPartIsNoSecondPrice(): void
+    {
+        $this->settings->set(['gas_conversion_factors' => [['from' => null, 'kwh_per_m3' => 10.0], ['from' => '2026-04-01', 'kwh_per_m3' => 10.2]]]);
+        $this->stands(['2025-07-01' => 5000.0, '2026-01-01' => 5480.0]);
+        $c = $this->bills->compare('gas', (string)$this->bill(['quantity_parts' => self::parts()])['id']);
+        self::assertCount(2, $this->own('2026-01-01', '2026-06-30')['rows'], 'Probe: zwei Abschnitte');
+        self::assertSame(12.0, $c['quantity_parts']['parts'][1]['contract_ct']);
+    }
+
+    /** Zwei Preise ohne Menge haben kein Mittel, Tage ohne Vertrag keinen Preis: Beides bleibt leer, die Teilmengen gelten nicht. */
+    public function testTwoPricesOrNoContractInTheUnmeasuredPartStayEmpty(): void
+    {
+        $this->stands(['2025-07-01' => 5000.0, '2026-01-01' => 5480.0]);
+        $id = (string)$this->bill(['quantity_parts' => self::parts()])['id'];
+        $contract = $this->contracts->list('gas')[0];
+        $check = function (array $change) use ($id, $contract): array {
+            $this->contracts->update('gas', $contract['id'], $change);
+            $q = $this->bills->compare('gas', $id)['quantity_parts'];
+            return [$q['parts'][1]['contract_ct'], $q['parts'][1]['contract_ct_mixed'], $q['used']];
+        };
+        $prices = $contract['working_prices'];
+        self::assertSame([null, false, false], $check(['working_prices' => [...$prices, ['from' => '2026-04-01', 'ct_per_kwh' => 13.0]]]), 'zwei Preise');
+        self::assertSame([null, false, false], $check(['working_prices' => $prices, 'end' => '2026-03-31', 'auto_renews' => false]), 'Vertrag endet im Teil');
+    }
+
+    /** Ohne eine einzige eigene Ablesung im Zeitraum passt der Betrag, die Menge ist aber ungeprüft: „prüfen“, nicht „passt“. */
+    public function testWithoutAnyMeasurementTheVerdictIsNotOk(): void
+    {
+        $this->stands(['2026-07-01' => 6200.0]);
+        $c = $this->bills->compare('gas', (string)$this->bill(['quantity_parts' => self::parts()])['id']);
+        self::assertSame([true, 1524.0, 0.0], [$c['quantity_parts']['used'], $c['ours']['total'], $c['delta']['eur']]);
+        self::assertSame('check', $c['verdict']);
+        self::assertContains('gaps', $c['reasons']);
+    }
+
+    /** Strom rechnet auf demselben Weg: 3.000 kWh zu 28 ct und 2.000 kWh zu 31 ct = 840,00 € + 620,00 €. */
+    public function testElectricityWithoutAReadingAfterThePriceChange(): void
+    {
+        $id = $this->setMeterDevices('strom', [['id' => 'd_s', 'serial' => null, 'installed_on' => '2025-01-01', 'initial_counter' => 0.0,
+            'removed_on' => null, 'final_counter' => null, 'reason' => null]]);
+        $this->setReadings('strom', $id, [['date' => '2025-01-01', 'counter' => 100.0, 'device_id' => 'd_s'], ['date' => '2025-08-01', 'counter' => 3100.0, 'device_id' => 'd_s']]);
+        $this->contracts->create('strom', ['meter_id' => $id, 'provider' => 'Strom Musterstadt', 'start' => '2025-01-01',
+            'working_prices' => [['from' => '2025-01-01', 'ct_per_kwh' => 28.0], ['from' => '2025-08-01', 'ct_per_kwh' => 31.0]]]);
+        $b = $this->bills->create('strom', ['meter_id' => $id, 'period_from' => '2025-01-01', 'period_to' => '2025-12-31',
+            'invoice' => ['energy_kwh' => 5000, 'amount_eur' => 1460.0], 'quantity_parts' => [
+                ['from' => '2025-01-01', 'to' => '2025-07-31', 'kwh' => 3000, 'ct_per_kwh' => 28.0, 'amount_eur' => 840.0],
+                ['from' => '2025-08-01', 'to' => '2025-12-31', 'kwh' => 2000, 'ct_per_kwh' => 31.0, 'amount_eur' => 620.0]]]);
+        $c = $this->bills->compare('strom', (string)$b['id']);
+        self::assertSame([28.0, 31.0], array_column($c['quantity_parts']['parts'], 'contract_ct'));
+        self::assertSame([true, 1460.0], [$c['quantity_parts']['used'], $c['ours']['energy_cost']]);
+    }
+
+    public function testTheDocsSayThatNoOwnReadingIsNeeded(): void
+    {
+        $doc = fn(string $f) => (string)preg_replace('/\s+/u', ' ', (string)file_get_contents(dirname(__DIR__, 3) . '/' . $f));
+        self::assertStringContainsString('Der Preis laut Vertrag steht auch da, wenn du in diesem Teil noch nicht abgelesen hast', $doc('docs/anleitungen/jahresabrechnung.md'));
+        self::assertStringContainsString('even if you have not read the meter in this part yet', $doc('docs/en/anleitungen/jahresabrechnung.md'));
+    }
+
     public function testTheDocsSayTheVerdictFollowsTheSum(): void
     {
         // v3.15.0 (E42) — Referenz und Anleitung sagen, was testTheVerdictFollowsTheSumWhenAPartDiffers prüft

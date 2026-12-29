@@ -65,8 +65,22 @@ final class AttachmentService
         };
     }
 
-    /** @return list<array<string,mixed>> */
+    /** Textfelder eines Eintrags, die jemand liest (Name, Zeitpunkte, Art) */
+    private const TEXTS = ['kind', 'mime', 'sha256', 'created_at', 'original_name', 'label', 'unlinked_at', 'unlinked_from', 'unlinked_id'];
+
+    /**
+     * Die Belege zum Lesen. v3.15.1 (#142) — eine Liste in einem Textfeld gilt als nicht eingetragen (Input::withUsableTexts);
+     * bis dahin antworteten „Dokumente“ und Posteingang mit 500. Schreibwege nehmen rows(): Der gespeicherte Wert bleibt.
+     *
+     * @return list<array<string,mixed>>
+     */
     public function list(): array
+    {
+        return array_map(fn(array $a): array => \Energietracker\Support\Input::withUsableTexts($a, self::TEXTS), $this->rows());
+    }
+
+    /** @return list<array<string,mixed>> wie gespeichert */
+    private function rows(): array
     {
         $idx = $this->store->read(self::INDEX, []);
         return is_array($idx) ? array_values(array_filter($idx, 'is_array')) : [];
@@ -123,7 +137,7 @@ final class AttachmentService
         ];
         $name = self::fileName((string)$originalName);
         if ($name !== '') $entry['original_name'] = $name;
-        $all = $this->list();
+        $all = $this->rows();
         $all[] = $entry;
         $this->store->write(self::INDEX, $all);
         return $entry;
@@ -164,13 +178,13 @@ final class AttachmentService
         }
         DocumentLinks::detachFile($this->store, $id);
         @unlink($this->store->path('attachments/' . $id . '.' . (self::EXT[$a['mime']] ?? 'bin')));
-        $this->store->write(self::INDEX, array_values(array_filter($this->list(), fn($x) => ($x['id'] ?? '') !== $id)));
+        $this->store->write(self::INDEX, array_values(array_filter($this->rows(), fn($x) => ($x['id'] ?? '') !== $id)));
     }
 
     /** v3.15.0 (#124) — Name von Hand (`label`); leer nimmt ihn zurück. Der Dateiname bleibt. */
     public function setLabel(string $id, string $label): void
     {
-        $all = $this->list();
+        $all = $this->rows();
         foreach ($all as $i => $a) {
             if (($a['id'] ?? '') !== $id) continue;
             if ($label === '') unset($all[$i]['label']); else $all[$i]['label'] = $label;
@@ -230,9 +244,12 @@ final class AttachmentService
         $keep = []; $removed = 0;
         $idx = $store->read(self::INDEX, []);
         $referenced = null;   // v3.7.0 — erst nachsehen, wenn ein Beleg verwaist aussieht
-        foreach (is_array($idx) ? array_filter($idx, 'is_array') : [] as $a) {
-            $since = (string)($a['unlinked_at'] ?? $a['created_at'] ?? '');
-            $orphan = empty($a['ref']) && strtotime($since) < $now - self::ORPHAN_AFTER;
+        foreach (is_array($idx) ? array_filter($idx, 'is_array') : [] as $stored) {
+            // v3.15.1 (#142) — ein unlesbarer Zeitpunkt (Liste, leer, kein Datum): nichts wegräumen. Eine Liste in
+            // `created_at` ließ bis dahin jede Sicherung scheitern, und ein leerer Text zählte als „vor 1970“
+            $a = \Energietracker\Support\Input::withUsableTexts($stored, self::TEXTS);
+            $since = strtotime((string)($a['unlinked_at'] ?? $a['created_at'] ?? ''));
+            $orphan = empty($a['ref']) && $since !== false && $since < $now - self::ORPHAN_AFTER;
             // v3.15.0 (#124) — was einmal an einem Datensatz hing (`unlinked_from`), verschwindet nicht von selbst: Es steht unter
             // „Dokumente“ ohne Bezug, bis jemand es löscht. Nur ein nie gespeicherter Upload geht nach 24 Stunden.
             if ($orphan && !empty($a['unlinked_from'])) $orphan = false;
@@ -245,10 +262,10 @@ final class AttachmentService
                 $removed++;
                 continue;
             }
-            $keep[] = $a;
+            $keep[] = $stored;
         }
         if ($removed > 0) $store->write(self::INDEX, $keep);
-        $known = array_flip(array_map(fn($a) => ($a['id'] ?? '') . '.' . (self::EXT[$a['mime'] ?? ''] ?? 'bin'), $keep));
+        $known = array_flip(array_map(fn($a) => ($a['id'] ?? '') . '.' . (self::EXT[is_string($a['mime'] ?? null) ? $a['mime'] : ''] ?? 'bin'), $keep));
         foreach (glob($store->path('attachments') . '/att_*') ?: [] as $file) {
             $base = basename($file);
             if (str_contains($base, '.tmp.')) continue;

@@ -7,6 +7,299 @@ and [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [3.15.1] — 2026-12-29 — Bug fixes: comparisons, workshop, turn of the year, inbox
+
+PATCH release without new features and without a schema step (stays 1.8.0). After the release we recalculated 3.15.0
+thoroughly once more and fix **the bugs we found in one go**. Some figures change as a result, they are listed below with
+old and new values. **The update does not change any stored data.**
+
+### Summary
+
+- **Comparisons with equal sides** ([#134], [#135]): an offer with exactly your prices now gives €0 difference everywhere,
+  also with § 14a module 1 and for district heating with capacity and metering charges.
+- **Turn of the year** ([#136], [#137], [#138]): PV feed-in with an advance plan no longer reports “Advance too high” on
+  1 January, and a first advance in the following month counts from the first day of the contract.
+- **Inbox** ([#139], [#140]): “monthly, first due on …” no longer becomes one payment a year, and unclear prices stay open
+  instead of silently going into the contract.
+- **Backup** ([#142]): a damaged receipt no longer makes any backup unusable. The app names it.
+- **Workshop** ([#144] to [#148]): groups, subsidy, long loans, an empty standing charge and a tight budget are calculated correctly.
+- **Meter readings** ([#141], [#152]): two readings on the same day and two meter replacements without a reading in between
+  no longer lose consumption.
+- **CO₂ costs shared with the landlord** ([#150], [#151]): a full year and a part of a year are calculated alike, no part of the year is
+  missing after a change of supplier, and the app names the next open deadline.
+- **Plug-in solar and PV** ([#155]): months without an electricity price no longer count as €0 in “When has it paid off?”.
+- **Contracts and submeters** ([#153]): a hot water meter with its own contract behind the gas meter, and a contract that ends in the
+  middle of a month, are billed correctly.
+
+### For existing installations
+
+- ⚠ **Please check once: contracts from bills** ([#139], [#140]). The update does not change contracts already created.
+  - **Advance:** is there a single day below the advance row, for example “Due dates according to the bill: 01/05/2026, then
+    yearly on the same days”, and you pay monthly? Then set the rhythm of the row to “every 2 months”, straight back to
+    “every month”, and save.
+  - **Prices:** is the working price strikingly low? Is the waste water price above the printed one? Then please correct it.
+  - **Open documents** in the inbox show the new proposals at once. Only if quantity and price have the same digits do they need
+    “Read again”.
+- ⚠ **Please make a new backup** ([#142]): backups made up to 3.15.0 with a damaged receipt still cannot be restored. If the app
+  names no receipt after “Save backup”, everything is fine.
+- ⚠ **CSV import with several readings on the same day** ([#141]): if you imported the same table more than once, import it once
+  more. After that the last row of the day applies.
+- ⚠ **CO₂ costs after a change of supplier** ([#151]): please check under “To do” whether a deadline is running for you. With two gas
+  bills in one year the earlier one disappeared so far.
+
+### Fixed
+
+#### Tariff comparison, dynamic tariff and § 14a
+
+- **Both sides calculated alike** ([#134]): in the retrospective and on the card “Is a dynamic tariff worth it?” the grid fee
+  reduction under § 14a module 1 counted only for your contract, and in the retrospective for district heating so did the
+  capacity and metering charge. An offer therefore looked too expensive or too cheap. “Tariff switch” now includes both on
+  both sides.
+- **Only fully billed months** ([#134]): months without a contract, or with a start, an end or a gap within the month, counted
+  against the full offer. Now only fully billed months count, and the app says how many there are.
+- **Dynamic tariff with your load profile** ([#135]): if the heat pump or wallbox behind the house connection has its own
+  contract, the offer was calculated with the daily pattern of the whole house. Now without it. For day and night rate the
+  quarter hours of both registers and their metering system count.
+- **§ 14a** ([#149]): module 3 on the contract of a meter group is evaluated. If module 3 costs more than it saves, card and
+  annual report show the loss, and the card the result without module 3 next to it. Module 1 counts from its start and no longer
+  once it has ended; the metering charge check splits the cap by days.
+
+#### Turn of the year, advance and feed-in
+
+- **PV feed-in with an advance plan** ([#136]): at the start of the year the card reported “Advance too high” although it fitted.
+  This affected systems without solar radiation data or with less than half a year of readings. The app now names an amount only once
+  at least as many days are measured in the billing year as are still left. Until then it says “No expected amount yet”; the sensor
+  in Home Assistant reports “unknown”.
+- **Starting in the middle of the year** ([#136]): with an advance plan, advances, remuneration and payouts count from your first
+  reading. So far the advances of all months stood against a remuneration that only started with it.
+- **Water without an advance** ([#136]): from 1 January to the first reading the card said “Advance fits” and “balanced”. It now says
+  “Not enough readings yet”.
+- **First advance only in the following month** ([#137]): until then the app said “No advance entered” and showed as costs only
+  what was left after the advances. Now the entered advance counts from the first day of the contract, and the card names it with
+  its date. The annual report no longer gives advice on an advance that does not exist.
+- **“Price from 1 January missing”** ([#138]): the notice stays if you only enter the new amount for module 1.
+
+#### Inbox
+
+- **A single due date** ([#139]): if the bill said “€110 a month, first due on 1 May”, the app then counted a single instalment a
+  year. The balance showed a high back payment. Now that day is the start, and the plan goes on in the rhythm of the bill.
+- **Doubtful prices stay open** ([#140]):
+  - Several working prices on the same day (day and night rate, electricity tax in a line of its own): only the last line went
+    into the contract. Now the price stays open, and the contract is not ticked in advance.
+  - Drinking water at 7 % and waste water without VAT: the 7 % are no longer added to the waste water price.
+  - A price without a recognised unit, day or component, and a standing charge without “per month” or “per year”, show as an
+    open point of the proposal.
+  - “7.600 kWh x 7,60 ct/kWh”: a quantity and a price with the same digits are no longer mixed up.
+  - “Basic supply” or “special contract” only goes into the contract if the bill says so.
+  - A new advance payment without a readable start and a due date read with doubt are named.
+
+#### Workshop “What can we save?”
+
+- **Groups** ([#145]): meters with a shared contract (such as peak and off-peak) count as one meter. Their standing charge was
+  missing, and a new heating replaced only the first register. The forecast of a group whose meters have their own contracts now
+  includes their standing charges.
+- **Offers** ([#134], [#146]): an offer with your current prices gives €0 difference. If you leave the standing charge empty, it stays
+  as today.
+- **Money** ([#144]): a subsidy only counts for a new heating and the roof, if you rent for balcony solar. If a loan runs longer
+  than 20 years, the remaining debt is deducted from the gain and named. The battery replacement only counts with a battery. The
+  calculation path names everything needed to check it.
+- **Heat pump and electricity** ([#147]): the performance factor from an offer no longer changes an existing hybrid heating. “Less
+  electricity” means the household, not a heat pump with its own contract.
+- **Search** ([#147]): with a tight budget it also proposes the best solar size, not just the nearest coarse step.
+- **When renting** ([#146]): if the settings say “in a rented home”, the workshop starts with rented and suggests balcony solar, not a
+  solar system, battery and roof. The same applies to the demo of the rented households.
+- **Kept options** ([#148]) stay when you switch to another page, until data changes.
+- **Cancelling the search** ([#148]): the page no longer stays empty and no longer shows suggestions for the old budget. It says that the
+  search was cancelled and offers “Try again”.
+- **Keyboard and mouse** ([#148], [#156]): after every input the focus stays on the slider, field or button. After entering a value, the
+  first click on a tile works too.
+- **Names** ([#148]): in the report a new heating is called “Heating” instead of “Further change”; § 14a, disconnecting the gas supply and
+  the installation for module 2 have their names everywhere as well.
+- **How certain is it?** ([#148]) only says “in none of the cases” when there really is none.
+- **Outside Germany** ([#148]): no more reference to the German Federal Network Agency, no question about the smart meter and no
+  explanation of the German feed-in limit.
+
+#### Meter readings and bill check
+
+- **CSV import with two readings on the same day** ([#141]): the last row of the day now applies at every import, as the preview
+  says. So far, importing the same table a second time let the earlier row overwrite the reading. On the day of a meter
+  replacement this holds per device, also when moving a household.
+- **Two meter replacements between two readings** ([#152]): the consumption of the meter in between counts.
+- **Two different readings on the same day** ([#152]): no consumption is lost any more, the one created last counts. If a reading
+  “only for the bill” stands next to yours, costs, balance and the bill check use that one and the monthly values use yours. When
+  editing, the app now asks whether to replace an existing reading, as it does when adding one.
+- **Bill check with partial quantities** ([#154]): if you have not read the meter since a price change, the app takes the price from
+  your contract instead of reporting it as missing. A wrong price on the bill is noticed, for water too. It only says “matches” with
+  a measurement of your own. If one register of a peak and off-peak group lacks a monthly price, the check
+  shows the lines of both registers again; the totals were right.
+- **“Hot water only” meter with its own contract** ([#153]): if it sits behind the gas meter and you rarely read both, the main contract
+  billed too much consumption. In summer the calculation turned negative, and the app set it to zero without offsetting it. Now the total
+  between two readings is correct, in the monthly values, the balance, the billing year and the bill check.
+- **Contract that ends or starts in the middle of a month:** if the latest reading was estimated, or several meters form a group (such as
+  peak and off-peak), “Balance on …” counted only part of that month’s costs. Now all days of the contract count, as in the bill check.
+
+#### CO₂ costs shared with the landlord
+
+- **One amount per year** ([#150]): if you rarely read your gas meter, the whole year now counts the same amount as your contract, by
+  degree days. So far a full year was calculated by days and a part of a year by degree days; moving in on 2 instead of 1 January could
+  change the stage. The CO₂ of the billing years and the yearly total for Home Assistant (`year_to_date`) now follow the split too.
+- **After a change of supplier** ([#151]): if one of two gas bills of the year is missing or carries no CO₂ information, its days come
+  from your consumption. So far the emissions of the first bill counted as those of the whole year, and stage and refund were too low.
+  If the bills do not match the year, the card names the days.
+- **Deadline for the refund** ([#151]): with two gas bills in a year the app names the next open deadline.
+- **CO₂ scenario of the forecast** ([#150]): the surcharge per kWh is rounded only once.
+
+#### Backup, documents and sample household
+
+- **Damaged receipt** ([#142]): if the file of a receipt was damaged on disk, no backup made afterwards could be restored, nor could
+  “Back to before” after a sample household, and the app said nothing. It now checks every receipt when backing up, leaves out a
+  damaged one and names it: after “Save backup”, under “To do” and in `/api/health`.
+- **Backup during a change** ([#142]): if a receipt was deleted or the first quarter hour of a series arrived during the download,
+  the file was unusable. The same applied to a damaged quarter-hour series.
+- **Documents and inbox** ([#142]) also open if a backup edited by hand brought unreadable values.
+- **Document at two utilities** ([#143]): if you also filed a document at a meter of another utility, it disappeared from the
+  contract. It is now shown in both places. Lost links do not come back by themselves; file the document at the contract again.
+- **Photos of bills and contracts** ([#143]) stay under “Documents” like PDFs when you delete values or a meter with its data. So
+  far they were gone after 24 hours.
+- **“Document” dialog** ([#156]): choose first, then **“File”**; so far a typed letter filed the document right away. The keyboard
+  focus stays in place and returns to the right row on closing.
+- **Leaving the sample household** ([#160]): if Home Assistant had sent many readings in the meantime, “Back to before” took very
+  long on small servers, because the app checked all readings again after each one. It now only checks what is new.
+
+#### Plug-in solar and PV
+
+- **When has it paid off?** ([#155]) Months without an electricity price counted as €0 and made the benefit too small. They are now left
+  out, and the app says “without … months: electricity price missing” with the way to the contract. If it knows fewer than twelve months,
+  it adds “extrapolated from … months”. This applies to the overview, the tile, the card and the annual report.
+
+#### Sign-in, operation and use
+
+- **Switching sign-in back on** ([#157]): if you had deleted “admin”, the app creates that person again with the new password. So far the
+  new password worked for nobody. Everyone else keeps their role and password.
+- **Contracts and periods** ([#158]): a rejected entry no longer creates a meter.
+- **Docker** ([#158]): a far too large number in `ET_FPM_MAX_CHILDREN` gives a warning and the default of 5.
+- **Screen readers** ([#156]): in the bill check and the tenancy, all fields in rows have a name.
+- **Readings recorded offline** ([#156]): sending them later shows one message instead of several.
+- **Readability** ([#156]): more contrast for the priorities in the dark annual report and for existing entries in the inbox.
+
+#### Docs
+
+- **Inbox** ([#159]): when a credit statement you take over does not appear under “Payouts” of the card.
+- **Help in the app** ([#159]): the first line was missing in some paragraphs and list items.
+- **Annual bill and moving** ([#159]): what the balance shows after a refund entered by hand; readings at 00:00 when moving from Home
+  Assistant.
+- **Workshop** ([#159]): the feed-in tariff shows the rate the app suggests, and twice 30% less heating energy saves 51%.
+
+### Figures that change
+
+⚠ Only in the situations named, everything else stays the same to the cent. Examples from invented households.
+
+| Where | When | 3.15.0 | 3.15.1 |
+|---|---|---|---|
+| Retrospective, offer with your prices | § 14a module 1 with €150 a year, 14 months | +€175.00 | €0.00 |
+| Retrospective, offer with your prices | district heating with capacity and metering charge, 14 months | −€518.00 | €0.00 |
+| Tariff switch, your contract in year 1 | heat pump with module 1 | €941.25 | €788.85 |
+| Tariff switch, your contract in year 1 | district heating with capacity and metering charge | €1,084.25 | €1,554.65 |
+| Card “Module 1 or 2?”, advantage of module 2 | module 3 costs €70.08 | €105.64 | €175.72, without module 3 €105.64 |
+| Feed-in, expected amount on 10 January | advance plan, no radiation data | −€299.40 | no expected amount |
+| Feed-in, “Still outstanding” | first reading in the middle of the year | €13.28 | €97.28 |
+| Advances every two months, €140 | only one due date on the contract | €140 a year | €840 a year |
+| Workshop, loan over 30 years | gain after 20 years | €2,946.18 | −€4,834.30 |
+| Workshop, stage 2, own price | standing charge left empty, per year | €5,286.52 | €5,550.52 |
+| Two meter replacements in one year | no reading in between | 1,320 kWh | 2,040 kWh |
+| Two own readings on the same day | 3,538 and 3,550 | 538 kWh | 550 kWh |
+| CO₂ split, whole year, 68 m² | gas read only on 1 May, unequal years | stage 4, €34.35 | stage 5, €49.31 |
+| CO₂ split, 72 m² | two bills, only the first with CO₂ information | stage 2, €7.36 | stage 5, €54.61 |
+| Forecast with CO₂ scenario €150/t | gas | +1.84 ct/kWh | +1.83 ct/kWh |
+| Gas meter 25,500 kWh, behind it hot water 10,950 kWh with its own contract | both read once a year, main contract | 16,380 kWh | 14,550 kWh |
+| “Balance on …”, energy costs up to 15 June | contract ends on 15 June, latest reading estimated | €475.50 | €498.00 |
+| Plug-in solar for €480, paid off about | electricity price only known from October 2025 | February 2032 | March 2030 |
+
+
+With two readings on one day or two meter replacements, consumption, costs and balance change in earlier years too. They mostly rise by
+the amount that was missing. For heating gas with
+readings not on the first of a month, CO₂ costs and the CO₂ of earlier years usually change by a few cents, consumption, costs and
+balance do not. “Tariff switch” changes the amounts on both sides, the difference stays. If you
+rent, the workshop shows different amounts because it now starts with rented. For large searches of the workshop the list of combinations
+and the line “What does each further euro bring?” change as well.
+
+### Changed
+
+- **Interface:** new fields, nothing is removed. Two existing values are now `null` instead of 0 where the app knows nothing (named below).
+  - `tariff-comparison`: `rows[].vs_real_months` · `dynamic-tariff-check`: `series_missing[]` · `para14a`: `result.without_module3`
+    (only for a loss) · finding `metering_cap`: `facts.module_days`.
+  - Contract status, `/api/summary` and AI: `feed_in_outlook_missing`; contract status: `next_advance`. `advance_missing` applies up
+    to the settlement day instead of today.
+  - Workshop in three stages: request `tenant`, response `money.rest_debt_eur`, `money.years[].rest_debt_eur`,
+    `carriers[].base_eur_month` and more details in the calculation path; `saving.tariffs.*.base_eur_month` may be `null`.
+  - `POST …/readings/import-csv?dry_run=1`: `effect` and `replaces` per row. `estimate_kwh` and `estimate_m3` of a partial quantity
+    are `null` without a quantity of your own.
+  - `attachments_damaged` in backups and responses, `checks.attachments` in `/api/health` (level `degraded`), kind
+    `attachment_damaged` in agenda and tasks.
+  - `GET /api/co2-costs`: `rows[].emission_days`, `estimated_emissions_kg` also counts days without a bill. `GET /api/co2-split`:
+    `emission_days`, `estimated_emissions_kg`, `checks` knows `bill_days`. `co2_scenario.delta_ct_per_kwh` has five decimal places.
+  - `GET /api/pv-summary`: `payback.months`, `months_without_price`, `months_without_readings`, annual row `months_without_price`,
+    monthly row `price_missing_days`. Without a unit price, `bezug_price_ct` and `savings_eur` are `null` instead of 0.
+  - `GET /api/countries`: `feed_in_cap` on the profile for Germany.
+  - `rest_of` and the rows of `…/bill-check` carry `settled_kwh` if an amount is offset between the same two readings.
+
+### Security
+
+- Two hardenings: member rights, and hiding identifiers from the AI interface.
+
+### Known limits
+
+- **Electricity with a heat pump or wallbox that has its own contract:** if you rarely read the main meter and often read the meter behind
+  it, the main contract bills too much. Always read both on the same days, then the amount is correct. A solution that also holds with
+  solar power follows in a later version.
+- If two gas meters each have their own contract, both count in “Today” of the workshop, but a new heating replaces only the first.
+- Feed-in with an advance plan and without radiation data: the amount stays a rough value from July on too, because every remaining
+  month counts like the average. A calculation by season follows with [#132].
+- CO₂ split: if the new supplier only bills after twelve months, its bill counts entirely for the year in which it ends. The year of the
+  change then only has the first bill, with a note on the missing days.
+- In the retrospective an offer with a price step in the middle of a month uses the price of the first day for that month.
+
+### Migration
+
+None. Schema stays 1.8.0, backup format 3.0, CSV format 1.
+
+### Tests
+
+- 6,783 PHPUnit tests (3.15.0: 6,351) and 102 Node suites (100). New among them: every contract of all sample households, taken as an offer,
+  gives €0 difference; a group counts like a single meter; every price and advance line of a reading is taken over or named; what
+  the app backs up it can restore, even if something is written in the meantime.
+
+[#132]: https://github.com/Bingerminger/energietracker/issues/132
+[#134]: https://github.com/Bingerminger/energietracker/issues/134
+[#135]: https://github.com/Bingerminger/energietracker/issues/135
+[#136]: https://github.com/Bingerminger/energietracker/issues/136
+[#137]: https://github.com/Bingerminger/energietracker/issues/137
+[#138]: https://github.com/Bingerminger/energietracker/issues/138
+[#139]: https://github.com/Bingerminger/energietracker/issues/139
+[#140]: https://github.com/Bingerminger/energietracker/issues/140
+[#141]: https://github.com/Bingerminger/energietracker/issues/141
+[#142]: https://github.com/Bingerminger/energietracker/issues/142
+[#143]: https://github.com/Bingerminger/energietracker/issues/143
+[#144]: https://github.com/Bingerminger/energietracker/issues/144
+[#145]: https://github.com/Bingerminger/energietracker/issues/145
+[#146]: https://github.com/Bingerminger/energietracker/issues/146
+[#147]: https://github.com/Bingerminger/energietracker/issues/147
+[#148]: https://github.com/Bingerminger/energietracker/issues/148
+[#149]: https://github.com/Bingerminger/energietracker/issues/149
+[#150]: https://github.com/Bingerminger/energietracker/issues/150
+[#151]: https://github.com/Bingerminger/energietracker/issues/151
+[#152]: https://github.com/Bingerminger/energietracker/issues/152
+[#153]: https://github.com/Bingerminger/energietracker/issues/153
+[#154]: https://github.com/Bingerminger/energietracker/issues/154
+[#155]: https://github.com/Bingerminger/energietracker/issues/155
+[#156]: https://github.com/Bingerminger/energietracker/issues/156
+[#157]: https://github.com/Bingerminger/energietracker/issues/157
+[#158]: https://github.com/Bingerminger/energietracker/issues/158
+[#159]: https://github.com/Bingerminger/energietracker/issues/159
+[#160]: https://github.com/Bingerminger/energietracker/issues/160
+
+---
+
 ## [3.15.0] — 2026-12-24 — What can we save? Workshop, documents, dynamic tariff
 
 MINOR release without a schema step (stays 1.8.0). The focus is **three tools for decisions about your home:** the
@@ -122,8 +415,8 @@ marked ⚠.
   location.
 - **Two repairs at the first start:** readings after a meter swap that was recorded after them get the right device
   ([#111]); filed documents get their contract and meter back if a number in the document is unambiguous ([#123]). If
-  anything changes, the app takes a backup first; the history names the count. The same happens when you restore an older
-  backup.
+  anything changes, the app takes a backup first. After the first start the history says how many documents it was; there is no entry
+  for the readings. Both repairs also run when you restore an older backup, then without an entry in the history.
 - **Docker image on PHP 8.6.** The app still runs **from PHP 8.4**; tested with 8.4 to 8.6. An installation of your own
   needs **`mbstring` and `iconv`** (without `iconv` the PDF report stops). In the image, **`ET_FPM_MAX_CHILDREN`** sets the
   number of PHP processes (default 5 as before, 1 or 2 on small devices), and **a backup can be uploaded up to 1 GB** (every

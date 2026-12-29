@@ -137,6 +137,7 @@ HTTP**.
 | `AnomalyService` | outliers against the expectation per month, robust spread (v2.8.0) |
 | `BenchmarkService` | efficiency class **per heat source** + combined; since v2.10.0 coverage per source, classes only for full years, certificate-style figure (`certificate`), heat-pump electricity |
 | `TariffComparisonService` | real + shadow contracts on actual consumption |
+| `ComparableMonths` | *(v3.15.1)* the same days and the same fixed costs for offer and bill (retrospective, dynamic tariff, tariff switch) |
 | `TariffSwitchService` | switching decision from the switch date (commitment chain, break-even) |
 | `RecommendationService` | 7 statistical rule families, dismiss state |
 | `ReminderService` | appointments/maintenance, recurrence roll-forward |

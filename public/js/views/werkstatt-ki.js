@@ -32,7 +32,8 @@ export const kiSlotHtml = () => '<div class="wk-ki" data-role="wk-ki" aria-live=
 /**
  * @param {Element} root  die Werkstatt
  * @param {{eur: (n:number) => string, techText: (x:object) => string, paidValue: (p:object) => string,
- *          onView: (sel:object, label:string) => Promise<boolean>, onAdopt: (sel:object) => void}} o
+ *          onView: (sel:object, label:string) => Promise<boolean>, onAdopt: (sel:object) => void, keep?: (draw: () => void) => void}} o
+ *        keep: v3.15.1 (#156) — zeichnen und den Tastaturfokus behalten (lib/focus-keep.js)
  */
 export function kiController(root, o) {
   let list = [], example = false, status = null, off = false;
@@ -105,7 +106,8 @@ export function kiController(root, o) {
     const el = box();
     if (!el) return;
     const cards = [...list, ...(example ? [{ id: W.EXAMPLE_PROPOSAL.id }] : [])];
-    el.innerHTML = cards.map(cardHtml).join('');
+    const draw = () => { el.innerHTML = cards.map(cardHtml).join(''); };
+    if (o.keep) o.keep(draw); else draw();
   }
 
   // ── Knöpfe ─────────────────────────────────────────────────────────

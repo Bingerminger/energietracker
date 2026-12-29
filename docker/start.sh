@@ -49,6 +49,8 @@ trap 'on_signal QUIT' QUIT
 fpm_max=${ET_FPM_MAX_CHILDREN:-5}
 case "$fpm_max" in
     ''|*[!0-9]*|0*) fpm_ok= ;;
+    # v3.15.1 (#158) — ab vier Ziffern ohne zu rechnen: Über 64 Bit scheitert der Vergleich unten, statt „zu groß“ zu sagen
+    ????*) fpm_ok= ;;
     *) fpm_ok=1; [ "$fpm_max" -gt 100 ] && fpm_ok= ;;
 esac
 if [ -z "$fpm_ok" ]; then

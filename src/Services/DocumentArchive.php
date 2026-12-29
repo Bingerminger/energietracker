@@ -111,6 +111,9 @@ final class DocumentArchive
             $e = $d['inbox_id'] !== null ? $this->inbox->get($d['inbox_id']) : null;
             if ($e === null || !empty($e['assignment']['meter_id'])) throw $this->notLinkable($type);
             $same = ($e['assignment']['utility'] ?? $utility) === $utility;
+            // v3.15.1 (#143) — die Zuordnung kennt nur eine Verbrauchsart: Vor dem Wechsel bekommt der bisherige Vertrag die Datei
+            // als Beleg, derselbe Weg wie „Auch hier ablegen“ am Vertrag. Bis dahin verlor er das Dokument, ohne dass jemand es sagte
+            if (!$same) $this->keepAtContract((string)$e['assignment']['utility'], $e['assignment']['contract_id'] ?? null, $att);
             $this->inbox->update($d['inbox_id'], ['assignment' => ['utility' => $utility, 'meter_id' => $target, 'contract_id' => $same ? ($e['assignment']['contract_id'] ?? null) : null]]);
         } elseif (!in_array($att, $ids, true)) {
             $this->setReceipts($type, $utility, $target, [...$ids, $att]);
@@ -155,6 +158,16 @@ final class DocumentArchive
         };
         if ($row === null) throw new NotFoundException($this->i18n->t('errors.document.targetMissing'));
         return array_values(array_filter((array)($row['attachment_ids'] ?? []), 'is_string'));
+    }
+
+    /** v3.15.1 (#143) — die Datei an einem Vertrag als Beleg eintragen, wenn es ihn noch gibt und er sie nicht schon nennt. */
+    private function keepAtContract(string $utility, mixed $contract, string $att): void
+    {
+        if (!is_string($contract) || $contract === '' || !Utilities::exists($utility)) return;
+        $c = $this->contracts->get($utility, $contract);
+        if ($c === null) return;
+        $ids = array_values(array_filter((array)($c['attachment_ids'] ?? []), 'is_string'));
+        if (!in_array($att, $ids, true)) $this->setReceipts('contract', $utility, $contract, [...$ids, $att]);
     }
 
     private function setReceipts(string $type, string $utility, string $id, array $ids): void

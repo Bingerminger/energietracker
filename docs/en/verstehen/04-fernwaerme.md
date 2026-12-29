@@ -71,7 +71,10 @@ Example without a base price:
 
 The fixed costs count everywhere the base price counts: in the monthly costs,
 the balance, the forecast and the bill check — by calendar days of the month.
-An effective date in one of the lists splits the month like a price change. The
+An effective date in one of the lists splits the month like a price change. Under
+**Tariff switch** they count *(v3.15.1)* for your contract and for the offer: if an
+offer names no capacity or metering charge, today’s apply, because they do not go
+away when you switch. The
 app refuses a capacity charge without a connected load (“A capacity charge
 needs the connected load in kW”), and invalid values as well.
 

@@ -5,7 +5,7 @@ offenen Punkte, sortiert nach dem Release, in das sie geplant sind. Konzepte und
 früherer Releases stehen unverändert im [Archiv](roadmap-archiv.md); was ausgeliefert ist, im
 [CHANGELOG](CHANGELOG.md).
 
-**Stand:** 2026-12-24 · **Baseline:** v3.15.0 · **Schema:** 1.8.0
+**Stand:** 2026-12-29 · **Baseline:** v3.15.1 · **Schema:** 1.8.0
 
 ---
 
@@ -109,6 +109,7 @@ und Gegenprobe; der Länderkern und F1045 werden an echten Rechnungen und mit un
 | — | **Home Assistant:** Kosten als eigene Statistik (Menge aus Home Assistant mal Preis aus der App) | M | F1048 | Planung 2026-12-09 |
 | — | **Umzug-Vorlagen** für verbreitete Dateiformate, je Vorlage mit echter Datei | S–M | Umzug-Mechanik (v3.15) | Planung 2026-12-09 |
 | — | **PV-Einspeisung bei „Reicht mein Abschlag?“** ([#132](https://github.com/Bingerminger/energietracker/issues/132)): eigene Zeile in der Übersicht, nur mit Abschlagsplan, Richtung umgekehrt wie beim Bezug | S | Abschlagsplan (#128, v3.15) | Discussion #126, 2026-12-25 |
+| — | **Solarthermie als eigene Art** ([#161](https://github.com/Bingerminger/energietracker/issues/161)): reine Wärmeerzeugung wie die PV-Erzeugung, ohne Verträge, Kosten, Heizmodell und Hinweis „Stand steht“; offen: Schätzung des gesparten Brennstoffs | M | — | Discussion #133, 2026-12-29 |
 | — | **v4.0.0 vorbereiten:** Konzept „Mehrere Objekte“ und Umfrage in Discussions → Polls | S | — | Planung 2026-10-28 |
 
 ### Länder-Release (ohne Nummer)

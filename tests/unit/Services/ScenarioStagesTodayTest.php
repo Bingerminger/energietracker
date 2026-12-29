@@ -108,6 +108,8 @@ final class ScenarioStagesTodayTest extends ServiceTestCase
                 'power_pct' => 0, 'cost_eur' => null, 'active' => true]], 'tariffs' => $first['saving']['tariffs']]],
             'neue Heizung' => ['saving' => ['room_delta' => -1], 'invest' => ['heating' => 'heat_pump', 'surface_new' => 'floor']],
             'ohne Sparen' => ['basis' => 'today'] + $first,
+            // v3.15.1 (#147) — die Arbeitszahl aus dem Angebot gilt nur für die neue Wärmepumpe
+            'Arbeitszahl aus dem Angebot' => ['invest' => ['heating' => 'heat_pump', 'jaz' => 3.7]],
         ];
         $want = array_intersect_key($none['heating'], array_flip(self::TODAY_FIELDS));
         self::assertCount(count(self::TODAY_FIELDS), $want, 'jedes Feld von Heute ist da');
@@ -121,6 +123,28 @@ final class ScenarioStagesTodayTest extends ServiceTestCase
         self::assertLessThan($none['stages']['saved']['eur_year'], $r['stages']['saved']['eur_year'], 'Stufe 2 spart');
         $opt = fn(array $x) => array_column($x['heating']['options'], 'fuel_kwh', 'key')['stay'];
         self::assertLessThan($opt($none), $opt($r), 'Vergleich der Heizungen nach dem Sparen');
+    }
+
+    /**
+     * v3.15.1 (#147) — die eingetragene Arbeitszahl gehört der neuen Wärmepumpe: Die vorhandene Hybridheizung im Schaufenster
+     * rechnet weiter mit ihrer eigenen (Arbeitszahl, Menge, Ersparnis des Hebels), die neue trifft genau die Eingabe, und der
+     * Umschaltpunkt einer neuen Hybridheizung folgt ihr. „Wie sicher“ streut weiter um den eingetragenen Wert.
+     */
+    public function testAnEnteredPerformanceFactorBelongsToTheNewHeatPump(): void
+    {
+        $this->load('showcase');
+        $in = ['saving' => ['hybrid' => 'cheapest'], 'invest' => ['heating' => 'heat_pump']];
+        $a = $this->ask($in); $b = $this->ask(array_replace_recursive($in, ['invest' => ['jaz' => 3.7]]));
+        self::assertNotNull($a['heating']['existing'], 'vorhandene Hybridheizung');
+        self::assertSame($a['heating']['existing'], $b['heating']['existing']);
+        self::assertSame($a['stages']['saved'], $b['stages']['saved']);
+        self::assertEqualsWithDelta(3.7, $b['heating']['chosen']['jaz'], 0.011);
+        self::assertGreaterThan(0.05, abs(3.7 - $a['heating']['chosen']['jaz']), 'ohne Eingabe eine andere');
+        self::assertLessThan($a['heating']['switch_c'], $b['heating']['switch_c'], 'bessere Wärmepumpe: der Kessel übernimmt erst, wenn es kälter ist');
+        $u = $this->st->uncertaintyNodes($in + [], [['heating' => 'heat_pump']], [['quality' => 1.0], ['quality' => 1.1]], self::TODAY);
+        $v = $this->st->uncertaintyNodes(array_replace_recursive($in, ['invest' => ['jaz' => 3.7]]), [['heating' => 'heat_pump']], [['quality' => 1.0], ['quality' => 1.1]], self::TODAY);
+        foreach ([$u, $v] as $x) self::assertEqualsWithDelta(1.1, $x['nodes'][1][0]['jaz'] / $x['nodes'][0][0]['jaz'], 0.02, 'die Streuung wirkt auf die neue Heizung');
+        self::assertEqualsWithDelta(3.7, $v['nodes'][0][0]['jaz'], 0.011);
     }
 
     /** Eine Heizlast: `heating.load_kw` ist genau der Vorschlag für die Leistung der neuen Wärmepumpe, in jedem Winter, mit jedem Hebel. */

@@ -42,7 +42,7 @@ final class Para14aCompleteTest extends ServiceTestCase
     {
         parent::setUp();
         $this->iv = new IntervalService($this->store, $this->settings);
-        $this->flex = new FlexibilityService($this->iv, $this->meters, $this->contracts);
+        $this->flex = new FlexibilityService($this->iv, $this->meters, $this->contracts, $this->consumption);
     }
 
     private function service(?DynamicTariffService $dyn = null, ?\Closure $estimate = null): Para14aService

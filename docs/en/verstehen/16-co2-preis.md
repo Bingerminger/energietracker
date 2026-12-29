@@ -98,7 +98,11 @@ monthly table and the emissions on the “CO₂ price” card.
    **Since v3.15** every bill with an amount counts with its amount, even if
    another bill of the year has none; only for the bills without an amount does
    the app calculate emissions × price, and the card says for how many kg. Up
-   to v3.14 the amounts of all bills of the year were then dropped.
+   to v3.14 the amounts of all bills of the year were then dropped. **Since
+   v3.15.1** days of the year that no bill with CO₂ information covers come from
+   your consumption (as in 2 and 3), per meter and only where it is unambiguous
+   ([§ 7](#7-limits)). Up to v3.15.0 they did not count at all as soon as there was
+   such a bill.
 2. **Contract** (`contract`) — for district heating the network’s emission
    factor.
 3. **Calculated** (`computed`) — the year’s consumption × standard factor.
@@ -269,7 +273,9 @@ Example gas:              (150 − 65) × 0.18139 / 10 × 1.19 = 1.83 ct/kWh
   share. Enter the details from your bill in that case — they take precedence.
 - **Billing year is not calendar year.** A supplier bill counts with its whole
   period towards the year in which that period ends. Without a bill the app
-  calculates the calendar year.
+  calculates the calendar year. *(v3.15.1)* It therefore only fills in days without
+  a bill if no bill of the meter starts before the year and none with CO₂
+  information that ends later covers these days.
 - **Heat is an approximation.** It counts the heat arriving in the flat, not the
   fuel used for it. The heating system’s losses are missing, so the figure tends
   to be too low. The VAT follows the energy source set under “Heat comes from”

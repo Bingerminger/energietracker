@@ -244,14 +244,15 @@ final class SessionController
             $this->checkCurrent((string)$req->input('current', ''));
         }
         try {
-            $this->auth->setPassword((string)$req->input('password', ''));
+            $holder = $this->auth->setPassword((string)$req->input('password', ''));
         } catch (\InvalidArgumentException) {
             Response::error($this->i18n->t('errors.auth.passwordTooShort', ['min' => 8]), 400);
         }
         // Wer das Passwort gerade gesetzt hat, bleibt angemeldet.
         if ($this->auth->mode() === 'password') {
+            // v3.15.1 (#157) — ohne Sitzung (gerade eingeschaltet) als die Person, der das Passwort gehört
             $me = $this->user();
-            self::cookie($this->auth->issueSession($me['id'] ?? null), $this->auth->sessionTtl());
+            self::cookie($this->auth->issueSession($me['id'] ?? $holder), $this->auth->sessionTtl());
         }
         Response::json(['mode' => $this->auth->mode()]);
     }

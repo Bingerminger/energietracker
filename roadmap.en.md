@@ -8,7 +8,7 @@ where each release stands. You can suggest your own ideas any time under
 *Auf Deutsch:* [roadmap.md](roadmap.md). For contributors: the [planning page](roadmap-planung.md) with
 every open item and the rules, earlier concepts in the [archive](roadmap-archiv.md) (both in German).
 
-**As of:** 24 Dec 2026 · **Current version:** v3.15.0
+**As of:** 29 Dec 2026 · **Current version:** v3.15.1
 
 ---
 
@@ -65,6 +65,7 @@ done and tested, usually after two to four weeks.
 
 | Version | Date | Theme |
 |---|---|---|
+| v3.15.1 | 29 Dec 2026 | **Bug fixes.** **For you:** comparisons with equal sides (#134, #135), the turn of the year for advances and feed-in (#136, #137, #138), unclear prices stay open in the inbox (#139, #140), backups even with a damaged receipt (#142), the workshop for groups, subsidies and long loans (#144 to #148), no consumption is lost any more (#141, #152, #153), CO₂ costs after a change of supplier (#151). |
 | v3.15.0 | 24 Dec 2026 | **What can we save?** **For you:** the workshop works in three stages with your own data: what you pay today, what works without spending money and what solar, a battery, a heat pump or insulation brings, with a PDF report; assigning documents and finding them again in the archive (#123, #124); is a dynamic tariff worth it (#88) and module 1, 2 or 3 under § 14a (#89); prices in the middle of the year split the way suppliers do it; prices for the Home Assistant energy dashboard (#84), plus calendar, tasks and diagnostics (#83, #86); plug-in solar as a case of its own (#100); the grid operator’s credit in the inbox (#82, experimental); the advance payment plan for feed-in (#128). **Under the hood:** the German rules in a country module of their own, PHP 8.6. |
 | v3.14.0 | 8 Dec 2026 | A new start, moving from other apps, months by the weather: start empty, look at a sample household and leave it again, start over with a backup first, meters only for the chosen utilities and a "First steps" list (#94), meters and readings from the Home Assistant history or a spreadsheet, monthly values by degree days and sun, a note when a reading from Home Assistant stays the same (#69), long histories faster, a balance that stays put at the end of a contract, the basic supply with two weeks' notice |
 | v3.13.0 | 17 Nov 2026 | Battery, wall box and peak/off-peak in the forecast: feed-in by the sun, a new battery and a new wall box in the forecast, peak and off-peak as one contract (#40), the check at entry knows the season (#65), the integration from the Marketplace (formerly HACS) |

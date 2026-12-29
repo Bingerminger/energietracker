@@ -151,6 +151,9 @@ final class BackupService
         foreach (self::TOP_POTS as $key => $file) {
             $payload[$key] = $this->store->read($file, []);
         }
+        // v3.15.1 (#142) — wie writeBackup(): ein Verzeichnis, einmal gelesen; ein beschädigter Beleg bleibt samt Eintrag draußen
+        $checked = $withFiles ? $this->checkFiles($payload['attachments']) : ['files' => [], 'damaged' => []];
+        if ($checked['damaged'] !== []) $payload['attachments'] = self::withoutDamaged($payload['attachments'], $checked['damaged']);
         $payload['utilities'] = [];
         foreach (Utilities::keys() as $key) {
             foreach (self::UTILITY_POTS as $pot) {
@@ -159,26 +162,97 @@ final class BackupService
         }
         if ($withFiles) {
             $payload['attachment_files'] = [];
-            foreach ($this->attachmentFiles() as $id => $path) {
-                $payload['attachment_files'][$id] = base64_encode((string)file_get_contents($path));
+            foreach ($checked['files'] as $id => $f) {
+                $fp = self::openChecked($f);
+                if ($fp === null) continue;
+                $payload['attachment_files'][$id] = base64_encode((string)stream_get_contents($fp));
+                fclose($fp);
             }
         }
         // v3.3.0 (F1021) — Viertelstundenreihen sind Daten, keine Belege: immer dabei
         $payload['interval_files'] = [];
-        foreach ($this->intervalIds() as $id) $payload['interval_files'][$id] = $this->store->read(IntervalService::DIR . "/$id.json", []);
+        foreach ($this->intervalIds($payload['intervals']) as $id) {
+            if (($raw = $this->rawSeries($id)) !== null) $payload['interval_files'][$id] = json_decode($raw, true);
+        }
+        if ($checked['damaged'] !== []) $payload[self::LEFT_OUT] = AttachmentCheck::listed($checked['damaged']);
         return $payload;
     }
 
-    /** Reihen laut Index mit vorhandener Datei. @return list<string> */
-    private function intervalIds(): array
+    /**
+     * Reihen laut Index mit vorhandener Datei. v3.15.1 (#142) — `$idx`: der Index, der auch in die Sicherung geht. Bis
+     * dahin las die Sicherung ihn für die Dateien ein zweites Mal; eine Reihe, die inzwischen entstanden war, stand dann als
+     * Datei ohne Eintrag darin, und der Import wies die ganze Sicherung ab.
+     *
+     * @return list<string>
+     */
+    private function intervalIds(mixed $idx): array
     {
-        $idx = $this->store->exists(IntervalService::INDEX) ? $this->store->read(IntervalService::INDEX, []) : [];
         $ids = [];
-        foreach ((array)($idx['series'] ?? []) as $s) {
-            $id = (string)($s['id'] ?? '');
+        foreach (is_array($idx) && is_array($idx['series'] ?? null) ? $idx['series'] : [] as $s) {
+            $id = is_array($s) && is_string($s['id'] ?? null) ? $s['id'] : '';
             if (preg_match(IntervalService::ID, $id) && $this->store->exists(IntervalService::DIR . "/$id.json")) $ids[] = $id;
         }
-        return $ids;
+        return array_values(array_unique($ids));
+    }
+
+    /**
+     * v3.15.1 (#142) — eine Reihe roh, wenn der Import sie nähme (Liste `values`), sonst null: Eine beschädigte oder eben
+     * gelöschte Datei stand bisher als `{}` in der Sicherung und machte sie ganz unbrauchbar. Den Schaden an der Datei
+     * meldet der Gesundheitscheck (`files`).
+     */
+    private function rawSeries(string $id): ?string
+    {
+        $raw = $this->rawPot(IntervalService::DIR . "/$id.json", '');
+        return $raw !== '' && is_array(json_decode($raw, true)['values'] ?? null) ? $raw : null;
+    }
+
+    /** v3.15.1 (#142) — Schlüssel in der Sicherung und in der Antwort, die beschädigte Belege nennen ({id, name}); nur, wenn es welche gibt. */
+    public const LEFT_OUT = 'attachments_damaged';
+
+    /** @var list<array{id:string, name:string}> in der zuletzt geschriebenen Sicherung ausgelassene Belege */
+    private array $leftOut = [];
+
+    /**
+     * v3.15.1 (#142) — Belege, die in der zuletzt geschriebenen Sicherung fehlen, weil ihre Datei beschädigt ist.
+     *
+     * @return list<array{id:string, name:string}>
+     */
+    public function leftOut(): array
+    {
+        return $this->leftOut;
+    }
+
+    /** @return array{files: array<string, array{path:string, sha256:string, stat:string}>, damaged: list<array<string,mixed>>} */
+    private function checkFiles(mixed $index): array
+    {
+        $checked = (new AttachmentCheck($this->store))->forBackup($index);
+        $this->leftOut = AttachmentCheck::listed($checked['damaged']);
+        return $checked;
+    }
+
+    /** Index ohne die beschädigten Einträge. @param list<array<string,mixed>> $damaged @return list<mixed> */
+    private static function withoutDamaged(array $index, array $damaged): array
+    {
+        $gone = array_flip(array_column($damaged, 'id'));
+        return array_values(array_filter($index, fn($a): bool => !is_array($a) || !isset($gone[(string)(is_scalar($a['id'] ?? null) ? $a['id'] : '')])));
+    }
+
+    /**
+     * v3.15.1 (#142) — einen geprüften Beleg zum Schreiben öffnen, oder null, wenn er inzwischen gelöscht ist oder nicht mehr
+     * zu seiner Prüfsumme passt (dann steht er ohne Datei in der Sicherung, das nimmt der Import an). Geprüft wurde vor dem
+     * Verzeichnis; hier fällt nur auf, was sich seitdem geändert hat. Gelesen wird aus der offenen Datei: Ein Ersetzen oder
+     * Löschen daneben (rename, unlink) ändert sie nicht mehr.
+     *
+     * @param array{path:string, sha256:string, stat:string} $f
+     * @return resource|null
+     */
+    private static function openChecked(array $f): mixed
+    {
+        $fp = @fopen($f['path'], 'rb');
+        if ($fp === false) return null;
+        if (AttachmentCheck::statKey($fp) === $f['stat'] || AttachmentCheck::handleIs($fp, $f['sha256'])) return $fp;
+        fclose($fp);
+        return null;
     }
 
     /**
@@ -343,13 +417,21 @@ final class BackupService
         ]);
         $done = [];
         $newFiles = [];
+        $aside = [];   // v3.15.1 (#142) — ersetzte Dateien, bis alles geschrieben ist: Datei → wohin gelegt
         try {
             // v3.1.0 — erst die Belege, dann der Index: Ein Index-Eintrag zeigt
             // nie auf eine Datei, die noch fehlt. Gleiche ID = gleicher Inhalt
             // (sha256 geprüft); vorhandene Dateien bleiben unberührt.
             // v3.15.0 (Paket res) — Datei für Datei (writeEntry), nie alle zugleich im Speicher
+            // v3.15.1 (#142) — „vorhanden“ heißt: mit dem Inhalt aus der Sicherung. Eine beschädigte Datei wird ersetzt; bis
+            // dahin blieb sie liegen, und auch eine gute Sicherung heilte sie nicht.
             foreach ($binaries as $rel => $entry) {
-                if (is_file($this->store->path($rel))) continue;
+                $path = $this->store->path($rel);
+                if (is_file($path)) {
+                    if (@filesize($path) === $entry->size && AttachmentCheck::contentIs($path, $entry->sha256) !== null) continue;
+                    $old = $path . '.tmp.' . bin2hex(random_bytes(4));   // Rest eines Abbruchs räumt der Gesundheitscheck ab
+                    if (@rename($path, $old)) $aside[$path] = $old;
+                }
                 $this->writeEntry($rel, $entry, $source);
                 $newFiles[] = $rel;
             }
@@ -364,10 +446,12 @@ final class BackupService
                 @file_put_contents($this->store->path($file), $before, LOCK_EX);
             }
             foreach ($newFiles as $rel) @unlink($this->store->path($rel));
+            foreach ($aside as $path => $old) @rename($old, $path);
             $this->store->delete(self::RESTORE_MARKER);   // zurückgesetzt: wieder ein Stand aus einem Guss
             throw $e;
         }
         $this->store->delete(self::RESTORE_MARKER);
+        foreach ($aside as $old) @unlink($old);
 
         // v3.3.0 (F1021) — kam ein neuer Index, fallen Reihen ohne Eintrag weg
         // (sonst lägen nach einem Haushaltswechsel Reihen des vorigen herum)
@@ -379,7 +463,8 @@ final class BackupService
             }
         }
 
-        return $report + ['auto_snapshot_before_restore' => $autoSnapshot];
+        // v3.15.1 (#142) — die Sicherung davor ließ einen beschädigten Beleg aus: gesagt, nur wenn es ihn gibt
+        return $report + ['auto_snapshot_before_restore' => $autoSnapshot] + (is_string($autoSnapshot) && $this->leftOut !== [] ? [self::LEFT_OUT => $this->leftOut] : []);
     }
 
     /**
@@ -1185,6 +1270,11 @@ final class BackupService
      * Schreibt ein Backup als JSON über `$w`, Topf für Topf roh und Beleg für
      * Beleg (base64). Gemeinsamer Weg von Snapshot und Export.
      *
+     * v3.15.1 (#142) — „Was die App exportiert, spielt sie wieder ein“, auch mit einer beschädigten Datei und mit Schreibern
+     * daneben (das Herunterladen hält keine Schreibsperre): Die Verzeichnisse der Belege und der Viertelstundenreihen
+     * liest die Sicherung einmal und schreibt nur Dateien, die darin stehen und in Ordnung sind. Ein beschädigter Beleg
+     * fehlt samt Eintrag und steht unter LEFT_OUT.
+     *
      * @param callable(string): void $w
      */
     private function writeBackup(callable $w, bool $withFiles): void
@@ -1195,8 +1285,18 @@ final class BackupService
             . ',"app_version":' . $enc($this->appVersion())
             . ',"exported_at":' . $enc(date('c'))
             . ',"meta":' . $this->rawPot('meta.json', '{}'));
+        $checked = ['files' => [], 'damaged' => []];
+        $this->leftOut = [];
+        $series = [];
         foreach (self::TOP_POTS as $key => $file) {
-            $w(',' . $enc($key) . ':' . $this->rawPot($file, '[]'));
+            $raw = $this->rawPot($file, '[]');
+            if ($key === 'attachments' && $withFiles) {
+                $index = json_decode($raw, true);
+                $checked = $this->checkFiles($index);
+                if ($checked['damaged'] !== []) $raw = $enc(self::withoutDamaged((array)$index, $checked['damaged']));
+            }
+            if ($key === 'intervals') $series = $this->intervalIds(json_decode($raw, true));
+            $w(',' . $enc($key) . ':' . $raw);
         }
         $w(',"utilities":{');
         $firstU = true;
@@ -1212,20 +1312,30 @@ final class BackupService
         if ($withFiles) {
             $w(',"attachment_files":{');
             $first = true;
-            foreach ($this->attachmentFiles() as $id => $path) {
-                $w(($first ? '' : ',') . $enc($id) . ':"');
-                self::base64File($path, $w);
-                $w('"');
+            foreach ($checked['files'] as $id => $f) {
+                $fp = self::openChecked($f);
+                if ($fp === null) continue;
+                try {
+                    $w(($first ? '' : ',') . $enc($id) . ':"');
+                    self::base64File($fp, $w);
+                    $w('"');
+                } finally {
+                    fclose($fp);
+                }
                 $first = false;
             }
             $w('}');
         }
         // v3.3.0 (F1021) — Viertelstundenreihen
         $w(',"interval_files":{');
-        foreach ($this->intervalIds() as $i => $id) {
-            $w(($i ? ',' : '') . $enc($id) . ':' . $this->rawPot(IntervalService::DIR . "/$id.json", '{}'));
+        $first = true;
+        foreach ($series as $id) {
+            if (($raw = $this->rawSeries($id)) === null) continue;
+            $w(($first ? '' : ',') . $enc($id) . ':' . $raw);
+            $first = false;
         }
         $w('}');
+        if ($this->leftOut !== []) $w(',' . $enc(self::LEFT_OUT) . ':' . $enc($this->leftOut));
         $w('}');
     }
 
@@ -1235,28 +1345,23 @@ final class BackupService
      * Datei. Bis v3.14 stand ein PDF von 10 MB als Datei, als base64 und im zusammengesetzten Text gleichzeitig im Speicher
      * (rund 37 MB).
      *
+     * @param resource $fp geöffnet (openChecked), ab dem Anfang
      * @param callable(string): void $w
      */
-    private static function base64File(string $path, callable $w): void
+    private static function base64File(mixed $fp, callable $w): void
     {
-        $fp = @fopen($path, 'rb');
-        if ($fp === false) return;   // wie bisher (string)file_get_contents: unlesbar ergibt einen leeren Text
-        try {
-            $rest = '';
-            while (!feof($fp)) {
-                $chunk = fread($fp, 1048576);
-                if ($chunk === false || $chunk === '') break;
-                $rest .= $chunk;
-                $n = strlen($rest) - strlen($rest) % 3;
-                if ($n >= 786432) {
-                    $w(base64_encode(substr($rest, 0, $n)));
-                    $rest = substr($rest, $n);
-                }
+        $rest = '';
+        while (!feof($fp)) {
+            $chunk = fread($fp, 1048576);
+            if ($chunk === false || $chunk === '') break;
+            $rest .= $chunk;
+            $n = strlen($rest) - strlen($rest) % 3;
+            if ($n >= 786432) {
+                $w(base64_encode(substr($rest, 0, $n)));
+                $rest = substr($rest, $n);
             }
-            if ($rest !== '') $w(base64_encode($rest));
-        } finally {
-            fclose($fp);
         }
+        if ($rest !== '') $w(base64_encode($rest));
     }
 
     /**
@@ -1270,7 +1375,8 @@ final class BackupService
         foreach (['meta.json', ...$this->potFiles()] as $file) {
             if ($this->store->exists($file)) $bytes += (int)@filesize($this->store->path($file));
         }
-        foreach ($this->intervalIds() as $id) $bytes += (int)@filesize($this->store->path(IntervalService::DIR . "/$id.json"));
+        $index = $this->store->exists(IntervalService::INDEX) ? $this->store->read(IntervalService::INDEX, []) : [];
+        foreach ($this->intervalIds($index) as $id) $bytes += (int)@filesize($this->store->path(IntervalService::DIR . "/$id.json"));
         foreach ($this->attachmentFiles() as $id => $path) $bytes += 4 * (int)ceil((int)@filesize($path) / 3) + strlen($id) + 6;
         return $bytes;
     }

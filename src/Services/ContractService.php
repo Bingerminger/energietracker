@@ -268,7 +268,13 @@ final class ContractService
         return null;
     }
 
+    /** v3.15.1 (#158) — im Stapel (JsonStore::batch) wie eine Rechnung: Wird die Anfrage abgewiesen, entsteht auch kein Zähler. */
     public function create(string $utility, array $input): array
+    {
+        return $this->store->batch(fn(): array => $this->createNow($utility, $input));
+    }
+
+    private function createNow(string $utility, array $input): array
     {
         // F1005 — pv_erzeugung ist rein statistisch (Wechselrichter-Stand);
         // ein Vertrag dort wäre semantisch unsinnig. Hart ablehnen, bevor
@@ -935,13 +941,16 @@ final class ContractService
      * wahlweise Modul 3 `grid_tou`), sonst null. Die Prüfung des Messentgelts (Rights\BillChecks::metering, § 30 Abs. 1
      * Nr. 4 MsbG: „Vereinbarung nach § 14a“, gleich welches Modul) und die Karte „§ 14a: Modul 1 oder 2?“
      * (Para14aService) fragen nur hier.
+     * v3.15.1 (#149) — an einem Tag: Modul 1 gilt ab seinem Eintrag und solange er einen Betrag über 0 hat. Bis v3.15.0 genügte
+     * irgendein Eintrag, auch einer für das nächste Jahr oder ein mit 0 € beendeter. Modul 2 hat kein Datum.
      *
      * @param array<string,mixed> $contract
      */
-    public static function gridModuleOf(array $contract): ?int
+    public static function gridModuleOf(array $contract, string $on): ?int
     {
         if (($contract['grid_module2'] ?? null) === true) return 2;
-        return !empty($contract['grid_reduction']) ? 1 : null;
+        $now = self::entryOn(array_filter((array)($contract['grid_reduction'] ?? []), 'is_array'), 'eur_per_year', $on);
+        return $now !== null && (float)$now['eur_per_year'] > 0 ? 1 : null;
     }
 
     /**
@@ -1578,6 +1587,18 @@ final class ContractService
     }
 
     /**
+     * v3.15.1 (#139) — Nennt die Zeile genau einen Termin und einen Rhythmus von zwei oder drei Monaten, ist er der erste
+     * Termin, nicht der einzige im Jahr: Die Raten laufen von ihm aus im Rhythmus der Zeile. Bis 3.15.0 zählte die App nur
+     * eine Rate im Jahr. Eine Zeile mit einem Termin ohne Rhythmus bleibt, wie sie ist (eine Rate an ihrem Tag, danach
+     * jährlich): So trägt man eine einzelne Zahlung ein. Zwei und mehr Termine: installments(), {@see shortPlan()}.
+     */
+    public static function anchorDate(array $row): ?string
+    {
+        $dates = self::planDates($row);
+        return count($dates) === 1 && self::everyMonths($row) > 1 ? $dates[0] : null;
+    }
+
+    /**
      * v3.14.0 — Ein Plan mit genannten Terminen, die kein ganzes Jahr decken (typisch der erste Plan nach einem Einzug):
      * Nach dem letzten Termin schreibt installments() die Raten im Takt des Plans fort und markiert sie als „angenommen“,
      * solange die Zeile die letzte des Plans ist: Mit einer neuen Zeile (dem neuen Plan aus der Rechnung) entfällt die
@@ -1683,6 +1704,8 @@ final class ContractService
      * {@see INHERITED_DATES}): im Jahr der Sonderzahlung die Termine ab ihrem Beginn, danach jährlich alle Termine des
      * Plans, auch die vor ihrem Beginn, bis zur nächsten Zeile. Liegt ihr Beginn nach dem letzten Termin, sind es von
      * Anfang an die Termine des Plans ein Jahr später.
+     * v3.15.1 (#139) — ein einzelner Termin mit Rhythmus ist der Beginn der Raten ({@see anchorDate()}), auch in der Zeile
+     * einer Sonderzahlung: Sie führt dieselben Termine weiter.
      *
      * @param array<int,array<string,mixed>> $plan Abschlagsplan (effectiveAdvanceSchedule)
      * @return list<array{date:string, amount_eur:float, assumed?:true}>
@@ -1702,6 +1725,7 @@ final class ContractService
             $dates = []; $assumed = [];
             $listed = array_values(array_filter(array_map('strval', (array)($r['due_dates'] ?? [])), fn($d) => $d >= $start));
             $short = self::shortPlan($r);
+            $anchor = self::anchorDate($r);
             // v3.14.0 — die Zeile einer Sonderzahlung „mit Auswirkung“ in einem Jahresplan: Jährlich wiederholt werden alle
             // Termine des Plans, die vor ihrem Beginn zählen erst im Folgejahr. Bis dahin fehlten dort die Raten vor ihrem
             // Beginn (neuer Betrag ab Juli: keine Raten von Februar bis Juni), und nach dem letzten Termin zählte die Zeile
@@ -1718,7 +1742,7 @@ final class ContractService
                     if ($x >= $hi) break;
                     if ($x >= $lo) $assumed[$x] = true;
                 }
-            } elseif ($yearly !== []) {
+            } elseif ($yearly !== [] && $anchor === null) {
                 $last = max($yearly);
                 foreach ($yearly as $d) {
                     for ($k = 0; $k <= 100; $k++) {
@@ -1740,7 +1764,7 @@ final class ContractService
             } else {
                 $every = self::everyMonths($r);
                 for ($k = 0; $k <= 1200; $k++) {
-                    $x = self::addMonthsClamped($start, $k * $every);
+                    $x = self::addMonthsClamped($anchor ?? $start, $k * $every);
                     if ($x >= $hi) break;
                     if ($x >= $lo) $dates[$x] = true;
                 }
@@ -2073,6 +2097,8 @@ final class ContractService
      * Tag im Jahr; der 29.02. außerhalb eines Schaltjahrs wird der 28.02.), dazu deren Rhythmus. So wie die Sonderzahlung
      * „mit Auswirkung“ den Plan weiterführt. Nicht, wenn die neue Zeile einen anderen Rhythmus nennt. Vorhandene Zeilen
      * bleiben, wie sie sind (nur beim Anlegen, nicht im Rechenweg).
+     * v3.15.1 (#139) — hat die Zeile davor nur einen Termin ({@see anchorDate()}), ist es der erste ihrer Reihe: Die neue
+     * Zeile erbt den Rhythmus und den nächsten Termin dieser Reihe ab ihrem Beginn, nicht denselben Tag im Jahr.
      *
      * @param list<array<string,mixed>> $rows normalizeAdvancePayments(), aufsteigend
      * @param array<string,true> $known `from` der gespeicherten Zeilen
@@ -2093,6 +2119,13 @@ final class ContractService
             if ($prevEvery <= 1) continue;
             if (isset($row['every_months']) && (int)$row['every_months'] !== $prevEvery) continue;
             $from = (string)$row['from'];
+            $anchor = self::anchorDate($prev);
+            if ($anchor !== null) {
+                for ($k = 0, $next = $anchor; $next < $from && $k <= 1200; $k++) $next = self::addMonthsClamped($anchor, ($k + 1) * $prevEvery);
+                $rows[$i]['every_months'] = $prevEvery;
+                if ($next > $from) $rows[$i]['due_dates'] = [$next];   // fällt er auf den Beginn, zählt die Zeile von dort
+                continue;
+            }
             $y = (int)substr($from, 0, 4);
             $dates = [];
             foreach ((array)$prev['due_dates'] as $d) {
@@ -2393,6 +2426,37 @@ final class ContractService
         if ($bp === null && $cap === null && $met === null && $red === null) return null;
         return ($bp ?? 0.0) + ($cap !== null ? (float)$c['capacity_kw'] * $cap / 12 : 0.0) + ($met !== null ? $met / 12 : 0.0)
             - ($red !== null ? $red / 12 : 0.0);
+    }
+
+    /**
+     * v3.15.1 (#134) — feste Kosten je Monat **neben dem Grundpreis**, die ein Angebot im Vergleich mit dem heutigen Vertrag
+     * trägt. Die eine Regel für alle Vergleiche (Werkstatt, dynamischer Tarif, Rückblick, Wechsel prüfen); den Grundpreis
+     * legt jeder Aufrufer wie bisher selbst dazu. Damit ergibt ein Angebot mit den heutigen Preisen überall 0 €.
+     *  - **Netzentgelt-Reduzierung (§ 14a, Modul 1):** immer die des heutigen Vertrags, nie die des Angebots. Sie kommt vom
+     *    Netzbetreiber und gilt für jeden Lieferanten gleich (docs/verstehen/02-strom.md).
+     *  - **Leistungs- und Messpreis (Fernwärme):** die des Angebots; nennt es keine, die des heutigen Vertrags, denn sie
+     *    fallen beim Wechsel nicht weg. Fehlt dem Angebot nur die Anschlussleistung, gilt die heutige.
+     * Liegt der Tag vor dem ersten Eintrag des Angebots, gilt dessen erster (Preisblatt, wie beim Arbeitspreis im Rückblick).
+     *
+     * @param array<string,mixed>      $offer   Angebot; der heutige Vertrag selbst ergibt genau seine eigenen Teile
+     * @param array<string,mixed>|null $current Vertrag, der an diesem Tag gilt; null: ohne Vertrag keine Reduzierung
+     */
+    public function comparableExtrasPerMonthOn(array $offer, ?array $current, string $date): float
+    {
+        $self = $current !== null && ($offer['id'] ?? null) !== null && ($offer['id'] ?? null) === ($current['id'] ?? null);
+        $of = function (string $list, string $field) use ($offer, $current, $date, $self): ?float {
+            $own = array_values(array_filter((array)($offer[$list] ?? []), static fn($e) => is_array($e) && isset($e[$field]) && is_numeric($e[$field])));
+            if ($own === [] || $self) return $current !== null ? $this->valueOnDate($current[$list] ?? [], $field, $date) : null;
+            $v = $this->valueOnDate($own, $field, $date);
+            if ($v !== null) return $v;
+            usort($own, static fn($a, $b) => strcmp((string)($a['from'] ?? ''), (string)($b['from'] ?? '')));
+            return (float)$own[0][$field];
+        };
+        $kw = !empty($offer['capacity_kw']) && !$self ? (float)$offer['capacity_kw'] : (float)($current['capacity_kw'] ?? 0);
+        $cap = $kw > 0 ? $of('capacity_prices', 'eur_per_kw_year') : null;
+        $met = $of('metering_prices', 'eur_per_year');
+        $red = $current !== null ? $this->valueOnDate($current['grid_reduction'] ?? [], 'eur_per_year', $date) : null;
+        return (($cap !== null ? $kw * $cap : 0.0) + ($met ?? 0.0) - ($red ?? 0.0)) / 12;
     }
 
     /** v3.1.0 (CALC-31) — Aufteilung der festen Kosten je Monat (für Tooltip und Rechnungsprüfung). */

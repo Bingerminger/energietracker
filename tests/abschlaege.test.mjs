@@ -72,6 +72,14 @@ t('Hinweis im Dialog: kurzer Plan „danach im Takt des Plans“', C.dueDatesTex
 t('Hinweis im Dialog: Jahresplan wie bisher „danach jährlich zu denselben Tagen“',
   C.dueDatesText(['2026-05-15', '2026-07-15', '2026-09-15', '2026-11-15', '2027-01-15']).endsWith('danach jährlich zu denselben Tagen'));
 
+// v3.15.1 (#139) — ein einzelner Termin mit Rhythmus ist der erste, nicht der einzige im Jahr (InboxSingleDueDateTest)
+const single = JSON.parse(readFileSync(resolve(ROOT, 'tests', 'fixtures', 'advance-plans.json'), 'utf8')).single_dates;
+t('gemeinsame Fälle mit einem Termin, mit und ohne Rhythmus', single.some(c => c.goes_on) && single.some(c => !c.goes_on));
+for (const c of single) {
+  const text = C.dueDatesText([c.date], c.every_months);
+  t(`ein Termin: ${c.name}`, c.goes_on ? text.includes('danach im Takt des Plans') : text.endsWith('danach jährlich zu denselben Tagen'), text);
+}
+
 // v3.14.0 — Sonderzahlung „mit Auswirkung“: Ihre Zeile erbt alle Termine des Plans. Der Dialog zeigt die Termine an der
 // Abschlagszeile; „danach jährlich zu denselben Tagen“ gilt im Jahr danach für alle Termine, auch mit dem neuen Betrag
 // (SpecialPaymentPlanDatesTest rechnet dieselben Fälle). Eine Sonderzahlung macht aus einem Jahresplan keinen kurzen.
@@ -398,6 +406,56 @@ console.log('Kachel „Abschläge“ ohne Abschlag: kein Saldo (v3.15.0, #122)')
   const src = readFileSync(resolve(ROOT, 'public/js/views/utility.js'), 'utf8');
   t('die Kachel nutzt die Regel vor dem Saldo', /: noAdvanceTile \? `<div class="kpi__sub muted" data-role="kpi-balance-no-advance">\$\{escapeHtml\(t\('utility\.tiles\.noAdvance'\)\)\}<\/div>`/.test(src)
     && src.indexOf('data-role="kpi-balance-no-advance"') < src.indexOf('data-saldo-kind="${yearBalanceView.kind}"'));
+}
+
+console.log('Abschlag mit einem Termin im Vertragsdialog (v3.15.1, #139)');
+{
+  // Die Anleitung „Verträge aus Rechnungen vor v3.15.1“ (anleitungen/posteingang.md): Unter der Zeile steht ein einzelner Tag;
+  // Rhythmus auf „alle 2 Monate“ und gleich zurück auf „jeden Monat“, speichern: Der Termin entfällt. Ohne das bleibt er.
+  const prevFetch = global.fetch;
+  const prevForm = global.FormData;
+  global.FormData = dom.window.FormData;   // das Wasserformular liest seine Felder darüber
+  const wait = async (ok) => { for (let i = 0; i < 80 && !ok(); i++) await new Promise(r => setTimeout(r, 10)); };
+  const root = document.getElementById('modal-root') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'modal-root' }));
+  const save = async (u, existing, turn) => {
+    let sent = null;
+    global.fetch = async (url, opt = {}) => {
+      if (opt.method === 'PATCH' && String(url).includes('/contracts/c1')) {
+        sent = JSON.parse(opt.body);
+        return new Response(JSON.stringify({ success: true, data: { ...existing, ...sent } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return prevFetch(url, opt);
+    };
+    C.dispatchContractModal(u, [{ id: 'm1', name: 'Haus', devices: [], active: true }], existing, [existing], []);
+    await wait(() => document.querySelector('.modal [data-act="save"]'));
+    const modal = document.querySelector('.modal');
+    for (const f of modal.querySelectorAll('form')) for (const e of f.elements) {   // JSDOM kennt `form.provider` nicht
+      if (e.name && !(e.name in f)) Object.defineProperty(f, e.name, { get: () => f.elements.namedItem(e.name), configurable: true });
+    }
+    const note = modal.querySelector('[data-role="due-note"]')?.textContent.trim() || '';
+    const sel = modal.querySelector('[data-group="advance_payments"] [data-role="every"], [data-field="every_months"]');
+    if (turn) for (const v of ['2', '1']) { sel.value = v; sel.dispatchEvent(new dom.window.Event('change', { bubbles: true })); }
+    modal.querySelector('[data-act="save"]').click();
+    await wait(() => sent);
+    document.querySelectorAll('.modal [data-act="cancel"]').forEach(b => b.click());
+    root.replaceChildren();
+    document.querySelectorAll('.toast').forEach(n => n.remove());
+    return { note, row: sent?.advance_payments?.[0] };
+  };
+  const advance_payments = [{ from: '2026-05-01', amount_eur: 110, due_dates: ['2026-05-01'] }];
+  const c = { id: 'c1', meter_id: 'm1', provider: 'Testwerke Nordau', start: '2026-01-01', working_prices: [{ from: '2026-01-01', ct_per_kwh: 30 }], base_prices: [], advance_payments };
+  const kept = await save(strom, c, false);
+  t('unter der Zeile steht der einzelne Tag, wie die Anleitung ihn nennt', kept.note === 'Termine laut Rechnung: 01.05.2026, danach jährlich zu denselben Tagen', kept.note);
+  t('Speichern ohne Umstellen lässt den Termin stehen', JSON.stringify(kept.row?.due_dates) === '["2026-05-01"]', JSON.stringify(kept));
+  const turned = await save(strom, c, true);
+  t('Rhythmus umstellen und zurück: der Termin entfällt, der Abschlag ist monatlich', turned.row?.from === '2026-05-01' && Number(turned.row?.amount_eur) === 110
+    && !turned.row?.due_dates?.length && Number(turned.row?.every_months || 1) === 1, JSON.stringify(turned));
+  const water = await save({ key: 'wasser', label: 'Wasser', unit: 'm³', consumption_unit: 'm³', accounting_kind: 'consumption' }, { id: 'c1', meter_id: 'm1',
+    provider: 'Zweckverband Seebach', start: '2026-01-01', trinkwasser: { working_prices: [{ from: '2026-01-01', ct_per_m3: 200 }] }, advance_payments }, true);
+  t('… ebenso im Wasservertrag', water.note.startsWith('Termine laut Rechnung: 01.05.2026') && Number(water.row?.amount_eur) === 110 && !water.row?.due_dates?.length
+    && Number(water.row?.every_months || 1) === 1, JSON.stringify(water));
+  global.fetch = prevFetch;
+  global.FormData = prevForm;
 }
 
 console.log(`\nabschlaege.test: ${pass} bestanden, ${fail} fehlgeschlagen`);

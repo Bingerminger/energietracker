@@ -94,6 +94,7 @@
       "subject": "Beanstandung: Entgelt für den Messstellenbetrieb",
       "body": [
         "für den Messstellenbetrieb an meiner Messstelle weist die Rechnung vom {issued_on} umgerechnet {annual_eur} im Jahr (brutto) aus. Für {device} nennt {norms} für den grundzuständigen Messstellenbetreiber eine Obergrenze von {cap_eur} im Jahr.",
+        { "opt": "Eine Vereinbarung über steuerbare Verbrauchseinrichtungen galt an {module_days} von {checked_days} Tagen, an den übrigen gilt die niedrigere Obergrenze; der genannte Betrag teilt beide nach Tagen." },
         "Bitte prüfen Sie das Entgelt und teilen Sie mir das Ergebnis mit."
       ]
     },

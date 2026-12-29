@@ -21,9 +21,12 @@
 
 .draft-items { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); }
 .draft-item { border: 1px solid var(--border-1); border-radius: var(--r-md); padding: var(--sp-3); min-width: 0; }
+/* v3.15.1 (#156) — schon vorhanden: gepunkteter Rand und gedämpfter Titel. Eine Deckkraft machte auch Abzeichen, Link und
+   Zitat blasser (unter 4,5:1) */
+.draft-item--exists { border-style: dotted; border-color: var(--border-strong); }
 .draft-item--check { border-color: var(--warning); }
 .draft-item--conflict { border-color: var(--danger); }
-.draft-item--exists { opacity: .8; }
+.draft-item--exists .draft-item__title { color: var(--text-2); }
 .draft-item__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .draft-item__pick { display: inline-flex; align-items: baseline; gap: var(--sp-2); cursor: pointer; flex: 1 1 18rem; min-width: 0; }
 .draft-item__pick input { flex: none; width: 1.15rem; height: 1.15rem; }
@@ -60,6 +63,7 @@
 .draft-src.fold--flat { margin: var(--sp-1) 0 0; border-top: 0; font-size: var(--fs-sm); }
 .draft-src > .fold__head, .draft-exists > .fold__head { font-size: var(--fs-sm); color: var(--text-2); }
 .draft-src > .fold__head .fold__btn { min-height: 0; padding-block: var(--sp-1); }
+.draft-field--check .draft-src a { color: var(--accent-text); }   /* v3.15.1 (#156) — auf der gelben Fläche im Dunkeln sonst 4,1:1 */
 .draft-src ul { list-style: none; margin: var(--sp-1) 0 0; padding: 0; display: grid; gap: var(--sp-1); }
 .draft-exists.fold--flat { margin-top: var(--sp-2); font-size: var(--fs-sm); }
 

@@ -58,7 +58,11 @@ Namensfeld und dem bisherigen Passwort an.
 
 Lieber einen eigenen Namen? Lege dich selbst als Person mit der Rolle
 „Verwaltung“ an, melde dich damit an und lösche „admin“. Danach gilt die
-Anmeldung ohne Namen nicht mehr.
+Anmeldung ohne Namen nicht mehr. *(v3.15.1)* Schaltest du die Anmeldung später aus und
+wieder ein, gehört das neue Passwort wieder „admin“: Die App legt ihn dabei neu an, die
+übrigen Personen behalten Rolle und Passwort. Verwaltet schon jemand unter dem Namen
+„admin“, gilt das neue Passwort für diese Person; heißt ein Mitglied so, bekommt der neue
+Zugang den Namen „admin 2“.
 
 Steht das Passwort in der Umgebungsvariable `ET_ADMIN_PASSWORD_HASH`, gehört
 es ebenfalls „admin“. Die App kann es dann nicht ändern, und „admin“ lässt
@@ -263,6 +267,17 @@ Server:
    ```
 
 3. `"mode"` wieder auf `"password"` setzen (bzw. `ET_AUTH=off` entfernen).
+
+**Kürzer** *(v3.15.1)*: nach Schritt 1 unter Einstellungen → Zugang und Sicherheit ein
+neues Passwort eintragen und **„Anmeldung einschalten“**. Es gehört „admin“, auch wenn du
+ihn gelöscht hattest; die Personen darunter setzt du danach als „admin“ neu. Mit
+`ET_AUTH=off` fehlt dieses Formular, dort geht dasselbe so, danach die Variable entfernen:
+
+```bash
+curl -X POST -H "Content-Type: application/json" \
+  -d '{"password": "neues-passwort"}' \
+  https://energie.example.org/api.php/api/session/password
+```
 
 ---
 

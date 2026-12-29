@@ -233,6 +233,22 @@ const regMix = RB.mergeRestOf([{ ...regRest, registers: [{ meter_id: 'g1', name:
 t('je Zählwerk: abgerechnet 0 + 80, die Zeile geht auf', regMix.registers[0].billed === 80
   && /HT 80\s?kWh = 300\s?kWh − 270\s?kWh \+ 50\s?kWh/.test(RB.registerFormula(regMix)), RB.registerFormula(regMix));
 
+// v3.15.1 (#153) — Minus im selben Ableseabstand verrechnet: März 3.720 − 930 − 1.830 = 960, Juli 620 − 930 + 310 = 0
+const settledMar = { measured: 3720, rest: 2790, billed: 960, settled_kwh: -1830, submeters: [{ meter_id: 'w', name: 'Warmwasser', kwh: 930 }] };
+const settledJul = { measured: 620, rest: -310, billed: 0, settled_kwh: 310, submeters: [{ meter_id: 'w', name: 'Warmwasser', kwh: 930 }] };
+const st1 = RB.restNoteText(settledMar);
+t('verrechnet: die Zeile geht auf (960 = 3.720 − 930 − 1.830), mit dem Satz dazu', /960\s?kWh = 3\.720\s?kWh gemessen − 930\s?kWh Warmwasser − 1\.830\s?kWh\./.test(st1)
+  && /1\.830\s?kWh sind mit anderen Tagen zwischen denselben zwei Ablesungen verrechnet/.test(st1) && !/Ablesungen prüfen/.test(st1), st1);
+const st2 = RB.restNoteText(RB.mergeRestOf([settledJul, { measured: 3720, rest: 2790, submeters: [{ meter_id: 'w', name: 'Warmwasser', kwh: 930 }] }]));
+t('verrechnet zugunsten des Zeitraums: „+ 310 kWh“', /2\.790\s?kWh = 4\.340\s?kWh gemessen − 1\.860\s?kWh Warmwasser \+ 310\s?kWh\./.test(st2) && /310\s?kWh sind mit anderen Tagen/.test(st2), st2);
+const st0 = RB.restNoteText(settledJul);
+t('auch ein Zeitraum ganz im Sommer geht auf: 0 = 620 − 930 + 310', /: 0\s?kWh = 620\s?kWh gemessen − 930\s?kWh Warmwasser \+ 310\s?kWh\./.test(st0), st0);
+const stYear = RB.mergeRestOf([settledMar, settledJul, { measured: 1000, rest: -520, billed: 1000, settled_kwh: 1520, submeters: [{ meter_id: 'w', name: 'Warmwasser', kwh: 1520 }] }]);
+const st3 = RB.restNoteText(stYear);
+t('gleicht es sich im Zeitraum aus, sagt der Hinweis nichts dazu', Math.abs(stYear.settled_kwh) < 1e-9 && !/verrechnet/.test(st3) && /1\.960\s?kWh = 5\.340\s?kWh gemessen − 3\.380\s?kWh Warmwasser\./.test(st3), st3);
+const stReg = RB.registerFormula({ registers: [{ meter_id: 'a', name: 'Zähler A', measured: 3720, deducted: 930, rest: 2790, billed: 960, settled_kwh: -1830 }] });
+t('je Zählwerk geht die Zeile auf', /Zähler A 960\s?kWh = 3\.720\s?kWh − 930\s?kWh − 1\.830\s?kWh/.test(stReg), stReg);
+
 console.log('Assistent');
 const W = await import(`${JS}/components/concept-wizard.js`);
 t('fünf Schritte: Aufbau, Schaltbild, Zähler, Verträge, Zusammenfassung', W.CONCEPT_STEPS.join() === 'setup,layout,meters,contracts,summary');

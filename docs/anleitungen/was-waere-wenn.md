@@ -37,6 +37,9 @@ ein? Die Treppe oben zeigt den **Betrag im Monat** je Stufe und ist zugleich der
   Stufe ergeben diesen Betrag, auf der Seite wie im Bericht. **Stufen und Unterschiede sind je für sich gerundet und
   können um 1 € auseinanderliegen**, ebenso die Zeile „Auffüllen“ unter „Unser Monat“ (Stufe 3 plus das, was aufs Ersparte zurückgeht).
 - **Die Investition zählt gegen Stufe 2**, nie gegen heute: Sparen schönt keine Anschaffung.
+- **Suche abbrechen** *(v3.15.1)*: Dauert die Suche nach Vorschlägen zu lange, brich sie mit **Abbrechen** ab. Die Seite steht
+  dann ohne Vorschläge da, **Selbst daran drehen** rechnet weiter. Unter „Vorschläge“ startet **Erneut versuchen** die Suche
+  neu, ein anderes Budget oder ein anderer Rahmen ebenso.
 - **Werte mit Herkunft:** Unter **„Preise und Werte, alle vorbelegt“** trägt jedes Feld eine Marke: gemessen, aus
   eurem Haus, Richtwert mit Stand, Annahme der App, eigener Wert oder **fehlt**. Was fehlt, bleibt leer, die App setzt
   keine eigene Zahl ein. Ein eigener Wert hat „zurück zum Vorschlag“.
@@ -48,11 +51,18 @@ ein? Die Treppe oben zeigt den **Betrag im Monat** je Stufe und ist zugleich der
   (Marktlokation) nur einmal:** Geräte hinter dem Haushaltszähler teilen es, ein Gerät mit eigenem Zählpunkt bekommt es
   dort noch einmal. Den **Netz-Arbeitspreis** nimmt die Werkstatt aus dem Modul-1-Betrag eines Vertrags (der Rechenweg nennt ihn),
   sonst fehlt er unter „Preise und Werte“. Rechnung wie die Karte [Modul 1 oder 2?](../verstehen/02-strom.md#modul-1-oder-2-v3150).
+- **Mit der Tastatur** *(v3.15.1)*: Nach jeder Eingabe bleibt der Fokus am Regler, Feld oder Knopf, auch wenn die Seite
+  dabei neu zeichnet. Verschwindet der Knopf mit dem Druck, etwa „zurück zum Vorschlag“, geht er auf das Feld daneben.
 - **Variante merken:** bis zu drei Varianten nebeneinander, grün ist der beste Wert je Zeile.
 - **Bezahlt:** „nach 8 Jahren und 6 Monaten“; trägt sich eine Wahl vom ersten Monat an (etwa mit Kredit ohne
   Erspartes), steht dort **„ab dem ersten Monat günstiger“**.
+- **Kredit über 20 Jahre hinaus** *(v3.15.1)*: Was nach 20 Jahren noch offen ist, zieht die Werkstatt vom Plus ab und nennt
+  es. So sind Laufzeiten vergleichbar. „Bezahlt“ rechnet über den ganzen Kredit, darum kann „ab dem ersten Monat
+  günstiger“ neben einem kleinen oder negativen Plus stehen.
 - **Nichts investiert:** „Unser Monat“ zeigt „Heute“ und, wenn Stufe 2 etwas ändert, **„Nach dem Sparen“**.
-- **Mieter** sehen in Stufe 3 nur das Balkonkraftwerk; Geräte und Vertrag stehen in Stufe 2.
+- **Mieter** sehen in Stufe 3 nur das Balkonkraftwerk; Geräte und Vertrag stehen in Stufe 2. *(v3.15.1)* Steht in den
+  Einstellungen **„Ich wohne: zur Miete“**, beginnt die Werkstatt mit **Miete**. Was du unter **Wohnen** selbst antippst,
+  geht auf diesem Gerät vor.
 - **Strom zweimal:** Hat eine Wärmepumpe einen eigenen Vertrag hinter dem Hauptzähler, heißt ihre Zeile
   „Strom (Wärmepumpe)“, auf der Seite wie im Bericht.
 
@@ -63,9 +73,12 @@ ein? Die Treppe oben zeigt den **Betrag im Monat** je Stufe und ist zugleich der
   wie es ist:** Die Hebel von Stufe 2 und die Wahl in Stufe 3 ändern dort nichts. Die Heizlast ist dieselbe Zahl wie der
   Vorschlag für die Leistung einer neuen Wärmepumpe, auf der Seite, im Bericht und für die KI.
 - **Stufe 2:** die Zahl neben jedem Regler, eigene Maßnahmen, Preis von Hand und ein **bestimmtes Angebot** aus
-  „Wechsel prüfen“ statt des günstigsten.
+  „Wechsel prüfen“ statt des günstigsten. *(v3.15.1)* **Weniger Strom** in einer eigenen Maßnahme meint den Haushalt: Eine
+  Wärmepumpe mit eigenem Vertrag spart nicht mit, auch wenn sie hinter dem Hauptzähler hängt. Ohne eigenen Vertrag kennt
+  die App ihren Anteil nicht, dann sinkt ihr Strom mit. **Preis von Hand ohne Grundpreis:** Er bleibt wie heute, der
+  heutige steht blass im Feld; eine eingetragene 0 ist 0 €.
 - **Stufe 3:** alle Annahmen mit Herkunft, warum andere Kombinationen ausschieden, der Betrieb einer neuen
-  Hybridheizung („so oft wie möglich“), das **Smart Meter** einer neuen PV (ohne gilt die Grenze von 50 % der Einspeisung nach dem EEG 2027),
+  Hybridheizung („so oft wie möglich“), das **Smart Meter** einer neuen PV (ohne gilt die Grenze von 50 % der Einspeisung nach dem EEG 2027; nur in Deutschland),
   das **E-Auto** (Strom je 100 km, Laden, gesparter Kraftstoff, Mehrkosten), neue Heizflächen als größere Heizkörper
   oder Fußboden und **„Geld über die Jahre“**: Preisentwicklung je Energie, Wartung, Abzinsung und Ersatz des Speichers.
 - **Ergebnis:** **„So setzt sich Stufe 3 zusammen“** mit dem Rechenweg wie im Bericht, das Bild **„Was bringt jeder
@@ -99,8 +112,8 @@ Daten, keine Beratung. In der Demo liegt er nur für den Anfang der Seite bereit
 
 **Vorschlag der KI** *(v3.15.0)*: Hat ein [KI-Assistent](ki-assistent.md#werkstatt) der Werkstatt etwas vorgeschlagen,
 steht oben eine Karte mit seinem Satz, der Auswahl und den Beträgen. **Ansehen** stellt den Vorschlag unten in den
-Vergleich der Varianten, gerechnet mit euren übrigen Eingaben; **Übernehmen** setzt die Eingaben der Seite, **Verwerfen**
-lehnt ihn ab. Gespeichert wird dabei nichts, ohne Klick ändert sich nichts. Im Beispielhaushalt „Schaufenster“ steht ein
+Vergleich der Varianten, gerechnet mit euren übrigen Eingaben; **Übernehmen** setzt die Eingaben der Seite, bei
+Technik fürs eigene Haus auch **Wohnen** auf Eigenheim, **Verwerfen** lehnt ihn ab. Gespeichert wird dabei nichts, ohne Klick ändert sich nichts. Im Beispielhaushalt „Schaufenster“ steht ein
 vorbereiteter Vorschlag, gekennzeichnet als **Beispiel, ohne KI**.
 
 Die Werkstatt ersetzt keine Planung durch einen Fachbetrieb: Heizlast nach Norm, hydraulischer Abgleich, Förderung,
@@ -183,14 +196,18 @@ wie beim Temperaturversatz der Prognose seit v2.8.0. *(v3.15.0)* **Die Spanne**
 („üblich … bis …“) rechnet dieselbe Heizwärme mit der Heizgrenze ± 1 Grad, mit und
 ohne Heizmodell.
 
-**Maßnahmen wirken nacheinander.** Zweimal 30 % weniger Heizwärme ergibt
-0,7 × 0,7 = 49 % weniger, nicht 60 %. Die Rangliste rechnet jede Maßnahme
+**Maßnahmen wirken nacheinander.** Zweimal 30 % weniger Heizwärme lässt
+0,7 × 0,7 = 49 % übrig, spart also 51 %, nicht 60 %. Die Rangliste rechnet jede Maßnahme
 allein, die Kombination rechnet sie zusammen.
 
 **Tarif.** Ein Angebot wird mit derselben Preisregel wie in der
 [Wechselentscheidung](../referenz/ansichten.md#wechselentscheidung) gerechnet:
 Arbeitspreis × Menge + Grundpreis je Monat, Bonus nicht eingerechnet. Beim
-Wasser (drei Preisbestandteile) bleibt der laufende Vertrag.
+Wasser (drei Preisbestandteile) bleibt der laufende Vertrag. *(v3.15.1)* **Was neben
+dem Grundpreis fest ist, zählt auf beiden Seiten:** Die Reduzierung nach § 14a (Modul 1)
+bleibt bei jedem Lieferanten, Leistungs- und Messpreis der Fernwärme sind die des
+Angebots oder, wenn es keine nennt, die von heute. Ein Angebot mit deinen heutigen
+Preisen ergibt also genau 0 € Unterschied. Das gilt auch in den drei Stufen.
 
 **Modelle.** *Witterungsbereinigt* ist die Prognose. *Wie im Vorjahr* nimmt
 die gemessenen Monate ein Jahr früher (Tagesrate × Tage); fehlt ein Monat,
@@ -384,6 +401,9 @@ Reihenfolge ist fest:
 
 **Was keine Quelle hat, bleibt offen**, mit einem Hinweis, wo du die Zahl
 erfährst. **Den Zuschuss belegt die App nie vor**, er hängt an deinem Antrag.
+*(v3.15.1)* Trägst du eine Förderung ein, zählt sie nur bei einer neuen Heizung und beim
+Dach, zur Miete beim Balkonkraftwerk. Einen Zuschuss für PV oder Speicher rechnest du
+ein, indem du ihren Preis entsprechend kleiner einträgst.
 Eine eigene Zahl geht immer vor. Richtwerte sind Mittelwerte vieler Angebote,
 **kein Angebot für dein Haus**.
 
@@ -406,7 +426,7 @@ Eine eigene Zahl geht immer vor. Richtwerte sind Mittelwerte vieler Angebote,
 | Kilometer eines E-Autos | 11.312 km im Jahr | Kraftfahrt-Bundesamt, Elektro-Pkw 2025, veröffentlicht 09.09.2026 |
 | Verbrauch eines E-Autos | **offen**, Spanne 13,4 bis 29,7 kWh je 100 km mit Ladeverlusten | ADAC Ecotest (Testinstitut), Stand 05.11.2026 |
 | Fernwärme | **offen**; der Versorger muss seine Preise im Internet veröffentlichen | § 1a Abs. 1 AVBFernwärmeV |
-| Einspeisevergütung | **offen**; maßgeblich ist der Satz der Bundesnetzagentur am Tag der Inbetriebnahme | Bundesnetzagentur |
+| Einspeisevergütung | unter 20 kWp 7,00 ct je kWh bei Inbetriebnahme bis 31.07.2027, danach sinkt der Satz alle sechs Monate; ab 20 kWp und bei Inbetriebnahme ab 2031 **offen** (Marktwert) | §§ 21, 48, 49 und 53 EEG 2027; maßgeblich ist die Veröffentlichung der Bundesnetzagentur |
 | Zuschuss | **nie vorbelegt** | dein Antrag |
 
 **Dämmung aus der Physik, nicht aus einer Faustregel.** Für ein Ein- oder
@@ -504,6 +524,8 @@ In der Werkstatt in drei Stufen sucht Stufe 3 (Abschnitt 6d).
 - Lastverschiebung gegen Viertelstundenpreise rechnet sie nicht. Was das Verschieben gebracht hat, zeigt
   [Flexibilität bewerten](flexibilitaet.md).
 - Eigene Werte (Maßnahmen, Preise, Kosten) sind deine Eingaben; was fehlt, bleibt leer.
+- *(v3.15.1)* **Zähler mit einem gemeinsamen Vertrag** (eine Gruppe, etwa HT und NT) rechnen wie ein einzelner Zähler. Haben zwei
+  Gaszähler je einen eigenen Vertrag, zählen beide in „Heute“, eine neue Heizung ersetzt aber nur den ersten.
 
 ## 9. Für Entwickler
 

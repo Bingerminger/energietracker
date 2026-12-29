@@ -495,6 +495,15 @@ function renderResult(u, result, container, card = null) {
         <span> · <a href="#/utility/${escapeHtml(encodeURIComponent(u.key))}/contracts" data-role="fc-add-advance">${escapeHtml(t('utility.tiles.addAdvance'))}</a></span>
       </div>
       ${calibNote}` : '';
+  // v3.15.1 (#136) — die Karte nennt keine Erwartung (Einspeisung mit Abschlagsplan `feed_in_outlook_missing`, sonst
+  // `projection_missing`, etwa Wasser ohne Abschlag vor der ersten Ablesung des Jahrs): dieselbe Aussage, nicht ersatzweise der Saldo
+  // der Prognosemonate
+  const cardNoOutlookHtml = (card?.feed_in_outlook_missing || card?.projection_missing) && (card.settle_on || card.effective_end) ? `
+      <div class="infobox infobox--info fc-card-balance" style="margin-bottom: var(--sp-3)" data-role="fc-card-balance" data-no-outlook>
+        ${escapeHtml(t('forecast.balanceCard', { date: fmt.date(card.settle_on || card.effective_end) }))}
+        <strong>${escapeHtml(t(card.feed_in_outlook_missing ? 'utility.feedInPlan.noOutlook' : 'utility.balance.tooFewReadings'))}</strong>
+        <span class="muted"> ${escapeHtml(tp('forecast.balanceCardNote', fc.length, { count: fc.length, month: fc[0] ? fmt.month(fc[0].ym) : '–' }))}</span>
+      </div>` : '';
   tbl.innerHTML = `
     ${cardNoAdvHtml || cardProvHtml || (cardBal != null ? `
       <div class="infobox ${cardUnc ? 'infobox--info' : toneOf(balanceView(cardBal, u, fmt.eur, 'outlook'))}"
@@ -505,7 +514,7 @@ function renderResult(u, result, container, card = null) {
         <span class="muted"> ${escapeHtml(tp('forecast.balanceCardNote', fc.length, { count: fc.length, month: fc[0] ? fmt.month(fc[0].ym) : '–' }))}</span>
       </div>
       ${calibNote}
-    ` : hasFinance && lastBalance != null ? `
+    ` : cardNoOutlookHtml ? cardNoOutlookHtml : hasFinance && lastBalance != null ? `
       <div class="infobox ${toneOf(balanceView(lastBalance, u, fmt.eur, 'outlook'))}"
            style="margin-bottom: var(--sp-3)" data-role="fc-end-balance">
         ${escapeHtml(t('forecast.balanceLabel'))}

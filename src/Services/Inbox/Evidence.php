@@ -551,6 +551,12 @@ final class Evidence
         return $out;
     }
 
+    /** v3.15.1 (#140) — Druckt das Zitat „0 %“? percentsIn() nennt 0 nicht als Satz, sie schließt aber jeden anderen aus. */
+    private static function printsZeroPercent(string $normQuote): bool
+    {
+        return preg_match('/(?<![\d.,])0{1,2}(?:[.,]0{1,2})?\s*%/u', $normQuote) === 1;
+    }
+
     /**
      * Steuer eines Preises, wenn sie gelesen ist: Satz und ob der Preis netto
      * dasteht. Gelesen heißt: Der Satz steht im Zitat (nennt das Modell einen
@@ -563,6 +569,8 @@ final class Evidence
      * v3.7.0 (treffsicher, Nachbesserung 3) — `$read`: ein Satz, den die Prüfung
      * der Auslesung im Dokument gelesen hat (Steuerspalte oder die eine
      * Umsatzsteuerzeile, readRates()); er gilt nur, wenn im Zitat kein Satz steht.
+     * v3.15.1 (#140) — eine gedruckte „0 %“ ist ein Satz im Zitat: `$read` gilt dann nicht, und neben einem zweiten Satz
+     * ist die Wahl ohne Angabe des Modells offen wie bei zwei Sätzen.
      *
      * @return array{vat_pct: float, net: bool}|null
      */
@@ -571,11 +579,12 @@ final class Evidence
         $q = self::normalizeText((string)$quote);
         if ($q === '') return null;
         $rates = self::percentsIn($q);
-        if ($rates === [] && $read !== null) $rates = [$read];
+        $zero = self::printsZeroPercent($q);
+        if ($rates === [] && $read !== null && !$zero) $rates = [$read];
         $rate = null;
         if (is_numeric($vat)) {
             foreach ($rates as $r) if (abs($r - (float)$vat) < 0.001) $rate = $r;
-        } elseif (count($rates) === 1) {
+        } elseif (count($rates) === 1 && !$zero) {
             $rate = $rates[0];
         }
         if ($rate === null) return null;
@@ -610,7 +619,51 @@ final class Evidence
     {
         $v = (array)($item['value'] ?? []);
         if (self::againstHead(self::foundQuote($item), $v['basis'] ?? null, $item)) return null;   // v3.15.0
-        return self::taxOf(self::foundQuote($item), $v['basis'] ?? null, $v['vat_pct'] ?? null, self::readOf($item));
+        $tax = self::taxOf(self::foundQuote($item), $v['basis'] ?? null, $v['vat_pct'] ?? null, self::readOf($item));
+        return $tax !== null && $tax['net'] && self::rateOfOtherSection($item) ? null : $tax;   // v3.15.1 (#140)
+    }
+
+    /**
+     * v3.15.1 (#140) — Kann der Satz dieses Wasserpreises zu einer anderen Sparte gehören? Die Rechnung nennt ihn nur in
+     * ihrer Umsatzsteuerzeile oder einer Überschrift (`vat_read.from: line`) und führt mehrere Sparten
+     * (`vat_read.shared`, markSharedRate()): Trinkwasser mit 7 % und Abwasser ohne Umsatzsteuer stehen oft auf einem
+     * Bescheid. Ein Nettopreis wird damit nicht umgerechnet und bleibt offen; ein Bruttopreis steht schon da, wie er
+     * gilt. Hat die Person den Eintrag entschieden (ItemEdits) und nennt er einen Satz, gilt er.
+     *
+     * @param array<string,mixed> $item
+     */
+    private static function rateOfOtherSection(array $item): bool
+    {
+        if (empty($item['vat_read']['shared']) || self::percentsIn((string)self::foundQuote($item)) !== []) return false;
+        $decided = !empty($item['confirmed']) || ($item['origin'] ?? null) === 'corrected';
+        return !($decided && is_numeric($item['value']['vat_pct'] ?? null));
+    }
+
+    /**
+     * v3.15.1 (#140) — `vat_read.shared` an den Wasserpreisen und Teilmengen einer Rechnung mit mehreren Sparten, deren Satz
+     * nur aus der Umsatzsteuerzeile stammt. Neu bestimmt bei jedem refine(): So gilt die Regel auch für schon ausgelesene
+     * Dokumente. Eine Zeile ohne erkannte Sparte zählt als eigene.
+     *
+     * @param array<string,array<string,mixed>> $fields
+     * @return array<string,array<string,mixed>>
+     */
+    private static function markSharedRate(array $fields): array
+    {
+        $water = [];
+        foreach (['water_prices', 'quantity_parts'] as $list) {
+            foreach ((array)($fields[$list]['items'] ?? []) as $i => $it) {
+                $v = (array)($it['value'] ?? []);
+                // Teilmengen gibt es auch in kWh; Wasser erkennt man an Sparte, m³ oder € je m³
+                if ($list === 'quantity_parts' && !isset($v['section']) && !isset($v['m3']) && !isset($v['eur_per_m3'])) continue;
+                $water[] = [$list, $i, (string)($v['section'] ?? '')];
+            }
+        }
+        $shared = count(array_unique(array_column($water, 2))) > 1;
+        foreach ($water as [$list, $i]) {
+            unset($fields[$list]['items'][$i]['vat_read']['shared']);
+            if ($shared && ($fields[$list]['items'][$i]['vat_read']['from'] ?? null) === 'line') $fields[$list]['items'][$i]['vat_read']['shared'] = true;
+        }
+        return $fields;
     }
 
     /**
@@ -627,6 +680,23 @@ final class Evidence
         $lost = array_intersect(['quote_not_found', 'no_quote'], (array)($f['reasons'] ?? [])) !== [] || ($f['quote_found'] ?? true) === false;
         if ($q === null || !$lost) return $q;
         return is_string($f['found_parts'] ?? null) ? $f['found_parts'] : null;
+    }
+
+    /**
+     * v3.15.1 (#140) — Grundversorgung (true) oder Sondervertrag (false), nur mit Beleg: Das Zitat steht im Dokument und
+     * nennt eines der Wörter dafür (InboxSchema `hints`). Bis 3.15.0 galt auch ein bloßes „nein“ des Modells ohne Zitat;
+     * der Vertrag bekam „Sondervertrag“, obwohl die Rechnung nichts dazu sagte. Eine Angabe der Person (`edits`) gilt ohne.
+     *
+     * @param array<string,mixed> $entry Eintrag des Posteingangs
+     */
+    public static function basicSupply(array $entry): ?bool
+    {
+        $value = Proposals::value($entry, 'basic_supply');
+        if (!is_bool($value) || Proposals::flagged($entry, 'basic_supply')) return null;
+        if (array_key_exists('basic_supply', (array)($entry['edits'] ?? []))) return $value;
+        $quote = self::normalizeText((string)self::foundQuote((array)($entry['extraction']['fields']['basic_supply'] ?? [])));
+        $words = InboxSchema::fields((string)($entry['type'] ?? 'invoice'))['basic_supply']['hints'][$value ? 'true' : 'false'] ?? [];
+        return array_filter($words, fn(string $w): bool => str_contains($quote, $w)) !== [] ? $value : null;
     }
 
     /**
@@ -1326,6 +1396,7 @@ final class Evidence
             $present[$name] = !self::absent($f);
             $fields[$name] = $f;
         }
+        $fields = self::markSharedRate($fields);   // v3.15.1 (#140)
         $needed = InboxSchema::needed($type, $present);
         foreach ($fields as $name => $f) {
             if (!is_array($f)) continue;
@@ -1620,12 +1691,17 @@ final class Evidence
                 // Passt eine Lesart des Werts zu einem Zahlwort des Zitats, gilt die
                 // deutsche Lesart dieses Worts: „13.580“ im Zitat ist 13580, auch
                 // wenn das Modell 13.58 schrieb.
+                $hits = [];
                 foreach (self::numberTokens($quote) as $tok) {
-                    foreach ($cands as $c) {
-                        foreach ($tok as $q) if (self::sameNumber($c, $q)) return [round($tok[0], 6), true];
-                    }
+                    foreach ($cands as $c) foreach ($tok as $q) if (self::sameNumber($c, $q)) { $hits[] = $tok[0]; break 2; }
                 }
-                return [round(abs($cands[0]), 6), false];
+                if ($hits === []) return [round(abs($cands[0]), 6), false];
+                // v3.15.1 (#140) — Tragen Menge und Preis dieselben Ziffern („9.200 kWh x 9,20 ct/kWh“), passt beides zu einer
+                // Lesart. Zuerst gilt die Zahl, die wie der Wert zu lesen ist, erst danach die erste andere. Eine JSON-Zahl
+                // trägt die Schreibweise der Rechnung nicht mehr (9.2 kann „9,20“ und „9.200“ sein): Dann bleibt das Feld offen.
+                $exact = array_values(array_filter($hits, fn(float $h): bool => self::sameNumber($cands[0], $h)));
+                $unclear = !is_string($raw) && array_filter($hits, fn(float $h): bool => !self::sameNumber($hits[0], $h)) !== [];
+                return [round($exact[0] ?? $hits[0], 6), !$unclear];
             case 'bool':   // v3.7.0 (treffsicher, Nachbesserung 4) — Ablese-Art; entschieden wird am Zitat (readEstimates)
                 if (is_bool($raw)) return [$raw, true];
                 $s = is_scalar($raw) ? strtolower(trim((string)$raw)) : '';

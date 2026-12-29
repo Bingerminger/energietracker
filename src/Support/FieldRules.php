@@ -352,8 +352,16 @@ final class FieldRules
         return self::normalize($row, $pot);
     }
 
-    /** @var array<string, array{0:string, 1:array{0:list<array<array-key,mixed>>, 1:list<array<string,mixed>>}}> Pfad → [Schlüssel, Sicht] */
+    /** @var array<string, array{0:string, 1:array{0:list<array<array-key,mixed>>, 1:list<array<string,mixed>>, 2:array<array-key,mixed>}, 2:string, 3:?array<int,true>}> Pfad → [Schlüssel, Sicht, Topf, Zeilen, die nicht unverändert gelten (null: keine Liste)] */
     private static array $views = [];
+
+    /** v3.15.1 (#160) — geprüfte Datensätze seit reset(), für Tests des Aufwands (wie JsonStore::diskWrites) */
+    private static int $checked = 0;
+
+    public static function checked(): int
+    {
+        return self::$checked;
+    }
 
     /**
      * v3.14.0 — Vergisst alle gemerkten Sichten ({@see view()}). Im Betrieb nie nötig: Jede Anfrage beginnt mit leerem
@@ -364,6 +372,7 @@ final class FieldRules
     public static function reset(): void
     {
         self::$views = [];
+        self::$checked = 0;
     }
 
     /**
@@ -372,6 +381,10 @@ final class FieldRules
      * Gemerkt je Datei und Stand (Schreibzähler des Stores, Größe und Zeit der Datei): Eine Anfrage liest Ablesungen
      * oft dutzendfach, die Prüfung läuft einmal. Ohne Fund sind die Datensätze dieselben wie in der Datei.
      *
+     * v3.15.1 (#160) — nach einem Schreiben an dieser Datei prüft sie nur die Zeilen, die sich geändert haben: Zeilen am
+     * Anfang und am Ende, die dieselben sind wie beim letzten Lesen, gelten weiter. Bis dahin prüfte ein Stapel mit n Ständen
+     * nach jedem Stand alle Ablesungen neu (n mal n).
+     *
      * @return array{0: list<array<array-key,mixed>>, 1: list<array{index:int, id:?string, problems:list<string>, excluded:bool}>, 2: array<array-key,mixed>}
      */
     public static function view(\Energietracker\Storage\JsonStore $store, string $file, string $pot): array
@@ -379,25 +392,81 @@ final class FieldRules
         $path = $store->path($file);
         clearstatcache(true, $path);
         $st = @stat($path);
-        $key = spl_object_id($store) . '|' . $store->generation() . '|' . ($st === false ? '-' : $st['size'] . '|' . $st['mtime']);
-        if (isset(self::$views[$path]) && self::$views[$path][0] === $key) return self::$views[$path][1];
+        $key = spl_object_id($store) . '|' . $store->generationOf($file) . '|' . ($st === false ? '-' : $st['size'] . '|' . $st['mtime'] . '|' . $st['ino']);
+        $old = self::$views[$path] ?? null;
+        if ($old !== null && $old[0] === $key) return $old[1];
         $rows = $store->read($file, []);
-        $kept = [];
+        if (!is_array($rows)) $rows = [];
+        $n = count($rows);
+        $list = array_is_list($rows);
+        // Zeilen, die beim letzten Lesen unverändert galten und noch dieselben sind: $from am Anfang, ab $to am Ende
+        [$from, $to, $shift, $oldOdd] = [0, $n, 0, []];
+        if ($list && $old !== null && $old[2] === $pot && $old[3] !== null) {
+            [$from, $to, $shift] = self::unchanged($old[1][2], $rows);
+            $oldOdd = $old[3];
+        }
+        $odd = [];      // Zeilen mit Fund oder in anderer Form: die Sicht weicht von der Datei ab
+        $kept = [];     // was die Rechnung für diese nimmt; fehlt sie hier, fällt sie aus der Rechnung
         $issues = [];
-        foreach (is_array($rows) ? $rows : [] as $i => $row) {
+        $judge = static function (int|string $i, mixed $row) use ($pot, &$odd, &$kept, &$issues): void {
+            self::$checked++;
             if (!is_array($row)) {
                 $issues[] = ['index' => (int)$i, 'id' => null, 'problems' => ['not_an_object'], 'excluded' => true];
-                continue;
+                $odd[$i] = true;
+                return;
             }
             $problems = self::problems($row, $pot);
             // ohne Fund in der einen Form: „false“ als Text ist false (die Leser fragen `empty()`)
-            if ($problems === []) { $kept[] = self::normalize($row, $pot); continue; }
+            if ($problems === []) {
+                $same = self::normalize($row, $pot);
+                if ($same !== $row) { $odd[$i] = true; $kept[$i] = $same; }
+                return;
+            }
             $usable = self::usable($row, $pot, $problems);
             $id = $row['id'] ?? null;
             $issues[] = ['index' => (int)$i, 'id' => is_scalar($id) ? (string)$id : null, 'problems' => $problems, 'excluded' => $usable === null];
-            if ($usable !== null) $kept[] = $usable;
+            $odd[$i] = true;
+            if ($usable !== null) $kept[$i] = $usable;
+        };
+        if ($list && $oldOdd === []) {
+            for ($i = $from; $i < $to; $i++) $judge($i, $rows[$i]);
+        } else {
+            foreach ($rows as $i => $row) {
+                if ($list && ($i < $from || $i >= $to) && !isset($oldOdd[$i < $from ? $i : $i - $shift])) continue;
+                $judge($i, $row);
+            }
         }
-        return (self::$views[$path] = [$key, [$kept, $issues, is_array($rows) ? $rows : []]])[1];
+        // ohne Abweichung ist die Sicht die Datei selbst (dieselben Datensätze, nichts doppelt im Speicher)
+        $view = $rows;
+        if ($odd !== [] || !$list) {
+            $view = [];
+            foreach ($rows as $i => $row) {
+                if (!isset($odd[$i])) $view[] = $row;
+                elseif (isset($kept[$i])) $view[] = $kept[$i];
+            }
+        }
+        return (self::$views[$path] = [$key, [$view, $issues, $rows], $pot, $list ? $odd : null])[1];
+    }
+
+    /**
+     * v3.15.1 (#160) — was zwischen zwei Fassungen einer Liste gleich blieb: [Zahl gleicher Zeilen am Anfang, erste Zeile der
+     * neuen Fassung, ab der bis zum Ende alles gleich ist, Verschiebung (neuer minus alter Index am Ende)]. Ein eingefügter,
+     * geänderter oder gelöschter Datensatz liegt dazwischen. Datensätze aus demselben Lesen vergleicht PHP am Verweis.
+     *
+     * @param list<mixed> $old
+     * @param list<mixed> $new
+     * @return array{0:int, 1:int, 2:int}
+     */
+    private static function unchanged(array $old, array $new): array
+    {
+        $m = count($old);
+        $n = count($new);
+        $min = min($m, $n);
+        $from = 0;
+        while ($from < $min && $old[$from] === $new[$from]) $from++;
+        $tail = 0;
+        while ($tail < $min - $from && $old[$m - 1 - $tail] === $new[$n - 1 - $tail]) $tail++;
+        return [$from, $n - $tail, $n - $m];
     }
 
     /**

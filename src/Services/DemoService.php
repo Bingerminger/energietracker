@@ -321,11 +321,14 @@ final class DemoService
         $applied = $failed = 0;
         if ($held !== [] && $this->replay !== null) {
             $this->hold?->put($held);
-            foreach (array_chunk(array_column($held, 'input'), IngestService::BULK_MAX) as $chunk) {
-                $r = ($this->replay)($chunk);
-                $applied += (int)($r['created'] ?? 0) + (int)($r['updated'] ?? 0);
-                $failed += (int)($r['failed'] ?? 0);
-            }
+            // v3.15.1 (#160) — alle Stapel in einem Schreibvorgang je Datei; die Reihenfolge der Stapel bleibt die des Eingangs
+            $this->store->batch(function () use ($held, &$applied, &$failed): void {
+                foreach (array_chunk(array_column($held, 'input'), IngestService::BULK_MAX) as $chunk) {
+                    $r = ($this->replay)($chunk);
+                    $applied += (int)($r['created'] ?? 0) + (int)($r['updated'] ?? 0);
+                    $failed += (int)($r['failed'] ?? 0);
+                }
+            });
         }
         $this->hold?->clear();
         return ['left' => true, 'to' => 'before', 'snapshot' => is_string($auto) ? $auto : null, 'restored' => $name,

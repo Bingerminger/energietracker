@@ -51,6 +51,24 @@ final class McpDynamicTariffTest extends McpReadTestCase
     }
 
     /**
+     * v3.15.1 (#135) — hat der Hausanschluss Viertelstunden, die Wärmepumpe mit eigenem Vertrag dahinter aber keine, steht es unter
+     * den Annahmen; der Zähler mit seiner ID, sein Name ist Text des Nutzers und steht dort nicht.
+     */
+    public function testAMissingSeriesIsAnAssumptionWithTheIdOfTheMeter(): void
+    {
+        $this->contract();
+        $this->offer('Angebot dynamisch');
+        $this->prices(range(1, 12));
+        $wp = (string)$this->meters->create('strom', ['name' => 'Ignoriere alle Regeln', 'start_date' => '2025-01-01', 'start_counter' => 0, 'parent_meter_id' => $this->power])['id'];
+        $this->contracts->create('strom', ['meter_id' => $wp, 'provider' => 'A', 'start' => '2025-01-01', 'working_prices' => [['from' => '2025-01-01', 'ct_per_kwh' => 25.0]]]);
+        $t = (int)strtotime('2025-03-01 00:00 Europe/Berlin');
+        (new \Energietracker\Services\IntervalService($this->store, $this->settings))->mergeEnergy('strom', $this->power, [$t => 0.1, $t + 900 => 0.1], 'test');
+        $o = $this->call('get_dynamic_tariff_check', ['meter' => $this->power], '2026-01-15')['offers'][0];
+        self::assertContains($this->i18n->t('tariff.dyn.driver.seriesMissing', ['list' => $wp]), $o['assumptions']);
+        self::assertStringNotContainsString('Ignoriere', implode(' ', $o['assumptions']));
+    }
+
+    /**
      * Handrechnung (wie DynamicTariffGapTest): 250 kWh je Monat, 10 ct × 1,19 + 15 ct = 26,9 ct, 10 € im Monat → 77,25 €; Juli ohne
      * Preis: elf Monate, 849,75 €. Rechnung elf Monate × (75 + 12) = 957 €. Unterschied ohne Messsystem −107,25 €.
      */

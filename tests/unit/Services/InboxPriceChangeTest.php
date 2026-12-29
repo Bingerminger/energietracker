@@ -47,6 +47,8 @@ final class InboxPriceChangeTest extends ServiceTestCase
     {
         $fields = [];
         foreach ($values as $k => $v) $fields[$k] = ['value' => $v, 'status' => in_array($k, $flagged, true) ? 'check' : 'ok'];
+        // v3.15.1 (#140) — die Versorgungsart gilt nur mit Belegstelle
+        if (isset($fields['basic_supply'])) $fields['basic_supply']['quote'] = $values['basic_supply'] ? 'Sie sind in der Grundversorgung' : 'Sondervertrag';
         return ['type' => 'price_change', 'extraction' => ['fields' => $fields]];
     }
 

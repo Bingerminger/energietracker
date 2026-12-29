@@ -98,7 +98,8 @@ enough.
 Without a starting reading the app asks for one: “Consumption values need a
 starting reading: a reading on … or a start value”.
 
-<!-- doc-claim: counter-midnight -->**Meter readings with a time** *(v3.15.0)*: which value is the reading of a day
+<!-- doc-claim: counter-midnight -->
+**Meter readings with a time** *(v3.15.0)*: which value is the reading of a day
 depends on how densely the values stand in the file. The order of the lines does not matter. Files with dates only stay
 as they were.
 
@@ -142,7 +143,8 @@ deleted there without touching the daily values. A year of quarter hours takes u
   ISO 8601 with time zone, e.g. `2025-03-30T01:00:00+01:00` or `…Z`. A date
   alone works too (daily values) — then choose “the start of the interval”,
   otherwise every value lands on the previous day.
-- <!-- doc-claim: impossible-timestamps -->**A stamp that does not exist**
+- <!-- doc-claim: impossible-timestamps -->
+  **A stamp that does not exist**
   (such as 30/02, 31/04 or 24:30) counts as a line without a date, with a time
   zone too. 24:00 is the end of the day, i.e. 0:00 of the next
   day.<!-- /doc-claim -->

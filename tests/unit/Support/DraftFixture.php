@@ -51,7 +51,7 @@ final class DraftFixture
                 $answer[$name] = ['value' => $items, 'quote' => null, 'page' => null];
                 continue;
             }
-            $hint = $def['kind'] === 'enum' ? ' ' . ($def['hints'][$v][0] ?? '') : '';
+            $hint = $def['kind'] === 'enum' ? ' ' . ($def['hints'][$v][0] ?? '') : ($def['kind'] === 'bool' ? ' ' . ($def['hints'][$v ? 'true' : 'false'][0] ?? '') : '');
             $line = "$name: $v$hint";
             $lines[] = $line;
             $answer[$name] = ['value' => $v, 'quote' => in_array($name, $flag, true) ? 'nicht im Dokument 99' : $line, 'page' => 1];

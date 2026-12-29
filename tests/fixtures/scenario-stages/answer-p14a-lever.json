@@ -146,7 +146,8 @@
                 "meter_id": "m_strom_haushalt",
                 "name": "Haushalt (Bezug)",
                 "unit": "kWh",
-                "behind": null
+                "behind": null,
+                "base_eur_month": 12.9
             },
             {
                 "key": "strom_heat_pump",
@@ -155,7 +156,8 @@
                 "meter_id": "m_strom_waermepumpe",
                 "name": "Wärmepumpe",
                 "unit": "kWh",
-                "behind": null
+                "behind": null,
+                "base_eur_month": 10.9
             },
             {
                 "key": "strom_p14a",
@@ -164,7 +166,8 @@
                 "meter_id": null,
                 "name": null,
                 "unit": "kWh",
-                "behind": null
+                "behind": null,
+                "base_eur_month": null
             },
             {
                 "key": "pv_einspeisung",
@@ -173,7 +176,8 @@
                 "meter_id": null,
                 "name": null,
                 "unit": "kWh",
-                "behind": null
+                "behind": null,
+                "base_eur_month": null
             }
         ],
         "uncounted": [],
@@ -3073,7 +3077,14 @@
                     "own_eur": 3000.0,
                     "saving_eur_year": 154.92,
                     "rate_eur_month": 0.0,
-                    "maintenance_eur_year": 0.0
+                    "maintenance_eur_year": 0.0,
+                    "replacements": [
+                        {
+                            "key": "battery",
+                            "after_years": 15,
+                            "eur": 1350.0
+                        }
+                    ]
                 },
                 "result": {
                     "paid_month": 337

@@ -39,6 +39,9 @@ Consumption = (final_old - prev) + (curr - initial_new)
               \__ remaining path old device __/  \__ new device __/
 ```
 
+*(v3.15.1)* If the meter was replaced more than once between two readings, each
+device in between adds its final reading minus its initial reading.
+
 Future readings (`is_future`) are ignored. For delivery-based utilities (heating
 oil/pellets) the meter difference does not apply — there the consumption is
 energetically balanced (see [Heating oil](05-heizoel.md)).
@@ -123,7 +126,8 @@ configured heating limit.
 
 - when the interval lies within one month (reading on the first, daily readings);
 - when the heating model has fewer than eight intervals or no heating signal;
-- <!-- doc-claim: weather-gaps (WeatherDocsTest) -->for gas, district heating and heat, when
+- <!-- doc-claim: weather-gaps (WeatherDocsTest) -->
+  for gas, district heating and heat, when
   **more than a tenth of the days** of an interval have neither a temperature nor a normal (the climate normal,
   otherwise the average from your own temperature history). If only the temperature is missing, the day counts with
   the degree days of the normal;
@@ -258,6 +262,13 @@ of the year differ; a sentence below the table names the difference and why.
 twice” with “Delete one” (the one with a photo is kept, otherwise the one with a note);
 in “To do” the entry comes before “check”. “Reading is correct” and “Only for the bill”
 apply to both identical readings at once.
+
+**Two different readings on the same day** *(v3.15.1)*: no consumption is lost, the one
+**created last** counts. If a reading “only for the bill”, for example the one on the
+bill, stands next to your own, costs, balance, billing year and the bill check use the
+one for the bill, monthly values and the heating model use your own. On the day of a meter
+replacement both are right: the final reading of the old meter and the initial reading of
+the new one. Up to v3.15.0 the consumption between the two readings was missing.
 
 **A different level, not a reading error:** if consumption was consistently far above
 or below today for at least a year in a row (every sizeable interval at least a quarter
@@ -1654,8 +1665,9 @@ part       = amount of the reading interval × Σ Gt,m (part) / Σ Gt,m (interva
 - **Every cut within a reading interval:** price and contract date, calorific value
   date, boundary of the billing year, the amount the contracts bill per month
   (`billed_kwh`, `billed_by: degree_days`), balance window, submeter deduction, the
-  amount of a year and the CO₂ split within a tenancy. **Retroactively for all
-  years.** The sum over a whole reading interval always stays the same.
+  amount of a year and the CO₂ split, *(v3.15.1)* also for a whole year and as the
+  CO₂ of the billing year. **Retroactively for all years.** The sum over a whole
+  reading interval always stays the same.
 - **No split** without a contract in the interval, on a day without an interval
   (daily readings) and in an interval entirely in summer (all days equal, i.e. by
   days). Monthly values (column “Consumption”), heating model, calibration and

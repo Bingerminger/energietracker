@@ -82,6 +82,41 @@ final class SubmeterRest
         return [$measured, $estimated, max(0, ($b - $a) - $covered - $estDays)];
     }
 
+    /**
+     * v3.15.1 (#153) — Das Minus eines Ableseabstands in ihm selbst verrechnen: `$rest` ist gemessen minus Subzähler je Tag. Teilen
+     * die beiden Zähler ihre Menge verschieden auf die Tage auf (Gradtagzahlen und Tage), ist der Rest an einem Teil der Tage unter
+     * null, obwohl jede Ablesung stimmt. Es geht von den Tagen direkt davor ab, am Anfang des Abstands von denen danach: Die laufende
+     * Summe des Rests fällt nie. Ein Zeitraum, an dessen Grenzen kein Minus offen ist, behält damit genau „gemessen minus Subzähler“.
+     * Nur was über den ganzen Abstand fehlt, bleibt unverrechnet (zweite Liste, auf die Tage unter null verteilt); dann rechnet
+     * der Vertrag nichts.
+     *
+     * @param list<float> $rest Rest je Tag, aufsteigend und ohne Lücke
+     * @return array{0:list<float>,1:list<float>} [abgerechnet je Tag (nie unter null), davon über den Abstand fehlend je Tag]
+     */
+    public static function settle(array $rest): array
+    {
+        $n = count($rest);
+        $sum = [0.0];
+        foreach ($rest as $i => $r) $sum[$i + 1] = $sum[$i] + $r;
+        // Stand der Abrechnung am Anfang jedes Tags: das Kleinste, worauf die laufende Summe danach noch fällt, nie unter null
+        $level = [];
+        $low = INF;
+        for ($i = $n; $i >= 0; $i--) {
+            $low = min($low, $sum[$i]);
+            $level[$i] = max(0.0, $low);
+        }
+        $below = 0.0;
+        foreach ($rest as $r) if ($r < 0) $below -= $r;
+        $missing = $below > 0.0 ? max(0.0, -$sum[$n]) / $below : 0.0;   // Anteil des Minus, der im Abstand keinen Ausgleich findet
+        $billed = []; $short = [];
+        foreach ($rest as $i => $r) {
+            $x = $level[$i + 1] - $level[$i];
+            $billed[] = abs($x - $r) < 1e-9 ? $r : $x;   // ein unberührter Tag bleibt genau, wie er war
+            $short[] = $r < 0 ? -$r * $missing : 0.0;
+        }
+        return [$billed, $short];
+    }
+
     /** Tagesnummer eines ISO-Datums (UTC, ohne Sommerzeitsprung). */
     public static function day(string $date): int
     {
@@ -100,12 +135,14 @@ final class SubmeterRest
      * Elternzähler, je Subzähler die abgezogene Menge, der Rest. Zusätze nur,
      * wenn es sie gibt: `estimated_kwh` (fortgeschrieben), `open_days` (Tage
      * ohne Wert des Subzählers), `short_kwh` (Rest unter null, nicht berechnet).
+     * v3.15.1 (#153) — `settled_kwh`: mit anderen Tagen desselben Ableseabstands verrechnet (settle(), mit Vorzeichen); dann ist
+     * `billed` = `rest` + `short_kwh` + `settled_kwh`. Über den ganzen Abstand ist es null.
      *
      * @param array<string,float> $by Menge je Subzähler-ID
      * @param array<string,string> $names Name je Subzähler-ID
      * @return array<string,mixed>
      */
-    public static function restOf(float $measured, array $by, array $names, float $estimated = 0.0, int $openDays = 0, float $short = 0.0): array
+    public static function restOf(float $measured, array $by, array $names, float $estimated = 0.0, int $openDays = 0, float $short = 0.0, float $settled = 0.0): array
     {
         $subs = [];
         foreach ($by as $id => $kwh) {
@@ -114,10 +151,11 @@ final class SubmeterRest
         $out = ['measured' => round($measured, 1), 'submeters' => $subs, 'rest' => round($measured - array_sum($by), 1)];
         // v3.12.0 — die Menge, die der Vertrag rechnet: der Rest ohne die Abschnitte unter null (rest + short, nie
         // unter null). Bis v3.11 nannte der Hinweis nur `rest` mit Vorzeichen, eine kleinere Zahl als die abgerechnete.
-        $out['billed'] = self::billedOf($out['rest'], $short);
+        $out['billed'] = self::billedOf($out['rest'], $short + $settled);
         if ($estimated > 0.05) $out['estimated_kwh'] = round($estimated, 1);
         if ($openDays > 0) $out['open_days'] = $openDays;
         if ($short > 0.05) $out['short_kwh'] = round($short, 1);
+        if (abs($settled) > 0.05) $out['settled_kwh'] = round($settled, 1);
         return $out;
     }
 
@@ -139,6 +177,7 @@ final class SubmeterRest
                 'deducted' => round($deducted, 1), 'rest' => round((float)($restOf['rest'] ?? 0), 1),
                 'billed' => self::billedFrom($restOf)];   // v3.12.0
         if ((float)($restOf['short_kwh'] ?? 0) > 0.05) $reg['short_kwh'] = round((float)$restOf['short_kwh'], 1);
+        if (isset($restOf['settled_kwh'])) $reg['settled_kwh'] = $restOf['settled_kwh'];   // v3.15.1 (#153)
         return $restOf + ['registers' => [$reg]];
     }
 
@@ -162,6 +201,7 @@ final class SubmeterRest
                 $q['billed'] = round($q['billed'] + self::billedFrom($g), 1);   // v3.12.0 — je Abschnitt nie unter null
                 $short = (float)($q['short_kwh'] ?? 0) + (float)($g['short_kwh'] ?? 0);
                 if ($short > 0.05) $q['short_kwh'] = round($short, 1);
+                $q = self::withSettled($q, (float)($q['settled_kwh'] ?? 0) + (float)($g['settled_kwh'] ?? 0));
                 $regs[$id] = $q;
             }
         }
@@ -184,7 +224,15 @@ final class SubmeterRest
         }
         $open = (int)($acc['open_days'] ?? 0) + (int)($add['open_days'] ?? 0);
         if ($open > 0) $out['open_days'] = $open;
+        $out = self::withSettled($out, (float)($acc['settled_kwh'] ?? 0) + (float)($add['settled_kwh'] ?? 0));
         return $regs === [] ? $out : $out + ['registers' => array_values($regs)];
+    }
+
+    /** v3.15.1 (#153) — `settled_kwh` setzen, oder weglassen, wenn es sich im Zeitraum ausgleicht. */
+    private static function withSettled(array $r, float $settled): array
+    {
+        unset($r['settled_kwh']);
+        return abs($settled) > 0.05 ? $r + ['settled_kwh' => round($settled, 1)] : $r;
     }
 
     /**

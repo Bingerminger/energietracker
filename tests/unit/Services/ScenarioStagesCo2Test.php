@@ -173,7 +173,8 @@ final class ScenarioStagesCo2Test extends ServiceTestCase
             $this->settings->set(['co2_price_eur_t_years' => [2029 => 100]]);
             $fc = $this->consumption->atDate(self::TODAY, fn() => $this->forecast->forMeter('gas', $gas, ['forecast_months' => 60]));
             $r = $this->ask(self::GAS_HP);
-            self::assertSame($fc['co2_scenario']['delta_ct_per_kwh'], $r['co2_scenario']['ct_per_kwh']['gas'], "$year");
+            // v3.15.1 (#150) — die Prognose nennt fünf Stellen, die Werkstatt weiter drei (so steht der Aufschlag im Bericht)
+            self::assertSame(round($fc['co2_scenario']['delta_ct_per_kwh'], 3), $r['co2_scenario']['ct_per_kwh']['gas'], "$year");
             self::assertEqualsWithDelta(self::gasCt(150.0, $price), $r['co2_scenario']['ct_per_kwh']['gas'], 0.0005, "$year von Hand");
             self::assertSame(['settings', 'settings'], [$r['co2_scenario']['origin'], $r['co2_scenario']['from_origin']]);
             // die Zeilen des Rechenwegs: je Kalenderjahr der Aufschlag dieses Jahres

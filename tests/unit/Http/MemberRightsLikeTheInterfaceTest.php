@@ -81,6 +81,42 @@ final class MemberRightsLikeTheInterfaceTest extends HttpServerTestCase
     }
 
     /**
+     * v3.15.1 — Ein Mitglied erfasst an Zählern, die es gibt. Hat eine Verbrauchsart noch keinen, legt ihn die Verwaltung an
+     * (oder ein Schlüssel „Verwalten“, etwa ein eigenes Skript ohne `meter_id`).
+     */
+    public function testMembersRecordAtMetersThatExist(): void
+    {
+        $this->defaultMeters = false;
+        $this->startServer(['language' => 'de', 'weather_auto_fill' => false]);
+        [$admin, $member] = $this->people();
+        $contract = ['provider' => 'Musterwerk', 'start' => '2026-01-01', 'working_prices' => [['from' => '2026-01-01', 'ct_per_kwh' => 9.0]]];
+        $writes = [
+            ['wasser', 'readings', ['date' => '2026-01-01', 'counter' => 12]],
+            ['gas', 'contracts', $contract],
+            ['gas', 'contracts', $contract + ['is_shadow' => true, 'shadow_label' => 'Angebot']],
+            ['fernwaerme', 'bills', ['period_from' => '2025-01-01', 'period_to' => '2025-12-31', 'invoice' => ['energy_kwh' => 5000, 'amount_eur' => 600]]],
+            ['strom', 'periods', ['month' => '2026-01', 'value' => 100]],
+        ];
+        $meters = fn(string $u): array => array_column((array)$this->json('GET', "/api/utility/$u/meters", null, $admin), 'id');
+        foreach ($writes as [$u, $what, $payload]) {
+            foreach ([$payload, ['meter_id' => null] + $payload] as $body) {
+                $r = $this->call($member, 'POST', "/api/utility/$u/$what", $body);
+                self::assertSame([403, 'errors.auth.adminOnly'], [$r['status'], $r['code']], "$u/$what: {$r['body']}");
+                self::assertSame([], $meters($u), "$u/$what");
+            }
+        }
+        // die Verwaltung und ein Schlüssel „Verwalten“ wie bisher
+        self::assertSame(201, $this->call($admin, 'POST', '/api/utility/gas/contracts', $contract)['status']);
+        self::assertSame(['m_gas_default'], $meters('gas'));
+        $key = $this->call($admin, 'POST', '/api/auth/keys', ['name' => 'Skript', 'scope' => 'admin'])['data']['key'];
+        self::assertSame(201, $this->call(["Authorization: Bearer $key"], 'POST', '/api/utility/wasser/readings', ['date' => '2026-01-01', 'counter' => 12])['status']);
+        self::assertSame(['m_wasser_default'], $meters('wasser'));
+        // gibt es den Zähler, erfasst das Mitglied weiter, auch ohne `meter_id`
+        self::assertSame(201, $this->call($member, 'POST', '/api/utility/wasser/readings', ['date' => '2026-02-01', 'counter' => 20])['status']);
+        self::assertSame(201, $this->call($member, 'POST', '/api/utility/gas/contracts', $contract + ['is_shadow' => true, 'shadow_label' => 'Angebot'])['status']);
+    }
+
+    /**
      * v3.15.0 (E29) — die beiden Wege, die mehrere Zähler auf einmal anlegen, nur für die Verwaltung: das Messkonzept
      * übernehmen (`POST /api/metering-concept`) und den Haushalt aus Dokumenten übernehmen (`POST /api/inbox/draft/apply`).
      * Ihre Vorschau schreibt nichts und bleibt für Mitglieder offen.

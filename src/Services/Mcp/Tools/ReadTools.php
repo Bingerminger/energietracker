@@ -163,13 +163,18 @@ final class ReadTools extends ToolGroup
         if ($plugIn && $pb === null) return $out + ['investment_missing' => true];
         // der Nutzen ist so stark wie seine schwächste Zutat: Preis eingetragen, Eigenverbrauch angenommen, Monate verteilt
         $basis = Provenance::weakest('entered', ...array_filter([$pct !== null ? 'assumed' : null, ($pv['interpolation'] ?? null) !== null ? 'distributed' : null]));
-        $since = $pb['commissioned_on'] ?? null;
-        $months = count(array_filter($pv['monthly'] ?? [], fn($r) => $since === null || (string)$r['ym'] >= substr((string)$since, 0, 7)));
+        // v3.15.1 (#155) — die Zahl der Monate hinter dem Nutzen je Jahr kommt aus der Rechnung; Monate ohne Strompreis und vor der
+        // ersten Stromablesung fehlen in beiden Beträgen und stehen als Zahl dabei
+        $months = (int)$pb['months'];
+        $gaps = array_keys(array_filter(['price_missing' => $pb['months_without_price'], 'readings_missing' => $pb['months_without_readings']]));
         $years = $pb['years_to_break_even'] ?? null;
         return $out + array_filter([
             'investment' => Num::money((float)$pb['investment_eur'], $cur, 'entered'),
-            'commissioned_on' => $since,
-            'benefit_since_commissioning' => Num::money((float)$pb['benefit_to_date_eur'], $cur, $basis, ['derived' => true]),
+            'commissioned_on' => $pb['commissioned_on'] ?? null,
+            'months_without_price' => $pb['months_without_price'] ?: null,
+            'months_without_readings' => $pb['months_without_readings'] ?: null,
+            'benefit_since_commissioning' => Num::money((float)$pb['benefit_to_date_eur'], $cur, $basis,
+                ['derived' => true] + ($gaps !== [] ? ['uncertain' => $gaps] : [])),
             'benefit_per_year' => ($pb['avg_benefit_12m_eur'] ?? null) !== null
                 ? Num::money((float)$pb['avg_benefit_12m_eur'], $cur, $months < 12 ? 'estimated' : $basis,
                     ['derived' => true] + ($months < 12 ? ['uncertain' => ['annualised']] : [])) : null,
@@ -718,6 +723,7 @@ final class ReadTools extends ToolGroup
                 'self_consumption' => self::obj(['source' => self::str(['assumed', 'measured', 'missing']), 'assumed_share' => $num], ['source']),
                 'investment_missing' => self::bool(),
                 'investment' => $num, 'commissioned_on' => self::date(),
+                'months_without_price' => self::int(1), 'months_without_readings' => self::int(1),   // v3.15.1 (#155)
                 'benefit_since_commissioning' => $num, 'benefit_per_year' => $num,
                 'break_even' => self::obj(['month' => self::str(), 'reached' => self::bool(), 'projected' => self::bool(), 'years' => $num],
                     ['month', 'reached', 'projected']),

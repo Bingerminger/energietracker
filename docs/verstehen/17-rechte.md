@@ -335,11 +335,17 @@ Gruppe aus dem Jahresverbrauch (Mittel der bis zu drei letzten vollen
 Kalenderjahre, sonst aus der Rechnung hochgerechnet, sonst keine Prüfung), aus
 der Leistung der Einspeisezähler und aus einer Vereinbarung nach § 14a EnWG am
 Vertrag: ein Rabatt nach Modul 1 oder *(v3.15.0)* die Kennung „§ 14a Modul 2:
-eigener Zählpunkt“ am Vertrag eines eigenen Zählpunkts. Mehr als 1 € über der
+eigener Zählpunkt“ am Vertrag eines eigenen Zählpunkts. Modul 1 zählt
+*(v3.15.1)* ab dem Tag, an dem es am Vertrag beginnt, und bis zu einem Eintrag mit
+0 €; beginnt oder endet es im Zeitraum der Rechnung, teilt die App die Grenze nach
+Tagen und sagt es (ab 01.10.: 273 Tage mit 30 € und 92 mit 50 € sind 35,04 €). Bis
+v3.15.0 genügte irgendein Eintrag, auch einer für das nächste Jahr. Mehr als 1 €
+über der
 Grenze ergibt einen Hinweis. Geprüft werden nur
 die Tage ab 2026-01-01; die Beträge älterer Fassungen sind nicht belegt.
 
-<!-- doc-claim: metering-one-year --> **Ein Jahr bleibt ein Jahr** *(v3.13.0)*:
+<!-- doc-claim: metering-one-year -->
+**Ein Jahr bleibt ein Jahr** *(v3.13.0)*:
 Eine Rechnung über **genau ein Jahr** (Stichtag zu Stichtag, 365 oder 366
 Tage) und ein Kalenderjahr aus deinen Ablesungen nimmt die App, wie sie sind;
 nur einen kürzeren oder längeren Zeitraum rechnet sie auf 365 Tage um, Menge

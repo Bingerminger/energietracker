@@ -100,7 +100,11 @@ What changes:
 **Forgot the password?** On the server, set `"mode"` to `"off"` in
 `data/auth.json` — sign-in is then off and you can set a new password in the
 settings. In the Docker container it is simpler: start the container with
-`ET_AUTH=off`.
+`ET_AUTH=off` (you then set the password
+[via the API](../anleitungen/benutzer.md#5-forgotten-password), because the variable
+locks the form). *(v3.15.1)* The new password belongs to **“admin”**: if you had deleted
+that person, the app creates it again when sign-in is switched on. Up to v3.15.0 the new
+password then worked for nobody.
 
 ### Via environment variables (Docker)
 

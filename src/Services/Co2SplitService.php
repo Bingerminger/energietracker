@@ -104,7 +104,13 @@ final class Co2SplitService
         $restriction = (string)($t['co2_restriction'] ?? 'none');
         if ($restriction === 'one') { $factor *= $red['restriction_one']; $reductions[] = 'restriction_one'; }
         if ($restriction === 'both') { $factor = $red['restriction_both']; $reductions[] = 'restriction_both'; }
-        return array_merge($base, [
+        // v3.15.1 (#151) — additiv: der gerechnete Teil, und für wie viele Tage der Ausstoß steht, wenn die Rechnungen mit CO₂-Angaben
+        // nicht zum Zeitraum passen (Hinweis `bill_days`)
+        $estimated = array_sum(array_column($rows, 'estimated_emissions_kg'));
+        $offDays = array_column($rows, 'emission_days');
+        usort($offDays, fn($x, $y) => abs($y - $days) <=> abs($x - $days));
+        return array_merge($base, $offDays !== [] ? ['checks' => ['bill_days'], 'emission_days' => $offDays[0]] : [],
+            $estimated > 0 ? ['estimated_emissions_kg' => round($estimated, 1)] : [], [
             'case' => 'self_supplied', 'source' => implode(',', array_unique(array_column($rows, 'source'))), 'days' => $days,
             'emissions_kg' => round($em, 1), 'kg_per_m2' => $kg, 'stage' => $stage, 'landlord_share_pct' => $share,
             'co2_cost_eur' => round($cost, 2), 'landlord_amount_eur' => round($cost * $share / 100 * $factor, 2),
@@ -114,10 +120,16 @@ final class Co2SplitService
         ]);
     }
 
-    /** Frist für die Erstattung (Etagenheizung), ohne die ganze Rechnung — für die Agenda. */
-    public function claimDeadline(int $year): ?string
+    /** Frist für die Erstattung (Etagenheizung), ohne die ganze Rechnung; v3.15.1 (#151) — die nächste, die am Tag noch offen ist. */
+    public function claimDeadline(int $year, ?string $today = null): ?string
     {
-        return $this->costs->claimDeadline($year);
+        return $this->costs->claimDeadline($year, $today);
+    }
+
+    /** v3.15.1 (#151) — alle Fristen des Jahres, eine je Rechnung — für die Agenda. @return list<string> */
+    public function claimDeadlines(int $year): array
+    {
+        return $this->costs->claimDeadlines($year);
     }
 
     /** Anschreiben an den Vermieter (Etagenheizung) bzw. Prüfergebnis (Zentralheizung) als PDF. */
@@ -158,7 +170,10 @@ final class Co2SplitService
             }
             $y += 8;
             $para($this->i18n->t($r['case'] === 'central' ? 'co2split.letter.bodyCentral' : 'co2split.letter.body'));
-            foreach ($r['checks'] as $c) $para('• ' . $this->i18n->t('co2split.check.' . $c));
+            // v3.15.1 (#151) — der gerechnete Teil und der Hinweis mit den Tagen stehen auch hier: Das Schreiben behauptet nichts Genaueres
+            // als die Karte
+            if (($r['estimated_emissions_kg'] ?? 0) > 0) $para($this->i18n->t('co2cost.estimatedPart', ['kg' => $num($r['estimated_emissions_kg'], 0)]));
+            foreach ($r['checks'] as $c) $para('• ' . $this->i18n->t('co2split.check.' . $c, ['days' => $r['emission_days'] ?? '', 'of' => $r['days'] ?? '']));
         }
         $y += 12;
         $para($this->i18n->t('co2split.disclaimer'), 9);

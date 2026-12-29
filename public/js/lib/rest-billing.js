@@ -10,6 +10,8 @@
 // v3.12.0: `billed` ist die Menge, die der Vertrag rechnet (je Abschnitt nie unter null,
 // also rest + short_kwh); der Hinweis nennt sie. Ältere Antworten ohne das Feld: aus
 // rest und short_kwh.
+// v3.15.1 (#153): `settled_kwh` (mit Vorzeichen) ist mit anderen Tagen desselben Ableseabstands verrechnet, dann ist
+// billed = rest + short_kwh + settled_kwh. Die Formel nennt es mit, damit sie aufgeht.
 import { t, tp } from './i18n.js';
 import { fmt, escapeHtml } from './format.js';
 
@@ -24,13 +26,14 @@ export function mergeRestOf(list) {
   let acc = null;
   for (const r of list || []) {
     if (!r) continue;
-    if (!acc) { acc = { measured: 0, rest: 0, billed: 0, submeters: [], estimated_kwh: 0, open_days: 0, short_kwh: 0 }; }
+    if (!acc) { acc = { measured: 0, rest: 0, billed: 0, submeters: [], estimated_kwh: 0, open_days: 0, short_kwh: 0, settled_kwh: 0 }; }
     acc.measured += Number(r.measured) || 0;
     acc.rest += Number(r.rest) || 0;
     acc.billed += billedOf(r);   // v3.12.0 — je Monat nie unter null, nicht der Rest der Summe
     acc.estimated_kwh += Number(r.estimated_kwh) || 0;
     acc.open_days += Number(r.open_days) || 0;
     acc.short_kwh += Number(r.short_kwh) || 0;
+    acc.settled_kwh += Number(r.settled_kwh) || 0;
     for (const s of r.submeters || []) {
       const hit = acc.submeters.find(x => x.meter_id === s.meter_id);
       if (hit) hit.kwh += Number(s.kwh) || 0;
@@ -40,12 +43,18 @@ export function mergeRestOf(list) {
     for (const g of r.registers || []) {
       acc.registers ||= [];
       let hit = acc.registers.find(x => x.meter_id === g.meter_id);
-      if (!hit) { hit = { meter_id: g.meter_id, name: g.name, obis: g.obis || '', measured: 0, deducted: 0, rest: 0, billed: 0, short_kwh: 0 }; acc.registers.push(hit); }
-      for (const k of ['measured', 'deducted', 'rest', 'short_kwh']) hit[k] += Number(g[k]) || 0;
+      if (!hit) { hit = { meter_id: g.meter_id, name: g.name, obis: g.obis || '', measured: 0, deducted: 0, rest: 0, billed: 0, short_kwh: 0, settled_kwh: 0 }; acc.registers.push(hit); }
+      for (const k of ['measured', 'deducted', 'rest', 'short_kwh', 'settled_kwh']) hit[k] += Number(g[k]) || 0;
       hit.billed += billedOf(g);
     }
   }
   return acc;
+}
+
+/** v3.15.1 (#153) — was die Formel nach dem Abzug noch dazuzählt (Rest unter null, verrechnet) und was sie weiter abzieht. */
+function balancing(r) {
+  const settled = Number(r?.settled_kwh) || 0;
+  return { plus: (Number(r?.short_kwh) || 0) + Math.max(0, settled), minus: Math.max(0, -settled) };
 }
 
 /**
@@ -55,10 +64,10 @@ export function mergeRestOf(list) {
  */
 export function registerFormula(r, unit = 'kWh') {
   return (r?.registers || []).map(g => {
-    const short = Number(g.short_kwh) || 0;
+    const { plus: short, minus } = balancing(g);
     const vals = {
       name: g.obis ? shortName(g) : g.name,
-      rest: fmt.unit(billedOf(g), unit, 0), measured: fmt.unit(g.measured || 0, unit, 0), deducted: fmt.unit(g.deducted || 0, unit, 0),
+      rest: fmt.unit(billedOf(g), unit, 0), measured: fmt.unit(g.measured || 0, unit, 0), deducted: [g.deducted || 0, ...(minus >= 0.5 ? [minus] : [])].map(v => fmt.unit(v, unit, 0)).join(' − '),
       short: fmt.unit(short, unit, 0),
     };
     return t(short >= 0.5 && billedOf(g) > 0 ? 'restBilling.registerPartShort' : 'restBilling.registerPart', vals);
@@ -83,18 +92,21 @@ export function restFormula(r, unit = 'kWh') {
   }
   const parts = (r?.submeters || []).map(s => t('restBilling.part', { kwh: fmt.unit(s.kwh, unit, 0), name: s.name }));
   const billed = billedOf(r);
-  const short = Number(r?.short_kwh) || 0;
+  const { plus: short, minus } = balancing(r);
+  if (minus >= 0.5) parts.push(fmt.unit(minus, unit, 0));
   const vals = { rest: fmt.unit(billed, unit, 0), measured: fmt.unit(r?.measured || 0, unit, 0), parts: parts.join(' − '), short: fmt.unit(short, unit, 0) };
-  return t(short >= 0.5 && billed > 0 ? 'restBilling.formulaShort' : 'restBilling.formula', vals);
+  return t(short >= 0.5 && (billed > 0 || (Number(r?.settled_kwh) || 0) >= 0.5) ? 'restBilling.formulaShort' : 'restBilling.formula', vals);
 }
 
-/** Der ganze Hinweis als Text: Formel und, wo nötig, fortgeschrieben, Tage ohne Stand, Rest unter null. */
+/** Der ganze Hinweis als Text: Formel und, wo nötig, fortgeschrieben, Tage ohne Stand, Rest unter null, verrechnet. */
 export function restNoteText(r, unit = 'kWh') {
   if (!r) return '';
   const out = [t('restBilling.note', { formula: restFormula(r, unit) })];
   if ((r.estimated_kwh || 0) >= 0.5) out.push(t('restBilling.estimated', { kwh: fmt.unit(r.estimated_kwh, unit, 0) }));
   if ((r.open_days || 0) > 0) out.push(tp('restBilling.openDays', r.open_days, { days: r.open_days }));
   if ((r.short_kwh || 0) >= 0.5) out.push(t('restBilling.short', { kwh: fmt.unit(r.short_kwh, unit, 0) }));
+  // v3.15.1 (#153) — kein „Bitte die Ablesungen prüfen“: Hier stimmt jede Ablesung
+  if (Math.abs(r.settled_kwh || 0) >= 0.5) out.push(t('restBilling.settled', { kwh: fmt.unit(Math.abs(r.settled_kwh), unit, 0) }));
   return out.join(' ');
 }
 

@@ -354,6 +354,8 @@ final class ForecastService
             ? $this->consumption->registerShares($utility, $meter) : null;
         ['qty' => $memberQty, 'billed' => $memberBilled] = !empty($meter['is_group']) && $hpShares === null
             ? $this->memberQuantities($utility, $meter, $contracts, $opts, $valueField, $start->format('Y-m'), $fcMonths) : ['qty' => [], 'billed' => []];
+        $memberMoney = !empty($meter['is_group']) && $rawContracts === []
+            ? $this->memberMoney($utility, $meter, $opts, $valueField, $start->format('Y-m'), $fcMonths) : [];   // v3.15.1 (#145)
         // Das Zählwerk nimmt seinen Anteil auch dann, wenn es für sich unter dem Mindestmaß bleibt (die Gruppe besteht
         // es): sonst wäre die Gruppe die Summe der Anteile, das Zählwerk aber nach dem alten Weg, Gruppe ≠ HT + NT
         $fromGroup = empty($meter['is_group']) && $hpw !== null && ($hpOn || ($hpw['reason'] ?? null) !== 'not_validated')
@@ -592,6 +594,12 @@ final class ForecastService
                 $unit = $this->registerEnergy($utility, $viaGroup, $mid, 1.0, $yr, $mn, $fallbackPrice, $priceFactor);
                 $fin['working_price_ct'] = $unit * 100;
             }
+            // v3.15.1 (#145) — Gruppe ohne gemeinsamen Vertrag: das Geld aus den Verträgen ihrer Zähler (memberMoney)
+            if (isset($memberMoney[$ym])) {
+                [$fixed, $unit] = $memberMoney[$ym];
+                $fin['cost'] = $fixed + $unit * $billedVol;
+                $fin['working_price_ct'] = $unit * 100;
+            }
             $runningBalance += $fin['cost'] - ($fin['advance'] ?? 0.0);
             if ($sink !== null) $sink[$ym] = $billedVol;
             // Heizanteil des Monats aus dem Heizmodell (a × HGT gegen Grundlast c × Tage)
@@ -746,8 +754,10 @@ final class ForecastService
             }
             unset($f);
             if ($deltaCt !== null || Co2CostService::factorFor($this->settings, $utility) !== null) {
+                // v3.15.1 (#150) — fünf Stellen: Die Seite rundet auf zwei, und zwar nur einmal. Bis v3.15.0 kamen drei an, aus
+                // 1,83476 wurden so 1,835 und auf der Seite 1,84
                 $co2Scenario = ['eur_t' => (float)$scenario, 'from' => $from,
-                    'delta_ct_per_kwh' => $deltaCt !== null ? round($deltaCt, 3) : null, 'delta_cost_12m_eur' => round($sum12, 2)];
+                    'delta_ct_per_kwh' => $deltaCt !== null ? round($deltaCt, 5) : null, 'delta_cost_12m_eur' => round($sum12, 2)];
             }
         }
 
@@ -950,15 +960,7 @@ final class ForecastService
             // eine eigene Heizgrenze der Gruppe gilt für ihre Summe (wie ConsumptionService::forMeter)
             if (is_numeric($group['hdd_base_temp'] ?? null)) $m['hdd_base_temp'] = (float)$group['hdd_base_temp'];
             $sink = new \ArrayObject();
-            // v3.13.0 — so viele Monate mehr, wie sein letzter Stand vor dem der Gruppe liegt (s. oben)
-            $ownRows = $this->consumption->forMeter($utility, $m);
-            $mOpts = $opts;
-            if ($startYm !== null && $ownRows !== []) {
-                $mStart = (new \DateTimeImmutable((string)end($ownRows)['ym'] . '-01'))->modify('first day of next month');
-                $gap = ((int)substr($startYm, 0, 4) - (int)$mStart->format('Y')) * 12 + (int)substr($startYm, 5, 2) - (int)$mStart->format('n');
-                if ($gap > 0) $mOpts['forecast_months'] = $months + $gap;
-            }
-            $f = $this->forMeter($utility, $m, ['qty_sink' => $sink] + $mOpts);
+            $f = $this->forMeter($utility, $m, ['qty_sink' => $sink] + $this->memberOpts($utility, $m, $opts, $startYm, $months));
             if (empty($f['valid'])) return $none;
             $mid = (string)$m['id'];
             $rows = array_map('floatval', array_column((array)$f['forecast'], $vf, 'ym'));
@@ -970,6 +972,53 @@ final class ForecastService
             foreach ($billed as $ym => $v) $billed[$ym] = $v + $own[$ym];
         }
         return ['qty' => $sum ?? [], 'billed' => array_intersect_key($billed ?? [], $sum ?? [])];
+    }
+
+    /** v3.13.0 — Optionen für die Prognose eines Mitglieds: so viele Monate mehr, wie sein letzter Stand vor dem der Gruppe liegt. */
+    private function memberOpts(string $utility, array $m, array $opts, ?string $startYm, int $months): array
+    {
+        $ownRows = $this->consumption->forMeter($utility, $m);
+        if ($startYm !== null && $ownRows !== []) {
+            $mStart = (new \DateTimeImmutable((string)end($ownRows)['ym'] . '-01'))->modify('first day of next month');
+            $gap = ((int)substr($startYm, 0, 4) - (int)$mStart->format('Y')) * 12 + (int)substr($startYm, 5, 2) - (int)$mStart->format('n');
+            if ($gap > 0) $opts['forecast_months'] = $months + $gap;
+        }
+        return $opts;
+    }
+
+    /**
+     * v3.15.1 (#145) — Eine Gruppe ohne gemeinsamen Vertrag, deren Zähler eigene Verträge haben: je Monat der feste Betrag (Summe
+     * ihrer Grundpreise samt Boni) und der Preis je Einheit (ihre Preise, gewichtet mit der Menge, die jeder Vertrag rechnet), aus
+     * den Prognosen der Zähler. So ist die Gruppe die Summe ihrer Zähler. Bis dahin rechnete sie die Gesamtmenge zum letzten
+     * bekannten Preis, ohne jeden Grundpreis. Dazu Subzähler in der Gruppe mit eigenem Vertrag (ihr Geld, der Elternzähler rechnet
+     * den Rest). Ein Zähler ohne Prognose zählt zur Tagesrate (dailyRateRows), einer außer Betrieb nicht. Abschläge und
+     * `contract_id` bleiben leer: Die Gruppe hat keinen Vertrag. Leer, wenn auch kein Zähler einen hat.
+     *
+     * @return array<string,array{0:float,1:float}> ym → [fester Betrag, Preis je Einheit] in Euro
+     */
+    private function memberMoney(string $utility, array $group, array $opts, string $vf, string $startYm, int $months): array
+    {
+        $members = [];
+        foreach ($this->consumption->groupSumMembers($utility, (string)$group['id']) as $m) {
+            $members[(string)$m['id']] = $m;
+            foreach ($this->consumption->deductingSubmeters($utility, $m) as $s) if (in_array($s['meter']['id'], (array)($group['members'] ?? []), true)) $members[(string)$s['meter']['id']] = $s['meter'];
+        }
+        $members = array_filter($members, MeterService::inService(...));
+        if (array_filter($members, fn($m) => $this->rawContractsOf($utility, (string)$m['id']) !== []) === []) return [];
+        $sum = [];
+        foreach ($members as $m) {
+            $f = $this->forMeter($utility, $m, $this->memberOpts($utility, $m, $opts, $startYm, $months));
+            foreach (!empty($f['valid']) ? (array)$f['forecast'] : $this->dailyRateRows($utility, $m, $startYm, $months) as $r) {
+                $q = max(0.0, (float)($r['billed_kwh'] ?? $r[$vf] ?? 0.0));
+                $x = $sum[(string)$r['ym']] ?? ['n' => 0, 'fixed' => 0.0, 'qty' => 0.0, 'energy' => 0.0, 'unit' => 0.0];
+                $sum[(string)$r['ym']] = ['n' => $x['n'] + 1, 'fixed' => $x['fixed'] + (float)$r['fixed_eur'], 'qty' => $x['qty'] + $q,
+                    'energy' => $x['energy'] + $q * (float)$r['unit_eur'], 'unit' => $x['unit'] + (float)$r['unit_eur']];
+            }
+        }
+        $out = [];
+        // nur Monate, die jeder Zähler rechnet; ohne Menge das einfache Mittel der Preise
+        foreach ($sum as $ym => $x) if ($x['n'] === count($members)) $out[$ym] = [$x['fixed'], $x['qty'] > 0 ? $x['energy'] / $x['qty'] : $x['unit'] / $x['n']];
+        return $out;
     }
 
     /**

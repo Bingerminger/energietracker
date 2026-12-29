@@ -103,6 +103,11 @@ final class HealthCheckService
             ? ['ok' => false, 'level' => 'degraded', 'interrupted_at' => (string)($marker['started_at'] ?? ''), 'snapshot' => $marker['snapshot'] ?? null]
             : ['ok' => true, 'level' => 'ok'];
 
+        // v3.15.1 (#142) — beschädigte Belege (AttachmentCheck): Sie fehlen in jeder neuen Sicherung. Nur die Größe und die
+        // Funde der letzten Sicherung, kein Lesen aller Dateien; nie `error`, sonst startete ein Container neu, dem nichts fehlt
+        $damaged = $this->safe(fn() => array_column((new AttachmentCheck($this->store))->damaged(), 'id'), []);
+        $checks['attachments'] = $damaged === [] ? ['ok' => true, 'level' => 'ok'] : ['ok' => false, 'level' => 'degraded', 'damaged' => $damaged];
+
         $levels = array_column($checks, 'level');
         $status = in_array('error', $levels, true) ? 'error'
             : (in_array('degraded', $levels, true) ? 'degraded' : 'ok');

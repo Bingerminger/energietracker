@@ -26,6 +26,10 @@ final class Para14aEndpointTest extends HttpServerTestCase
         self::assertSame([true, $year, (string)$wp['id']], [$r['supported'] ?? null, $r['year'] ?? null, $r['device_id'] ?? null], $this->serverLogTail());
         self::assertSame(['ok', 151.4, 105.64, 2651], [$r['result']['status'], $r['result']['module1_eur'], $r['result']['advantage_eur'],
             $r['result']['break_even_kwh']]);
+        // v3.15.1 (#149) — Modul 3 darf als einziges unter 0 liegen: 151,40 − 70,08 = 81,32 €, Vorteil 175,72 €, ohne Modul 3 wie oben
+        $r = $this->json('GET', "/api/para14a?$q&module3_eur=-70,08");
+        self::assertSame([-70.08, 81.32, 175.72, ['module1_total_eur' => 151.4, 'advantage_eur' => 105.64, 'break_even_kwh' => 2651]],
+            [$r['result']['module3_eur'] ?? null, $r['result']['module1_total_eur'] ?? null, $r['result']['advantage_eur'] ?? null, $r['result']['without_module3'] ?? null], $this->serverLogTail());
         $bad = $this->request('GET', '/api/para14a?kwh=-1');
         $err = json_decode($bad['body'], true);
         self::assertSame([400, 'errors.para14a.valueInvalid'], [$bad['status'], $err['code'] ?? null]);

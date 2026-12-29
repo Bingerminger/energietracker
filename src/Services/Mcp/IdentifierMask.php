@@ -87,6 +87,8 @@ final class IdentifierMask
      * dadurch nicht.
      */
     private const MARKS = '\p{M}*';
+    /** v3.15.1 — Härtung: ein Zeichen, das visible() entfernt, samt der kombinierenden (whole) */
+    private const UNSEEN = '[\p{M}\p{Cf}\p{Co}' . self::IGNORABLE . ']|(?!\s)\p{Cc}';
 
     /**
      * @param bool $active Kennnummern zurückhalten (ohne `mcp_share_identifiers`)
@@ -278,10 +280,23 @@ final class IdentifierMask
      * ohne den Schalter derselbe zweite Schritt wie bei Zitaten und Notizen: Was danach noch wie eine Nummer
      * aussieht (looksLikeIdentifier), wird ersetzt. Anders als ein Zitat fällt ein Name nicht ganz weg, nur das
      * Stück: Die KI braucht ihn, um den Zähler oder Termin zu nennen. Bleibt trotzdem etwas, der ganze Text.
+     * v3.15.1 — Härtung: whole() läuft davor.
      */
     public function name(string $text): string
     {
+        $text = $this->whole($text);
         return (string)$this->twice($text, fn(string $t): string => $this->nameOnce($t));
+    }
+
+    /**
+     * v3.15.1 — Härtung für Namen und Titel, vor dem ersten Durchgang: Verglichen wird wie in visible(), geändert nur die
+     * Nummer selbst. Der übrige Text bleibt Zeichen für Zeichen, auch die einzige Grenze zwischen zwei Wörtern.
+     */
+    private function whole(string $text): string
+    {
+        if (self::visible($text) === $text) return $text;
+        foreach ($this->patterns as $p) $text = preg_replace(str_replace(self::MARKS, '(?:' . self::UNSEEN . '|' . self::BLANK . ')*', $p), self::MASK, $text) ?? $text;
+        return $this->active ? preg_replace('/(?<=\p{N})(?:' . self::UNSEEN . ')+(?=\p{N})/u', '', $text) ?? $text : $text;
     }
 
     private function nameOnce(string $text): string

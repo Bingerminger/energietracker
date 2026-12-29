@@ -50,7 +50,7 @@ trait ReportFixture
         $agenda = new AgendaService($this->settings, $this->meters, $this->readings, $this->contracts, $this->consumption,
             $reminders, $recs, $this->i18n, $tenancies, $split);
         $intervals = new IntervalService($this->store, $this->settings);
-        $flex = new FlexibilityService($intervals, $this->meters, $this->contracts);
+        $flex = new FlexibilityService($intervals, $this->meters, $this->contracts, $this->consumption);
         $evcc = new EvccService($this->store, $this->meters, $this->readings, new ReadingImportService($this->readings, $this->meters, $this->i18n), $this->settings);
         $forecasts = new ForecastService($this->consumption, $this->regression, $this->settings, $this->contracts, $this->i18n);
         $switch = new TariffSwitchService($forecasts, $this->contracts, $this->meters, $this->i18n, new MarketPriceService($this->store, $this->i18n, null, $intervals));

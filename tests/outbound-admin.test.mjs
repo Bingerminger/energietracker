@@ -254,6 +254,29 @@ console.log('CSV-Import je Zähler: Meldung mit „unverändert“ (v3.15.0)');
   t('der Import zeigt die Meldung über importResultText', metersSrc.includes('<div>${importResultText(res)}</div>'));
 }
 
+// ── v3.15.1 (#141) — die Vorschau des CSV-Imports nennt je Zeile die Wirkung, die der Import hat ─────────────────
+// Erfundener Stromzähler mit Tausch am 10.04.2025 (Endstand 2.300). Die Datei bringt am 01.04. „früh“ 2.240 und „spät“ 2.255
+// (gespeichert), am Tauschtag den Endstand 2.300,4 (gespeichert 2.300) und den Anfangsstand 4 des neuen Geräts.
+console.log('CSV-Import je Zähler: Vorschau mit zwei Zeilen am selben Tag (v3.15.1)');
+{
+  const M = await import(`${JS}/views/meters.js`);
+  const meter = { id: 'm1', name: 'Zähler', devices: [{ id: 'a', installed_on: '2025-01-01', initial_counter: 1000, removed_on: '2025-04-10', final_counter: 2300 },
+    { id: 'b', installed_on: '2025-04-10', initial_counter: 4, removed_on: null }] };
+  const existing = [{ id: 'r1', date: '2025-04-01', counter: 2255, meter_id: 'm1', device_id: 'a' }, { id: 'r2', date: '2025-04-10', counter: 2300, meter_id: 'm1', device_id: 'a' }];
+  const row = (date, counter, effect, replaces) => ({ date, counter, effect, replaces });
+  const preview = { rows: [row('2025-04-01', 2240, 'superseded', null), row('2025-04-01', 2255, 'same', 'r1'),
+    row('2025-04-10', 2300.4, 'overwrite', 'r2'), row('2025-04-10', 4, 'new', null)] };
+  const items = M.previewRows(preview, existing);
+  t('nur der getroffene Stand mit anderem Wert zählt als ersetzt', JSON.stringify(items.map(x => x.replaces?.id ?? null)) === '[null,null,"r2",null]',
+    JSON.stringify(items.map(x => x.replaces?.id ?? null)));
+  const el = frag(M.previewHtml({ key: 'strom', unit: 'kWh' }, meter, preview, existing));
+  const sum = el.querySelector('.import-preview__summary').textContent;
+  t('Summe: 4 gelesen = 1 neu + 1 ersetzt + 2 unverändert', sum.includes('Gelesen: 4 · neu: 1 · ersetzt vorhandene: 1 · unverändert: 2'), sum);
+  const cells = [...el.querySelectorAll('tbody tr')].map(tr => [tr.cells[2].textContent, /Die letzte Zeile gilt/.test(tr.cells[3].textContent)]);
+  t('Wirkung je Zeile; „Die letzte Zeile gilt“ nur am 01.04., nicht am Tauschtag',
+    JSON.stringify(cells) === JSON.stringify([['unverändert', true], ['unverändert', true], ['ersetzt 2.300 kWh', false], ['neu', false]]), JSON.stringify(cells));
+}
+
 // ── v3.15.0 (F1052, #100, L4, L5) — Zählerdialog beim Balkonkraftwerk ───────────────────────────────────────────
 console.log('Zählerdialog: Balkonkraftwerk (v3.15.0)');
 {

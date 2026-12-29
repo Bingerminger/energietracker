@@ -189,7 +189,8 @@ final class ContractChecks
             $row = ContractService::planRowOn($plan, $next['date']) ?? $row;
             $due = $next['date'];
             $dates = array_unique(array_map('strval', (array)($row['due_dates'] ?? [])));
-            $perYear = $dates !== [] ? min(12, count($dates)) : intdiv(12, ContractService::everyMonths($row));
+            // v3.15.1 (#139) — ein einzelner Termin mit Rhythmus: Raten je Jahr aus dem Rhythmus
+            $perYear = $dates !== [] && ContractService::anchorDate($row) === null ? min(12, count($dates)) : intdiv(12, ContractService::everyMonths($row));
             // v3.14.0 — kurzer Plan (ContractService::shortPlan, etwa fünf Monatstermine nach einem Einzug): Raten je Jahr aus
             // dem Takt, zwölf durch den Takt, wie in den übrigen Ansichten. Bisher die Zahl der Termine: Die Bezugsgröße war
             // Jahreskosten ÷ 5 statt ÷ 12, ein zu hoher Abschlag fiel nicht auf. Jahrespläne (Termine × Takt ≥ 10 Monate,

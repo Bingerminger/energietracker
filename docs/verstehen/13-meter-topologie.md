@@ -91,7 +91,8 @@ Summe der Verbrauchsart             500 kWh                               140 �
   Beim Anlegen eines Vertrags an einem Subzähler sagt ein Satz, dass der
   Elternvertrag ab dessen Beginn nur den Rest rechnet.
 - **Verschiedene Ablesetage:** Beide Zähler werden über die Tagesverteilung
-  angeglichen (zwischen zwei Ablesungen gleichmäßig je Tag). Ist der
+  angeglichen (zwischen zwei Ablesungen gleichmäßig je Tag, Heizgas nach
+  Gradtagzahlen). Ist der
   Elternzähler schon weiter abgelesen als der Subzähler, schreibt die App die
   letzte Tagesrate des Subzählers bis zu 92 Tage fort und sagt es
   (`estimated_kwh`). Fehlt ein Stand ganz, zieht nichts ab (`open_days`).
@@ -104,6 +105,31 @@ Summe der Verbrauchsart             500 kWh                               140 �
   der Subzähler in einem Monat mehr als der Zähler davor. Bis v3.11 stand dort
   238 kWh, weniger als abgerechnet. Endet ein Prüfzeitraum nach dem letzten
   Stand des Elternzählers, zieht die App den Subzähler nur bis zu diesem Stand ab.
+- <!-- doc-claim: rest-settled (SubmeterRestSettledTest) -->
+  **Zwischen denselben zwei Ablesungen verrechnet** *(v3.15.1)*: Heizgas teilt die
+  App zwischen zwei Ablesungen nach Gradtagzahlen auf, einen Zähler „nur
+  Warmwasser“ gleichmäßig nach Tagen. Liest du beide nur einmal im Jahr ab, misst
+  das Warmwasser im Sommer rechnerisch mehr als der Zähler davor, obwohl jede
+  Ablesung stimmt. Dieses Minus geht von den Tagen direkt davor ab, am Anfang des
+  Abstands von den Tagen danach. Im Sommer rechnet der Vertrag 0 kWh, über den
+  ganzen Abstand genau „gemessen − Subzähler“. Beispiel: Der Gaszähler misst von
+  Oktober bis September 25.500 kWh, das Warmwasser 10.950 kWh. Der Rest ist im
+  Winter 16.380 kWh und im Sommer −1.830 kWh, abgerechnet werden 14.550 kWh. Bis
+  v3.15.0 waren es 16.380 kWh. Liegt ein Zeitraum so, dass sich die Menge in ihm nicht
+  ausgleicht, nennt sie der Hinweis (`settled_kwh`). Nur was über den ganzen
+  Abstand fehlt, ist `short_kwh`. Das gilt bei Gas und bei Fernwärme, wenn ein
+  Vertrag nach Gradtagzahlen teilt. <!-- /doc-claim -->
+- <!-- doc-claim: rest-electricity (SubmeterRestSettledTest) -->
+  **Strom: beide Zähler an denselben Tagen ablesen.** Bei Strom bleibt es beim
+  Rest je Monat. Liest du den Hauptzähler einmal im Jahr ab und die Wärmepumpe
+  jeden Monat, misst sie im Winter rechnerisch mehr als der Hauptzähler. Diese
+  Monate zählen mit 0, und der Hauptvertrag rechnet über das Jahr zu viel.
+  Beispiel: Der Hauptzähler misst 5.475 kWh, die Wärmepumpe 4.200 kWh. Der
+  Hauptvertrag rechnet 2.145 kWh statt 1.275 kWh. Liest du beide Zähler immer an
+  denselben Tagen ab, jeden Monat oder einmal im Jahr, stimmt die Menge. **Mit
+  PV** kann der Rest auch dann unter null fallen: Die Wärmepumpe verbraucht
+  Sonnenstrom, den der Hauptzähler nicht misst. Deshalb verrechnet die App ein
+  Minus bei Strom nicht mit anderen Monaten. <!-- /doc-claim -->
 - **Je Zählwerk** *(v3.10.0)*: Hat der Elternzähler mehrere Zählwerke (HT und
   NT, je ein Zähler in einer Gruppe), rechnet die App den Rest je Zählwerk wie
   der Versorger: HT minus HT, NT minus NT, jedes zu seinem Preis. Ein Zählwerk
@@ -112,7 +138,8 @@ Summe der Verbrauchsart             500 kWh                               140 �
   300 kWh − 100 kWh“, `rest_of.registers`). Der Mischpreis der Gruppe für
   Prognose, Saldo-Schätzung und Tarifvergleich ist mit dem Rest je Zählwerk
   gewichtet, nicht mit der Messung.
-- <!-- doc-claim: submeter-forecast-rate --> **Subzähler ohne eigene Prognose**
+- <!-- doc-claim: submeter-forecast-rate -->
+  **Subzähler ohne eigene Prognose**
   *(v3.14.0)*: Hat der Subzähler noch keine sechs Monate mit Werten, zieht die
   Prognose des Elternzählers ihn mit seinem mittleren Verbrauch je Tag ab. Sein
   Geld zählt in den erwarteten Kosten des Jahresberichts zur selben Rate und in
@@ -240,7 +267,8 @@ Beispiel: HT 2.000 kWh × 30 ct + NT 1.000 kWh × 22 ct + 12 × 12 € Grundprei
   rechnet `GET …/meter-groups/{id}/bill-check` nach
   ([API](../referenz/api.md#gruppenvertrag-v310)).
 
-<!-- doc-claim: group-incomplete --> **Fehlt ein Mitglied** *(v3.14.0)*. Ein
+<!-- doc-claim: group-incomplete -->
+**Fehlt ein Mitglied** *(v3.14.0)*. Ein
 Monat der Gruppe ist **unvollständig**, wenn ein Mitglied in ihm zählen sollte
 und keine Werte hat: etwa weil NT früher zuletzt abgelesen ist als HT oder ein
 Zählertausch ohne Endstand eingetragen ist. Ein Mitglied zählt ab seinem ersten

@@ -121,7 +121,7 @@ back-filled readings are legitimate.
 | **Decimal separator missing?** | no typical value known yet and the new reading > 10 × the last | only without a comparison value, otherwise the jump check applies |
 | **Decrease** | lower than the last reading — unless a new device was installed in between | with a link to the meter swap |
 | **Future** | date after today | typo in the year? |
-| **Same day** | there is already a reading for that day | button "Replace": the existing reading is updated instead of a second one being created |
+| **Same day** | there is already a reading for that day | button "Replace": the existing reading is updated instead of a second one being created. *(v3.15.1)* Also when editing: the edited reading stays, the other one is removed |
 | **Above the next one** *(v3.12.0)* | a back-filled reading is above the next reading | the consumption calculation would otherwise leave it out |
 
 **Back-filled reading** *(v3.12.0)*: If the date is on or before the last reading, the card and the dialog check

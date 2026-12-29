@@ -23,8 +23,8 @@ final class IngestHold
      * Höchstens so viele zurückgestellte Stände; darüber antwortet der Ingest mit 409 `errors.ingest.heldFull` (gesagt,
      * nicht still verworfen). Ein Stand ohne Zeitstempel ersetzt den desselben Zählers am selben Tag (wie der Ingest
      * selbst, hold()): Tageswerte zählen je Tag und Zähler einmal. Stände mit Zeitstempel (Viertelstunden) bleiben alle,
-     * 2.000 sind rund fünf Tage eines Zählers. Die Grenze hält „Zum Stand davor“ in der Zeit einer Anfrage: Das
-     * Eintragen kostet je Stand mehr, je mehr Stände der Zähler hat (gemessen 1.200 in 4 s, umsetzung-tor-t3.md).
+     * 2.000 sind rund fünf Tage eines Zählers. Die Grenze hält „Zum Stand davor“ in der Zeit einer Anfrage; seit v3.15.1
+     * (#160) wächst der Aufwand dafür nicht mehr mit dem Quadrat der Stände (DemoLeaveEffortTest).
      */
     public const MAX = 2000;
 

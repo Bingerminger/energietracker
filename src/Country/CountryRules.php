@@ -31,9 +31,11 @@ interface CountryRules
      *   reference_links     Strom- und Heizspiegel als Links der Einordnung
      *   negative_price_hint Hinweis auf negative Börsenpreise für neue PV-Anlagen
      *   market_prices       Börsenpreise der eigenen Gebotszone
+     *   feed_in_rate        gesetzliche Vergütung für neue PV, deren Satz eine Behörde veröffentlicht (v3.15.1, #148)
+     *   feed_in_cap         Grenze der Einspeisung neuer PV (Charges::newPvFeedInCap), auch am Länderprofil (v3.15.1, #148)
      */
     public const KNOWN_FEATURES = ['rights', 'letters', 'basic_supply', 'heat_renewal', 'bill_deadline', 'co2_price', 'co2_split',
-        'ev_flat_rate', 'efficiency_class', 'reference_links', 'negative_price_hint', 'market_prices'];
+        'ev_flat_rate', 'feed_in_cap', 'efficiency_class', 'reference_links', 'negative_price_hint', 'market_prices', 'feed_in_rate'];
 
     /** Ländercode des Moduls ('DE'); null für BaseRules (jedes Land ohne eigenes Modul). */
     public function code(): ?string;

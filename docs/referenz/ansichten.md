@@ -694,7 +694,8 @@ Kachel „abgerechnet … (Rest)“, und die Monatstabelle hat die Spalte
 „Abgerechnet“. Preis und Kosten gehören zu dieser Menge, der Verbrauch bleibt
 die Messung ([Rest-Abrechnung](../verstehen/13-meter-topologie.md#rest-abrechnung-v390)).
 
-<!-- doc-claim: group-view --> **Zählergruppe (v3.14.0):** Die Zähler-Auswahl führt
+<!-- doc-claim: group-view -->
+**Zählergruppe (v3.14.0):** Die Zähler-Auswahl führt
 jede Gruppe mit Mitgliedern als „Gruppe: …“ direkt vor ihrem ersten Zähler; die
 Adresse trägt sie wie einen Zähler (`?meter=<Gruppe>`). Vorgewählt bleibt der
 erste Zähler. Für eine Gruppe zeigt die Seite die Jahreswahl und die
@@ -1542,6 +1543,13 @@ Die Rangliste zeigt je Angebot:
 Seit v2.13.0 steht diese Erklärung unter der Rangliste statt nur im Tooltip
 der Spaltenköpfe; „Lohnt sich“ trägt ein ⓘ.
 
+Die Kosten enthalten *(v3.15.1)* bei deinem Vertrag und beim Angebot **alle festen
+Kosten**: Grundpreis, bei Fernwärme Leistungs- und Messpreis, abzüglich der
+Netzentgelt-Reduzierung nach § 14a Modul 1. Nennt ein Angebot keinen Leistungs-
+oder Messpreis, gelten die heutigen; Modul 1 gilt bei jedem Lieferanten weiter. Mit
+Modul 1 liegen beide Beträge deshalb um die Reduzierung unter dem, was ein Portal
+zeigt; die Differenz ist dieselbe.
+
 <!-- doc-claim: tariff-switch-year-two -->
 **Sortiert wird nach „ab 2. Jahr“.** Ein Lockangebot, das nur im ersten Jahr
 billig ist, gewinnt die Rangfolge damit nicht — weder mit einem Bonus noch mit
@@ -1581,7 +1589,10 @@ Monatszahl als Marke und zusätzlich eine Hochrechnung auf die volle Periode.
 **Schattenverträge gelten als Preisblatt für den ganzen Zeitraum** (seit
 v2.9.0): Ein Angebot, das nur von April bis September eingetragen ist, sah
 bisher billiger aus als dasselbe Angebot fürs ganze Jahr, weil ihm der Winter
-fehlte.
+fehlte. Der **Unterschied** zählt *(v3.15.1)* nur Monate, die **ganz abgerechnet**
+sind; Kosten und Verbrauch gelten weiter für den ganzen Zeitraum. Sind es weniger
+Monate, steht darunter „verglichen über {N} ganz abgerechnete Monate“. Bis v3.15.0
+zählte ein Monat ohne Vertrag als 0 € Rechnung, und jedes Angebot sah zu teuer aus.
 
 Die Spalte **ct/Einheit** trägt die Vollkosten je kWh bzw. m³ — Arbeitspreis,
 Grundpreis und Boni zusammen. Sie ist die einzige Größe, die von der Laufzeit
@@ -1622,7 +1633,8 @@ Monatsmittel.“ Die Rangliste der Wechselentscheidung bleibt beim Monatsmittel
 **„Lohnt sich ein dynamischer Tarif?“ (v3.15.0, Strom, ab „Erfahren“):** Die
 Karte legt jedes dynamische Angebot auf die letzten zwölf vollen Monate und
 vergleicht mit der Rechnung derselben Monate, als Spanne mit den Annahmen
-darunter. „Börsenpreise laden“ holt Monatsmittel und Viertelstundenpreise, nur
+darunter; Monate, die nicht oder nur zum Teil abgerechnet sind, nennt sie und
+zählt sie nicht mit *(v3.15.1)*. „Börsenpreise laden“ holt Monatsmittel und Viertelstundenpreise, nur
 auf Knopfdruck ([Strom → Dynamische Tarife](../verstehen/02-strom.md#dynamische-tarife-v310)).
 
 **„§ 14a: Modul 1 oder 2?“ (v3.15.0, Strom):** Hat ein Stromzähler die Rolle
@@ -1693,7 +1705,10 @@ Vermieters an den CO₂-Kosten nach dem CO2KostAufG. Ein Satz nennt den Fall
 (eigene Heizung mit eigenem Vertrag oder Zentralheizung), darunter **CO₂ je
 m² und Jahr**, **Stufe** (… / 10), **Anteil Vermieter** und **Erstattung**,
 Abweichungen der Heizkostenabrechnung als Warnung, die Kürzungen und
-„Hilfsrechnung nach dem CO2KostAufG, keine Rechtsberatung.“ **„Anschreiben
+„Hilfsrechnung nach dem CO2KostAufG, keine Rechtsberatung.“ *(v3.15.1)* Deckt
+eine Gasrechnung mit CO₂-Angaben nicht das ganze Jahr, sagt die Karte, für wie
+viele kg der Betrag gerechnet ist; passen die Rechnungen nicht zum Zeitraum,
+nennt eine Warnung die Tage. **„Anschreiben
 (PDF)“** öffnet das Schreiben an den Vermieter bzw. das Prüfergebnis in einem
 neuen Tab. Ohne Fläche oder Daten sagt die Karte, was fehlt; im Eigentum oder
 außerhalb Deutschlands fehlt sie. Ist die Fläche im Mietverhältnis leer und die
@@ -2102,7 +2117,9 @@ Beispielhaushalt ansehen kann, wer die Installation verwaltet. Die Sicherung
 herunterladen und eine Sicherung speichern kannst du selbst.“ Eine Sicherung
 wird vor dem Einspielen vollständig geprüft und als
 Vorschau „Sicherung einspielen?“ gezeigt (was eingespielt wird, was mangels Inhalt unverändert bleibt);
-eine fehlerhafte Sicherung ändert nichts und nennt die Fundstellen. *(v3.14.0)* **Einträge ohne Zähler oder
+eine fehlerhafte Sicherung ändert nichts und nennt die Fundstellen. *(v3.15.1)* Ist die Datei eines Belegs beschädigt,
+fehlt er in neuen Sicherungen, alles andere ist darin: „Sicherung speichern“ nennt ihn sofort, danach steht er unter „Zu
+tun“. *(v3.14.0)* **Einträge ohne Zähler oder
 Gruppe** (etwa Lieferungen an einem Tank, den es nicht mehr gibt, aus einer älteren Version) sind kein Fehler: Die
 Vorschau nennt sie in einem Hinweis je Verbrauchsart und Art des Eintrags („Heizöl – Lieferungen: 2“), eingespielt
 werden sie unverändert, und danach nennt sie die Seite „System“ unter „System-Diagnose“. Ebenso **Werte nach älteren
@@ -2696,7 +2713,10 @@ zeigt, wo die Daten es hergeben:
   der dahinter;
 - **„Amortisation“** — „Investition“, „Nutzen bisher“ mit „zuletzt … im Jahr“
   und „Zurück seit“ bzw. „Zurück voraussichtlich“ mit „rund … Jahre“, darunter,
-  was der Nutzen enthält und was nicht;
+  was der Nutzen enthält und was nicht; *(v3.15.1)* bei weniger als zwölf Monaten
+  „aus … Monaten hochgerechnet“, bei Lücken „Ohne … Monate: Strompreis fehlt.“ mit
+  „Arbeitspreis im Vertrag eintragen“ bzw. „… Stromzähler nicht abgelesen.“; ist kein
+  Monat bekannt, steht kein Betrag;
 - bei einem Balkonkraftwerk ohne Einspeisezähler „Balkonkraftwerk:
   Eigenverbrauch angenommen mit … % der Erzeugung (Einstellungen).“;
 - in Deutschland bei Inbetriebnahme ab dem 25.02.2025 der Hinweis zu § 51 EEG

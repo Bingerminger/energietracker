@@ -34,7 +34,7 @@ export function rowHtml(d) {
     <span class="documents__icon" aria-hidden="true">${icon(d.photo ? 'kamera' : 'dokument', { size: 20 })}</span>
     <span class="documents__main"><span class="documents__title">${esc(d.title)}</span>
       <span class="documents__links muted small">${d.status === 'open' ? `<span class="badge badge--info">${esc(t('documents.open'))}</span> ` : ''}${esc(linksLine(d))}</span></span>
-    <button type="button" class="btn btn--ghost btn--sm" data-act="doc-details" aria-label="${esc(t('documents.detailsOf', { name: d.title }))}"><span class="documents__more">${esc(t('documents.details'))}</span><span class="documents__chev" aria-hidden="true">${icon('rechts', { size: 16 })}</span></button>
+    <button type="button" class="btn btn--ghost btn--sm" data-act="doc-details" data-for="${esc(d.id)}" aria-label="${esc(t('documents.detailsOf', { name: d.title }))}"><span class="documents__more">${esc(t('documents.details'))}</span><span class="documents__chev" aria-hidden="true">${icon('rechts', { size: 16 })}</span></button>
   </li>`;
 }
 
@@ -133,6 +133,8 @@ export async function render(container, params = [], ctx = {}) {
     const body = document.createElement('div');
     const file = doc.attachment_id ? api.inboxFileUrl(doc.attachment_id) : null;
     const edit = !DEMO && !!doc.attachment_id;
+    let titleEl = null;
+    let busy = false;
     const paint = () => {
       const linked = new Set(doc.links.map(l => `${l.type}|${l.id}`));
       const free = data.targets.filter(x => !linked.has(`${x.type}|${x.id}`)
@@ -145,21 +147,41 @@ export async function render(container, params = [], ctx = {}) {
         <dl class="documents__facts">
           <dt>${esc(t('documents.detail.file'))}</dt><dd>${file && doc.file_name ? `<a href="${esc(file)}" download="${esc(doc.file_name)}">${esc(doc.file_name)}</a>` : esc(doc.file_name || '–')}</dd>
           <dt>${esc(t('documents.detail.added'))}</dt><dd>${esc(doc.added ? fmt.date(doc.added) : '–')}</dd></dl>
-        <h3>${esc(t('documents.detail.links'))}</h3>
+        <h3 data-role="doc-places" tabindex="-1">${esc(t('documents.detail.links'))}</h3>
         ${doc.links.length ? `<ul class="documents__places">${doc.links.map((l, i) => `<li><span>${esc(linkText({ ...l, keeps_file: false }))}${l.taken_over ? ` <span class="muted small">${esc(t('documents.detail.takenOver'))}</span>` : ''}</span>
           ${edit && ['contract', 'meter', 'bill'].includes(l.type) && !l.taken_over ? `<button type="button" class="btn btn--ghost btn--sm" data-unlink="${i}" aria-label="${esc(t('documents.detail.unlinkFrom', { name: linkText({ ...l, keeps_file: false }) }))}">${esc(t('documents.detail.unlink'))}</button>` : ''}</li>`).join('')}</ul>`
           : `<p class="muted">${esc([t('documents.detail.noLinks'), reasonLabel(doc)].filter(Boolean).join(' '))}</p>`}
         ${edit && free.length ? `<div class="field"><label for="doc-target">${esc(t('documents.detail.add'))}</label>
-          <select class="select" id="doc-target"><option value="">${esc(t('documents.detail.choose'))}</option>
-            ${free.map(x => `<option value="${esc(`${x.type}|${x.utility}|${x.id}`)}">${esc(`${linkText(x)} (${utilityLabel(x.utility)})`)}</option>`).join('')}</select></div>` : ''}`;
-      const run = async (fn, msg) => {
-        try { doc = replace(await fn()); toastOk(t(msg)); paint(); } catch (e) { toastErr(e.message || e); }
+          <div class="documents__rename"><select class="select" id="doc-target"><option value="">${esc(t('documents.detail.choose'))}</option>
+            ${free.map(x => `<option value="${esc(`${x.type}|${x.utility}|${x.id}`)}">${esc(`${linkText(x)} (${utilityLabel(x.utility)})`)}</option>`).join('')}</select>
+            <button type="button" class="btn btn--ghost btn--sm" data-act="link" disabled>${esc(t('inbox.gist.action.file'))}</button></div></div>` : ''}`;
+      // v3.15.1 (#156) — Jede Aktion zeichnet den Inhalt neu, der Knopf mit dem Fokus verschwindet: Danach bekommt ihn, was an
+      // seiner Stelle steht (`next`: Selektoren der Reihe nach), zuletzt die Überschrift „Hängt an“. Bis v3.15.0 fiel er auf
+      // die Seite, und die Tabulator-Taste begann im Dialog von vorn. Der Titel des Dialogs zieht mit.
+      const run = async (fn, msg, next) => {
+        if (busy) return;
+        busy = true;
+        try {
+          doc = replace(await fn());
+          toastOk(t(msg));
+          paint();
+          if (titleEl) titleEl.textContent = doc.title;
+          [...next, '[data-role="doc-places"]'].map(s => body.querySelector(s)).find(Boolean)?.focus();
+        } catch (e) { toastErr(e.message || e); } finally { busy = false; }
       };
-      body.querySelector('[data-act="rename"]')?.addEventListener('click', () => run(() => api.renameDocument(doc.id, body.querySelector('#doc-label').value), 'documents.toast.renamed'));
-      body.querySelectorAll('[data-unlink]').forEach(b => b.addEventListener('click', () => run(() => api.unlinkDocument(doc.id, doc.links[Number(b.dataset.unlink)]), 'documents.toast.unlinked')));
-      body.querySelector('#doc-target')?.addEventListener('change', (e) => {
-        const [type, utility, id] = e.target.value.split('|');
-        if (id) run(() => api.linkDocument(doc.id, { type, utility, id }), 'documents.toast.linked');
+      body.querySelector('[data-act="rename"]')?.addEventListener('click', () => run(() => api.renameDocument(doc.id, body.querySelector('#doc-label').value), 'documents.toast.renamed', ['[data-act="rename"]']));
+      const unlinks = [...body.querySelectorAll('[data-unlink]')];
+      unlinks.forEach((b, i) => b.addEventListener('click', () => run(() => api.unlinkDocument(doc.id, doc.links[Number(b.dataset.unlink)]), 'documents.toast.unlinked',
+        // der Knopf, der nachrückt, sonst der davor
+        [unlinks[i + 1] ? `[data-unlink="${Number(unlinks[i + 1].dataset.unlink) - 1}"]` : unlinks[i - 1] ? `[data-unlink="${unlinks[i - 1].dataset.unlink}"]` : '[data-role="doc-places"]'])));
+      // v3.15.1 (#156) — erst wählen, dann ablegen: Ein getippter Buchstabe (unter Windows und Linux auch eine Pfeiltaste)
+      // stellt eine geschlossene Auswahl um; bis v3.15.0 legte das Dokument damit sofort am ersten Treffer ab
+      const target = body.querySelector('#doc-target');
+      const linkBtn = body.querySelector('[data-act="link"]');
+      target?.addEventListener('change', () => { linkBtn.disabled = !target.value; });
+      linkBtn?.addEventListener('click', () => {
+        const [type, utility, id] = target.value.split('|');
+        if (id) run(() => api.linkDocument(doc.id, { type, utility, id }), 'documents.toast.linked', ['#doc-target']);
       });
     };
     paint();
@@ -169,16 +191,21 @@ export async function render(container, params = [], ctx = {}) {
         ${doc.inbox_id ? `<a class="btn btn--ghost" data-act="inbox" href="#/inbox/${esc(encodeURIComponent(doc.inbox_id))}">${esc(t('documents.detail.review'))}</a>` : ''}
         ${file ? `<a class="btn btn--primary" href="${esc(file)}" target="_blank" rel="noopener">${esc(t('documents.detail.openFile'))}</a>` : ''}`,
       onMount({ modalEl, close }) {
+        titleEl = modalEl.querySelector('.modal__title');
         modalEl.querySelector('[data-act="inbox"]')?.addEventListener('click', () => close());
         modalEl.querySelector('[data-act="delete"]')?.addEventListener('click', async () => {
           try {
             // v3.15.0 (L-DMS F3) — ein offenes Dokument fragt kurz nach, außer in der Sicht „Ohne Bezug“
             const open = doc.status === 'open' && !filters.unlinked;
             if (!await (doc.inbox_id ? deleteDocument(doc.inbox_id, doc.title, { open }) : deleteReceipt(doc.id, doc.title, doc.links))) return;
+            const at = [...container.querySelectorAll('[data-doc]')].findIndex(r => r.dataset.doc === doc.id);
             data.documents = data.documents.filter(d => d.id !== doc.id);
             toastOk(t('inbox.toast.deleted'));
             close();
             draw();
+            // v3.15.1 (#156) — die Zeile ist weg: Der Fokus geht auf die nachrückende, sonst die davor, ohne Zeilen in die Suche
+            const rows = container.querySelectorAll('[data-act="doc-details"]');
+            (rows[Math.min(Math.max(at, 0), rows.length - 1)] || container.querySelector('[data-filter="q"]'))?.focus();
             window.dispatchEvent(new CustomEvent('et:badges-refresh'));
           } catch (e) { toastErr(e.message || e); }
         });

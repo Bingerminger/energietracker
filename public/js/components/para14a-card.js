@@ -25,7 +25,8 @@ import { energyChartsNote } from './dynamic-tariff-card.js';
 
 /**
  * Zahlenfelder: Schlüssel der API, Katalogschlüssel des Namens, nur ohne eigenen Zählpunkt (`newPoint`), nur neuer
- * Zählpunkt daneben mit PV (`parallel`, v3.15.0 b3b), nur Stufe Experte.
+ * Zählpunkt daneben mit PV (`parallel`, v3.15.0 b3b), nur Stufe Experte; `signed` darf unter 0 liegen (v3.15.1, #149:
+ * Modul 3 kann mehr kosten, als es spart).
  */
 const FIELDS = [
   { key: 'kwh', label: 'tariff.para14a.field.kwh' },
@@ -37,7 +38,7 @@ const FIELDS = [
   { key: 'solar_kwh', label: 'tariff.para14a.field.solar', newPoint: true, parallel: true },
   { key: 'household_ct', label: 'tariff.para14a.field.householdCt', newPoint: true, parallel: true },
   { key: 'feed_in_ct', label: 'tariff.para14a.field.feedInCt', newPoint: true, parallel: true },
-  { key: 'module3_eur', label: 'tariff.para14a.field.module3', expert: true },
+  { key: 'module3_eur', label: 'tariff.para14a.field.module3', expert: true, signed: true },
 ];
 
 const NOTE_FLAGS = ['module1_mismatch', 'module1_too_low', 'levy_assumed', 'without_grid_base_price', 'module1_floor_possible',
@@ -105,7 +106,7 @@ function render(box, state, d) {
     if (el.type === 'checkbox') { state.input[el.dataset.p14] = el.checked; schedule(box, state); return; }
     const raw = el.value.trim();
     const n = raw === '' ? null : parseDecimal(raw);
-    const bad = raw !== '' && (n === null || n < 0);
+    const bad = raw !== '' && (n === null || (n < 0 && !('signed' in el.dataset)));
     if (bad) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
     if (bad) return;
     // Geleert: wieder die Vorbelegung (der Server rechnet mit ihr, das Feld zeigt sie nach dem Neurechnen wieder an)
@@ -134,7 +135,7 @@ function fieldHtml(fl, d) {
   const attrs = `${fl.newPoint ? ' data-new-point' : ''}${fl.parallel ? ' data-parallel' : ''}${fl.expert ? ' data-min-level="expert"' : ''}`;
   return `<div class="field field--m"${attrs}>
     <label for="p14-${fl.key}">${esc(t(fl.label))}</label>
-    <input class="input" id="p14-${fl.key}" data-p14="${fl.key}" type="text" inputmode="decimal" autocomplete="off"
+    <input class="input" id="p14-${fl.key}" data-p14="${fl.key}" type="text" ${/* die Zifferntastatur am Telefon hat kein Minus */ fl.signed ? 'data-signed inputmode="text"' : 'inputmode="decimal"'} autocomplete="off"
       value="${esc(formatForInput(value))}"${auto ? ' data-auto' : ''}>
     ${fl.net ? `<label class="check small"><input type="checkbox" data-p14="${fl.net}" ${d.inputs[fl.net] ? 'checked' : ''}> ${esc(t('tariff.para14a.net'))}</label>` : ''}
     <span class="settings-field__hint" data-role="p14-hint-${fl.key}">${esc(fieldHint(fl.key, d))}</span>
@@ -228,7 +229,7 @@ export function resultHtml(d) {
   const kwh = f.int(r.break_even_kwh);
   const lines = [];
   if (r.advantage_eur != null) {
-    const m3 = r.module3_eur > 0 ? ` ${t('tariff.para14a.tile.withModule3', { amount: f.money(r.module3_eur) })}` : '';
+    const m3 = r.module3_eur ? ` ${t('tariff.para14a.tile.withModule3', { amount: f.money(r.module3_eur) })}` : '';
     const m2Note = r.own_point ? 'tariff.para14a.tile.module2NoteOwn' : r.self_use_loss_eur != null ? 'tariff.para14a.tile.module2NoteLoss' : 'tariff.para14a.tile.module2Note';
     lines.push(tilesHtml([
       { title: t('tariff.para14a.tile.module1'), value: f.money(r.module1_total_eur), note: t('tariff.para14a.tile.module1Note') + m3, role: 'p14-m1' },
@@ -239,7 +240,21 @@ export function resultHtml(d) {
   }
   lines.push(`<p data-role="p14-break-even"><strong>${esc(t('tariff.para14a.breakEven', { kwh }))}</strong>${r.kwh == null ? ` ${esc(t('tariff.para14a.breakEvenOnly'))}` : ''}</p>`);
   if (r.payback_years != null) lines.push(`<p data-role="p14-payback">${esc(tp('tariff.para14a.payback', r.payback_years, { count: f.dec(r.payback_years, 1) }))}</p>`);
-  return lines.join('') + assumedHtml(d) + notesHtml(r) + dynamicHtml(d);
+  return lines.join('') + module3LossHtml(r) + assumedHtml(d) + notesHtml(r) + dynamicHtml(d);
+}
+
+/**
+ * v3.15.1 (#149) — Modul 3 kostet mehr, als es spart: Der Verlust zählt oben mit, hier steht daneben, was ohne Modul 3
+ * herauskäme (`without_module3`). Nur die Rechnung, kein Rat.
+ */
+function module3LossHtml(r) {
+  const w = r.without_module3;
+  if (!w) return '';
+  const tail = w.advantage_eur == null ? t('tariff.para14a.breakEven', { kwh: f.int(w.break_even_kwh) })
+    : w.advantage_eur > 0 ? t('tariff.para14a.module3Loss.module2Better', { amount: f.money(w.advantage_eur) })
+    : w.advantage_eur < 0 ? t('tariff.para14a.module3Loss.module1Better', { amount: f.money(-w.advantage_eur) })
+    : t('tariff.para14a.tile.same');
+  return `<p class="small" data-role="p14-module3-loss">${esc(t('tariff.para14a.module3Loss.head', { amount: f.money(-r.module3_eur) }))} ${esc(tail)}</p>`;
 }
 
 /**
@@ -253,7 +268,8 @@ function assumedHtml(d) {
   if (a.value == null || !ra || ra.status !== 'ok') {
     return `<p class="small" data-role="p14-assumed">${esc(t('tariff.para14a.assumed.noIntervals', { label: a.label, year: a.year }))}</p>`;
   }
-  const head = t('tariff.para14a.assumed.head', { label: a.label, year: a.year, module3: f.money(a.value), total: f.money(ra.module1_total_eur) });
+  const head = t(a.value < 0 ? 'tariff.para14a.assumed.headLoss' : 'tariff.para14a.assumed.head',
+    { label: a.label, year: a.year, module3: f.money(Math.abs(a.value)), total: f.money(ra.module1_total_eur) });
   const tail = ra.advantage_eur == null ? t('tariff.para14a.assumed.breakEven', { kwh: f.int(ra.break_even_kwh) })
     : ra.advantage_eur > 0 ? t('tariff.para14a.assumed.module2Better', { amount: f.money(ra.advantage_eur) })
     : ra.advantage_eur < 0 ? t('tariff.para14a.assumed.module1Better', { amount: f.money(-ra.advantage_eur) })

@@ -58,6 +58,9 @@ use Energietracker\Support\Dates;
  *   climate_normal_sample v3.15.0 (#112, E78) — das Klimanormal gleicht genau dem der
  *                        Beispielhaushalte, ohne geladenes Beispiel und am eingestellten
  *                        Ort in Gebrauch: Standort prüfen (heute, abhakbar)
+ *   attachment_damaged   v3.15.1 (#142) — die Datei eines Belegs ist beschädigt (AttachmentCheck):
+ *                        Er fehlt in jeder neuen Sicherung. Je Beleg, heute, fällig; erledigt aus
+ *                        den Daten (gelöscht oder aus einer guten Sicherung geheilt), nicht abhakbar
  *   rights               v3.11.0 (F1035) — Befund „Deine Rechte als Kunde“
  *                        (RightsService, Prüfung in `ref.check`), nur im Fenster (`todo`).
  *                        Ohne Frist: heute, fällig, solange die Empfehlung (Kategorie
@@ -132,6 +135,7 @@ final class AgendaService
                           'price_change_reading',   // v3.15.0 (F1045) — Stand am Preiswechsel ablesen
                           'new_year_price',      // v3.15.0 (C1) — neues Jahr ohne neuen Preis (NewYearPrice)
                           'climate_normal_sample',   // v3.15.0 (#112, E78) — Klimanormal der Beispiele: Standort prüfen
+                          'attachment_damaged',  // v3.15.1 (#142) — Datei eines Belegs beschädigt
                           'advance_plan_end'];   // v3.14.0 — kurzer Abschlagsplan endet
 
     /**
@@ -152,7 +156,7 @@ final class AgendaService
      * hier oder hat ein Datum; AgendaDatedKindsTest hält das für neue Arten fest.
      */
     public const UNDATED_KINDS = ['reading_stale', 'reading_catchup', 'tank_reorder', 'contract_conflict', 'heat_limit',
-                                  'reading_check', 'reading_duplicate', 'level_shift', 'climate_normal_sample'];
+                                  'reading_check', 'reading_duplicate', 'level_shift', 'climate_normal_sample', 'attachment_damaged'];
 
     /**
      * v3.15.0 (B1, E75) — Hat das Ereignis ein eigenes Datum (Termin, Frist, Stichtag)? Nicht die Arten aus
@@ -225,6 +229,14 @@ final class AgendaService
     public function attachSampleNormal(callable $check): void
     {
         $this->sampleNormal = $check;
+    }
+
+    /** v3.15.1 (#142) — Hinweis `attachment_damaged` (optional; ohne ihn keiner). */
+    private ?AttachmentCheck $attachmentCheck = null;
+
+    public function attachAttachmentCheck(AttachmentCheck $check): void
+    {
+        $this->attachmentCheck = $check;
     }
 
     public function __construct(
@@ -693,6 +705,16 @@ final class AgendaService
                 'due', true, '#/connections/weather', ['fetched_on' => $sample], $sample);
         }
 
+        // ── v3.15.1 (#142) — Datei eines Belegs beschädigt: Er fehlt in jeder neuen Sicherung ──
+        foreach ($this->attachmentCheck?->damaged() ?? [] as $a) {
+            $name = AttachmentCheck::nameOf($a);
+            $photo = ($a['kind'] ?? '') === 'reading_photo';
+            $query = array_filter(['q' => is_string($a['original_name'] ?? null) ? $a['original_name'] : '', 'photos' => $photo ? '1' : '']);
+            $events[] = $this->event('attachment_damaged', self::uid('attachment_damaged', (string)$a['id']), $today, 'calendar.event.attachmentDamaged',
+                ['name' => $name], 'due', true, '#/documents' . ($query !== [] ? '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986) : ''),
+                ['attachment_id' => (string)$a['id']], (string)$a['id']);
+        }
+
         // ── v3.9.0 (#38) — Heizgrenze anpassen (Empfehlung, „Nicht jetzt“ = Ausblenden für diesen Datenstand) ──
         foreach ($recs as $r) {
             if (($r['category'] ?? '') !== 'modell') continue;
@@ -857,8 +879,12 @@ final class AgendaService
         if ($this->co2Split !== null && $this->settings->get('wohnverhaeltnis', 'eigentum') === 'miete') {
             $y = (int)substr($today, 0, 4);
             foreach ([$y - 2, $y - 1, $y] as $year) {
-                $deadline = $this->co2Split->claimDeadline($year);
-                if ($deadline === null || $deadline < $today || $deadline > $until) continue;
+                // v3.15.1 (#151) — zwei Rechnungen im Jahr, zwei Fristen, ein Eintrag: die nächste offene, die nicht abgehakt ist; sind alle im
+                // Fenster abgehakt, die letzte davon. Bis v3.15.0 galt nur die der letzten Rechnung
+                $open = array_values(array_filter($this->co2Split->claimDeadlines($year), fn($d) => $d >= $today && $d <= $until));
+                if ($open === []) continue;
+                $deadline = $open[count($open) - 1];
+                foreach ($open as $d) if ($this->doneOf(ActivityService::occurrence("co2_claim_deadline-$year", $d)) === null) { $deadline = $d; break; }
                 $r = $this->co2Split->forYear($year);
                 if (($r['case'] ?? null) !== 'self_supplied' || (float)($r['landlord_amount_eur'] ?? 0) <= 0) continue;
                 $days = (int)round((strtotime($deadline) - strtotime($today)) / 86400);

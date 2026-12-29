@@ -102,6 +102,26 @@ final class NewYearPriceTest extends ServiceTestCase
         self::assertSame('2026-11-30', $this->check($x)['last_price_from'] ?? null, 'der Tag vor dem Fenster zählt nicht');
     }
 
+    /**
+     * v3.15.1 (#138) — Der Betrag für Modul 1 (§ 14a EnWG) kommt vom Netzbetreiber und sagt nichts über den Preis des Lieferanten:
+     * Ist nur er für das neue Jahr eingetragen, bleibt der Hinweis, und `last_price_from` nennt den letzten Preis, nicht Modul 1.
+     */
+    public function testANewAmountForModuleOneAloneDoesNotAnswerIt(): void
+    {
+        $this->contracts->create('strom', ['meter_id' => 'm_strom_default', 'provider' => 'Strom Musterstadt', 'start' => '2025-01-01',
+            'working_prices' => [['from' => '2026-03-01', 'ct_per_kwh' => 31.0]], 'base_prices' => [['from' => '2025-01-01', 'eur_per_month' => 11.0]],
+            'grid_reduction' => [['from' => '2025-01-01', 'eur_per_year' => 140.0], ['from' => '2027-01-01', 'eur_per_year' => 155.0]]]);
+        $c = $this->contracts->list('strom')[0];
+        self::assertCount(2, $c['grid_reduction'], 'Vorbedingung: Modul 1 ab 01.01.2027 ist gespeichert');
+        foreach (['2026-12-31', '2027-01-01', '2027-01-02', '2027-01-10'] as $day) {
+            self::assertSame(['2027-01-01', '2026-03-01'], array_values(array_intersect_key($this->rule()->check('strom', $c, [$c], $day) ?? [],
+                array_flip(['from', 'last_price_from']))), $day);
+        }
+        // ein neuer Preis des Lieferanten daneben beantwortet ihn wie bisher
+        $c['base_prices'][] = ['from' => '2027-01-01', 'eur_per_month' => 12.0];
+        self::assertNull($this->rule()->check('strom', $c, [$c], '2027-01-10'));
+    }
+
     public function testAPriceGuaranteeBeyondNewYearAsksNothing(): void
     {
         self::assertNull($this->check(['price_guarantee_until' => '2027-06-30'] + $this->stored()));

@@ -1164,7 +1164,9 @@
       "payoutsInPlan": {
         "one": "{count} uitbetaling valt in de maanden van het voorschotplan. Ze blijft in de lijst, maar telt niet nog eens mee: het plan telt dit voorschot al.",
         "other": "{count} uitbetalingen vallen in de maanden van het voorschotplan. Ze blijven in de lijst, maar tellen niet nog eens mee: het plan telt deze voorschotten al."
-      }
+      },
+      "noOutlook": "Nog geen verwachting",
+      "noOutlookNote": "<strong>Nog te weinig gemeten:</strong> in de zomer levert je installatie veel meer terug dan in de winter. Daarom noemt de app pas een bedrag voor de afrekening als er minstens zoveel dagen gemeten zijn als er tot dan nog resten. Eerder kan het met weersynchronisatie en meterstanden over minstens een half jaar: dan rekent de app met de zon."
     }
   },
   "contracts": {
@@ -3665,7 +3667,8 @@
         "module2Better": "Module 2 bespaart dan {amount} per jaar meer.",
         "module1Better": "Module 1 en 3 besparen dan {amount} per jaar meer.",
         "breakEven": "Module 2 loont dan vanaf {kwh} kWh netafname per jaar.",
-        "noIntervals": "Module 3 volgens het schaduwcontract ‘{label}’: voor {year} ontbreken kwartieren bij de meter. Zonder die rekent de app de tijdvensters niet na."
+        "noIntervals": "Module 3 volgens het schaduwcontract ‘{label}’: voor {year} ontbreken kwartieren bij de meter. Zonder die rekent de app de tijdvensters niet na.",
+        "headLoss": "Aangenomen met module 3 volgens het schaduwcontract ‘{label}’ (tijdvensters toegepast op {year}): module 3 kost per saldo {module3}, module 1 en 3 samen besparen {total} per jaar."
       },
       "dynamic": {
         "intro": "Met een eigen meetpunt kan het apparaat ook een dynamisch tarief alleen voor zichzelf krijgen, met module 2 en net zo goed met module 1 (BK8-22/010-A, rn. 118).",
@@ -3680,6 +3683,11 @@
         "profileCheaper": "Netafname van het apparaat in {year}: op de beurs gemiddeld {own} in plaats van {market} {minor}/kWh, dus {amount} per jaar goedkoper dan het maandgemiddelde. Alleen het beursdeel, zonder belastingen en opslag.",
         "profileDearer": "Netafname van het apparaat in {year}: op de beurs gemiddeld {own} in plaats van {market} {minor}/kWh, dus {amount} per jaar duurder dan het maandgemiddelde. Alleen het beursdeel, zonder belastingen en opslag.",
         "none": "Voor een bedrag heeft de app de kwartieren van het apparaat en de beursprijzen nodig."
+      },
+      "module3Loss": {
+        "head": "Module 3 kost je per saldo {amount} per jaar, omdat veel verbruik in het hoogtarief valt. Berekend zonder module 3:",
+        "module2Better": "Module 2 bespaart {amount} per jaar meer.",
+        "module1Better": "Module 1 bespaart {amount} per jaar meer."
       }
     },
     "dyn": {
@@ -3732,8 +3740,9 @@
           "one": "1 maand zonder eigen groothandelsprijs rekent met dezelfde maand van een eerder jaar (aanname).",
           "other": "{count} maanden zonder eigen groothandelsprijs rekenen met dezelfde maand van een eerder jaar (aanname)."
         },
-        "noReal": "Zonder gefactureerd bedrag om te vergelijken: {list}. Deze maanden tellen niet mee.",
-        "profileShapes": "Dagverloop aangenomen: zonder je kwartierwaarden loopt de bandbreedte van het maandgemiddelde (‘gelijkmatig’) tot de groothandelsprijs bij ‘’s avonds dubbel’, factor {low} tot {high}."
+        "noReal": "Niet of maar voor een deel gefactureerd: {list}. Deze maanden tellen niet mee.",
+        "profileShapes": "Dagverloop aangenomen: zonder je kwartierwaarden loopt de bandbreedte van het maandgemiddelde (‘gelijkmatig’) tot de groothandelsprijs bij ‘’s avonds dubbel’, factor {low} tot {high}.",
+        "seriesMissing": "Voor je volledige dagverloop ontbreken de kwartierwaarden van {list}."
       },
       "basis": {
         "own15": "je kwartierwaarden, kwartierprijs",
@@ -3759,7 +3768,12 @@
         "one": "Voor 1 maand ontbreken de groothandelsprijzen per kwartier. ‘Groothandelsprijzen laden’ haalt ze op.",
         "other": "Voor {count} maanden ontbreken de groothandelsprijzen per kwartier. ‘Groothandelsprijzen laden’ haalt ze op."
       },
-      "fromEnergyCharts": "uit Energy-Charts"
+      "fromEnergyCharts": "uit Energy-Charts",
+      "noBill": "Geen van de maanden is volledig gefactureerd. De vergelijking heeft minstens één volle maand met contract en eenheidsprijs nodig."
+    },
+    "vsRealMonths": {
+      "one": "vergeleken over {count} volledig gefactureerde maand",
+      "other": "vergeleken over {count} volledig gefactureerde maanden"
     }
   },
   "analysis": {
@@ -4553,7 +4567,8 @@
         "row": "{share} goedkoop · profielfactor {pf}",
         "module3": "Het tijdsafhankelijke nettarief (module 3) leverde {amount} op.",
         "battery": "De accu laadde vooral in goedkope en ontlaadde in dure uren: waarde {amount} (alleen beursdeel, netto, excl. btw).",
-        "note": "Profielfactor onder 1: de stroom liep in goedkopere uren dan gemiddeld. Bedragen tellen alleen het beursdeel van de prijs, netto, excl. btw."
+        "note": "Profielfactor onder 1: de stroom liep in goedkopere uren dan gemiddeld. Bedragen tellen alleen het beursdeel van de prijs, netto, excl. btw.",
+        "module3Loss": "Het tijdsafhankelijke nettarief (module 3) kostte {amount} meer dan het standaardtarief, omdat veel verbruik in het hoogtarief viel."
       },
       "tenancy": {
         "budget": "Afrekenperiode {from} tot {to}: verwachte servicekosten {expected}, voorschotten {prepaid}.",
@@ -6445,7 +6460,8 @@
       "readingCatchUp": "{label}: meterstand uit Home Assistant van {date} tot {until} ongewijzigd ({meter})",
       "priceChangeReading": "{label}: meterstand opnemen bij de prijswijziging, {date} ({provider})",
       "newYearPrice": "{label}: geen prijs vanaf {date} ({provider})",
-      "climateNormalSample": "Het klimaatnormaal komt waarschijnlijk uit het voorbeeldhuishouden. Controleer de locatie."
+      "climateNormalSample": "Het klimaatnormaal komt waarschijnlijk uit het voorbeeldhuishouden. Controleer de locatie.",
+      "attachmentDamaged": "Het bewijsstuk ‘{name}’ is beschadigd en ontbreekt in nieuwe back-ups. Upload het opnieuw of verwijder het."
     },
     "subscribe": "Abonneren in je agenda",
     "intro": "Afspraken, opzegtermijnen, contracteinden, prijsgaranties en verschuldigde meterstanden als agenda-abonnement. De agenda haalt ze elke 12 uur opnieuw op.",
@@ -6651,7 +6667,7 @@
       "assumed": "De prijs voor facturen uit {year} staat nog niet vast; de laatst bekende wordt gebruikt.",
       "unknown": "<strong>Komt de warmte uit een installatie in het EU ETS 1?</strong> Het contract zegt het niet. Gebruikt is de CO₂-prijs van de BEHG; afhankelijk van de installatie ligt het bedrag tussen {min} en {max}. Kijk op de factuur of vraag het de leverancier en vul het in bij het stadsverwarmingscontract."
     },
-    "estimatedPart": "Voor {kg} kg zonder CO₂-bedrag op de factuur is het bedrag berekend."
+    "estimatedPart": "Voor {kg} kg zonder CO₂-bedrag op een factuur is het bedrag berekend."
   },
   "co2split": {
     "title": "CO₂-kosten verdelen {year}",
@@ -6671,7 +6687,8 @@
       "share": "Het aandeel van de verhuurder op de afrekening wijkt af van de tabel.",
       "amount": "Het bedrag van de verhuurder op de afrekening wijkt af van het nagerekende.",
       "missing_values": "Uitstoot of oppervlakte ontbreekt op de afrekening. Er valt niets na te rekenen.",
-      "area_missing": "Zonder woonoppervlak geen trede. Vul het in bij de huur of onder Huishouden."
+      "area_missing": "Zonder woonoppervlak geen trede. Vul het in bij de huur of onder Huishouden.",
+      "bill_days": "De uitstoot omvat {days} in plaats van {of} dagen, omdat de facturen met CO₂-gegevens niet precies bij de periode passen. Trede en terugbetaling kunnen daardoor te hoog of te laag zijn."
     },
     "reduction": {
       "own_appliances": "−5%: gas ook voor eigen apparaten (bijv. gasfornuis)",
@@ -6783,7 +6800,19 @@
       "expected": "Terugverdiend naar verwachting",
       "reached": "Terugverdiend sinds",
       "years": "ongeveer {years} jaar",
-      "hint": "Opbrengst = vermeden netafname (eigen verbruik × eenheidsprijs) + terugleververgoeding sinds de inbedrijfstelling. Onderhoud, vervanging van de omvormer en rente zijn niet meegerekend."
+      "hint": "Opbrengst = vermeden netafname (eigen verbruik × eenheidsprijs) + terugleververgoeding sinds de inbedrijfstelling. Onderhoud, vervanging van de omvormer en rente zijn niet meegerekend.",
+      "fromMonths": {
+        "one": "berekend op basis van {count} maand",
+        "other": "berekend op basis van {count} maanden"
+      },
+      "withoutPrice": {
+        "one": "zonder {count} maand: stroomprijs ontbreekt",
+        "other": "zonder {count} maanden: stroomprijs ontbreekt"
+      },
+      "withoutReadings": {
+        "one": "zonder {count} maand: stroommeter niet afgelezen",
+        "other": "zonder {count} maanden: stroommeter niet afgelezen"
+      }
     },
     "plugIn": {
       "assumed": "Plug-in-zonnepaneel: eigen verbruik aangenomen op {pct}% van de opwek (instellingen).",
@@ -7503,7 +7532,8 @@
       "footer": "Groothandelsprijzen {year} per kwartier: Bundesnetzagentur | SMARD.de (CC BY 4.0) · bedragen incl. btw · voorbeeldwaarden gemarkeerd · stand {date}",
       "footerOwn": "Uit je kwartieren {year} · bedragen incl. btw · voorbeeldwaarden gemarkeerd · stand {date}",
       "image": "Opslaan als afbeelding",
-      "filename": "flexibiliteit"
+      "filename": "flexibiliteit",
+      "factModule3Loss": "Module 3 kostte meer"
     },
     "missing": {
       "title": "Wat deze pagina nog kan laten zien",
@@ -9305,7 +9335,8 @@
     "registerPart": "{name} {rest} = {measured} − {deducted}",
     "formulaRegisters": "{rest}, per telwerk {parts}",
     "formulaShort": "{rest} = {measured} gemeten − {parts} + {short}",
-    "registerPartShort": "{name} {rest} = {measured} − {deducted} + {short}"
+    "registerPartShort": "{name} {rest} = {measured} − {deducted} + {short}",
+    "settled": "{kwh} zijn verrekend met andere dagen tussen dezelfde twee standen, omdat de twee meters verschillend over de maanden worden verdeeld."
   },
   "concept": {
     "slotName": {
@@ -9587,7 +9618,8 @@
     "metering": {
       "title": "{label}: meetkosten boven de bovengrens, zo’n {over_eur} per jaar",
       "textMme": "Voor de meting rekent de rekening over {period_from} tot en met {period_to} omgerekend {year_eur} per jaar (bruto). Voor een moderne meetinrichting noemt de Duitse wet op het meetbedrijf een bovengrens van {cap_eur} per jaar. Die geldt voor het standaard meetbedrijf; een zelf gekozen meetbedrijf is er niet aan gebonden. Extra diensten, zoals een plaatsing op je eigen verzoek, mogen extra kosten. Vraag het na bij het meetbedrijf.",
-      "textImsys": "Voor de meting rekent de rekening over {period_from} tot en met {period_to} omgerekend {year_eur} per jaar (bruto). Voor een slim meetsysteem noemt de Duitse wet op het meetbedrijf in jouw groep een bovengrens van {cap_eur} per jaar. De app deelt je in naar zo’n {kwh_year} kWh per jaar, een sturing volgens § 14a EnWG en het vermogen van je pv-installatie; het meetbedrijf kan met andere waarden rekenen. De bovengrens geldt voor het standaard meetbedrijf; een zelf gekozen meetbedrijf is er niet aan gebonden. Extra diensten, zoals een plaatsing op je eigen verzoek, mogen extra kosten. Vraag het na bij het meetbedrijf."
+      "textImsys": "Voor de meting rekent de rekening over {period_from} tot en met {period_to} omgerekend {year_eur} per jaar (bruto). Voor een slim meetsysteem noemt de Duitse wet op het meetbedrijf in jouw groep een bovengrens van {cap_eur} per jaar. De app deelt je in naar zo’n {kwh_year} kWh per jaar, een sturing volgens § 14a EnWG en het vermogen van je pv-installatie; het meetbedrijf kan met andere waarden rekenen. De bovengrens geldt voor het standaard meetbedrijf; een zelf gekozen meetbedrijf is er niet aan gebonden. Extra diensten, zoals een plaatsing op je eigen verzoek, mogen extra kosten. Vraag het na bij het meetbedrijf.",
+      "textImsysSplit": "Voor de meting rekent de rekening over {period_from} tot en met {period_to} omgerekend {year_eur} per jaar (bruto). Voor een slim meetsysteem noemt de Duitse wet op het meetbedrijf in jouw groep een bovengrens van {cap_eur} per jaar. Volgens je contract geldt module 1 van § 14a EnWG maar op {module_days} van de {checked_days} dagen, op de andere geldt de lagere bovengrens; {cap_eur} is beide naar dagen verdeeld. De app deelt je in naar zo’n {kwh_year} kWh per jaar, een sturing volgens § 14a EnWG en het vermogen van je pv-installatie; het meetbedrijf kan met andere waarden rekenen. De bovengrens geldt voor het standaard meetbedrijf; een zelf gekozen meetbedrijf is er niet aan gebonden. Extra diensten, zoals een plaatsing op je eigen verzoek, mogen extra kosten. Vraag het na bij het meetbedrijf."
     },
     "feeNotice": {
       "title": "{label}: heffingsaanslag van {dated_on}, bezwaar of beroep tot {deadline}",
@@ -11479,7 +11511,8 @@
       "reference": "met elektrische auto"
     },
     "search": {
-      "running": "De app rekent alle combinaties binnen jullie kader door …"
+      "running": "De app rekent alle combinaties binnen jullie kader door …",
+      "stopped": "Zoeken geannuleerd"
     },
     "next": {
       "2": "Verder: meteen besparen",
@@ -11793,7 +11826,8 @@
         "maintenance_eur_year": "Leeg: telt pas mee als het is ingevuld. De installateur noemt het bedrag, bijvoorbeeld in het onderhoudscontract."
       },
       "missingValue": "Ontbreekt: zonder deze waarde rekent de app deze keuze niet.",
-      "fromCommissioning": "Tarief van de EEG 2027 bij ingebruikname vanaf {month}."
+      "fromCommissioning": "Tarief van de EEG 2027 bij ingebruikname vanaf {month}.",
+      "subsidyFor": "De subsidie telt alleen voor een nieuwe verwarming en het dak, bij huur voor de balkoncentrale."
     },
     "origin": {
       "measured": "gemeten",
@@ -12013,7 +12047,8 @@
       "co2More": "Vanaf {year} met de CO₂-prijs ({price}/t): **{more} meer**.",
       "co2Same": "Vanaf {year} met de CO₂-prijs ({price}/t): evenveel.",
       "co2LoanLess": "Vanaf {year} met de CO₂-prijs ({price}/t): elke maand **{less} minder** dan tegen de prijzen van nu.",
-      "co2LoanMore": "Vanaf {year} met de CO₂-prijs ({price}/t): elke maand **{more} meer** dan tegen de prijzen van nu."
+      "co2LoanMore": "Vanaf {year} met de CO₂-prijs ({price}/t): elke maand **{more} meer** dan tegen de prijzen van nu.",
+      "restDebt": "Na {years} jaar staat er nog **{rest}** van de lening open, al van de winst afgetrokken."
     },
     "kept": {
       "title": "Onthouden varianten",
@@ -12039,7 +12074,7 @@
       "fromValues": "Elke waarde met herkomst onder prijzen en waarden",
       "notes": "Opmerkingen",
       "notIn": "Niet inbegrepen",
-      "coarse": "Van {total} mogelijke combinaties zijn er {n} berekend: de zonnepanelen eerst in stappen van {step} kWp, daarna elke grootte rond de beste voorstellen."
+      "coarse": "Van {total} mogelijke combinaties zijn er {n} berekend: de zonnepanelen eerst in stappen van {step} kWp, daarna de beste groottes daartussen en hun buren."
     },
     "pro": {
       "title": "Wat een vakbedrijf moet uitzoeken",
@@ -12281,7 +12316,8 @@
         "colWith": "Met investering",
         "colRate": "Aflossingen",
         "colUpkeep": "Onderhoud en vervanging",
-        "yearsNote": "Energiekosten per jaar. De som begint met het spaargeld dat in de aankoop gaat en groeit elk jaar met de besparing min aflossing, onderhoud en vervanging."
+        "yearsNote": "Energiekosten per jaar. De som begint met het spaargeld dat in de aankoop gaat en groeit elk jaar met de besparing min aflossing, onderhoud en vervanging.",
+        "restDebt": "Restschuld na {years} jaar, van de winst afgetrokken"
       },
       "unc": {
         "none": "Voor dit rapport ontbreekt de berekening hoe zeker de uitkomst is: alle getallen gelden precies voor de aannames in hoofdstuk 8.",
@@ -12352,7 +12388,9 @@
             "other": "{count} maanden"
           },
           "co2Year": "Jaar {n}: {parts}. Toeslag **{ref}** zonder, **{with}** met investering.",
-          "paidCo2": "Vanaf {year} groeit de besparing met het verschil tussen de CO₂-toeslagen hierboven."
+          "paidCo2": "Vanaf {year} groeit de besparing met het verschil tussen de CO₂-toeslagen hierboven.",
+          "paidReplace": "Daarnaast gaat eraf: {list}.",
+          "paidGrowth": "De besparing verandert elk jaar met de prijzen. In het eerste jaar bestaat ze uit: {list}."
         },
         "p14aModule1": "{device}: module 1 = {flat} + {kwh} kWh × {ap} {minor}/kWh = {amount} per jaar",
         "p14aShared": "{device}: module 1 geldt maar één keer per meetpunt en is al meegeteld bij de huishoudmeter, hier komt niets bij.",

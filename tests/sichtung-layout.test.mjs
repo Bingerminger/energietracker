@@ -408,7 +408,9 @@ try {
     await ctx.close();
   }
   {
-    const src = (await import('node:fs')).readFileSync(join(ROOT, 'public/js/views/settings-data.js'), 'utf8');
+    // v3.15.1 — ohne Kommentare: Eine Issue-Nummer wie (#142) sieht aus wie eine Farbe
+    const src = (await import('node:fs')).readFileSync(join(ROOT, 'public/js/views/settings-data.js'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
     ok('S11: keine Farbwerte im Code', !/#[0-9a-fA-F]{3,6}\b|rgb\(/.test(src));
   }
 

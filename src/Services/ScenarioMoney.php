@@ -12,6 +12,7 @@ namespace Energietracker\Services;
  * Die Kosten eines Jahres verteilen sich gleichmäßig auf seine Monate; v3.15.0 (co2w) mit CO₂-Szenario zählt in beiden Kosten
  * ab dem Szenariojahr der Aufschlag auf Gas und Heizöl (Gruppe CO2_GROUP). „Bezahlt gemacht“ ist der erste Monat, ab dem die
  * Summe nie wieder unter null fällt; die Rate zählt dabei mit, also ist auch der Kredit samt Zinsen getilgt.
+ * v3.15.1 (#144) — das Plus nach dem Verlauf zieht ab, was von einem längeren Kredit dann noch offen ist (`rest_debt_eur`).
  */
 final class ScenarioMoney
 {
@@ -26,6 +27,18 @@ final class ScenarioMoney
         if ($loan <= 0.0 || $months <= 0) return 0.0;
         $i = $interestPct / 1200.0;
         return $i > 0.0 ? $loan * $i / (1.0 - (1.0 + $i) ** -$months) : $loan / $months;
+    }
+
+    /**
+     * v3.15.1 (#144, E125) — was von einem Kredit nach `$paid` Monaten noch offen ist: der Wert der restlichen Raten zum selben Zins
+     * (gleich der Tilgung Monat für Monat). 0 ohne Kredit oder nach der letzten Rate.
+     */
+    public static function restDebt(float $rate, float $interestPct, int $months, int $paid): float
+    {
+        $left = $months - $paid;
+        if ($rate <= 0.0 || $left <= 0) return 0.0;
+        $i = $interestPct / 1200.0;
+        return $i > 0.0 ? $rate * (1.0 - (1.0 + $i) ** -$left) / $i : $rate * $left;
     }
 
     /**
@@ -147,11 +160,22 @@ final class ScenarioMoney
         $saving = self::inYear($ref, [], $last, $cr) - self::inYear($with, [], $last, $cw);
         $nothing = $net <= 0.005;
         $never = !$nothing && $paid === null && $saving - $f['maintenance_eur_year'] <= 0.005;
+        // v3.15.1 (#144, E125) — läuft der Kredit länger als der Verlauf, ist an dessen Ende noch etwas offen: Es geht vom Plus, vom
+        // letzten Punkt des Verlaufs und (abgezinst) vom Kapitalwert ab. Sonst sähe der längste Kredit am besten aus. „Bezahlt“
+        // rechnet ohnehin über den ganzen Kredit
+        $rest = $n > $horizon ? self::restDebt($rate, (float)$f['loan_interest_pct'], $n, $horizon) : 0.0;
+        if ($rest > 0.005) {
+            $plus = ($plus ?? $sum) - $rest;
+            $end = array_key_last($years);
+            $years[$end]['sum_eur'] -= $rest; $years[$end]['rest_debt_eur'] = $rest;
+            if ($npv !== null) $npv -= $rest / (1.0 + $f['discount_pct'] / 100.0) ** $f['years'];
+        }
         return ['own_eur' => $own, 'loan_eur' => $loan, 'rate_eur_month' => $rate, 'loan_months' => $n,
                 // ganz auf Kredit und vom ersten Monat an günstiger: ab Monat 1, nicht 0
                 'paid_month' => $paid === null ? null : ($nothing ? 0 : max(1, $paid)), 'relief_month' => $relief, 'dearer_months' => $dearer, 'never' => $never,
                 'beyond_horizon' => !$nothing && !$never && ($paid === null || $paid > $horizon), 'horizon_years' => $f['years'],
-                'plus_eur' => $plus ?? $sum, 'npv_eur' => $npv, 'years' => $years];
+                'plus_eur' => $plus ?? $sum, 'npv_eur' => $npv, 'years' => $years]
+            + ($rest > 0.005 ? ['rest_debt_eur' => $rest] : []);   // v3.15.1 (#144) — nur mit offener Restschuld
     }
 
     /** Monate als volle Jahre und Rest: 133 → 11 Jahre und 1 Monat. @return array{0:?int,1:?int} */

@@ -675,7 +675,8 @@ remainder (a sub-meter has its own contract), the consumption tile shows
 column “Billed”. Price and costs belong to this quantity, consumption stays the
 measurement ([remainder billing](../verstehen/13-meter-topologie.md#remainder-billing-v390)).
 
-<!-- doc-claim: group-view --> **Meter group (v3.14.0):** the meter selection lists
+<!-- doc-claim: group-view -->
+**Meter group (v3.14.0):** the meter selection lists
 every group with members as “Group: …” right before its first meter; the address
 carries it like a meter (`?meter=<group>`). The first meter stays preselected.
 For a group the page shows the year selection and the monthly table of the
@@ -1499,6 +1500,13 @@ The ranking shows, per offer:
 Since v2.13.0 this explanation sits below the ranking instead of only in the
 tooltip of the column headers; "Pays off" carries an ⓘ.
 
+The costs include *(v3.15.1)* **all fixed costs** for your contract and for the
+offer: standing charge, for district heating capacity and metering charge, minus the
+grid fee reduction under § 14a module 1. If an offer names no capacity or metering
+charge, today’s apply; module 1 carries on with every supplier. With module 1 both
+amounts are therefore lower than what a portal shows by the reduction; the
+difference is the same.
+
 <!-- doc-claim: tariff-switch-year-two -->
 **Ranking follows "Year 2 on".** An offer that is only cheap in the first year
 does not win the ranking, neither with a bonus nor with a **price step** that
@@ -1536,7 +1544,11 @@ contracts with a shorter term carry their month count as a marker, plus an
 extrapolation to the full period. **Shadow contracts count as a price sheet for
 the whole period** (since v2.9.0): an offer entered only from April to September
 used to look cheaper than the same offer for the whole year, because it was
-missing the winter.
+missing the winter. The **difference** counts *(v3.15.1)* only months that are
+**fully billed**; cost and consumption still refer to the whole period. If there
+are fewer of them, the row says “compared over {N} fully billed months”. Up to
+v3.15.0 a month without a contract counted as a bill of €0, and every offer looked
+too expensive.
 
 The **ct/unit** column holds the total cost per kWh or m³ — unit price,
 standing charge and bonuses combined. It is the only figure independent of the
@@ -1575,7 +1587,8 @@ average. The ranking of the switching decision stays with the monthly average
 
 **“Is a dynamic tariff worth it?” (v3.15.0, electricity, from “Experienced”):**
 the card applies every dynamic offer to the last twelve full months and
-compares it with the bill for the same months, as a range with the assumptions
+compares it with the bill for the same months (months that are not billed, or only
+in part, are named and not counted, *v3.15.1*), as a range with the assumptions
 below it. “Load wholesale prices” fetches monthly averages and quarter-hour
 prices, only on request
 ([Electricity → Dynamic tariffs](../verstehen/02-strom.md#dynamic-tariffs-v310)).
@@ -1649,7 +1662,10 @@ landlord’s share of the CO₂ costs under the CO2KostAufG. One sentence names 
 case (own heating with your own contract, or central heating), below it **CO₂
 per m² and year**, **Stage** (… / 10), **Landlord’s share** and **Refund**,
 differences in the heating cost statement as a warning, the reductions and “An
-estimate under the CO2KostAufG, not legal advice.” **“Letter (PDF)”** opens the
+estimate under the CO2KostAufG, not legal advice.” *(v3.15.1)* If a gas bill with
+CO₂ information does not cover the whole year, the card says for how many kg the
+amount is calculated; if the bills do not match the period, a warning names the
+days. **“Letter (PDF)”** opens the
 letter to the landlord or the check result in a new tab. Without an area or data
 the card says what is missing; in your own home or outside Germany it is left
 out. If the tenancy’s area is empty and the living area was never entered, the
@@ -2044,7 +2060,8 @@ household”** (opens the choice of the sample household). *(v3.14.0)* **Members
 see instead of these two the sentence on who can: “Restoring a backup, bringing
 back or deleting a stored backup and viewing a sample household is up to whoever
 manages this installation. You can download the backup and save a backup
-yourself.” Before restoring, a backup is checked completely and shown as the
+yourself.” *(v3.15.1)* If the file of a receipt is damaged, it is missing from the backup, everything else is in it: “Save
+backup” names it right away, after that it is listed under “To do”. Before restoring, a backup is checked completely and shown as the
 preview “Restore backup?” (what is restored, what stays unchanged for lack of content); a faulty
 backup changes nothing and names the findings. *(v3.14.0)* **Entries without their meter or group** (for example
 deliveries to a tank that no longer exists, from an older version) are not an error: the preview names them in a
@@ -2604,7 +2621,10 @@ data allows:
   counted more backwards than the one behind;
 - **“Payback”** — “Investment”, “Benefit so far” with “recently … a year” and
   “Paid back since” or “Paid back probably” with “about … years”, below it what
-  the benefit includes and what it does not;
+  the benefit includes and what it does not; *(v3.15.1)* with fewer than twelve months
+  “extrapolated from … months”, with gaps “Without … months: electricity price
+  missing.” with “Enter the unit price in the contract” or “… electricity meter not
+  read.”; if no month is known, there is no amount;
 - for plug-in solar without a feed-in meter “Plug-in solar: self-consumption
   assumed at …% of generation (settings).”;
 - in Germany, for commissioning on or after 25 Feb 2025, the note on § 51 EEG

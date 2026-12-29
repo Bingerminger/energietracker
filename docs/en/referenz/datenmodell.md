@@ -47,6 +47,7 @@ data/
 ├── recommendations_dismissed.json
 ├── attachments.json          # index of the receipts (v3.1.0, schema 1.7.0)
 ├── attachments/              # receipt files <id>.<jpg|png|webp|pdf> (v3.1.0)
+├── attachments_check.json    # { damaged }: damaged receipts a backup found by their checksum (v3.15.1) — only while there are any, not in the backup
 ├── tenancies.json            # tenancies (v3.1.0, schema 1.7.0)
 ├── tenancy_statements.json   # service charge statements (v3.1.0, schema 1.7.0)
 ├── market_prices.json        # wholesale electricity prices as monthly averages (v3.1.0, schema 1.7.0)
@@ -512,8 +513,9 @@ its entry in the index `attachments.json` (a list):
   cleaned up after **24 hours** (from `created_at`), on the next upload and when the
   snapshots rotate. *(v3.15.0)* A receipt whose record was deleted stays:
   `unlinked_at` holds the time, `unlinked_from` the kind of record, and it is listed
-  under “Documents” as not linked. Exception: photos of readings deleted by “delete
-  values” or together with their meter go after 24 hours. Files in
+  under “Documents” as not linked, *(v3.15.1)* photos of bills and contracts too.
+  Exception: photos of readings and periods deleted by “delete values” or together
+  with their meter go after 24 hours. Files in
   `attachments/` without an index entry likewise. *(v3.15.0)* A receipt that
   **any** record still names (inbox, contract, bill, reading, period, service
   charge statement, history) is never cleaned up, even if `ref` is empty: `ref`
@@ -790,7 +792,9 @@ optionally carries `every_months` (`2` or `3`; monthly has no field) and
 date; after the last date it continues yearly on the same days. *(v3.14.0)* If
 the dates do not cover a whole year (for example the first plan after moving
 in), it continues at the pace of the plan instead, counted as “assumed” and not
-stored ([After the last due date](api.md)). *(v3.14.0)* The row of a special
+stored ([After the last due date](api.md)). *(v3.15.1)* If exactly one due date
+stands next to `every_months` `2` or `3`, it is the first one: from it the plan
+goes on every N months. *(v3.14.0)* The row of a special
 payment “with effect” inherits the dates of the plan: in the year of the special
 payment its amount applies on the dates from `advance_from`, in the year after on
 all dates of the plan ([Special payments](../verstehen/10-sonderzahlungen.md));

@@ -57,8 +57,8 @@ How the app calculates the dates:
   than the end of the contract. The period starts the day after receipt
   (§ 187 Abs. 1 BGB) and ends on the day with the same number, in a shorter
   month on its last day (§ 188 Abs. 2, 3 BGB). **If the contract ends on the
-  last day of a month, the deadline is the last day of a month:**
-  <!-- doc-claim: notice-last-day --> end 29.02.2028 with one month’s notice:
+  last day of a month, the deadline is the last day of a month:** <!-- doc-claim: notice-last-day -->
+  end 29.02.2028 with one month’s notice:
   31.01.2028; end 30.09.2029 with six months: 31.03.2029; end 31.03.2029 with
   one month: 28.02.2029. Otherwise the day with the same number (end
   15.05.2028, one month: 15.04.2028). Up to v3.12 it was always the day with

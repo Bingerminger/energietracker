@@ -155,7 +155,8 @@
                 "meter_id": "m_strom_wohnung",
                 "name": "Stromzähler Wohnung",
                 "unit": "kWh",
-                "behind": null
+                "behind": null,
+                "base_eur_month": 11.9
             },
             {
                 "key": "pv_einspeisung",
@@ -164,7 +165,8 @@
                 "meter_id": null,
                 "name": null,
                 "unit": "kWh",
-                "behind": null
+                "behind": null,
+                "base_eur_month": null
             }
         ],
         "uncounted": [

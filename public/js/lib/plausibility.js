@@ -121,6 +121,23 @@ export function neighbours(readings, meter, date, value = null) {
   };
 }
 
+/**
+ * v3.15.1 (#152) — Die Stände, neben denen ein bearbeiteter Stand auf demselben Tag landet und die er ersetzt: derselbe Tag,
+ * dasselbe Gerät (am Tauschtag bleiben Endstand des alten und Anfangsstand des neuen Zählers beide) und dieselbe Art (ein
+ * Stand „nur für die Abrechnung“ steht neben dem eigenen). Dieselbe Regel wie die Rechnung (ConsumptionService::readingsOf).
+ *
+ * @param {Array<{id:string, date:string, counter:number, is_billing_only?:boolean}>} readings  Stände des Zählers
+ * @param {?{devices?: Array}} meter
+ * @param {{id:string, date:string, counter:number, billingOnly?:boolean}} edited  der Stand, wie er gespeichert würde
+ * @returns {Array<object>} leer, wenn nichts zu ersetzen ist
+ */
+export function sameDayOthers(readings, meter, { id, date, counter, billingOnly = false }) {
+  const swappedIn = (meter?.devices || []).find(d => d?.installed_on === date);
+  const onOld = (c) => !!swappedIn && oldOnSwapDay(meter, swappedIn, date, c);
+  return (readings || []).filter(r => r?.id && r.id !== id && r.date === date && !!r.is_billing_only === !!billingOnly
+    && onOld(r.counter) === onOld(counter));
+}
+
 /** v3.13.0 (Paket K2e) — der bisherige Text ohne Stand danach, je Ansicht (seit letztem Stand, mit Tagen) */
 const SINCE_LAST = {
   utility: (days, p) => (days > 0 ? tp('utility.preview.sinceLastDays', days, p) : t('utility.preview.sinceLast', p)),

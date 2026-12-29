@@ -6,7 +6,7 @@
 
 <!-- Diese Seite entsteht aus `docs/referenz/funktionen.json` (`node tools/build-funktionen.mjs`). Nicht von Hand ändern. -->
 
-**153 Funktionen in 11 Gruppen, Stand 3.15.0.** Die Gruppen sind die Punkte des Menüs. Je Funktion steht da, was sie dir bringt, seit welcher Version es sie gibt und was davon ein **KI-Assistent** über die KI-Schnittstelle (MCP), **Home Assistant** und **weitere Anbindungen** nutzen können. In der App steht dieselbe Liste mit Filter und Suche unter Hilfe.
+**153 Funktionen in 11 Gruppen, Stand 3.15.1.** Die Gruppen sind die Punkte des Menüs. Je Funktion steht da, was sie dir bringt, seit welcher Version es sie gibt und was davon ein **KI-Assistent** über die KI-Schnittstelle (MCP), **Home Assistant** und **weitere Anbindungen** nutzen können. In der App steht dieselbe Liste mit Filter und Suche unter Hilfe.
 
 - **✓** geht ganz
 - **◐** geht zum Teil, der Satz dahinter sagt, was

@@ -120,6 +120,20 @@ final class AttachmentServiceTest extends ServiceTestCase
         self::assertFileExists($this->att->path($linked['id']));
     }
 
+    /** v3.15.1 (#142) — ohne lesbaren Zeitpunkt weiß die App nicht, wie alt der Beleg ist: Sie räumt ihn nicht weg. */
+    public function testAReceiptWithoutAReadableDateIsNeverSweptAway(): void
+    {
+        foreach ([['a'], '', 'gestern vielleicht', null] as $created) {
+            $a = $this->att->store(self::JPEG, 'reading_photo');
+            $rows = $this->store->read(AttachmentService::INDEX, []);
+            $rows[array_key_last($rows)]['created_at'] = $created;
+            $this->store->write(AttachmentService::INDEX, $rows);
+            self::assertSame(0, $this->att->cleanupOrphans(time() + 7 * 86400), json_encode($created));
+            self::assertFileExists($this->att->path($a['id']));
+            $this->att->delete($a['id']);
+        }
+    }
+
     public function testDeleteRemovesTheReferenceInTheRecord(): void
     {
         $a = $this->att->store(self::JPEG, 'reading_photo');

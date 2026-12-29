@@ -49,6 +49,20 @@ final class Input
         foreach ($keys as $k) self::text($in, $k, null);
     }
 
+    /**
+     * v3.15.1 (#142) — Gegenstück beim Lesen: ein gespeicherter Datensatz, in dem eine Liste oder ein Objekt in einem Textfeld als
+     * nicht eingetragen gilt (aus einer von Hand geänderten Sicherung). Für Töpfe ohne Feldregeln (Support\FieldRules).
+     *
+     * @param array<array-key,mixed> $row
+     * @param list<string> $keys Textfelder
+     * @return array<array-key,mixed>
+     */
+    public static function withUsableTexts(array $row, array $keys): array
+    {
+        foreach ($keys as $k) if (is_array($row[$k] ?? null)) unset($row[$k]);
+        return $row;
+    }
+
     public static function textExpected(string $field): LocalizedException
     {
         return new LocalizedException('errors.common.textExpected', ['field' => $field], "field $field: text expected");

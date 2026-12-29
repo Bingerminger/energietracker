@@ -208,11 +208,14 @@ export function flush(api) {
 /**
  * Auslöser anmelden (einmal, beim App-Start). `onResult` bekommt das Ergebnis
  * jedes Durchlaufs, in dem etwas gesendet wurde.
+ * v3.15.1 (#156) — einmal je Durchlauf: Es meldet nur der Auslöser, der ihn gestartet hat. `et:online` kommt auch nach jeder
+ * Antwort des Nachsendens selbst; wer während eines Durchlaufs kommt, hat nichts zu tun.
  */
 export function startOutbox(api, onResult = () => {}) {
   const go = async () => {
     // nur, wenn etwas wartet — `et:online` kommt nach jeder erfolgreichen Antwort
     if (!(await list().catch(() => [])).some(e => e.status === 'waiting')) return;
+    if (running) return;
     const r = await flush(api).catch(() => null);
     if (r && (r.sent || r.failed || r.conflicts)) onResult(r);
   };

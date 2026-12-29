@@ -933,7 +933,8 @@ With Energietracker 3.15.0, integration 1.3.0 adds to every meter with a contrac
   costs and reports the unit.
 - **Feed-in:** for the return to the grid the **feed-in tariff**.
 - **Peak and off-peak:** one grid consumption per register with the price of its register.
-- <!-- doc-claim: garden-price -->**Garden water** *(v3.15.0)*: the unit price of the main meter includes the
+- <!-- doc-claim: garden-price -->
+  **Garden water** *(v3.15.0)*: the unit price of the main meter includes the
   wastewater. A **garden meter** that the main meter’s contract deducts from the wastewater gets **only the drinking water
   price** from that contract as its unit price, without wastewater and without a standing charge. If you add it as a
   water source of its own, use a sensor **“main meter minus garden”** (a template in Home Assistant) for the house, with

@@ -37,6 +37,9 @@ expert).
   amount, on the page and in the report. **Stages and differences are each rounded on their own and can be €1 apart**,
   and so can the row “Refilling savings” under “Our month” (stage 3 plus what goes back into savings).
 - **The investment counts against stage 2**, never against today: saving does not flatter a purchase.
+- **Cancel the search** *(v3.15.1)*: if the search for suggestions takes too long, stop it with **Cancel**. The page then
+  stands without suggestions, **Adjust it yourself** keeps calculating. Under “Suggestions”, **Try again** starts the search
+  again, and so does another budget or other limits.
 - **Values with their origin:** under **“Prices and values, all prefilled”** every field carries a mark: measured,
   from your house, guide value with date, app assumption, your value or **missing**. What is missing stays empty, the
   app does not insert a number of its own. Your own value has “back to suggestion”.
@@ -48,11 +51,18 @@ expert).
   point (market location):** devices behind the household meter share it, a device with its own metering point gets it
   there once more. The workshop takes the **grid unit price** from the module 1 amount on a contract (the calculation path
   names it); otherwise it is missing under “Prices and values”. Same calculation as the card [Module 1 or 2?](../verstehen/02-strom.md#module-1-or-2-v3150).
+- **With the keyboard** *(v3.15.1)*: after every input the focus stays on the slider, field or button, even when the page
+  redraws. If the button disappears when pressed, such as “back to suggestion”, it moves to the field next to it.
 - **Keep this option:** up to three options side by side, green marks the best value in each row.
 - **Paid back:** “after 8 years and 6 months”; if a choice pays from the first month (for example with a loan and no
   savings), it says **“cheaper from the first month”**.
+- **Loan beyond 20 years** *(v3.15.1)*: the workshop deducts what is still open after 20 years from the gain and names it.
+  That makes loan terms comparable. “Paid back” covers the whole loan, so “cheaper from the first month” can stand next to
+  a small or negative gain.
 - **Nothing invested:** “Our month” shows “Today” and, if stage 2 changes anything, **“After saving”**.
-- **Tenants** only see the balcony solar system in stage 3; appliances and contract are in stage 2.
+- **Tenants** only see the balcony solar system in stage 3; appliances and contract are in stage 2. *(v3.15.1)* If the
+  settings say **“I live: in a rented home”**, the workshop starts with **rented**. What you tap yourself under **Living**
+  takes precedence on this device.
 - **Electricity twice:** if a heat pump has its own contract behind the main meter, its row is called
   “Electricity (Heat pump)”, on the page as in the report.
 
@@ -63,9 +73,12 @@ expert).
   it is:** the levers of stage 2 and the choice in stage 3 change nothing there. The heating load is the same figure as
   the suggestion for the output of a new heat pump, on the page, in the report and for the AI.
 - **Stage 2:** the number next to each slider, your own measures, a price by hand and a **specific offer** from
-  “Check a switch” instead of the cheapest.
+  “Check a switch” instead of the cheapest. *(v3.15.1)* **Less electricity** in a measure of your own means the household: a
+  heat pump with its own contract does not save along, even behind the main meter. Without its own contract the app does
+  not know its share, so its electricity drops as well. **Price by hand without a standing charge:** it stays as today,
+  today’s is shown in grey in the field; an entered 0 is €0.
 - **Stage 3:** every assumption with its origin, why other combinations dropped out, how a new hybrid heating runs
-  (“as often as possible”), the **smart meter** of a new solar system (without one the EEG 2027 limit of 50 % of the feed-in applies),
+  (“as often as possible”), the **smart meter** of a new solar system (without one the EEG 2027 limit of 50 % of the feed-in applies; Germany only),
   the **electric car** (electricity per 100 km, charging, fuel saved, extra cost), new heating surfaces as larger
   radiators or underfloor heating and **“Money over the years”**: price development per energy, maintenance, discount
   rate and battery replacement.
@@ -100,7 +113,8 @@ only ready for the start of the page.
 
 **AI proposal** *(v3.15.0)*: if an [AI assistant](ki-assistent.md#werkstatt) has proposed something to the workshop, a
 card at the top shows its sentence, the selection and the amounts. **View** puts the proposal into the comparison of
-options below, calculated with your other inputs; **Take over** sets the inputs of the page, **Discard** rejects it.
+options below, calculated with your other inputs; **Take over** sets the inputs of the page, for equipment of
+your own house also **Living** to own home, **Discard** rejects it.
 Nothing is saved, and nothing changes without a click. The sample household “Showcase” has a prepared proposal, marked
 **Example, no AI**.
 
@@ -184,14 +198,18 @@ same reasoning as the forecast’s temperature offset since v2.8.0. *(v3.15.0)* 
 range** (“usually … to …”) uses the same heat with the heating threshold ± 1 degree,
 with and without a heating model.
 
-**Measures act one after another.** Twice 30% less heating energy gives
-0.7 × 0.7 = 49% less, not 60%. The ranking calculates each measure on its own,
+**Measures act one after another.** Twice 30% less heating energy leaves
+0.7 × 0.7 = 49%, so it saves 51%, not 60%. The ranking calculates each measure on its own,
 the combination calculates them together.
 
 **Tariff.** An offer is calculated with the same price rule as in the
 [switching decision](../referenz/ansichten.md#switching-decision): unit price ×
 quantity + standing charge per month, bonus not included. For water (three
-price components) the current contract stays.
+price components) the current contract stays. *(v3.15.1)* **What is fixed besides the
+standing charge counts on both sides:** the reduction under § 14a (module 1) stays with
+every supplier, capacity and metering charges of district heating are the offer’s or,
+if it names none, today’s. An offer with your current prices therefore gives exactly
+€0 difference. The same applies in the three stages.
 
 **Models.** *Weather-adjusted* is the forecast. *Same as last year* takes the
 measured months one year earlier (daily rate × days); if a month is missing,
@@ -385,7 +403,10 @@ in. The order is fixed:
    Only in Germany; in other countries the field stays open.
 
 **Anything without a source stays open**, with a hint where to find the
-number. **The app never fills in a grant**; it depends on your application. Your
+number. **The app never fills in a grant**; it depends on your application.
+*(v3.15.1)* A subsidy you enter only counts for a new heating and the roof, if you rent
+for balcony solar. To include a grant for solar or a battery, enter a price that is
+lower by that amount. Your
 own number always wins. Guide values are averages of many offers, **not an offer
 for your house**.
 
@@ -408,7 +429,7 @@ for your house**.
 | Electric car, kilometres | 11,312 km a year | Kraftfahrt-Bundesamt, battery electric cars 2025, published 9 September 2026 |
 | Electric car, consumption | **open**, range 13.4 to 29.7 kWh per 100 km including charging losses | ADAC Ecotest (a test institute), as of 5 November 2026 |
 | District heating | **open**; the supplier must publish its prices online | § 1a (1) AVBFernwärmeV |
-| Feed-in tariff | **open**; what counts is the rate of the Bundesnetzagentur on the day of commissioning | Bundesnetzagentur |
+| Feed-in tariff | below 20 kWp 7.00 ct per kWh for commissioning up to 31 July 2027, then the rate falls every six months; from 20 kWp and for commissioning from 2031 **open** (market value) | §§ 21, 48, 49 and 53 EEG 2027; what counts is the publication of the Bundesnetzagentur |
 | Grant | **never filled in** | your application |
 
 **Insulation from physics, not a rule of thumb.** For a detached or
@@ -507,6 +528,8 @@ In the workshop in three stages, stage 3 searches (section 6d).
 - It does not calculate load shifting against quarter-hour prices. What shifting achieved is shown by
   [Valuing flexibility](flexibilitaet.md).
 - Own values (measures, prices, costs) are your inputs; what is missing stays empty.
+- *(v3.15.1)* **Meters with a shared contract** (a group, such as peak and off-peak) count like a single meter. If two gas
+  meters each have their own contract, both count in “Today”, but a new heating replaces only the first one.
 
 ## 9. For developers
 

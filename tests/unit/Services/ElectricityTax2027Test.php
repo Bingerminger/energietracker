@@ -105,6 +105,20 @@ final class ElectricityTax2027Test extends ServiceTestCase
         }
     }
 
+    /** v3.15.1 (#138) — auch mit der Steueränderung 2027 beendet ein neuer Betrag für Modul 1 allein den Hinweis nicht (Regel und „Zu tun“). */
+    public function testANewAmountForModuleOneAloneDoesNotAnswerIt(): void
+    {
+        $this->contracts->update('strom', (string)$this->stored()['id'], ['grid_reduction' => [['from' => '2027-01-01', 'eur_per_year' => 155.0]]]);
+        foreach (['2026-12-31', '2027-01-01', '2027-01-10'] as $day) {
+            $hit = $this->check($this->stored(), $day);
+            self::assertSame(['2026-01-01', 'down'], [$hit['last_price_from'] ?? null, $hit['tax_change']['direction'] ?? null], $day);
+            self::assertCount(1, $this->events(NewYearPrice::KIND, $day), "$day: steht in „Zu tun“");
+        }
+        $this->contracts->update('strom', (string)$this->stored()['id'], ['working_prices' => [['from' => '2026-01-01', 'ct_per_kwh' => 30.0], ['from' => '2027-01-01', 'ct_per_kwh' => 27.7]]]);
+        self::assertNull($this->check($this->stored(), '2027-01-10'), 'der neue Arbeitspreis beantwortet ihn');
+        self::assertSame([], $this->events(NewYearPrice::KIND, '2027-01-10'));
+    }
+
     public function testTheReturnIn2028AsksAgainWithoutTheDutyToPassItOn(): void
     {
         $c = ['price_guarantee_until' => '2028-06-30'] + $this->stored();

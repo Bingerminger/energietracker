@@ -437,6 +437,15 @@ const freePort = () => new Promise((res, rej) => {
     // nur den ersten Zähler; dieser wird danach gezielt geöffnet.
     const bareMeter = (await (await fetch(BASE + 'api/utility/gas/meters', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: 'Ohne Ablesung', installed_on: '2024-01-01' }) })).json().catch(() => null))?.data?.id ?? null;
+    // v3.15.1 (#156) — eine Rechnung und ein Mietverhältnis mit Zeilen: Auch die Felder vorhandener Zeilen brauchen einen Namen
+    const seed = async (path, body) => (await (await fetch(BASE + path, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body) })).json().catch(() => null))?.data?.id ?? null;
+    const stromMeter = (await (await fetch(BASE + 'api/utility/strom/meters')).json()).data[0].id;
+    const rowBill = await seed('api/utility/strom/bills', { meter_id: stromMeter, period_from: '2025-01-01', period_to: '2025-12-31',
+      invoice: { energy_kwh: 2100, amount_eur: 700 }, items: [{ label: 'Messung', amount_eur: 12, kind: 'other' }],
+      quantity_parts: [{ from: '2025-01-01', to: '2025-06-30', kwh: 1000, ct_per_kwh: 30 }, { from: '2025-07-01', to: '2025-12-31', kwh: 1100, ct_per_kwh: 32 }] });
+    const rowTenancy = await seed('api/tenancies', { label: 'Musterweg 1', start: '2024-01-01', prepayments: [{ from: '2024-01-01', heating_eur_month: 80 }],
+      fixed_costs: [{ from: '2024-01-01', label: 'Müll', eur_per_year: 120 }] });
 
     const html = await (await fetch(BASE)).text();
     const vc = new VirtualConsole();   // „Not implemented: navigation/window.print“ (Downloads, Drucken) stumm
@@ -834,6 +843,46 @@ const freePort = () => new Promise((res, rej) => {
     }
     t('Zählertausch an einem Zähler ohne Ablesung: Dialog geprüft, kein Hinweis „letzter Stand“, kein Verweis ins Leere',
       !!bareSwap && bareSwap.ids.length > 0 && bareSwap.missing.length === 0 && !bareSwap.hint, JSON.stringify(bareSwap));
+    // v3.15.1 (#156) — Zeilen zum Hinzufügen: Jedes Feld heißt für den Bildschirmleser wie seine sichtbare Beschriftung. Der
+    // Durchlauf oben klickt „+ Zeile“, prüft danach aber nur Seiten und Dialoge, nicht die Felder der neuen Zeile.
+    {
+      const rows = {};
+      const fieldsIn = (root, what) => {
+        const els = [...(root?.querySelectorAll('.rowlist__row .field input, .rowlist__row .field select') || [])];
+        rows[what] = { fields: els.length, unnamed: els.filter(el => !accName(el) || accName(el) !== el.closest('.field').querySelector('label')?.textContent.trim()).map(describe) };
+      };
+      const clickIn = (root, sel) => { for (const b2 of root?.querySelectorAll(sel) || []) b2.click(); };
+      for (const art of ['strom', 'wasser']) {
+        await go(`#/bill-check?utility=${art}&capture=1`);
+        const form = doc.querySelector('#bi-form');
+        clickIn(form, '[data-add-part], [data-add-item]');
+        fieldsIn(form, `Rechnung ${art}, neue Zeilen`);
+      }
+      await go(`#/bill-check?utility=strom&meter=${stromMeter}&capture=1`);
+      // JSDOM kennt `form.feldname` nicht (wie in browser-render.test.mjs)
+      const billForm = doc.querySelector('#bi-form');
+      for (const el of billForm?.elements || []) {
+        if (el.name && !(el.name in billForm)) Object.defineProperty(billForm, el.name, { get: () => billForm.elements.namedItem(el.name), configurable: true });
+      }
+      doc.querySelector(`[data-bill-edit="${rowBill}"]`)?.click();
+      await settle();
+      fieldsIn(doc.querySelector('#bi-form'), 'Rechnung, gespeicherte Zeilen');
+      for (const [button, add, what] of [['#ten-new', '[data-add-row]', 'Mietverhältnis, neue Zeilen'], ['#ten-edit', '', 'Mietverhältnis, gespeicherte Zeilen'],
+        ['#st-new', '[data-add-pos]', 'Abrechnung, neue Zeile']]) {
+        await go('#/tenancy');
+        doc.querySelector(button)?.click();
+        await settle();
+        const dlg = backdrops().at(-1);
+        if (add) clickIn(dlg, add);
+        fieldsIn(dlg, what);
+        modal.closeAllModals('navigation');
+      }
+      const expected = { 'Rechnung strom, neue Zeilen': 12, 'Rechnung wasser, neue Zeilen': 13, 'Rechnung, gespeicherte Zeilen': 19,
+        'Mietverhältnis, neue Zeilen': 10, 'Mietverhältnis, gespeicherte Zeilen': 6, 'Abrechnung, neue Zeile': 4 };
+      for (const [what, n] of Object.entries(expected)) {
+        t(`Zeilenfelder mit Namen: ${what} (${n} Felder)`, rows[what]?.fields === n && !rows[what].unnamed.length, `${rows[what]?.fields} Felder, ohne Namen: ${list(rows[what]?.unnamed || [])}`);
+      }
+    }
     console.log(`  · ${done.size} Seiten, ${clicks} Klicks, ${blocked.length} Anfragen abgefangen (nur lesen), ${Math.round((Date.now() - started) / 1000)} s`);
 
     const MIN_DIALOGS = 25;

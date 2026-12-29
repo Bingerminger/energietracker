@@ -7,7 +7,7 @@
 // Servers (client_ref → kein zweiter Stand).
 // =====================================================================
 
-import { useStore, memoryStore, enqueue, list, count, flush, resolve, retry, remove } from '../public/js/lib/outbox.js';
+import { useStore, memoryStore, enqueue, list, count, flush, resolve, retry, remove, startOutbox } from '../public/js/lib/outbox.js';
 
 let failed = 0, passed = 0;
 function ok(cond, label) {
@@ -199,6 +199,59 @@ const entry = (over = {}) => ({ utility: 'gas', meter_id: 'm1', date: '2026-01-0
   await flush(api);
   ok(db.gas.find(x => x.counter === 130)?.reported_on === '2026-01-05' && !('reported_on' in (db.gas.find(x => x.counter === 140) || {})),
     'gemeldet am: mitgeschickt, ohne Angabe kein Feld');
+}
+
+// 10. v3.15.1 (#156) — eine Meldung je Durchlauf. Der Browser meldet `et:online` nach jeder erfolgreichen Antwort (api.js), auch
+// nach denen des Nachsendens selbst: Alle Auslöser warteten auf denselben Durchlauf, und jeder zeigte „nachgetragen“
+{
+  const page = new EventTarget();
+  global.window = page;
+  global.document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+  const wait = (ms) => new Promise(r => setTimeout(r, ms));
+  /** wie api.js: Antwort mit etwas Verzug, danach `et:online` */
+  const browserApi = () => {
+    const { api, db } = fakeApi();
+    for (const k of ['readings', 'createReading', 'updateReading', 'uploadAttachment']) {
+      const real = api[k];
+      api[k] = async (...a) => { await wait(3); const r = await real(...a); page.dispatchEvent(new Event('et:online')); return r; };
+    }
+    return { api, db };
+  };
+  useStore(memoryStore());
+  const { api, db } = browserApi();
+  api.online = false;
+  const messages = [];
+  await enqueue(entry({ day: 1, counter: 100 }));
+  startOutbox(api, (r) => messages.push(r.sent));
+  await wait(40);
+  ok(messages.length === 0, 'ohne Verbindung keine Meldung');
+
+  api.online = true;
+  page.dispatchEvent(new Event('online'));
+  await wait(80);
+  ok(messages.join() === '1' && db.gas.length === 1, `ein Stand: eine Meldung (${messages.join()})`);
+
+  messages.length = 0;
+  api.online = false;
+  for (const day of [2, 3, 4]) await enqueue(entry({ day, counter: 100 + day, photo_blob: { size: 10, type: 'image/jpeg' } }));
+  api.online = true;
+  page.dispatchEvent(new Event('online'));
+  document.dispatchEvent(new Event('visibilitychange'));
+  await wait(200);
+  ok(messages.join() === '3' && db.gas.length === 4, `drei Stände mit Foto: eine Meldung mit der Zahl 3 (${messages.join()})`);
+
+  // „Jetzt senden“ (readings-entry.js) zeigt sein Ergebnis selbst: keine zweite Meldung daneben
+  messages.length = 0;
+  await enqueue(entry({ day: 5, counter: 110 }));
+  const own = await flush(api);
+  await wait(60);
+  ok(own.sent === 1 && messages.length === 0, `selbst gesendet: keine zweite Meldung (${messages.join()})`);
+
+  // der nächste Durchlauf meldet wieder
+  await enqueue(entry({ day: 6, counter: 120 }));
+  page.dispatchEvent(new Event('online'));
+  await wait(80);
+  ok(messages.join() === '1' && await count() === 0, `nächster Durchlauf: wieder eine Meldung (${messages.join()})`);
 }
 
 console.log(`outbox: ${passed} bestanden, ${failed} fehlgeschlagen`);

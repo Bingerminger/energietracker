@@ -116,6 +116,21 @@ final class InboxService
     /** @return list<array<string,mixed>> */
     public function all(): array
     {
+        return array_map(self::readable(...), $this->rows());
+    }
+
+    /** Textfelder eines Eintrags, die jemand liest */
+    private const TEXTS = ['attachment_id', 'sha256', 'name', 'created_at', 'updated_at', 'queued_at', 'type', 'unlinked_reason'];
+
+    /** v3.15.1 (#142) — eine Liste in einem Textfeld gilt als nicht eingetragen (wie AttachmentService::list). */
+    private static function readable(array $e): array
+    {
+        return \Energietracker\Support\Input::withUsableTexts($e, self::TEXTS);
+    }
+
+    /** Wie gespeichert, für die Schreibwege: Was ein Schreiben nicht berührt, bleibt. @return list<array<string,mixed>> */
+    private function rows(): array
+    {
         $all = $this->store->read(self::FILE, []);
         return is_array($all) ? array_values(array_filter($all, fn($e) => is_array($e) && isset($e['id']))) : [];
     }
@@ -246,7 +261,7 @@ final class InboxService
             'status' => 'new', 'type' => null, 'type_confidence' => null,
             'extraction' => null, 'cache' => [], 'assignment' => null, 'edits' => [], 'applied' => [], 'error' => null,
         ] + ($source !== null ? ['source' => $source] : []);   // v3.12.0 (Skeptiker M8) — `mcp`: mit einem KI-Schlüssel abgelegt
-        $all = $this->all();
+        $all = $this->rows();
         $all[] = $entry;
         $this->store->write('inbox.json', $all);
         AttachmentService::link($this->store, (string)$att['id'], 'inbox_pdf', ['type' => 'inbox', 'id' => $id]);
@@ -330,7 +345,7 @@ final class InboxService
     {
         $e = $this->get($id);
         if (!$confirmed && ($links = $this->links($id)) !== []) throw AttachmentService::linked($links, $this->title($e));
-        $this->store->write('inbox.json', array_values(array_filter($this->all(), fn($x) => $x['id'] !== $id)));
+        $this->store->write('inbox.json', array_values(array_filter($this->rows(), fn($x) => $x['id'] !== $id)));
         $att = (string)($e['attachment_id'] ?? '');
         $a = $att !== '' ? $this->attachments->get($att) : null;
         if ($a === null) return;
@@ -775,10 +790,11 @@ final class InboxService
     {
         if ($updates === []) return;
         $now = date('c');
-        $all = $this->all();
+        $all = $this->rows();
         foreach ($all as $i => $e) {
             $u = $updates[$e['id']] ?? null;
             if ($u === null) continue;
+            $all[$i] = self::readable($e);   // v3.15.1 (#142)
             foreach ((array)($u['applied'] ?? []) as $a) $all[$i]['applied'][] = $a + ['at' => $now];
             if (!is_array($e['assignment'] ?? null) && is_array($u['assignment'] ?? null)) $all[$i]['assignment'] = $this->assignment($u['assignment']);
             if (in_array($u['status'] ?? null, ['done', 'filed'], true)) $all[$i]['status'] = $u['status'];
@@ -806,7 +822,7 @@ final class InboxService
     public function queue(?array $ids = null): array
     {
         $now = date('c');
-        $all = $this->all();
+        $all = $this->rows();
         $n = 0;
         foreach ($all as $i => $e) {
             if ($ids !== null && !in_array($e['id'], $ids, true)) continue;
@@ -822,7 +838,7 @@ final class InboxService
     /** Warteschlange abbrechen: Vorgemerktes ist wieder neu. */
     public function cancelQueue(): array
     {
-        $all = $this->all();
+        $all = $this->rows();
         $n = 0;
         foreach ($all as $i => $e) {
             if (($e['status'] ?? '') !== 'queued') continue;
@@ -991,10 +1007,10 @@ final class InboxService
      */
     private function mutate(string $id, callable $fn): array
     {
-        $all = $this->all();
+        $all = $this->rows();
         foreach ($all as $i => $e) {
             if ($e['id'] !== $id) continue;
-            $all[$i] = $fn($e);
+            $all[$i] = $fn(self::readable($e));
             $all[$i]['updated_at'] = date('c');
             $this->store->write('inbox.json', $all);
             return $all[$i];

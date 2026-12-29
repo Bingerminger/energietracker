@@ -118,7 +118,9 @@ function offerHtml(o, d, many) {
   const head = `<div class="dyn-tariff__head" style="margin-bottom: var(--sp-3)">${many ? `<h3 class="dyn-tariff__label">${esc(o.label)}</h3>` : ''}
     <button type="button" class="btn btn--ghost btn--sm" data-act="dyn-edit" data-id="${esc(o.contract_id)}">${esc(t('tariff.dyn.edit'))}</button></div>`;
   if (!tt) {
-    return `${head}<p class="infobox infobox--info" data-role="dyn-none">${esc(t('tariff.dyn.noPrices'))}</p>${driversHtml(o, d)}`;
+    // v3.15.1 (#134) — Preise da, aber kein ganz abgerechneter Monat (der Vertrag beginnt erst): nicht nach Preisen fragen
+    const why = (o.counts?.no_real || 0) > 0 ? 'tariff.dyn.noBill' : 'tariff.dyn.noPrices';
+    return `${head}<p class="infobox infobox--info" data-role="dyn-none">${esc(t(why))}</p>${driversHtml(o, d)}`;
   }
   const dynTotal = tt.dynamic_eur + tt.metering_eur;
   const lowTotal = tt.dynamic_eur_low + tt.metering_eur_low;
@@ -155,6 +157,8 @@ function driversHtml(o, d) {
     // E80 — zwei benannte Lastformen als Annahme: Satz und ⓘ an der Karte
     items.push({ html: `${esc(t('tariff.dyn.driver.profileShapes', { low: f.dec(o.profile_band.low, 2), high: f.dec(o.profile_band.high, 2) }))}${shapesInfo()}` });
   } else items.push({ html: `${esc(t('tariff.dyn.driver.profileUnknown'))}${shapesInfo()}` });
+  // v3.15.1 (#135) — ein Subzähler mit eigenem Vertrag oder ein Zählwerk ohne Viertelstunden: Der Lastgang des Vertrags ist nicht bekannt
+  if ((d.series_missing || []).length) items.push(t('tariff.dyn.driver.seriesMissing', { list: d.series_missing.map(x => x.name).join(', ') }));
   if (c.own > 0) items.push(t('tariff.dyn.driver.resolution', { date: f.date(d.quarter_hour_from) }));
   const m = d.metering || {};
   const basis = o.totals?.metering_basis || (m.extra_eur_year > 0 ? 'cap' : 'none');

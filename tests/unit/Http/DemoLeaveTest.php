@@ -261,7 +261,8 @@ final class DemoLeaveTest extends HttpServerTestCase
     /**
      * v3.14.0 — mehr zurückgestellte Stände, als ein Stapel des Ingest fasst (IngestService::BULK_MAX = 500; mit
      * Viertelstunden in rund zwei Tagen erreicht): „Zum Stand davor“ trägt sie in Stapeln ein, alle kommen an.
-     * v3.15.0 (tf) — Die Anfrage dauert hier rund 4 s (1200 Stände). Die Grenze des Testservers (max_execution_time 12 s)
+     * v3.15.0 (tf) — Die Anfrage dauerte hier rund 4 s (1200 Stände; seit v3.15.1 unter 1 s, #160, den Aufwand prüft
+     * DemoLeaveEffortTest ohne Uhr). Die Grenze des Testservers (max_execution_time 12 s)
      * zählt unter macOS die Uhr, nicht die Rechenzeit: Unter Last (Zeitreise mit Last 28) brach PHP ab, die Antwort war
      * „Interner Fehler“ (500); mit einer Grenze von 3 s kommt dieselbe Antwort nach 3 s. Für diesen Test mehr Zeit, die
      * Grenze bleibt unter der Wartezeit der Anfrage.

@@ -170,6 +170,42 @@ final class DocumentArchiveTest extends TestCase
         $this->app->documents->attach($id, 'contract', 'gas', 'c_gibtsnicht');
     }
 
+    /**
+     * v3.15.1 (#143) — Ein Schreiben für Gas und Strom: am Gasvertrag abgelegt, dann „Auch hier ablegen“ am Stromzähler. Beide
+     * Stellen stehen da. Bis v3.15.0 verschwand der Vertrag, ohne dass die App es sagte.
+     */
+    public function testFilingAtAMeterOfAnotherUtilityKeepsTheContract(): void
+    {
+        $power = (string)$this->app->meters->create('strom', ['name' => 'Strom Keller', 'installed_on' => '2023-01-01', 'initial_counter' => 0])['id'];
+        $e = $this->invoice();
+        $id = $e['attachment_id'];
+        $this->app->inbox->update($e['id'], ['assignment' => ['utility' => 'gas', 'meter_id' => null, 'contract_id' => $this->contract]]);
+        $places = fn(array $d): array => array_map(fn($l) => $l['type'] . '/' . $l['utility'] . '/' . $l['id'], $d['links']);
+        self::assertSame(["contract/gas/{$this->contract}"], $places($this->app->documents->get($id)), 'Vorbedingung: nur über die Zuordnung am Vertrag');
+
+        $d = $this->app->documents->attach($id, 'meter', 'strom', $power);
+        self::assertSame(["contract/gas/{$this->contract}", "meter/strom/$power"], $places($d));
+        self::assertSame(['gas', 'strom'], $d['utilities']);
+        self::assertSame([$id], $this->app->contracts->get('gas', $this->contract)['attachment_ids'], 'wie „Auch hier ablegen“ am Vertrag');
+        self::assertContains($id, array_column($this->app->dossier->forContract('gas', $this->contract), 'attachment_id'), 'auch in der Akte des Vertrags');
+
+        // jede Stelle für sich lösen
+        self::assertSame(["contract/gas/{$this->contract}"], $places($this->app->documents->detach($id, 'meter', 'strom', $power)));
+        $this->app->documents->attach($id, 'meter', 'strom', $power);
+        self::assertSame(["meter/strom/$power"], $places($this->app->documents->detach($id, 'contract', 'gas', $this->contract)));
+    }
+
+    /** v3.15.1 (#143) — ist der zugeordnete Vertrag inzwischen gelöscht, geht das Ablegen am anderen Zähler trotzdem. */
+    public function testFilingAtAnotherUtilityWorksAfterTheContractIsGone(): void
+    {
+        $power = (string)$this->app->meters->create('strom', ['name' => 'Strom Keller', 'installed_on' => '2023-01-01', 'initial_counter' => 0])['id'];
+        $e = $this->invoice();
+        $this->app->inbox->update($e['id'], ['assignment' => ['utility' => 'gas', 'meter_id' => null, 'contract_id' => $this->contract]]);
+        $this->app->contracts->delete('gas', $this->contract);
+        $d = $this->app->documents->attach($e['attachment_id'], 'meter', 'strom', $power);
+        self::assertSame([['meter', 'strom', $power]], array_map(fn($l) => [$l['type'], $l['utility'], $l['id']], $d['links']));
+    }
+
     /** Gelöst ist eine Wahl: Die Vorbelegung bringt den Vertrag beim nächsten Ablegen nicht wieder. */
     public function testAnUnlinkedContractStaysUnlinked(): void
     {
@@ -220,16 +256,34 @@ final class DocumentArchiveTest extends TestCase
         self::assertSame('detached', $this->app->documents->detach($a['id'], 'contract', 'gas', $this->contract)['unlinked_reason']);
     }
 
-    /** „Werte löschen“: Unterlagen bleiben, Fotos gelöschter Stände gehen mit den Werten. */
-    public function testDeletingValuesKeepsPdfsButNotPhotos(): void
+    /**
+     * „Werte löschen“ und „Zähler samt Daten löschen“: Unterlagen bleiben, Fotos gelöschter Stände gehen mit den Werten.
+     * v3.15.1 (#143) — zu den Unterlagen gehört auch das Foto einer Rechnung oder eines Vertrags; bis v3.15.0 war es nach
+     * 24 Stunden weg, das PDF derselben Rechnung blieb.
+     */
+    public function testDeletingValuesKeepsDocumentsAlsoAsPhotosButNotPhotosOfReadings(): void
     {
-        $a = $this->app->attachments->store(InboxFixture::pdf('own'), 'bill_pdf', 'rechnung.pdf');
-        $this->bill([$a['id']]);
-        $photo = $this->app->attachments->store("\xFF\xD8\xFF\xE0 foto", 'reading_photo', 'zaehler.jpg');
-        $this->app->readings->create('gas', ['meter_id' => $this->meter, 'date' => '2025-06-30', 'counter' => 129, 'attachment_id' => $photo['id']]);
-        $this->app->household->reset('keep_structure', $this->app->household->confirmWord());
-        AttachmentService::sweep($this->app->store, time() + 2 * 86400);
-        self::assertSame([$a['id']], array_column($this->app->documents->list(), 'id'));
+        foreach (['values', 'meter'] as $way) {
+            $store = fn(string $bytes, string $kind, string $name): string => (string)$this->app->attachments->store($bytes, $kind, $name)['id'];
+            $meter = (string)$this->app->meters->create('gas', ['name' => "Gas $way", 'installed_on' => '2023-01-01', 'initial_counter' => 0])['id'];
+            $pdf = $store(InboxFixture::pdf("own $way"), 'bill_pdf', 'rechnung.pdf');
+            $billPhoto = $store("\xFF\xD8\xFF\xE0 rechnung $way", 'other', 'rechnung.jpg');
+            $contractPhoto = $store("\xFF\xD8\xFF\xE0 vertrag $way", 'other', 'vertrag.jpg');
+            $readingPhoto = $store("\xFF\xD8\xFF\xE0 stand $way", 'reading_photo', 'zaehler.jpg');
+            $this->app->bills->create('gas', ['meter_id' => $meter, 'kind' => 'annual', 'period_from' => '2024-01-01', 'period_to' => '2024-12-31',
+                'invoice' => ['amount_eur' => 600.0], 'attachment_ids' => [$pdf, $billPhoto]]);
+            $this->app->contracts->create('gas', ['meter_id' => $meter, 'provider' => 'Musterenergie', 'start' => '2024-01-01',
+                'working_prices' => [['from' => '2024-01-01', 'ct_per_kwh' => 11.0]], 'attachment_ids' => [$contractPhoto]]);
+            $this->app->readings->create('gas', ['meter_id' => $meter, 'date' => '2025-06-30', 'counter' => 129, 'attachment_id' => $readingPhoto]);
+            if ($way === 'values') $this->app->household->reset('keep_structure', $this->app->household->confirmWord());
+            else $this->app->household->deleteMeter('gas', $meter);
+            AttachmentService::sweep($this->app->store, time() + 2 * 86400);
+            $docs = array_column($this->app->documents->list(), null, 'id');
+            self::assertArrayNotHasKey($readingPhoto, $docs, "$way: das Foto des Stands geht mit dem Stand");
+            foreach ([$pdf, $billPhoto, $contractPhoto] as $id) self::assertFileExists($this->app->attachments->path($id), $way);
+            self::assertSame(['bill', 'bill', $way === 'meter' ? 'contract' : null],
+                [$docs[$pdf]['unlinked_reason'], $docs[$billPhoto]['unlinked_reason'], $docs[$contractPhoto]['unlinked_reason']], "$way: mit dem Grund unter „Ohne Bezug“");
+        }
     }
 
     // ── Haus aus Dokumenten ──────────────────────────────────────────────

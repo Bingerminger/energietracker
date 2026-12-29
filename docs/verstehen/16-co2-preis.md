@@ -101,7 +101,10 @@ in der Monatstabelle und die Emissionen auf der Karte „CO₂-Preis“.
    Rechnung mit Betrag mit ihrem Betrag, auch wenn eine andere Rechnung des
    Jahres keinen nennt; nur für die Rechnungen ohne Betrag rechnet die App
    Emissionen × Preis, und die Karte sagt, für wie viele kg. Bis v3.14 fiel dann
-   der Betrag aller Rechnungen des Jahres weg.
+   der Betrag aller Rechnungen des Jahres weg. **Seit v3.15.1** kommen Tage des
+   Jahres, die keine Rechnung mit CO₂-Angaben abdeckt, aus dem Verbrauch (wie 2 und
+   3), je Zähler und nur, wo es eindeutig ist ([§ 7](#7-grenzen)). Bis v3.15.0
+   zählten sie gar nicht, sobald es eine solche Rechnung gab.
 2. **Vertrag** (`contract`) — bei Fernwärme der Emissionsfaktor des Netzes.
 3. **Gerechnet** (`computed`) — Verbrauch des Jahres × Standardfaktor.
 
@@ -275,7 +278,9 @@ Beispiel Gas:           (150 − 65) × 0,18139 / 10 × 1,19 = 1,83 ct/kWh
   Rechnung ein — sie gehen vor.
 - **Rechnungsjahr ist nicht Kalenderjahr.** Eine Versorgerrechnung zählt mit
   ihrem ganzen Zeitraum zu dem Jahr, in dem dieser endet. Ohne Rechnung rechnet
-  die App das Kalenderjahr.
+  die App das Kalenderjahr. *(v3.15.1)* Tage ohne Rechnung füllt sie deshalb nur
+  auf, wenn keine Rechnung des Zählers vor dem Jahr beginnt und keine mit
+  CO₂-Angaben, die später endet, diese Tage trägt.
 - **Heizwärme ist eine Näherung.** Gezählt wird die Wärme, die in der Wohnung
   ankommt, nicht der Brennstoff dafür. Die Verluste der Heizung fehlen, die
   Zahl ist eher zu niedrig. Die Umsatzsteuer folgt dem Energieträger, der unter

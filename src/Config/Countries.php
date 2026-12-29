@@ -260,6 +260,8 @@ final class Countries
             [$name, $lat, $lon] = $p['location'];
             unset($p['location']);
             $p += ['location_name' => $name, 'latitude' => $lat, 'longitude' => $lon];
+            // v3.15.1 (#148) — nur wo der Länderkern eine Grenze der Einspeisung kennt: Dort fragt die Werkstatt nach dem Smart Meter
+            if (\Energietracker\Country\Registry::for($code)->has('feed_in_cap')) $p['feed_in_cap'] = true;
             // v3.15.0 (C1) — Quelle und Gültigkeit der Länderwerte für das ⓘ, aus dem Länderkern (nur wo er welche nennt)
             $sources = \Energietracker\Country\Registry::for($code)->valueSources();
             $out[] = $sources !== [] ? $p + ['value_sources' => $sources] : $p;

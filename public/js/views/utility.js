@@ -26,7 +26,7 @@ import { toastOk, toastErr } from '../components/toast.js';
 import { t, tp, getCurrencyMinor, getCurrencySymbol, getLocale } from '../lib/i18n.js';
 import { info, infoNote, countryInfo } from '../components/info.js';   // v3.15.0 (C1) — ⓘ an Länderwerten
 import { isFeedIn as feedInKind, isGeneration as generationKind, isPv, usesGasFactors, balanceView, balanceHtml, verdictKey, tHtml, moreIsBetter, uncertainRangeText, uncertainRangeHtml, costWithoutContract, costPriceMissing, priceMissingDays, balanceRangeEnds, expectedBalance, bandText, balanceMissingDays, byHandNote, balanceKindOf, monthlyPriceHtml, monthlyPriceNotes } from '../lib/semantics.js';
-import { typicalPerDay, checkReading, confirmIssues, issueText, deviceChangedBetween, neighbours, weatherExpectations, readingPreview, readingWarningsHtml, warningLabelKey } from '../lib/plausibility.js';
+import { typicalPerDay, checkReading, confirmIssues, issueText, deviceChangedBetween, neighbours, sameDayOthers, weatherExpectations, readingPreview, readingWarningsHtml, warningLabelKey } from '../lib/plausibility.js';
 import { wireTabStrips } from '../lib/tab-strip.js';   // v3.15.0 (Feinschliff F1)
 // v3.2.0 (F1020) — Schaubilder zu dieser Verbrauchsart
 import { moneyHtml, energyHtml, weatherHtml, timelineHtml, playExplainers } from '../components/explainer.js';
@@ -53,6 +53,7 @@ import { maxAttr } from '../lib/text-limits.js';   // v3.13.0 (Paket F) — Höc
 import { groupTargets } from '../lib/forecast-targets.js';   // v3.14.0 (Paket D3, W2-40) — Gruppen in der Zählerauswahl
 import { storedCompare, storeCompare, compareYearChoice, compareYearOptions, comparePeriodChoice, comparePeriodOptions, adjustedMissing } from '../lib/compare-year.js';   // v3.15.0 (#92)
 import { openReadingPhotoDialog } from '../components/reading-photo.js';   // v3.15.0 (#93) — Foto nachträglich
+import { paybackNotes } from '../lib/semantics.js';   // v3.15.1 (#155)
 
 let _chart = null;
 let _stockChart = null;   // v2.10.0 — Bestandsverlauf (Tankbuch)
@@ -1196,6 +1197,9 @@ export function balanceCard(c, u, country = 'DE') {
   // v3.13.0 — zu wenig Ablesungen für eine Erwartung (nur der Anfangsstand eines neuen Vertrags): kein Betrag zur
   // Abrechnung, kein Vorschlag, und ohne gemessenen Tag auch kein „Saldo heute“ aus einem Verbrauch von null
   const tooFew = !isFeedIn && !!c.projection_missing;
+  // v3.15.1 (#136) — Einspeisung mit Abschlagsplan, im Abrechnungsjahr noch weniger Tage gemessen als offen
+  // (`feed_in_outlook_missing` vom Server): keine Erwartung und kein Urteil, „Noch offen“ bleibt. Nicht `tooFew`: Dort fehlt auch der Stand
+  const noOutlook = isFeedIn && !!c.feed_in_outlook_missing;
   const proj = po && po.open_at_settle != null ? po.open_at_settle : exp ? exp.value : c.projected_end_balance;
   // N1007 — verdict ist jetzt ein stabiler Key (surcharge|refund|payout|reclaim|balanced).
   // Logik (Farbe/Pfeil) auf dem Key, Anzeige lokalisiert über t('utility.verdict.<key>').
@@ -1323,6 +1327,7 @@ export function balanceCard(c, u, country = 'DE') {
   if (inPlan > 0) notes.push({ html: `<span data-role="payouts-in-plan">${escapeHtml(tp('utility.feedInPlan.payoutsInPlan', inPlan, { count: inPlan }))}</span>` });
   // v3.13.0 — noch kein Verbrauch gemessen: warum kein Betrag zur Abrechnung dasteht
   if (tooFew) notes.push({ html: t('utility.balance.tooFewReadingsNote') });
+  if (noOutlook) notes.push({ html: `<span data-role="feed-in-no-outlook">${t('utility.feedInPlan.noOutlookNote')}</span>` });   // v3.15.1 (#136)
   // v3.9.0 (F1032, #40) — Rest-Abrechnung: wie der Vertrag rechnet (gemessen − Subzähler)
   if (c.rest_of) notes.push(restNoteText(c.rest_of, u.consumption_unit));
   // v3.11.0 (Nachprüfung NP3) — Fernwärme ohne eingetragene Frist: verlängert sich nach § 32 AVBFernwärmeV, bis wann
@@ -1441,6 +1446,16 @@ export function balanceCard(c, u, country = 'DE') {
             : !provisional && planWord ? planWord
             : provisional ? escapeHtml(t('utility.balance.provisional')) : t('utility.verdict.' + verdict)}</span> · <span class="balance-verdict__date">${escapeHtml(dateLabel)}</span></div>
         </div>`;
+  // v3.15.1 (#136) — noch keine Erwartung: ohne Pfeil, Farbe und Betrag (der Überblick, fillSaldoShort, setzt Wert und Wort
+  // nebeneinander); der Hinweis im Aufklapper sagt, ab wann es einen gibt
+  if (noOutlook) {
+    resultTile = `
+        <div class="tile balance-verdict balanced" data-tile="result" data-role="verdict-no-outlook">
+          <div class="tile__title balance-verdict__label">${escapeHtml(t('utility.balance.verdictLabel'))}</div>
+          <div class="tile__value balance-verdict__value"></div>
+          <div class="tile__note"><span class="balance-verdict__verdict">${escapeHtml(t('utility.feedInPlan.noOutlook'))}</span> · <span class="balance-verdict__date">${escapeHtml(dateLabel)}</span></div>
+        </div>`;
+  }
   // Stand: der Saldo wie bisher in „Aktueller Saldo“; das Wort direkt dahinter (fillSaldoShort liest es dort)
   let currentTile = `
         <div class="tile" data-tile="current">
@@ -1494,6 +1509,9 @@ export function balanceCard(c, u, country = 'DE') {
           <div class="tile__title">${escapeHtml(t('utility.tiles.advance'))}</div>
           <div class="tile__value">${c.current_advance_amount != null ? escapeHtml(advanceAmountText(c.current_advance_amount, c.current_advance_every_months, c.current_advance_dates_per_year)) : '–'}</div>
           <div class="tile__note${c.advance_plan_end ? ' ton-warn' : ''}">${escapeHtml(c.advance_plan_end ? t('utility.tiles.planEnds', { date: fmt.date(c.advance_plan_end) })
+            // v3.15.1 (#137) — noch keiner, aber einer eingetragen: „ab 01.02.2027: 100,00 €“
+            : c.current_advance_amount == null && c.next_advance ? t('contracts.card.nextValues', { date: fmt.date(c.next_advance.from),
+                values: advanceAmountText(c.next_advance.amount_eur, c.next_advance.every_months, c.next_advance.dates_per_year) })
             : c.current_advance_amount == null ? t('utility.tiles.noAdvance')
             : advanceNote)}</div>
         </div>`;
@@ -2619,15 +2637,18 @@ function pvExtrasHtml(pv, year) {
 
 /** v3.1.0 (H7, CALC-29) — Karte „Amortisation“ (Investition, Nutzen bisher, zurück seit bzw. voraussichtlich). */
 export function paybackCardHtml(p) {
+  const notes = paybackNotes(p);   // v3.15.1 (#155) — aus wie vielen Monaten, und welche fehlen
   return `<div class="card"><h2 class="card__title">${escapeHtml(t('pv.payback.title'))}</h2>
       <div class="kpi-grid">
         <div class="kpi"><div class="kpi__label">${escapeHtml(t('pv.payback.investment'))}</div><div class="kpi__value">${fmt.eur(p.investment_eur)}</div></div>
-        <div class="kpi"><div class="kpi__label">${escapeHtml(t('pv.payback.benefit'))}</div><div class="kpi__value">${fmt.eur(p.benefit_to_date_eur)}</div>
-          ${p.avg_benefit_12m_eur != null ? `<div class="kpi__sub">${escapeHtml(t('pv.payback.perYear', { value: fmt.eur(p.avg_benefit_12m_eur) }))}</div>` : ''}</div>
+        <div class="kpi"><div class="kpi__label">${escapeHtml(t('pv.payback.benefit'))}</div><div class="kpi__value">${notes.unknown ? '–' : fmt.eur(p.benefit_to_date_eur)}</div>
+          ${p.avg_benefit_12m_eur != null ? `<div class="kpi__sub">${escapeHtml(t('pv.payback.perYear', { value: fmt.eur(p.avg_benefit_12m_eur) }))}</div>` : ''}
+          ${notes.projected ? `<div class="kpi__sub" data-role="payback-months">${escapeHtml(notes.projected)}</div>` : ''}</div>
         ${p.break_even_ym ? `<div class="kpi"><div class="kpi__label">${escapeHtml(t(p.break_even_projected ? 'pv.payback.expected' : 'pv.payback.reached'))}</div>
           <div class="kpi__value">${escapeHtml(fmt.month(p.break_even_ym))}</div>
           ${p.years_to_break_even != null ? `<div class="kpi__sub">${escapeHtml(t('pv.payback.years', { years: fmt.num(p.years_to_break_even, 1) }))}</div>` : ''}</div>` : ''}
       </div>
+      ${notes.gaps.length ? `<p class="small" data-role="payback-gaps">${notes.gaps.join(' ')}</p>` : ''}
       <p class="muted small">${escapeHtml(t('pv.payback.hint'))}</p></div>`;
 }
 
@@ -3453,7 +3474,9 @@ function openReadingModal(container, u, meter, reading, readings = []) {
         const date = form.date.value;
         const prev = prevBefore(date);
         // auch ein unbestätigter Verdacht am selben Tag: Der neue Wert ersetzt ihn
-        const sameDay = sameDayOf(date);
+        // v3.15.1 (#152) — auch beim Bearbeiten: Landet der Stand auf einem Tag, für den es schon einen gibt, ersetzt er ihn
+        const replaced = isEdit ? sameDayOthers(readings, meter, { id: reading.id, date, counter, billingOnly: form.is_billing_only.checked }) : [];
+        const sameDay = replaced.at(-1) ?? sameDayOf(date);
         const issues = checkReading({
           value: counter, date, today, prev, typical, sameDay,
           deviceChanged: prev ? deviceChangedBetween(meter, prev.date, date, prev.counter, counter) : false,
@@ -3471,7 +3494,10 @@ function openReadingModal(container, u, meter, reading, readings = []) {
         };
         if (form.is_verified) data.is_verified = form.is_verified.checked;
         try {
-          if (isEdit)       await api.updateReading(u.key, reading.id, data);
+          if (isEdit) {
+            await api.updateReading(u.key, reading.id, data);
+            for (const r of replaced) await api.deleteReading(u.key, r.id);   // erst speichern, dann den ersetzten löschen
+          }
           else if (sameDay) await api.updateReading(u.key, sameDay.id, data);   // ersetzen statt doppeln
           else              await api.createReading(u.key, data);
           toastOk(isEdit ? t('utility.readingModal.savedEdit') : t('utility.readingModal.savedNew'));

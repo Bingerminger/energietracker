@@ -234,6 +234,12 @@ the programs and against the guide, DE and EN),
   of its own (initial focus, touch, radio groups, `<summary>`, nested dialogs,
   trigger after a re-render). Port from `ET_A11Y_PORT`, otherwise a free one;
   `A11Y_DEBUG=1` lists all findings, the triggers per page and all dialogs.
+- **`tests/werkstatt-seite.test.mjs`** (v3.15.1) — the workshop page across
+  several visits, without a server (answers from the fixtures): kept options,
+  names in stage 3, “Cancel”, keyboard focus. For the focus the test finds every
+  kind of slider, field and button on the page itself and operates it, in every
+  stage, simple and as an expert; `WK_ALLE=1` takes every single element (about a
+  minute longer).
 - **`tests/large-data.test.mjs`** (v3.7.0) — limits with large amounts of data:
   builds the household from the [measurement](messung-grosse-daten.md) with
   `tools/large-household.mjs` (ten years of daily values, two years of quarter

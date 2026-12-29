@@ -1164,7 +1164,9 @@
       "payoutsInPlan": {
         "one": "{count} payout falls in the months of the advance plan. It stays in the list but does not count again: the plan already counts this advance.",
         "other": "{count} payouts fall in the months of the advance plan. They stay in the list but do not count again: the plan already counts these advances."
-      }
+      },
+      "noOutlook": "No expected amount yet",
+      "noOutlookNote": "<strong>Not enough measured yet:</strong> your system feeds in much more in summer than in winter. So the app names an amount for the bill only once at least as many days are measured as are still left until then. It works earlier with weather sync and meter readings covering at least half a year: then the app calculates by the sun."
     }
   },
   "contracts": {
@@ -3665,7 +3667,8 @@
         "module2Better": "Module 2 then saves {amount} more per year.",
         "module1Better": "Modules 1 and 3 then save {amount} more per year.",
         "breakEven": "Module 2 then pays off from {kwh} kWh of grid consumption per year.",
-        "noIntervals": "Module 3 as in the shadow contract “{label}”: quarter hours at the meter are missing for {year}. Without them the app cannot check the time windows."
+        "noIntervals": "Module 3 as in the shadow contract “{label}”: quarter hours at the meter are missing for {year}. Without them the app cannot check the time windows.",
+        "headLoss": "Assuming module 3 as in the shadow contract “{label}” (time windows applied to {year}): module 3 costs {module3} on balance, modules 1 and 3 together save {total} per year."
       },
       "dynamic": {
         "intro": "With a metering point of its own, the device can also get a dynamic tariff just for itself, with module 2 and likewise with module 1 (BK8-22/010-A para. 118).",
@@ -3680,6 +3683,11 @@
         "profileCheaper": "Device’s grid consumption in {year}: on average {own} instead of {market} {minor}/kWh on the exchange, so {amount} per year cheaper than the monthly average. Exchange share only, without taxes and mark-up.",
         "profileDearer": "Device’s grid consumption in {year}: on average {own} instead of {market} {minor}/kWh on the exchange, so {amount} per year dearer than the monthly average. Exchange share only, without taxes and mark-up.",
         "none": "For an amount the app needs the device’s quarter hours and the exchange prices."
+      },
+      "module3Loss": {
+        "head": "Module 3 costs you {amount} per year on balance, because much of your consumption falls into the high tariff. Calculated without module 3:",
+        "module2Better": "Module 2 saves {amount} more per year.",
+        "module1Better": "Module 1 saves {amount} more per year."
       }
     },
     "dyn": {
@@ -3732,8 +3740,9 @@
           "one": "1 month without its own wholesale price uses the same month of an earlier year (assumption).",
           "other": "{count} months without their own wholesale price use the same month of an earlier year (assumption)."
         },
-        "noReal": "No billed amount to compare with: {list}. These months are left out.",
-        "profileShapes": "Daily pattern assumed: without your quarter hours the range runs from the monthly average (“evenly”) to the wholesale price for “double in the evening”, factor {low} to {high}."
+        "noReal": "Not billed, or only in part: {list}. These months are left out.",
+        "profileShapes": "Daily pattern assumed: without your quarter hours the range runs from the monthly average (“evenly”) to the wholesale price for “double in the evening”, factor {low} to {high}.",
+        "seriesMissing": "Your full daily pattern also needs the quarter hours of {list}, which are missing."
       },
       "basis": {
         "own15": "your quarter hours, quarter-hour price",
@@ -3759,7 +3768,12 @@
         "one": "For 1 month the wholesale prices per quarter hour are missing. “Load wholesale prices” fetches them.",
         "other": "For {count} months the wholesale prices per quarter hour are missing. “Load wholesale prices” fetches them."
       },
-      "fromEnergyCharts": "from Energy-Charts"
+      "fromEnergyCharts": "from Energy-Charts",
+      "noBill": "None of the months is fully billed. The comparison needs at least one full month with a contract and a unit price."
+    },
+    "vsRealMonths": {
+      "one": "compared over {count} fully billed month",
+      "other": "compared over {count} fully billed months"
     }
   },
   "analysis": {
@@ -4553,7 +4567,8 @@
         "row": "{share} cheap · profile factor {pf}",
         "module3": "The time-variable grid fee (module 3) brought {amount}.",
         "battery": "The battery tended to charge in cheap and discharge in expensive hours: value {amount} (market share only, net, excl. VAT).",
-        "note": "Profile factor below 1: the electricity ran in cheaper hours than on average. Amounts count only the market share of the price, net, excl. VAT."
+        "note": "Profile factor below 1: the electricity ran in cheaper hours than on average. Amounts count only the market share of the price, net, excl. VAT.",
+        "module3Loss": "The time-variable grid fee (module 3) cost {amount} more than the standard tariff, because much of the consumption fell into the high tariff."
       },
       "tenancy": {
         "budget": "Billing period {from} to {to}: expected service charges {expected}, prepayments {prepaid}.",
@@ -6445,7 +6460,8 @@
       "readingCatchUp": "{label}: reading from Home Assistant unchanged from {date} to {until} ({meter})",
       "priceChangeReading": "{label}: take a reading at the price change, {date} ({provider})",
       "newYearPrice": "{label}: no price from {date} ({provider})",
-      "climateNormalSample": "The climate normal probably comes from the sample household. Please check the location."
+      "climateNormalSample": "The climate normal probably comes from the sample household. Please check the location.",
+      "attachmentDamaged": "The receipt “{name}” is damaged and missing from new backups. Please upload it again or delete it."
     },
     "subscribe": "Subscribe in your calendar",
     "intro": "Dates, cancellation deadlines, contract ends, price guarantees and due readings as a calendar subscription. The calendar refreshes them every 12 hours.",
@@ -6651,7 +6667,7 @@
       "assumed": "The price for bills issued in {year} is not fixed yet; the last known one is used.",
       "unknown": "<strong>Does the heat come from an installation in the EU emissions trading system (EU ETS 1)?</strong> The contract does not say. The BEHG CO₂ price is used; depending on the installation the amount lies between {min} and {max}. Please check the bill or ask the supplier and enter it on the district heating contract."
     },
-    "estimatedPart": "For {kg} kg without a CO₂ amount on the bill, the amount is calculated."
+    "estimatedPart": "For {kg} kg without a CO₂ amount on a bill, the amount is calculated."
   },
   "co2split": {
     "title": "Sharing CO₂ costs {year}",
@@ -6671,7 +6687,8 @@
       "share": "The landlord’s share on the statement differs from the table.",
       "amount": "The landlord’s amount on the statement differs from the recalculated one.",
       "missing_values": "Emissions or floor area are missing from the statement. Nothing can be checked.",
-      "area_missing": "No stage without the floor area. Please enter it in the tenancy or under Household."
+      "area_missing": "No stage without the floor area. Please enter it in the tenancy or under Household.",
+      "bill_days": "The emissions cover {days} instead of {of} days because the bills with CO₂ information do not exactly match the period. Stage and refund may therefore be too high or too low."
     },
     "reduction": {
       "own_appliances": "−5%: gas also used for own appliances (e.g. gas cooker)",
@@ -6783,7 +6800,19 @@
       "expected": "Paid back probably",
       "reached": "Paid back since",
       "years": "about {years} years",
-      "hint": "Benefit = avoided grid purchase (self-consumption × unit price) + feed-in revenue since commissioning. Maintenance, inverter replacement and interest are not included."
+      "hint": "Benefit = avoided grid purchase (self-consumption × unit price) + feed-in revenue since commissioning. Maintenance, inverter replacement and interest are not included.",
+      "fromMonths": {
+        "one": "extrapolated from {count} month",
+        "other": "extrapolated from {count} months"
+      },
+      "withoutPrice": {
+        "one": "without {count} month: electricity price missing",
+        "other": "without {count} months: electricity price missing"
+      },
+      "withoutReadings": {
+        "one": "without {count} month: electricity meter not read",
+        "other": "without {count} months: electricity meter not read"
+      }
     },
     "plugIn": {
       "assumed": "Plug-in solar: self-consumption assumed at {pct}% of generation (settings).",
@@ -7503,7 +7532,8 @@
       "footer": "Wholesale prices {year} per quarter hour: Bundesnetzagentur | SMARD.de (CC BY 4.0) · amounts incl. VAT · sample values marked · as of {date}",
       "footerOwn": "From your quarter hours {year} · amounts incl. VAT · sample values marked · as of {date}",
       "image": "Save as image",
-      "filename": "flexibility"
+      "filename": "flexibility",
+      "factModule3Loss": "Module 3 cost extra"
     },
     "missing": {
       "title": "What this page can show as well",
@@ -9305,7 +9335,8 @@
     "registerPart": "{name} {rest} = {measured} − {deducted}",
     "formulaRegisters": "{rest}, per register {parts}",
     "formulaShort": "{rest} = {measured} measured − {parts} + {short}",
-    "registerPartShort": "{name} {rest} = {measured} − {deducted} + {short}"
+    "registerPartShort": "{name} {rest} = {measured} − {deducted} + {short}",
+    "settled": "{kwh} are offset against other days between the same two readings, because the two meters are spread over the months differently."
   },
   "concept": {
     "slotName": {
@@ -9587,7 +9618,8 @@
     "metering": {
       "title": "{label}: metering charge above the cap, about {over_eur} a year",
       "textMme": "For metering, the bill for {period_from} to {period_to} charges the equivalent of {year_eur} a year (gross). For a modern metering device the Metering Point Operation Act sets a cap of {cap_eur} a year. It applies to the default metering operator; one you chose freely is not bound by it. Extra services, such as an installation you asked for, may cost extra. Ask the metering operator.",
-      "textImsys": "For metering, the bill for {period_from} to {period_to} charges the equivalent of {year_eur} a year (gross). For a smart metering system the Metering Point Operation Act sets a cap of {cap_eur} a year in your group. The app groups you by about {kwh_year} kWh a year, control under § 14a EnWG and the capacity of your PV system; the metering operator may use other figures. The cap applies to the default metering operator; one you chose freely is not bound by it. Extra services, such as an installation you asked for, may cost extra. Ask the metering operator."
+      "textImsys": "For metering, the bill for {period_from} to {period_to} charges the equivalent of {year_eur} a year (gross). For a smart metering system the Metering Point Operation Act sets a cap of {cap_eur} a year in your group. The app groups you by about {kwh_year} kWh a year, control under § 14a EnWG and the capacity of your PV system; the metering operator may use other figures. The cap applies to the default metering operator; one you chose freely is not bound by it. Extra services, such as an installation you asked for, may cost extra. Ask the metering operator.",
+      "textImsysSplit": "For metering, the bill for {period_from} to {period_to} charges the equivalent of {year_eur} a year (gross). For a smart metering system the Metering Point Operation Act sets a cap of {cap_eur} a year in your group. According to your contract, module 1 under § 14a EnWG applies on only {module_days} of {checked_days} days, on the others the lower cap applies; {cap_eur} is both split by days. The app groups you by about {kwh_year} kWh a year, control under § 14a EnWG and the capacity of your PV system; the metering operator may use other figures. The cap applies to the default metering operator; one you chose freely is not bound by it. Extra services, such as an installation you asked for, may cost extra. Ask the metering operator."
     },
     "feeNotice": {
       "title": "{label}: fee assessment of {dated_on}, legal remedy by {deadline}",
@@ -11479,7 +11511,8 @@
       "reference": "with electric car"
     },
     "search": {
-      "running": "The app is working through every combination within your limits …"
+      "running": "The app is working through every combination within your limits …",
+      "stopped": "Search cancelled"
     },
     "next": {
       "2": "Next: save now",
@@ -11793,7 +11826,8 @@
         "maintenance_eur_year": "Empty: only counts once entered. The installer tells you the amount, for instance in the maintenance contract."
       },
       "missingValue": "Missing: without this value the app does not calculate this option.",
-      "fromCommissioning": "EEG 2027 rate for commissioning from {month}."
+      "fromCommissioning": "EEG 2027 rate for commissioning from {month}.",
+      "subsidyFor": "The subsidy only counts for a new heating and the roof, if you rent for balcony solar."
     },
     "origin": {
       "measured": "measured",
@@ -12013,7 +12047,8 @@
       "co2More": "From {year} with the CO₂ price ({price}/t): **{more} more**.",
       "co2Same": "From {year} with the CO₂ price ({price}/t): the same.",
       "co2LoanLess": "From {year} with the CO₂ price ({price}/t): **{less} less** every month than at today’s prices.",
-      "co2LoanMore": "From {year} with the CO₂ price ({price}/t): **{more} more** every month than at today’s prices."
+      "co2LoanMore": "From {year} with the CO₂ price ({price}/t): **{more} more** every month than at today’s prices.",
+      "restDebt": "After {years} years, **{rest}** of the loan is still open, already deducted from the gain."
     },
     "kept": {
       "title": "Kept options",
@@ -12039,7 +12074,7 @@
       "fromValues": "Every value with its origin under prices and values",
       "notes": "Notes",
       "notIn": "Not included",
-      "coarse": "Of {total} possible combinations, {n} are calculated: solar first in steps of {step} kWp, then every size around the best proposals."
+      "coarse": "Of {total} possible combinations, {n} are calculated: solar first in steps of {step} kWp, then the best sizes in between and their neighbours."
     },
     "pro": {
       "title": "What a specialist firm has to check",
@@ -12281,7 +12316,8 @@
         "colWith": "With investment",
         "colRate": "Instalments",
         "colUpkeep": "Maintenance and replacement",
-        "yearsNote": "Energy costs per year. The total starts with the savings that go into the purchase and grows each year by the saving minus instalment, maintenance and replacement."
+        "yearsNote": "Energy costs per year. The total starts with the savings that go into the purchase and grows each year by the saving minus instalment, maintenance and replacement.",
+        "restDebt": "Remaining debt after {years} years, deducted from the gain"
       },
       "unc": {
         "none": "This report lacks the calculation of how certain the result is: all figures apply exactly to the assumptions in chapter 8.",
@@ -12352,7 +12388,9 @@
             "other": "{count} months"
           },
           "co2Year": "Year {n}: {parts}. Surcharge **{ref}** without, **{with}** with investment.",
-          "paidCo2": "From {year}, the saving grows by the difference between the CO₂ surcharges above."
+          "paidCo2": "From {year}, the saving grows by the difference between the CO₂ surcharges above.",
+          "paidReplace": "Also deducted: {list}.",
+          "paidGrowth": "The saving changes every year with the prices. In the first year it consists of: {list}."
         },
         "p14aModule1": "{device}: module 1 = {flat} + {kwh} kWh × {ap} {minor}/kWh = {amount} per year",
         "p14aShared": "{device}: module 1 applies only once per metering point and is already counted at the household meter, nothing is added here.",

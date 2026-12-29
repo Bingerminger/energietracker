@@ -96,7 +96,7 @@ abstract class McpReadTestCase extends McpTestCase
         $bills = new BillService($this->store, $this->meters, $this->contracts, $this->consumption, $this->i18n);
         $billing = new BillingPeriodService($this->settings, $this->meters, $this->readings, $this->consumption, $bills);
         $intervals = new IntervalService($this->store, $this->settings);
-        $flex = new FlexibilityService($intervals, $this->meters, $this->contracts);
+        $flex = new FlexibilityService($intervals, $this->meters, $this->contracts, $this->consumption);
         $market = new MarketPriceService($this->store, $this->i18n, null, $intervals);
         $switch = new TariffSwitchService($forecasts, $this->contracts, $this->meters, $this->i18n, $market);
         $dynamic = new \Energietracker\Services\DynamicTariffService($this->consumption, $this->contracts, $this->meters, $market, $flex, $this->settings);

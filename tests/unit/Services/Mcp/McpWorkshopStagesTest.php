@@ -96,6 +96,20 @@ final class McpWorkshopStagesTest extends McpReadTestCase
         self::assertArrayNotHasKey('ap_ct', $open['p14a'] ?? []);
     }
 
+    /** v3.15.1 (#144) — ein Kredit über 20 Jahre hinaus: Die KI liest die Restschuld neben dem Plus, das sie schon abzieht; sonst fehlt sie. */
+    public function testTheRemainingDebtOfALongLoan(): void
+    {
+        $this->load();
+        $in = ['invest' => ['pv_kwp' => 6, 'feed_in_ct' => 7.5], 'costs' => ['pv_eur_per_kwp' => 1400], 'money' => ['mode' => 'loan', 'loan_interest_pct' => 4.5, 'loan_years' => 30]];
+        $m = $this->buildService(ScenarioStages::class)->compute($in, self::DAY)['money'];
+        $out = $this->callTool('get_workshop_stages', $in, $this->context('mcp', self::DAY));
+        self::assertGreaterThan(2000.0, $m['rest_debt_eur']);
+        self::assertSame([$m['rest_debt_eur'], $m['plus_eur']], [$out['money']['rest_debt']['value'], $out['money']['plus_at_end']['value']]);
+        $this->assertEveryNumberHasProvenance($out);
+        $in['money']['loan_years'] = 20;
+        self::assertArrayNotHasKey('rest_debt', $this->callTool('get_workshop_stages', $in, $this->context('mcp', self::DAY))['money']);
+    }
+
     /**
      * v3.15.0 (co2w, E90, Punkt 5) — CO₂-Preis ab einem Jahr: Wert und Herkunft (aus den Einstellungen, eigener Wert), der Aufschlag
      * je kWh und „davon“ im Jahr wie die Werkstatt. Ohne Preis fehlt das Feld, und die Werte nennen ihn nicht (offen, wahlfrei).

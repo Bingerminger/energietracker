@@ -30,7 +30,8 @@ use Energietracker\Support\LocalizedException;
  *                   eine Zahl für das Jahr (Lektion 57). Ohne eigenen Zählpunkt nach dem Aufbau des neuen
  *                   (`new_point`): Kaskade der Netzbezug, daneben der ganze Verbrauch (dazu `solar_kwh`).
  *                 Sonst leer, und die Karte zeigt nur „lohnt ab“.
- *   module3_eur   Ersparnis aus Modul 3 im letzten vollen Jahr (FlexibilityService, nur echte Verträge mit `grid_tou`)
+ *   module3_eur   Ersparnis aus Modul 3 im letzten vollen Jahr (FlexibilityService, nur echte Verträge mit `grid_tou`);
+ *                 v3.15.1 (#149) unter 0, wenn es mehr kostet, als es spart, derselbe Betrag wie auf der Seite Flexibilität
  *   supplier_base_eur_month   Grundpreis des Vertrags am Elternzähler bzw. Haushalt (nur ohne eigenen Zählpunkt)
  *   metering_eur  Obergrenze des Messentgelts am neuen Zählpunkt mit § 14a (§ 30 Abs. 1 Nr. 4 MsbG), nur ohne eigenen
  *                 Zählpunkt; vorsichtig: Am Haushaltszähler kann das Messentgelt danach sinken
@@ -58,11 +59,14 @@ final class Para14aService
 {
     public const DEVICES = ['heat_pump', 'ev_charger'];
 
-    /** Grenzen der Eingaben (Zahlen ab 0) */
+    /** Grenzen der Eingaben (Zahlen ab 0; die Felder aus SIGNED von −Grenze bis Grenze) */
     public const LIMITS = ['ap_ct' => 100.0, 'module1_eur' => 5000.0, 'kwh' => 200000.0, 'module3_eur' => 5000.0,
                            'supplier_base_eur_month' => 200.0, 'metering_eur' => 1000.0, 'install_eur' => 100000.0,
                            // v3.15.0 (b3b) — neuer Zählpunkt neben dem Haushaltszähler mit PV
                            'solar_kwh' => 200000.0, 'household_ct' => 200.0, 'feed_in_ct' => 100.0];
+
+    /** v3.15.1 (#149) — Eingaben mit Vorzeichen: Modul 3 kann mehr kosten, als es spart. */
+    public const SIGNED = ['module3_eur'];
 
     /** v3.15.0 (b3b-F2) — Aufbau eines neuen Zählpunkts mit PV; der erste ist die Vorgabe. */
     public const NEW_POINTS = ['cascade', 'parallel'];
@@ -198,7 +202,7 @@ final class Para14aService
         foreach ($candidates as [$c, $site]) {
             if ($c === null) continue;
             $eur = $this->contracts->valueOnDate((array)($c['grid_reduction'] ?? []), 'eur_per_year', $on);
-            if ($eur === null) continue;
+            if ($eur === null || $eur <= 0.0) continue;   // v3.15.1 (#149) — mit 0 € beendet ist kein Modul 1
             $from = '';
             foreach ((array)$c['grid_reduction'] as $e) if (($e['from'] ?? '') <= $on && ($e['from'] ?? '') > $from) $from = (string)$e['from'];
             // Vertrag und Zähler für den Rechenweg der Werkstatt (Lead F6, „woher der Preis kommt“, wie die Karte)
@@ -212,11 +216,14 @@ final class Para14aService
         foreach ($this->devices($today) as $d) {
             $parent = $d['parent_meter_id'] !== null ? $this->contractOf([], [['id' => $d['parent_meter_id']]], $on) : null;
             $kwh = !empty($d['estimated']) ? self::estimatedKwh($d['estimate'], $todayYear - 1, false, self::NEW_POINTS[0]) : $this->deviceKwh($d, $today, (bool)$d['own_point'], self::NEW_POINTS[0]);
-            $devices[] = $d + ['kwh' => $kwh, 'parent_module' => $parent !== null ? ContractService::gridModuleOf($parent) : null];
+            // v3.15.1 (#149) — am Stichtag der Rechnung wie Hausanschluss und Elternzähler, nicht heute
+            $own = $d['contract_id'] !== null ? $this->contracts->get('strom', (string)$d['contract_id']) : null;
+            $devices[] = ['module' => $own !== null ? ContractService::gridModuleOf($own, $on) : $d['module']] + $d
+                + ['kwh' => $kwh, 'parent_module' => $parent !== null ? ContractService::gridModuleOf($parent, $on) : null];
         }
         return [
             'year' => $year, 'on' => $on, 'module1' => $module1,
-            'household' => ['meter_id' => $householdId, 'contract_id' => $home !== null ? (string)$home['id'] : null, 'module' => $home !== null ? ContractService::gridModuleOf($home) : null,
+            'household' => ['meter_id' => $householdId, 'contract_id' => $home !== null ? (string)$home['id'] : null, 'module' => $home !== null ? ContractService::gridModuleOf($home, $on) : null,
                             'base_eur_month' => $home !== null ? $this->contracts->valueOnDate((array)($home['base_prices'] ?? []), 'eur_per_month', $on) : null,
                             'ct' => $home !== null ? $this->contracts->valueOnDate(ContractService::workingPricesFor($home, (string)$householdId), 'ct_per_kwh', $on) : null],
             'metering_cap' => $cap !== null && $cap['cap_eur'] !== null ? (float)$cap['cap_eur'] : null,
@@ -299,7 +306,7 @@ final class Para14aService
         return [
             'id' => $id, 'name' => $name, 'role' => $role, 'is_group' => $group, 'meter_ids' => $memberIds,
             'own_point' => $contract !== null, 'contract_id' => $contract !== null ? (string)$contract['id'] : null,
-            'module' => $contract !== null ? ContractService::gridModuleOf($contract) : null,
+            'module' => $contract !== null ? ContractService::gridModuleOf($contract, $today) : null,
             'parent_meter_id' => $parents[0] ?? null, 'cascade' => $children !== [],
         ];
     }
@@ -339,7 +346,7 @@ final class Para14aService
         }
         foreach (array_filter($candidates) as $c) {
             $eur = $this->contracts->valueOnDate((array)($c['grid_reduction'] ?? []), 'eur_per_year', $on);
-            if ($eur === null) continue;
+            if ($eur === null || $eur <= 0.0) continue;   // v3.15.1 (#149) — mit 0 € beendet ist kein Modul 1
             $from = '';
             foreach ((array)$c['grid_reduction'] as $e) if (($e['from'] ?? '') <= $on && ($e['from'] ?? '') > $from) $from = (string)$e['from'];
             $out['module1_eur'] = ['value' => $eur, 'from' => $from, 'contract_id' => (string)$c['id']];
@@ -585,7 +592,7 @@ final class Para14aService
      */
     private function module3Shadow(array $dev, string $today): ?array
     {
-        $at = $dev['own_point'] ? $dev['meter_ids'] : ($dev['parent_meter_id'] !== null ? [(string)$dev['parent_meter_id']] : []);
+        $at = $this->module1Registers($dev);
         if ($this->flexibility === null || $at === []) return null;
         $targets = $at;
         if (!empty($dev['is_group'])) $targets[] = (string)$dev['id'];
@@ -605,6 +612,7 @@ final class Para14aService
         $y = $years[0];
         $sum = null;
         foreach ($years as $yy) {
+            if (!$this->allHaveSeries($at, $yy)) continue;
             foreach ($at as $id) {
                 try { $m3 = $this->flexibility->module3Assumed((string)$id, $yy, $pick['grid_tou']); } catch (\Throwable) { $m3 = null; }
                 if ($m3 !== null) $sum = ($sum ?? 0.0) + (float)$m3['total']['saving_eur'];
@@ -612,7 +620,7 @@ final class Para14aService
             if ($sum !== null) { $y = $yy; break; }
         }
         $label = (string)(($pick['shadow_label'] ?? '') ?: ($pick['tariff_name'] ?? '') ?: ($pick['provider'] ?? '') ?: $pick['id']);
-        return ['value' => $sum === null ? null : round(max(0.0, $sum), 2), 'year' => $y, 'contract_id' => (string)$pick['id'], 'label' => $label]
+        return ['value' => $sum === null ? null : round($sum, 2), 'year' => $y, 'contract_id' => (string)$pick['id'], 'label' => $label]
             + ($sum === null ? ['reason' => 'no_intervals'] : []);
     }
 
@@ -667,22 +675,53 @@ final class Para14aService
      */
     private function module3(array $dev, string $today): ?array
     {
-        $at = $dev['own_point'] ? $dev['meter_ids'] : ($dev['parent_meter_id'] !== null ? [(string)$dev['parent_meter_id']] : []);
+        $at = $this->module1Registers($dev);
         if ($this->flexibility === null || $at === []) return null;
         $withTou = false;
         foreach ($this->contracts->list('strom') as $c) if (empty($c['is_shadow']) && is_array($c['grid_tou'] ?? null)) $withTou = true;
         if (!$withTou) return null;
         // v3.15.0 (b3b) — das jüngste der Jahre mit Viertelstunden am Zählpunkt (QH_YEARS), nicht nur das letzte volle
         foreach (self::qhYears($today) as $y) {
+            if (!$this->allHaveSeries($at, $y)) continue;
             try { $a = $this->flexibility->analyze($y); } catch (\Throwable) { continue; }
             $sum = null;
             foreach ((array)($a['module3'] ?? []) as $row) {
                 if (!in_array((string)($row['meter_id'] ?? ''), $at, true)) continue;
                 $sum = ($sum ?? 0.0) + (float)($row['total']['saving_eur'] ?? 0.0);
             }
-            if ($sum !== null) return ['value' => round(max(0.0, $sum), 2), 'year' => $y];
+            if ($sum !== null) return ['value' => round($sum, 2), 'year' => $y];
         }
         return null;
+    }
+
+    /**
+     * v3.15.1 (#149) — die Zählwerke des Zählpunkts, an dem für das Gerät Modul 1 gilt: am eigenen Zählpunkt seine eigenen,
+     * sonst der Elternzähler. Steht dort ein Gruppenvertrag (HT und NT), sind es alle Zählwerke der Gruppe: Modul 3 gilt für
+     * den ganzen Zählpunkt, nicht für das Zählwerk, hinter dem das Gerät hängt.
+     *
+     * @param array<string,mixed> $dev
+     * @return list<string>
+     */
+    private function module1Registers(array $dev): array
+    {
+        if ($dev['own_point']) return $dev['meter_ids'];
+        if ($dev['parent_meter_id'] === null) return [];
+        $id = (string)$dev['parent_meter_id'];
+        $gid = (string)($this->meters->get('strom', $id)['meter_group_id'] ?? '');
+        $shared = $gid !== '' && array_filter($this->contracts->list('strom', $gid), fn($c) => empty($c['is_shadow']) && ($c['meter_group_id'] ?? null) === $gid) !== [];
+        return $shared ? array_map(fn($m) => (string)$m['id'], $this->meters->groupSumMembers('strom', $gid)) : [$id];
+    }
+
+    /**
+     * v3.15.1 (#149) — ein Betrag für den Zählpunkt nur, wenn jedes seiner Zählwerke in dem Jahr Viertelstunden hat; sonst wäre
+     * es der Betrag eines Teils.
+     *
+     * @param list<string> $ids
+     */
+    private function allHaveSeries(array $ids, int $y): bool
+    {
+        foreach ($ids as $id) if ($this->intervals !== null && $this->intervals->energy('strom', $id, $y) === null) return false;
+        return true;
     }
 
     /** Eine PV-Anlage im Haus: Einspeise- oder Erzeugungszähler in Betrieb einer eingeschalteten Art. */
@@ -728,11 +767,11 @@ final class Para14aService
         return is_string($v) && preg_match('/^\d{4}$/', $v) ? (int)$v : null;
     }
 
-    /** Zahl ab 0 bis zur Grenze; Text mit Dezimalkomma wie in den Formularen (ReadingImportService::parseNum). */
+    /** Zahl ab 0 (SIGNED: ab der negativen Grenze) bis zur Grenze; Text mit Dezimalkomma wie in den Formularen (ReadingImportService::parseNum). */
     private static function number(string $field, mixed $v, float $max): float
     {
         $n = is_int($v) || is_float($v) ? (float)$v : (is_string($v) ? ReadingImportService::parseNum($v) : null);
-        if ($n === null || !is_finite($n) || $n < 0 || $n > $max) {
+        if ($n === null || !is_finite($n) || $n < (in_array($field, self::SIGNED, true) ? -$max : 0) || $n > $max) {
             throw new LocalizedException('errors.para14a.valueInvalid', ['field' => $field, 'value' => is_scalar($v) ? (string)$v : ''], "para14a $field");
         }
         return $n;

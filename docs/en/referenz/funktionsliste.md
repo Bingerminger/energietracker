@@ -6,7 +6,7 @@
 
 <!-- This page is generated from `docs/referenz/funktionen.json` (`node tools/build-funktionen.mjs`). Do not edit by hand. -->
 
-**153 functions in 11 groups, as of 3.15.0.** The groups match the items of the menu. For each function you see what it does for you, which version added it, and what an **AI assistant** (through the AI interface, MCP), **Home Assistant** and **other connections** can do with it. The app shows the same list with filter and search under Help.
+**153 functions in 11 groups, as of 3.15.1.** The groups match the items of the menu. For each function you see what it does for you, which version added it, and what an **AI assistant** (through the AI interface, MCP), **Home Assistant** and **other connections** can do with it. The app shows the same list with filter and search under Help.
 
 - **✓** works fully
 - **◐** works in part; the sentence next to it explains how

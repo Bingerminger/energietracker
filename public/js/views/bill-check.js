@@ -28,6 +28,7 @@ import { icon } from '../lib/icons.js';
 import { inboxShown } from '../lib/levels.js';   // v3.15.0 (#104)
 import { foldHtml } from '../lib/blocks.js';   // v3.15.0 (Feinschliff fs3, fs-F7) — der eine Aufklapper
 import { monthlyPriceNotes } from '../lib/semantics.js';   // v3.15.0 (b4c, #88) — Preise je Monat: woher der Preis kommt
+import { associateFieldLabels } from '../lib/a11y.js';   // v3.15.1 (#156) — Feldnamen in den Zeilen
 
 /** v3.11.0 (Paket rechnung) — Arten eines Postens (BillService::ITEM_KINDS), „Sonstiges“ zuerst wie bisher. */
 const ITEM_KINDS = ['other', 'levy', 'fee', 'credit', 'metering'];
@@ -488,12 +489,14 @@ async function drawBills(container, u, meter, readPeriod) {
       <div class="field"><label>${t('billCheck.invoice.itemVat')}</label><input class="input" data-i="vat_pct" type="text" inputmode="decimal" value="${escapeHtml(formatForInput(it.vat_pct))}"></div>
       <button type="button" class="btn btn--danger btn--icon rowlist__del" data-del-item title="${escapeHtml(t('tenancy.form.removeRow'))}" aria-label="${escapeHtml(t('tenancy.form.removeRow'))}"><span aria-hidden="true">×</span></button>
     </div>`;
-  el.querySelector('[data-add-item]').addEventListener('click', () => el.querySelector('[data-items]').insertAdjacentHTML('beforeend', itemRow()));
+  // v3.15.1 (#156) — nach jedem Einfügen: Beschriftung und Feld verbinden, sonst sagt ein Bildschirmleser nur „Textfeld“
+  const addRow = (list, html) => { el.querySelector(list).insertAdjacentHTML('beforeend', html); associateFieldLabels(el.querySelector(list)); };
+  el.querySelector('[data-add-item]').addEventListener('click', () => addRow('[data-items]', itemRow()));
   el.addEventListener('click', (e) => { const d = e.target.closest('[data-del-item]'); if (d) d.closest('.bill-item')?.remove(); });
   // v3.15.0 (E15) — Teilmengen: Zeitraum | Menge | Preis | Betrag | netto/brutto | Satz | ✕
   // v3.15.0 (E41) — bei Wasser: Sparte | Zeitraum | Menge in m³ | Preis je m³ | …
   const rowHtml = water ? waterPartRowHtml : partRowHtml;
-  el.querySelector('[data-add-part]')?.addEventListener('click', () => el.querySelector('[data-parts]').insertAdjacentHTML('beforeend', rowHtml()));
+  el.querySelector('[data-add-part]')?.addEventListener('click', () => addRow('[data-parts]', rowHtml()));
   el.addEventListener('click', (e) => { const d = e.target.closest('[data-del-part]'); if (d) d.closest('.bill-part')?.remove(); });
   const pdf = el.querySelector('[data-role="bill-pdf"]');
   pdf.addEventListener('change', async () => {
@@ -597,6 +600,7 @@ async function drawBills(container, u, meter, readPeriod) {
     el.querySelector('[data-items]').innerHTML = (b.items || []).map(itemRow).join('');
     const partsEl = el.querySelector('[data-parts]');   // v3.15.0 (E15)
     if (partsEl) partsEl.innerHTML = (b.quantity_parts || []).map(p => rowHtml(p)).join('');
+    associateFieldLabels(f);   // v3.15.1 (#156)
     attachments = [...(b.attachment_ids || [])];
     el.querySelector('[data-role="bill-pdf-n"]').textContent = attachments.length ? tp('tenancy.statement.attached', attachments.length) : '';
     const note = el.querySelector('[data-role="bill-editing"]');
