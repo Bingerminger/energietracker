@@ -110,6 +110,7 @@ und Gegenprobe; der Länderkern und F1045 werden an echten Rechnungen und mit un
 | — | **Umzug-Vorlagen** für verbreitete Dateiformate, je Vorlage mit echter Datei | S–M | Umzug-Mechanik (v3.15) | Planung 2026-12-09 |
 | — | **PV-Einspeisung bei „Reicht mein Abschlag?“** ([#132](https://github.com/Bingerminger/energietracker/issues/132)): eigene Zeile in der Übersicht, nur mit Abschlagsplan, Richtung umgekehrt wie beim Bezug | S | Abschlagsplan (#128, v3.15) | Discussion #126, 2026-12-25 |
 | — | **Solarthermie als eigene Art** ([#161](https://github.com/Bingerminger/energietracker/issues/161)): reine Wärmeerzeugung wie die PV-Erzeugung, ohne Verträge, Kosten, Heizmodell und Hinweis „Stand steht“; offen: Schätzung des gesparten Brennstoffs | M | — | Discussion #133, 2026-12-29 |
+| — | **Gruppenvertrag ohne allgemeinen Arbeitspreis** ([#163](https://github.com/Bingerminger/energietracker/issues/163), Fehler): Die Maske verlangt ihn auch dann, wenn jeder Zähler der Gruppe einen eigenen Preis hat; künftig braucht jeder Zähler einen eigenen Preis oder den allgemeinen | S | — | Issue #163, 2026-12-30 |
 | — | **v4.0.0 vorbereiten:** Konzept „Mehrere Objekte“ und Umfrage in Discussions → Polls | S | — | Planung 2026-10-28 |
 
 ### Länder-Release (ohne Nummer)
