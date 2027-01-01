@@ -111,6 +111,8 @@ und Gegenprobe; der Länderkern und F1045 werden an echten Rechnungen und mit un
 | — | **PV-Einspeisung bei „Reicht mein Abschlag?“** ([#132](https://github.com/Bingerminger/energietracker/issues/132)): eigene Zeile in der Übersicht, nur mit Abschlagsplan, Richtung umgekehrt wie beim Bezug | S | Abschlagsplan (#128, v3.15) | Discussion #126, 2026-12-25 |
 | — | **Solarthermie als eigene Art** ([#161](https://github.com/Bingerminger/energietracker/issues/161)): reine Wärmeerzeugung wie die PV-Erzeugung, ohne Verträge, Kosten, Heizmodell und Hinweis „Stand steht“; offen: Schätzung des gesparten Brennstoffs | M | — | Discussion #133, 2026-12-29 |
 | — | **Gruppenvertrag ohne allgemeinen Arbeitspreis** ([#163](https://github.com/Bingerminger/energietracker/issues/163), Fehler): Die Maske verlangt ihn auch dann, wenn jeder Zähler der Gruppe einen eigenen Preis hat; künftig braucht jeder Zähler einen eigenen Preis oder den allgemeinen | S | — | Issue #163, 2026-12-30 |
+| — | **Reihenfolge der Zähler selbst festlegen** ([#165](https://github.com/Bingerminger/energietracker/issues/165)): eine Reihenfolge für das ganze Haus, auch quer über die Verbrauchsarten, beim Erfassen und in den Auswahllisten; ändert nur die Anzeige | M | — | Discussion #164, 2026-12-31 |
+| — | **Sprung zum Zähler** ([#166](https://github.com/Bingerminger/energietracker/issues/166), Fehler): klappt auch, wenn die App schon offen ist; Rückfrage, bevor eingetippte Stände verloren gehen | S | — | Discussion #164, 2027-01-01 |
 | — | **v4.0.0 vorbereiten:** Konzept „Mehrere Objekte“ und Umfrage in Discussions → Polls | S | — | Planung 2026-10-28 |
 
 ### Länder-Release (ohne Nummer)
